@@ -1,39 +1,47 @@
-# CHATGPT HANDOFF REPORT — Cycle 6 (corrección 6)
+# CHATGPT HANDOFF REPORT — Cycle 7 (honest local checkpoint)
 
-## Branch / commits
-- **Branch:** `fix/cycle6-integrity-security` (created from `main@ad1e8f7`). **No merge to main, no force push.**
-- **Initial/base commit (main):** `ad1e8f7` — docs: add production completion master plan, gates, progress, owner plan
-- **Cycle 5 baseline cherry-picked (resolved):** `a900964` — cherry-pick `6bb144d`,`00e4c09` hardening baseline
-- **Cycle 6 fixes commit:** `d1b7b00` — fix(cycle6): harden ledger/auth/webhook/gpu-bridge integrity
-- **This report update commit:** pending (final commit on same branch)
+## Repo / branch / commits
+- Repo: `korzadi/axyronatomic-platform`
+- Branch: `feat/cycle7-production-core` (from authorized base `b5c18727a273b374e6234d22015a8385e2fc56af`). **No merge to `main`, no deploy, no VPS changes.**
+- Base: `b5c18727a273b374e6234d22015a8385e2fc56af`
+- Final: `56938b3` (see git log)
+- Commits:
+  - `ba33a7c` `fix(cycle7): fail-close QvaPay merchant webhook signature contract`
+  - `360c11d` `feat(cycle7): add guarded PG/S3 contracts, auth proxy hardening, provider status normalization`
+  - `56938b3` `chore(cycle7): ignore local api sqlite data`
 
-## Files modified/created (branch vs `main`)
-Created: `AUDIT_EVIDENCE.md`, `CHATGPT_HANDOFF_REPORT.md`, `IMPLEMENTATION_PROGRESS.md`, `OWNER_ACTION_REQUIRED.md`, `PRODUCTION_ROADMAP.md`, `PROJECT_STATUS.md`, `docs/AUDIT_EVIDENCE.md`, `docs/IMPLEMENTATION_PROGRESS.md`, `docs/OWNER_ACTION_REQUIRED.md`.
-Modified: `CHANGELOG.md`, `apps/api/src/app.test.ts`, `apps/api/src/routes/{admin,auth,billing,chat,gpu-bridge-worker,webhooks}.ts`, `packages/db/src/{client,db.test.ts,ledger,migrator,schema}.ts`, `packages/gpu-bridge/src/communication/{idempotency,protocol}.ts`, `packages/gpu-bridge/src/controller/portable.ts`, `packages/gpu-bridge/src/phase5.test.ts`.
-Deleted: none. Migrations: additive columns only in `packages/db/src/migrator.ts` (gpu_jobs lifecycle/provider, invoices provider/webhook fields); **no destructive migrations executed**.
+## Implemented (real, locally verified)
+- **QvaPay merchant webhook fail-closed (P0 partial):** `packages/payments/src/index.ts` adds explicit contract verification; `merchant_pending_official` is blocked unless `QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED=true`. `apps/api/src/routes/webhooks.ts` verifies signature before processing, validates amount/currency/id/provider mismatches, dedupes events, grants credits only from local `expectedCredits` in `immediate()` transaction, audits. Merchant contract remains **not officially verified in this environment**; **no real payments**.
+- **Security hardening:** `apps/api/src/routes/auth.ts` `clientIp()` no longer trusts spoofable forwarded headers when `TRUST_PROXY=false`; trust mode remains deployment-dependent and requires validation behind a real trusted proxy.
+- **Inference/provider lifecycle (honest):** `packages/gpu-orchestrator` adds `normalizeProviderStatus` and explicit unknown/not-validated adapter status handling. Chat flow still reserves credits and returns `reserved_pending_confirmed_result`; **no real provider result polling/callback settlement, no paid execution**.
+- **Portability contracts (not real adapters):** `packages/db/migrations/sql/0001_core.sql` (PostgreSQL-ready draft, not executed), `packages/db/src/adapters/contracts.ts`, `tests/integration/README.md`. S3 placeholder remains `not_configured` in `packages/gpu-bridge/src/storage/s3-compatible.ts`.
+- **API build script:** `apps/api/package.json` adds `build` (`tsc -p tsconfig.json --noEmit`).
 
-## Corrections implemented (evidence)
-1. **Ledger/reservations (critical, SQLite dev target):** `packages/db/src/ledger.ts` uses `sqlite.transaction(...).immediate()` for reserve/ledger/job settlement paths; idempotent `reserve:${refId}`; rejects same idempotency key with conflicting semantic payload; read balance/insert within tx. Tests: `packages/db/src/db.test.ts` includes idempotent/conflict reserve and **multi-connection concurrent reserve test on same SQLite file** (`Promise.all` with separate DB handles) — all concurrent 6-credit attempts fail when only 4 credits remain; single reserve row persists. **Distributed PostgreSQL concurrency not proven.**
-2. **QvaPay webhooks/billing (critical, fail-closed):** `apps/api/src/routes/billing.ts` rejects `amountCents<=0` and server-computes pricing; local invoice stores `expectedCredits`. `apps/api/src/routes/webhooks.ts` verifies HMAC, resolves provider/local IDs, rejects amount/id/provider mismatches, dedupes events, grants credits **only from local `expectedCredits`** with idempotency `qvapay-paid:<invoiceId>` in transactional processing, records audit. **Merchant invoice webhook signature/header/body contract not fully officially confirmed in this environment; implementation remains fail-closed where unsafe and does not perform real payments/credential use.**
-3. **Auth (high):** `apps/api/src/routes/auth.ts` `consumeAuthToken` uses atomic `UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND kind=? AND used_at IS NULL AND expires_at>?` (single-use). Password reset confirm uses `sqlite.transaction(...).immediate()` covering token consume + password hash update + active session revocation + audit. Tokens stored/compared as hashes. Test added for single-use verify token and password-reset token reuse + session revocation behavior.
-4. **GPU Bridge idempotency/protocol (critical):** `packages/gpu-bridge/src/communication/protocol.ts` now uses SHA-256 via `sha256HexPortable(canonicalize(...))` for payload/replay hashing (no FNV-1a). `idempotency.ts` requires `Idempotency-Key` (`requireIdempotencyKey` default true) and enforces equality to `requestId`; claim uses immediate tx, explicit lease owner/fencing (`owner_token`), lease expiry recovery, complete/fail fenced by owner+processing; `idempotency_key_required` mapped distinctly. Worker route maps missing required key to 400. `phase5.test.ts` adds concurrent claim test and late-owner-cannot-overwrite test (SQLite multi-connection/file). **Distributed PG/Redis/cluster mutex not implemented/proven.**
-5. **Runtime/persistence:** SQLite remains dev adapter (`better-sqlite3`, Node FS). Additive schema support for lifecycle/webhook fields present. **Not Cloudflare Workers compatible** while runtime imports `better-sqlite3`/Node fs/crypto sync patterns in dev tree; PostgreSQL/object-storage production adapters and external validation remain pending. No deploys/services contracted.
-6. **Inference lifecycle:** Prior pass keeps credits reserved on provider submit (`billing: reserved_pending_confirmed_result`) and requires confirmed settlement path; admin settle/fail endpoints exist but **no real provider status polling/callback integration, no real GPU, no paid execution**.
-
-## Commands executed and results
-- `npm ci` — completed (lockfile respected; audit warnings reported by npm).
+## Validation executed (2026-11-09 local, SQLite/dev/mocks)
+- `npm ci` — completed (lockfile respected).
 - `npm run typecheck` — **PASS** (all workspaces).
-- `npm run test` workspace summary run — **PASS, 0 fail lines detected**; per-package: `@axyron/aee` 10/0, `@axyron/db` 7/0, `@axyron/gpu-bridge` 27/0, `@axyron/gpu-orchestrator` 6/0, `@axyron/payments` 8/0, `@axyron/shared` 1/0, `@axyron/api` 13/0, `@axyron/web` 1/0 (from package test tails).
-- `npm run build -w @axyron/web` — **PASS** (`vite build`, 52 modules).
+- `npm test` — **PASS, 0 failures**. Per-package: `@axyron/aee` 10, `@axyron/api` 13, `@axyron/db` 7, `@axyron/gpu-bridge` 27, `@axyron/gpu-orchestrator` 7, `@axyron/payments` 9, `@axyron/shared` 1, `@axyron/web` 1. **Total: 75 passed / 0 failed.**
+- `npm run build --workspaces --if-present` — **PASS**.
 
-## Percentages (separated, conservative)
-- **Implementation:** ~54% of cycle-6 targeted integrity items implemented locally (ledger/auth/idempotency/webhook hardening improved; provider/runtime/PG/distributed still incomplete).
-- **Verification:** ~38% (local typecheck/tests/build pass on SQLite/dev mocks; no PostgreSQL, no real QvaPay merchant flow, no real GPU/provider runtime, no distributed cluster validation).
-- **Production readiness:** ~28% — **not production-ready**.
+## Not implemented / not validated (blockers remain)
+- **Real PostgreSQL adapter/repositories/migrations runtime + CI PostgreSQL service + concurrent PG tests**: not implemented/validated. Local PostgreSQL not installed/listening; existing Docker PG containers/volumes belong to other projects and were **not modified**.
+- **Real S3-compatible SDK adapter** (multipart/resume/signed URLs/integrity) + real/ephemeral S3 validation: not implemented/validated.
+- **GPU Bridge distributed PostgreSQL lease/idempotency validation**: not validated.
+- **Full inference lifecycle** with real provider polling/callback/result retrieval, confirmed settlement/refund/timeout/cancel: not integrated; credits reserved pending confirmed result.
+- **Runtime portability / Cloudflare Workers-safe split**: not claimable (Node/SQLite/FS coupling remains).
+- **Complete CI** (PG service, secret scanning, dependency audit gates, runtime import checks, all package builds in workflow where missing): partial.
+- **Frontend/admin full real-state completion, full observability, AEE native training**: pending/partial; **no training executed**.
+- **External validation (QvaPay merchant contract non-prod flow, PostgreSQL, S3, GPU providers): 0%.**
 
-## Pending problems / owner actions
-- Confirm official QvaPay **merchant invoice** webhook signature/header/status/field contract; run authorized non-production test before enabling production credit grants.
-- Provide authorized PostgreSQL staging target and validate transactional/idempotent/distributed behavior (no prod migration executed).
-- Choose production runtime boundary (Node stateful vs Workers-compatible split) and real object storage; do not claim Workers compatibility yet.
-- Implement/validate real inference provider result collection, timeout/cancel/settlement, and cost controls (no paid GPU used).
-- Review/authorize merge after independent audit/staging checks. No VPS changes, no deploys, no real payments, no GPU spend.
+## Conservative percentages
+- **Implementation:** ~57%
+- **Verified locally:** ~40% (SQLite/dev/mocks/tests/builds)
+- **Validated on real services:** 0%
+- **Production readiness:** ~27% — **NOT production-ready**
+
+## Owner/external actions
+1. Confirm official QvaPay merchant webhook contract; run authorized non-prod flow; configure verified secrets outside Git.
+2. Provide authorized PostgreSQL CI/staging target (or explicit approval for isolated local PG test instance) — no prod migration/VPS changes.
+3. Provide authorized S3-compatible target/credentials for validation.
+4. Authorize provider endpoint/result-collection validation with explicit cost controls (no paid execution default).
+5. Independent audit before merge/deploy.
