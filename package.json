@@ -1,0 +1,20 @@
+{
+  "name": "axyronatomic-platform",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AXYRON ATOMIC commercial SaaS platform (development workspace)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "dev:api": "npm run dev -w @axyron/api",
+    "dev:web": "npm run dev -w @axyron/web"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

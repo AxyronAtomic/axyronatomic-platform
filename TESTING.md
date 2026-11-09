@@ -10,3 +10,8 @@
 
 ## Ejecutado en FASE 0
 - Verificaciones manuales de entorno/repos (`git`, `gh`, checks de rutas/remotos). Sin suite automatizada aún.
+
+## Ejecutado en FASE 1 (local)
+- `npm install` (workspaces)
+- `npm run typecheck` — **OK** (api, web, shared)
+- `npm run test` — **OK** (4 tests: api health + inference-pending, web smoke, shared constants)
