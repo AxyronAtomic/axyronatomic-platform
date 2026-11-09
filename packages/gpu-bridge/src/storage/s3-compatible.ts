@@ -56,14 +56,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       throw new Error("s3_https_required");
     }
     this.region = cfg.region || "us-east-1";
-    this.prefix = (cfg.prefix || "").replace(/^\\/+|\\/+$/g, "");
+    this.prefix = (cfg.prefix || "").replace(/^\/+|\/+$/g, "");
     this.timeoutMs = cfg.requestTimeoutMs ?? 30_000;
     this.accessKeyId = cfg.accessKeyId;
     this.secretAccessKey = cfg.secretAccessKey;
   }
 
   private objectKey(key: string) {
-    if (!key || key.startsWith("/") || key.includes("\\0") || key.split("/").some(p => p === "..")) {
+    if (!key || key.startsWith("/") || key.includes("\0") || key.split("/").some(p => p === "..")) {
       throw new Error("invalid_object_key");
     }
     return [this.prefix, key].filter(Boolean).join("/");
@@ -71,13 +71,15 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
 
   private async request(input: S3Request): Promise<{ response: Response; bytes: Uint8Array }> {
     const now = new Date();
-    const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, "");
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
     const date = amzDate.slice(0, 8);
     const payload = input.body ?? new Uint8Array();
     const payloadHash = sha256(payload);
     const url = new URL(this.endpoint.toString());
-    const basePath = url.pathname.replace(/\\/$/, "");
-    const bucketPath = this.cfg.forcePathStyle === false ? "" : `/${encode(this.cfg.bucket)}`;
+    const basePath = url.pathname.replace(/\/$/, "");
+    const virtualHost = this.cfg.forcePathStyle === false;
+    if (virtualHost) url.hostname = `${this.cfg.bucket}.${url.hostname}`;
+    const bucketPath = virtualHost ? "" : `/${encode(this.cfg.bucket)}`;
     const keyPath = input.key ? `/${encodePath(input.key)}` : "";
     url.pathname = `${basePath}${bucketPath}${keyPath}` || "/";
     const query = { ...(input.query || {}) };
