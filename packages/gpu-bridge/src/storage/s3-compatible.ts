@@ -32,8 +32,21 @@ const encode = (value: string) =>
 const encodePath = (value: string) => value.split("/").map(encode).join("/");
 const xmlEscape = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-const xmlValue = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([\s\S]*?)</${tag}>`).exec(xml)?.[1] ?? null;
+const xmlUnescape = (value: string) =>
+  value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+    if (code[0] === "#") {
+      const hex = code[1]?.toLowerCase() === "x";
+      const point = Number.parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff
+        ? String.fromCodePoint(point)
+        : entity;
+    }
+    return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity;
+  });
+const xmlValue = (xml: string, tag: string) => {
+  const value = new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">").exec(xml)?.[1];
+  return value === undefined ? null : xmlUnescape(value.trim());
+};
 
 /**
  * S3-compatible ObjectStorageProvider using AWS Signature Version 4.
@@ -63,11 +76,11 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     }
     this.region = cfg.region || "us-east-1";
     if (!/^[a-z0-9-]{1,64}$/.test(this.region)) throw new Error("s3_region_invalid");
-    if (/[\\r\\n]/.test(cfg.accessKeyId) || /[\\r\\n]/.test(cfg.secretAccessKey) || /[\\r\\n]/.test(cfg.sessionToken || "")) {
+    if (/[\r\n]/.test(cfg.accessKeyId) || /[\r\n]/.test(cfg.secretAccessKey) || /[\r\n]/.test(cfg.sessionToken || "")) {
       throw new Error("s3_credentials_invalid");
     }
-    this.prefix = (cfg.prefix || "").replace(/^\\/+|\\/+$/g, "");
-    if (this.prefix && (this.prefix.includes("\\\\") || /[\\x00-\\x1f\\x7f]/.test(this.prefix) || this.prefix.split("/").some(part => part === "." || part === ".." || part === ""))) {
+    this.prefix = (cfg.prefix || "").replace(/^\/+|\/+$/g, "");
+    if (this.prefix && (this.prefix.includes("\\") || /[\x00-\x1f\x7f]/.test(this.prefix) || this.prefix.split("/").some(part => part === "." || part === ".." || part === ""))) {
       throw new Error("s3_prefix_invalid");
     }
     this.timeoutMs = cfg.requestTimeoutMs ?? 30_000;
@@ -138,7 +151,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       "AWS4-HMAC-SHA256",
       amzDate,
       scope,
-      sha256(canonicalRequest),
+      sha256(stringToSignSafe(canonicalRequest)),
     ].join("\n");
     const kDate = hmac(`AWS4${this.secretAccessKey}`, date);
     const kRegion = hmac(kDate, this.region);
@@ -230,6 +243,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     return { uploadId, key };
   }
 
+  async abortMultipart(input: { uploadId: string; key: string }) {
+    await this.request({
+      method: "DELETE",
+      key: this.objectKey(input.key),
+      query: { uploadId: input.uploadId },
+    });
+  }
+
   async putPart(input: { uploadId: string; key: string; part: PartUpload }) {
     if (!Number.isInteger(input.part.partNumber) || input.part.partNumber < 1 || input.part.partNumber > 10000) {
       throw new Error("invalid_multipart_part_number");
@@ -255,17 +276,41 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     if (!ordered.length || new Set(ordered.map(p => p.partNumber)).size !== ordered.length) {
       throw new Error("invalid_multipart_parts");
     }
-    const listed = await this.request({
-      method: "GET",
-      key: this.objectKey(input.key),
-      query: { uploadId: input.uploadId },
-    });
-    const xml = new TextDecoder().decode(listed.bytes);
-    const remoteParts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
-      partNumber: Number(xmlValue(match[1], "PartNumber")),
-      etag: xmlValue(match[1], "ETag"),
-      checksum: xmlValue(match[1], "ChecksumSHA256"),
-    }));
+    const remoteParts: Array<{ partNumber: number; etag: string | null; checksum: string | null }> = [];
+    let partNumberMarker: string | undefined;
+    const seenMarkers = new Set<string>();
+    for (;;) {
+      const listed = await this.request({
+        method: "GET",
+        key: this.objectKey(input.key),
+        query: { uploadId: input.uploadId, ...(partNumberMarker ? { "part-number-marker": partNumberMarker } : {}) },
+      });
+      const xml = new TextDecoder().decode(listed.bytes);
+      const pageParts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => {
+        const rawPartNumber = xmlValue(match[1], "PartNumber");
+        const partNumber = rawPartNumber && /^\d+$/.test(rawPartNumber) ? Number(rawPartNumber) : NaN;
+        if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10_000) {
+          throw new Error("s3_multipart_remote_part_number_invalid");
+        }
+        return {
+          partNumber,
+          etag: xmlValue(match[1], "ETag"),
+          checksum: xmlValue(match[1], "ChecksumSHA256"),
+        };
+      });
+      remoteParts.push(...pageParts);
+      if (xmlValue(xml, "IsTruncated") !== "true") break;
+      const nextMarker = xmlValue(xml, "NextPartNumberMarker");
+      if (!nextMarker || !/^\d+$/.test(nextMarker) || seenMarkers.has(nextMarker)) {
+        throw new Error("s3_multipart_listing_pagination_invalid");
+      }
+      seenMarkers.add(nextMarker);
+      partNumberMarker = nextMarker;
+    }
+    if (remoteParts.length !== ordered.length ||
+        new Set(remoteParts.map(part => part.partNumber)).size !== remoteParts.length) {
+      throw new Error("s3_multipart_remote_parts_mismatch");
+    }
     const completeParts = ordered.map(part => {
       const remote = remoteParts.find(candidate => candidate.partNumber === part.partNumber);
       if (!remote?.etag) throw new Error(`s3_multipart_part_missing:${part.partNumber}`);
@@ -278,13 +323,20 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const body = `<CompleteMultipartUpload>${completeParts.map(part =>
       `<Part><PartNumber>${part.partNumber}</PartNumber><ETag>${xmlEscape(part.etag)}</ETag></Part>`
     ).join("")}</CompleteMultipartUpload>`;
-    await this.request({
+    const completion = await this.request({
       method: "POST",
       key: this.objectKey(input.key),
       query: { uploadId: input.uploadId },
       body,
       contentType: "application/xml",
     });
+    // S3 may report a multipart completion failure in an XML Error body
+    // while still returning HTTP 200. Never treat that response as success.
+    const completionXml = new TextDecoder().decode(completion.bytes);
+    if (/<Error(?:\s|>)/.test(completionXml)) {
+      const code = xmlValue(completionXml, "Code") || "unknown";
+      throw new Error(`s3_multipart_completion_error:${code}`);
+    }
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
     let bytes = head.bytes ?? 0;
