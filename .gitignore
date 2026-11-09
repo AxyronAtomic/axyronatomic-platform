@@ -62,3 +62,4 @@ data/local/
 # Misc
 .tmp/
 tmp/
+out-atomic2-stub/
