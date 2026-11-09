@@ -67,3 +67,26 @@ test("returns null for an unknown persisted checkpoint manifest", async () => {
   const storage = new MockCloudObjectStorage();
   assert.equal(await readTrainingCheckpointManifest(storage, "jobs/missing/checkpoint.bin"), null);
 });
+
+test("rejects a checkpoint whose stored bytes were modified after manifest creation", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-tamper",
+    objectKey: "jobs/job-tamper/checkpoints/step-1.bin",
+    bytes: new TextEncoder().encode("original-checkpoint"),
+  });
+  await storage.put({ key: manifest.objectKey, bytes: new TextEncoder().encode("tampered-checkpoint") });
+  await assert.rejects(restoreTrainingCheckpoint(storage, manifest), /checkpoint_restore_verification_failed/);
+});
+
+test("rejects malformed persisted checkpoint manifests", async () => {
+  const storage = new MockCloudObjectStorage();
+  await storage.put({
+    key: "jobs/bad/checkpoint.bin.checkpoint.json",
+    bytes: new TextEncoder().encode(JSON.stringify({ jobId: "bad", sha256: "invalid" })),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, "jobs/bad/checkpoint.bin"),
+    /checkpoint_manifest_invalid/,
+  );
+});
