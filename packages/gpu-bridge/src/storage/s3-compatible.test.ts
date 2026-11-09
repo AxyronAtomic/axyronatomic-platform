@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { S3CompatibleObjectStorage } from "./s3-compatible.ts";
 
 const config = {
@@ -127,4 +128,52 @@ test("rejects traversal in configured object prefix and malformed signing settin
     () => new S3CompatibleObjectStorage({ ...config, sessionToken: "bad\\nheader" }),
     /s3_credentials_invalid/,
   );
+});
+
+test("completes multipart uploads only after verifying remote part checksums", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const bytes = new TextEncoder().encode("part1");
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const checksum = Buffer.from(digest, "hex").toString("base64");
+  const calls: string[] = [];
+  globalThis.fetch = async (_input, init) => {
+    const method = String(init?.method || "GET");
+    calls.push(method);
+    if (method === "GET") {
+      return new Response(
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>"etag-1"</ETag><ChecksumSHA256>${checksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        { status: 200 },
+      );
+    }
+    if (method === "HEAD") {
+      return new Response(null, { status: 200, headers: { "content-length": String(bytes.byteLength), "x-amz-meta-sha256": digest } });
+    }
+    return new Response("", { status: 200 });
+  };
+  try {
+    const result = await store.completeMultipart({
+      uploadId: "upload-1",
+      key: "run-1/model.bin",
+      parts: [{ partNumber: 1, sha256: digest }],
+    });
+    assert.equal(result.sha256, digest);
+    assert.equal(result.bytes, bytes.byteLength);
+    assert.equal(result.manifestKey, "run-1/model.bin.manifest.json");
+    assert.deepEqual(calls, ["GET", "POST", "HEAD", "PUT"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("returns null for missing S3 objects", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("missing", { status: 404 });
+  try {
+    assert.equal(await store.get("missing.bin"), null);
+    assert.equal(await store.head("missing.bin"), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
