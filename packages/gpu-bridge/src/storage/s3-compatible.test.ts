@@ -182,6 +182,52 @@ test("computes completed multipart size and checksum when HEAD metadata is absen
   }
 });
 
+test("paginates S3 ListParts before completing large multipart uploads", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const first = new TextEncoder().encode("part-one");
+  const second = new TextEncoder().encode("part-two");
+  const combined = new Uint8Array([...first, ...second]);
+  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const checksum = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("base64");
+  let calls = 0;
+  let secondPageUrl = "";
+  globalThis.fetch = async (input, init) => {
+    calls += 1;
+    if (init?.method === "GET" && calls === 1) {
+      return new Response(
+        "<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>\"etag-1\"</ETag><ChecksumSHA256>" + checksum(first) + "</ChecksumSHA256></Part><IsTruncated>true</IsTruncated><NextPartNumberMarker>1</NextPartNumberMarker></ListPartsResult>",
+        { status: 200 },
+      );
+    }
+    if (init?.method === "GET" && calls === 2) {
+      secondPageUrl = String(input);
+      return new Response(
+        "<ListPartsResult><Part><PartNumber>2</PartNumber><ETag>\"etag-2\"</ETag><ChecksumSHA256>" + checksum(second) + "</ChecksumSHA256></Part><IsTruncated>false</IsTruncated></ListPartsResult>",
+        { status: 200 },
+      );
+    }
+    if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": String(combined.byteLength) } });
+    if (init?.method === "GET") return new Response(combined, { status: 200 });
+    if (init?.method === "PUT") return new Response("", { status: 200 });
+    throw new Error("unexpected_s3_request");
+  };
+  try {
+    const result = await store.completeMultipart({
+      uploadId: "upload-paged",
+      key: "run-paged/model.bin",
+      parts: [{ partNumber: 1, sha256: hash(first) }, { partNumber: 2, sha256: hash(second) }],
+    });
+    assert.equal(result.bytes, combined.byteLength);
+    assert.equal(result.sha256, hash(combined));
+    assert.match(secondPageUrl, /part-number-marker=1/);
+    assert.equal(calls, 6);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("treats an S3 HTTP 200 XML Error as a failed multipart completion", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
