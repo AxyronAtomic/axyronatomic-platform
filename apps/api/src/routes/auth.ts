@@ -6,37 +6,59 @@ import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
+import { isPg, pg, tx } from "../lib/db.ts";
 
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
 const exposeDevTokens = process.env.APP_ENV !== "production" || process.env.EXPOSE_DEV_AUTH_TOKENS === "true";
 
-function createAuthToken(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
+function createAuthTokenSqlite(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
   const token = makeToken();
   const now = new Date();
   state.db.insert(authTokens).values({ id: randomUUID(), userId, kind, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + ttlMs), createdAt: now }).run();
   return token;
 }
-
-function consumeAuthToken(token: string, kind: "email_verify" | "password_reset") {
+async function createAuthTokenPg(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
+  const token = makeToken();
+  const now = new Date();
+  await pg().query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [randomUUID(), userId, kind, hashToken(token), new Date(now.getTime()+ttlMs), now]);
+  return token;
+}
+function consumeAuthTokenSqlite(token: string, kind: "email_verify" | "password_reset") {
   const now = new Date();
   const row = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(token)), eq(authTokens.kind, kind), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
   if (!row) return null;
   state.db.update(authTokens).set({ usedAt: now }).where(eq(authTokens.id, row.id)).run();
   return row;
 }
+async function consumeAuthTokenPg(token: string, kind: "email_verify" | "password_reset") {
+  return tx(async (cx) => {
+    const now = new Date();
+    const r = await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind=$3 AND expires_at>$1 AND used_at IS NULL RETURNING *`, [now, hashToken(token), kind]);
+    return r.rows[0] || null;
+  });
+}
 
 auth.post("/register", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email;
-  const now = new Date();
+  const email = parsed.data.email; const now = new Date(); const id = randomUUID();
+  if (isPg()) {
+    const ex = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [email]);
+    if (ex.rowCount) return c.json({ ok: false, error: "email_exists" }, 409);
+    const token = makeToken();
+    await tx(async (cx) => {
+      await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, hashPassword(parsed.data.password), now]);
+      await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
+    });
+    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+  }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
-  const id = randomUUID();
   state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
-  const token = createAuthToken(id, "email_verify", 24 * 3600_000);
+  const token = createAuthTokenSqlite(id, "email_verify", 24 * 3600_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
 });
@@ -45,7 +67,17 @@ auth.post("/verify-email", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const rec = consumeAuthToken(parsed.data.token, "email_verify");
+  if (isPg()) {
+    const rec = await consumeAuthTokenPg(parsed.data.token, "email_verify");
+    if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+    const now = new Date();
+    await tx(async (cx) => {
+      await cx.query(`UPDATE users SET email_verified_at=$1, updated_at=$1 WHERE id=$2`, [now, rec.user_id]);
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.email_verified','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
+    });
+    return c.json({ ok: true });
+  }
+  const rec = consumeAuthTokenSqlite(parsed.data.token, "email_verify");
   if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
   const now = new Date();
   state.db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, rec.userId)).run();
@@ -57,10 +89,17 @@ auth.post("/password-reset/request", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ email: emailSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   const response = { ok: true, delivery: "pending_provider" as const };
+  if (isPg()) {
+    const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
+    if (!u.rowCount) return c.json(response);
+    const token = await createAuthTokenPg(u.rows[0].id, "password_reset", 30 * 60_000);
+    await pg().query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_requested','user',$2,$3)`, [randomUUID(), u.rows[0].id, new Date()]);
+    return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
+  }
+  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   if (!user) return c.json(response);
-  const token = createAuthToken(user.id, "password_reset", 30 * 60_000);
+  const token = createAuthTokenSqlite(user.id, "password_reset", 30 * 60_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
   return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
@@ -69,7 +108,20 @@ auth.post("/password-reset/confirm", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const rec = consumeAuthToken(parsed.data.token, "password_reset");
+  if (isPg()) {
+    const ok = await tx(async (cx) => {
+      const now = new Date();
+      const rec = (await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind='password_reset' AND expires_at>$1 AND used_at IS NULL RETURNING *`, [now, hashToken(parsed.data.token)])).rows[0];
+      if (!rec) return null;
+      await cx.query(`UPDATE users SET password_hash=$1, updated_at=$2 WHERE id=$3`, [hashPassword(parsed.data.password), now, rec.user_id]);
+      await cx.query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, rec.user_id]);
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_completed','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
+      return rec;
+    });
+    if (!ok) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+    return c.json({ ok: true });
+  }
+  const rec = consumeAuthTokenSqlite(parsed.data.token, "password_reset");
   if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
   const now = new Date();
   state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
@@ -82,28 +134,36 @@ auth.post("/login", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email;
-  const ip = (c.req.header("x-forwarded-for") || "dev").slice(0, 128);
-  const now = new Date();
-  const since = new Date(now.getTime() - 15 * 60_000);
+  const email = parsed.data.email; const ip = (c.req.header("x-forwarded-for") || "dev").slice(0, 128); const now = new Date(); const since = new Date(now.getTime() - 15 * 60_000);
+  if (isPg()) {
+    const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
+    if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
+    const u = (await pg().query(`SELECT * FROM users WHERE email=$1 LIMIT 1`, [email])).rows[0];
+    const ok = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
+    if (!ok || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    const token = makeToken(); const sessionId = randomUUID();
+    await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
+    return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
+  }
   const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();
   if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
   const user = state.db.select().from(users).where(eq(users.email, email)).get();
   const ok = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
   state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
   if (!ok || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
-  const token = makeToken();
-  const sessionId = randomUUID();
+  const token = makeToken(); const sessionId = randomUUID();
   state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
 });
 
 auth.post("/logout", requireAuth, async (c) => {
-  state.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.id, c.get("sessionId"))).run();
+  if (isPg()) await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE id=$2`, [new Date(), c.get("sessionId")]);
+  else state.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.id, c.get("sessionId"))).run();
   return c.json({ ok: true });
 });
 
 auth.get("/me", requireAuth, async (c) => {
-  const u = c.get("user");
-  return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt } });
+  const u = c.get("user") as any;
+  return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
 });
