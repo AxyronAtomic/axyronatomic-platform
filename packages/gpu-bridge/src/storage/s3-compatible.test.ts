@@ -19,6 +19,23 @@ test("requires explicit credentials", () => {
   );
 });
 
+test("rejects newline-bearing credentials and normalizes safe prefixes", () => {
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, accessKeyId: "access" + String.fromCharCode(10) + "injected" }),
+    /s3_credentials_invalid/,
+  );
+  const store = new S3CompatibleObjectStorage({ ...config, prefix: "///checkpoints///" });
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  globalThis.fetch = async input => {
+    capturedUrl = String(input);
+    return new Response("", { status: 200 });
+  };
+  return store.put({ key: "run-1/model.bin", bytes: new Uint8Array([1]) }).then(() => {
+    assert.match(capturedUrl, /axyron-artifacts\/checkpoints\/run-1\/model\.bin$/);
+  }).finally(() => { globalThis.fetch = originalFetch; });
+});
+
 test("rejects non-TLS remote endpoints", () => {
   assert.throws(
     () => new S3CompatibleObjectStorage({ ...config, endpoint: "http://objects.example.test" }),
