@@ -15,7 +15,7 @@ import { sha256HexPortable } from "./hash.ts";
 export type IdemClaim =
   | { kind: "fresh"; ownerToken: string }
   | { kind: "replay"; status: number; body: unknown }
-  | { kind: "conflict"; reason: "idempotency_payload_conflict" | "idempotency_key_mismatch" | "idempotency_nonce_conflict" }
+  | { kind: "conflict"; reason: "idempotency_payload_conflict" | "idempotency_key_mismatch" | "idempotency_key_required" | "idempotency_nonce_conflict" }
   | { kind: "processing"; retryable: boolean };
 
 export interface IdempotencyEnv { workerSessionId: string; requestId: string; nonce: string; type: string; payload: unknown }
@@ -43,7 +43,7 @@ function recordExpiry(now: number, ttlMs: number) { return new Date(now + ttlMs)
 export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { idempotencyKey?: string }, opts: IdempotencyPolicy = {}): Promise<IdemClaim> {
   const required = opts.requireIdempotencyKey ?? true;
   const keyCheck = validateIdempotencyKeyPolicy(env.idempotencyKey, env.requestId, required);
-  if (!keyCheck.ok) return { kind: "conflict", reason: keyCheck.reason === "idempotency_key_mismatch" ? "idempotency_key_mismatch" : "idempotency_key_mismatch" };
+  if (!keyCheck.ok) return { kind: "conflict", reason: keyCheck.reason };
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS; const leaseMs = opts.leaseMs ?? DEFAULT_LEASE_MS; const nowMs = Date.now(); const now = new Date(nowMs);
   const pHash = await canonicalPayloadHash(env.payload);
   // Cleanup expired retained completed/failed records only (never delete active processing by lease here except by lease recovery rules).

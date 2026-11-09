@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
+import { conversations, getBalance, gpuJobs, markInferenceJobQueued, messages, releaseInference, reserveCredits } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator } from "../lib/gpu.ts";
@@ -51,7 +51,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   }
 
   const jobId = randomUUID();
-  state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson: JSON.stringify({ conversationId: convId, messageId: msgId, req }), createdAt: now, updatedAt: now }).run();
+  state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson: JSON.stringify({ conversationId: convId, messageId: msgId, req }), createdAt: now, updatedAt: now, consumedCredits: null, providerJobId: null, resultJson: null, error: null, lastProviderStatus: "reserved", queuedAt: null, runningAt: null, settledAt: null, canceledAt: null }).run();
   try { reserveCredits(state.db, userId, estimated, jobId); } catch {
     state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
     return c.json({ ok: false, error: "insufficient_credits", inference: "not_started" }, 402);
@@ -68,12 +68,12 @@ chat.post("/conversations/:id/messages", async (c) => {
     return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: getBalance(state.db, userId) }, 202);
   }
 
-  state.db.update(gpuJobs).set({ status: "queued", provider: run.provider, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
-  settleInference(state.db, userId, jobId, estimated, estimated);
+  markInferenceJobQueued(state.db, jobId, { providerJobId: run.providerJobId, providerStatus: "submitted" });
+  state.db.update(gpuJobs).set({ provider: run.provider, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
   const assistantId = randomUUID();
-  const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Recolección de resultado/streaming real pendiente de integración de endpoint autorizado.`;
+  const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real aún no confirmado; créditos reservados, no liquidados.`;
   state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", provider: run.provider, providerJobId: run.providerJobId, balance: getBalance(state.db, userId) }, 202);
+  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: getBalance(state.db, userId) }, 202);
 });
 
 chat.get("/conversations/:id/messages", (c) => {

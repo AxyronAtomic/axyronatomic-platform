@@ -20,9 +20,14 @@ function bridgeErrorStatus(msg: string) {
   if (/expired|token_expired|authorization_missing_or_expired/.test(msg)) return 410;
   if (/not_assigned|not_authorized|action_not_authorized|worker_mismatch/.test(msg)) return 403;
   if (/not_found/.test(msg)) return 404;
-  if (/invalid_|job_id_required|idempotency_key_required/.test(msg)) return 400;
+  if (/idempotency_key_required/.test(msg)) return 400;
+  if (/invalid_|job_id_required/.test(msg)) return 400;
   if (/replay|conflict|nonce/.test(msg)) return 409;
   return 403;
+}
+function claimConflictStatus(reason: string) {
+  if (reason === "idempotency_key_required") return 400;
+  return 409;
 }
 
 async function requireWorker(c: any) {
@@ -69,7 +74,7 @@ gpuBridgeWorker.post("/report", async (c) => {
     const idemKey = c.req.header("idempotency-key");
     const claim = await claimIdempotentRequest(getDb(), { ...env, idempotencyKey: idemKey }, { requireIdempotencyKey: true });
     if (claim.kind === "replay") return c.json(claim.body, claim.status as any);
-    if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, 409);
+    if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
     ownerToken = claim.ownerToken;
     const action = actionForMessageType(env.type as any);

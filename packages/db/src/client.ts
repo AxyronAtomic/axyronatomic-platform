@@ -5,11 +5,22 @@ import fs from "node:fs";
 import path from "node:path";
 
 export type AppDb = ReturnType<typeof drizzle<typeof schema>>;
+export type DbHandle = { db: AppDb; sqlite: Database.Database; dbPath: string };
 
-export function createDb(dbPath = process.env.DATABASE_PATH || "/tmp/opencode/axyron-dev.sqlite") {
+export function createDb(dbPath = process.env.DATABASE_PATH || "/tmp/opencode/axyron-dev.sqlite"): DbHandle {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const sqlite = new Database(dbPath);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
-  return { db: drizzle(sqlite, { schema }), sqlite, dbPath };
+  sqlite.pragma("busy_timeout = 5000");
+  const db = drizzle(sqlite, { schema });
+  // Dev/SQLite convenience for transactional helpers; PostgreSQL adapter must provide equivalent transaction semantics.
+  (db as any)._sqlite = sqlite;
+  (db as any)._dbPath = dbPath;
+  return { db, sqlite, dbPath };
 }
+
+export function getSqlite(db: AppDb): Database.Database | null {
+  return (db as any)._sqlite ?? (db as any).sqlite ?? null;
+}
+

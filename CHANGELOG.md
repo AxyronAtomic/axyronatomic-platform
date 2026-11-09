@@ -66,3 +66,10 @@
 
 ## Production completion docs (2026-11-09)
 - Added `PRODUCTION_MASTER_PLAN`, `OWNER_ACTION_PLAN`, `PROJECT_PROGRESS`, `PRODUCTION_GATES`; fixed minor AEE route TS typing. Local validations green; no production claims, no deploys/external connections/GPU/training/payments.
+
+## 2026-11-09 — Independent-audit corrective pass (local branch)
+- Hardened inference credit lifecycle: transactional/idempotent transitions; chat no longer consumes credits on submit; submitted jobs remain reserved pending confirmed result.
+- Hardened QvaPay/billing/webhooks: server-computed pricing, local expectedCredits source of truth, webhook amount/id/status guards, event dedupe, idempotent paid grant.
+- Hardened auth/admin: safer proxy-gated IP handling, email+IP login throttling, optional email verification gate, session list/logout-all, admin credit adjustment idempotency.
+- Added safe additive DB migration fields and `balance_after`; GPU Bridge idempotency reason mapping fix.
+- Added API/DB tests; full workspace typecheck/test/web build passing locally. No deploys, GPU, or real payments.

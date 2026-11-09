@@ -47,12 +47,13 @@ admin.post("/subscriptions/assign", async (c) => {
 
 admin.post("/credits/adjust", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500) }).safeParse(body);
+  const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500), idempotencyKey: z.string().min(8).max(128).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const now = new Date();
-  addLedger(state.db, { userId: parsed.data.userId, type: "adjust_admin", source: "admin", amount: parsed.data.amount, refType: "admin_adjustment", refId: randomUUID(), meta: { reason: parsed.data.reason, actor: c.get("user").id } });
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted", targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
-  return c.json({ ok: true });
+  const refId = parsed.data.idempotencyKey ? `admin-adjust:${parsed.data.idempotencyKey}` : randomUUID();
+  const r = addLedger(state.db, { userId: parsed.data.userId, type: "adjust_admin", source: "admin", amount: parsed.data.amount, refType: "admin_adjustment", refId, idempotencyKey: parsed.data.idempotencyKey ? `admin-adjust:${parsed.data.userId}:${parsed.data.idempotencyKey}` : undefined, meta: { reason: parsed.data.reason, actor: c.get("user").id } });
+  if (!r.deduped) state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted", targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
+  return c.json({ ok: true, deduped: r.deduped, balance: r.balance });
 });
 
 admin.post("/users/:id/status", async (c) => {
@@ -65,3 +66,29 @@ admin.post("/users/:id/status", async (c) => {
   return c.json({ ok: true });
 });
 
+
+admin.get("/inference/jobs", (c) => c.json({ ok: true, jobs: state.db.select().from(gpuJobs).orderBy(desc(gpuJobs.createdAt)).limit(200).all() }));
+
+admin.post("/inference/jobs/:id/settle", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = z.object({ consumedCredits: z.number().int().min(0).max(1000000), providerStatus: z.string().max(120).optional(), result: z.unknown().optional(), note: z.string().max(500).optional() }).safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const job = state.db.select().from(gpuJobs).where(eq(gpuJobs.id, c.req.param("id"))).get();
+  if (!job) return c.json({ ok: false, error: "not_found" }, 404);
+  try {
+    const r = (await import("@axyron/db")).settleInference(state.db, job.userId, job.id, parsed.data.consumedCredits, job.reservedCredits, { result: parsed.data.result ?? { note: parsed.data.note || "admin_confirmed_result", realProviderValidated: false }, providerStatus: parsed.data.providerStatus || "confirmed" });
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "inference.job_settled", targetType: "gpu_job", targetId: job.id, metaJson: JSON.stringify({ consumedCredits: parsed.data.consumedCredits, deduped: r.deduped }), createdAt: new Date() }).run();
+    return c.json({ ok: true, ...r });
+  } catch (e) { return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 409); }
+});
+
+admin.post("/inference/jobs/:id/fail", async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = z.object({ error: z.string().max(500).optional(), status: z.enum(["failed","canceled"]).default("failed") }).safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const job = state.db.select().from(gpuJobs).where(eq(gpuJobs.id, c.req.param("id"))).get();
+  if (!job) return c.json({ ok: false, error: "not_found" }, 404);
+  const r = (await import("@axyron/db")).releaseInference(state.db, job.userId, job.id, job.reservedCredits, parsed.data.status, parsed.data.error || parsed.data.status);
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "inference.job_released", targetType: "gpu_job", targetId: job.id, metaJson: JSON.stringify({ status: parsed.data.status, deduped: r.deduped }), createdAt: new Date() }).run();
+  return c.json({ ok: true, ...r });
+});

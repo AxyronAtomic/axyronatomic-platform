@@ -112,6 +112,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
   addColumn(sqlite, "protocol_idempotency", "record_expires_at", "record_expires_at INTEGER");
   addColumn(sqlite, "protocol_idempotency", "last_error", "last_error TEXT");
   addColumn(sqlite, "protocol_idempotency", "updated_at", "updated_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "provider_job_id", "provider_job_id TEXT");
+  addColumn(sqlite, "gpu_jobs", "last_provider_status", "last_provider_status TEXT");
+  addColumn(sqlite, "gpu_jobs", "queued_at", "queued_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "running_at", "running_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "settled_at", "settled_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "canceled_at", "canceled_at INTEGER");
+  addColumn(sqlite, "invoices", "webhook_event_id", "webhook_event_id TEXT");
+  addColumn(sqlite, "invoices", "provider_status", "provider_status TEXT");
   migrateAee(sqlite);
 }
 
