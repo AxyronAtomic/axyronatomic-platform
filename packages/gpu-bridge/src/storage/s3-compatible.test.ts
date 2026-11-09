@@ -197,6 +197,27 @@ test("computes completed multipart size and checksum when HEAD metadata is absen
   }
 });
 
+test("rejects malformed remote multipart part numbers", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    "<ListPartsResult><Part><ETag>\\"etag-1\\"</ETag><ChecksumSHA256>AAAA</ChecksumSHA256></Part></ListPartsResult>",
+    { status: 200 },
+  );
+  try {
+    await assert.rejects(
+      store.completeMultipart({
+        uploadId: "upload-invalid",
+        key: "run-invalid/model.bin",
+        parts: [{ partNumber: 1, sha256: "0".repeat(64) }],
+      }),
+      /s3_multipart_remote_part_number_invalid/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("paginates S3 ListParts before completing large multipart uploads", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
