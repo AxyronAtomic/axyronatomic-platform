@@ -20,3 +20,4 @@ export * from "./communication/canonical.ts";
 export * from "./communication/hash.ts";
 export * from "./persistence/contracts.ts";
 export * from "./storage/s3-compatible.ts";
+export * from "./storage/factory.ts";
