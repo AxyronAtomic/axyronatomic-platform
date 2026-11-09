@@ -1,0 +1,64 @@
+# OS / editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.code-workspace
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+*secret*
+*token*
+*.keystore
+
+# Dependencies
+node_modules/
+.pnpm-store/
+vendor/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build / output
+dist/
+build/
+out/
+.next/
+.wrangler/
+.dev.vars
+*.tsbuildinfo
+
+# Test / coverage
+coverage/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.playwright-report/
+test-results/
+
+# Logs
+*.log
+logs/
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+data/local/
+
+# Misc
+.tmp/
+tmp/
