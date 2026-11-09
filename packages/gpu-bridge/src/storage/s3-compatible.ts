@@ -192,7 +192,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
 
   async initMultipart(key: string, meta: Record<string, string> = {}) {
     const headers: Record<string, string> = {};
-    for (const [name, value] of Object.entries({ ...meta, sha256: "multipart-pending" })) {
+    for (const [name, value] of Object.entries(meta)) {
       if (!/^[a-z0-9-]+$/i.test(name) || /[\r\n]/.test(value)) throw new Error("invalid_object_metadata");
       headers[`x-amz-meta-${name.toLowerCase()}`] = value;
     }
@@ -263,11 +263,15 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     });
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
-    const bytes = head.bytes ?? 0;
+    const objectBytes = await this.get(input.key);
+    if (!objectBytes) throw new Error("s3_completed_object_unreadable");
+    const digest = sha256(objectBytes);
+    const bytes = head.bytes ?? objectBytes.byteLength;
+    if (bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
     const manifestKey = `${input.key}.manifest.json`;
     const manifest = {
       key: input.key,
-      sha256: head.sha256 ?? null,
+      sha256: digest,
       bytes,
       parts: ordered,
       completedAt: new Date().toISOString(),
@@ -277,7 +281,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       bytes: new TextEncoder().encode(JSON.stringify(manifest)),
       contentType: "application/json",
     });
-    return { key: input.key, sha256: head.sha256 || "", bytes, manifestKey };
+    return { key: input.key, sha256: digest, bytes, manifestKey };
   }
 
   async getManifest(manifestKey: string) {
