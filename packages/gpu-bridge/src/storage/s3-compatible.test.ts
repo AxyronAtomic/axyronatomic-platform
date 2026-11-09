@@ -148,6 +148,40 @@ test("rejects traversal in configured object prefix and malformed signing settin
 });
 
 
+test("computes completed multipart size and checksum when HEAD metadata is absent", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const objectBytes = new TextEncoder().encode("multipart-object");
+  const partChecksum = createHash("sha256").update(objectBytes).digest("base64");
+  let calls = 0;
+  globalThis.fetch = async (_input, init) => {
+    calls += 1;
+    if (init?.method === "GET" && calls === 1) {
+      return new Response(
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>"etag-1"</ETag><ChecksumSHA256>${partChecksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        { status: 200 },
+      );
+    }
+    if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": "0" } });
+    if (init?.method === "GET") return new Response(objectBytes, { status: 200 });
+    if (init?.method === "PUT") return new Response("", { status: 200 });
+    throw new Error("unexpected_s3_request");
+  };
+  try {
+    const result = await store.completeMultipart({
+      uploadId: "upload-2",
+      key: "run-2/model.bin",
+      parts: [{ partNumber: 1, sha256: createHash("sha256").update(objectBytes).digest("hex") }],
+    });
+    assert.equal(result.bytes, objectBytes.byteLength);
+    assert.equal(result.sha256, createHash("sha256").update(objectBytes).digest("hex"));
+    assert.equal(calls, 5);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("treats an S3 HTTP 200 XML Error as a failed multipart completion", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
