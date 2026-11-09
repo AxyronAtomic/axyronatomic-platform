@@ -40,8 +40,17 @@ webhooks.post("/qvapay", async (c) => {
       }
       if (inv.status === "paid") return { ok: true, idempotent: true };
       if (status === "paid" || status === "completed" || status === "success") {
+        const paidAmount = Number(body.amount);
+        const expectedAmountCents = Number(inv.amount_cents);
         const meta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
-        const credits = Number(body.credits ?? body.meta?.credits ?? meta.credits ?? 0);
+        const credits = Number(meta.credits ?? meta.expectedCredits ?? 0);
+        if (!Number.isFinite(paidAmount) || Math.round(paidAmount * 100) !== expectedAmountCents) {
+          await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.amount_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ expectedAmountCents, receivedAmount: body.amount }), new Date()]);
+          return { ok: false, error: "amount_mismatch" };
+        }
+        if (!Number.isSafeInteger(credits) || credits <= 0 || inv.kind !== "credits") {
+          return { ok: false, error: "invalid_invoice_credit_metadata" };
+        }
         await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status<>'paid'`, [new Date(), JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }), inv.id]);
         // grant via SQL idempotent ledger insert under same tx
         if (credits > 0) {
@@ -67,8 +76,17 @@ webhooks.post("/qvapay", async (c) => {
   }
   if (inv.status === "paid") return c.json({ ok: true, idempotent: true });
   if (status === "paid" || status === "completed" || status === "success") {
+    const paidAmount = Number(body.amount);
+    const expectedAmountCents = Number(inv.amountCents);
     const meta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
-    const credits = Number(body.credits ?? body.meta?.credits ?? meta.credits ?? 0);
+    const credits = Number(meta.credits ?? meta.expectedCredits ?? 0);
+    if (!Number.isFinite(paidAmount) || Math.round(paidAmount * 100) !== expectedAmountCents) {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.amount_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ expectedAmountCents, receivedAmount: body.amount }), createdAt: new Date() }).run();
+      return c.json({ ok: false, error: "amount_mismatch" });
+    }
+    if (!Number.isSafeInteger(credits) || credits <= 0 || inv.kind !== "credits") {
+      return c.json({ ok: false, error: "invalid_invoice_credit_metadata" });
+    }
     state.db.update(invoices).set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }) }).where(eq(invoices.id, inv.id)).run();
     if (credits > 0) await ledger().addLedger({ userId: inv.userId, type: "grant_purchase", source: "purchase", amount: Math.trunc(credits), refType: "invoice", refId: inv.id, idempotencyKey: `qvapay:${providerInvoiceId}` } as any);
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, credits }), createdAt: new Date() }).run();
