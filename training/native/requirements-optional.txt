@@ -1,0 +1,4 @@
+# Optional for accelerated/large-scale runs (not required for phase-11 unit tests)
+numpy
+torch
+tokenizers
