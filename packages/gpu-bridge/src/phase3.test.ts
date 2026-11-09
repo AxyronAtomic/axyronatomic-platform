@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createDb, migrateSchema, users } from "@axyron/db";
-import { createExperiment, createTrainingJob, createWorker, registerWorkerSession, authorizeJobForWorker, revokeWorkerSession, consumeProtocolNonce } from "./controller/jobs.ts";
+import { createExperiment, createTrainingJob, createWorker, registerWorkerSession, authorizeJobForWorker, revokeWorkerSession } from "./controller/jobs.ts";
+import { claimIdempotentRequest } from "./communication/idempotency.ts";
 import { authorizeWorkerJobAction, revokeJobAuthorizationsForWorker } from "./controller/portable.ts";
 import { HttpWorkerClient } from "./transport/http-worker-client.ts";
 import { LocalFsObjectStore } from "./storage/persistent.ts";
@@ -43,8 +44,9 @@ test("expired authorization and invalid TTL/identifiers rejected", () => {
   authorizeJobForWorker(db, adminId, j.id, w.id, 1);
   sqlite.prepare("UPDATE job_authorizations SET expires_at=?").run(Date.now() - 60_000);
   assert.throws(() => authorizeWorkerJobAction(db, w.id, j.id, "report"), /authorization_missing_or_expired/);
-  assert.equal(consumeProtocolNonce(db, w.id, "nonce-a-12345678", "req-a-12345678"), true);
-  assert.equal(consumeProtocolNonce(db, w.id, "nonce-a-12345678", "req-a-12345678"), false);
+  const envA:any={protocol:"axyron.gpu-bridge.v1",type:"job.report",requestId:"req-a-12345678",nonce:"nonce-a-12345678",ts:new Date().toISOString(),workerSessionId:w.id,jobId:j.id,payload:{step:1}};
+  assert.equal(claimIdempotentRequest(db, envA).kind, "fresh");
+  assert.equal(claimIdempotentRequest(db, {...envA, payload:{step:2}}).kind, "conflict");
   sqlite.close();
 });
 

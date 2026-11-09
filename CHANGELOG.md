@@ -43,3 +43,10 @@
 - Hardened authorization: per-action checks (report/checkpoint/complete/fail/cancel), worker/job binding, TTL/identifier validation, immediate revocation (worker + job auths), replay/idempotency controls.
 - Added portable HTTP worker client (fetch, timeout/retries/idempotency key) and persistent-dev `LocalFsObjectStore` + upload/resume hash verification helpers; simulated/persistent-dev adapters kept separate from cloud production adapters.
 - Completed Colab notebook Phase 3 scaffold (authorized-only flow, no real training). Synced PRODUCTION_READINESS/ROADMAP/GPU_BRIDGE/INFRASTRUCTURE_MIGRATION. Cloudflare runtime compatibility noted (Node/SQLite/FS not assumed in Workers). No deploy/training/credits.
+
+## 2026-11-09 (GPU Bridge Phase 4 security/consistency)
+- Unified protocol/actions with `job.cancel`; strict envelope/action/ID validation.
+- Durable idempotency table (`protocol_idempotency`) storing request/nonce/type/payload hash/status/response; replay returns original response; same requestId+different payload conflicts. Worker client sends idempotency key and avoids unsafe retries.
+- HTTPS required (localhost dev explicit exception); redirects not followed; safer retry policy.
+- Stronger authz/action validation and SQLite-dev transactions for critical operations (not claimed as PostgreSQL production atomicity).
+- Mock cloud multipart/storage contracts for testable transfer manifests; Colab notebook aligned. No real connections/training/deploy.

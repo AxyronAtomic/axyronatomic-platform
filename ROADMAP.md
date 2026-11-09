@@ -40,3 +40,7 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 ## 2026-11-09 (GPU Bridge Phase 3 hardening)
 - **PROBADO LOCALMENTE (simulado/mocks):** authz por acción en report/complete/fail/checkpoint/cancel, revocación inmediata (worker/auth), TTL/IDs validados, rechazo cross-worker, replay, cliente HTTP worker (fetch mock retries/idempotency), adapters storage portable (mem+FS dev) con SHA/manifest/resume helper, notebook Colab Phase 3 scaffold, docs sincronizados.
 - **PENDIENTE / NO VALIDADO REAL:** control plane desplegado accesible, Colab/GPU autorizado real, storage cloud multipart real, replay store distribuido, KMS, ejecución/reanudación/transferencia real, entrenamiento real autorizado.
+
+## 2026-11-09 (GPU Bridge Phase 4 security/consistency)
+- **IMPLEMENTADO/PROBADO LOCALMENTE:** `job.cancel` coherente, idempotencia durable con replay/conflicto de payload, HTTPS+redirect guards, validación estricta de acciones/IDs, transacciones SQLite dev en paths críticos, contratos mock cloud multipart, notebook alineado.
+- **PENDIENTE:** PostgreSQL productivo/atomicidad multi-nodo, object storage cloud real, replay distribuido, Colab/control plane/transferencia reales validados, migración ejecutada.

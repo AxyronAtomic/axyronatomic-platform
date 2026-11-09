@@ -161,13 +161,24 @@ export const jobAuthorizations = sqliteTable("job_authorizations", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
 
-export const protocolNonces = sqliteTable("protocol_nonces", {
+export const protocolIdempotency = sqliteTable("protocol_idempotency", {
   id: text("id").primaryKey(),
   workerSessionId: text("worker_session_id").notNull().references(() => workerSessions.id),
-  nonce: text("nonce").notNull(),
   requestId: text("request_id").notNull(),
+  nonce: text("nonce").notNull(),
+  messageType: text("message_type").notNull(),
+  payloadHash: text("payload_hash").notNull(),
+  responseStatus: integer("response_status").notNull(),
+  responseJson: text("response_json").notNull(),
+  status: text("status", { enum: ["processing", "completed"] }).notNull().default("completed"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-}, (t)=>({ uniq: uniqueIndex("protocol_nonce_uniq").on(t.workerSessionId, t.nonce, t.requestId) }));
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+}, (t)=>({
+  reqUniq: uniqueIndex("protocol_idem_req_uniq").on(t.workerSessionId, t.requestId),
+  nonceUniq: uniqueIndex("protocol_idem_nonce_uniq").on(t.workerSessionId, t.nonce),
+}));
+// Legacy table name kept for migration compatibility; prefer protocolIdempotency.
+export const protocolNonces = protocolIdempotency;
 
 export const trainingExperiments = sqliteTable("training_experiments", {
   id: text("id").primaryKey(),

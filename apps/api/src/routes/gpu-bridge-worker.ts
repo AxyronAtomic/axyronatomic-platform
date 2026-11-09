@@ -3,49 +3,73 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
 import { getDb } from "../lib/state.ts";
-import { verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, consumeProtocolNonce, heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction } from "@axyron/gpu-bridge";
+import {
+  verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
+  heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
+  claimIdempotentRequest, completeIdempotentRequest, actionForMessageType,
+} from "@axyron/gpu-bridge";
 
 export const gpuBridgeWorker = new Hono();
+
+type WorkerError = "worker_unauthorized" | "worker_token_expired" | "worker_revoked" | "invalid_envelope" | "worker_mismatch" | "replay_detected" | "idempotency_conflict" | "idempotency_processing";
+function statusFor(err: WorkerError) {
+  return ({ worker_unauthorized: 401, worker_token_expired: 401, worker_revoked: 403, invalid_envelope: 400, worker_mismatch: 403, replay_detected: 409, idempotency_conflict: 409, idempotency_processing: 409 } as const)[err] || 400;
+}
+function bridgeErrorStatus(msg: string) {
+  if (/worker_revoked|token_revoked/.test(msg)) return 403;
+  if (/expired|token_expired|authorization_missing_or_expired/.test(msg)) return 410;
+  if (/not_assigned|not_authorized|action_not_authorized|worker_mismatch/.test(msg)) return 403;
+  if (/not_found/.test(msg)) return 404;
+  if (/invalid_|job_id_required/.test(msg)) return 400;
+  if (/replay/.test(msg)) return 409;
+  return 403;
+}
 
 async function requireWorker(c: any) {
   const auth = c.req.header("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const sessionId = c.req.header("x-worker-session-id") || "";
-  if (!token || !sessionId) return { ok: false as const, error: "worker_unauthorized" };
-  const db = getDb(); const row = db.select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
-  if (!row || row.status === "revoked" || !row.tokenHash || row.tokenRevokedAt) return { ok: false as const, error: "worker_unauthorized" };
-  if (row.tokenExpiresAt && row.tokenExpiresAt < new Date()) return { ok: false as const, error: "worker_token_expired" };
-  if (!verifyWorkerToken(token, row.tokenHash)) return { ok: false as const, error: "worker_unauthorized" };
+  if (!token || !sessionId) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
+  const row = getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
+  if (!row || !row.tokenHash) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
+  if (row.status === "revoked" || row.tokenRevokedAt) return { ok: false as const, error: "worker_revoked" as WorkerError };
+  if (row.tokenExpiresAt && row.tokenExpiresAt < new Date()) return { ok: false as const, error: "worker_token_expired" as WorkerError };
+  if (!verifyWorkerToken(token, row.tokenHash)) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   return { ok: true as const, worker: row };
 }
 
 gpuBridgeWorker.post("/poll", async (c) => {
-  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, 401);
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const job = pollAuthorizedJob(getDb(), r.worker.id);
   return c.json({ ok: true, worker: { id: r.worker.id, readiness: r.worker.readiness, status: r.worker.status }, authorizedJob: job, protocol: "axyron.gpu-bridge.v1", realSessionValidated: false });
 });
 
 gpuBridgeWorker.post("/heartbeat", async (c) => {
-  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, 401);
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const body = await c.req.json().catch(() => ({}));
-  heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {});
-  return c.json({ ok: true });
+  try { heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {}); return c.json({ ok: true }); }
+  catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }
 });
 
 const reportPayload = z.object({
-  protocol: z.literal("axyron.gpu-bridge.v1"), type: z.string(), requestId: z.string().min(8).max(128), nonce: z.string().min(8).max(128), ts: z.string(), workerSessionId: z.string(), jobId: z.string().optional(), payload: z.unknown(),
-});
+  protocol: z.literal("axyron.gpu-bridge.v1"), type: z.string(), requestId: z.string().min(8).max(128), nonce: z.string().min(8).max(128),
+  ts: z.string(), workerSessionId: z.string().min(8).max(128), jobId: z.string().min(1).max(128).optional(), payload: z.unknown(),
+}).strict();
 
 gpuBridgeWorker.post("/report", async (c) => {
-  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, 401);
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const raw = await c.req.json().catch(() => null);
   const parsedEnv = reportPayload.safeParse(raw);
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
   try {
-    const env = parseEnvelope(parsedEnv.data); validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
+    const env = parseEnvelope(parsedEnv.data);
+    validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
     if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch" }, 403);
-    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId)) return c.json({ ok: false, error: "replay_detected" }, 409);
-    const action = env.type === "job.accept" ? "report" : env.type.replace("job.", "");
+    const claim = claimIdempotentRequest(getDb(), env);
+    if (claim.kind === "replay") return c.json(claim.body, claim.status as any);
+    if (claim.kind === "conflict") return c.json({ ok: false, error: "idempotency_conflict", requestId: env.requestId }, 409);
+    if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId }, 409);
+    const action = actionForMessageType(env.type as any);
     if (env.jobId) authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action);
     if (env.type === "job.checkpoint" && env.jobId) {
       const p = z.object({ step: z.number().int().nonnegative().optional(), uri: z.string().max(2048).optional(), sha256: z.string().max(128).optional(), bytes: z.number().int().nonnegative().max(1024*1024*1024*64).optional(), verified: z.boolean().default(false), transferred: z.boolean().default(false), meta: z.unknown().optional() }).parse(env.payload);
@@ -54,6 +78,11 @@ gpuBridgeWorker.post("/report", async (c) => {
       const status = env.type === "job.complete" ? "completed" : env.type === "job.fail" ? "failed" : env.type === "job.accept" ? "running" : env.type === "job.cancel" ? "canceled" : "running";
       updateJobStatus(getDb(), env.jobId, status, { metrics: env.payload, error: (env.payload as any)?.error }, { workerSessionId: r.worker.id, action });
     }
-    return c.json({ ok: true, accepted: true, requestId: env.requestId });
-  } catch (e) { return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 403); }
+    const body = { ok: true, accepted: true, requestId: env.requestId, idempotent: false };
+    completeIdempotentRequest(getDb(), r.worker.id, env.requestId, 200, { ...body, idempotent: true });
+    return c.json(body);
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
+  }
 });

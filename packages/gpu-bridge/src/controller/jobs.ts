@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { auditLog, jobAuthorizations, protocolNonces, trainingCheckpoints, trainingExperiments, trainingJobs, workerSessions } from "@axyron/db";
+import { auditLog, jobAuthorizations, protocolIdempotency, trainingCheckpoints, trainingExperiments, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import type { NativeModelConfig } from "../types.ts";
 import { validateNativeModelConfig } from "../experiments/config.ts";
+import { validateAllowedActions } from "../communication/protocol.ts";
 import { authorizeWorkerJobAction, revokeJobAuthorizationsForWorker, validateTtlMinutes } from "./portable.ts";
 
 export function listWorkers(db: AppDb) { return db.select().from(workerSessions).orderBy(desc(workerSessions.createdAt)).all(); }
@@ -25,14 +26,17 @@ export function registerWorkerSession(db: AppDb, id: string, hardware: unknown, 
 
 export function revokeWorkerSession(db: AppDb, actorUserId: string, id: string) {
   const now = new Date();
-  db.update(workerSessions).set({ status: "revoked", tokenRevokedAt: now, updatedAt: now }).where(eq(workerSessions.id, id)).run();
-  revokeJobAuthorizationsForWorker(db, actorUserId, id);
-  db.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.worker_revoked", targetType: "worker_session", targetId: id, createdAt: now }).run();
+  db.transaction((tx) => {
+    tx.update(workerSessions).set({ status: "revoked", tokenRevokedAt: now, updatedAt: now }).where(eq(workerSessions.id, id)).run();
+    tx.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.workerSessionId, id), isNull(jobAuthorizations.revokedAt))).run();
+    tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.worker_revoked", targetType: "worker_session", targetId: id, createdAt: now }).run();
+  });
 }
 
 export function heartbeatWorker(db: AppDb, id: string, metrics?: unknown) {
   const worker = db.select().from(workerSessions).where(eq(workerSessions.id, id)).get();
   if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
+  if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
   const now = new Date();
   db.update(workerSessions).set({ status: "active", readiness: "connected", lastHeartbeatAt: now, lastMetricsJson: metrics ? JSON.stringify(metrics) : undefined, updatedAt: now }).where(eq(workerSessions.id, id)).run();
 }
@@ -55,19 +59,24 @@ export function createTrainingJob(db: AppDb, actorUserId: string, experimentId: 
   return { id };
 }
 
-export function authorizeJobForWorker(db: AppDb, actorUserId: string, jobId: string, workerSessionId: string, ttlMinutes = 120, actions = ["poll","heartbeat","report","checkpoint","complete","fail","cancel"]) {
+export function authorizeJobForWorker(db: AppDb, actorUserId: string, jobId: string, workerSessionId: string, ttlMinutes = 120, actions = ["poll","heartbeat","report","checkpoint","complete","fail","cancel","accept"]) {
   validateTtlMinutes(ttlMinutes);
-  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
-  if (!worker || worker.status === "revoked") throw new Error("worker_not_authorized");
-  const job = db.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
-  if (!job) throw new Error("job_not_found");
-  if (job.workerSessionId && job.workerSessionId !== workerSessionId) throw new Error("job_already_assigned");
-  if (!["queued","assigned","running","checkpointing","recoverable"].includes(job.status)) throw new Error("job_not_authorizable");
-  const id = randomUUID(); const now = new Date(); const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
-  db.insert(jobAuthorizations).values({ id, jobId, workerSessionId, actionsJson: JSON.stringify(actions), expiresAt, createdAt: now }).run();
-  db.update(trainingJobs).set({ workerSessionId, status: job.status === "queued" ? "assigned" : job.status, updatedAt: now }).where(eq(trainingJobs.id, jobId)).run();
-  db.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_authorized", targetType: "training_job", targetId: jobId, metaJson: JSON.stringify({ workerSessionId }), createdAt: now }).run();
-  return { id, expiresAt };
+  const safeActions = validateAllowedActions(actions);
+  const result = db.transaction((tx) => {
+    const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
+    if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
+    if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
+    const job = tx.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
+    if (!job) throw new Error("job_not_found");
+    if (["completed","failed","canceled"].includes(job.status)) throw new Error("job_not_authorizable");
+    if (job.workerSessionId && job.workerSessionId !== workerSessionId) throw new Error("job_already_assigned");
+    const id = randomUUID(); const now = new Date(); const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+    tx.insert(jobAuthorizations).values({ id, jobId, workerSessionId, actionsJson: JSON.stringify(safeActions), expiresAt, createdAt: now }).run();
+    tx.update(trainingJobs).set({ workerSessionId, status: job.status === "queued" ? "assigned" : job.status, updatedAt: now }).where(eq(trainingJobs.id, jobId)).run();
+    tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_authorized", targetType: "training_job", targetId: jobId, metaJson: JSON.stringify({ workerSessionId }), createdAt: now }).run();
+    return { id, expiresAt };
+  });
+  return result;
 }
 
 export function updateJobStatus(db: AppDb, jobId: string, status: string, patch: { metrics?: unknown; error?: string; lastCheckpointId?: string } = {}, auth?: { workerSessionId: string; action: string }) {
@@ -77,17 +86,13 @@ export function updateJobStatus(db: AppDb, jobId: string, status: string, patch:
 }
 
 export function recordCheckpoint(db: AppDb, input: { jobId: string; workerSessionId: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified: boolean; transferred: boolean; meta?: unknown }) {
-  authorizeWorkerJobAction(db, input.workerSessionId, input.jobId, "checkpoint");
-  const id = randomUUID(); const now = new Date();
-  db.insert(trainingCheckpoints).values({ id, jobId: input.jobId, step: input.step, uri: input.uri, sha256: input.sha256, bytes: input.bytes, verified: input.verified, transferred: input.transferred, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
-  updateJobStatus(db, input.jobId, "checkpointing", { lastCheckpointId: id }, { workerSessionId: input.workerSessionId, action: "checkpoint" });
-  return { id };
-}
-
-export function consumeProtocolNonce(db: AppDb, workerSessionId: string, nonce: string, requestId: string) {
-  if (!nonce || !requestId || nonce.length > 256 || requestId.length > 256) return false;
-  try { db.insert(protocolNonces).values({ id: randomUUID(), workerSessionId, nonce, requestId, createdAt: new Date() }).run(); return true; }
-  catch { return false; }
+  return db.transaction((tx) => {
+    authorizeWorkerJobAction(tx as any, input.workerSessionId, input.jobId, "checkpoint");
+    const id = randomUUID(); const now = new Date();
+    tx.insert(trainingCheckpoints).values({ id, jobId: input.jobId, step: input.step, uri: input.uri, sha256: input.sha256, bytes: input.bytes, verified: input.verified, transferred: input.transferred, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
+    tx.update(trainingJobs).set({ status: "checkpointing" as any, lastCheckpointId: id, updatedAt: now }).where(eq(trainingJobs.id, input.jobId)).run();
+    return { id };
+  });
 }
 
 export function pollAuthorizedJob(db: AppDb, workerSessionId: string) {
@@ -105,3 +110,5 @@ export function pollAuthorizedJob(db: AppDb, workerSessionId: string) {
   }
   return null;
 }
+
+export { consumeProtocolNonce } from "../communication/idempotency.ts";

@@ -1,51 +1,34 @@
 # PRODUCTION_READINESS — AXYRON ATOMIC PLATFORM / GPU BRIDGE
 
-**Repo:** `korzadi/axyronatomic-platform` (`main`, separado de modelo HF). **Dominio oficial:** `https://axyronatomic.com`.  
-**Fecha:** 2026-11-09. **Sin despliegues, sin GPU jobs reales, sin pagos reales, sin migraciones productivas, sin modificación de otros proyectos VPS.**
+**Fecha:** 2026-11-09. **Repo:** `korzadi/axyronatomic-platform` (`main`). **Sin deploy, sin GPU/entrenamiento real, sin pagos/créditos reales, sin migración productiva.**
 
-## Leyenda estricta
-- **IMPLEMENTADO**: código/config presente.
-- **PROBADO LOCALMENTE**: verificado por typecheck/tests/build/mocks locales.
-- **VALIDADO EN SERVICIO REAL**: confirmado en servicio/proveedor real con autorización.
-- **PENDIENTE**: falta implementación, autorización, proveedor, o validación real.
+## Leyenda
+- **IMPLEMENTADO**: presente en código/config.
+- **PROBADO LOCALMENTE**: verificado por typecheck/tests/build/mocks.
+- **VALIDADO EN SERVICIO REAL**: confirmado en servicio real autorizado.
+- **PENDIENTE**: falta implementación/validación/autorización.
 
-## Resumen
-| Área | IMPLEMENTADO | PROBADO LOCALMENTE | VALIDADO EN SERVICIO REAL |
-|---|---:|---:|---:|
-| Plataforma SaaS base (auth/RBAC/chat honest/ledger/admin) | Sí | Sí | No |
-| QvaPay (paths/docs, webhook HMAC/idempotencia parcial) | Parcial | Parcial | No |
-| Inferencia comercial AXYRON ATOMIC 2 (Modal/RunPod adapters/scaffold) | Sí (scaffold) | Gates/tests | No (sin deploy/run) |
-| GPU Bridge control/worker/storage/transport portable (Phase 3) | Sí (base hardening) | Sí (mocks/simulados) | No (sin Colab real) |
-| Cloudflare/Neon/Modal prod config | Plantillas | N/A | No |
-| Migración fuera del VPS | Documentada | N/A | No |
+## GPU Bridge (Phase 4 hardening)
+| Área | Estado | Evidencia local | No validado real / pendiente |
+|---|---|---|---|
+| Protocolo v1 + `job.cancel` coherente | IMPLEMENTADO/PROBADO LOCALMENTE | `communication/protocol.ts`, `phase4.test.ts` | Colab/control plane real |
+| Authz worker/job/acción + TTL/revocación | IMPLEMENTADO/PROBADO LOCALMENTE | controller/API tests (cross-worker/revocado/expirado/acciones inválidas) | DB productiva distribuida |
+| Idempotencia durable (respuesta original, conflicto payload distinto) | IMPLEMENTADO/PROBADO LOCALMENTE | `protocol_idempotency`, `idempotency.ts`, API/phase3/4 tests | TTL/cleanup/replay store prod |
+| Transacciones críticas (dev SQLite) | IMPLEMENTADO/PROBADO LOCALMENTE | `db.transaction` en auth/revocar/checkpoint | Atomicidad PostgreSQL productiva, concurrencia multi-nodo |
+| Cliente HTTP HTTPS/redirect-safe/retries seguros | IMPLEMENTADO/PROBADO LOCALMENTE | `http-worker-client.ts`, phase4 tests (fetch mock) | Prueba contra control plane TLS real |
+| Checkpoint/object storage contracts mock | IMPLEMENTADO/PROBADO LOCALMENTE | `storage/contracts.ts`, `phase4.test.ts` | Object storage cloud real, multipart/resume/recepción reales |
+| Notebook Colab alineado | IMPLEMENTADO | `infra/colab/*` | Ejecución Colab/GPU autorizada real |
+| PostgreSQL productivo / migración VPS→cloud | PENDIENTE | docs/interfaces preparadas | Diseño+ejecución autorizada |
 
-## GPU Bridge — estado detallado
-| Componente | IMPLEMENTADO | PROBADO LOCALMENTE | VALIDADO EN SERVICIO REAL | Pendiente |
-|---|---|---|---|---|
-| Auth worker (token hash, expiración, revocación, admin RBAC) | Sí | Sí | No | KMS/secret manager, rotación operativa real |
-| Autorización por job (workerSessionId/jobId/acciones/TTL/revocación inmediata) | Sí | Sí | No | Store distribuido en prod |
-| Protocolo `axyron.gpu-bridge.v1` (schema, frescura, replay nonce/request, acciones permitidas) | Sí | Sí | No | Replay store distribuido/TTL en edge |
-| Endpoints worker HTTP saliente (poll/heartbeat/report) | Sí | Sí (simulado con `app.request`) | No | Control plane desplegado+TLS+worker real |
-| Cliente HTTP worker portable (fetch, timeout, reintentos, idempotency key) | Sí | Sí (fetch mock) | No | Prueba contra control plane real |
-| Almacenamiento portable (`ObjectStore`, memoria, adapter FS dev) | Sí | Sí | No | Adapter cloud S3-compatible/otro en prod |
-| Transfer/checkpoints (SHA-256, manifiesto, partes reanudables, verificación, receipt) | Sí (helpers/base) | Sí | No | Upload multipart real, confirmación, reanudación real |
-| Colab notebook (detección, auth env, poll/report, validación `init=random`, placeholders checkpoint) | Sí (scaffold) | No ejecución real | No | Sesión Colab/GPU autorizada real |
-| Entrenamiento nativo (`init=random`, config reproducible) | Config/validación | Sí | No | Ejecución real, datasets reales, evaluación, recursos validados |
-| Portabilidad fuera VPS / migración | Sí (diseño+docs) | Parcial | No | Ejecución migración autorizada |
+## Bloqueos reales
+1. Sesión Colab/GPU autorizada y control plane HTTPS desplegado.
+2. PostgreSQL gestionado + transacciones/concurrencia productivas.
+3. Object storage cloud real con manifiestos/verificación/retención.
+4. Replay/idempotency distribuida, rate limits, observabilidad segura, KMS.
+5. Validación real de transferencia/reanudación/checkpoints/entrenamiento (no ejecutar ahora).
 
-## Bloqueos reales para “producción” GPU Bridge
-1. **Sesión real autorizada**: Colab/GPU worker conectado al control plane desplegado; validar poll/heartbeat/report/checkpoint/reconexión.
-2. **Control plane desplegado**: URL HTTPS portable, TLS, DB persistente productiva, rate limits, observabilidad sin secretos.
-3. **Storage cloud real**: adapter object storage (checkpoints/manifiestos), multipart/resume real, verificación y retención.
-4. **Seguridad operativa**: KMS, rotación tokens, replay/idempotencia distribuida, límites payload/frecuencia por worker.
-5. **Entrenamiento real**: solo con autorización explícita, dataset/corpus validado, recursos medidos; T4 16GB insuficiente para afirmar entrenamiento completo 10B+ sin estrategia validada.
-6. **Migración VPS -> cloud**: documentada, no ejecutada; requiere aprobación y plan de integridad.
-
-## Comprobaciones locales (última ejecución Phase 3)
-- `npm run typecheck` — OK
-- `npm run test` — OK (workspaces; incluye gpu-bridge phase1/2/3 + API worker protocol)
-- `npm run build -w @axyron/web` — OK
-- Secret scan staged diff — OK (sin credenciales detectadas)
-
-## No realizado
-- Sin despliegue, sin GPU real, sin entrenamientos, sin créditos/pagos, sin proveedores contratados, sin migración, sin cambios en otros proyectos VPS/servicios/contenedores, sin abrir puertos admin, sin modificar repo HF del modelo.
+## Resultados locales (última ejecución)
+- `npm run typecheck` — **OK** (workspaces).
+- `npm run test` — **OK** (`@axyron/api` 12, `@axyron/web` 1, `@axyron/db` 5, `@axyron/gpu-bridge` 19, `@axyron/gpu-orchestrator` 6, `@axyron/payments` 8, `@axyron/shared` 1 = **52/52 pass, 0 fail**).
+- `npm run build -w @axyron/web` — **OK**.
+- Secret scan staged diff — **pendiente de ejecutar antes de commit**.

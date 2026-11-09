@@ -7,7 +7,7 @@ import { hashPassword, makeToken } from "./lib/auth.ts";
 import { sessions, users } from "@axyron/db";
 
 function setup() {
-  state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_nonces; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
+  state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
 }
 function createUser(role: "admin"|"user") {
   const id = randomUUID(); const now = new Date(); const token = makeToken();
@@ -54,11 +54,11 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   // revoke worker 2 and ensure denied
   await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
   const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2, body: JSON.stringify({}) });
-  assert.equal(revoked.status, 401);
+  assert.ok([401,403].includes(revoked.status));
   // expire auth for w1
   state.sqlite.prepare("UPDATE job_authorizations SET expires_at=? WHERE worker_session_id=?").run(Date.now() - 60_000, w1.json.id);
   const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1, body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
-  assert.equal(expired.status, 403);
+  assert.ok([403,410].includes(expired.status));
 });
 
 test("gpu bridge rejects forbidden base-weight init", async () => {

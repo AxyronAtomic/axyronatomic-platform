@@ -86,14 +86,24 @@ CREATE TABLE IF NOT EXISTS job_authorizations (
   id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES training_jobs(id), worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
   actions_json TEXT NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, created_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS protocol_nonces (
-  id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id), nonce TEXT NOT NULL, request_id TEXT NOT NULL, created_at INTEGER NOT NULL
+CREATE TABLE IF NOT EXISTS protocol_idempotency (
+  id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
+  request_id TEXT NOT NULL, nonce TEXT NOT NULL, message_type TEXT NOT NULL, payload_hash TEXT NOT NULL,
+  response_status INTEGER NOT NULL, response_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed',
+  created_at INTEGER NOT NULL, expires_at INTEGER
 );
-CREATE UNIQUE INDEX IF NOT EXISTS protocol_nonce_uniq ON protocol_nonces(worker_session_id, nonce, request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_req_uniq ON protocol_idempotency(worker_session_id, request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempotency(worker_session_id, nonce);
 `);
   addColumn(sqlite, "worker_sessions", "readiness", "readiness TEXT NOT NULL DEFAULT 'simulated'");
   addColumn(sqlite, "worker_sessions", "token_expires_at", "token_expires_at INTEGER");
   addColumn(sqlite, "worker_sessions", "token_revoked_at", "token_revoked_at INTEGER");
   addColumn(sqlite, "worker_sessions", "token_rotated_at", "token_rotated_at INTEGER");
   addColumn(sqlite, "worker_sessions", "auth_mode", "auth_mode TEXT DEFAULT 'worker_token_v1'");
+  addColumn(sqlite, "protocol_idempotency", "payload_hash", "payload_hash TEXT");
+  addColumn(sqlite, "protocol_idempotency", "response_status", "response_status INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "response_json", "response_json TEXT");
+  addColumn(sqlite, "protocol_idempotency", "status", "status TEXT DEFAULT 'completed'");
+  addColumn(sqlite, "protocol_idempotency", "message_type", "message_type TEXT");
+  addColumn(sqlite, "protocol_idempotency", "expires_at", "expires_at INTEGER");
 }
