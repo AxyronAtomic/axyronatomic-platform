@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../packages/db/src/migrate-postgres.ts";
+import { addPostgresLedger, getPostgresBalance, reservePostgresCredits } from "../../packages/db/src/postgres-ledger.ts";
 
 // Isolated PostgreSQL only. CI sets TEST_DATABASE_URL to a disposable postgres service.
 // No production DB. Tests fail if URL configured but DB unreachable/migrations invalid.
@@ -81,5 +82,74 @@ test("postgres integration: webhook/invoice provider-event dedupe keys", { skip:
     const inv = randomUUID(); const idem = `intent:${inv}`;
     await pool.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,provider_invoice_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'credits',1000,'USD','pending','qvapay',$3,$4,$5::jsonb,$6)`, [inv, uid, `tx:${inv}`, idem, JSON.stringify({ expectedCredits: 10 }), now]);
     await assert.rejects(pool.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,created_at) VALUES($1,$2,'credits',1000,'USD','pending','qvapay',$3,$4)`, [randomUUID(), uid, idem, now]), /unique|duplicate|constraint/i);
+  });
+});
+
+
+test("postgres integration: transactional ledger grants, reserves, deduplicates and prevents overspending", { skip: !enabled && "set TEST_DATABASE_URL to isolated postgres" }, async () => {
+  await withPool(async (pool) => {
+    await migratePostgresPool(pool, loadCorePgMigrations(path.resolve("packages/db/migrations/sql")));
+    const uid = randomUUID();
+    const now = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at)
+       VALUES ($1,$2,'x','user','active',$3,$3,$3)`,
+      [uid, `${uid}@ledger.test`, now],
+    );
+
+    const grant = await addPostgresLedger(pool, {
+      userId: uid, type: "grant_purchase", source: "purchase", amount: 10,
+      idempotencyKey: `grant:${uid}`,
+    });
+    assert.equal(grant.deduped, false);
+    assert.equal(grant.balance, 10);
+
+    const first = await reservePostgresCredits(pool, uid, 5, `job-a:${uid}`);
+    const replay = await reservePostgresCredits(pool, uid, 5, `job-a:${uid}`);
+    assert.equal(first.deduped, false);
+    assert.equal(replay.deduped, true);
+    assert.equal(replay.id, first.id);
+    assert.equal(await getPostgresBalance(pool, uid), 5);
+
+    await assert.rejects(
+      reservePostgresCredits(pool, uid, 6, `job-b:${uid}`),
+      /insufficient_credits/,
+    );
+
+    const attempts = await Promise.allSettled([
+      reservePostgresCredits(pool, uid, 3, `job-c:${uid}`),
+      reservePostgresCredits(pool, uid, 3, `job-d:${uid}`),
+      reservePostgresCredits(pool, uid, 3, `job-e:${uid}`),
+    ]);
+    const fulfilled = attempts.filter(x => x.status === "fulfilled");
+    const rejected = attempts.filter(x => x.status === "rejected");
+    assert.equal(fulfilled.length, 1, "only one concurrent reservation may spend the remaining five credits");
+    assert.equal(rejected.length, 2);
+    assert.equal(await getPostgresBalance(pool, uid), 2);
+  });
+});
+
+test("postgres integration: ledger idempotency keys reject payload conflicts", { skip: !enabled && "set TEST_DATABASE_URL to isolated postgres" }, async () => {
+  await withPool(async (pool) => {
+    await migratePostgresPool(pool, loadCorePgMigrations(path.resolve("packages/db/migrations/sql")));
+    const uid = randomUUID();
+    const now = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at)
+       VALUES ($1,$2,'x','user','active',$3,$3,$3)`,
+      [uid, `${uid}@ledger-conflict.test`, now],
+    );
+    await addPostgresLedger(pool, {
+      userId: uid, type: "grant_purchase", source: "purchase", amount: 10,
+      idempotencyKey: `conflict:${uid}`,
+    });
+    await assert.rejects(
+      addPostgresLedger(pool, {
+        userId: uid, type: "grant_purchase", source: "purchase", amount: 11,
+        idempotencyKey: `conflict:${uid}`,
+      }),
+      /idempotency_key_conflict/,
+    );
+    assert.equal(await getPostgresBalance(pool, uid), 10);
   });
 });
