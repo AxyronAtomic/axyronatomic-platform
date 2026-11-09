@@ -7,8 +7,10 @@ import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from 
 
 // Isolated PostgreSQL only. CI sets TEST_DATABASE_URL to a disposable postgres service.
 // No production DB. Tests fail if URL configured but DB unreachable/migrations invalid.
+// In CI, missing TEST_DATABASE_URL is a failure (never a silent skip).
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
 async function withPool(fn: (pool: any) => Promise<void>) {
   const pool = await createIsolatedPgPool(url);
