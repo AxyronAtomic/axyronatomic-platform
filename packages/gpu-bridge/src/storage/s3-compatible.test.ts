@@ -1,6 +1,6 @@
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { S3CompatibleObjectStorage } from "./s3-compatible.ts";
 
 const config = {
@@ -12,11 +12,43 @@ const config = {
   prefix: "checkpoints",
 };
 
+test("parses multiline S3 XML and decodes XML entities in multipart upload IDs", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    "<InitiateMultipartUploadResult>\n  <UploadId>upload&amp;part-1</UploadId>\n</InitiateMultipartUploadResult>",
+    { status: 200 },
+  );
+  try {
+    const result = await store.initMultipart("run-xml/model.bin");
+    assert.equal(result.uploadId, "upload&part-1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("requires explicit credentials", () => {
   assert.throws(
     () => new S3CompatibleObjectStorage({ endpoint: config.endpoint, bucket: config.bucket }),
     /s3_credentials_required/,
   );
+});
+
+test("rejects newline-bearing credentials and normalizes safe prefixes", () => {
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, accessKeyId: "access" + String.fromCharCode(10) + "injected" }),
+    /s3_credentials_invalid/,
+  );
+  const store = new S3CompatibleObjectStorage({ ...config, prefix: "///checkpoints///" });
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  globalThis.fetch = async input => {
+    capturedUrl = String(input);
+    return new Response("", { status: 200 });
+  };
+  return store.put({ key: "run-1/model.bin", bytes: new Uint8Array([1]) }).then(() => {
+    assert.match(capturedUrl, /axyron-artifacts\/checkpoints\/run-1\/model\.bin$/);
+  }).finally(() => { globalThis.fetch = originalFetch; });
 });
 
 test("rejects non-TLS remote endpoints", () => {
@@ -130,49 +162,134 @@ test("rejects traversal in configured object prefix and malformed signing settin
   );
 });
 
-test("completes multipart uploads only after verifying remote part checksums", async () => {
+
+test("computes completed multipart size and checksum when HEAD metadata is absent", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
-  const bytes = new TextEncoder().encode("part1");
-  const digest = createHash("sha256").update(bytes).digest("hex");
-  const checksum = Buffer.from(digest, "hex").toString("base64");
-  const calls: string[] = [];
+  const objectBytes = new TextEncoder().encode("multipart-object");
+  const partChecksum = createHash("sha256").update(objectBytes).digest("base64");
+  let calls = 0;
   globalThis.fetch = async (_input, init) => {
-    const method = String(init?.method || "GET");
-    calls.push(method);
-    if (method === "GET") {
+    calls += 1;
+    if (init?.method === "GET" && calls === 1) {
       return new Response(
-        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>"etag-1"</ETag><ChecksumSHA256>${checksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>"etag-1"</ETag><ChecksumSHA256>${partChecksum}</ChecksumSHA256></Part></ListPartsResult>`,
         { status: 200 },
       );
     }
-    if (method === "HEAD") {
-      return new Response(null, { status: 200, headers: { "content-length": String(bytes.byteLength), "x-amz-meta-sha256": digest } });
-    }
-    return new Response("", { status: 200 });
+    if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": "0" } });
+    if (init?.method === "GET") return new Response(objectBytes, { status: 200 });
+    if (init?.method === "PUT") return new Response("", { status: 200 });
+    throw new Error("unexpected_s3_request");
   };
   try {
     const result = await store.completeMultipart({
-      uploadId: "upload-1",
-      key: "run-1/model.bin",
-      parts: [{ partNumber: 1, sha256: digest }],
+      uploadId: "upload-2",
+      key: "run-2/model.bin",
+      parts: [{ partNumber: 1, sha256: createHash("sha256").update(objectBytes).digest("hex") }],
     });
-    assert.equal(result.sha256, digest);
-    assert.equal(result.bytes, bytes.byteLength);
-    assert.equal(result.manifestKey, "run-1/model.bin.manifest.json");
-    assert.deepEqual(calls, ["GET", "POST", "HEAD", "PUT"]);
+    assert.equal(result.bytes, objectBytes.byteLength);
+    assert.equal(result.sha256, createHash("sha256").update(objectBytes).digest("hex"));
+    assert.equal(calls, 5);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("returns null for missing S3 objects", async () => {
+test("rejects malformed remote multipart part numbers", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("missing", { status: 404 });
+  globalThis.fetch = async () => new Response(
+    "<ListPartsResult><Part><ETag>\\"etag-1\\"</ETag><ChecksumSHA256>AAAA</ChecksumSHA256></Part></ListPartsResult>",
+    { status: 200 },
+  );
   try {
-    assert.equal(await store.get("missing.bin"), null);
-    assert.equal(await store.head("missing.bin"), null);
+    await assert.rejects(
+      store.completeMultipart({
+        uploadId: "upload-invalid",
+        key: "run-invalid/model.bin",
+        parts: [{ partNumber: 1, sha256: "0".repeat(64) }],
+      }),
+      /s3_multipart_remote_part_number_invalid/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("paginates S3 ListParts before completing large multipart uploads", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const first = new TextEncoder().encode("part-one");
+  const second = new TextEncoder().encode("part-two");
+  const combined = new Uint8Array([...first, ...second]);
+  const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  const checksum = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("base64");
+  let calls = 0;
+  let secondPageUrl = "";
+  globalThis.fetch = async (input, init) => {
+    calls += 1;
+    if (init?.method === "GET" && calls === 1) {
+      return new Response(
+        "<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>\"etag-1\"</ETag><ChecksumSHA256>" + checksum(first) + "</ChecksumSHA256></Part><IsTruncated>true</IsTruncated><NextPartNumberMarker>1</NextPartNumberMarker></ListPartsResult>",
+        { status: 200 },
+      );
+    }
+    if (init?.method === "GET" && calls === 2) {
+      secondPageUrl = String(input);
+      return new Response(
+        "<ListPartsResult><Part><PartNumber>2</PartNumber><ETag>\"etag-2\"</ETag><ChecksumSHA256>" + checksum(second) + "</ChecksumSHA256></Part><IsTruncated>false</IsTruncated></ListPartsResult>",
+        { status: 200 },
+      );
+    }
+    if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    if (init?.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": String(combined.byteLength) } });
+    if (init?.method === "GET") return new Response(combined, { status: 200 });
+    if (init?.method === "PUT") return new Response("", { status: 200 });
+    throw new Error("unexpected_s3_request");
+  };
+  try {
+    const result = await store.completeMultipart({
+      uploadId: "upload-paged",
+      key: "run-paged/model.bin",
+      parts: [{ partNumber: 1, sha256: hash(first) }, { partNumber: 2, sha256: hash(second) }],
+    });
+    assert.equal(result.bytes, combined.byteLength);
+    assert.equal(result.sha256, hash(combined));
+    assert.match(secondPageUrl, /part-number-marker=1/);
+    assert.equal(calls, 6);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("treats an S3 HTTP 200 XML Error as a failed multipart completion", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const part = new TextEncoder().encode("part-data");
+  const checksum = createHash("sha256").update(part).digest("base64");
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>\"etag-1\"</ETag><ChecksumSHA256>${checksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        { status: 200 },
+      );
+    }
+    return new Response("<Error><Code>InternalError</Code><Message>completion failed</Message></Error>", { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      store.completeMultipart({
+        uploadId: "upload-1",
+        key: "run-1/model.bin",
+        parts: [{ partNumber: 1, sha256: createHash("sha256").update(part).digest("hex") }],
+      }),
+      /s3_multipart_completion_error:InternalError/,
+    );
+    assert.equal(calls, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }

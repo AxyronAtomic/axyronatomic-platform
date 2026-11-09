@@ -3,6 +3,7 @@ export interface PartUpload { partNumber: number; offset: number; bytes: Uint8Ar
 export interface MultipartUpload { uploadId: string; key: string; parts: Array<{ partNumber: number; sha256: string; bytes: number; etag?: string }> }
 export interface ObjectStorageProvider extends ObjectStore {
   initMultipart(key: string, meta?: Record<string,string>): Promise<{ uploadId: string; key: string }>;
+  abortMultipart?(input: { uploadId: string; key: string }): Promise<void>;
   putPart(input: { uploadId: string; key: string; part: PartUpload }): Promise<{ partNumber: number; sha256: string; bytes: number }>;
   completeMultipart(input: { uploadId: string; key: string; parts: Array<{ partNumber: number; sha256: string }> }): Promise<{ key: string; sha256: string; bytes: number; manifestKey: string }>;
   getManifest(manifestKey: string): Promise<unknown | null>;
@@ -22,6 +23,11 @@ export class MockCloudObjectStorage implements ObjectStorageProvider {
   async get(key: string) { return this.objects.get(key) ?? null; }
   async head(key: string) { const m = this.metas.get(key); return m ? { key, ...m } : null; }
   async initMultipart(key: string) { const uploadId = `up_${Date.now()}_${Math.random().toString(16).slice(2)}`; this.uploads.set(uploadId, { key, parts: new Map() }); return { uploadId, key }; }
+  async abortMultipart(input: { uploadId: string; key: string }) {
+    const upload = this.uploads.get(input.uploadId);
+    if (!upload || upload.key !== input.key) return;
+    this.uploads.delete(input.uploadId);
+  }
   async putPart(input: { uploadId: string; key: string; part: PartUpload }) {
     const up = this.uploads.get(input.uploadId); if (!up || up.key !== input.key) throw new Error("upload_not_found");
     const { sha256Hex } = await import("../checkpoints/integrity.ts"); const sha = sha256Hex(input.part.bytes);

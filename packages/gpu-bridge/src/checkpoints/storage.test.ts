@@ -1,0 +1,166 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockCloudObjectStorage } from "../storage/contracts.ts";
+import { readTrainingCheckpointManifest, restoreTrainingCheckpoint, uploadTrainingCheckpoint } from "./storage.ts";
+
+test("uploads and restores a small checkpoint with SHA-256 verification", async () => {
+  const storage = new MockCloudObjectStorage();
+  const bytes = new TextEncoder().encode("atomic-checkpoint");
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-123",
+    checkpointId: "checkpoint-123",
+    objectKey: "jobs/job-123/checkpoints/step-10.bin",
+    step: 10,
+    bytes,
+    now: new Date("2026-11-09T12:00:00.000Z"),
+  });
+
+  assert.equal(manifest.jobId, "job-123");
+  assert.equal(manifest.step, 10);
+  assert.equal(manifest.bytes, bytes.byteLength);
+  assert.equal(manifest.resumable, true);
+  assert.deepEqual(await readTrainingCheckpointManifest(storage, manifest.objectKey), manifest);
+  assert.deepEqual(await restoreTrainingCheckpoint(storage, manifest), bytes);
+});
+
+test("uses multipart storage for large checkpoints and records part hashes", async () => {
+  const storage = new MockCloudObjectStorage();
+  const bytes = new Uint8Array(5 * 1024 * 1024 + 17);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-large",
+    objectKey: "jobs/job-large/checkpoints/latest.bin",
+    bytes,
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+
+  assert.equal(manifest.parts?.length, 2);
+  assert.equal(manifest.parts?.[0].bytes, 5 * 1024 * 1024);
+  assert.equal(manifest.parts?.[1].bytes, 17);
+  assert.deepEqual(await restoreTrainingCheckpoint(storage, manifest), bytes);
+});
+
+test("rejects invalid checkpoint metadata and chunk sizing", async () => {
+  const storage = new MockCloudObjectStorage();
+  await assert.rejects(
+    uploadTrainingCheckpoint(storage, {
+      jobId: "",
+      objectKey: "checkpoints/a.bin",
+      bytes: new Uint8Array([1]),
+    }),
+    /checkpoint_upload_input_invalid/,
+  );
+  await assert.rejects(
+    uploadTrainingCheckpoint(storage, {
+      jobId: "job-123",
+      objectKey: "checkpoints/a.bin",
+      bytes: new Uint8Array([1]),
+      partSizeBytes: 1024,
+    }),
+    /checkpoint_part_size_invalid/,
+  );
+});
+
+test("returns null for an unknown persisted checkpoint manifest", async () => {
+  const storage = new MockCloudObjectStorage();
+  assert.equal(await readTrainingCheckpointManifest(storage, "jobs/missing/checkpoint.bin"), null);
+});
+
+test("rejects a checkpoint whose stored bytes were modified after manifest creation", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-tamper",
+    objectKey: "jobs/job-tamper/checkpoints/step-1.bin",
+    bytes: new TextEncoder().encode("original-checkpoint"),
+  });
+  await storage.put({ key: manifest.objectKey, bytes: new TextEncoder().encode("tampered-checkpoint") });
+  await assert.rejects(restoreTrainingCheckpoint(storage, manifest), /checkpoint_restore_verification_failed/);
+});
+
+test("rejects malformed persisted checkpoint manifests", async () => {
+  const storage = new MockCloudObjectStorage();
+  await storage.put({
+    key: "jobs/bad/checkpoint.bin.checkpoint.json",
+    bytes: new TextEncoder().encode(JSON.stringify({ jobId: "bad", sha256: "invalid" })),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, "jobs/bad/checkpoint.bin"),
+    /checkpoint_manifest_invalid/,
+  );
+});
+
+
+test("rejects checkpoint manifests with duplicate or incomplete multipart coverage", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-manifest-parts",
+    objectKey: "jobs/job-manifest-parts/checkpoints/step-3.bin",
+    bytes: new Uint8Array(5 * 1024 * 1024 + 9),
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+  const malformed = {
+    ...manifest,
+    parts: [
+      ...(manifest.parts || []),
+      { ...(manifest.parts?.[0] || { index: 0, sha256: "a".repeat(64), bytes: 1 }), index: 0 },
+    ],
+  };
+  await storage.put({
+    key: `${manifest.objectKey}.checkpoint.json`,
+    bytes: new TextEncoder().encode(JSON.stringify(malformed)),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, manifest.objectKey),
+    /checkpoint_manifest_invalid/,
+  );
+});
+
+test("aborts an incomplete multipart upload when a part transfer fails", async () => {
+  class FailingStorage extends MockCloudObjectStorage {
+    aborted = false;
+    override async putPart(): Promise<{ partNumber: number; sha256: string; bytes: number }> {
+      throw new Error("simulated_part_transfer_failure");
+    }
+    override async abortMultipart(input: { uploadId: string; key: string }): Promise<void> {
+      this.aborted = true;
+      await super.abortMultipart(input);
+    }
+  }
+  const storage = new FailingStorage();
+  await assert.rejects(uploadTrainingCheckpoint(storage, {
+    jobId: "job-failed-upload",
+    objectKey: "jobs/job-failed-upload/checkpoints/step-1.bin",
+    bytes: new Uint8Array(5 * 1024 * 1024 + 1),
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  }), /simulated_part_transfer_failure/);
+  assert.equal(storage.aborted, true);
+});
+
+
+test("does not accept a persisted manifest when its checkpoint object is missing", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-missing-object",
+    objectKey: "jobs/job-missing-object/checkpoints/step-2.bin",
+    bytes: new TextEncoder().encode("checkpoint-content"),
+  });
+  // Replace the object with a provider that can no longer retrieve it.
+  const missingObjectStorage = {
+    put: storage.put.bind(storage),
+    get: async (key: string) => key === manifest.objectKey ? null : storage.get(key),
+    head: storage.head.bind(storage),
+    initMultipart: storage.initMultipart.bind(storage),
+    putPart: storage.putPart.bind(storage),
+    completeMultipart: storage.completeMultipart.bind(storage),
+    abortMultipart: storage.abortMultipart.bind(storage),
+    getManifest: storage.getManifest.bind(storage),
+  };
+  await assert.rejects(
+    readTrainingCheckpointManifest(missingObjectStorage, manifest.objectKey),
+    /checkpoint_manifest_object_verification_failed:object_missing/,
+  );
+});
