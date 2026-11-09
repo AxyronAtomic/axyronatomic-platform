@@ -13,3 +13,7 @@ Precio real por ejecución, VRAM, arquitectura compatible, tamaño del modelo, c
 
 ## Implementación parcial (FASE 8 base)
 - `packages/gpu-orchestrator`: selección por compatibilidad/coste estimado; bloquea si no hay proveedor compatible, si faltan créditos reservados, si excede presupuesto operativo, o si `allowPaidExecution=false` (por defecto seguro). Adaptadores reales RunPod/Modal **no configurados** (sin costes/autorización/credenciales). Requisitos reales AXYRON ATOMIC 2 **no verificados**.
+
+## Requisitos verificados (actuales, AXYRON ATOMIC 2)
+- Artefacto publicado: **LoRA adapter** sobre `Qwen/Qwen2.5-7B-Instruct` (~161MB adapter). **No 250B.**
+- VRAM/contexto/coste reales: **no verificados por benchmark**. Orden de magnitud mucho menor que 250B, pero depende de carga del base 7B + adapter, cuantización, `max_tokens`/KV, motor y concurrencia. Selección solo tras verificación técnica y autorización de coste.

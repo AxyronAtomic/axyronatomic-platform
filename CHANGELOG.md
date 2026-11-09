@@ -16,3 +16,7 @@
 - FASE 11 base: endpoint/admin UI con control backend de rol admin.
 - FASE 12 parcial: pruebas unit/integración de flujos críticos dev; auditoría de seguridad pendiente de hardening producción.
 - FASE 13 parcial: documentación actualizada.
+
+## 2026-11-09 (HF público + QvaPay)
+- Auditoría técnica verificada de `Korzadi/AXYRON-ATOMIC-2` (público): LoRA/PEFT sobre Qwen2.5-7B-Instruct; sin artefactos de pesos completos/quant publicados; licencia comercial en card incompleta. Documento: `docs/AXYRON_ATOMIC_2_AUDIT.md`.
+- `.env.example` actualizado con variables QvaPay/modelo (sin valores reales). Credenciales sensibles compartidas en chat **no persistidas**.

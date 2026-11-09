@@ -23,3 +23,8 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 - Token HF válido/permiso o export técnico verificable de `Korzadi/AXYRON-ATOMIC-2`.
 - Verificación de docs/precios/compatibilidad oficiales: QvaPay, Cloudflare, Neon, proveedores GPU, Hugging Face privado.
 - Credenciales/contratación/autorización para cualquier integración con coste o despliegue.
+
+## Actualización 2026-11-09 (post-auditoría HF / credenciales QvaPay)
+- **FASE 0:** HF `Korzadi/AXYRON-ATOMIC-2` ahora público y **auditado con datos verificables** (`docs/AXYRON_ATOMIC_2_AUDIT.md`). Hallazgo: **LoRA/PEFT sobre `Qwen/Qwen2.5-7B-Instruct`** (adapter safetensors ~161MB), tokenizer Qwen2 `model_max_length` 131072 (capacidad declarada; contexto efectivo no verificado), card con licencia/uso comercial incompletos. **No es 250B**. ATOMIC 1.1 no usado.
+- **FASE 7:** credenciales QvaPay reales fueron compartidas por el usuario; **no se guardan en repo/commits**. Integración real requiere mapearlas a variables de entorno fuera del repo y verificar endpoints `/v2`/firmas/webhooks contra docs oficiales actuales; implementación actual sigue parcial/segura.
+- **FASE 8/9:** siguen bloqueadas por falta de credenciales GPU y **endpoint privado autorizado** para inferencia real (ahora con requisitos técnicos mejor acotados: base 7B + LoRA, no 250B).

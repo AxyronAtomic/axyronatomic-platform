@@ -13,3 +13,7 @@
 ## Implementación parcial (dev)
 - `packages/payments`: verificación HMAC SHA-256 y builder de intención **marcado test/pendiente docs oficiales**.
 - API webhook: rechaza si no hay secreto, valida firma, idempotencia por estado/idempotency key al acreditar créditos de factura pagada. **No pagos reales.** Verificar formato exacto de firma/payload con docs QvaPay actuales antes de producción.
+
+## Nota operativa (credenciales)
+- Usuario indicó disponer de credenciales reales; **no se almacenan en este repositorio**. Configurar vía variables de entorno (`QVPAY_*`) fuera de Git.
+- Docs revisadas (alto nivel): `https://www.qvapay.com/docs` indica base `https://api.qvapay.com`, auth por Bearer token o `app-id`/`app-secret` para endpoints `/v2` (facturas/cobros/balance), webhooks en factura pagada, rate limits y requisitos KYC/compliance. **Confirmar contrato exacto de firma/headers/payload webhook y endpoints necesarios** antes de producción.

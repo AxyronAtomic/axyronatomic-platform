@@ -13,3 +13,6 @@
 - Transacciones atómicas en Postgres/Neon, reconciliación de pagos, firma exacta QvaPay según docs oficiales.
 - Auditoría de dependencias (`npm audit` reporta issues moderados en árbol de dev; evaluar fix sin romper compatibilidad), SAST/secret scanning en CI.
 - Hardening admin, cifrado/gestión de secretos en proveedor, observabilidad sin PII/secrets.
+
+## 2026-11-09 (aviso)
+- Se compartieron credenciales QvaPay en conversación; **no se escribieron en archivos del repo ni se commitearon**. Recomendado: tratar esas credenciales como expuestas, **rotarlas** en QvaPay cuando sea posible, y cargarlas solo como secretos de entorno/gestor autorizado.
