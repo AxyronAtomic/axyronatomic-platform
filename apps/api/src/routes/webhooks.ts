@@ -50,7 +50,7 @@ webhooks.post("/qvapay", async (c) => {
   const eid = eventId(raw, providerInvoiceId || remoteId, statusRaw);
 
   const sqlite = getSqlite(state.db);
-  const run = <T,>(fn: () => T): T => sqlite?.transaction ? sqlite.transaction(fn)() : fn();
+  const run = <T,>(fn: () => T): T => sqlite?.transaction ? sqlite.transaction(fn).immediate() : fn();
   return c.json(run(() => {
     const inv = providerInvoiceId
       ? state.db.select().from(invoices).where(eq(invoices.providerInvoiceId, providerInvoiceId)).get()
@@ -69,6 +69,11 @@ webhooks.post("/qvapay", async (c) => {
     if (reportedAmount != null && Number.isFinite(reportedAmount) && Math.abs(Math.round(reportedAmount * 100) - inv.amountCents) > 1) {
       state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.amount_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ localAmountCents: inv.amountCents, reportedAmount }), createdAt: new Date() }).run();
       return { ok: false, error: "amount_mismatch" };
+    }
+    const reportedCurrency = body.currency ? String(body.currency).toUpperCase() : null;
+    if (reportedCurrency && inv.currency && reportedCurrency !== String(inv.currency).toUpperCase()) {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.currency_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ localCurrency: inv.currency, reportedCurrency }), createdAt: new Date() }).run();
+      return { ok: false, error: "currency_mismatch" };
     }
     const meta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
     const seen = Array.isArray(meta.webhookEventIds) ? meta.webhookEventIds : [];

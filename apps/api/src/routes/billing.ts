@@ -14,7 +14,7 @@ function creditsUnitCents() {
   const n = Number(process.env.CREDITS_UNIT_CENTS ?? "100");
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 100;
 }
-function tx<T>(fn: () => T): T { const s = getSqlite(state.db); return s?.transaction ? s.transaction(fn)() : fn(); }
+function tx<T>(fn: () => T): T { const s = getSqlite(state.db); return s?.transaction ? s.transaction(fn).immediate() : fn(); }
 
 billing.get("/plans", (c) => c.json({ ok: true, plans: state.db.select().from(plans).all(), note: "Prices/credits admin-configurable; no public free inference." }));
 billing.get("/credits", (c) => c.json({ ok: true, balance: getBalance(state.db, c.get("user").id) }));
