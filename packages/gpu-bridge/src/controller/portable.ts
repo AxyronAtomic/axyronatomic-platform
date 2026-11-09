@@ -1,12 +1,17 @@
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { auditLog, jobAuthorizations, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
-import { randomUUID } from "node:crypto";
-import { parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, replayKey } from "../communication/protocol.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction } from "../communication/protocol.ts";
+import { canonicalize } from "../communication/canonical.ts";
 
 export class InMemoryReplayGuard {
   private seen = new Set<string>();
   check(key: string) { if (this.seen.has(key)) throw new Error("replay_detected"); this.seen.add(key); }
+}
+function sha256Sync(s: string) { return createHash("sha256").update(s).digest("hex"); }
+function replayKeySync(env: { workerSessionId: string; nonce: string; requestId: string; type: string; payload: unknown }) {
+  return sha256Sync(`${env.workerSessionId}:${env.nonce}:${env.requestId}:${env.type}:${sha256Sync(canonicalize(env.payload ?? null))}`);
 }
 
 const MAX_TTL_MINUTES = 24 * 60;
@@ -66,13 +71,14 @@ export function validateWorkerEnvelope(db: AppDb, replay: InMemoryReplayGuard, i
   const env = parseEnvelope(input);
   validateEnvelopeFreshness(env);
   assertAllowedWorkerAction(env);
-  replay.check(replayKey(env));
+  const rk = replayKeySync(env);
+  replay.check(rk);
   const action = env.type.startsWith("job.") ? (env.type === "job.accept" ? "report" : env.type.replace("job.", "")) : env.type.replace("worker.", "");
   if (env.jobId) authorizeWorkerJobAction(db, env.workerSessionId, env.jobId, action);
   else {
     const worker = db.select().from(workerSessions).where(eq(workerSessions.id, env.workerSessionId)).get();
     if (!worker) throw new Error("worker_not_found"); assertWorkerActive(worker);
   }
-  db.insert(auditLog).values({ id: replayKey(env).slice(0, 32), actorUserId: null, action: `gpu_bridge.protocol.${env.type}`, targetType: env.jobId ? "training_job" : "worker_session", targetId: env.jobId || env.workerSessionId, metaJson: JSON.stringify({ requestId: env.requestId }), createdAt: new Date() }).run();
+  db.insert(auditLog).values({ id: rk.slice(0, 32), actorUserId: null, action: `gpu_bridge.protocol.${env.type}`, targetType: env.jobId ? "training_job" : "worker_session", targetId: env.jobId || env.workerSessionId, metaJson: JSON.stringify({ requestId: env.requestId }), createdAt: new Date() }).run();
   return env;
 }

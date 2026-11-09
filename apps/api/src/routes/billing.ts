@@ -23,11 +23,12 @@ billing.get("/invoices", (c) => c.json({ ok: true, invoices: state.db.select().f
 billing.post("/credits/purchase-intent", async (c) => {
   // Server computes amount/currency/credits source of truth. Client amount is ignored to avoid arbitrary credit grants.
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ credits: z.number().int().min(1).max(100000), currency: z.string().trim().toUpperCase().default("USD"), description: z.string().max(255).optional(), amountCents: z.number().int().min(0).max(10000000).optional() }).safeParse(body);
+  const parsed = z.object({ credits: z.number().int().min(1).max(100000), currency: z.string().trim().toUpperCase().default("USD"), description: z.string().max(255).optional(), amountCents: z.number().int().min(1).max(10000000).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const userId = c.get("user").id;
   const currency = parsed.data.currency === "USD" ? "USD" : parsed.data.currency;
   const expectedAmountCents = parsed.data.credits * creditsUnitCents();
+  if (expectedAmountCents <= 0) return c.json({ ok: false, error: "invalid_pricing" }, 400);
   if (parsed.data.amountCents != null && parsed.data.amountCents !== expectedAmountCents) {
     return c.json({ ok: false, error: "amount_mismatch_local_pricing", expectedAmountCents, credits: parsed.data.credits }, 400);
   }

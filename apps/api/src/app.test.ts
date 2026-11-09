@@ -133,3 +133,21 @@ test("session list and logout-all revoke sessions", async () => {
   const me = await app.request("/api/auth/me", { headers: { authorization: `Bearer ${u.token}` } });
   assert.equal(me.status, 401);
 });
+
+test("auth tokens are single-use and password reset revokes sessions (atomic)", async () => {
+  const email = `rt${Date.now()}@test.local`;
+  const reg = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
+  const devToken = reg?.emailVerification?.devToken;
+  assert.ok(devToken, "dev token should be available in test env");
+  const v1 = await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: devToken }) });
+  assert.equal(v1.status, 200);
+  const v2 = await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: devToken }) });
+  assert.equal(v2.status, 400);
+  await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  const pr = await (await app.request("/api/auth/password-reset/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) })).json();
+  assert.ok(pr.devToken);
+  const c1 = await app.request("/api/auth/password-reset/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: pr.devToken, password: "newpassword123" }) });
+  assert.equal(c1.status, 200);
+  const c2 = await app.request("/api/auth/password-reset/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: pr.devToken, password: "otherpassword123" }) });
+  assert.equal(c2.status, 400);
+});

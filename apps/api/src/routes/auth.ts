@@ -31,10 +31,13 @@ function createAuthToken(userId: string, kind: "email_verify" | "password_reset"
 
 function consumeAuthToken(token: string, kind: "email_verify" | "password_reset") {
   const now = new Date();
-  const row = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(token)), eq(authTokens.kind, kind), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
-  if (!row) return null;
-  state.db.update(authTokens).set({ usedAt: now }).where(eq(authTokens.id, row.id)).run();
-  return row;
+  const tokenHash = hashToken(token);
+  // Atomic single-use consume: UPDATE only when still unused and unexpired.
+  const res = (state.sqlite.prepare(
+    `UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND kind=? AND used_at IS NULL AND expires_at>?`
+  ).run(now.getTime(), tokenHash, kind, now.getTime()) as any);
+  if (!res?.changes) return null;
+  return state.db.select().from(authTokens).where(eq(authTokens.tokenHash, tokenHash)).get() || null;
 }
 
 auth.post("/register", async (c) => {
@@ -79,13 +82,25 @@ auth.post("/password-reset/confirm", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const rec = consumeAuthToken(parsed.data.token, "password_reset");
-  if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-  const now = new Date();
-  state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
-  state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
-  return c.json({ ok: true });
+  const tokenHash = hashToken(parsed.data.token);
+  const pwHash = hashPassword(parsed.data.password);
+  const now = Date.now();
+  try {
+    const result = state.sqlite.transaction(() => {
+      const upd = state.sqlite.prepare(`UPDATE auth_tokens SET used_at=? WHERE token_hash=? AND kind='password_reset' AND used_at IS NULL AND expires_at>?`).run(now, tokenHash, now) as any;
+      if (!upd?.changes) return null;
+      const rec = state.db.select().from(authTokens).where(eq(authTokens.tokenHash, tokenHash)).get();
+      if (!rec) throw new Error("token_consume_inconsistent");
+      state.db.update(users).set({ passwordHash: pwHash, updatedAt: new Date(now) }).where(eq(users.id, rec.userId)).run();
+      state.db.update(sessions).set({ revokedAt: new Date(now) }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: new Date(now) }).run();
+      return rec;
+    }).immediate();
+    if (!result) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+    return c.json({ ok: true });
+  } catch {
+    return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+  }
 });
 
 auth.post("/login", async (c) => {

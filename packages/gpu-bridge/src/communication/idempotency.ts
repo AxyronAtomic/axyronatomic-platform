@@ -40,48 +40,54 @@ function ownerToken() { return randomUUID(); }
 function leaseExpiry(now: number, leaseMs: number) { return new Date(now + leaseMs); }
 function recordExpiry(now: number, ttlMs: number) { return new Date(now + ttlMs); }
 
+function getSqlite(db: AppDb): any { return (db as any)._sqlite ?? (db as any).sqlite ?? null; }
+function asImmediateTx<T>(db: AppDb, fn: () => T): T {
+  const sqlite = getSqlite(db);
+  if (sqlite?.transaction) return sqlite.transaction(fn).immediate();
+  return fn();
+}
+
 export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { idempotencyKey?: string }, opts: IdempotencyPolicy = {}): Promise<IdemClaim> {
   const required = opts.requireIdempotencyKey ?? true;
   const keyCheck = validateIdempotencyKeyPolicy(env.idempotencyKey, env.requestId, required);
   if (!keyCheck.ok) return { kind: "conflict", reason: keyCheck.reason };
   const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS; const leaseMs = opts.leaseMs ?? DEFAULT_LEASE_MS; const nowMs = Date.now(); const now = new Date(nowMs);
   const pHash = await canonicalPayloadHash(env.payload);
-  // Cleanup expired retained completed/failed records only (never delete active processing by lease here except by lease recovery rules).
-  try { db.delete(protocolIdempotency).where(and(or(eq(protocolIdempotency.status, "completed" as any), eq(protocolIdempotency.status, "failed" as any)), lt(protocolIdempotency.recordExpiresAt as any, now))).run(); } catch {}
-  const row = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId))).get();
-  if (row) {
-    // Nonce reuse across different requestId is rejected by unique index; same request must keep same identity.
-    if (row.nonce !== env.nonce) return { kind: "conflict", reason: "idempotency_nonce_conflict" };
-    if (row.payloadHash !== pHash || row.messageType !== env.type) return { kind: "conflict", reason: "idempotency_payload_conflict" };
-    if (row.status === "completed" || row.status === "failed") return { kind: "replay", status: row.responseStatus, body: safeJson(row.responseJson) };
-    const leaseMsLeft = row.leaseExpiresAt ? row.leaseExpiresAt.getTime() - nowMs : -1;
-    if (row.status === "processing" && leaseMsLeft > 0) return { kind: "processing", retryable: true };
-    if (row.status === "processing" && leaseMsLeft <= 0) {
-      // Conservative recovery: acquire new owner only if still expired processing for same identity. SQLite serializes in process; PG must use conditional update/fencing.
-      const newOwner = ownerToken();
-      const updated = db.update(protocolIdempotency).set({ ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs), status: "processing" as any, updatedAt: now } as any)
-        .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lt(protocolIdempotency.leaseExpiresAt as any, now))).run();
-      if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner };
-      return { kind: "processing", retryable: true };
+  return asImmediateTx(db, () => {
+    try { db.delete(protocolIdempotency).where(and(or(eq(protocolIdempotency.status, "completed" as any), eq(protocolIdempotency.status, "failed" as any)), lt(protocolIdempotency.recordExpiresAt as any, now))).run(); } catch {}
+    const row = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId))).get();
+    if (row) {
+      if (row.nonce !== env.nonce) return { kind: "conflict", reason: "idempotency_nonce_conflict" } as IdemClaim;
+      if (row.payloadHash !== pHash || row.messageType !== env.type) return { kind: "conflict", reason: "idempotency_payload_conflict" } as IdemClaim;
+      if (row.status === "completed" || row.status === "failed") return { kind: "replay", status: row.responseStatus, body: safeJson(row.responseJson) } as IdemClaim;
+      const leaseMsLeft = row.leaseExpiresAt ? row.leaseExpiresAt.getTime() - nowMs : -1;
+      if (row.status === "processing" && leaseMsLeft > 0) return { kind: "processing", retryable: true } as IdemClaim;
+      if (row.status === "processing" && leaseMsLeft <= 0) {
+        const newOwner = ownerToken();
+        const updated = db.update(protocolIdempotency).set({ ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs), status: "processing" as any, updatedAt: now } as any)
+          .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+        if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
+        return { kind: "processing", retryable: true } as IdemClaim;
+      }
     }
-  }
-  const newOwner = ownerToken();
-  try {
-    db.insert(protocolIdempotency).values({
-      id: randomUUID(), workerSessionId: env.workerSessionId, requestId: env.requestId, nonce: env.nonce,
-      messageType: env.type, payloadHash: pHash, responseStatus: 202, responseJson: JSON.stringify({ ok: false, status: "processing" }),
-      status: "processing" as any, ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs),
-      createdAt: now, updatedAt: now, expiresAt: recordExpiry(nowMs, ttlMs) as any, // legacy compat
-    } as any).run();
-    return { kind: "fresh", ownerToken: newOwner };
-  } catch {
-    const again = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId))).get();
-    if (!again) return { kind: "processing", retryable: true };
-    if (again.nonce !== env.nonce) return { kind: "conflict", reason: "idempotency_nonce_conflict" };
-    if (again.payloadHash !== pHash || again.messageType !== env.type) return { kind: "conflict", reason: "idempotency_payload_conflict" };
-    if (again.status === "completed" || again.status === "failed") return { kind: "replay", status: again.responseStatus, body: safeJson(again.responseJson) };
-    return { kind: "processing", retryable: true };
-  }
+    const newOwner = ownerToken();
+    try {
+      db.insert(protocolIdempotency).values({
+        id: randomUUID(), workerSessionId: env.workerSessionId, requestId: env.requestId, nonce: env.nonce,
+        messageType: env.type, payloadHash: pHash, responseStatus: 202, responseJson: JSON.stringify({ ok: false, status: "processing" }),
+        status: "processing" as any, ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs),
+        createdAt: now, updatedAt: now, expiresAt: recordExpiry(nowMs, ttlMs) as any,
+      } as any).run();
+      return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
+    } catch {
+      const again = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId))).get();
+      if (!again) return { kind: "processing", retryable: true } as IdemClaim;
+      if (again.nonce !== env.nonce) return { kind: "conflict", reason: "idempotency_nonce_conflict" } as IdemClaim;
+      if (again.payloadHash !== pHash || again.messageType !== env.type) return { kind: "conflict", reason: "idempotency_payload_conflict" } as IdemClaim;
+      if (again.status === "completed" || again.status === "failed") return { kind: "replay", status: again.responseStatus, body: safeJson(again.responseJson) } as IdemClaim;
+      return { kind: "processing", retryable: true } as IdemClaim;
+    }
+  });
 }
 
 function safeJson(s: string) { try { return JSON.parse(s); } catch { return { ok: false, error: "corrupt_idempotent_response" }; } }

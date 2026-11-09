@@ -9,3 +9,8 @@
 6. **GPU/inference providers:** authorize and fund Modal/RunPod/Cloudflare paths only after endpoint+cost validation. `ALLOW_PAID_GPU_EXECUTION` remains false by default. No real training/GPU jobs executed.
 7. **Axyron Atomic native model:** not trained; 10B viability/strategy/corpus/tokenizer/compute plan still requires owner decisions.
 8. **Merge/release:** review branch `audit-fixes/credits-inference-lifecycle`, run CI/staging validation, then authorize merge/deploy separately.
+
+## Cycle 6 additions
+- Confirm official QvaPay merchant webhook signature/contract before enabling production credit grants.
+- Provide authorized PostgreSQL staging target for distributed ledger/idempotency validation (no prod migration executed).
+- Decide production runtime (Node stateful vs Workers-compatible split) and object storage target.
