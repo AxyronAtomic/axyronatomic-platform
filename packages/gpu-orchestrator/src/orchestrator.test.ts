@@ -40,3 +40,13 @@ test("validates excessive max tokens", async () => {
   const r = await o.run({ ...req, maxTokens: 9999 }, 10);
   assert.equal(r.status, "blocked");
 });
+
+import { normalizeProviderStatus } from "./index.ts";
+
+test("normalizes provider lifecycle states safely", async () => {
+  const adapter = { name: "runpod" as const, quote: async ()=>({provider:"runpod" as const,compatible:true,estimatedCredits:1,estimatedSeconds:1}), start: async()=>({providerJobId:"x"}), cancel: async()=>{}, getStatus: async()=>({ status: "COMPLETED", output: { text: "ok" } }) };
+  const s = await normalizeProviderStatus(adapter as any, "x");
+  assert.equal(s.lifecycle, "succeeded");
+  const u = await normalizeProviderStatus(undefined, undefined);
+  assert.equal(u.lifecycle, "unknown");
+});

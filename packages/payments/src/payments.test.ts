@@ -61,3 +61,20 @@ test("merchant invoices require app auth", async () => {
   assert.equal(canCreateMerchantInvoices({ mode: "user", token: "t" }), false);
   assert.equal(canCreateMerchantInvoices({ mode: "app", appId: "i", appSecret: "s" }), true);
 });
+
+test("merchant webhook signature is fail-closed until contract explicitly verified", async () => {
+  const { verifyQvaPayWebhookSignatureDetailed } = await import("./index.ts");
+  const raw = '{"status":"paid"}';
+  const secret = "s";
+  const sig = createHmac("sha256", secret).update(raw).digest("hex");
+  const h = new Headers({ "x-qvapay-signature": `sha256=${sig}` });
+  const prev = process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
+  delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
+  const blocked = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "merchant_webhook_contract_unverified");
+  process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = "true";
+  const allowed = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
+  assert.equal(allowed.ok, true);
+  if (prev == null) delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED; else process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = prev;
+});

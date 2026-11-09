@@ -45,6 +45,8 @@ export class ModalAdapter implements ProviderAdapter {
     // authorized implementation exposes a cancel/job API.
   }
   async getStatus(_providerJobId: string) {
-    return { status: "unknown", error: "status_not_implemented_pending_authorized_modal_deploy" };
+    if (!this.cfg.endpointBaseUrl) return { status: "not_configured", error: "modal_endpoint_not_configured" };
+    // Contract placeholder: real status endpoint depends on authorized Modal deployment. No paid calls.
+    return { status: "unknown", error: "modal_status_endpoint_not_validated_pending_authorized_deploy" };
   }
 }

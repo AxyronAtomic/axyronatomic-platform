@@ -13,11 +13,16 @@ const passwordSchema = z.string().min(8).max(200);
 const exposeDevTokens = process.env.APP_ENV !== "production" || process.env.EXPOSE_DEV_AUTH_TOKENS === "true";
 const requireEmailVerification = process.env.REQUIRE_EMAIL_VERIFICATION === "true";
 
+function trustedProxyEnabled() {
+  return process.env.TRUST_PROXY === "true";
+}
+
 function clientIp(c: any) {
-  // X-Forwarded-For is trusted only when TRUST_PROXY=true (behind known reverse proxy/CDN).
-  const raw = process.env.TRUST_PROXY === "true"
-    ? (c.req.header("cf-connecting-ip") || c.req.header("x-forwarded-for")?.split(",")[0] || c.req.header("x-real-ip") || "")
-    : (c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") || "");
+  // With TRUST_PROXY=false, ignore spoofable forwarded headers. With TRUST_PROXY=true, only accept proxy-provided headers
+  // when deployment explicitly configures a trusted proxy chain; this is still environment-dependent and must be validated in deploy config.
+  const raw = trustedProxyEnabled()
+    ? (c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") || c.req.header("x-forwarded-for")?.split(",")[0] || "")
+    : "";
   const ip = String(raw || "direct").trim().slice(0, 128);
   return /^[A-Za-z0-9:._-]+$/.test(ip) ? ip : "invalid";
 }
