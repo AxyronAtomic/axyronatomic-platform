@@ -1,72 +1,88 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gt, gte, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { auditLog, loginAttempts, sessions, users } from "@axyron/db";
+import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 
 export const auth = new Hono<Authed>();
-const emailVerifications = new Map<string, { userId: string; token: string; expires: number }>();
-const passwordResets = new Map<string, { userId: string; token: string; expires: number }>();
+const emailSchema = z.string().trim().toLowerCase().email().max(320);
+const passwordSchema = z.string().min(8).max(200);
+
+function createAuthToken(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
+  const token = makeToken();
+  const now = new Date();
+  state.db.insert(authTokens).values({ id: randomUUID(), userId, kind, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + ttlMs), createdAt: now }).run();
+  return token;
+}
+
+function consumeAuthToken(token: string, kind: "email_verify" | "password_reset") {
+  const now = new Date();
+  const row = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(token)), eq(authTokens.kind, kind), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
+  if (!row) return null;
+  state.db.update(authTokens).set({ usedAt: now }).where(eq(authTokens.id, row.id)).run();
+  return row;
+}
 
 auth.post("/register", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: z.string().email(), password: z.string().min(8), acceptTerms: z.literal(true) }).safeParse(body);
+  const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email.toLowerCase();
+  const email = parsed.data.email;
   const now = new Date();
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
   const id = randomUUID();
-  const devToken = makeToken();
-  emailVerifications.set(devToken, { userId: id, token: devToken, expires: Date.now() + 24 * 3600_000 });
   state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+  const devToken = createAuthToken(id, "email_verify", 24 * 3600_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", devToken } }, 201);
 });
 
 auth.post("/verify-email", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const token = z.object({ token: z.string().min(10) }).safeParse(body);
-  if (!token.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const rec = emailVerifications.get(token.data.token);
-  if (!rec || rec.expires < Date.now()) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-  state.db.update(users).set({ emailVerifiedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, rec.userId)).run();
-  emailVerifications.delete(token.data.token);
+  const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const rec = consumeAuthToken(parsed.data.token, "email_verify");
+  if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+  const now = new Date();
+  state.db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, rec.userId)).run();
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.email_verified", targetType: "user", targetId: rec.userId, createdAt: now }).run();
   return c.json({ ok: true });
 });
 
 auth.post("/password-reset/request", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: z.string().email() }).safeParse(body);
+  const parsed = z.object({ email: emailSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email.toLowerCase())).get();
-  if (user) {
-    const devToken = makeToken();
-    passwordResets.set(devToken, { userId: user.id, token: devToken, expires: Date.now() + 30 * 60_000 });
-    return c.json({ ok: true, delivery: "pending_provider", devToken });
-  }
-  return c.json({ ok: true, delivery: "pending_provider" });
+  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
+  const response = { ok: true, delivery: "pending_provider" as const };
+  if (!user) return c.json(response);
+  const devToken = createAuthToken(user.id, "password_reset", 30 * 60_000);
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
+  return c.json({ ...response, devToken });
 });
 
 auth.post("/password-reset/confirm", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ token: z.string().min(10), password: z.string().min(8) }).safeParse(body);
+  const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const rec = passwordResets.get(parsed.data.token);
-  if (!rec || rec.expires < Date.now()) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-  state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: new Date() }).where(eq(users.id, rec.userId)).run();
-  passwordResets.delete(parsed.data.token);
+  const rec = consumeAuthToken(parsed.data.token, "password_reset");
+  if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+  const now = new Date();
+  state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
+  state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
   return c.json({ ok: true });
 });
 
 auth.post("/login", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: z.string().email(), password: z.string().min(1) }).safeParse(body);
+  const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email.toLowerCase();
-  const ip = c.req.header("x-forwarded-for") || "dev";
+  const email = parsed.data.email;
+  const ip = (c.req.header("x-forwarded-for") || "dev").slice(0, 128);
   const now = new Date();
   const since = new Date(now.getTime() - 15 * 60_000);
   const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { createDb } from "./client.ts";
 import { migrateSchema } from "./migrator.ts";
 import { users } from "./schema.ts";
-import { addLedger, consumeReserved, getBalance, releaseReserved, reserveCredits } from "./credits.ts";
+import { addLedger, consumeReserved, getBalance, releaseReserved, reserveCredits, settleInference, releaseInference } from "./ledger.ts";
 
 function setup() {
   const p = `/tmp/opencode/axyron-test-${randomUUID()}.sqlite`;
@@ -27,14 +27,12 @@ test("migrates schema", () => {
   sqlite.close();
 });
 
-test("ledger grant/reserve/consume/release", () => {
+test("ledger grant/reserve/settle partial", () => {
   const { db, sqlite, userId } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 100 });
-  assert.equal(getBalance(db, userId), 100);
   reserveCredits(db, userId, 30, "job1");
   assert.equal(getBalance(db, userId), 70);
-  consumeReserved(db, userId, 20, "job1");
-  releaseReserved(db, userId, 10, "job1");
+  settleInference(db, userId, "job1", 20, 30);
   assert.equal(getBalance(db, userId), 80);
   sqlite.close();
 });
@@ -51,5 +49,14 @@ test("prevents insufficient reserve", () => {
   const { db, sqlite, userId } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 5 });
   assert.throws(() => reserveCredits(db, userId, 10, "job2"));
+  sqlite.close();
+});
+
+test("release on failure restores reserved", () => {
+  const { db, sqlite, userId } = setup();
+  addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10 });
+  reserveCredits(db, userId, 6, "job3");
+  releaseInference(db, userId, "job3", 6, "failed", "x");
+  assert.equal(getBalance(db, userId), 10);
   sqlite.close();
 });

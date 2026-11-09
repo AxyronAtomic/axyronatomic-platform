@@ -22,6 +22,16 @@ export const sessions = sqliteTable("sessions", {
   revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 });
 
+export const authTokens = sqliteTable("auth_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id),
+  kind: text("kind", { enum: ["email_verify", "password_reset"] }).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  usedAt: integer("used_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const loginAttempts = sqliteTable("login_attempts", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
@@ -55,7 +65,7 @@ export const creditLedger = sqliteTable("credit_ledger", {
   userId: text("user_id").notNull().references(() => users.id),
   type: text("type", { enum: ["grant_subscription", "grant_purchase", "reserve", "consume", "release", "refund", "adjust_admin"] }).notNull(),
   source: text("source", { enum: ["subscription", "purchase", "admin", "system"] }).notNull(),
-  amount: integer("amount").notNull(), // positive grants/releases/refunds, negative consumes/reserves recorded as signed deltas in practice via type
+  amount: integer("amount").notNull(),
   balanceAfter: integer("balance_after"),
   refType: text("ref_type"),
   refId: text("ref_id"),

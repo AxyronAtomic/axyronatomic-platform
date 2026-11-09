@@ -1,0 +1,14 @@
+name = "axyron-atomic-api"
+main = "src/worker.ts"
+compatibility_date = "2026-11-09"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "development"
+APP_BASE_URL = "https://axyronatomic.com"
+ALLOW_PAID_GPU_EXECUTION = "false"
+
+# Production bindings/secrets require explicit authorization and must not be committed:
+# - Neon/Postgres binding or DATABASE_URL secret
+# - QVPAY_* secrets, GPU provider secrets, session secrets
+# - Queues for async jobs (planned)

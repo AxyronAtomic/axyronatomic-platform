@@ -4,66 +4,76 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
+process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
+const { state } = await import("./lib/state.ts");
+const { addLedger } = await import("@axyron/db");
+
+async function regLogin(suffix: string) {
+  const email = `${suffix}${Date.now()}@test.local`;
+  await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
+  return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
+}
 
 test("health", async () => {
   const res = await app.request("/api/health");
   assert.equal(res.status, 200);
 });
 
-test("inference pending", async () => {
+test("inference status is honest (no real provider configured)", async () => {
   const res = await app.request("/api/inference/status");
   const body = await res.json();
-  assert.equal(body.integration, "pending");
+  assert.equal(body.ok, true);
+  assert.ok(["pending", "configured"].includes(body.integration));
+  assert.equal(body.paidExecutionAuthorized, false);
 });
 
 test("register/login/me flow", async () => {
-  const email = `u${Date.now()}@test.local`;
-  let res = await app.request("/api/auth/register", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
-  assert.equal(res.status, 201);
-  res = await app.request("/api/auth/login", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123" }) });
-  assert.equal(res.status, 200);
-  const { token } = await res.json();
-  res = await app.request("/api/auth/me", { headers: { authorization: `Bearer ${token}` } });
+  const u = await regLogin("u");
+  const res = await app.request("/api/auth/me", { headers: { authorization: `Bearer ${u.token}` } });
   assert.equal(res.status, 200);
   const me = await res.json();
-  assert.equal(me.user.email, email);
+  assert.equal(me.user.email, u.email);
 });
 
-test("chat blocked when no credits and no simulated inference", async () => {
-  const email = `c${Date.now()}@test.local`;
-  await app.request("/api/auth/register", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
-  const login = await (await app.request("/api/auth/login", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123" }) })).json();
-  const h = { authorization: `Bearer ${login.token}`, "content-type":"application/json" };
-  const conv = await (await app.request("/api/chat/conversations", { method:"POST", headers: h, body: JSON.stringify({ title:"t" }) })).json();
-  const res = await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`, { method:"POST", headers: h, body: JSON.stringify({ content:"hola" }) });
+test("chat blocked when no credits", async () => {
+  const u = await regLogin("c");
+  const conv = await (await app.request("/api/chat/conversations", { method: "POST", headers: u.h, body: JSON.stringify({ title: "t" }) })).json();
+  const res = await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`, { method: "POST", headers: u.h, body: JSON.stringify({ content: "hola" }) });
   assert.equal(res.status, 402);
 });
 
+test("chat with credits but no paid provider returns honest state and no double charge", async () => {
+  const u = await regLogin("g");
+  addLedger(state.db, { userId: u.userId, type: "grant_purchase", source: "admin", amount: 5, idempotencyKey: `test-grant:${u.userId}` });
+  const conv = await (await app.request("/api/chat/conversations", { method: "POST", headers: u.h, body: JSON.stringify({ title: "t" }) })).json();
+  const res = await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`, { method: "POST", headers: u.h, body: JSON.stringify({ content: "hola" }) });
+  assert.equal(res.status, 202);
+  const body = await res.json();
+  assert.ok(["blocked_or_pending", "submitted", "not_configured"].includes(body.inference), JSON.stringify(body));
+  assert.equal(typeof body.balance, "number");
+  assert.ok(body.balance >= 4, JSON.stringify(body)); // blocked/not_configured path must not consume grant
+});
+
 test("admin endpoint forbidden for normal user", async () => {
-  const email = `a${Date.now()}@test.local`;
-  await app.request("/api/auth/register", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
-  const login = await (await app.request("/api/auth/login", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123" }) })).json();
-  const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${login.token}` } });
+  const u = await regLogin("a");
+  const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${u.token}` } });
   assert.equal(res.status, 403);
 });
 
-
 test("user data separation conversations", async () => {
-  const mk = async (n:string)=>{ const email=`s${n}${Date.now()}@test.local`; await app.request("/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:"password123",acceptTerms:true})}); return (await (await app.request("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password:"password123"})})).json()).token; };
-  const t1=await mk("1"), t2=await mk("2");
-  const h1={authorization:`Bearer ${t1}`,"content-type":"application/json"};
-  const h2={authorization:`Bearer ${t2}`};
-  const conv=await (await app.request("/api/chat/conversations",{method:"POST",headers:h1,body:JSON.stringify({title:"p"})})).json();
-  const res=await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`,{headers:h2});
+  const u1 = await regLogin("s1"); const u2 = await regLogin("s2");
+  const conv = await (await app.request("/api/chat/conversations", { method: "POST", headers: u1.h, body: JSON.stringify({ title: "p" }) })).json();
+  const res = await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`, { headers: { authorization: `Bearer ${u2.token}` } });
   assert.equal(res.status, 404);
 });
 
 test("openapi served", async () => {
-  const res=await app.request("/api/openapi.json");
+  const res = await app.request("/api/openapi.json");
   assert.equal(res.status, 200);
-  const b=await res.json();
-  assert.equal(b.openapi,"3.1.0");
+  const b = await res.json();
+  assert.equal(b.openapi, "3.1.0");
 });

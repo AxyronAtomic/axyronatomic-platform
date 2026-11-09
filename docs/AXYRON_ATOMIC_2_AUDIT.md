@@ -1,24 +1,22 @@
 # AXYRON ATOMIC 2 — Auditoría técnica (FASE 0, verificada desde HF público)
 
-**Fuente verificada:** `https://huggingface.co/api/models/Korzadi/AXYRON-ATOMIC-2`, árbol de archivos, `adapter_config.json`, `tokenizer_config.json`, `README.md` (model card). **Fecha:** 2026-11-09. **Repo HF:** público (`private:false`, `gated:false`).
+**Fuente verificada:** API/modelo HF, árbol de archivos, `adapter_config.json` (resolve), `tokenizer_config.json`, model card/README. **Fecha verificación:** 2026-11-09. **Repo HF:** `Korzadi/AXYRON-ATOMIC-2`, público (`private:false`, `gated:false`), `sha=03bc98db8a2af26f8a133b5b5d535ab266bef579`, `lastModified=2026-11-08T18:34:36Z`.
 
 ## Hallazgos verificables
 | Campo | Valor verificado | Notas |
 |---|---|---|
-| Tipo publicado | **Adaptador LoRA (PEFT)**, `task_type: CAUSAL_LM`, `pipeline_tag: text-generation` | No es un modelo base completo publicado en este repo. |
-| Modelo base | `Qwen/Qwen2.5-7B-Instruct` | Base ~7B (clase). Requisitos reales dependen de base + carga/merge del adapter + cuantización + motor. |
-| Formato adapter | `safetensors` (`adapter_model.safetensors`) | 161,533,192 bytes (raíz y checkpoint-2). |
-| Tamaño repo usado | `usedStorage: 255447514` bytes (~244 MiB) | Incluye checkpoints/optimizer states; **no** incluye pesos completos del base 7B. |
-| PEFT | `peft_version 0.21.2`, `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, target modules: `q,k,v,o,gate,up,down_proj` | `inference_mode:true` en adapter_config. |
-| Tokenizer | `Qwen2Tokenizer`, `eos/pad <\|im_end\|>`, `model_max_length: 131072` | `model_max_length` es capacidad declarada del tokenizer/config; **contexto efectivo real** depende de base, motor, KV cache, VRAM y configuración de inferencia (no verificado en ejecución). |
-| Chat template | Jinja Qwen (`<\|im_start\|>`, tools/tool_call) | Verificado en metadata. |
-| Arquitectura densa/MoE | **No determinable solo desde este adapter** | Base Qwen2.5-7B-Instruct es modelo denso en su familia; confirmar en card/config del base. |
-| Cuantización publicada | **No hay artefactos GGUF/AWQ/GPTQ publicados en este repo** | Puede aplicarse en serving del base/merge según motor (no verificado). |
-| VRAM/requisitos | **No verificados por benchmark aquí** | Estimación responsable: servir base 7B + LoRA es mucho menor que 250B; valores exactos dependen de cuantización, contexto, batch, motor (vLLM/TGI/llama.cpp/transformers). **No asumir.** |
-| Licencia/uso comercial | **Model card: “License: More Information Needed”** | También depende de licencia del base `Qwen/Qwen2.5-7B-Instruct`. **Verificar antes de uso comercial/producción.** |
-| Meta 250B / 125K | **No coincide con lo publicado actualmente** | Meta futura declarada por el proyecto; no tratar como capacidad existente. |
+| Tipo publicado | **Adaptador LoRA (PEFT)**, `library_name: peft`, `task_type: CAUSAL_LM`, `pipeline_tag: text-generation` | No es modelo base completo ni pesos completos independientes en este repo. |
+| Arquitectura/modelo base | **`Qwen/Qwen2.5-7B-Instruct`** (`base_model_name_or_path`, tags/card) | Clase ~7B. No es 250B ni entrenado desde cero según evidencia publicada. |
+| Adapter config | `peft_type=LORA`, `peft_version=0.21.2`, `r=16`, `lora_alpha=32`, `lora_dropout=0.05`, `bias=none`, `target_modules=[down_proj,up_proj,v_proj,gate_proj,o_proj,q_proj,k_proj]`, `inference_mode=true` | Verificado desde `adapter_config.json`. |
+| Formato/tamaño | `adapter_model.safetensors` **161,533,192 B** (raíz y checkpoint-2); `usedStorage` repo ~244 MiB | Incluye checkpoints/optimizer/trainer states; **no** incluye pesos completos base 7B. |
+| Tokenizer | `Qwen2Tokenizer`, `eos/pad=<\|im_end\|>`, `model_max_length=131072`, chat template Qwen con tools | `model_max_length` es **capacidad declarada**; contexto efectivo/validado depende de base, motor, KV cache, VRAM, batch y config runtime — **no validado en ejecución aquí**. |
+| Compatibilidad Transformers/PEFT | **Compatible por diseño** (PEFT LoRA + Transformers Qwen2/CAUSAL_LM) | Compatibilidad real depende de versiones pinned y artefactos; no validada en ejecución sin despliegue autorizado. |
+| Compatibilidad vLLM+LoRA | **Técnicamente plausible** para Qwen2 base + LoRA (familia soportada por vLLM en general) | **No validada** en esta plataforma/versión/GPU. Flags/paths/streaming LoRA deben probarse con autorización. |
+| Cuantización publicada | **Ninguna** (sin GGUF/AWQ/GPTQ en repo) | Cuantización posible en serving del base, no verificada. |
+| VRAM/requisitos reales | **No verificados por benchmark** | Base 7B+LoRA es mucho menor que 250B; valor exacto depende de cuantización, `max_model_len`, KV cache, batch, motor y GPU. **No asumir.** |
+| Licencias | Card AXYRON: **“License: More Information Needed”**. Base `Qwen/Qwen2.5-7B-Instruct`: **Apache-2.0** (HF card base) | **Bloqueo legal/comercial a verificar** antes de producción: términos del adaptador AXYRON + cumplimiento licencia base Apache-2.0. |
+| Meta 250B / 125K | **No demostrada por artefactos publicados** | Meta futura; no presentar como capacidad existente. |
 
-## Implicaciones para la plataforma
-- FASE 9 requiere endpoint privado autorizado que sirva **base Qwen2.5-7B-Instruct + adapter LoRA AXYRON ATOMIC 2** (o merge), con credenciales no expuestas.
-- FASE 8: requisitos GPU mucho menores que un 250B; aun así no seleccionar proveedor por precio sin verificar compatibilidad real, VRAM, contexto, arranque y coste.
-- No usar ATOMIC 1.1 como profesor/base/corpus. No modificar/entrenar el modelo desde este proyecto.
+## Implicaciones
+- Carga correcta: **modelo base `Qwen/Qwen2.5-7B-Instruct` + adaptador LoRA `Korzadi/AXYRON-ATOMIC-2`** (o merge equivalente), token HF vía secreto Modal `huggingface-secret` (`HF_TOKEN` esperado por hub/transformers), **nunca impreso**.
+- No usar Stable Diffusion, no usar ATOMIC 1.1 como base/profesor/corpus. Pesos/modelo no expuestos al navegador.

@@ -1,31 +1,27 @@
 """
-AXYRON ATOMIC 2 — Modal inference service (design/implementation scaffold).
+AXYRON ATOMIC 2 — Modal inference service (scaffold, NOT deployed/executed).
 
-VERIFIED MODEL FACTS (see docs/AXYRON_ATOMIC_2_AUDIT.md):
-- HF repo: Korzadi/AXYRON-ATOMIC-2 (PEFT LoRA adapter, safetensors ~161MB)
-- Base model: Qwen/Qwen2.5-7B-Instruct (text-generation, Qwen2Tokenizer)
-- Tokenizer model_max_length declared as 131072; effective context depends on
-  base, engine, KV cache, VRAM, and runtime config — NOT benchmark-verified here.
+VERIFIED MODEL FACTS (docs/AXYRON_ATOMIC_2_AUDIT.md, 2026-11-09):
+- HF repo: Korzadi/AXYRON-ATOMIC-2 (public, PEFT LoRA adapter, safetensors ~161MB)
+- Base model: Qwen/Qwen2.5-7B-Instruct (Qwen2, text-generation, Apache-2.0 on base card)
+- adapter_config: peft_type=LORA, r=16, alpha=32, dropout=0.05, targets q/k/v/o/gate/up/down_proj
+- Tokenizer model_max_length declared 131072; EFFECTIVE context is NOT benchmark-verified.
 
-COMPATIBLE ENGINE (analysis): vLLM supports Qwen2 architectures and LoRA
-adapters for text-generation; OpenAI-compatible serving is suitable for the
-platform API. Exact LoRA serving flags/behavior must be validated against the
-deployed vLLM version and model artifacts before production. Transformers+PEFT
-is a fallback but typically lower throughput.
+ENGINE (analysis): vLLM supports Qwen2 + LoRA for text-generation. Pin and validate exact
+versions/flags before authorized deploy. Transformers+PEFT fallback is possible but slower.
 
-SAFETY / OPERATIONS:
-- Uses Modal Secret `huggingface-secret` via modal.Secret.from_name(...).
-  NEVER hardcode tokens. Do not commit secrets.
-- Designed for serverless scale-to-zero (scaledown_window) and bounded runtime.
-- This file is NOT deployed/executed by this repository workflow without
-  explicit user authorization (deployment and GPU runs may incur cost).
-- NOT a Stable Diffusion app.
+SECURITY/OPS:
+- Uses Modal Secret `huggingface-secret` via modal.Secret.from_name(...). Expects HF_TOKEN
+  (or HUGGING_FACE_HUB_TOKEN) inside that secret. NEVER hardcode/print tokens.
+- Scale-to-zero: scaledown_window set; min_containers omitted.
+- Bounded prompt/tokens/timeout; inference gated by AXYRON_ALLOW_INFERENCE.
+- NOT Stable Diffusion. Do NOT run/deploy without explicit authorization (cost).
 """
 from __future__ import annotations
 
 import json
 import os
-from typing import Any, AsyncIterator
+from typing import Any
 
 import modal
 
@@ -33,38 +29,46 @@ APP_NAME = os.environ.get("AXYRON_MODAL_APP", "axyron-atomic-inference")
 BASE_MODEL = os.environ.get("AXYRON_BASE_MODEL", "Qwen/Qwen2.5-7B-Instruct")
 ADAPTER_REPO = os.environ.get("AXYRON_ADAPTER_REPO", "Korzadi/AXYRON-ATOMIC-2")
 ADAPTER_REVISION = os.environ.get("AXYRON_ADAPTER_REVISION", "main")
-# Conservative defaults; tune only after authorized benchmarking.
-MAX_MODEL_LEN = int(os.environ.get("AXYRON_MAX_MODEL_LEN", "8192"))
+MAX_MODEL_LEN = int(os.environ.get("AXYRON_MAX_MODEL_LEN", "8192"))  # conservative; 131072 declared but unverified
 MAX_TOKENS_DEFAULT = int(os.environ.get("AXYRON_MAX_TOKENS_DEFAULT", "512"))
 MAX_TOKENS_HARD = int(os.environ.get("AXYRON_MAX_TOKENS_HARD", "2048"))
+MAX_PROMPT_CHARS = int(os.environ.get("AXYRON_MAX_PROMPT_CHARS", "24000"))
 GPU = os.environ.get("AXYRON_MODAL_GPU", "A10G")
 SCALEDOWN_WINDOW_S = int(os.environ.get("AXYRON_SCALEDOWN_WINDOW_S", "300"))
 TIMEOUT_S = int(os.environ.get("AXYRON_TIMEOUT_S", "600"))
 
 app = modal.App(APP_NAME)
-
 hf_secret = modal.Secret.from_name("huggingface-secret")
 
+# Pin ranges for reproducibility; validate compatibility before authorized deploy.
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git")
     .pip_install(
-        "vllm>=0.6.0",
-        "fastapi[standard]>=0.115.0",
-        "huggingface_hub>=0.24.0",
-        "transformers>=4.45.0",
-        "peft>=0.13.0",
-        "safetensors>=0.4.0",
+        "vllm==0.8.5",  # candidate; validate LoRA/Qwen2 behavior for target GPU before deploy
+        "fastapi[standard]>=0.115.0,<1",
+        "huggingface_hub>=0.26.0,<1",
+        "transformers>=4.48.0,<5",
+        "peft>=0.14.0,<1",
+        "safetensors>=0.4.5,<1",
     )
+    .env({"HF_HUB_ENABLE_HF_TRANSFER": "1", "VLLM_ALLOW_RUNTIME_LORA_UPDATING": "false"})
 )
 
 hf_cache = modal.Volume.from_name("axyron-hf-cache", create_if_missing=True)
 vllm_cache = modal.Volume.from_name("axyron-vllm-cache", create_if_missing=True)
 
 
-def _hf_token() -> str | None:
-    # Modal secrets commonly inject HF_TOKEN / HUGGING_FACE_HUB_TOKEN.
-    return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
+def _clamp_max_tokens(n: Any) -> int:
+    try:
+        v = int(n)
+    except Exception:
+        v = MAX_TOKENS_DEFAULT
+    return max(1, min(v, MAX_TOKENS_HARD))
+
+
+def _safe_error(e: Exception) -> dict[str, Any]:
+    return {"ok": False, "error": "inference_error", "message": type(e).__name__}
 
 
 @app.cls(
@@ -74,7 +78,7 @@ def _hf_token() -> str | None:
     volumes={"/cache/hf": hf_cache, "/cache/vllm": vllm_cache},
     scaledown_window=SCALEDOWN_WINDOW_S,
     timeout=TIMEOUT_S,
-    # min_containers intentionally omitted to preserve scale-to-zero cost control.
+    # min_containers omitted => scale to zero.
 )
 class AxyronAtomicEngine:
     @modal.enter()
@@ -82,13 +86,8 @@ class AxyronAtomicEngine:
         os.environ["HF_HOME"] = "/cache/hf"
         os.environ["HUGGINGFACE_HUB_CACHE"] = "/cache/hf"
         os.environ["VLLM_CACHE_ROOT"] = "/cache/vllm"
-        token = _hf_token()
-        # Import inside container.
+        # HF_TOKEN/HUGGING_FACE_HUB_TOKEN provided by Modal secret; do not log.
         from vllm import LLM
-
-        # NOTE: LoRA loading/flags vary by vLLM version. Validate before deploy.
-        # This scaffold attempts base+LoRA pattern; if your vLLM build requires
-        # different args, adjust here after authorized testing.
         self.llm = LLM(
             model=BASE_MODEL,
             tokenizer=BASE_MODEL,
@@ -101,46 +100,38 @@ class AxyronAtomicEngine:
             gpu_memory_utilization=float(os.environ.get("AXYRON_GPU_MEM_UTIL", "0.90")),
             enforce_eager=os.environ.get("AXYRON_ENFORCE_EAGER", "false").lower() == "true",
         )
-        self.adapter_repo = ADAPTER_REPO
-        self.adapter_revision = ADAPTER_REVISION
-        self._token = token
-
-    def _clamp_max_tokens(self, n: Any) -> int:
-        try:
-            v = int(n)
-        except Exception:
-            v = MAX_TOKENS_DEFAULT
-        return max(1, min(v, MAX_TOKENS_HARD))
 
     @modal.method()
     def generate(self, prompt: str, max_tokens: int = MAX_TOKENS_DEFAULT, temperature: float = 0.2) -> dict[str, Any]:
-        from vllm import SamplingParams
-        from vllm.lora.request import LoRARequest
+        try:
+            from vllm import SamplingParams
+            from vllm.lora.request import LoRARequest
+            prompt = (prompt or "")[:MAX_PROMPT_CHARS]
+            params = SamplingParams(temperature=max(0.0, min(float(temperature), 2.0)), max_tokens=_clamp_max_tokens(max_tokens))
+            lora = LoRARequest("axyron-atomic-2", 1, ADAPTER_REPO)
+            outputs = self.llm.generate([prompt], sampling_params=params, lora_request=lora)
+            text = outputs[0].outputs[0].text if outputs and outputs[0].outputs else ""
+            usage = {
+                "prompt_tokens": len(outputs[0].prompt_token_ids) if outputs else None,
+                "completion_tokens": len(outputs[0].outputs[0].token_ids) if outputs and outputs[0].outputs else None,
+            }
+            return {"ok": True, "text": text, "usage": usage, "model": {"base": BASE_MODEL, "adapter": ADAPTER_REPO, "adapter_revision": ADAPTER_REVISION}}
+        except Exception as e:
+            return _safe_error(e)
 
-        prompt = (prompt or "")[: int(os.environ.get("AXYRON_MAX_PROMPT_CHARS", "24000"))]
-        params = SamplingParams(temperature=max(0.0, min(float(temperature), 2.0)), max_tokens=self._clamp_max_tokens(max_tokens))
-        # LoRARequest(name, id, local_path_or_hf_repo)
-        lora = LoRARequest("axyron-atomic-2", 1, self.adapter_repo)
-        outputs = self.llm.generate([prompt], sampling_params=params, lora_request=lora)
-        text = outputs[0].outputs[0].text if outputs and outputs[0].outputs else ""
-        usage = {
-            "prompt_tokens": len(outputs[0].prompt_token_ids) if outputs else None,
-            "completion_tokens": len(outputs[0].outputs[0].token_ids) if outputs and outputs[0].outputs else None,
-        }
-        return {"ok": True, "text": text, "usage": usage, "model": {"base": BASE_MODEL, "adapter": self.adapter_repo}}
 
-
-@app.function(image=image, secrets=[hf_secret], scaledown_window=SCALEDOWN_WINDOW_S, timeout=TIMEOUT_S)
+@app.function(image=image, secrets=[hf_secret], scaledown_window=SCALEDOWN_WINDOW_S, timeout=30)
 @modal.fastapi_endpoint(method="GET")
 def health() -> dict[str, Any]:
     return {
         "ok": True,
         "service": "axyron-atomic-inference",
-        "status": "scaffold",
-        "base_model": BASE_MODEL,
-        "adapter_repo": ADAPTER_REPO,
+        "status": "not_deployed",
+        "model": {"base": BASE_MODEL, "adapter": ADAPTER_REPO, "adapter_revision": ADAPTER_REVISION, "type": "qwen2-base+peft-lora"},
+        "limits": {"max_model_len_config": MAX_MODEL_LEN, "max_tokens_hard": MAX_TOKENS_HARD, "max_prompt_chars": MAX_PROMPT_CHARS},
+        "streaming": "not_validated",
         "gpu_target": GPU,
-        "notes": "Not deployed by default. Requires authorized Modal deploy + GPU cost approval.",
+        "notes": "Requires explicit authorized deploy and runtime validation. No SD1.5.",
     }
 
 
@@ -148,22 +139,31 @@ def health() -> dict[str, Any]:
 @modal.fastapi_endpoint(method="POST")
 def infer(payload: dict[str, Any]) -> dict[str, Any]:
     if os.environ.get("AXYRON_ALLOW_INFERENCE", "false").lower() != "true":
-        return {"ok": False, "error": "inference_disabled", "message": "Set AXYRON_ALLOW_INFERENCE=true only in authorized environments."}
+        return {"ok": False, "error": "inference_disabled"}
     prompt = str(payload.get("prompt") or "")
     if not prompt:
         return {"ok": False, "error": "prompt_required"}
-    engine = AxyronAtomicEngine()
-    return engine.generate.remote(
-        prompt=prompt,
-        max_tokens=payload.get("max_tokens", MAX_TOKENS_DEFAULT),
-        temperature=payload.get("temperature", 0.2),
-    )
+    if len(prompt) > MAX_PROMPT_CHARS:
+        return {"ok": False, "error": "prompt_too_large"}
+    try:
+        return AxyronAtomicEngine().generate.remote(
+            prompt=prompt,
+            max_tokens=payload.get("max_tokens", MAX_TOKENS_DEFAULT),
+            temperature=payload.get("temperature", 0.2),
+        )
+    except Exception as e:
+        return _safe_error(e)
 
 
 @app.function(image=image, secrets=[hf_secret], scaledown_window=SCALEDOWN_WINDOW_S, timeout=max(TIMEOUT_S, 900))
 @modal.fastapi_endpoint(method="POST")
 async def infer_stream(payload: dict[str, Any]):
-    # Streaming scaffold: vLLM async streaming + SSE requires async engine wiring;
-    # implement after authorized deployment validation for the chosen vLLM version.
+    # REAL SSE STREAMING NOT VALIDATED: requires AsyncLLMEngine/vLLM streaming wiring for the
+    # pinned version and authorized GPU runtime tests. Do not claim implemented.
     from fastapi.responses import JSONResponse
-    return JSONResponse({"ok": False, "error": "streaming_not_validated", "message": "SSE streaming scaffold pending authorized vLLM runtime validation."}, status_code=501)
+    return JSONResponse({
+        "ok": False,
+        "error": "streaming_not_validated",
+        "fallback": "use POST /infer",
+        "message": "SSE streaming requires authorized runtime validation of vLLM async/LoRA streaming for this image.",
+    }, status_code=501)
