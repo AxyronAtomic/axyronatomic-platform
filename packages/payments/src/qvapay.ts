@@ -54,8 +54,8 @@ export class QvaPayClient {
 
   // Endpoints below follow QvaPay docs patterns; verify exact request/response fields against current official docs before production.
   async getBalanceV2() { return this.request("POST", "/v2/balance"); }
-  async getInfoV2() { return this.request("GET", "/v2/info"); }
-  async createInvoiceV2(payload: Record<string, unknown>) { return this.request("POST", "/v2/invoice", payload); }
+  async getInfoV2() { return this.request("POST", "/v2/info"); }
+  async createInvoiceV2(payload: Record<string, unknown>) { return this.request("POST", "/v2/create_invoice", payload); }
 }
 
 export function qvapayAuthFromEnv(env: Record<string, string | undefined>): QvaPayAuth | null {

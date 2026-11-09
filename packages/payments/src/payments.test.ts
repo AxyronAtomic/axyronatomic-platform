@@ -44,3 +44,14 @@ test("QvaPayClient sends bearer token", async () => {
   await client.request("GET", "/x");
   assert.equal(calls[0].init.headers.authorization, "Bearer T");
 });
+
+
+test("QvaPayClient uses documented v2 paths", async () => {
+  const calls: any[] = [];
+  const f = (async (url: any, init: any) => { calls.push(String(url)); return new Response("{}", { status: 200 }); }) as any;
+  const client = new QvaPayClient({ auth: { mode: "app", appId: "A", appSecret: "S" }, fetchImpl: f });
+  await client.getInfoV2();
+  await client.createInvoiceV2({ amount: 1, description: "d", remote_id: "r" });
+  assert.ok(calls[0].endsWith("/v2/info"));
+  assert.ok(calls[1].endsWith("/v2/create_invoice"));
+});
