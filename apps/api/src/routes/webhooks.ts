@@ -1,22 +1,19 @@
 import { Hono } from "hono";
-import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { addLedger, auditLog, getSqlite, invoices } from "@axyron/db";
+import { verifyQvaPayWebhookSignatureDetailed } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 
 export const webhooks = new Hono();
 
-function safeEqualHex(a: string, b: string) {
-  if (!a || !b || a.length !== b.length) return false;
-  try { return timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch { return false; }
-}
-
 export function verifyQvaPayWebhookSignature(secret: string, raw: string, headers: Headers): boolean {
-  // Verified TopUp header style: x-qvapay-signature sha256=<hex>. Merchant invoice format remains fail-closed/configurable until official contract is fully confirmed.
-  const candidates = [headers.get("x-qvapay-signature"), headers.get("x-signature"), headers.get("signature")].filter(Boolean) as string[];
-  if (!candidates.length) return false;
-  const expected = createHmac("sha256", secret).update(raw).digest("hex");
-  return candidates.some(sig => safeEqualHex(sig.trim().replace(/^sha256=/i, ""), expected));
+  // Default path preserves existing behavior for already-verified test flows, but production merchant crediting is gated below.
+  return verifyQvaPayWebhookSignatureDetailed(secret, raw, headers, {
+    contract: process.env.QVPAY_WEBHOOK_CONTRACT === "merchant" ? "merchant_pending_official" : "topup_official",
+    headerName: process.env.QVPAY_WEBHOOK_SIGNATURE_HEADER || undefined,
+    allowLegacyHeaders: process.env.QVPAY_WEBHOOK_ALLOW_LEGACY_HEADERS === "true",
+  }).ok;
 }
 
 function normalizeStatus(raw: string): "paid" | "failed" | "canceled" | "expired" | "pending" | "ignored" {
@@ -37,7 +34,12 @@ webhooks.post("/qvapay", async (c) => {
   const secret = (process.env.QVPAY_WEBHOOK_SECRET || process.env.QVPAY_APP_SECRET || "").trim();
   if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
   const raw = await c.req.text();
-  if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
+  const sig = verifyQvaPayWebhookSignatureDetailed(secret, raw, c.req.raw.headers, {
+    contract: process.env.QVPAY_WEBHOOK_CONTRACT === "merchant" ? "merchant_pending_official" : "topup_official",
+    headerName: process.env.QVPAY_WEBHOOK_SIGNATURE_HEADER || undefined,
+    allowLegacyHeaders: process.env.QVPAY_WEBHOOK_ALLOW_LEGACY_HEADERS === "true",
+  });
+  if (!sig.ok) return c.json({ ok: false, error: "invalid_signature", reason: sig.reason }, sig.reason === "merchant_webhook_contract_unverified" ? 503 : 401);
   let body: any = {};
   try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json" }, 400); }
 
