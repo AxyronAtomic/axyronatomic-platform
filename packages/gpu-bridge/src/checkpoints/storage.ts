@@ -130,6 +130,22 @@ export async function uploadTrainingCheckpoint(
   return manifest;
 }
 
+function hasValidCheckpointParts(parts: TrainingCheckpointManifest["parts"], totalBytes: number): boolean {
+  if (parts === undefined) return true;
+  if (!Array.isArray(parts) || parts.length === 0) return false;
+  const indices = new Set<number>();
+  let total = 0;
+  for (const part of parts) {
+    if (!part || !Number.isSafeInteger(part.index) || part.index < 0 ||
+        indices.has(part.index) || !/^[a-f0-9]{64}$/.test(part.sha256) ||
+        !Number.isSafeInteger(part.bytes) || part.bytes < 1) return false;
+    indices.add(part.index);
+    total += part.bytes;
+    if (!Number.isSafeInteger(total) || total > totalBytes) return false;
+  }
+  return total === totalBytes;
+}
+
 /** Read and validate a persisted checkpoint manifest from object storage. */
 export async function readTrainingCheckpointManifest(
   storage: ObjectStorageProvider,
@@ -142,16 +158,13 @@ export async function readTrainingCheckpointManifest(
   catch { throw new Error("checkpoint_manifest_invalid_json"); }
   if (!value || typeof value !== "object") throw new Error("checkpoint_manifest_invalid");
   const manifest = value as TrainingCheckpointManifest;
-  if (manifest.objectKey !== objectKey || typeof manifest.jobId !== "string" ||
+  if (manifest.objectKey !== objectKey || typeof manifest.jobId !== "string" || !manifest.jobId.trim() ||
       typeof manifest.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
       !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1 ||
-      typeof manifest.checkpointId !== "string" || typeof manifest.createdAt !== "string" ||
+      typeof manifest.checkpointId !== "string" || !manifest.checkpointId.trim() || typeof manifest.createdAt !== "string" ||
       !Number.isFinite(Date.parse(manifest.createdAt)) || manifest.resumable !== true ||
       (manifest.step !== undefined && (!Number.isSafeInteger(manifest.step) || manifest.step < 0)) ||
-      (manifest.parts !== undefined && (!Array.isArray(manifest.parts) || manifest.parts.some(part =>
-        !part || !Number.isSafeInteger(part.index) || part.index < 0 ||
-        !/^[a-f0-9]{64}$/.test(part.sha256) || !Number.isSafeInteger(part.bytes) || part.bytes < 1
-      )))) {
+      !hasValidCheckpointParts(manifest.parts, manifest.bytes)) {
     throw new Error("checkpoint_manifest_invalid");
   }
   const verified = await verifyStoredCheckpoint(storage, manifest);
