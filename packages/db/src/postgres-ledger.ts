@@ -109,6 +109,7 @@ async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promis
 /** PostgreSQL ledger write with a real ACID transaction and per-user serialization. */
 export async function addPostgresLedger(pool: Pool, input: PgLedgerInput): Promise<PgLedgerResult> {
   assertAmount(input.amount);
+  if (input.type === "reserve") throw new Error("use_reserve_postgres_credits");
   return inTransaction(pool, async client => {
     await lockUser(client, input.userId);
     return addLedgerLocked(client, input);
