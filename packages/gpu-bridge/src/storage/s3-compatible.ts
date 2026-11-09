@@ -286,13 +286,20 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const body = `<CompleteMultipartUpload>${completeParts.map(part =>
       `<Part><PartNumber>${part.partNumber}</PartNumber><ETag>${xmlEscape(part.etag)}</ETag></Part>`
     ).join("")}</CompleteMultipartUpload>`;
-    await this.request({
+    const completion = await this.request({
       method: "POST",
       key: this.objectKey(input.key),
       query: { uploadId: input.uploadId },
       body,
       contentType: "application/xml",
     });
+    // S3 may report a multipart completion failure in an XML Error body
+    // while still returning HTTP 200. Never treat that response as success.
+    const completionXml = new TextDecoder().decode(completion.bytes);
+    if (/<Error(?:\\s|>)/.test(completionXml)) {
+      const code = xmlValue(completionXml, "Code") || "unknown";
+      throw new Error(`s3_multipart_completion_error:${code}`);
+    }
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
     const bytes = head.bytes ?? 0;
