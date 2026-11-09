@@ -44,7 +44,7 @@ const xmlUnescape = (value: string) =>
     return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity;
   });
 const xmlValue = (xml: string, tag: string) => {
-  const value = new RegExp(\`<\${tag}>([\\s\\S]*?)</\${tag}>\`).exec(xml)?.[1];
+  const value = new RegExp("<" + tag + ">([\\s\\S]*?)</" + tag + ">").exec(xml)?.[1];
   return value === undefined ? null : xmlUnescape(value.trim());
 };
 
