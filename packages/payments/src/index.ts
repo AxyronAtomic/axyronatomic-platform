@@ -10,3 +10,4 @@ export function buildQvaPayIntent(input: QvaPayInvoiceIntent) {
   // Test/integration placeholder: real request shape must follow current official QvaPay docs before production.
   return { mode: "test_pending_official_docs", ...input, warning: "Do not use for real payments; verify official API, signatures, and idempotency." };
 }
+export * from "./qvapay.ts";
