@@ -44,3 +44,7 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 ## 2026-11-09 (GPU Bridge Phase 4 security/consistency)
 - **IMPLEMENTADO/PROBADO LOCALMENTE:** `job.cancel` coherente, idempotencia durable con replay/conflicto de payload, HTTPS+redirect guards, validación estricta de acciones/IDs, transacciones SQLite dev en paths críticos, contratos mock cloud multipart, notebook alineado.
 - **PENDIENTE:** PostgreSQL productivo/atomicidad multi-nodo, object storage cloud real, replay distribuido, Colab/control plane/transferencia reales validados, migración ejecutada.
+
+## 2026-11-09 (GPU Bridge Phase 5 reliability/runtime separation)
+- **IMPLEMENTADO/PROBADO LOCALMENTE:** idempotencia con hash canónico, `Idempotency-Key`↔`requestId`, leases de processing recuperables, conflicto payload distinto, fail sin processing permanente (best-effort), HTTPS/redirect-safe, contratos PostgreSQL/S3 skeleton, docs runtime separation.
+- **PENDIENTE (requiere validación real):** PostgreSQL adapter+migraciones+concurrencia/idempotencia real, refactor API para Workers/Node split, object storage cloud real, Colab/control plane/transferencia reales.

@@ -65,7 +65,7 @@ gpuBridgeWorker.post("/report", async (c) => {
     const env = parseEnvelope(parsedEnv.data);
     validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
     if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch" }, 403);
-    const claim = claimIdempotentRequest(getDb(), env);
+    const idemKey = c.req.header("idempotency-key"); if (idemKey && idemKey !== env.requestId) return c.json({ ok:false,error:"idempotency_key_mismatch" },409); const claim = claimIdempotentRequest(getDb(), { ...env, idempotencyKey: idemKey });
     if (claim.kind === "replay") return c.json(claim.body, claim.status as any);
     if (claim.kind === "conflict") return c.json({ ok: false, error: "idempotency_conflict", requestId: env.requestId }, 409);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId }, 409);
@@ -82,6 +82,7 @@ gpuBridgeWorker.post("/report", async (c) => {
     completeIdempotentRequest(getDb(), r.worker.id, env.requestId, 200, { ...body, idempotent: true });
     return c.json(body);
   } catch (e) {
+    try { const { failIdempotentRequest } = await import("@axyron/gpu-bridge"); const msg = String(e instanceof Error ? e.message : e); failIdempotentRequest(getDb(), r.worker.id, parsedEnv.data.requestId, bridgeErrorStatus(msg), { ok:false,error:msg }); } catch {}
     const msg = String(e instanceof Error ? e.message : e);
     return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
   }

@@ -19,3 +19,8 @@ Export/import verificable, replay de migraciones, checks SHA-256 de artefactos, 
 
 ## Requiere autorización
 Cualquier despliegue, DNS, DB/storage productivo, migración, rotación en vivo, o gasto de recursos.
+
+## Phase 5 notes
+- Separar edge fetch/Hono de servicios Node stateful. Workers: bindings D1/Hyperdrive/Queues/KV/R2 solo tras refactor y validación; no asumir `better-sqlite3`/FS.
+- PostgreSQL gestionado requerido para idempotencia/concurrencia productiva; migraciones versionadas y pruebas reales pendientes.
+- Checkpoints/manifiestos en object storage cloud con autorización por worker/job; links firmados con expiración/permisos mínimos cuando se implementen.

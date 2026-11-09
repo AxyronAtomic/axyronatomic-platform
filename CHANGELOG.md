@@ -50,3 +50,8 @@
 - HTTPS required (localhost dev explicit exception); redirects not followed; safer retry policy.
 - Stronger authz/action validation and SQLite-dev transactions for critical operations (not claimed as PostgreSQL production atomicity).
 - Mock cloud multipart/storage contracts for testable transfer manifests; Colab notebook aligned. No real connections/training/deploy.
+
+## 2026-11-09 (GPU Bridge Phase 5 reliability/runtime separation)
+- Idempotency hardening: canonical payload hash, Idempotency-Key validation vs requestId, processing leases/recovery, fail path avoids permanent processing; durable replay/conflict preserved.
+- Runtime/persistence separation documented and scaffolded: Node-only SQLite/FS isolated as dev; PostgreSQL draft/contracts and S3-compatible skeleton added (no real credentials/DB). Cloudflare Workers compatibility not claimed for current Node/SQLite stack.
+- Added Phase 5 tests/docs. No deploy, no real PostgreSQL/Colab/cloud/training.
