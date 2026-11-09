@@ -64,7 +64,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     this.region = cfg.region || "us-east-1";
     if (!/^[a-z0-9-]{1,64}$/.test(this.region)) throw new Error("s3_region_invalid");
     if (/[\r\n]/.test(cfg.accessKeyId) || /[\r\n]/.test(cfg.secretAccessKey) || /[\r\n]/.test(cfg.sessionToken || "")) {
-    if (/[\r\n]/.test(cfg.accessKeyId) || /[\r\n]/.test(cfg.secretAccessKey) || /[\r\n]/.test(cfg.sessionToken || "")) {
+      throw new Error("s3_credentials_invalid");
     }
     this.prefix = (cfg.prefix || "").replace(/^\/+|\/+$/g, "");
     if (this.prefix && (this.prefix.includes("\\") || /[\x00-\x1f\x7f]/.test(this.prefix) || this.prefix.split("/").some(part => part === "." || part === ".." || part === ""))) {
@@ -302,7 +302,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     }
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
-    const bytes = head.bytes ?? 0;
+    let bytes = head.bytes ?? 0;
     let digest = head.sha256;
     if (!digest) {
       // Some S3-compatible providers omit user metadata on multipart completion.
@@ -310,6 +310,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       const objectBytes = await this.get(input.key);
       if (!objectBytes) throw new Error("s3_completed_object_unreadable");
       if (bytes && bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
+      bytes = objectBytes.byteLength;
       digest = sha256(objectBytes);
     }
     const manifestKey = `${input.key}.manifest.json`;
