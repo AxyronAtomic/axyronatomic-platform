@@ -50,14 +50,23 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
 
   constructor(private readonly cfg: S3CompatibleConfig) {
     if (!cfg.endpoint || !cfg.bucket) throw new Error("s3_endpoint_and_bucket_required");
+    if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(cfg.bucket) || cfg.bucket.includes("..")) {
+      throw new Error("s3_bucket_name_invalid");
+    }
     if (!cfg.accessKeyId || !cfg.secretAccessKey) throw new Error("s3_credentials_required");
     this.endpoint = new URL(cfg.endpoint);
+    if (this.endpoint.username || this.endpoint.password || this.endpoint.search || this.endpoint.hash) {
+      throw new Error("s3_endpoint_must_not_contain_credentials_query_or_fragment");
+    }
     if (this.endpoint.protocol !== "https:" && this.endpoint.hostname !== "localhost" && this.endpoint.hostname !== "127.0.0.1") {
       throw new Error("s3_https_required");
     }
     this.region = cfg.region || "us-east-1";
     this.prefix = (cfg.prefix || "").replace(/^\/+|\/+$/g, "");
     this.timeoutMs = cfg.requestTimeoutMs ?? 30_000;
+    if (!Number.isFinite(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 300_000) {
+      throw new Error("s3_request_timeout_invalid");
+    }
     this.accessKeyId = cfg.accessKeyId;
     this.secretAccessKey = cfg.secretAccessKey;
   }
@@ -200,7 +209,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       method: "POST",
       key: this.objectKey(key),
       query: { uploads: "" },
-      extraHeaders: headers,
+      extraHeaders: { ...headers, "x-amz-checksum-algorithm": "SHA256" },
     });
     const uploadId = xmlValue(new TextDecoder().decode(bytes), "UploadId");
     if (!uploadId) throw new Error("s3_multipart_upload_id_missing");
@@ -218,7 +227,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       key: this.objectKey(input.key),
       query: { partNumber: String(input.part.partNumber), uploadId: input.uploadId },
       body: input.part.bytes,
-      extraHeaders: {},
+      extraHeaders: { "x-amz-checksum-sha256": Buffer.from(digest, "hex").toString("base64") },
     });
     return { partNumber: input.part.partNumber, sha256: digest, bytes: input.part.bytes.byteLength };
   }
@@ -246,7 +255,8 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const completeParts = ordered.map(part => {
       const remote = remoteParts.find(candidate => candidate.partNumber === part.partNumber);
       if (!remote?.etag) throw new Error(`s3_multipart_part_missing:${part.partNumber}`);
-      if (remote.checksum && Buffer.from(remote.checksum, "base64").toString("hex") !== part.sha256) {
+      if (!remote.checksum) throw new Error(`s3_multipart_part_checksum_missing:${part.partNumber}`);
+      if (Buffer.from(remote.checksum, "base64").toString("hex") !== part.sha256) {
         throw new Error(`s3_multipart_part_checksum_mismatch:${part.partNumber}`);
       }
       return { partNumber: part.partNumber, etag: remote.etag };
@@ -300,6 +310,3 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
   }
 }
 
-function stringToSignSafe(value: string) {
-  return value;
-}
