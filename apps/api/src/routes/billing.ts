@@ -6,13 +6,27 @@ import { auditLog, getBalance, invoices, plans } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
+import { isPg, ledger, pg, tx } from "../lib/db.ts";
 
 export const billing = new Hono<Authed>();
 billing.use("*", requireAuth);
 
-billing.get("/plans", (c) => c.json({ ok: true, plans: state.db.select().from(plans).all(), note: "Prices/credits admin-configurable; no public free inference." }));
-billing.get("/credits", (c) => c.json({ ok: true, balance: getBalance(state.db, c.get("user").id) }));
-billing.get("/invoices", (c) => c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, c.get("user").id)).orderBy(desc(invoices.createdAt)).all() }));
+billing.get("/plans", async (c) => {
+  if (isPg()) {
+    const r = await pg().query(`SELECT * FROM plans ORDER BY created_at ASC`);
+    return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
+  }
+  return c.json({ ok: true, plans: state.db.select().from(plans).all(), note: "Prices/credits admin-configurable; no public free inference." });
+});
+billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
+billing.get("/invoices", async (c) => {
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const r = await pg().query(`SELECT * FROM invoices WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId]);
+    return c.json({ ok: true, invoices: r.rows });
+  }
+  return c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt)).all() });
+});
 
 billing.post("/credits/purchase-intent", async (c) => {
   const body = await c.req.json().catch(() => null);
@@ -44,7 +58,17 @@ billing.post("/credits/purchase-intent", async (c) => {
   } else {
     providerStatus = "merchant_app_credentials_required";
   }
-  state.db.insert(invoices).values({ id: localId, userId, kind: "credits", amountCents: parsed.data.amountCents, currency: parsed.data.currency, status: "pending", provider: "qvapay", providerInvoiceId, idempotencyKey: `intent:${localId}`, metaJson: JSON.stringify({ credits: parsed.data.credits, providerStatus, authMode: auth?.mode || "none" }), createdAt: now }).run();
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "invoice.created", targetType: "invoice", targetId: localId, metaJson: JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), createdAt: now }).run();
+  const meta = JSON.stringify({ credits: parsed.data.credits, providerStatus, authMode: auth?.mode || "none" });
+  if (isPg()) {
+    await tx(async (cx) => {
+      await cx.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,provider_invoice_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'credits',$3,$4,'pending','qvapay',$5,$6,$7::jsonb,$8)`,
+        [localId, userId, parsed.data.amountCents, parsed.data.currency, providerInvoiceId ?? null, `intent:${localId}`, meta, now]);
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.created','invoice',$3,$4::jsonb,$5)`,
+        [randomUUID(), userId, localId, JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), now]);
+    });
+  } else {
+    state.db.insert(invoices).values({ id: localId, userId, kind: "credits", amountCents: parsed.data.amountCents, currency: parsed.data.currency, status: "pending", provider: "qvapay", providerInvoiceId, idempotencyKey: `intent:${localId}`, metaJson: meta, createdAt: now }).run();
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "invoice.created", targetType: "invoice", targetId: localId, metaJson: JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), createdAt: now }).run();
+  }
   return c.json({ ok: true, invoiceId: localId, provider: "qvapay", providerStatus, providerInvoiceId, paymentUrl, credits: parsed.data.credits, message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret." }, 202);
 });

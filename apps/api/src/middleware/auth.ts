@@ -1,27 +1,41 @@
-import type { Context, Next } from "hono";
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { createMiddleware } from "hono/factory";
+import { eq, and, isNull, gt } from "drizzle-orm";
 import { sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { hashToken } from "../lib/auth.ts";
 
-export type Authed = { Variables: { user: typeof users.$inferSelect; sessionId: string } };
+export type Authed = { Variables: { user: { id: string; email: string; role: "user" | "admin" } } };
 
-export async function requireAuth(c: Context<Authed>, next: Next) {
-  const hdr = c.req.header("authorization") || "";
-  const token = hdr.startsWith("Bearer ") ? hdr.slice(7) : "";
-  if (!token) return c.json({ ok: false, error: "unauthorized" }, 401);
+function mode() { return state.mode as "sqlite" | "postgres"; }
+
+export const requireAuth = createMiddleware<Authed>(async (c, next) => {
+  const auth = c.req.header("authorization") || "";
+  const raw = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!raw) return c.json({ ok: false, error: "unauthorized" }, 401);
   const now = new Date();
-  const row = state.db.select({ session: sessions, user: users }).from(sessions).innerJoin(users, eq(sessions.userId, users.id))
-    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, now), isNull(sessions.revokedAt))).get();
+  let row: any;
+  if (mode() === "postgres") {
+    const r = await state.pg.query(
+      `SELECT s.id, u.id AS user_id, u.email, u.role, u.status FROM sessions s JOIN users u ON u.id=s.user_id
+       WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > $2 LIMIT 1`,
+      [hashToken(raw), now]
+    );
+    row = r.rows[0];
+  } else {
+    const srow = state.db.select({ session: sessions, user: users }).from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(and(eq(sessions.tokenHash, hashToken(raw)), isNull(sessions.revokedAt), gt(sessions.expiresAt, now))).get();
+    row = srow ? { user_id: srow.user.id, email: srow.user.email, role: srow.user.role, status: srow.user.status } : null;
+  }
   if (!row) return c.json({ ok: false, error: "unauthorized" }, 401);
-  if (row.user.status !== "active") return c.json({ ok: false, error: "account_inactive" }, 403);
-  c.set("user", row.user);
-  c.set("sessionId", row.session.id);
+  if (row.status !== "active") return c.json({ ok: false, error: "account_blocked" }, 403);
+  c.set("user", { id: row.user_id, email: row.email, role: row.role });
   await next();
-}
+});
 
-export async function requireAdmin(c: Context<Authed>, next: Next) {
-  const user = c.get("user");
-  if (!user || user.role !== "admin") return c.json({ ok: false, error: "forbidden" }, 403);
+export const requireAdmin = createMiddleware<Authed>(async (c, next) => {
+  await requireAuth(c, async () => {});
+  if (c.res.status >= 400) return c.res;
+  if (c.get("user").role !== "admin") return c.json({ ok: false, error: "forbidden" }, 403);
   await next();
-}
+});
