@@ -92,12 +92,12 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   const providerId = `tx-${randomUUID()}`;
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() }).run();
   const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10, credits: 999999 });
-  const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef" }, body: raw });
+  const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef", "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(bad.status, 401);
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
-  const ok = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const ok = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(ok.status, 200);
-  const ok2 = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const ok2 = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(ok2.status, 200);
   const body2 = await ok2.json();
   assert.equal(body2.idempotent, true);
@@ -121,7 +121,7 @@ test("qvapay webhook rejects amount mismatch and never grants credits", async ()
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25 }), createdAt: new Date() }).run();
   const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 99 });
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
-  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(res.status, 200);
   const b = await res.json();
   assert.equal(b.ok, false);
