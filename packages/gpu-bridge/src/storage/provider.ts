@@ -18,7 +18,10 @@ export function createObjectStorageProvider(
   }
   const driver = String(configuredDriver || "memory").toLowerCase();
 
-  if (driver === "memory") return new MockCloudObjectStorage();
+  if (driver === "memory") {
+    if (env.NODE_ENV === "production") throw new Error("object_storage_memory_forbidden_in_production");
+    return new MockCloudObjectStorage();
+  }
   if (driver !== "s3") throw new Error("object_storage_driver_unsupported");
 
   const config: S3CompatibleConfig = {
