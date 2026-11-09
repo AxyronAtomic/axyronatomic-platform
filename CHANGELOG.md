@@ -1,12 +1,18 @@
 # CHANGELOG
 
 ## 2026-11-09
-- FASE 0 (parcial): auditoría de entorno VPS y separación de repositorios confirmada.
-- Scaffold inicial: `.gitignore`, `.env.example`, documentación base y reporte FASE 0.
-- Repositorio remoto privado creado/autorizado: `korzadi/axyronatomic-platform` (push confirmado).
-
-## 2026-11-09 (FASE 1 inicial)
-- Monorepo TypeScript (workspaces): `apps/api` (Hono), `apps/web` (Vite+React), `packages/shared`.
-- API dev: `/api/health`, `/api/inference/status` (pendiente, sin simulación).
-- UI inicial con rutas previstas y estado de integración honesto.
-- Pruebas unit/smoke + typecheck en verde (local).
+- FASE 0 (parcial): auditoría entorno VPS, Axyron-Atomic separado/intacto, repo privado autorizado y push confirmado. HF `Korzadi/AXYRON-ATOMIC-2` sin acceso verificado (401; token proporcionado inválido/no autorizado según API) — ver `docs/MODEL_ACCESS_BLOCKER.md`.
+- Scaffold: `.gitignore`, `.env.example`, docs base.
+- FASE 1 base: monorepo TS workspaces `apps/api`, `apps/web`, `packages/shared`.
+- FASE 2 base: UI React/Vite con rutas previstas, formularios y vistas (auth/chat/pricing/account/billing/credits/admin) conectables a API; estado de inferencia honesto.
+- FASE 3 base: API Hono (dev local) auth/billing/chat/admin/webhooks con validación básica y RBAC.
+- FASE 4 base: `packages/db` (SQLite dev + Drizzle schema/migrador) con tablas core y ledger; sin tocar DBs producción.
+- FASE 5 base: registro/login/logout/me, hash de password/sesión, rate limit login básico, roles/status.
+- FASE 6 base: ledger de créditos (grant/reserve/consume/release, idempotencia, sin saldo negativo en reservas).
+- FASE 7 parcial: `packages/payments` HMAC + intención QvaPay placeholder; webhook con firma/idempotencia (requiere secreto y verificación contra docs oficiales). Sin pagos reales.
+- FASE 8 base: `packages/gpu-orchestrator` con selección/bloqueos seguros; adaptadores reales no configurados; ejecución pagada deshabilitada por defecto.
+- FASE 9 bloqueada: integración privada AXYRON ATOMIC 2 pendiente por falta de acceso técnico verificado/endpoint autorizado.
+- FASE 10 base: historial conversaciones/mensajes; chat reserva créditos pero falla integración honestamente y libera reserva (sin simulación).
+- FASE 11 base: endpoint/admin UI con control backend de rol admin.
+- FASE 12 parcial: pruebas unit/integración de flujos críticos dev; auditoría de seguridad pendiente de hardening producción.
+- FASE 13 parcial: documentación actualizada.

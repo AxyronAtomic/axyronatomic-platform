@@ -1,23 +1,25 @@
 # ROADMAP — AXYRON ATOMIC PLATFORM
 
-Estado real (actualizar en cada fase). No marcar completado sin implementación y comprobaciones.
+Estado real. No se marca completado sin implementación y comprobaciones suficientes.
 
 | Fase | Descripción | Estado | Notas |
 |------|-------------|--------|-------|
-| 0 | Auditoría del entorno y del modelo | **Parcial** | Entorno/repos auditados; Axyron-Atomic intacto. HF `Korzadi/AXYRON-ATOMIC-2` **sin acceso verificado** (API 401 con token probado; requiere token válido/permiso o export técnico). Meta 250B/125K = objetivo futuro. |
-| 1 | Arquitectura, planificación y estructura del repo | **En curso (base implementada)** | Monorepo TS (api/web/shared), tests+typecheck OK, docs FASE 1. Falta ADRs/CI endurecido y expansión de módulos. |
-| 2 | Frontend y diseño visual | Pendiente | UI inicial existe; falta sistema completo de rutas/auth/chat/billing/admin. |
-| 3 | Backend y API | Pendiente | Health+estado inferencia; falta auth, dominio, validación, rate limit real. |
-| 4 | Base de datos y migraciones | Pendiente | Neon candidato; no usar DBs producción VPS. |
-| 5 | Registro, autenticación y permisos | Pendiente | |
-| 6 | Suscripciones y sistema de créditos | Pendiente | Ledger transaccional/inmutable requerido. |
-| 7 | Integración QvaPay en modo de pruebas | Pendiente | Docs oficiales actuales; sin pagos reales; webhooks firmados+idempotentes. |
-| 8 | Orquestador GPU y adaptadores | Pendiente | Sin contratar GPU ni costes. |
-| 9 | Integración privada con AXYRON ATOMIC 2 | Pendiente | Bloqueado por verificación técnica/acceso autorizado al modelo/endpoint. |
-| 10 | Chat, historial y consumo | Pendiente | Sin simulación de respuestas. |
-| 11 | Panel administrativo | Pendiente | |
-| 12 | Seguridad, auditoría y pruebas completas | Pendiente | |
-| 13 | Documentación y preparación para producción | Pendiente | Sin despliegue. |
+| 0 | Auditoría del entorno y del modelo | **Parcial (bloqueada externamente)** | Entorno auditado; repos separados. HF AXYRON ATOMIC 2: 401 con token probado; falta token válido/permiso o export técnico. Ver `docs/MODEL_ACCESS_BLOCKER.md`. |
+| 1 | Arquitectura, planificación y estructura del repo | **Base implementada** | Monorepo TS, paquetes modulares, docs. Falta CI/ADRs detallados. |
+| 2 | Frontend y diseño visual | **Base implementada** | Rutas/vistas previstas, responsive básico, estado honesto. Falta pulido UX, i18n, streaming real. |
+| 3 | Backend y API | **Base implementada** | Endpoints core dev/local. Falta hardening, OpenAPI, rate limit distribuido. |
+| 4 | Base de datos y migraciones | **Base dev implementada** | SQLite local + esquema Drizzle/migrador. Falta migraciones Neon/Postgres productivas y transacciones completas. |
+| 5 | Registro, autenticación y permisos | **Base implementada** | Registro/login/sesión/RBAC básico. Falta verificación email real, reset password, MFA opcional, hardening sesiones/cookies. |
+| 6 | Suscripciones y sistema de créditos | **Base implementada** | Ledger y reserva/consumo/liberación con idempotencia. Falta separación fina suscripción/compra, renovaciones, ajustes admin UI completos. |
+| 7 | Integración QvaPay en modo de pruebas | **Parcial** | Firma HMAC + webhook idempotente + intent placeholder. **Requiere docs oficiales actuales** para payload/firma/endpoints reales; sin pagos reales. |
+| 8 | Orquestador GPU y adaptadores | **Base segura implementada** | Selección/bloqueos, ejecución pagada deshabilitada por defecto. Faltan adaptadores reales autorizados y métricas/cancelación real. |
+| 9 | Integración privada con AXYRON ATOMIC 2 | **Bloqueada** | Sin acceso técnico verificado al modelo ni endpoint privado autorizado. No conectar sin credenciales/autorización. |
+| 10 | Chat, historial y consumo | **Base implementada (sin inferencia real)** | Historial y flujo de créditos/job; respuesta honesta sin simulación. Falta streaming/cancelación real al integrar motor. |
+| 11 | Panel administrativo | **Base implementada** | Summary protegido por rol admin. Falta CRUD completo, filtros, acciones auditadas. |
+| 12 | Seguridad, auditoría y pruebas completas | **Parcial** | Tests dev OK; hardening y auditoría prod pendientes. |
+| 13 | Documentación y preparación para producción | **Parcial** | Docs actualizadas; sin despliegue. Requiere decisiones/autorizaciones externas. |
 
-## Próximo paso
-FASE 1 (continuar): endurecer estructura (lint/format/CI local), contratos API, scaffolding DB/auth/ledger; en paralelo obtener **acceso HF válido** para auditoría técnica real de AXYRON ATOMIC 2.
+## Bloqueantes externos (requieren acción del usuario)
+- Token HF válido/permiso o export técnico verificable de `Korzadi/AXYRON-ATOMIC-2`.
+- Verificación de docs/precios/compatibilidad oficiales: QvaPay, Cloudflare, Neon, proveedores GPU, Hugging Face privado.
+- Credenciales/contratación/autorización para cualquier integración con coste o despliegue.

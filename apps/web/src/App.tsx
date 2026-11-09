@@ -1,33 +1,33 @@
-import { APP_BASE_URL, APP_NAME, PLATFORM_ROUTES } from "@axyron/shared";
-
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
+import { APP_NAME } from "@axyron/shared";
+import { Home } from "./pages/Home";
+import { AuthPage } from "./pages/AuthPage";
+import { ChatPage } from "./pages/ChatPage";
+import { Pricing } from "./pages/Pricing";
+import { Account } from "./pages/Account";
+import { Billing } from "./pages/Billing";
+import { Credits } from "./pages/Credits";
+import { Admin } from "./pages/Admin";
+import { SimplePage } from "./pages/SimplePage";
 export function App() {
   return (
-    <main className="shell">
-      <header className="hero">
-        <p className="eyebrow">Plataforma SaaS comercial</p>
-        <h1>{APP_NAME}</h1>
-        <p>
-          Acceso privado y de pago a AXYRON ATOMIC 2. Dominio oficial: {" "}
-          <a href={APP_BASE_URL}>{APP_BASE_URL}</a>
-        </p>
-      </header>
-      <section className="panel">
-        <h2>Estado de integración</h2>
-        <p>
-          Inferencia privada <strong>pendiente de integración</strong>. No hay
-          demo pública ni respuestas simuladas del modelo.
-        </p>
-      </section>
-      <section className="panel">
-        <h2>Rutas previstas</h2>
-        <ul className="routes">
-          {PLATFORM_ROUTES.map((route) => (
-            <li key={route}>
-              <code>{route}</code>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </main>
+    <BrowserRouter>
+      <div className="shell">
+        <nav className="nav"><Link to="/" className="brand">{APP_NAME}</Link><div className="links"><Link to="/pricing">Pricing</Link><Link to="/chat">Chat</Link><Link to="/credits">Créditos</Link><Link to="/account">Cuenta</Link><Link to="/admin">Admin</Link><Link to="/login">Acceso</Link></div></nav>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/register" element={<AuthPage mode="register" />} />
+          <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/account" element={<Account />} />
+          <Route path="/billing" element={<Billing />} />
+          <Route path="/credits" element={<Credits />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
+          <Route path="*" element={<SimplePage title="404" text="Ruta no encontrada." />} />
+        </Routes>
+      </div>
+    </BrowserRouter>
   );
 }

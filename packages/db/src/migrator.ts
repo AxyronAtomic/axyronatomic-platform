@@ -1,0 +1,53 @@
+import type Database from "better-sqlite3";
+
+export function migrateSchema(sqlite: Database.Database) {
+  sqlite.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
+  email_verified_at INTEGER, terms_accepted_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL, revoked_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id TEXT PRIMARY KEY, email TEXT NOT NULL, ip TEXT NOT NULL, ok INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plans (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, price_cents INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'USD',
+  interval TEXT NOT NULL DEFAULT 'month', included_credits INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), plan_id TEXT NOT NULL REFERENCES plans(id),
+  status TEXT NOT NULL, current_period_end INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS credit_ledger (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), type TEXT NOT NULL, source TEXT NOT NULL,
+  amount INTEGER NOT NULL, balance_after INTEGER, ref_type TEXT, ref_id TEXT, idempotency_key TEXT, meta_json TEXT, created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS credit_ledger_idem ON credit_ledger(idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE TABLE IF NOT EXISTS invoices (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'USD', status TEXT NOT NULL, provider TEXT NOT NULL DEFAULT 'qvapay',
+  provider_invoice_id TEXT, idempotency_key TEXT UNIQUE, meta_json TEXT, created_at INTEGER NOT NULL, paid_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS gpu_jobs (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), status TEXT NOT NULL, provider TEXT,
+  estimated_cost_credits INTEGER NOT NULL, reserved_credits INTEGER NOT NULL, consumed_credits INTEGER,
+  request_json TEXT NOT NULL, result_json TEXT, error TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id), role TEXT NOT NULL,
+  content TEXT NOT NULL, gpu_job_id TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY, actor_user_id TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, meta_json TEXT, created_at INTEGER NOT NULL
+);
+`);
+}

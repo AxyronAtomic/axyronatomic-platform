@@ -1,17 +1,15 @@
 # SECURITY
 
-## Estado
-Documento vivo (FASE 0). Controles **planificados/pendientes** hasta implementación y pruebas.
+## Controles implementados (parciales, dev)
+- `.gitignore`/`.env.example`; sin secretos en repo (verificado en diffs).
+- Auth: contraseñas hasheadas (bcryptjs), sesiones con token hash SHA-256 + expiración/revocación, rate limit básico de login por intentos fallidos.
+- Autorización backend: `requireAuth`/`requireAdmin`; separación por `userId` en consultas de chat/billing.
+- QvaPay webhook: requiere secreto, validación HMAC (timing-safe) e idempotencia básica; **no acreditar por redirect**.
+- Créditos: ledger con idempotency keys, prevención de reserva insuficiente, liberación en fallo de integración de inferencia.
+- Inferencia: **no conectada**; chat no simula respuestas del modelo; sin endpoint público de inferencia.
 
-## Reglas obligatorias
-- No secretos en repo: usar `.env.example`; `.gitignore` bloquea `.env*` (excepto ejemplo), llaves, credenciales.
-- No exponer credenciales de proveedores GPU, pesos del modelo ni datos de usuarios.
-- Inferencia solo para usuarios **autenticados y autorizados**; sin demo pública.
-- Validación de entradas, control de permisos en backend, rate limiting, protección contra fuerza bruta.
-- Webhooks de pago: verificar autenticidad/firma según docs oficiales; **idempotencia**; nunca acreditar solo por redirección.
-- Créditos: ledger transaccional/inmutable, sin saldos negativos, sin dobles acreditaciones; reserva antes de inferencia y liquidación segura.
-- Admin: autorización estricta + auditoría.
-- Dependencias actualizadas y revisión de vulnerabilidades antes de marcar fases completas.
-
-## Incidentes / secretos detectados
-- Si se detecta un secreto en staging local, **no hacer push**; rotar/remediar fuera del repo y limpiar historial solo si ya se publicó (con autorización).
+## Pendiente (obligatorio antes de producción)
+- Verificación email, reset password, CSRF/cookies endurecidas según despliegue, rate limiting distribuido, validación Zod completa en todos endpoints, CORS restrictivo por entorno.
+- Transacciones atómicas en Postgres/Neon, reconciliación de pagos, firma exacta QvaPay según docs oficiales.
+- Auditoría de dependencias (`npm audit` reporta issues moderados en árbol de dev; evaluar fix sin romper compatibilidad), SAST/secret scanning en CI.
+- Hardening admin, cifrado/gestión de secretos en proveedor, observabilidad sin PII/secrets.

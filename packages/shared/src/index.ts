@@ -17,3 +17,4 @@ export const PLATFORM_ROUTES = [
 export type PlatformRoute = (typeof PLATFORM_ROUTES)[number];
 
 export type InferenceStatus = "pending_integration" | "unavailable";
+export * from "./domain.ts";
