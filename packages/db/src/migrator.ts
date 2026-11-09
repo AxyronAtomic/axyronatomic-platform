@@ -136,5 +136,12 @@ CREATE TABLE IF NOT EXISTS aee_memory_items (
   created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS aee_memory_lookup_idx ON aee_memory_items(namespace, kind, key, version);
+CREATE TABLE IF NOT EXISTS aee_evaluations (id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, suite TEXT NOT NULL, status TEXT NOT NULL, score INTEGER, verdict TEXT NOT NULL, metrics_json TEXT, evidence_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_research_items (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, title TEXT NOT NULL, uri TEXT, status TEXT NOT NULL, summary TEXT, payload_json TEXT, governance_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_optimization_proposals (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT, status TEXT NOT NULL, proposal_json TEXT NOT NULL, risk TEXT NOT NULL, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_training_proposals (id TEXT PRIMARY KEY, experiment_ref TEXT, gpu_bridge_experiment_id TEXT, gpu_bridge_job_id TEXT, status TEXT NOT NULL, config_json TEXT NOT NULL, approval_state TEXT NOT NULL, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_evolution_versions (id TEXT PRIMARY KEY, lineage TEXT NOT NULL, version TEXT NOT NULL, parent_version_id TEXT, status TEXT NOT NULL, artifact_hash TEXT, manifest_json TEXT, gates_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_promotion_requests (id TEXT PRIMARY KEY, version_id TEXT NOT NULL, target_environment TEXT NOT NULL, status TEXT NOT NULL, decision TEXT NOT NULL, reasons_json TEXT, requested_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_recovery_records (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT NOT NULL, status TEXT NOT NULL, diagnosis_json TEXT, action_plan_json TEXT, executed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
 `);
 }

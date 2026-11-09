@@ -55,3 +55,6 @@
 - Idempotency hardening: canonical payload hash, Idempotency-Key validation vs requestId, processing leases/recovery, fail path avoids permanent processing; durable replay/conflict preserved.
 - Runtime/persistence separation documented and scaffolded: Node-only SQLite/FS isolated as dev; PostgreSQL draft/contracts and S3-compatible skeleton added (no real credentials/DB). Cloudflare Workers compatibility not claimed for current Node/SQLite stack.
 - Added Phase 5 tests/docs. No deploy, no real PostgreSQL/Colab/cloud/training.
+
+## AEE 0-12 base local (incremental)
+- Added AEE package, Atomic Core, memory/evaluation/research/optimization/training-proposal/evolution/promotion/recovery base entities+APIs+admin UI; all local/dev, policy-gated, no real training/deploy/publish/promotion.
