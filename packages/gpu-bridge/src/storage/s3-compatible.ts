@@ -263,17 +263,33 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     if (!ordered.length || new Set(ordered.map(p => p.partNumber)).size !== ordered.length) {
       throw new Error("invalid_multipart_parts");
     }
-    const listed = await this.request({
-      method: "GET",
-      key: this.objectKey(input.key),
-      query: { uploadId: input.uploadId },
-    });
-    const xml = new TextDecoder().decode(listed.bytes);
-    const remoteParts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
-      partNumber: Number(xmlValue(match[1], "PartNumber")),
-      etag: xmlValue(match[1], "ETag"),
-      checksum: xmlValue(match[1], "ChecksumSHA256"),
-    }));
+    const remoteParts: Array<{ partNumber: number; etag: string | null; checksum: string | null }> = [];
+    let partNumberMarker: string | undefined;
+    const seenMarkers = new Set<string>();
+    for (;;) {
+      const listed = await this.request({
+        method: "GET",
+        key: this.objectKey(input.key),
+        query: { uploadId: input.uploadId, ...(partNumberMarker ? { partNumberMarker } : {}) },
+      });
+      const xml = new TextDecoder().decode(listed.bytes);
+      remoteParts.push(...[...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
+        partNumber: Number(xmlValue(match[1], "PartNumber")),
+        etag: xmlValue(match[1], "ETag"),
+        checksum: xmlValue(match[1], "ChecksumSHA256"),
+      })));
+      if (xmlValue(xml, "IsTruncated") !== "true") break;
+      const nextMarker = xmlValue(xml, "NextPartNumberMarker");
+      if (!nextMarker || !/^\d+$/.test(nextMarker) || seenMarkers.has(nextMarker)) {
+        throw new Error("s3_multipart_listing_pagination_invalid");
+      }
+      seenMarkers.add(nextMarker);
+      partNumberMarker = nextMarker;
+    }
+    if (remoteParts.length !== ordered.length ||
+        new Set(remoteParts.map(part => part.partNumber)).size !== remoteParts.length) {
+      throw new Error("s3_multipart_remote_parts_mismatch");
+    }
     const completeParts = ordered.map(part => {
       const remote = remoteParts.find(candidate => candidate.partNumber === part.partNumber);
       if (!remote?.etag) throw new Error(`s3_multipart_part_missing:${part.partNumber}`);
