@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MockCloudObjectStorage } from "../storage/contracts.ts";
+import { restoreTrainingCheckpoint, uploadTrainingCheckpoint } from "./storage.ts";
+
+test("uploads and restores a small checkpoint with SHA-256 verification", async () => {
+  const storage = new MockCloudObjectStorage();
+  const bytes = new TextEncoder().encode("atomic-checkpoint");
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-123",
+    checkpointId: "checkpoint-123",
+    objectKey: "jobs/job-123/checkpoints/step-10.bin",
+    step: 10,
+    bytes,
+    now: new Date("2026-11-09T12:00:00.000Z"),
+  });
+
+  assert.equal(manifest.jobId, "job-123");
+  assert.equal(manifest.step, 10);
+  assert.equal(manifest.bytes, bytes.byteLength);
+  assert.equal(manifest.resumable, true);
+  assert.deepEqual(await restoreTrainingCheckpoint(storage, manifest), bytes);
+});
+
+test("uses multipart storage for large checkpoints and records part hashes", async () => {
+  const storage = new MockCloudObjectStorage();
+  const bytes = new Uint8Array(5 * 1024 * 1024 + 17);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-large",
+    objectKey: "jobs/job-large/checkpoints/latest.bin",
+    bytes,
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+
+  assert.equal(manifest.parts?.length, 2);
+  assert.equal(manifest.parts?.[0].bytes, 5 * 1024 * 1024);
+  assert.equal(manifest.parts?.[1].bytes, 17);
+  assert.deepEqual(await restoreTrainingCheckpoint(storage, manifest), bytes);
+});
+
+test("rejects invalid checkpoint metadata and chunk sizing", async () => {
+  const storage = new MockCloudObjectStorage();
+  await assert.rejects(
+    uploadTrainingCheckpoint(storage, {
+      jobId: "",
+      objectKey: "checkpoints/a.bin",
+      bytes: new Uint8Array([1]),
+    }),
+    /checkpoint_upload_input_invalid/,
+  );
+  await assert.rejects(
+    uploadTrainingCheckpoint(storage, {
+      jobId: "job-123",
+      objectKey: "checkpoints/a.bin",
+      bytes: new Uint8Array([1]),
+      partSizeBytes: 1024,
+    }),
+    /checkpoint_part_size_invalid/,
+  );
+});
