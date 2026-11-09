@@ -1,4 +1,10 @@
 export * from "./schema.ts";
-export * from "./client.ts";
-export * from "./migrator.ts";
-export * from "./ledger.ts";
+export { createDb, getSqlite, type DbHandle, type AppDb } from "./client.ts";
+export { migrateSchema } from "./migrator.ts";
+export { getBalance, addLedger, reserveCredits, settleInference, releaseInference, consumeReserved, releaseReserved, type LedgerType, type LedgerSource, type LedgerInput } from "./ledger.ts";
+export { getBalancePg, addLedgerPg, reserveCreditsPg, settleInferencePg, releaseInferencePg, type InferenceJobStatus, type LedgerResult } from "./ledger-pg.ts";
+export * from "./postgres.ts";
+export * from "./migrate-postgres.ts";
+export { initDbRuntime, initDbRuntimeSync, getDbRuntime, closeDbRuntime, resolveDbMode, type DbMode, type DbRuntime } from "./runtime.ts";
+export { isPgDb, requirePg, ledgerApi } from "./runtime-select.ts";
+export { tx, q } from "./pg.ts";
