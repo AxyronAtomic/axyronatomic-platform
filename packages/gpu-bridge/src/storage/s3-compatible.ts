@@ -33,7 +33,7 @@ const encodePath = (value: string) => value.split("/").map(encode).join("/");
 const xmlEscape = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 const xmlValue = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(xml)?.[1] ?? null;
+  new RegExp(`<${tag}>([\s\S]*?)</${tag}>`).exec(xml)?.[1] ?? null;
 
 /**
  * S3-compatible ObjectStorageProvider using AWS Signature Version 4.
@@ -98,7 +98,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       headers[name.toLowerCase()] = value.trim();
     }
     const signedNames = [...Object.keys(headers), "host"].sort();
-    const canonicalHeaders = signedNames.map(name => `${name}:${(name === "host" ? url.host : headers[name]).replace(/\\s+/g, " ").trim()}\\n`).join("");
+    const canonicalHeaders = signedNames.map(name => `${name}:${(name === "host" ? url.host : headers[name]).replace(/\s+/g, " ").trim()}\n`).join("");
     const canonicalQuery = url.search.length > 1
       ? url.search.slice(1).split("&").sort().join("&")
       : "";
@@ -109,14 +109,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       canonicalHeaders,
       signedNames.join(";"),
       payloadHash,
-    ].join("\\n");
+    ].join("\n");
     const scope = `${date}/${this.region}/s3/aws4_request`;
     const stringToSign = [
       "AWS4-HMAC-SHA256",
       amzDate,
       scope,
       sha256(stringToSignSafe(canonicalRequest)),
-    ].join("\\n");
+    ].join("\n");
     const kDate = hmac(`AWS4${this.secretAccessKey}`, date);
     const kRegion = hmac(kDate, this.region);
     const kService = hmac(kRegion, "s3");
@@ -151,7 +151,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const meta = { ...(input.meta || {}), sha256: digest };
     const extraHeaders: Record<string, string> = {};
     for (const [name, value] of Object.entries(meta)) {
-      if (!/^[a-z0-9-]+$/i.test(name) || /[\\r\\n]/.test(value)) throw new Error("invalid_object_metadata");
+      if (!/^[a-z0-9-]+$/i.test(name) || /[\r\n]/.test(value)) throw new Error("invalid_object_metadata");
       extraHeaders[`x-amz-meta-${name.toLowerCase()}`] = value;
     }
     await this.request({
@@ -193,7 +193,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
   async initMultipart(key: string, meta: Record<string, string> = {}) {
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries({ ...meta, sha256: "multipart-pending" })) {
-      if (!/^[a-z0-9-]+$/i.test(name) || /[\\r\\n]/.test(value)) throw new Error("invalid_object_metadata");
+      if (!/^[a-z0-9-]+$/i.test(name) || /[\r\n]/.test(value)) throw new Error("invalid_object_metadata");
       headers[`x-amz-meta-${name.toLowerCase()}`] = value;
     }
     const { bytes } = await this.request({
@@ -238,7 +238,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       query: { uploadId: input.uploadId },
     });
     const xml = new TextDecoder().decode(listed.bytes);
-    const remoteParts = [...xml.matchAll(/<Part>([\\s\\S]*?)<\\/Part>/g)].map(match => ({
+    const remoteParts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
       partNumber: Number(xmlValue(match[1], "PartNumber")),
       etag: xmlValue(match[1], "ETag"),
       checksum: xmlValue(match[1], "ChecksumSHA256"),
