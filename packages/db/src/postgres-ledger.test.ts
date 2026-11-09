@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { addPostgresLedger, reservePostgresCredits } from "./postgres-ledger.ts";
 
 function fakePool(options: { balance?: number; userExists?: boolean; failInsert?: boolean } = {}) {
@@ -88,6 +88,15 @@ test("PostgreSQL ledger rejects unsafe amounts before opening a transaction", as
   await assert.rejects(
     addPostgresLedger(fake.pool, { userId: "user-1", type: "grant_purchase", source: "purchase", amount: 1.5 }),
     /amount_must_be_non_negative_safe_integer/,
+  );
+  assert.equal(fake.calls.length, 0);
+});
+
+test("generic PostgreSQL ledger API cannot bypass the guarded reserve operation", async () => {
+  const fake = fakePool({ balance: 20 });
+  await assert.rejects(
+    addPostgresLedger(fake.pool, { userId: "user-1", type: "reserve", source: "system", amount: 5 }),
+    /use_reserve_postgres_credits/,
   );
   assert.equal(fake.calls.length, 0);
 });
