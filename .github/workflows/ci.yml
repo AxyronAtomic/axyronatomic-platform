@@ -1,11 +1,27 @@
 name: ci
 on:
   push:
-    branches: [main, "chatgpt/*", "opencode/*"]
+    branches: [main, "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*"]
   pull_request:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: axyron_test
+          POSTGRES_PASSWORD: axyron_test
+          POSTGRES_DB: axyron_test
+        options: >-
+          --health-cmd="pg_isready -U axyron_test -d axyron_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+        ports:
+          - 5432:5432
+    env:
+      TEST_DATABASE_URL: postgresql://axyron_test:axyron_test@localhost:5432/axyron_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,3 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build --workspaces --if-present
+      - name: postgres integration (real isolated DB required)
+        run: |
+          if [ -z "${TEST_DATABASE_URL:-}" ]; then echo "TEST_DATABASE_URL missing"; exit 1; fi
+          node --test --import tsx tests/integration/postgres.integration.test.ts
