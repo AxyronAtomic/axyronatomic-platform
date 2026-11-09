@@ -50,3 +50,10 @@ test("requires an explicit durable storage driver in production", () => {
     /object_storage_driver_required_in_production/,
   );
 });
+
+test("forbids ephemeral memory storage in production", () => {
+  assert.throws(
+    () => createObjectStorageProvider({ NODE_ENV: "production", OBJECT_STORAGE_DRIVER: "memory" }),
+    /object_storage_memory_forbidden_in_production/,
+  );
+});
