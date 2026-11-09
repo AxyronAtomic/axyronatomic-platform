@@ -61,6 +61,7 @@ export async function uploadTrainingCheckpoint(
     const uploaded: NonNullable<TrainingCheckpointManifest["parts"]> = [];
     const providerParts: Array<{ partNumber: number; sha256: string }> = [];
 
+    try {
     for (let offset = 0, index = 0; offset < input.bytes.byteLength; offset += partSize, index++) {
       const chunk = input.bytes.slice(offset, Math.min(input.bytes.byteLength, offset + partSize));
       const partSha = createHash("sha256").update(chunk).digest("hex");
@@ -86,6 +87,15 @@ export async function uploadTrainingCheckpoint(
       throw new Error("checkpoint_multipart_completion_mismatch");
     }
     parts = uploaded;
+    } catch (error) {
+      // Best-effort cleanup prevents failed training attempts from accumulating
+      // billable, incomplete multipart uploads in durable object storage.
+      if (storage.abortMultipart) {
+        try { await storage.abortMultipart({ uploadId: upload.uploadId, key: input.objectKey }); }
+        catch { /* Preserve the original upload/verification failure. */ }
+      }
+      throw error;
+    }
   }
 
   const manifest: TrainingCheckpointManifest = {
