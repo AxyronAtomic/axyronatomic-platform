@@ -14,3 +14,9 @@ test("builds test intent", () => {
   const i = buildQvaPayIntent({ localInvoiceId:"1", amountCents: 100, currency:"USD", description:"x" });
   assert.equal(i.mode, "test_pending_official_docs");
 });
+
+test("rejects tampered payload", () => {
+  const raw = '{"status":"paid"}'; const secret = "s";
+  const sig = createHmac("sha256", secret).update(raw).digest("hex");
+  assert.equal(verifyHmacSha256Hex(secret, '{"status":"failed"}', sig), false);
+});
