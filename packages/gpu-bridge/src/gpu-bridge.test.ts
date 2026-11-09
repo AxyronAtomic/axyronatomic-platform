@@ -20,14 +20,16 @@ function setup() {
   return { db, sqlite, adminId };
 }
 
-test("job/session/experiment registration and status flow", () => {
+test("job/session/experiment registration and status flow", async () => {
   const { db, sqlite, adminId } = setup();
   const w = createWorker(db, adminId, { provider: "colab", label: "colab-1" });
   registerWorkerSession(db, w.id, { gpuName: "T4", cudaVersion: "12.1" }, hashWorkerToken("t"));
   heartbeatWorker(db, w.id, { loss: 1.2 });
   const e = createExperiment(db, adminId, { name: "exp", modelConfig: cfg });
   const j = createTrainingJob(db, adminId, e.id);
-  const ck = recordCheckpoint(db, { jobId: j.id, step: 1, sha256: sha256Hex("abc"), verified: true, transferred: false });
+  const { authorizeJobForWorker } = await import("./controller/jobs.ts");
+  authorizeJobForWorker(db, adminId, j.id, w.id);
+  const ck = recordCheckpoint(db, { jobId: j.id, workerSessionId: w.id, step: 1, sha256: sha256Hex("abc"), verified: true, transferred: false });
   assert.ok(w.id && e.id && j.id && ck.id);
   sqlite.close();
 });

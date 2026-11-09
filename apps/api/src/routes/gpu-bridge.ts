@@ -56,8 +56,12 @@ gpuBridge.post("/jobs/:id/status", async (c) => {
 });
 
 gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
-  const body = await c.req.json<{ step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
-  return c.json({ ok: true, ...recordCheckpoint(getDb(), { jobId: c.req.param("id"), step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, verified: !!body.verified, transferred: !!body.transferred, meta: body.meta }) });
+  const body = await c.req.json<{ workerSessionId?: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
+  const workerSessionId = body.workerSessionId || (await import("@axyron/db")).trainingJobs && undefined;
+  const { trainingJobs } = await import("@axyron/db"); const { eq } = await import("drizzle-orm");
+  const job = getDb().select().from(trainingJobs).where(eq(trainingJobs.id, c.req.param("id"))).get();
+  if (!body.workerSessionId && !job?.workerSessionId) return c.json({ ok: false, error: "worker_session_required" }, 400);
+  return c.json({ ok: true, ...recordCheckpoint(getDb(), { jobId: c.req.param("id"), workerSessionId: body.workerSessionId || job!.workerSessionId!, step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, verified: !!body.verified, transferred: !!body.transferred, meta: body.meta }) });
 });
 
 gpuBridge.post("/jobs/:id/authorize", async (c) => {

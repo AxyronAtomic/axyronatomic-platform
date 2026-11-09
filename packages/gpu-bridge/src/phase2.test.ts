@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createDb, migrateSchema, users } from "@axyron/db";
 import { createExperiment, createTrainingJob, createWorker, registerWorkerSession } from "./controller/jobs.ts";
-import { InMemoryReplayGuard, validateWorkerEnvelope, authorizeWorkerJob } from "./controller/portable.ts";
+import { InMemoryReplayGuard, validateWorkerEnvelope, authorizeWorkerJobAction } from "./controller/portable.ts";
 import { parseEnvelope } from "./communication/protocol.ts";
 import { InMemoryObjectStore } from "./storage/objects.ts";
 import { putCheckpointObject, verifyStoredCheckpoint, resumableParts } from "./transfer/checkpoints.ts";
@@ -20,10 +20,12 @@ function setup() {
   return { db, sqlite, adminId };
 }
 
-test("protocol validates HTTPS-polled envelope, freshness, replay and job authorization", () => {
+test("protocol validates HTTPS-polled envelope, freshness, replay and job authorization", async () => {
   const { db, sqlite, adminId } = setup();
   const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, { gpu_name: "T4" }, "hash");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
+  const { authorizeJobForWorker } = await import("./controller/jobs.ts");
+  authorizeJobForWorker(db, adminId, j.id, w.id);
   const env = { protocol: "axyron.gpu-bridge.v1", type: "job.report", requestId: "req-12345678", nonce: "nonce-12345678", ts: new Date().toISOString(), workerSessionId: w.id, jobId: j.id, payload: { step: 1 } };
   const replay = new InMemoryReplayGuard();
   assert.equal(validateWorkerEnvelope(db, replay, env).type, "job.report");
@@ -59,6 +61,8 @@ test("worker job authorization blocks cross-worker access", async () => {
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   const { trainingJobs } = await import("@axyron/db"); const { eq } = await import("drizzle-orm");
   db.update(trainingJobs).set({ workerSessionId: w1.id } as any).where(eq(trainingJobs.id, j.id)).run();
-  assert.throws(() => authorizeWorkerJob(db, w2.id, j.id), /job_not_assigned_to_worker/);
+  const { authorizeJobForWorker } = await import("./controller/jobs.ts");
+  authorizeJobForWorker(db, adminId, j.id, w1.id);
+  assert.throws(() => authorizeWorkerJobAction(db, w2.id, j.id, "report"), /job_authorization_missing_or_expired|job_not_assigned_to_worker/);
   sqlite.close();
 });

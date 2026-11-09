@@ -12,3 +12,5 @@ export * from "./transport/http-poll.ts";
 export * from "./adapters/providers.ts";
 export * from "./transfer/checkpoints.ts";
 export * from "./metrics/status.ts";
+export * from "./transport/http-worker-client.ts";
+export * from "./storage/persistent.ts";

@@ -1,24 +1,21 @@
 # Infrastructure Migration (Planned, Not Executed)
 
-Current VPS Korzadi is **temporary development infrastructure**. Do not execute migration now.
+VPS Korzadi es **temporal**. Migración **no ejecutada**.
 
-## Scope to migrate later
-- Control plane app/API (stateless where possible).
-- Database (users/admin/commercial + GPU Bridge metadata separated by domain concerns; preserve integrity and auditability).
-- Object storage for checkpoints/artifacts/results/manifests.
-- Worker protocol endpoint/base URL config.
-- Secrets/credentials via managed secret store (worker tokens hashed/rotated; never in repo).
-- Domain/networking/TLS/WAF/rate limiting.
-- Background job processing if introduced (separate from commercial inference queues).
+## Componentes a migrar
+- Control plane (API/admin/worker protocol): servicio portable con HTTPS/TLS; separar runtime Node stateful de edge si aplica.
+- Base de datos: migrar SQLite/dev a Postgres/Neon u otro gestionado con integridad referencial, backups y auditoría.
+- Storage: checkpoints/manifiestos/resultados a object storage cloud mediante adapter `ObjectStore`; verificar SHA-256/recepción antes de borrar origen.
+- Secretos: KMS/secret manager; tokens worker rotables/revocables; nunca en repo/logs.
+- Red: dominio `axyronatomic.com`, TLS, WAF/rate limits, sin puertos admin expuestos.
 
-## Migration principles
-1. Keep protocol stable (`axyron.gpu-bridge.v1` envelopes, portable schemas).
-2. Use storage adapters; copy/verify checkpoints by SHA-256 manifests before cutover.
-3. Export/import DB with referential integrity checks and downtime/dual-write plan approved by user.
-4. Preserve audit/history/experiment/job records.
-5. Revoke/rotate worker credentials during migration windows.
-6. No destructive deletion of source data until verified.
-7. Validate in staging/authorized environment before production cutover.
+## Compatibilidad Cloudflare (validación de arquitectura)
+- **Compatible como capa edge**: fetch-based handlers, APIs HTTP, Pages, reglas de seguridad.
+- **No asumir directo en Workers**: runtime Node completo, `better-sqlite3`, filesystem persistente VPS, procesos largos de entrenamiento, sockets arbitrarios. Separar control/stateful services (Node container/service + managed DB/object storage) y usar Workers/Pages/Queues solo donde encajen.
+- GPU Bridge training pesado debe permanecer en worker plane GPU externo/orquestado; control plane solo coordina/autoriza/valida.
 
-## User authorization required
-Any real migration, DNS change, deployment, DB cutover, object storage provisioning, credential rotation in live systems, or paid resource use.
+## Preservación
+Export/import verificable, replay de migraciones, checks SHA-256 de artefactos, cutover autorizado, revocación/rotación de credenciales, sin borrado destructivo hasta verificación.
+
+## Requiere autorización
+Cualquier despliegue, DNS, DB/storage productivo, migración, rotación en vivo, o gasto de recursos.

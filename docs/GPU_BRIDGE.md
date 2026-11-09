@@ -1,20 +1,30 @@
 # AXYRON ATOMIC GPU BRIDGE
 
-## Estado (Phase 2)
-- **IMPLEMENTADO / PROBADO LOCALMENTE (mock/simulado):** módulo portable `packages/gpu-bridge` (tipos/protocolo v1, validación de envelopes, frescura, replay guard, autorización por job, auth token worker hasheado con expiración/revocación en esquema+controlador, store de objetos portable + memoria, transporte HTTP polling simulado, adapters provider, checkpoints SHA-256/partes reanudables, config nativa estricta `init:random`), tablas/migraciones DB, rutas admin y worker (`/api/admin/gpu-bridge/*`, `/api/gpu-bridge/worker/*`), notebook Colab scaffold, docs de arquitectura/seguridad/instalación/migración.
-- **VALIDADO EN SERVICIO REAL:** no. **Sin conexión real a Google Colab/GPU autorizada validada.** No declarar conectado/validado real sin sesión autorizada probada.
-- **PENDIENTE:** sesión Colab real autorizada, transporte productivo/TLS/deploy, replay store distribuido, KMS/secret manager, object storage cloud real, ejecución/reanudación real de entrenamiento, rate limits edge, hardening operacional.
+## Estado (Phase 3 hardening, 2026-11-09)
+- **IMPLEMENTADO**: módulo portable `packages/gpu-bridge` (protocolo v1, frescura/replay, authz por acción+TTL+revocación, IDs validados, cliente HTTP worker fetch con timeout/retry/idempotency key, interfaces ObjectStore + adapter memoria + adapter FS dev portable, manifiestos/checkpoints SHA-256/partes reanudables), DB (`worker_sessions`+campos auth/readiness, `job_authorizations`, `protocol_nonces`, experimentos/jobs/checkpoints), API admin y worker (`/api/admin/gpu-bridge/*`, `/api/gpu-bridge/worker/poll|heartbeat|report`), UI admin con estados, notebook Colab Phase 3 scaffold.
+- **PROBADO LOCALMENTE** (mocks/simulados): typecheck/tests/build OK. Cobertura incluye cross-worker denied en report/complete/fail/checkpoint, revocación inmediata, auth expirada, TTL/IDs inválidos, replay, transporte fetch mock con retries, storage/manifest/hash/resume helper.
+- **VALIDADO EN SERVICIO REAL**: **NO**. Sin Colab/GPU autorizado conectado, sin control plane desplegado validado, sin transfer cloud real, sin entrenamiento real.
 
 ## Separación
 1. Plataforma comercial/inferencia AXYRON ATOMIC 2.
-2. Inferencia comercial Modal/RunPod.
-3. GPU Bridge entrenamiento/experimentos (independiente). Sin colas/estados/presupuestos compartidos con inferencia comercial.
+2. Inferencia comercial Modal/RunPod (sin cambios funcionales por GPU Bridge).
+3. GPU Bridge entrenamiento/experimentos (colas/estados/presupuestos separados).
 
-## Protocolo
-Workers usan HTTPS saliente/polling, bearer token de worker, header de sesión, envelopes `axyron.gpu-bridge.v1` con `requestId/nonce/ts/type/payload`, acciones permitidas explícitas, rechazo de replay/timestamp inválido/job no autorizado. Nunca ejecutar instrucciones arbitrarias.
+## Protocolo/seguridad
+- Worker HTTPS saliente (diseño) y cliente portable fetch. Sin puertos admin abiertos.
+- `axyron.gpu-bridge.v1`: schema, frescura, nonce/request replay, acciones permitidas (`report/checkpoint/complete/fail/cancel` según auth), binding worker+job.
+- Auth worker: token emitido una vez, hash persistido, expiración/revocación; admin RBAC.
+- Job auth: `job_authorizations` con acciones+TTL+revocación; verificada en report/complete/fail/checkpoint/cancel. Trabajador ajeno no puede modificar jobs.
+- No ejecución arbitraria de payload.
 
-## Entrenamiento nativo
-`init:"random"` obligatorio; arquitectura/tokenizer/corpus/training explícitos (incl. gradient accumulation/checkpointing/optimizer/scheduler/pasos/checkpoints/evaluación). **No** pesos Qwen/DeepSeek/ATOMIC 1.1 como init. T4 16GB: viable para pruebas/escenarios acotados; entrenamiento completo 10B+ **no afirmado** sin estrategia/validación.
+## Almacenamiento/transfer
+- Interfaz portable `ObjectStore` (swap cloud). Dev adapters: memoria y FS local (solo dev/tests, no autoridad VPS). `uploadWithResume` verifica hash esperado; manifests/parts SHA-256. **Pendiente** adapter cloud real, multipart/resume confirmados, recepción en control plane productivo.
 
-## Portabilidad
-VPS actual temporal. Sin rutas/IP fijas/Docker-only como dependencia arquitectónica del protocolo; interfaces/adapters para storage/DB/transport/provider/registry. Ver `docs/INFRASTRUCTURE_MIGRATION.md`.
+## Colab
+- Notebook detecta GPU/VRAM/CUDA/PyTorch, usa env vars autorizadas, hace polling/report autorizado, valida `init=random`, placeholders de checkpoint/integridad/reanudación/reconexión. **No entrena**; **no validado real**.
+
+## Modelo nativo
+- `init:"random"` obligatorio; rechaza Qwen/DeepSeek/ATOMIC 1.1 como init. Config reproducible explícita (arquitectura, tokenizer, corpus, batch/grad accum/checkpointing, optimizer, LR, scheduler, steps, checkpoints, eval). **No declarar entrenamiento nativo terminado.**
+
+## Portabilidad / Cloudflare
+- VPS actual temporal. Sin rutas/IP/Docker-only en protocolo/capas. Cliente/handlers usan fetch/Web-standard compatibles; sin embargo, componentes Node (SQLite/better-sqlite3, procesos) no deben asumirse ejecutables directamente en Cloudflare Workers completos sin adaptación (D1/Hyperdrive/servicio Node separado). Ver `docs/INFRASTRUCTURE_MIGRATION.md`.

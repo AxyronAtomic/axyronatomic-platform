@@ -16,39 +16,49 @@ function createUser(role: "admin"|"user") {
   return { token };
 }
 const modelConfig = { architecture: "decoder", init: "random", tokenizer: { strategy: "train_new" }, corpus: { id: "c" }, training: { objective: "causal_lm", gradientAccumulation: 2, gradientCheckpointing: true, optimizer: "adamw", scheduler: "cosine", checkpointEverySteps: 5, evaluationEverySteps: 5 } };
+async function jpost(path: string, token: string, body: unknown, extra: Record<string,string> = {}) {
+  const res = await app.request(path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
+  return { res, json: await res.json().catch(() => ({})) as any };
+}
 
 test("gpu bridge admin endpoints require admin and support mocked flow", async () => {
   setup();
   const admin = createUser("admin"); const user = createUser("user");
   assert.equal((await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${user.token}` } })).status, 403);
-  const w = await app.request("/api/admin/gpu-bridge/workers", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ provider: "colab", label: "c1" }) });
-  const wj = await w.json() as any;
-  const reg = await app.request(`/api/admin/gpu-bridge/workers/${wj.id}/register`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ hardware: { gpu_name: "T4", vram_mb: 15360, cuda_version: "12.4" } }) });
-  assert.equal(reg.status, 200);
-  const exp = await app.request("/api/admin/gpu-bridge/experiments", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "e1", modelConfig }) });
-  const ej = await exp.json() as any;
-  const job = await app.request("/api/admin/gpu-bridge/jobs", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ experimentId: ej.id }) });
-  const jj = await job.json() as any;
-  await app.request(`/api/admin/gpu-bridge/jobs/${jj.id}/authorize`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ workerSessionId: wj.id }) });
-  const sum = await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } });
-  const sj = await sum.json() as any; assert.equal(sj.realColabValidated, false); assert.ok(sj.workers.length >= 1); assert.ok(sj.jobs.length >= 1);
+  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c1" });
+  const reg = await jpost(`/api/admin/gpu-bridge/workers/${w.json.id}/register`, admin.token, { hardware: { gpu_name: "T4", vram_mb: 15360, cuda_version: "12.4" } });
+  assert.equal(reg.res.status, 200);
+  const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "e1", modelConfig });
+  const job = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
+  await jpost(`/api/admin/gpu-bridge/jobs/${job.json.id}/authorize`, admin.token, { workerSessionId: w.json.id });
+  const sum = await (await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } })).json() as any;
+  assert.equal(sum.realColabValidated, false); assert.ok(sum.workers.length >= 1); assert.ok(sum.jobs.length >= 1);
 });
 
-test("gpu bridge worker protocol uses HTTPS-style polling/replay protection (simulated)", async () => {
+test("worker protocol blocks cross-worker, revoked and expired authorization (simulated)", async () => {
   setup(); const admin = createUser("admin");
-  const w = await (await app.request("/api/admin/gpu-bridge/workers", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ provider: "colab", label: "c1" }) })).json() as any;
-  const reg = await (await app.request(`/api/admin/gpu-bridge/workers/${w.id}/register`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ hardware: { gpu_name: "T4" } }) })).json() as any;
-  const e = await (await app.request("/api/admin/gpu-bridge/experiments", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "e1", modelConfig }) })).json() as any;
-  const j = await (await app.request("/api/admin/gpu-bridge/jobs", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ experimentId: e.id }) })).json() as any;
-  await app.request(`/api/admin/gpu-bridge/jobs/${j.id}/authorize`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ workerSessionId: w.id }) });
-  const hdr = { authorization: `Bearer ${reg.workerTokenOnce}`, "x-worker-session-id": w.id, "content-type": "application/json" };
-  const poll = await (await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: hdr, body: JSON.stringify({}) })).json() as any;
-  assert.equal(poll.ok, true); assert.equal(poll.authorizedJob.job.id, j.id); assert.equal(poll.realSessionValidated, false);
-  const env = { protocol: "axyron.gpu-bridge.v1", type: "job.report", requestId: "req-12345678", nonce: "nonce-12345678", ts: new Date().toISOString(), workerSessionId: w.id, jobId: j.id, payload: { step: 1 } };
-  const rep = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: hdr, body: JSON.stringify(env) });
-  assert.equal(rep.status, 200);
-  const replay = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: hdr, body: JSON.stringify(env) });
-  assert.equal(replay.status, 409);
+  const w1 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c1" });
+  const w2 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c2" });
+  const r1 = await jpost(`/api/admin/gpu-bridge/workers/${w1.json.id}/register`, admin.token, {});
+  const r2 = await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/register`, admin.token, {});
+  const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "e1", modelConfig });
+  const j = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
+  await jpost(`/api/admin/gpu-bridge/jobs/${j.json.id}/authorize`, admin.token, { workerSessionId: w1.json.id });
+  const mkEnv = (workerId: string, type: string, nonce: string) => ({ protocol: "axyron.gpu-bridge.v1", type, requestId: `req-${nonce}`, nonce, ts: new Date().toISOString(), workerSessionId: workerId, jobId: j.json.id, payload: { step: 1 } });
+  const h2 = { authorization: `Bearer ${r2.json.workerTokenOnce}`, "x-worker-session-id": w2.json.id, "content-type": "application/json" };
+  const cross = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h2, body: JSON.stringify(mkEnv(w2.json.id, "job.report", "nonce-cross-123456")) });
+  assert.equal(cross.status, 403);
+  const h1 = { authorization: `Bearer ${r1.json.workerTokenOnce}`, "x-worker-session-id": w1.json.id, "content-type": "application/json" };
+  const ok = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1, body: JSON.stringify(mkEnv(w1.json.id, "job.report", "nonce-ok-123456")) });
+  assert.equal(ok.status, 200);
+  // revoke worker 2 and ensure denied
+  await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
+  const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2, body: JSON.stringify({}) });
+  assert.equal(revoked.status, 401);
+  // expire auth for w1
+  state.sqlite.prepare("UPDATE job_authorizations SET expires_at=? WHERE worker_session_id=?").run(Date.now() - 60_000, w1.json.id);
+  const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1, body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
+  assert.equal(expired.status, 403);
 });
 
 test("gpu bridge rejects forbidden base-weight init", async () => {

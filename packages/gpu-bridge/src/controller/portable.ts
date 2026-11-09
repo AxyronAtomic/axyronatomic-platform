@@ -1,6 +1,7 @@
-import { and, desc, eq } from "drizzle-orm";
-import { auditLog, trainingJobs, workerSessions } from "@axyron/db";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { auditLog, jobAuthorizations, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
+import { randomUUID } from "node:crypto";
 import { parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, replayKey } from "../communication/protocol.ts";
 
 export class InMemoryReplayGuard {
@@ -8,20 +9,57 @@ export class InMemoryReplayGuard {
   check(key: string) { if (this.seen.has(key)) throw new Error("replay_detected"); this.seen.add(key); }
 }
 
-export function authorizeWorkerJob(db: AppDb, workerSessionId: string, jobId: string) {
+const MAX_TTL_MINUTES = 24 * 60;
+export function validateTtlMinutes(ttlMinutes: number) {
+  if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > MAX_TTL_MINUTES) throw new Error("invalid_ttl");
+}
+export function validateIdentifier(id: string | undefined, name: string) {
+  if (!id || typeof id !== "string" || id.length < 3 || id.length > 128 || /[\0\n\r]/.test(id)) throw new Error(`invalid_${name}`);
+}
+
+export function assertWorkerActive(worker: { status: string; tokenRevokedAt?: Date | null; tokenExpiresAt?: Date | null }) {
+  if (worker.status === "revoked") throw new Error("worker_revoked");
+  if (worker.tokenRevokedAt) throw new Error("worker_token_revoked");
+  if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
+}
+
+export function getActiveJobAuthorization(db: AppDb, workerSessionId: string, jobId: string) {
+  const now = new Date();
+  return db.select().from(jobAuthorizations).where(and(
+    eq(jobAuthorizations.workerSessionId, workerSessionId),
+    eq(jobAuthorizations.jobId, jobId),
+    isNull(jobAuthorizations.revokedAt),
+    gt(jobAuthorizations.expiresAt, now),
+  )).get();
+}
+
+export function authorizeWorkerJobAction(db: AppDb, workerSessionId: string, jobId: string, action: string) {
+  validateIdentifier(workerSessionId, "worker_session_id"); validateIdentifier(jobId, "job_id"); validateIdentifier(action, "action");
   const worker = db.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
-  if (!worker || worker.status === "revoked") throw new Error("worker_not_authorized");
+  if (!worker) throw new Error("worker_not_found");
+  assertWorkerActive(worker);
   const job = db.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
   if (job.workerSessionId && job.workerSessionId !== workerSessionId) throw new Error("job_not_assigned_to_worker");
-  return { worker, job };
+  const auth = getActiveJobAuthorization(db, workerSessionId, jobId);
+  if (!auth) throw new Error("job_authorization_missing_or_expired");
+  const actions = JSON.parse(auth.actionsJson) as string[];
+  if (!actions.includes(action)) throw new Error("action_not_authorized");
+  return { worker, job, auth };
+}
+// backward-compatible alias
+export const authorizeWorkerJob = (db: AppDb, workerSessionId: string, jobId: string) => authorizeWorkerJobAction(db, workerSessionId, jobId, "report");
+
+export function revokeJobAuthorization(db: AppDb, actorUserId: string, authorizationId: string) {
+  const now = new Date();
+  db.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.id, authorizationId), isNull(jobAuthorizations.revokedAt))).run();
+  db.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_auth_revoked", targetType: "job_authorization", targetId: authorizationId, createdAt: now }).run();
 }
 
-export function claimNextAuthorizedJob(db: AppDb, workerSessionId: string) {
-  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
-  if (!worker || worker.status === "revoked") throw new Error("worker_not_authorized");
-  const job = db.select().from(trainingJobs).where(and(eq(trainingJobs.status, "queued" as any))).orderBy(desc(trainingJobs.createdAt)).get();
-  return job || null;
+export function revokeJobAuthorizationsForWorker(db: AppDb, actorUserId: string | null, workerSessionId: string) {
+  const now = new Date();
+  db.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).run();
+  db.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_auth_revoked_worker", targetType: "worker_session", targetId: workerSessionId, createdAt: now }).run();
 }
 
 export function validateWorkerEnvelope(db: AppDb, replay: InMemoryReplayGuard, input: unknown) {
@@ -29,9 +67,12 @@ export function validateWorkerEnvelope(db: AppDb, replay: InMemoryReplayGuard, i
   validateEnvelopeFreshness(env);
   assertAllowedWorkerAction(env);
   replay.check(replayKey(env));
-  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, env.workerSessionId)).get();
-  if (!worker || worker.status === "revoked") throw new Error("worker_not_authorized");
-  if (env.jobId) authorizeWorkerJob(db, env.workerSessionId, env.jobId);
+  const action = env.type.startsWith("job.") ? (env.type === "job.accept" ? "report" : env.type.replace("job.", "")) : env.type.replace("worker.", "");
+  if (env.jobId) authorizeWorkerJobAction(db, env.workerSessionId, env.jobId, action);
+  else {
+    const worker = db.select().from(workerSessions).where(eq(workerSessions.id, env.workerSessionId)).get();
+    if (!worker) throw new Error("worker_not_found"); assertWorkerActive(worker);
+  }
   db.insert(auditLog).values({ id: replayKey(env).slice(0, 32), actorUserId: null, action: `gpu_bridge.protocol.${env.type}`, targetType: env.jobId ? "training_job" : "worker_session", targetId: env.jobId || env.workerSessionId, metaJson: JSON.stringify({ requestId: env.requestId }), createdAt: new Date() }).run();
   return env;
 }

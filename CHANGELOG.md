@@ -38,3 +38,8 @@
 - API: admin worker registration/register/revoke/authorize + worker endpoints `/api/gpu-bridge/worker/poll|heartbeat|report` (simulated protocol path; HTTPS-outbound design, no ports opened).
 - Admin UI: readiness/status labels (Simulado/Preparado/Conectado/Validado sesión real), worker/job authorization controls.
 - Docs: `docs/gpu-bridge/*`, `docs/INFRASTRUCTURE_MIGRATION.md`. **Still no real Colab/GPU session validated, no real training, no deploys.**
+
+## 2026-11-09 (GPU Bridge Phase 3 hardening)
+- Hardened authorization: per-action checks (report/checkpoint/complete/fail/cancel), worker/job binding, TTL/identifier validation, immediate revocation (worker + job auths), replay/idempotency controls.
+- Added portable HTTP worker client (fetch, timeout/retries/idempotency key) and persistent-dev `LocalFsObjectStore` + upload/resume hash verification helpers; simulated/persistent-dev adapters kept separate from cloud production adapters.
+- Completed Colab notebook Phase 3 scaffold (authorized-only flow, no real training). Synced PRODUCTION_READINESS/ROADMAP/GPU_BRIDGE/INFRASTRUCTURE_MIGRATION. Cloudflare runtime compatibility noted (Node/SQLite/FS not assumed in Workers). No deploy/training/credits.
