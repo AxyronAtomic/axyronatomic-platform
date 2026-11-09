@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../packages/db/src/migrate-postgres.ts";
-import { addPostgresLedger, getPostgresBalance, reservePostgresCredits } from "../../packages/db/src/postgres-ledger.ts";
+import { addPostgresLedger, getPostgresBalance, reservePostgresCredits, settlePostgresReservation } from "../../packages/db/src/postgres-ledger.ts";
 
 // Isolated PostgreSQL only. CI sets TEST_DATABASE_URL to a disposable postgres service.
 // No production DB. Tests fail if URL configured but DB unreachable/migrations invalid.
@@ -151,5 +151,37 @@ test("postgres integration: ledger idempotency keys reject payload conflicts", {
       /idempotency_key_conflict/,
     );
     assert.equal(await getPostgresBalance(pool, uid), 10);
+  });
+});
+
+
+test("postgres integration: reservation settlement returns unused credits exactly once", { skip: !enabled && "set TEST_DATABASE_URL to isolated postgres" }, async () => {
+  await withPool(async (pool) => {
+    await migratePostgresPool(pool, loadCorePgMigrations(path.resolve("packages/db/migrations/sql")));
+    const uid = randomUUID();
+    const now = new Date().toISOString();
+    await pool.query(
+      `INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at)
+       VALUES ($1,$2,'x','user','active',$3,$3,$3)`,
+      [uid, `${uid}@settlement.test`, now],
+    );
+    await addPostgresLedger(pool, {
+      userId: uid, type: "grant_purchase", source: "purchase", amount: 20,
+      idempotencyKey: `settlement-grant:${uid}`,
+    });
+    await reservePostgresCredits(pool, uid, 12, `settlement-job:${uid}`);
+    assert.equal(await getPostgresBalance(pool, uid), 8);
+    const settled = await settlePostgresReservation(pool, uid, `settlement-job:${uid}`, 7);
+    assert.deepEqual(
+      { consumed: settled.consumed, released: settled.released, balance: settled.balance, deduped: settled.deduped },
+      { consumed: 7, released: 5, balance: 13, deduped: false },
+    );
+    const replay = await settlePostgresReservation(pool, uid, `settlement-job:${uid}`, 7);
+    assert.equal(replay.deduped, true);
+    assert.equal(replay.balance, 13);
+    await assert.rejects(
+      settlePostgresReservation(pool, uid, `settlement-job:${uid}`, 8),
+      /reservation_settlement_conflict/,
+    );
   });
 });
