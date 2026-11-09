@@ -79,3 +79,37 @@ test("rejects a caller-provided checksum mismatch without sending a request", as
     globalThis.fetch = originalFetch;
   }
 });
+
+test("rejects endpoint credentials, query strings and fragments", () => {
+  for (const endpoint of [
+    "https://user:secret@objects.example.test",
+    "https://objects.example.test?tenant=other",
+    "https://objects.example.test#fragment",
+  ]) {
+    assert.throws(
+      () => new S3CompatibleObjectStorage({ ...config, endpoint }),
+      /s3_endpoint_must_not_contain_credentials_query_or_fragment/,
+    );
+  }
+});
+
+test("rejects unsafe object key segments and control characters", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  for (const key of ["../secret", "folder/./secret", "folder//secret", "folder\\\\secret", "bad\\nkey"]) {
+    await assert.rejects(
+      () => store.put({ key, bytes: new Uint8Array([1]) }),
+      /invalid_object_key/,
+    );
+  }
+});
+
+test("rejects invalid bucket names and timeout values", () => {
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, bucket: "Bad_Bucket" }),
+    /s3_bucket_name_invalid/,
+  );
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, requestTimeoutMs: 1 }),
+    /s3_request_timeout_invalid/,
+  );
+});
