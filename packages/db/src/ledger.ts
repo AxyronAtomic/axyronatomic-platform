@@ -118,7 +118,13 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
     if (c > 0) addLedger(db, { userId, type: "consume", source: "system", amount: c, refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}` });
     if (release > 0) addLedger(db, { userId, type: "release", source: "system", amount: release, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
     const now = new Date();
-    db.update(gpuJobs).set({ consumedCredits: c, status: "succeeded", resultJson: opts.result == null ? job.resultJson : JSON.stringify(opts.result), lastProviderStatus: opts.providerStatus ?? job.lastProviderStatus, settledAt: job.settledAt ?? now, updatedAt: now, error: null }).where(eq(gpuJobs.id, jobId)).run();
+    const updated = db.update(gpuJobs).set({ consumedCredits: c, status: "succeeded", resultJson: opts.result == null ? job.resultJson : JSON.stringify(opts.result), lastProviderStatus: opts.providerStatus ?? job.lastProviderStatus, settledAt: job.settledAt ?? now, updatedAt: now, error: null }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, job.status as any))).run();
+    const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);
+    if (!changes) {
+      const after = getInferenceJob(db, jobId, userId);
+      if (after?.status === "succeeded") return { consumed: after.consumedCredits ?? c, released: Math.max(0, (after.reservedCredits ?? reserved) - (after.consumedCredits ?? c)), balance: readBalance(db, userId), deduped: true };
+      throw new Error("job_state_conflict");
+    }
     return { consumed: c, released: release, balance: readBalance(db, userId), deduped: false };
   });
 }
@@ -135,7 +141,14 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
     assertTransition(job.status as InferenceJobStatus, status);
     if (amt > 0) addLedger(db, { userId, type: "release", source: "system", amount: amt, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
     const now = new Date();
-    db.update(gpuJobs).set({ status, error: error?.slice(0, 500), updatedAt: now, consumedCredits: 0, canceledAt: status === "canceled" ? (job as any)?.canceledAt ?? now : (job as any)?.canceledAt, settledAt: (job as any)?.settledAt ?? now }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId))).run();
+    const updated = db.update(gpuJobs).set({ status, error: error?.slice(0, 500), updatedAt: now, consumedCredits: 0, canceledAt: status === "canceled" ? (job as any)?.canceledAt ?? now : (job as any)?.canceledAt, settledAt: (job as any)?.settledAt ?? now }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, job.status as any))).run();
+    const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);
+    if (!changes) {
+      const after = getInferenceJob(db, jobId, userId);
+      if (after?.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
+      if (after?.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
+      throw new Error("job_state_conflict");
+    }
     return { released: amt, balance: readBalance(db, userId), deduped: false };
   });
 }

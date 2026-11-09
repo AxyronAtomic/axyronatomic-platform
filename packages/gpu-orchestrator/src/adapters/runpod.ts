@@ -45,6 +45,7 @@ export class RunpodAdapter implements ProviderAdapter {
     const base = (this.cfg.baseUrl || "https://api.runpod.ai/v2").replace(/\/$/, "");
     const res = await f(`${base}/${this.cfg.endpointId}/status/${providerJobId}`, { headers: { authorization: `Bearer ${this.cfg.apiKey}` } });
     const data: any = await res.json().catch(() => ({}));
-    return { status: String(data.status || res.status), output: data.output, error: data.error };
+    return { status: String(data.status || res.status), output: data.output, error: data.error, raw: data };
   }
+  async getResult(providerJobId: string) { return this.getStatus(providerJobId); }
 }

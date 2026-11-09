@@ -26,12 +26,20 @@ export interface ProviderStartResult {
   status?: string;
 }
 
+export interface ProviderStatusResult {
+  status: string;
+  output?: unknown;
+  error?: string;
+  raw?: unknown;
+}
+
 export interface ProviderAdapter {
   name: ProviderName;
   quote(req: JobRequest): Promise<ProviderQuote>;
   start(req: JobRequest): Promise<ProviderStartResult>;
   cancel(providerJobId: string): Promise<void>;
-  getStatus?(providerJobId: string): Promise<{ status: string; output?: unknown; error?: string }>;
+  getStatus?(providerJobId: string): Promise<ProviderStatusResult>;
+  getResult?(providerJobId: string): Promise<ProviderStatusResult>;
 }
 
 export interface OrchestratorConfig {

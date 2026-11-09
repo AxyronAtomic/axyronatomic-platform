@@ -49,4 +49,5 @@ export class ModalAdapter implements ProviderAdapter {
     // Contract placeholder: real status endpoint depends on authorized Modal deployment. No paid calls.
     return { status: "unknown", error: "modal_status_endpoint_not_validated_pending_authorized_deploy" };
   }
+  async getResult(providerJobId: string) { return this.getStatus(providerJobId); }
 }
