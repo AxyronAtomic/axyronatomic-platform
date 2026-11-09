@@ -102,6 +102,42 @@ export async function uploadTrainingCheckpoint(
 
   const verified = await verifyStoredCheckpoint(storage, manifest);
   if (!verified.ok) throw new Error(`checkpoint_persistence_verification_failed:${verified.reason}`);
+
+  // Persist the trusted recovery metadata beside the object so another worker or
+  // runtime can discover and validate the checkpoint after process loss.
+  const manifestKey = `${input.objectKey}.checkpoint.json`;
+  const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
+  await storage.put({
+    key: manifestKey,
+    bytes: manifestBytes,
+    contentType: "application/json",
+    meta: { "checkpoint-id": checkpointId, "job-id": input.jobId },
+  });
+  const storedManifest = await storage.get(manifestKey);
+  if (!storedManifest || createHash("sha256").update(storedManifest).digest("hex") !== createHash("sha256").update(manifestBytes).digest("hex")) {
+    throw new Error("checkpoint_manifest_persistence_failed");
+  }
+  return manifest;
+}
+
+/** Read and validate a persisted checkpoint manifest from object storage. */
+export async function readTrainingCheckpointManifest(
+  storage: ObjectStorageProvider,
+  objectKey: string,
+): Promise<TrainingCheckpointManifest | null> {
+  const bytes = await storage.get(`${objectKey}.checkpoint.json`);
+  if (!bytes) return null;
+  let value: unknown;
+  try { value = JSON.parse(new TextDecoder().decode(bytes)); }
+  catch { throw new Error("checkpoint_manifest_invalid_json"); }
+  if (!value || typeof value !== "object") throw new Error("checkpoint_manifest_invalid");
+  const manifest = value as TrainingCheckpointManifest;
+  if (manifest.objectKey !== objectKey || typeof manifest.jobId !== "string" ||
+      typeof manifest.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
+      !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1 ||
+      typeof manifest.checkpointId !== "string" || typeof manifest.createdAt !== "string") {
+    throw new Error("checkpoint_manifest_invalid");
+  }
   return manifest;
 }
 
