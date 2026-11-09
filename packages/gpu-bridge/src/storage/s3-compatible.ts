@@ -200,7 +200,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       method: "POST",
       key: this.objectKey(key),
       query: { uploads: "" },
-      extraHeaders: { ...headers, "x-amz-checksum-algorithm": "SHA256" },
+      extraHeaders: headers,
     });
     const uploadId = xmlValue(new TextDecoder().decode(bytes), "UploadId");
     if (!uploadId) throw new Error("s3_multipart_upload_id_missing");
@@ -218,7 +218,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       key: this.objectKey(input.key),
       query: { partNumber: String(input.part.partNumber), uploadId: input.uploadId },
       body: input.part.bytes,
-      extraHeaders: { "x-amz-checksum-sha256": Buffer.from(digest, "hex").toString("base64") },
+      extraHeaders: {},
     });
     return { partNumber: input.part.partNumber, sha256: digest, bytes: input.part.bytes.byteLength };
   }
@@ -263,11 +263,16 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     });
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
-    const objectBytes = await this.get(input.key);
-    if (!objectBytes) throw new Error("s3_completed_object_unreadable");
-    const digest = sha256(objectBytes);
-    const bytes = head.bytes ?? objectBytes.byteLength;
-    if (bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
+    const bytes = head.bytes ?? 0;
+    let digest = head.sha256;
+    if (!digest) {
+      // Some S3-compatible providers omit user metadata on multipart completion.
+      // Verify by reading the completed object rather than trusting an ETag.
+      const objectBytes = await this.get(input.key);
+      if (!objectBytes) throw new Error("s3_completed_object_unreadable");
+      if (bytes && bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
+      digest = sha256(objectBytes);
+    }
     const manifestKey = `${input.key}.manifest.json`;
     const manifest = {
       key: input.key,
