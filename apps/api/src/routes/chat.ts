@@ -1,46 +1,109 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { and, desc, eq } from "drizzle-orm";
-import { conversations } from "@axyron/db";
+import { randomUUID } from "node:crypto";
+import { conversations, gpuJobs, messages } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator } from "../lib/gpu.ts";
-import { createAndSubmitInference, listInferenceJobs, syncInferenceJob, cancelInferenceJob } from "../lib/inference-jobs.ts";
+import { isPg, ledger, pg, tx } from "../lib/db.ts";
 
 export const chat = new Hono<Authed>();
 chat.use("*", requireAuth);
 
-chat.get("/conversations", (c) => c.json({ ok: true, conversations: state.db.select().from(conversations).where(eq(conversations.userId, c.get("user").id)).orderBy(desc(conversations.createdAt)).all() }));
+chat.get("/conversations", async (c) => {
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const r = await pg().query(`SELECT * FROM conversations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId]);
+    return c.json({ ok: true, conversations: r.rows });
+  }
+  return c.json({ ok: true, conversations: state.db.select().from(conversations).where(eq(conversations.userId, userId)).orderBy(desc(conversations.createdAt)).all() });
+});
 
 chat.post("/conversations", async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const title = z.object({ title: z.string().min(1).max(120).optional() }).safeParse(body);
   const t = title.success && title.data.title ? title.data.title : "Nueva conversación";
-  const { randomUUID } = await import("node:crypto");
-  const id = randomUUID(); const now = new Date();
-  state.db.insert(conversations).values({ id, userId: c.get("user").id, title: t, createdAt: now }).run();
+  const id = randomUUID(); const now = new Date(); const userId = c.get("user").id;
+  if (isPg()) await pg().query(`INSERT INTO conversations(id,user_id,title,created_at) VALUES($1,$2,$3,$4)`, [id, userId, t, now]);
+  else state.db.insert(conversations).values({ id, userId, title: t, createdAt: now }).run();
   return c.json({ ok: true, conversation: { id, title: t } }, 201);
 });
 
+async function getConv(userId: string, convId: string) {
+  if (isPg()) return (await pg().query(`SELECT * FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1`, [convId, userId])).rows[0] || null;
+  return state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get() || null;
+}
+
 chat.post("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
-  const conv = state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get();
+  const conv = await getConv(userId, convId);
   if (!conv) return c.json({ ok: false, error: "not_found" }, 404);
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().min(0).max(2).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const r = await createAndSubmitInference({ db: state.db, orchestrator: makeOrchestrator() }, { userId, conversationId: convId, prompt: parsed.data.content, maxTokens: parsed.data.maxTokens, temperature: parsed.data.temperature });
-  return c.json(r.body, r.status as any);
+  const now = new Date(); const msgId = randomUUID();
+  if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
+  else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
+
+  const orchestrator = makeOrchestrator();
+  const req = { userId, modelRef: "Korzadi/AXYRON-ATOMIC-2", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? 512, temperature: parsed.data.temperature ?? 0.2 };
+  const v = orchestrator.validate(req);
+  if (v) return c.json({ ok: false, error: v, inference: "not_started" }, 400);
+  const quote = await orchestrator.select(req);
+  const estimated = Math.max(1, quote?.estimatedCredits || 1);
+  const L = ledger();
+  const balance = await L.getBalance(userId);
+  if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started" }, 402);
+  if (!quote) {
+    const assistantId = randomUUID();
+    const text = "No hay proveedor GPU compatible/configurado para AXYRON ATOMIC 2. No se generan respuestas simuladas.";
+    if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'assistant',$3,$4)`, [assistantId, convId, text, new Date()]);
+    else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, createdAt: new Date() }).run();
+    return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance }, 202);
+  }
+
+  const jobId = randomUUID();
+  if (isPg()) {
+    await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$6)`,
+      [jobId, userId, quote.provider, estimated, JSON.stringify({ conversationId: convId, messageId: msgId, req }), now]);
+  } else {
+    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson: JSON.stringify({ conversationId: convId, messageId: msgId, req }), createdAt: now, updatedAt: now }).run();
+  }
+  try { await L.reserveCredits(userId, estimated, jobId); } catch {
+    if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2`, [new Date(), jobId]);
+    else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+    return c.json({ ok: false, error: "insufficient_credits", inference: "not_started" }, 402);
+  }
+
+  const run = await orchestrator.run(req, estimated);
+  if (run.status !== "submitted") {
+    await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
+    const assistantId = randomUUID();
+    const content = run.reason === "paid_execution_not_authorized"
+      ? "Inferencia no ejecutada: proveedor configurado pero ejecución pagada no autorizada (ALLOW_PAID_GPU_EXECUTION=false). Créditos reservados liberados."
+      : `Inferencia privada AXYRON ATOMIC 2 no disponible (${run.reason}). No se generan respuestas simuladas. Créditos reservados liberados.`;
+    if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
+    else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId) }, 202);
+  }
+
+  // No confirmed real result yet: keep reservation; mark submitted/queued. Settlement happens only after confirmed result.
+  if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, updated_at=$3 WHERE id=$4`, [run.provider, run.providerJobId ?? null, new Date(), jobId]);
+  else state.db.update(gpuJobs).set({ status: "queued", provider: run.provider, updatedAt: new Date() } as any).where(eq(gpuJobs.id, jobId)).run();
+  const assistantId = randomUUID();
+  const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
+  if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
+  else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId) }, 202);
 });
 
 chat.get("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
-  const conv = state.db.select().from(conversations).where(and(eq(conversations.id, convId), eq(conversations.userId, userId))).get();
-  if (!conv) return c.json({ ok: false, error: "not_found" }, 404);
-  const { messages } = await import("@axyron/db");
+  if (!(await getConv(userId, convId))) return c.json({ ok: false, error: "not_found" }, 404);
+  if (isPg()) {
+    const r = await pg().query(`SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC LIMIT 500`, [convId]);
+    return c.json({ ok: true, messages: r.rows });
+  }
   return c.json({ ok: true, messages: state.db.select().from(messages).where(eq(messages.conversationId, convId)).all() });
 });
-
-chat.get("/jobs", (c) => c.json({ ok: true, jobs: listInferenceJobs(state.db, c.get("user").id, Number(c.req.query("limit") || 50)) }));
-chat.get("/jobs/:id", async (c) => { const r = await syncInferenceJob({ db: state.db, orchestrator: makeOrchestrator() }, c.req.param("id"), c.get("user").id); return c.json(r.body, r.status as any); });
-chat.post("/jobs/:id/cancel", async (c) => { const r = await cancelInferenceJob({ db: state.db, orchestrator: makeOrchestrator() }, c.req.param("id"), c.get("user").id); return c.json(r.body, r.status as any); });
