@@ -1,0 +1,10 @@
+{
+  "name": "@axyron/model-native",
+  "version": "0.1.0-phase11-scaffold",
+  "private": true,
+  "type": "module",
+  "description": "Phase 11 isolated metadata for AXYRON ATOMIC 2 native model pipeline (Python implementation in training/native).",
+  "scripts": {
+    "test:native": "python3 -m unittest discover -s ../../tests/model-native -p 'test_*.py' -v"
+  }
+}
