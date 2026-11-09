@@ -41,3 +41,11 @@ test("chat blocked when no credits and no simulated inference", async () => {
   const res = await app.request(`/api/chat/conversations/${conv.conversation.id}/messages`, { method:"POST", headers: h, body: JSON.stringify({ content:"hola" }) });
   assert.equal(res.status, 402);
 });
+
+test("admin endpoint forbidden for normal user", async () => {
+  const email = `a${Date.now()}@test.local`;
+  await app.request("/api/auth/register", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const login = await (await app.request("/api/auth/login", { method: "POST", headers: {"content-type":"application/json"}, body: JSON.stringify({ email, password: "password123" }) })).json();
+  const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${login.token}` } });
+  assert.equal(res.status, 403);
+});

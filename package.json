@@ -12,7 +12,8 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "dev:api": "npm run dev -w @axyron/api",
-    "dev:web": "npm run dev -w @axyron/web"
+    "dev:web": "npm run dev -w @axyron/web",
+    "seed:admin": "node --import tsx scripts/seed-dev-admin.mjs"
   },
   "engines": {
     "node": ">=20"

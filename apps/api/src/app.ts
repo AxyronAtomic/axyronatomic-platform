@@ -6,11 +6,13 @@ import { billing } from "./routes/billing.ts";
 import { chat } from "./routes/chat.ts";
 import { admin } from "./routes/admin.ts";
 import { webhooks } from "./routes/webhooks.ts";
+import { openApiLite } from "./openapi.ts";
 
 export const app = new Hono();
 app.use("/api/*", cors());
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
 app.get("/api/inference/status", (c) => c.json({ ok: true, integration: "pending", message: "AXYRON ATOMIC 2 private inference is not connected. No public/demo inference." }));
+app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);
 app.route("/api/billing", billing);
 app.route("/api/chat", chat);
