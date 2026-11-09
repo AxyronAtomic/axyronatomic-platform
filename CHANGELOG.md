@@ -58,3 +58,8 @@
 
 ## AEE 0-12 base local (incremental)
 - Added AEE package, Atomic Core, memory/evaluation/research/optimization/training-proposal/evolution/promotion/recovery base entities+APIs+admin UI; all local/dev, policy-gated, no real training/deploy/publish/promotion.
+
+## Phase 6 corrective hardening (local, 2026-11-09)
+- GPU Bridge: replaced FNV payload hash with portable SHA-256; strict deterministic canonicalization; hardened idempotency (Idempotency-Key required/==requestId for worker reports, owner fencing + lease_expires_at separated from record_expires_at, replay/conflict/lease recovery, no completed overwrite, safe abandon before mutation on authz failure) — SQLite dev/tests only, not distributed-validated.
+- Recovered and expanded `SECURITY.md` (platform + GPU Bridge + AEE) with honest status matrix.
+- PostgreSQL draft and persistence/object-storage contracts clarified; S3-compatible remains placeholder (no credentials/calls). Docs updated with non-validated limitations. Existing AEE/platform functionality preserved.

@@ -170,9 +170,14 @@ export const protocolIdempotency = sqliteTable("protocol_idempotency", {
   payloadHash: text("payload_hash").notNull(),
   responseStatus: integer("response_status").notNull(),
   responseJson: text("response_json").notNull(),
-  status: text("status", { enum: ["processing", "completed"] }).notNull().default("completed"),
+  status: text("status", { enum: ["processing", "completed", "failed"] }).notNull().default("processing"),
+  ownerToken: text("owner_token"),
+  leaseExpiresAt: integer("lease_expires_at", { mode: "timestamp_ms" }),
+  recordExpiresAt: integer("record_expires_at", { mode: "timestamp_ms" }),
+  lastError: text("last_error"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }), // legacy alias for record retention
 }, (t)=>({
   reqUniq: uniqueIndex("protocol_idem_req_uniq").on(t.workerSessionId, t.requestId),
   nonceUniq: uniqueIndex("protocol_idem_nonce_uniq").on(t.workerSessionId, t.nonce),

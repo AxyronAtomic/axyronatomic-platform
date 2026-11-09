@@ -89,8 +89,9 @@ CREATE TABLE IF NOT EXISTS job_authorizations (
 CREATE TABLE IF NOT EXISTS protocol_idempotency (
   id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
   request_id TEXT NOT NULL, nonce TEXT NOT NULL, message_type TEXT NOT NULL, payload_hash TEXT NOT NULL,
-  response_status INTEGER NOT NULL, response_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed',
-  created_at INTEGER NOT NULL, expires_at INTEGER
+  response_status INTEGER NOT NULL, response_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'processing',
+  owner_token TEXT, lease_expires_at INTEGER, record_expires_at INTEGER, last_error TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER, expires_at INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_req_uniq ON protocol_idempotency(worker_session_id, request_id);
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempotency(worker_session_id, nonce);
@@ -106,6 +107,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
   addColumn(sqlite, "protocol_idempotency", "status", "status TEXT DEFAULT 'completed'");
   addColumn(sqlite, "protocol_idempotency", "message_type", "message_type TEXT");
   addColumn(sqlite, "protocol_idempotency", "expires_at", "expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "owner_token", "owner_token TEXT");
+  addColumn(sqlite, "protocol_idempotency", "lease_expires_at", "lease_expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "record_expires_at", "record_expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "last_error", "last_error TEXT");
+  addColumn(sqlite, "protocol_idempotency", "updated_at", "updated_at INTEGER");
   migrateAee(sqlite);
 }
 

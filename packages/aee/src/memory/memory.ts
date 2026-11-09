@@ -23,6 +23,6 @@ export function listMemory(db: AppDb, q: { namespace?: string; kind?: string; ke
   let rows = db.select().from(aeeMemoryItems).orderBy(desc(aeeMemoryItems.createdAt)).limit(500).all();
   if (q.namespace) rows = rows.filter(r => r.namespace === q.namespace);
   if (q.kind) rows = rows.filter(r => r.kind === q.kind);
-  if (q.key) rows = rows.filter(r => r.key.includes(q.key));
+  if (q.key) { const key=q.key; rows = rows.filter(r => r.key.includes(key)); }
   return { items: rows.slice(0, lim), totalFiltered: rows.length, storage: "local_sqlite_dev_no_vector_db", realExternalIndex: false };
 }

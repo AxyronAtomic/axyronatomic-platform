@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createDb, migrateSchema, users } from "@axyron/db";
 import { createExperiment, createTrainingJob, createWorker, registerWorkerSession, authorizeJobForWorker } from "./controller/jobs.ts";
-import { claimIdempotentRequest } from "./communication/idempotency.ts";
+import { claimIdempotentRequest, completeIdempotentRequest } from "./communication/idempotency.ts";
 import { parseEnvelope, sanitizeBaseUrl, WORKER_MESSAGE_TYPES } from "./communication/protocol.ts";
 import { HttpWorkerClient } from "./transport/http-worker-client.ts";
 import { LocalFsObjectStore } from "./storage/persistent.ts";
@@ -25,14 +25,18 @@ test("job.cancel is coherent in protocol types", () => {
   assert.equal(env.type, "job.cancel");
 });
 
-test("idempotency: same requestId different payload is conflict; same payload returns replay", () => {
+test("idempotency: same requestId different payload is conflict; same payload returns replay", async () => {
   const { db, sqlite, adminId } = setup();
   const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
-  const env:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", requestId:"req-same-123456", nonce:"nonce-same-1234", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id, payload:{step:1} };
-  assert.equal(claimIdempotentRequest(db, env).kind, "fresh");
-  assert.equal(claimIdempotentRequest(db, { ...env, payload:{step:99} }).kind, "conflict");
+  const env:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", requestId:"req-same-123456", nonce:"nonce-same-1234", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id, payload:{step:1}, idempotencyKey:"req-same-123456" };
+  const c1 = await claimIdempotentRequest(db, env);
+  assert.equal(c1.kind, "fresh");
+  if (c1.kind === "fresh") completeIdempotentRequest(db, w.id, env.requestId, c1.ownerToken, 200, { ok:true, idempotent:true });
+  const c2 = await claimIdempotentRequest(db, env);
+  assert.equal(c2.kind, "replay");
+  assert.equal((await claimIdempotentRequest(db, { ...env, payload:{step:99} })).kind, "conflict");
   sqlite.close();
 });
 

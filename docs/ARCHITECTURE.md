@@ -16,3 +16,6 @@
 
 ## Object storage
 - Interfaz portable + mocks/contracts. `LocalFsObjectStore` solo dev/test. `S3CompatibleObjectStorage` skeleton sin credenciales. **Sin validación cloud real.**
+
+## Nota Phase 6 (hardening local)
+Idempotencia worker protocol usa SHA-256 portable + canonicalización estricta + lease/retention separados + fencing owner (probado local SQLite/dev). PostgreSQL distribuido, object storage cloud, Cloudflare Workers compatibility (requiere aislar Node/SQLite/FS) y sesiones GPU reales siguen **no validados**. AEE y funcionalidades plataforma preservadas.

@@ -48,3 +48,13 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 ## 2026-11-09 (GPU Bridge Phase 5 reliability/runtime separation)
 - **IMPLEMENTADO/PROBADO LOCALMENTE:** idempotencia con hash canónico, `Idempotency-Key`↔`requestId`, leases de processing recuperables, conflicto payload distinto, fail sin processing permanente (best-effort), HTTPS/redirect-safe, contratos PostgreSQL/S3 skeleton, docs runtime separation.
 - **PENDIENTE (requiere validación real):** PostgreSQL adapter+migraciones+concurrencia/idempotencia real, refactor API para Workers/Node split, object storage cloud real, Colab/control plane/transferencia reales.
+
+## Phase 6 corrective hardening (local) — done with constraints
+- [x] SHA-256 portable + canonicalización estricta determinista.
+- [x] Idempotencia reforzada (lease/retention, fencing owner, replay/conflict, key policy, safe abandon, tests locales SQLite).
+- [x] `SECURITY.md` recuperado y ampliado con matriz honesta.
+- [x] Contratos PostgreSQL/object storage clarificados (draft/placeholder), docs/validaciones locales.
+- [ ] Validación PostgreSQL real distribuida/migraciones productivas.
+- [ ] Integración object storage real (autorizada).
+- [ ] Runtime split Cloudflare/edge-safe comprobado.
+- [ ] Sesión Colab/GPU real autorizada validada y entrenamiento controlado (fase posterior, con aprobación).

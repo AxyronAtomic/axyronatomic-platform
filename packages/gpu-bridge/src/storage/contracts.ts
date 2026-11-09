@@ -7,7 +7,13 @@ export interface ObjectStorageProvider extends ObjectStore {
   completeMultipart(input: { uploadId: string; key: string; parts: Array<{ partNumber: number; sha256: string }> }): Promise<{ key: string; sha256: string; bytes: number; manifestKey: string }>;
   getManifest(manifestKey: string): Promise<unknown | null>;
 }
-/** Mock/test cloud contract adapter. NOT a real S3 provider. */
+/**
+ * Object storage contract status (Phase 6):
+ * - Required for real cloud: definitive provider adapter, multipart upload/resume semantics, SHA-256, manifests,
+ *   receipt verification, worker+job authorization before upload/download, incomplete upload cleanup, verifiable downloads,
+ *   signed URLs with least privilege when appropriate.
+ * - Current state: mock/test contract only (in-memory). NO real cloud calls, NO credentials, NOT production storage.
+ */
 export class MockCloudObjectStorage implements ObjectStorageProvider {
   private objects = new Map<string, Uint8Array>();
   private metas = new Map<string, any>();

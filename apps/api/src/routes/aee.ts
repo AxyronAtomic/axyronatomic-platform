@@ -26,10 +26,10 @@ aee.get("/research", (c) => c.json({ ok:true, items:listResearchItems(getDb()) }
 aee.post("/research", async (c) => { const user=c.get("user"); const body=z.object({ sourceType:z.string(), title:z.string(), uri:z.string().url().optional(), summary:z.string().optional(), payload:z.unknown().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createResearchItem(getDb(), user.id, body) }); });
 
 aee.get("/optimizations", (c) => c.json({ ok:true, items:listOptimizationProposals(getDb()) }));
-aee.post("/optimizations", async (c) => { const user=c.get("user"); const body=z.object({ targetType:z.string(), targetId:z.string().optional(), proposal:z.unknown(), risk:z.string().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createOptimizationProposal(getDb(), user.id, body) }); });
+aee.post("/optimizations", async (c) => { const user=c.get("user"); const body=z.object({ targetType:z.string(), targetId:z.string().optional(), proposal:z.unknown(), risk:z.string().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createOptimizationProposal(getDb(), user.id, {targetType:body.targetType,targetId:body.targetId,proposal:body.proposal,risk:body.risk}) }); });
 
 aee.get("/training-proposals", (c) => c.json({ ok:true, items:listTrainingProposals(getDb()) }));
-aee.post("/training-proposals", async (c) => { const user=c.get("user"); const body=z.object({ experimentRef:z.string().optional(), gpuBridgeExperimentId:z.string().optional(), gpuBridgeJobId:z.string().optional(), config:z.unknown() }).parse(await c.req.json()); try { return c.json({ ok:true, ...createTrainingProposal(getDb(), user.id, body) }); } catch (e) { return c.json({ ok:false, error:String(e) }, 400); } });
+aee.post("/training-proposals", async (c) => { const user=c.get("user"); const body=z.object({ experimentRef:z.string().optional(), gpuBridgeExperimentId:z.string().optional(), gpuBridgeJobId:z.string().optional(), config:z.unknown() }).parse(await c.req.json()); try { return c.json({ ok:true, ...createTrainingProposal(getDb(), user.id, {experimentRef:body.experimentRef,gpuBridgeExperimentId:body.gpuBridgeExperimentId,gpuBridgeJobId:body.gpuBridgeJobId,config:body.config}) }); } catch (e) { return c.json({ ok:false, error:String(e) }, 400); } });
 
 aee.get("/evolution/versions", (c) => c.json({ ok:true, items:listEvolutionVersions(getDb()) }));
 aee.post("/evolution/versions", async (c) => { const user=c.get("user"); const body=z.object({ lineage:z.string(), version:z.string(), parentVersionId:z.string().optional(), artifactHash:z.string().optional(), manifest:z.unknown().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createEvolutionVersion(getDb(), user.id, body) }); });
@@ -37,6 +37,6 @@ aee.get("/evolution/promotions", (c) => c.json({ ok:true, items:listPromotionReq
 aee.post("/evolution/promotions", async (c) => { const user=c.get("user"); const body=z.object({ versionId:z.string(), targetEnvironment:z.string().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...requestPromotion(getDb(), user.id, body) }); });
 
 aee.get("/recovery", (c) => c.json({ ok:true, items:listRecoveryRecords(getDb()) }));
-aee.post("/recovery", async (c) => { const user=c.get("user"); const body=z.object({ sourceType:z.string(), sourceId:z.string(), diagnosis:z.unknown(), actionPlan:z.unknown().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createRecoveryRecord(getDb(), user.id, body) }); });
+aee.post("/recovery", async (c) => { const user=c.get("user"); const body=z.object({ sourceType:z.string(), sourceId:z.string(), diagnosis:z.unknown(), actionPlan:z.unknown().optional() }).parse(await c.req.json()); return c.json({ ok:true, ...createRecoveryRecord(getDb(), user.id, {sourceType:body.sourceType,sourceId:body.sourceId,diagnosis:body.diagnosis,actionPlan:body.actionPlan}) }); });
 
 aee.get("/gpu-bridge/boundary", (c) => c.json(inspectGpuBridgeBoundary(getDb())));

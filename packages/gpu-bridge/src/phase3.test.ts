@@ -36,7 +36,7 @@ test("cross-worker report/complete/fail/checkpoint denied; revocation immediate"
   sqlite.close();
 });
 
-test("expired authorization and invalid TTL/identifiers rejected", () => {
+test("expired authorization and invalid TTL/identifiers rejected", async () => {
   const { db, sqlite, adminId } = setup();
   const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
@@ -45,8 +45,8 @@ test("expired authorization and invalid TTL/identifiers rejected", () => {
   sqlite.prepare("UPDATE job_authorizations SET expires_at=?").run(Date.now() - 60_000);
   assert.throws(() => authorizeWorkerJobAction(db, w.id, j.id, "report"), /authorization_missing_or_expired/);
   const envA:any={protocol:"axyron.gpu-bridge.v1",type:"job.report",requestId:"req-a-12345678",nonce:"nonce-a-12345678",ts:new Date().toISOString(),workerSessionId:w.id,jobId:j.id,payload:{step:1}};
-  assert.equal(claimIdempotentRequest(db, envA).kind, "fresh");
-  assert.equal(claimIdempotentRequest(db, {...envA, payload:{step:2}}).kind, "conflict");
+  assert.equal((await claimIdempotentRequest(db, envA, { requireIdempotencyKey:false })).kind, "fresh");
+  assert.equal((await claimIdempotentRequest(db, {...envA, payload:{step:2}}, { requireIdempotencyKey:false })).kind, "conflict");
   sqlite.close();
 });
 

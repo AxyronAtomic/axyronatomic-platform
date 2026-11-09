@@ -45,19 +45,19 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   const j = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
   await jpost(`/api/admin/gpu-bridge/jobs/${j.json.id}/authorize`, admin.token, { workerSessionId: w1.json.id });
   const mkEnv = (workerId: string, type: string, nonce: string) => ({ protocol: "axyron.gpu-bridge.v1", type, requestId: `req-${nonce}`, nonce, ts: new Date().toISOString(), workerSessionId: workerId, jobId: j.json.id, payload: { step: 1 } });
-  const h2 = { authorization: `Bearer ${r2.json.workerTokenOnce}`, "x-worker-session-id": w2.json.id, "content-type": "application/json" };
-  const cross = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h2, body: JSON.stringify(mkEnv(w2.json.id, "job.report", "nonce-cross-123456")) });
+  const h2 = (nonce:string) => ({ authorization: `Bearer ${r2.json.workerTokenOnce}`, "x-worker-session-id": w2.json.id, "content-type": "application/json", "idempotency-key": `req-${nonce}` });
+  const cross = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h2('nonce-cross-123456'), body: JSON.stringify(mkEnv(w2.json.id, "job.report", "nonce-cross-123456")) });
   assert.equal(cross.status, 403);
-  const h1 = { authorization: `Bearer ${r1.json.workerTokenOnce}`, "x-worker-session-id": w1.json.id, "content-type": "application/json" };
-  const ok = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1, body: JSON.stringify(mkEnv(w1.json.id, "job.report", "nonce-ok-123456")) });
+  const h1 = (nonce:string) => ({ authorization: `Bearer ${r1.json.workerTokenOnce}`, "x-worker-session-id": w1.json.id, "content-type": "application/json", "idempotency-key": `req-${nonce}` });
+  const ok = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-ok-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.report", "nonce-ok-123456")) });
   assert.equal(ok.status, 200);
   // revoke worker 2 and ensure denied
   await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
-  const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2, body: JSON.stringify({}) });
+  const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2('poll-revoked-12345'), body: JSON.stringify({}) });
   assert.ok([401,403].includes(revoked.status));
   // expire auth for w1
   state.sqlite.prepare("UPDATE job_authorizations SET expires_at=? WHERE worker_session_id=?").run(Date.now() - 60_000, w1.json.id);
-  const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1, body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
+  const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-exp-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
   assert.ok([403,410].includes(expired.status));
 });
 
