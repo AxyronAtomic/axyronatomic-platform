@@ -62,7 +62,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       throw new Error("s3_https_required");
     }
     this.region = cfg.region || "us-east-1";
-    this.prefix = (cfg.prefix || "").replace(/^\/+|\/+$/g, "");
+    if (!/^[a-z0-9-]{1,64}$/.test(this.region)) throw new Error("s3_region_invalid");
+    if (/[\\r\\n]/.test(cfg.accessKeyId) || /[\\r\\n]/.test(cfg.secretAccessKey) || /[\\r\\n]/.test(cfg.sessionToken || "")) {
+      throw new Error("s3_credentials_invalid");
+    }
+    this.prefix = (cfg.prefix || "").replace(/^\\/+|\\/+$/g, "");
+    if (this.prefix && (this.prefix.includes("\\\\") || /[\\x00-\\x1f\\x7f]/.test(this.prefix) || this.prefix.split("/").some(part => part === "." || part === ".." || part === ""))) {
+      throw new Error("s3_prefix_invalid");
+    }
     this.timeoutMs = cfg.requestTimeoutMs ?? 30_000;
     if (!Number.isFinite(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 300_000) {
       throw new Error("s3_request_timeout_invalid");
