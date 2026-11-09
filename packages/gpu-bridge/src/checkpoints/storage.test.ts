@@ -92,6 +92,32 @@ test("rejects malformed persisted checkpoint manifests", async () => {
 });
 
 
+test("rejects checkpoint manifests with duplicate or incomplete multipart coverage", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-manifest-parts",
+    objectKey: "jobs/job-manifest-parts/checkpoints/step-3.bin",
+    bytes: new Uint8Array(5 * 1024 * 1024 + 9),
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+  const malformed = {
+    ...manifest,
+    parts: [
+      ...(manifest.parts || []),
+      { ...(manifest.parts?.[0] || { index: 0, sha256: "a".repeat(64), bytes: 1 }), index: 0 },
+    ],
+  };
+  await storage.put({
+    key: `${manifest.objectKey}.checkpoint.json`,
+    bytes: new TextEncoder().encode(JSON.stringify(malformed)),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, manifest.objectKey),
+    /checkpoint_manifest_invalid/,
+  );
+});
+
 test("aborts an incomplete multipart upload when a part transfer fails", async () => {
   class FailingStorage extends MockCloudObjectStorage {
     aborted = false;
