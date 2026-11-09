@@ -72,7 +72,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
   }
 
   private objectKey(key: string) {
-    if (!key || key.startsWith("/") || key.includes("\0") || key.split("/").some(p => p === "..")) {
+    if (
+      !key ||
+      key.startsWith("/") ||
+      key.includes("\0") ||
+      key.includes("\\") ||
+      /[\x00-\x1f\x7f]/.test(key) ||
+      key.split("/").some(part => part === "." || part === ".." || part === "")
+    ) {
       throw new Error("invalid_object_key");
     }
     return [this.prefix, key].filter(Boolean).join("/");
