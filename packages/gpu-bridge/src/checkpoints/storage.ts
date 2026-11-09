@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import type { ObjectStorageProvider } from "../storage/contracts.ts";
 import type { TrainingCheckpointManifest } from "../types.ts";
-import { verifyStoredCheckpoint } from "./checkpoints.ts";
+import { verifyStoredCheckpoint } from "./integrity.ts";
 
 export interface CheckpointUploadInput {
   jobId: string;
