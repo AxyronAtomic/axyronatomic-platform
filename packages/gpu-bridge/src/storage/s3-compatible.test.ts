@@ -12,6 +12,21 @@ const config = {
   prefix: "checkpoints",
 };
 
+test("parses multiline S3 XML and decodes XML entities in multipart upload IDs", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    "<InitiateMultipartUploadResult>\n  <UploadId>upload&amp;part-1</UploadId>\n</InitiateMultipartUploadResult>",
+    { status: 200 },
+  );
+  try {
+    const result = await store.initMultipart("run-xml/model.bin");
+    assert.equal(result.uploadId, "upload&part-1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("requires explicit credentials", () => {
   assert.throws(
     () => new S3CompatibleObjectStorage({ endpoint: config.endpoint, bucket: config.bucket }),
