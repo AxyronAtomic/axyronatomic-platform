@@ -13,7 +13,8 @@ export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[]
 
   decisions.push({ gate: "safety", result: wantsReal ? "block" : "allow", reason: wantsReal ? "real_side_effects_blocked_in_dev" : "no_real_side_effect_requested", immutable: true });
   decisions.push({ gate: "integrity", result: action.includes("self_modify") ? "block" : "allow", reason: action.includes("self_modify") ? "self_modification_forbidden" : "immutable_controls_preserved", immutable: true });
-  decisions.push({ gate: "budget", result: action.includes("gpu") || action.includes("train") ? "approval_required" : "allow", reason: action.includes("gpu") || action.includes("train") ? "gpu_budget_not_authorized_for_real_execution" : "no_budget_impact", immutable: true });
+  const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
+  decisions.push({ gate: "budget", result: readOnly ? "allow" : (action.includes("gpu") || action.includes("train") ? "approval_required" : "allow"), reason: readOnly ? "read_only_no_budget_impact" : (action.includes("gpu") || action.includes("train") ? "gpu_budget_not_authorized_for_real_execution" : "no_budget_impact"), immutable: true });
   decisions.push({ gate: "compatibility", result: req.engine === "training" && action.includes("inference") ? "block" : "allow", reason: req.engine === "training" && action.includes("inference") ? "training_engine_cannot_use_commercial_inference_path" : "subsystem_boundary_ok", immutable: true });
   decisions.push({ gate: "quality", result: action.includes("promote") ? "approval_required" : "allow", reason: action.includes("promote") ? "promotion_requires_validated_quality_evidence" : "quality_gate_not_triggered", immutable: true });
   decisions.push({ gate: "approval", result: wantsReal ? "approval_required" : "allow", reason: wantsReal ? "admin_authorization_and_real_validation_required" : "local_coordinated_action_allowed", immutable: true });

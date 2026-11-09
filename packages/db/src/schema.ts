@@ -268,3 +268,18 @@ export const aeeEvents = sqliteTable("aee_events", {
   payloadJson: text("payload_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const aeeMemoryItems = sqliteTable("aee_memory_items", {
+  id: text("id").primaryKey(),
+  namespace: text("namespace").notNull(),
+  kind: text("kind").notNull(),
+  key: text("key").notNull(),
+  version: integer("version").notNull().default(1),
+  parentId: text("parent_id"),
+  contentHash: text("content_hash").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  tagsJson: text("tags_json"),
+  source: text("source"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

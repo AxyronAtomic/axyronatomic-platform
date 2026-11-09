@@ -3,8 +3,9 @@
 
 ## Estado (honesto)
 - **FASE 0:** diseño técnico basado en el repo real (`main @ ea9ff5b` en el momento de integración).
-- **FASE 1 (este cambio):** `Atomic Core` base/minimal funcional en código local (coordinación, contratos, estado/registro auditable, policy gates básicos, API admin, UI admin). **IMPLEMENTADO/PROBADO LOCALMENTE (dev SQLite/mocks)**. **NO VALIDADO EN SERVICIO REAL**, **sin entrenamiento real**, **sin despliegue/publicación real**, **sin créditos GPU reales**, **sin cambios de datos productivos**.
-- **FASE 2–12:** no implementadas. Motores de memoria/aprendizaje/investigación/optimización/entrenamiento/experimento/evaluación/evolución/recuperación avanzados quedan planificados e incrementalmente integrables.
+- **FASE 1:** `Atomic Core` base/minimal funcional local (coordinación, estado/registro auditable, policy gates, API admin, UI admin). **IMPLEMENTADO/PROBADO LOCALMENTE (dev SQLite/mocks)**. **NO VALIDADO EN SERVICIO REAL**.
+- **FASE 2 base (este cambio, incremental):** `Memory Engine` base local versionado/auditable (`aee_memory_items`, SHA-256 content hash, namespace/kind/key/version, API admin/UI) + boundary **read-only** AEE↔GPU Bridge (`inspect_gpu_bridge_boundary`: workers/experiments/jobs/checkpoints existentes; **sin ejecución, sin control de workers, sin gasto GPU, sin duplicación**) + registry con `memory/training/experiment/recovery` marcados `base_local` (solo inspección/coordinación). **IMPLEMENTADO/PROBADO LOCALMENTE**. **NO VALIDADO EN SERVICIO REAL**, **sin vector DB/servicio externo real**, **sin entrenamiento/deploy/publicación reales**.
+- **FASE 3–12:** no implementadas (Learning/Research/Optimization/Evaluation/Evolution avanzados; training/experiment execution real; recovery actions reales; promotion automation). Quedan planificadas e incrementales.
 
 ## Auditoría del repo real (base)
 - Monorepo npm workspaces (`apps/*`, `packages/*`), Node >=20, TS strict (`tsconfig.base.json`).

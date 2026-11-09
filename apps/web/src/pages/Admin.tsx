@@ -10,9 +10,12 @@ export function Admin() {
   const [data, setData] = useState<any>(null);
   const [bridge, setBridge] = useState<any>(null);
   const [aeeData, setAeeData] = useState<any>(null);
+  const [aeeMemory, setAeeMemory] = useState<any>(null);
+  const [aeeBoundary, setAeeBoundary] = useState<any>(null);
   const [aeeEngine, setAeeEngine] = useState("atomic_core");
   const [aeeAction, setAeeAction] = useState("status_snapshot");
   const [aeeResult, setAeeResult] = useState<any>(null);
+  const [memKey, setMemKey] = useState("core-note");
   const [planName, setPlanName] = useState("Starter");
   const [price, setPrice] = useState(0);
   const [inc, setInc] = useState(100);
@@ -29,8 +32,14 @@ export function Admin() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
     setBridge(await api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
     setAeeData(await api("/api/admin/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
+    setAeeMemory(await api("/api/admin/aee/memory?limit=8", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
+    setAeeBoundary(await api("/api/admin/aee/gpu-bridge/boundary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
   }
   useEffect(() => { load(); }, []);
+  async function putAeeMemory() {
+    await api("/api/admin/aee/memory", { method: "POST", auth: true, body: JSON.stringify({ namespace: "admin", kind: "note", key: memKey, content: { text: "AEE local note", ts: new Date().toISOString() }, source: "admin_ui" }) }).catch(() => null);
+    load();
+  }
   async function runAeeAction() {
     const r = await api("/api/admin/aee/core/actions", { method: "POST", auth: true, body: JSON.stringify({ engine: aeeEngine, action: aeeAction, payload: { source: "admin_ui", localOnly: true } }) }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     setAeeResult(r); load();
@@ -59,7 +68,11 @@ export function Admin() {
         <label>Acción<input value={aeeAction} onChange={e => setAeeAction(e.target.value)} placeholder="status_snapshot" /></label>
         <button onClick={runAeeAction}>Coordinar acción (local, con gates)</button>
         {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
-        <div><strong>Motores</strong>{(aeeData?.engines||[]).map((en:any)=><div key={en.id} className="muted">{en.name} · {en.status}{en.integratesGpuBridge ? " · integra GPU Bridge (no ejecutado)" : ""} — {en.notes}</div>)}</div>
+        <label>Memory key<input value={memKey} onChange={e => setMemKey(e.target.value)} /></label>
+        <button onClick={putAeeMemory}>Guardar memoria local versionada</button>
+        <div><strong>Motores</strong>{(aeeData?.engines||[]).map((en:any)=><div key={en.id} className="muted">{en.name} · {en.status}{en.integratesGpuBridge ? " · integra GPU Bridge (read-only)" : ""} — {en.notes}</div>)}</div>
+        <details><summary>GPU Bridge boundary (read-only, sin ejecución)</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
+        <details><summary>Memory local (SQLite dev, versionada)</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
         <details><summary>Resumen AEE (API real admin)</summary><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
       </div>
       <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (control plane portable)</h3>

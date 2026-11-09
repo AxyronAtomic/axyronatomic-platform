@@ -130,5 +130,11 @@ CREATE TABLE IF NOT EXISTS aee_events (
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'info', actor TEXT,
   entity_type TEXT, entity_id TEXT, payload_json TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS aee_memory_items (
+  id TEXT PRIMARY KEY, namespace TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  parent_id TEXT, content_hash TEXT NOT NULL, payload_json TEXT NOT NULL, tags_json TEXT, source TEXT,
+  created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_memory_lookup_idx ON aee_memory_items(namespace, kind, key, version);
 `);
 }
