@@ -12,7 +12,11 @@ export type ObjectStorageEnvironment = Record<string, string | undefined>;
 export function createObjectStorageProvider(
   env: ObjectStorageEnvironment = process.env,
 ): ObjectStorageProvider {
-  const driver = String(env.OBJECT_STORAGE_DRIVER || "memory").trim().toLowerCase();
+  const configuredDriver = env.OBJECT_STORAGE_DRIVER?.trim();
+  if (!configuredDriver && env.NODE_ENV === "production") {
+    throw new Error("object_storage_driver_required_in_production");
+  }
+  const driver = String(configuredDriver || "memory").toLowerCase();
 
   if (driver === "memory") return new MockCloudObjectStorage();
   if (driver !== "s3") throw new Error("object_storage_driver_unsupported");
