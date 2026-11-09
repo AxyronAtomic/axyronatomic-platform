@@ -137,7 +137,12 @@ export const workerSessions = sqliteTable("worker_sessions", {
   provider: text("provider", { enum: ["colab", "kaggle", "runpod_training", "local", "other"] }).notNull(),
   label: text("label").notNull(),
   status: text("status", { enum: ["pending", "registered", "active", "stale", "disconnected", "revoked"] }).notNull().default("pending"),
+  readiness: text("readiness", { enum: ["simulated", "prepared", "connected", "validated_real_session"] }).notNull().default("simulated"),
   tokenHash: text("token_hash"),
+  tokenExpiresAt: integer("token_expires_at", { mode: "timestamp_ms" }),
+  tokenRevokedAt: integer("token_revoked_at", { mode: "timestamp_ms" }),
+  tokenRotatedAt: integer("token_rotated_at", { mode: "timestamp_ms" }),
+  authMode: text("auth_mode").default("worker_token_v1"),
   hardwareJson: text("hardware_json"),
   capabilitiesJson: text("capabilities_json"),
   lastHeartbeatAt: integer("last_heartbeat_at", { mode: "timestamp_ms" }),
@@ -145,6 +150,24 @@ export const workerSessions = sqliteTable("worker_sessions", {
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const jobAuthorizations = sqliteTable("job_authorizations", {
+  id: text("id").primaryKey(),
+  jobId: text("job_id").notNull().references(() => trainingJobs.id),
+  workerSessionId: text("worker_session_id").notNull().references(() => workerSessions.id),
+  actionsJson: text("actions_json").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const protocolNonces = sqliteTable("protocol_nonces", {
+  id: text("id").primaryKey(),
+  workerSessionId: text("worker_session_id").notNull().references(() => workerSessions.id),
+  nonce: text("nonce").notNull(),
+  requestId: text("request_id").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+}, (t)=>({ uniq: uniqueIndex("protocol_nonce_uniq").on(t.workerSessionId, t.nonce, t.requestId) }));
 
 export const trainingExperiments = sqliteTable("training_experiments", {
   id: text("id").primaryKey(),

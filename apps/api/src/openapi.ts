@@ -1,6 +1,6 @@
 export const openApiLite = {
   openapi: "3.1.0",
-  info: { title: "AXYRON ATOMIC API (dev)", version: "0.3.0", description: "Authenticated SaaS API. No public model inference." },
+  info: { title: "AXYRON ATOMIC API (dev)", version: "0.4.0", description: "Authenticated SaaS API. No public model inference." },
   servers: [{ url: "https://axyronatomic.com" }],
   paths: {
     "/api/health": { get: { security: [] } },
@@ -23,6 +23,11 @@ export const openApiLite = {
     "/api/admin/gpu-bridge/workers": { post: { security: [{ bearerAuth: [] }] } },
     "/api/admin/gpu-bridge/experiments": { post: { security: [{ bearerAuth: [] }] } },
     "/api/admin/gpu-bridge/jobs": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/gpu-bridge/jobs/{id}/authorize": { post: { security: [{ bearerAuth: [] }], description: "Authorize queued job for worker (explicit TTL/actions; local/mock)" } },
+    "/api/admin/gpu-bridge/workers/{id}/register": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/gpu-bridge/workers/{id}/revoke": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/gpu-bridge/worker/poll": { post: { security: [], description: "Worker HTTPS-outbound polling with worker bearer token + session id. Simulated/protocol-tested; no real Colab session validated." } },
+    "/api/gpu-bridge/worker/report": { post: { security: [] } },
     "/api/webhooks/qvapay": { post: { security: [] } },
   },
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } } },

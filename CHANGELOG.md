@@ -32,3 +32,9 @@
 - Added admin-only API `/api/admin/gpu-bridge/*` and integrated GPU Bridge section into existing admin panel (same auth/RBAC). No public/browser model/weight exposure.
 - Added reproducible Colab worker scaffold `infra/colab/AXYRON_ATOMIC_GPU_BRIDGE_worker.ipynb` and `docs/GPU_BRIDGE.md`.
 - Tests/typecheck/build verified locally. **No real Colab connection/session validated, no real training, no deploys, no credits consumed.**
+
+## 2026-11-09 (GPU Bridge Phase 2)
+- Portable GPU Bridge architecture expanded: control/worker/storage/transport/provider separation, protocol envelopes `axyron.gpu-bridge.v1` (schema/freshness/nonce replay/allowed actions), worker token hashing + expiry/revocation fields, explicit job authorizations, portable object-store interface + in-memory adapter, resumable checkpoint manifest/hash helpers, provider adapters, Colab worker notebook Phase 2 scaffold.
+- API: admin worker registration/register/revoke/authorize + worker endpoints `/api/gpu-bridge/worker/poll|heartbeat|report` (simulated protocol path; HTTPS-outbound design, no ports opened).
+- Admin UI: readiness/status labels (Simulado/Preparado/Conectado/Validado sesión real), worker/job authorization controls.
+- Docs: `docs/gpu-bridge/*`, `docs/INFRASTRUCTURE_MIGRATION.md`. **Still no real Colab/GPU session validated, no real training, no deploys.**

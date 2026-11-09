@@ -1,5 +1,13 @@
 import type Database from "better-sqlite3";
 
+function hasColumn(sqlite: Database.Database, table: string, col: string) {
+  const rows = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+  return rows.some(r => r.name === col);
+}
+function addColumn(sqlite: Database.Database, table: string, col: string, ddl: string) {
+  if (!hasColumn(sqlite, table, col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
 export function migrateSchema(sqlite: Database.Database) {
   sqlite.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -55,8 +63,9 @@ CREATE TABLE IF NOT EXISTS audit_log (
   id TEXT PRIMARY KEY, actor_user_id TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, meta_json TEXT, created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS worker_sessions (
-  id TEXT PRIMARY KEY, provider TEXT NOT NULL, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
-  token_hash TEXT, hardware_json TEXT, capabilities_json TEXT, last_heartbeat_at INTEGER, last_metrics_json TEXT,
+  id TEXT PRIMARY KEY, provider TEXT NOT NULL, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', readiness TEXT NOT NULL DEFAULT 'simulated',
+  token_hash TEXT, token_expires_at INTEGER, token_revoked_at INTEGER, token_rotated_at INTEGER, auth_mode TEXT DEFAULT 'worker_token_v1',
+  hardware_json TEXT, capabilities_json TEXT, last_heartbeat_at INTEGER, last_metrics_json TEXT,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS training_experiments (
@@ -73,5 +82,18 @@ CREATE TABLE IF NOT EXISTS training_checkpoints (
   id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES training_jobs(id), step INTEGER, uri TEXT, sha256 TEXT,
   bytes INTEGER, verified INTEGER NOT NULL DEFAULT 0, transferred INTEGER NOT NULL DEFAULT 0, meta_json TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS job_authorizations (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES training_jobs(id), worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
+  actions_json TEXT NOT NULL, expires_at INTEGER NOT NULL, revoked_at INTEGER, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS protocol_nonces (
+  id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id), nonce TEXT NOT NULL, request_id TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS protocol_nonce_uniq ON protocol_nonces(worker_session_id, nonce, request_id);
 `);
+  addColumn(sqlite, "worker_sessions", "readiness", "readiness TEXT NOT NULL DEFAULT 'simulated'");
+  addColumn(sqlite, "worker_sessions", "token_expires_at", "token_expires_at INTEGER");
+  addColumn(sqlite, "worker_sessions", "token_revoked_at", "token_revoked_at INTEGER");
+  addColumn(sqlite, "worker_sessions", "token_rotated_at", "token_rotated_at INTEGER");
+  addColumn(sqlite, "worker_sessions", "auth_mode", "auth_mode TEXT DEFAULT 'worker_token_v1'");
 }

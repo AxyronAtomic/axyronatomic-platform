@@ -59,3 +59,17 @@ gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
   const body = await c.req.json<{ step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
   return c.json({ ok: true, ...recordCheckpoint(getDb(), { jobId: c.req.param("id"), step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, verified: !!body.verified, transferred: !!body.transferred, meta: body.meta }) });
 });
+
+gpuBridge.post("/jobs/:id/authorize", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ workerSessionId: string; ttlMinutes?: number }>();
+  const { authorizeJobForWorker } = await import("@axyron/gpu-bridge");
+  return c.json({ ok: true, ...authorizeJobForWorker(getDb(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes) });
+});
+
+gpuBridge.post("/workers/:id/revoke", async (c) => {
+  const user = c.get("user");
+  const { revokeWorkerSession } = await import("@axyron/gpu-bridge");
+  revokeWorkerSession(getDb(), user.id, c.req.param("id"));
+  return c.json({ ok: true });
+});

@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
+function badge(readiness?: string) {
+  const map: Record<string, string> = { simulated: "SIMULADO", prepared: "PREPARADO", connected: "CONECTADO", validated_real_session: "VALIDADO SESIÓN REAL" };
+  return map[readiness || ""] || "SIMULADO";
+}
+
 export function Admin() {
   const [data, setData] = useState<any>(null);
   const [bridge, setBridge] = useState<any>(null);
@@ -12,6 +17,9 @@ export function Admin() {
   const [expName, setExpName] = useState("axyron-native-exp");
   const [corpusId, setCorpusId] = useState("corpus-dev");
   const [expId, setExpId] = useState("");
+  const [jobId, setJobId] = useState("");
+  const [workerId, setWorkerId] = useState("");
+  const [lastToken, setLastToken] = useState("");
 
   async function load() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
@@ -19,29 +27,40 @@ export function Admin() {
   }
   useEffect(() => { load(); }, []);
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
-  async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint"] }) }); load(); }
+  async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); load(); }
+  async function registerWorker() { if (!workerId) return; const r = await api(`/api/admin/gpu-bridge/workers/${workerId}/register`, { method: "POST", auth: true, body: JSON.stringify({ hardware: {}, capabilities: ["training"] }) }); if (r?.workerTokenOnce) setLastToken(r.workerTokenOnce); load(); }
+  async function revokeWorker() { if (!workerId) return; await api(`/api/admin/gpu-bridge/workers/${workerId}/revoke`, { method: "POST", auth: true }); load(); }
   async function createExperiment() {
-    const modelConfig = { architecture: "transformer-decoder", init: "random", parameterCountTarget: "small-dev", tokenizer: { strategy: "train_new" }, corpus: { id: corpusId }, training: { objective: "causal_lm", maxSteps: 10, checkpointEverySteps: 5, precision: "bf16-or-fp16-validated-on-real-gpu" } };
+    const modelConfig = { architecture: "transformer-decoder", init: "random", parameterCountTarget: "small-dev", tokenizer: { strategy: "train_new" }, corpus: { id: corpusId }, training: { objective: "causal_lm", maxSteps: 10, batchSize: 1, gradientAccumulation: 8, gradientCheckpointing: true, optimizer: "adamw", learningRate: 0.0002, scheduler: "cosine", checkpointEverySteps: 5, evaluationEverySteps: 5, precision: "bf16-or-fp16-validated-on-real-gpu" } };
     const r = await api("/api/admin/gpu-bridge/experiments", { method: "POST", auth: true, body: JSON.stringify({ name: expName, modelConfig, notes: "local/dev scaffold; no real training" }) });
     if (r?.id) setExpId(r.id); load();
   }
-  async function queueJob() { if (!expId) return; await api("/api/admin/gpu-bridge/jobs", { method: "POST", auth: true, body: JSON.stringify({ experimentId: expId }) }); load(); }
+  async function queueJob() { if (!expId) return; const r = await api("/api/admin/gpu-bridge/jobs", { method: "POST", auth: true, body: JSON.stringify({ experimentId: expId }) }); if (r?.id) setJobId(r.id); load(); }
+  async function authorizeJob() { if (!jobId || !workerId) return; await api(`/api/admin/gpu-bridge/jobs/${jobId}/authorize`, { method: "POST", auth: true, body: JSON.stringify({ workerSessionId: workerId, ttlMinutes: 120 }) }); load(); }
 
   return (
     <section className="panel">
       <h2>Panel administrativo</h2>
-      <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría.</p>
+      <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría. Inferencia comercial AXYRON ATOMIC 2 y GPU Bridge de entrenamiento permanecen separados.</p>
       <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
-      <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (entrenamiento, separado de inferencia comercial)</h3>
-        <p className="muted">Base local/mock. <strong>Sin conexión real a Google Colab validada</strong>, sin entrenamientos reales, sin despliegues, sin puertos admin abiertos. Workers efímeros intercambiables; init nativo solo <code>random</code>; sin pesos Qwen/DeepSeek/ATOMIC 1.1.</p>
+      <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (control plane portable)</h3>
+        <p className="muted"><strong>Simulado/Preparado local</strong>. <strong>Sin conexión real a Google Colab/GPU autorizada validada.</strong> VPS actual es infraestructura temporal; arquitectura preparada para migración cloud. HTTPS saliente desde worker (polling), tokens hasheados/expirables/revocables, autorización explícita por job, sin ejecución arbitraria, sin puertos admin abiertos.</p>
         <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
         <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="colab">colab</option><option value="kaggle">kaggle</option><option value="runpod_training">runpod_training</option><option value="local">local</option><option value="other">other</option></select></label>
-        <button onClick={createWorker}>Registrar worker (pendiente)</button>
+        <button onClick={createWorker}>Crear worker</button>
+        <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
+        <button onClick={registerWorker} disabled={!workerId}>Registrar/preparar + emitir token una vez</button>
+        <button onClick={revokeWorker} disabled={!workerId}>Revocar worker</button>
+        {lastToken ? <p className="muted"><strong>Token mostrado una vez (no se guarda en repo):</strong> <code>{lastToken}</code></p> : null}
         <label>Experimento<input value={expName} onChange={e => setExpName(e.target.value)} /></label>
         <label>Corpus ID<input value={corpusId} onChange={e => setCorpusId(e.target.value)} /></label>
-        <button onClick={createExperiment}>Crear experimento (random init)</button>
-        <label>Experiment ID<input value={expId} onChange={e => setExpId(e.target.value)} placeholder="id de experimento" /></label>
-        <button onClick={queueJob} disabled={!expId}>Encolar job (mock/local)</button>
+        <button onClick={createExperiment}>Crear experimento (init=random)</button>
+        <label>Experiment ID<input value={expId} onChange={e => setExpId(e.target.value)} placeholder="id experimento" /></label>
+        <button onClick={queueJob} disabled={!expId}>Encolar job</button>
+        <label>Job ID<input value={jobId} onChange={e => setJobId(e.target.value)} placeholder="id job" /></label>
+        <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
+        <p className="muted">Estados visuales: <strong>SIMULADO</strong> (mock/local), <strong>PREPARADO</strong> (registrado), <strong>CONECTADO</strong> (comunicación observada), <strong>VALIDADO SESIÓN REAL</strong> (solo tras prueba real autorizada; no usado aquí).</p>
+        <div><strong>Workers</strong>{(bridge?.workers||[]).map((w:any)=><div key={w.id} className="muted">{w.id} · {w.provider} · {w.label} · {w.status} · {badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || 'n/d' : 'n/d'}</div>)}</div>
         <pre>{JSON.stringify(bridge, null, 2)}</pre>
       </div>
       <h3>Resumen plataforma</h3><pre>{JSON.stringify(data, null, 2)}</pre>

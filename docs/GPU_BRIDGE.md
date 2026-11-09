@@ -1,28 +1,20 @@
-# AXYRON ATOMIC GPU BRIDGE (infraestructura de entrenamiento)
+# AXYRON ATOMIC GPU BRIDGE
 
-## Estado
-**IMPLEMENTADO (base) + PROBADO local**. **Sin conexión real a Google Colab validada** (prohibido declararla sin sesión GPU autorizada probada). Sin entrenamientos reales, sin despliegues, sin cambios operativos, sin consumo de créditos.
+## Estado (Phase 2)
+- **IMPLEMENTADO / PROBADO LOCALMENTE (mock/simulado):** módulo portable `packages/gpu-bridge` (tipos/protocolo v1, validación de envelopes, frescura, replay guard, autorización por job, auth token worker hasheado con expiración/revocación en esquema+controlador, store de objetos portable + memoria, transporte HTTP polling simulado, adapters provider, checkpoints SHA-256/partes reanudables, config nativa estricta `init:random`), tablas/migraciones DB, rutas admin y worker (`/api/admin/gpu-bridge/*`, `/api/gpu-bridge/worker/*`), notebook Colab scaffold, docs de arquitectura/seguridad/instalación/migración.
+- **VALIDADO EN SERVICIO REAL:** no. **Sin conexión real a Google Colab/GPU autorizada validada.** No declarar conectado/validado real sin sesión autorizada probada.
+- **PENDIENTE:** sesión Colab real autorizada, transporte productivo/TLS/deploy, replay store distribuido, KMS/secret manager, object storage cloud real, ejecución/reanudación real de entrenamiento, rate limits edge, hardening operacional.
 
-## Alcance
-Módulo independiente para administrar trabajadores GPU intercambiables (VPS Korzadi + workers externos efímeros como Colab) para **experimentos de entrenamiento desde inicialización aleatoria** con arquitectura/tokenizer/corpus/entrenamiento explícitos.
+## Separación
+1. Plataforma comercial/inferencia AXYRON ATOMIC 2.
+2. Inferencia comercial Modal/RunPod.
+3. GPU Bridge entrenamiento/experimentos (independiente). Sin colas/estados/presupuestos compartidos con inferencia comercial.
 
-## Separación estricta
-1. Plataforma comercial/inferencia AXYRON ATOMIC 2 (Modal/RunPod). **No mezclada.**
-2. Proveedores inferencia: Modal/RunPod conservados.
-3. GPU Bridge: solo orquestación/control de entrenamiento/experimentos. **No expone pesos al navegador.**
+## Protocolo
+Workers usan HTTPS saliente/polling, bearer token de worker, header de sesión, envelopes `axyron.gpu-bridge.v1` con `requestId/nonce/ts/type/payload`, acciones permitidas explícitas, rechazo de replay/timestamp inválido/job no autorizado. Nunca ejecutar instrucciones arbitrarias.
 
-## Restricciones de modelo
-- `init: "random"` obligatorio. **No usar pesos Qwen, DeepSeek ni ATOMIC 1.1 como inicialización** del modelo nativo. Validado en config/experimentos.
+## Entrenamiento nativo
+`init:"random"` obligatorio; arquitectura/tokenizer/corpus/training explícitos (incl. gradient accumulation/checkpointing/optimizer/scheduler/pasos/checkpoints/evaluación). **No** pesos Qwen/DeepSeek/ATOMIC 1.1 como init. T4 16GB: viable para pruebas/escenarios acotados; entrenamiento completo 10B+ **no afirmado** sin estrategia/validación.
 
-## Componentes
-`packages/gpu-bridge`: tipos, controller/jobs, sesiones worker, detección hardware por fixtures, auth hash de token, transfer/checkpoint integridad SHA-256, recovery por desconexión, config de experimentos, adapters futuros.
-DB: `worker_sessions`, `training_experiments`, `training_jobs`, `training_checkpoints`.
-API admin: `/api/admin/gpu-bridge/*` (RBAC admin, mismo sistema de usuarios). UI integrada en panel admin existente.
-Colab: `infra/colab/AXYRON_ATOMIC_GPU_BRIDGE_worker.ipynb` reproducible (detección, placeholders auth segura, validación defensiva).
-
-## Seguridad
-- No puertos admin abiertos desde aquí. No credenciales en Git. Tokens worker hasheados; transporte/autenticación real de sesión autorizada pendiente.
-- No asumir Colab/T4 permanente.
-
-## Pendiente de autorización/prueba real
-- Sesión Colab/GPU real autorizada, canal seguro de control/transferencia, ejecución real de jobs, reanudar desde checkpoint en entorno real.
+## Portabilidad
+VPS actual temporal. Sin rutas/IP fijas/Docker-only como dependencia arquitectónica del protocolo; interfaces/adapters para storage/DB/transport/provider/registry. Ver `docs/INFRASTRUCTURE_MIGRATION.md`.
