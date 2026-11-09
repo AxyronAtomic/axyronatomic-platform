@@ -109,7 +109,7 @@ async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promis
 /** PostgreSQL ledger write with a real ACID transaction and per-user serialization. */
 export async function addPostgresLedger(pool: Pool, input: PgLedgerInput): Promise<PgLedgerResult> {
   assertAmount(input.amount);
-  if (input.type === "reserve") throw new Error("use_reserve_postgres_credits");
+  if (input.type === "reserve" || input.type === "consume" || input.type === "release") throw new Error("use_postgres_reservation_lifecycle");
   return inTransaction(pool, async client => {
     await lockUser(client, input.userId);
     return addLedgerLocked(client, input);
@@ -129,6 +129,64 @@ export async function getPostgresBalance(pool: Pool, userId: string): Promise<nu
   const balance = Number(result.rows[0]?.balance ?? 0);
   if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("ledger_balance_invariant_failed");
   return balance;
+}
+
+
+/** Settles one existing reservation exactly once; unused credits are returned atomically. */
+export async function settlePostgresReservation(
+  pool: Pool,
+  userId: string,
+  refId: string,
+  consumedAmount: number,
+): Promise<{ consumed: number; released: number; balance: number; deduped: boolean }> {
+  assertAmount(consumedAmount);
+  if (!refId.trim()) throw new Error("ref_id_required");
+  return inTransaction(pool, async client => {
+    await lockUser(client, userId);
+    const reserveKey = `reserve:${refId}`;
+    const reserve = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number }>(
+      "SELECT id, user_id, type, amount FROM credit_ledger WHERE idempotency_key = $1",
+      [reserveKey],
+    );
+    const reservation = reserve.rows[0];
+    if (!reservation || reservation.user_id !== userId || reservation.type !== "reserve") {
+      throw new Error("reservation_not_found");
+    }
+    const reservedAmount = Number(reservation.amount);
+    if (!Number.isSafeInteger(reservedAmount) || reservedAmount <= 0 || consumedAmount > reservedAmount) {
+      throw new Error("invalid_reservation_settlement");
+    }
+    const releasedAmount = reservedAmount - consumedAmount;
+    const consumeKey = `consume:${refId}`;
+    const releaseKey = `release:${refId}`;
+    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number; idempotency_key: string }>(
+      "SELECT id, user_id, type, amount, idempotency_key FROM credit_ledger WHERE idempotency_key = ANY($1::text[])",
+      [[consumeKey, releaseKey]],
+    );
+    if (existing.rows.length) {
+      const consumedRow = existing.rows.find(row => row.idempotency_key === consumeKey);
+      const releasedRow = existing.rows.find(row => row.idempotency_key === releaseKey);
+      const matches = (!consumedAmount && !consumedRow || !!consumedRow && consumedRow.user_id === userId && consumedRow.type === "consume" && Number(consumedRow.amount) === consumedAmount)
+        && (!releasedAmount && !releasedRow || !!releasedRow && releasedRow.user_id === userId && releasedRow.type === "release" && Number(releasedRow.amount) === releasedAmount);
+      if (!matches || existing.rows.length !== Number(consumedAmount > 0) + Number(releasedAmount > 0)) {
+        throw new Error("reservation_settlement_conflict");
+      }
+      return { consumed: consumedAmount, released: releasedAmount, balance: await readBalance(client, userId), deduped: true };
+    }
+    if (consumedAmount > 0) {
+      await addLedgerLocked(client, {
+        userId, type: "consume", source: "system", amount: consumedAmount,
+        refType: "gpu_job", refId, idempotencyKey: consumeKey,
+      });
+    }
+    if (releasedAmount > 0) {
+      await addLedgerLocked(client, {
+        userId, type: "release", source: "system", amount: releasedAmount,
+        refType: "gpu_job", refId, idempotencyKey: releaseKey,
+      });
+    }
+    return { consumed: consumedAmount, released: releasedAmount, balance: await readBalance(client, userId), deduped: false };
+  });
 }
 
 /** Atomically checks available credits and records one reservation. */
