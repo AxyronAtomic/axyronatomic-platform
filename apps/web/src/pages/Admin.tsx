@@ -9,6 +9,10 @@ function badge(readiness?: string) {
 export function Admin() {
   const [data, setData] = useState<any>(null);
   const [bridge, setBridge] = useState<any>(null);
+  const [aeeData, setAeeData] = useState<any>(null);
+  const [aeeEngine, setAeeEngine] = useState("atomic_core");
+  const [aeeAction, setAeeAction] = useState("status_snapshot");
+  const [aeeResult, setAeeResult] = useState<any>(null);
   const [planName, setPlanName] = useState("Starter");
   const [price, setPrice] = useState(0);
   const [inc, setInc] = useState(100);
@@ -24,8 +28,13 @@ export function Admin() {
   async function load() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
     setBridge(await api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
+    setAeeData(await api("/api/admin/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
   }
   useEffect(() => { load(); }, []);
+  async function runAeeAction() {
+    const r = await api("/api/admin/aee/core/actions", { method: "POST", auth: true, body: JSON.stringify({ engine: aeeEngine, action: aeeAction, payload: { source: "admin_ui", localOnly: true } }) }).catch((e: unknown) => ({ ok: false, error: String(e) }));
+    setAeeResult(r); load();
+  }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
   async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); load(); }
   async function registerWorker() { if (!workerId) return; const r = await api(`/api/admin/gpu-bridge/workers/${workerId}/register`, { method: "POST", auth: true, body: JSON.stringify({ hardware: {}, capabilities: ["training"] }) }); if (r?.workerTokenOnce) setLastToken(r.workerTokenOnce); load(); }
@@ -43,6 +52,16 @@ export function Admin() {
       <h2>Panel administrativo</h2>
       <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría. Inferencia comercial AXYRON ATOMIC 2 y GPU Bridge de entrenamiento permanecen separados.</p>
       <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
+      <div className="form"><h3>AXYRON AUTONOMOUS EVOLUTION ENGINE (AEE) — Atomic Core base</h3>
+        <p className="muted"><strong>FASE 1 base local / NO VALIDADA EN SERVICIO REAL.</strong> Coordinación y policy gates inmutables activos; <strong>sin entrenamiento real, sin deploy/publicación real, sin créditos GPU reales, sin cambios productivos</strong>. Motores no-core en estado planificado.</p>
+        <p className="muted">Core: {aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"} · {aeeData?.core?.policyProfile || "n/d"} · {aeeData?.statusLabel || "cargando/no disponible"}</p>
+        <label>Motor<select value={aeeEngine} onChange={e => setAeeEngine(e.target.value)}>{(aeeData?.engines||[{id:"atomic_core"}]).map((en:any)=><option key={en.id} value={en.id}>{en.id} ({en.status})</option>)}</select></label>
+        <label>Acción<input value={aeeAction} onChange={e => setAeeAction(e.target.value)} placeholder="status_snapshot" /></label>
+        <button onClick={runAeeAction}>Coordinar acción (local, con gates)</button>
+        {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
+        <div><strong>Motores</strong>{(aeeData?.engines||[]).map((en:any)=><div key={en.id} className="muted">{en.name} · {en.status}{en.integratesGpuBridge ? " · integra GPU Bridge (no ejecutado)" : ""} — {en.notes}</div>)}</div>
+        <details><summary>Resumen AEE (API real admin)</summary><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
+      </div>
       <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (control plane portable)</h3>
         <p className="muted"><strong>Simulado/Preparado local</strong>. <strong>Sin conexión real a Google Colab/GPU autorizada validada.</strong> VPS actual es infraestructura temporal; arquitectura preparada para migración cloud. HTTPS saliente desde worker (polling), tokens hasheados/expirables/revocables, autorización explícita por job, sin ejecución arbitraria, sin puertos admin abiertos.</p>
         <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>

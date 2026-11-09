@@ -217,3 +217,54 @@ export const trainingCheckpoints = sqliteTable("training_checkpoints", {
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+// AXYRON AUTONOMOUS EVOLUTION ENGINE (AEE) — additive, local/dev first; no real side effects.
+export const aeeCoreState = sqliteTable("aee_core_state", {
+  id: text("id").primaryKey(),
+  mode: text("mode", { enum: ["disabled", "advisory", "guarded"] }).notNull().default("guarded"),
+  status: text("status", { enum: ["idle", "coordinating", "blocked", "degraded"] }).notNull().default("idle"),
+  version: text("version").notNull(),
+  policyProfile: text("policy_profile").notNull(),
+  lastDecisionAt: integer("last_decision_at", { mode: "timestamp_ms" }),
+  metaJson: text("meta_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeeEngineRuns = sqliteTable("aee_engine_runs", {
+  id: text("id").primaryKey(),
+  engine: text("engine").notNull(),
+  action: text("action").notNull(),
+  status: text("status", { enum: ["planned","blocked","approval_required","simulated_local","completed_local","failed"] }).notNull(),
+  requestedBy: text("requested_by").references(() => users.id),
+  inputJson: text("input_json"),
+  outputJson: text("output_json"),
+  error: text("error"),
+  policyResult: text("policy_result"),
+  linkedGpuBridgeJobId: text("linked_gpu_bridge_job_id"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeePolicyDecisions = sqliteTable("aee_policy_decisions", {
+  id: text("id").primaryKey(),
+  subjectType: text("subject_type").notNull(),
+  subjectId: text("subject_id").notNull(),
+  gate: text("gate").notNull(),
+  result: text("result").notNull(),
+  reason: text("reason").notNull(),
+  immutable: integer("immutable", { mode: "boolean" }).notNull().default(true),
+  metaJson: text("meta_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeeEvents = sqliteTable("aee_events", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(),
+  severity: text("severity", { enum: ["info", "warn", "error"] }).notNull().default("info"),
+  actor: text("actor"),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  payloadJson: text("payload_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

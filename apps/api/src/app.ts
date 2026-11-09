@@ -8,6 +8,7 @@ import { admin } from "./routes/admin.ts";
 import { webhooks } from "./routes/webhooks.ts";
 import { gpuBridge } from "./routes/gpu-bridge.ts";
 import { gpuBridgeWorker } from "./routes/gpu-bridge-worker.ts";
+import { aee } from "./routes/aee.ts";
 import { openApiLite } from "./openapi.ts";
 
 export const app = new Hono();
@@ -34,6 +35,7 @@ app.route("/api/billing", billing);
 app.route("/api/chat", chat);
 app.route("/api/admin", admin);
 app.route("/api/admin/gpu-bridge", gpuBridge);
+app.route("/api/admin/aee", aee);
 app.route("/api/gpu-bridge/worker", gpuBridgeWorker);
 app.route("/api/webhooks", webhooks);
 app.notFound((c) => c.json({ ok: false, error: "not_found" }, 404));

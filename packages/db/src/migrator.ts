@@ -106,4 +106,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
   addColumn(sqlite, "protocol_idempotency", "status", "status TEXT DEFAULT 'completed'");
   addColumn(sqlite, "protocol_idempotency", "message_type", "message_type TEXT");
   addColumn(sqlite, "protocol_idempotency", "expires_at", "expires_at INTEGER");
+  migrateAee(sqlite);
+}
+
+// AEE additive tables (safe create-if-not-exists)
+export function migrateAee(sqlite: Database.Database) {
+  sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_core_state (
+  id TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'guarded', status TEXT NOT NULL DEFAULT 'idle',
+  version TEXT NOT NULL, policy_profile TEXT NOT NULL, last_decision_at INTEGER, meta_json TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_engine_runs (
+  id TEXT PRIMARY KEY, engine TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL,
+  requested_by TEXT REFERENCES users(id), input_json TEXT, output_json TEXT, error TEXT,
+  policy_result TEXT, linked_gpu_bridge_job_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_policy_decisions (
+  id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, gate TEXT NOT NULL,
+  result TEXT NOT NULL, reason TEXT NOT NULL, immutable INTEGER NOT NULL DEFAULT 1, meta_json TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_events (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'info', actor TEXT,
+  entity_type TEXT, entity_id TEXT, payload_json TEXT, created_at INTEGER NOT NULL
+);
+`);
 }
