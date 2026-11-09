@@ -31,11 +31,15 @@ function eventId(raw: string, providerInvoiceId: string, status: string) {
 }
 
 webhooks.post("/qvapay", async (c) => {
-  const secret = (process.env.QVPAY_WEBHOOK_SECRET || process.env.QVPAY_APP_SECRET || "").trim();
+  const explicitWebhookSecret = (process.env.QVPAY_WEBHOOK_SECRET || "").trim();
+  const legacyFallback = process.env.QVPAY_ALLOW_APP_SECRET_WEBHOOK_FALLBACK === "true" ? (process.env.QVPAY_APP_SECRET || "").trim() : "";
+  const secret = explicitWebhookSecret || legacyFallback;
+  const contract = process.env.QVPAY_WEBHOOK_CONTRACT === "merchant" ? "merchant_pending_official" : "topup_official";
   if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
+  if (contract === "merchant_pending_official" && !explicitWebhookSecret) return c.json({ ok: false, error: "webhook_not_configured", reason: "merchant_requires_explicit_webhook_secret" }, 503);
   const raw = await c.req.text();
   const sig = verifyQvaPayWebhookSignatureDetailed(secret, raw, c.req.raw.headers, {
-    contract: process.env.QVPAY_WEBHOOK_CONTRACT === "merchant" ? "merchant_pending_official" : "topup_official",
+    contract,
     headerName: process.env.QVPAY_WEBHOOK_SIGNATURE_HEADER || undefined,
     allowLegacyHeaders: process.env.QVPAY_WEBHOOK_ALLOW_LEGACY_HEADERS === "true",
   });
