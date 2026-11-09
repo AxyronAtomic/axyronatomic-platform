@@ -58,3 +58,6 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 - [ ] Integración object storage real (autorizada).
 - [ ] Runtime split Cloudflare/edge-safe comprobado.
 - [ ] Sesión Colab/GPU real autorizada validada y entrenamiento controlado (fase posterior, con aprobación).
+
+## Hoja de ruta maestra
+Ver `docs/PRODUCTION_MASTER_PLAN.md`, `docs/PRODUCTION_GATES.md`, `docs/PROJECT_PROGRESS.md`, `docs/OWNER_ACTION_PLAN.md`. Las fases 7–15 requieren prerequisitos y, en varios casos, autorización/credenciales/presupuesto/deploy explícitos.
