@@ -296,7 +296,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     // S3 may report a multipart completion failure in an XML Error body
     // while still returning HTTP 200. Never treat that response as success.
     const completionXml = new TextDecoder().decode(completion.bytes);
-    if (/<Error(?:\\s|>)/.test(completionXml)) {
+    if (/<Error(?:\s|>)/.test(completionXml)) {
       const code = xmlValue(completionXml, "Code") || "unknown";
       throw new Error(`s3_multipart_completion_error:${code}`);
     }
