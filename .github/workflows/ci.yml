@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "chatgpt/*", "opencode/*"]
   pull_request:
 jobs:
   test:
@@ -12,6 +12,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci || npm install
+      - run: npm ci
       - run: npm run typecheck
       - run: npm run test
+      - run: npm run build --workspaces --if-present
