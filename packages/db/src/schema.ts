@@ -131,3 +131,55 @@ export const auditLog = sqliteTable("audit_log", {
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const workerSessions = sqliteTable("worker_sessions", {
+  id: text("id").primaryKey(),
+  provider: text("provider", { enum: ["colab", "kaggle", "runpod_training", "local", "other"] }).notNull(),
+  label: text("label").notNull(),
+  status: text("status", { enum: ["pending", "registered", "active", "stale", "disconnected", "revoked"] }).notNull().default("pending"),
+  tokenHash: text("token_hash"),
+  hardwareJson: text("hardware_json"),
+  capabilitiesJson: text("capabilities_json"),
+  lastHeartbeatAt: integer("last_heartbeat_at", { mode: "timestamp_ms" }),
+  lastMetricsJson: text("last_metrics_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const trainingExperiments = sqliteTable("training_experiments", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  status: text("status", { enum: ["draft", "active", "completed", "failed"] }).notNull().default("draft"),
+  modelConfigJson: text("model_config_json").notNull(),
+  notes: text("notes"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const trainingJobs = sqliteTable("training_jobs", {
+  id: text("id").primaryKey(),
+  experimentId: text("experiment_id").notNull().references(() => trainingExperiments.id),
+  workerSessionId: text("worker_session_id").references(() => workerSessions.id),
+  status: text("status", { enum: ["draft", "queued", "assigned", "running", "checkpointing", "paused", "completed", "failed", "canceled", "recoverable"] }).notNull(),
+  configJson: text("config_json").notNull(),
+  metricsJson: text("metrics_json"),
+  lastCheckpointId: text("last_checkpoint_id"),
+  error: text("error"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const trainingCheckpoints = sqliteTable("training_checkpoints", {
+  id: text("id").primaryKey(),
+  jobId: text("job_id").notNull().references(() => trainingJobs.id),
+  step: integer("step"),
+  uri: text("uri"),
+  sha256: text("sha256"),
+  bytes: integer("bytes"),
+  verified: integer("verified", { mode: "boolean" }).notNull().default(false),
+  transferred: integer("transferred", { mode: "boolean" }).notNull().default(false),
+  metaJson: text("meta_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});

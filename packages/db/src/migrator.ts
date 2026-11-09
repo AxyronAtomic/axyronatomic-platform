@@ -54,5 +54,24 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE TABLE IF NOT EXISTS audit_log (
   id TEXT PRIMARY KEY, actor_user_id TEXT, action TEXT NOT NULL, target_type TEXT, target_id TEXT, meta_json TEXT, created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS worker_sessions (
+  id TEXT PRIMARY KEY, provider TEXT NOT NULL, label TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+  token_hash TEXT, hardware_json TEXT, capabilities_json TEXT, last_heartbeat_at INTEGER, last_metrics_json TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS training_experiments (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', model_config_json TEXT NOT NULL,
+  notes TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS training_jobs (
+  id TEXT PRIMARY KEY, experiment_id TEXT NOT NULL REFERENCES training_experiments(id),
+  worker_session_id TEXT REFERENCES worker_sessions(id), status TEXT NOT NULL, config_json TEXT NOT NULL,
+  metrics_json TEXT, last_checkpoint_id TEXT, error TEXT, created_by TEXT REFERENCES users(id),
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS training_checkpoints (
+  id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES training_jobs(id), step INTEGER, uri TEXT, sha256 TEXT,
+  bytes INTEGER, verified INTEGER NOT NULL DEFAULT 0, transferred INTEGER NOT NULL DEFAULT 0, meta_json TEXT, created_at INTEGER NOT NULL
+);
 `);
 }

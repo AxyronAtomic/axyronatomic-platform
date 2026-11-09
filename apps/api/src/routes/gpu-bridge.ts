@@ -1,0 +1,61 @@
+import { Hono } from "hono";
+import type { Authed } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { getDb } from "../lib/state.ts";
+import {
+  createExperiment, createTrainingJob, createWorker, heartbeatWorker,
+  listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
+  generateWorkerToken, hashWorkerToken,
+} from "@axyron/gpu-bridge";
+
+export const gpuBridge = new Hono<Authed>();
+gpuBridge.use("*", requireAuth, requireAdmin);
+
+gpuBridge.get("/summary", (c) => {
+  const db = getDb();
+  return c.json({ ok: true, workers: listWorkers(db), experiments: listExperiments(db), jobs: listJobs(db), status: "gpu_bridge_base_local_only", realColabValidated: false });
+});
+
+gpuBridge.post("/workers", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ provider: string; label: string; capabilities?: string[] }>();
+  return c.json({ ok: true, ...createWorker(getDb(), user.id, body) });
+});
+
+gpuBridge.post("/workers/:id/register", async (c) => {
+  const body = await c.req.json<{ hardware?: unknown; capabilities?: string[] }>().catch(() => ({ hardware: undefined, capabilities: undefined }));
+  const token = generateWorkerToken();
+  registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
+  return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: token, note: "No real Colab session validated. Store token securely outside Git; rotate/revoke for production." });
+});
+
+gpuBridge.post("/workers/:id/heartbeat", async (c) => {
+  const body = await c.req.json<{ metrics?: unknown }>().catch(() => ({ metrics: undefined }));
+  heartbeatWorker(getDb(), c.req.param("id"), body.metrics);
+  return c.json({ ok: true });
+});
+
+gpuBridge.post("/experiments", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ name: string; modelConfig: any; notes?: string }>();
+  try { return c.json({ ok: true, ...createExperiment(getDb(), user.id, body) }); }
+  catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
+});
+
+gpuBridge.post("/jobs", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ experimentId: string }>();
+  try { return c.json({ ok: true, ...createTrainingJob(getDb(), user.id, body.experimentId) }); }
+  catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
+});
+
+gpuBridge.post("/jobs/:id/status", async (c) => {
+  const body = await c.req.json<{ status: string; metrics?: unknown; error?: string }>();
+  updateJobStatus(getDb(), c.req.param("id"), body.status, body);
+  return c.json({ ok: true });
+});
+
+gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
+  const body = await c.req.json<{ step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
+  return c.json({ ok: true, ...recordCheckpoint(getDb(), { jobId: c.req.param("id"), step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, verified: !!body.verified, transferred: !!body.transferred, meta: body.meta }) });
+});

@@ -32,3 +32,6 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 ## Actualización 2026-11-09 (Modal)
 - **FASE 8:** Modal adapter + orquestador actualizado (RunPod alternativo preservado). Ejecución real bloqueada hasta config/endpoints autorizados y `ALLOW_PAID_GPU_EXECUTION`/presupuesto aprobado.
 - **FASE 9:** scaffold Modal de inferencia para AXYRON ATOMIC 2 (7B+LoRA verificado) listo para validación autorizada; **no desplegado**. Streaming SSE real pendiente de validación runtime vLLM autorizada.
+
+## 2026-11-09 (GPU BRIDGE)
+- **GPU Bridge (training infra, independiente): base implementada + probada local (mock/fixtures).** Incluye paquete, tablas DB, rutas admin, integración panel admin, notebook Colab scaffold, validación `init=random`, hashing/verificación checkpoint, recuperación por desconexión. **Sin conexión real a Colab/GPU autorizada validada, sin entrenamientos reales, sin despliegue, sin puertos admin abiertos.** Pendiente: sesión real autorizada, canal seguro control/transferencia, ejecución/reanudación real, hardening de transporte.

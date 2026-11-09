@@ -25,3 +25,10 @@
 - Added Modal as alternative GPU provider adapter (RunPod retained). `packages/gpu-orchestrator`: `ModalAdapter`, `RunpodAdapter`, shared types, validation/budget/paid-execution gates, tests (6).
 - Added `infra/modal/axyron_atomic_inference.py` scaffold for AXYRON ATOMIC 2 (base Qwen2.5-7B-Instruct + LoRA adapter) using `modal.Secret.from_name("huggingface-secret")`; health/infer/stream scaffold; no SD1.5. **No deploy, no GPU execution.**
 - Docs: `docs/MODAL_INTEGRATION.md`, provider/model updates. No tokens in repo.
+
+## 2026-11-09 (GPU Bridge base)
+- Added independent `@axyron/gpu-bridge` package: job/session/experiment/checkpoint/metrics types, native model config validation (`init: random`; rejects Qwen/DeepSeek/ATOMIC 1.1 base-weight init hints), worker token hashing, hardware fixture parsing, checkpoint SHA-256 verification, disconnect recovery state logic.
+- Added DB tables/migrations: `worker_sessions`, `training_experiments`, `training_jobs`, `training_checkpoints` (separate from commercial inference `gpu_jobs`).
+- Added admin-only API `/api/admin/gpu-bridge/*` and integrated GPU Bridge section into existing admin panel (same auth/RBAC). No public/browser model/weight exposure.
+- Added reproducible Colab worker scaffold `infra/colab/AXYRON_ATOMIC_GPU_BRIDGE_worker.ipynb` and `docs/GPU_BRIDGE.md`.
+- Tests/typecheck/build verified locally. **No real Colab connection/session validated, no real training, no deploys, no credits consumed.**

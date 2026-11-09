@@ -1,6 +1,6 @@
 export const openApiLite = {
   openapi: "3.1.0",
-  info: { title: "AXYRON ATOMIC API (dev)", version: "0.2.0", description: "Authenticated SaaS API. No public model inference." },
+  info: { title: "AXYRON ATOMIC API (dev)", version: "0.3.0", description: "Authenticated SaaS API. No public model inference." },
   servers: [{ url: "https://axyronatomic.com" }],
   paths: {
     "/api/health": { get: { security: [] } },
@@ -19,6 +19,10 @@ export const openApiLite = {
     "/api/chat/conversations": { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
     "/api/chat/conversations/{id}/messages": { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
     "/api/admin/summary": { get: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/gpu-bridge/summary": { get: { security: [{ bearerAuth: [] }], description: "Admin-only GPU Bridge control plane (training infra, separate from commercial inference). Local/mock only; real Colab not validated." } },
+    "/api/admin/gpu-bridge/workers": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/gpu-bridge/experiments": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/admin/gpu-bridge/jobs": { post: { security: [{ bearerAuth: [] }] } },
     "/api/webhooks/qvapay": { post: { security: [] } },
   },
   components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer" } } },

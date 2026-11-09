@@ -64,3 +64,4 @@ admin.post("/users/:id/status", async (c) => {
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "user.status_changed", targetType: "user", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
   return c.json({ ok: true });
 });
+
