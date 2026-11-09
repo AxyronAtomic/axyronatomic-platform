@@ -31,7 +31,12 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.ok, true);
   assert.ok(["pending", "configured"].includes(body.integration));
   assert.equal(body.paidExecutionAuthorized, false);
-  assert.equal(body.model.adapter, "Korzadi/AXYRON-ATOMIC-2");
+  assert.equal(body.model.id, "Korzadi/AXYRON-ATOMIC-2");
+  assert.equal(body.model.architecture, "native_scaffold");
+  assert.equal(body.model.initialization, "random_required");
+  assert.equal(body.model.training, "not_trained");
+  assert.equal(body.model.pretrainedBase, null);
+  assert.equal(body.model.lineage, "independent");
 });
 
 test("register/login/me flow", async () => {
