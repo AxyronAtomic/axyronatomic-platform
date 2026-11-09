@@ -113,3 +113,28 @@ test("aborts an incomplete multipart upload when a part transfer fails", async (
   }), /simulated_part_transfer_failure/);
   assert.equal(storage.aborted, true);
 });
+
+
+test("does not accept a persisted manifest when its checkpoint object is missing", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-missing-object",
+    objectKey: "jobs/job-missing-object/checkpoints/step-2.bin",
+    bytes: new TextEncoder().encode("checkpoint-content"),
+  });
+  // Replace the object with a provider that can no longer retrieve it.
+  const missingObjectStorage = {
+    put: storage.put.bind(storage),
+    get: async (key: string) => key === manifest.objectKey ? null : storage.get(key),
+    head: storage.head.bind(storage),
+    initMultipart: storage.initMultipart.bind(storage),
+    putPart: storage.putPart.bind(storage),
+    completeMultipart: storage.completeMultipart.bind(storage),
+    abortMultipart: storage.abortMultipart.bind(storage),
+    getManifest: storage.getManifest.bind(storage),
+  };
+  await assert.rejects(
+    readTrainingCheckpointManifest(missingObjectStorage, manifest.objectKey),
+    /checkpoint_manifest_object_verification_failed:object_missing/,
+  );
+});
