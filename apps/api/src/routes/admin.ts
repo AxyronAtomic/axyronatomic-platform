@@ -11,7 +11,7 @@ admin.use("*", requireAuth, requireAdmin);
 
 admin.get("/summary", (c) => c.json({
   ok: true,
-  users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map(u => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
+  users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map((u: any) => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
   plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
   subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
   invoices: state.db.select().from(invoices).orderBy(desc(invoices.createdAt)).limit(100).all(),
