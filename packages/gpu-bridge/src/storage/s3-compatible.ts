@@ -32,8 +32,21 @@ const encode = (value: string) =>
 const encodePath = (value: string) => value.split("/").map(encode).join("/");
 const xmlEscape = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-const xmlValue = (xml: string, tag: string) =>
-  new RegExp(`<${tag}>([\s\S]*?)</${tag}>`).exec(xml)?.[1] ?? null;
+const xmlUnescape = (value: string) =>
+  value.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (entity, code: string) => {
+    if (code[0] === "#") {
+      const hex = code[1]?.toLowerCase() === "x";
+      const point = Number.parseInt(code.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff
+        ? String.fromCodePoint(point)
+        : entity;
+    }
+    return ({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" } as Record<string, string>)[code.toLowerCase()] ?? entity;
+  });
+const xmlValue = (xml: string, tag: string) => {
+  const value = new RegExp(\`<\${tag}>([\\s\\S]*?)</\${tag}>\`).exec(xml)?.[1];
+  return value === undefined ? null : xmlUnescape(value.trim());
+};
 
 /**
  * S3-compatible ObjectStorageProvider using AWS Signature Version 4.
@@ -273,11 +286,19 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
         query: { uploadId: input.uploadId, ...(partNumberMarker ? { "part-number-marker": partNumberMarker } : {}) },
       });
       const xml = new TextDecoder().decode(listed.bytes);
-      remoteParts.push(...[...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
-        partNumber: Number(xmlValue(match[1], "PartNumber")),
-        etag: xmlValue(match[1], "ETag"),
-        checksum: xmlValue(match[1], "ChecksumSHA256"),
-      })));
+      const pageParts = [...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => {
+        const rawPartNumber = xmlValue(match[1], "PartNumber");
+        const partNumber = rawPartNumber && /^\d+$/.test(rawPartNumber) ? Number(rawPartNumber) : NaN;
+        if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 10_000) {
+          throw new Error("s3_multipart_remote_part_number_invalid");
+        }
+        return {
+          partNumber,
+          etag: xmlValue(match[1], "ETag"),
+          checksum: xmlValue(match[1], "ChecksumSHA256"),
+        };
+      });
+      remoteParts.push(...pageParts);
       if (xmlValue(xml, "IsTruncated") !== "true") break;
       const nextMarker = xmlValue(xml, "NextPartNumberMarker");
       if (!nextMarker || !/^\d+$/.test(nextMarker) || seenMarkers.has(nextMarker)) {
