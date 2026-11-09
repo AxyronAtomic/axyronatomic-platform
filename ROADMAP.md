@@ -28,3 +28,7 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 - **FASE 0:** HF `Korzadi/AXYRON-ATOMIC-2` ahora público y **auditado con datos verificables** (`docs/AXYRON_ATOMIC_2_AUDIT.md`). Hallazgo: **LoRA/PEFT sobre `Qwen/Qwen2.5-7B-Instruct`** (adapter safetensors ~161MB), tokenizer Qwen2 `model_max_length` 131072 (capacidad declarada; contexto efectivo no verificado), card con licencia/uso comercial incompletos. **No es 250B**. ATOMIC 1.1 no usado.
 - **FASE 7:** credenciales QvaPay reales fueron compartidas por el usuario; **no se guardan en repo/commits**. Integración real requiere mapearlas a variables de entorno fuera del repo y verificar endpoints `/v2`/firmas/webhooks contra docs oficiales actuales; implementación actual sigue parcial/segura.
 - **FASE 8/9:** siguen bloqueadas por falta de credenciales GPU y **endpoint privado autorizado** para inferencia real (ahora con requisitos técnicos mejor acotados: base 7B + LoRA, no 250B).
+
+## Actualización 2026-11-09 (Modal)
+- **FASE 8:** Modal adapter + orquestador actualizado (RunPod alternativo preservado). Ejecución real bloqueada hasta config/endpoints autorizados y `ALLOW_PAID_GPU_EXECUTION`/presupuesto aprobado.
+- **FASE 9:** scaffold Modal de inferencia para AXYRON ATOMIC 2 (7B+LoRA verificado) listo para validación autorizada; **no desplegado**. Streaming SSE real pendiente de validación runtime vLLM autorizada.

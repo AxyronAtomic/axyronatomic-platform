@@ -20,3 +20,8 @@
 ## 2026-11-09 (HF público + QvaPay)
 - Auditoría técnica verificada de `Korzadi/AXYRON-ATOMIC-2` (público): LoRA/PEFT sobre Qwen2.5-7B-Instruct; sin artefactos de pesos completos/quant publicados; licencia comercial en card incompleta. Documento: `docs/AXYRON_ATOMIC_2_AUDIT.md`.
 - `.env.example` actualizado con variables QvaPay/modelo (sin valores reales). Credenciales sensibles compartidas en chat **no persistidas**.
+
+## 2026-11-09 (Modal GPU scaffold)
+- Added Modal as alternative GPU provider adapter (RunPod retained). `packages/gpu-orchestrator`: `ModalAdapter`, `RunpodAdapter`, shared types, validation/budget/paid-execution gates, tests (6).
+- Added `infra/modal/axyron_atomic_inference.py` scaffold for AXYRON ATOMIC 2 (base Qwen2.5-7B-Instruct + LoRA adapter) using `modal.Secret.from_name("huggingface-secret")`; health/infer/stream scaffold; no SD1.5. **No deploy, no GPU execution.**
+- Docs: `docs/MODAL_INTEGRATION.md`, provider/model updates. No tokens in repo.

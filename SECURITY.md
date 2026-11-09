@@ -16,3 +16,6 @@
 
 ## 2026-11-09 (aviso)
 - Se compartieron credenciales QvaPay en conversación; **no se escribieron en archivos del repo ni se commitearon**. Recomendado: tratar esas credenciales como expuestas, **rotarlas** en QvaPay cuando sea posible, y cargarlas solo como secretos de entorno/gestor autorizado.
+
+## Modal
+- HF token para Modal debe vivir en Modal Secret `huggingface-secret` (referenciado por nombre). No incluir tokens en código, `.env` commiteado, ni GitHub.

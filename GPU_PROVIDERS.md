@@ -17,3 +17,8 @@ Precio real por ejecución, VRAM, arquitectura compatible, tamaño del modelo, c
 ## Requisitos verificados (actuales, AXYRON ATOMIC 2)
 - Artefacto publicado: **LoRA adapter** sobre `Qwen/Qwen2.5-7B-Instruct` (~161MB adapter). **No 250B.**
 - VRAM/contexto/coste reales: **no verificados por benchmark**. Orden de magnitud mucho menor que 250B, pero depende de carga del base 7B + adapter, cuantización, `max_tokens`/KV, motor y concurrencia. Selección solo tras verificación técnica y autorización de coste.
+
+## Modal (alternative, scaffold added)
+- Adapter: `packages/gpu-orchestrator/src/adapters/modal.ts` (incompatible until `MODAL_AXYRON_ENDPOINT_BASE_URL` configured; no calls made).
+- Service scaffold: `infra/modal/axyron_atomic_inference.py` — **Qwen/Qwen2.5-7B-Instruct + AXYRON ATOMIC 2 LoRA**, vLLM-based, `modal.Secret.from_name("huggingface-secret")`, scale-to-zero, prompt/token limits, inference gate. **Not deployed.**
+- RunPod remains supported as alternative (`adapters/runpod.ts`).
