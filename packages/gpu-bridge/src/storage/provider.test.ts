@@ -43,3 +43,10 @@ test("S3 mode constructs the real S3-compatible provider with explicit configura
   });
   assert.ok(provider instanceof S3CompatibleObjectStorage);
 });
+
+test("requires an explicit durable storage driver in production", () => {
+  assert.throws(
+    () => createObjectStorageProvider({ NODE_ENV: "production" }),
+    /object_storage_driver_required_in_production/,
+  );
+});
