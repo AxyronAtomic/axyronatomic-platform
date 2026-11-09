@@ -113,3 +113,16 @@ test("PostgreSQL ledger rolls back when the insert fails", async () => {
   assert.equal(fake.state.rolledBack, true);
   assert.equal(fake.state.released, true);
 });
+
+test("generic PostgreSQL ledger API cannot bypass reservation settlement", async () => {
+  const fake = fakePool({ balance: 20 });
+  await assert.rejects(
+    addPostgresLedger(fake.pool, { userId: "user-1", type: "release", source: "system", amount: 5 }),
+    /use_postgres_reservation_lifecycle/,
+  );
+  await assert.rejects(
+    addPostgresLedger(fake.pool, { userId: "user-1", type: "consume", source: "system", amount: 5 }),
+    /use_postgres_reservation_lifecycle/,
+  );
+  assert.equal(fake.calls.length, 0);
+});
