@@ -100,3 +100,16 @@ test("generic PostgreSQL ledger API cannot bypass the guarded reserve operation"
   );
   assert.equal(fake.calls.length, 0);
 });
+
+test("PostgreSQL ledger rolls back when the insert fails", async () => {
+  const fake = fakePool({ failInsert: true });
+  await assert.rejects(
+    addPostgresLedger(fake.pool, {
+      userId: "user-1", type: "grant_purchase", source: "purchase", amount: 2,
+    }),
+    /insert_failed/,
+  );
+  assert.equal(fake.state.committed, false);
+  assert.equal(fake.state.rolledBack, true);
+  assert.equal(fake.state.released, true);
+});
