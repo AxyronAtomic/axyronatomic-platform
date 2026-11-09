@@ -270,7 +270,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       const listed = await this.request({
         method: "GET",
         key: this.objectKey(input.key),
-        query: { uploadId: input.uploadId, ...(partNumberMarker ? { partNumberMarker } : {}) },
+        query: { uploadId: input.uploadId, ...(partNumberMarker ? { "part-number-marker": partNumberMarker } : {}) },
       });
       const xml = new TextDecoder().decode(listed.bytes);
       remoteParts.push(...[...xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)].map(match => ({
