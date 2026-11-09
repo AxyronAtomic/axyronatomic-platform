@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MockCloudObjectStorage } from "../storage/contracts.ts";
-import { restoreTrainingCheckpoint, uploadTrainingCheckpoint } from "./storage.ts";
+import { readTrainingCheckpointManifest, restoreTrainingCheckpoint, uploadTrainingCheckpoint } from "./storage.ts";
 
 test("uploads and restores a small checkpoint with SHA-256 verification", async () => {
   const storage = new MockCloudObjectStorage();
@@ -19,6 +19,7 @@ test("uploads and restores a small checkpoint with SHA-256 verification", async 
   assert.equal(manifest.step, 10);
   assert.equal(manifest.bytes, bytes.byteLength);
   assert.equal(manifest.resumable, true);
+  assert.deepEqual(await readTrainingCheckpointManifest(storage, manifest.objectKey), manifest);
   assert.deepEqual(await restoreTrainingCheckpoint(storage, manifest), bytes);
 });
 
@@ -60,4 +61,9 @@ test("rejects invalid checkpoint metadata and chunk sizing", async () => {
     }),
     /checkpoint_part_size_invalid/,
   );
+});
+
+test("returns null for an unknown persisted checkpoint manifest", async () => {
+  const storage = new MockCloudObjectStorage();
+  assert.equal(await readTrainingCheckpointManifest(storage, "jobs/missing/checkpoint.bin"), null);
 });
