@@ -123,15 +123,16 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
   });
 }
 
-/** Release reservation for failed/canceled jobs. Idempotent; does not double-release. */
+/** Release reservation for failed/canceled jobs. Idempotent for the same terminal status; rejects nonexistent jobs. */
 export function releaseInference(db: AppDb, userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string) {
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
-    const amt = Math.max(0, Math.trunc(job?.reservedCredits ?? reserved));
-    if (job && job.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
-    if (job && job.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
-    if (job && TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus) && job.status !== status) return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: `already_${job.status}` };
-    if (job) assertTransition(job.status as InferenceJobStatus, status);
+    if (!job) throw new Error("job_not_found");
+    const amt = Math.max(0, Math.trunc(job.reservedCredits ?? reserved));
+    if (job.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
+    if (job.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
+    if (TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus) && job.status !== status) return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: `already_${job.status}` };
+    assertTransition(job.status as InferenceJobStatus, status);
     if (amt > 0) addLedger(db, { userId, type: "release", source: "system", amount: amt, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
     const now = new Date();
     db.update(gpuJobs).set({ status, error: error?.slice(0, 500), updatedAt: now, consumedCredits: 0, canceledAt: status === "canceled" ? (job as any)?.canceledAt ?? now : (job as any)?.canceledAt, settledAt: (job as any)?.settledAt ?? now }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId))).run();

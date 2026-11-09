@@ -71,13 +71,17 @@ admin.get("/inference/jobs", (c) => c.json({ ok: true, jobs: state.db.select().f
 
 admin.post("/inference/jobs/:id/settle", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ consumedCredits: z.number().int().min(0).max(1000000), providerStatus: z.string().max(120).optional(), result: z.unknown().optional(), note: z.string().max(500).optional() }).safeParse(body);
+  // Admin may only record accounting settlement after a confirmed real result path; arbitrary result payloads are not accepted.
+  const parsed = z.object({ consumedCredits: z.number().int().min(0).max(1000000), providerStatus: z.string().max(120).optional(), note: z.string().max(500).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const job = state.db.select().from(gpuJobs).where(eq(gpuJobs.id, c.req.param("id"))).get();
   if (!job) return c.json({ ok: false, error: "not_found" }, 404);
+  if (!job.resultJson && !/confirmed|completed|succeeded|success/i.test(parsed.data.providerStatus || job.lastProviderStatus || "")) {
+    return c.json({ ok: false, error: "settlement_requires_confirmed_real_result" }, 409);
+  }
   try {
-    const r = (await import("@axyron/db")).settleInference(state.db, job.userId, job.id, parsed.data.consumedCredits, job.reservedCredits, { result: parsed.data.result ?? { note: parsed.data.note || "admin_confirmed_result", realProviderValidated: false }, providerStatus: parsed.data.providerStatus || "confirmed" });
-    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "inference.job_settled", targetType: "gpu_job", targetId: job.id, metaJson: JSON.stringify({ consumedCredits: parsed.data.consumedCredits, deduped: r.deduped }), createdAt: new Date() }).run();
+    const r = (await import("@axyron/db")).settleInference(state.db, job.userId, job.id, parsed.data.consumedCredits, job.reservedCredits, { providerStatus: parsed.data.providerStatus || job.lastProviderStatus || "admin_confirmed" });
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "inference.job_settled", targetType: "gpu_job", targetId: job.id, metaJson: JSON.stringify({ consumedCredits: parsed.data.consumedCredits, providerStatus: parsed.data.providerStatus || null, deduped: r.deduped, note: parsed.data.note || null }), createdAt: new Date() }).run();
     return c.json({ ok: true, ...r });
   } catch (e) { return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 409); }
 });

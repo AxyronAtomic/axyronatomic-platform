@@ -88,6 +88,14 @@ test("release on failure restores reserved", () => {
   sqlite.close();
 });
 
+test("releaseInference rejects nonexistent job", () => {
+  const { db, sqlite, userId } = setup();
+  addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10 });
+  assert.throws(() => releaseInference(db, userId, "missing-job", 6, "failed", "x"), /job_not_found/);
+  assert.equal(getBalance(db, userId), 10);
+  sqlite.close();
+});
+
 test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite", async () => {
   const p = path.join(os.tmpdir(), `axyron-ledger-${randomUUID()}.sqlite`);
   try { fs.unlinkSync(p); } catch {}
