@@ -287,7 +287,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     });
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
-    const bytes = head.bytes ?? 0;
+    let bytes = head.bytes ?? 0;
     let digest = head.sha256;
     if (!digest) {
       // Some S3-compatible providers omit user metadata on multipart completion.
@@ -295,6 +295,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       const objectBytes = await this.get(input.key);
       if (!objectBytes) throw new Error("s3_completed_object_unreadable");
       if (bytes && bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
+      bytes = objectBytes.byteLength;
       digest = sha256(objectBytes);
     }
     const manifestKey = `${input.key}.manifest.json`;
