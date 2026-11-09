@@ -151,7 +151,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       "AWS4-HMAC-SHA256",
       amzDate,
       scope,
-      sha256(stringToSignSafe(canonicalRequest)),
+      sha256(canonicalRequest),
     ].join("\n");
     const kDate = hmac(`AWS4${this.secretAccessKey}`, date);
     const kRegion = hmac(kDate, this.region);
