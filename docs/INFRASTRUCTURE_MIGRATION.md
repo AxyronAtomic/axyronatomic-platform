@@ -24,3 +24,9 @@ Cualquier despliegue, DNS, DB/storage productivo, migración, rotación en vivo,
 - Separar edge fetch/Hono de servicios Node stateful. Workers: bindings D1/Hyperdrive/Queues/KV/R2 solo tras refactor y validación; no asumir `better-sqlite3`/FS.
 - PostgreSQL gestionado requerido para idempotencia/concurrencia productiva; migraciones versionadas y pruebas reales pendientes.
 - Checkpoints/manifiestos en object storage cloud con autorización por worker/job; links firmados con expiración/permisos mínimos cuando se implementen.
+
+## Phase 6 (preparación, no ejecutada)
+- PostgreSQL: schema draft actualizado con lease/owner/retention; faltan adapter transaccional real, migraciones versionadas, `FOR UPDATE SKIP LOCKED`/claim atómico distribuido, pruebas PG reales, integridad/auditoría productiva. **No conectar/ejecutar migraciones productivas.**
+- Cloudflare: API actual no es edge-safe por `better-sqlite3`/FS/Node; separar runtime antes de claim de compatibilidad.
+- Object storage: contrato definido parcialmente; S3-compatible **no implementado** (placeholder sin credenciales). Requiere adapter real autorizado + controles.
+- GPU/Colab/Modal/RunPod: sin conexiones reales, sin entrenamiento, sin créditos.

@@ -89,8 +89,9 @@ CREATE TABLE IF NOT EXISTS job_authorizations (
 CREATE TABLE IF NOT EXISTS protocol_idempotency (
   id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
   request_id TEXT NOT NULL, nonce TEXT NOT NULL, message_type TEXT NOT NULL, payload_hash TEXT NOT NULL,
-  response_status INTEGER NOT NULL, response_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'completed',
-  created_at INTEGER NOT NULL, expires_at INTEGER
+  response_status INTEGER NOT NULL, response_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'processing',
+  owner_token TEXT, lease_expires_at INTEGER, record_expires_at INTEGER, last_error TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER, expires_at INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_req_uniq ON protocol_idempotency(worker_session_id, request_id);
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempotency(worker_session_id, nonce);
@@ -106,4 +107,55 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
   addColumn(sqlite, "protocol_idempotency", "status", "status TEXT DEFAULT 'completed'");
   addColumn(sqlite, "protocol_idempotency", "message_type", "message_type TEXT");
   addColumn(sqlite, "protocol_idempotency", "expires_at", "expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "owner_token", "owner_token TEXT");
+  addColumn(sqlite, "protocol_idempotency", "lease_expires_at", "lease_expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "record_expires_at", "record_expires_at INTEGER");
+  addColumn(sqlite, "protocol_idempotency", "last_error", "last_error TEXT");
+  addColumn(sqlite, "protocol_idempotency", "updated_at", "updated_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "provider_job_id", "provider_job_id TEXT");
+  addColumn(sqlite, "gpu_jobs", "last_provider_status", "last_provider_status TEXT");
+  addColumn(sqlite, "gpu_jobs", "queued_at", "queued_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "running_at", "running_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "settled_at", "settled_at INTEGER");
+  addColumn(sqlite, "gpu_jobs", "canceled_at", "canceled_at INTEGER");
+  addColumn(sqlite, "invoices", "webhook_event_id", "webhook_event_id TEXT");
+  addColumn(sqlite, "invoices", "provider_status", "provider_status TEXT");
+  migrateAee(sqlite);
+}
+
+// AEE additive tables (safe create-if-not-exists)
+export function migrateAee(sqlite: Database.Database) {
+  sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_core_state (
+  id TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'guarded', status TEXT NOT NULL DEFAULT 'idle',
+  version TEXT NOT NULL, policy_profile TEXT NOT NULL, last_decision_at INTEGER, meta_json TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_engine_runs (
+  id TEXT PRIMARY KEY, engine TEXT NOT NULL, action TEXT NOT NULL, status TEXT NOT NULL,
+  requested_by TEXT REFERENCES users(id), input_json TEXT, output_json TEXT, error TEXT,
+  policy_result TEXT, linked_gpu_bridge_job_id TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_policy_decisions (
+  id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, gate TEXT NOT NULL,
+  result TEXT NOT NULL, reason TEXT NOT NULL, immutable INTEGER NOT NULL DEFAULT 1, meta_json TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_events (
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'info', actor TEXT,
+  entity_type TEXT, entity_id TEXT, payload_json TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_memory_items (
+  id TEXT PRIMARY KEY, namespace TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+  parent_id TEXT, content_hash TEXT NOT NULL, payload_json TEXT NOT NULL, tags_json TEXT, source TEXT,
+  created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_memory_lookup_idx ON aee_memory_items(namespace, kind, key, version);
+CREATE TABLE IF NOT EXISTS aee_evaluations (id TEXT PRIMARY KEY, subject_type TEXT NOT NULL, subject_id TEXT NOT NULL, suite TEXT NOT NULL, status TEXT NOT NULL, score INTEGER, verdict TEXT NOT NULL, metrics_json TEXT, evidence_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_research_items (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, title TEXT NOT NULL, uri TEXT, status TEXT NOT NULL, summary TEXT, payload_json TEXT, governance_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_optimization_proposals (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT, status TEXT NOT NULL, proposal_json TEXT NOT NULL, risk TEXT NOT NULL, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_training_proposals (id TEXT PRIMARY KEY, experiment_ref TEXT, gpu_bridge_experiment_id TEXT, gpu_bridge_job_id TEXT, status TEXT NOT NULL, config_json TEXT NOT NULL, approval_state TEXT NOT NULL, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_evolution_versions (id TEXT PRIMARY KEY, lineage TEXT NOT NULL, version TEXT NOT NULL, parent_version_id TEXT, status TEXT NOT NULL, artifact_hash TEXT, manifest_json TEXT, gates_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_promotion_requests (id TEXT PRIMARY KEY, version_id TEXT NOT NULL, target_environment TEXT NOT NULL, status TEXT NOT NULL, decision TEXT NOT NULL, reasons_json TEXT, requested_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS aee_recovery_records (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT NOT NULL, status TEXT NOT NULL, diagnosis_json TEXT, action_plan_json TEXT, executed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+`);
 }

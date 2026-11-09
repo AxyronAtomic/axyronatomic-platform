@@ -52,12 +52,31 @@ test("QvaPayClient uses documented v2 paths", async () => {
   const client = new QvaPayClient({ auth: { mode: "app", appId: "A", appSecret: "S" }, fetchImpl: f });
   await client.getInfoV2();
   await client.createInvoiceV2({ amount: 1, description: "d", remote_id: "r" });
+  await client.getTransactionV2("abc-123");
   assert.ok(calls[0].endsWith("/v2/info"));
   assert.ok(calls[1].endsWith("/v2/create_invoice"));
+  assert.ok(calls[2].endsWith("/v2/transactions/abc-123"));
 });
 
 test("merchant invoices require app auth", async () => {
   const { canCreateMerchantInvoices } = await import("./qvapay.ts");
   assert.equal(canCreateMerchantInvoices({ mode: "user", token: "t" }), false);
   assert.equal(canCreateMerchantInvoices({ mode: "app", appId: "i", appSecret: "s" }), true);
+});
+
+test("merchant webhook signature is fail-closed until contract explicitly verified", async () => {
+  const { verifyQvaPayWebhookSignatureDetailed } = await import("./index.ts");
+  const raw = '{"status":"paid"}';
+  const secret = "s";
+  const sig = createHmac("sha256", secret).update(raw).digest("hex");
+  const h = new Headers({ "x-qvapay-signature": `sha256=${sig}` });
+  const prev = process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
+  delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
+  const blocked = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, "merchant_webhook_contract_unverified");
+  process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = "true";
+  const allowed = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
+  assert.equal(allowed.ok, true);
+  if (prev == null) delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED; else process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = prev;
 });

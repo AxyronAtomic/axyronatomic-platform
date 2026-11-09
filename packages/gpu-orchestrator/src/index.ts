@@ -4,9 +4,30 @@ export * from "./adapters/dry-run.ts";
 export * from "./adapters/runpod.ts";
 export * from "./adapters/modal.ts";
 
+export type ProviderLifecycleStatus = "not_configured" | "blocked" | "submitted" | "queued" | "running" | "succeeded" | "failed" | "canceled" | "timed_out" | "unknown";
+
+export async function normalizeProviderStatus(adapter: ProviderAdapter | undefined, providerJobId: string | undefined): Promise<{ lifecycle: ProviderLifecycleStatus; raw?: string; output?: unknown; error?: string }> {
+  if (!adapter || !providerJobId || !adapter.getStatus) return { lifecycle: "unknown", error: "status_not_available" };
+  try {
+    const s = await adapter.getStatus(providerJobId);
+    const raw = String(s.status || "unknown").toLowerCase();
+    if (/success|succeeded|completed|complete|done/.test(raw)) return { lifecycle: "succeeded", raw, output: s.output };
+    if (/fail|error/.test(raw)) return { lifecycle: "failed", raw, output: s.output, error: s.error || "provider_failed" };
+    if (/cancel/.test(raw)) return { lifecycle: "canceled", raw, output: s.output, error: s.error };
+    if (/timeout|timed_out/.test(raw)) return { lifecycle: "timed_out", raw, output: s.output, error: s.error };
+    if (/run/.test(raw)) return { lifecycle: "running", raw, output: s.output };
+    if (/queue|pending|submitted/.test(raw)) return { lifecycle: "queued", raw, output: s.output };
+    if (/not_configured/.test(raw)) return { lifecycle: "not_configured", raw, error: s.error };
+    return { lifecycle: "unknown", raw, output: s.output, error: s.error };
+  } catch (e) {
+    return { lifecycle: "unknown", error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 export class GpuOrchestrator {
   constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {}
   getAdapters() { return this.adapters.map(a => a.name); }
+  getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
   validate(req: JobRequest): string | null {
     if (!req.prompt?.trim()) return "prompt_required";
     if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";

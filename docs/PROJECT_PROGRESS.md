@@ -1,0 +1,44 @@
+# PROJECT_PROGRESS — AXYRON ATOMIC
+
+**Fecha de revisión:** 2026-11-09 20:24:46+00:00 · **Rama:** `main` · **Commit revisado:** `10a1ea6` (+ fix TS local `apps/api/src/routes/aee.ts` pendiente de commit) · **Referencia Fase 6:** `ea9ff5bdb2ab46c716732e5d7ad19e74ca02d6e0`
+
+## Criterio de porcentajes (honesto)
+- **Implementado:** código/contratos/scaffolds presentes.
+- **Probado:** evidencia local automatizada (typecheck, tests Node/Vitest/web, build, validaciones de formato). SQLite/mocks/dev **no** equivalen a servicio real.
+- **Validado en servicio real:** desplegado/integrado en entorno real autorizado con evidencia operativa. **Actual: 0%** salvo que se indique explícitamente lo contrario (no aplica).
+- Porcentajes son **estimaciones de ingeniería** para seguimiento del propietario, no certificación.
+
+## Evidencia local verificada en esta revisión
+- `npm run typecheck` (workspaces): **OK**.
+- `npm run test` (workspaces): **OK**. Totales por workspace: API 12/12, web 1/1, AEE 10/10, db 5/5, gpu-bridge 25/25, gpu-orchestrator 6/6, payments 8/8, shared 1/1. **68 tests, 68 pass, 0 fail**.
+- `npm run build -w @axyron/web`: **OK**.
+- `npx tsc -p apps/api/tsconfig.json --noEmit`: **OK** (tras corrección menor TS AEE).
+- Notebook Colab JSON parse: **OK**.
+- Sin deploy, sin conexiones externas reales, sin GPU/Colab/entrenamiento/pagos reales.
+
+## Matriz de progreso
+
+| Área | Implementado % | Probado % (local) | Validado servicio real % | Restante % aprox. | Bloqueantes | Siguientes tareas |
+|---|---:|---:|---:|---:|---|---|
+| SaaS | 55 | 35 | 0 | 45 | auth email/reset/CSRF/CORS prod, QvaPay contrato real, reconciliación, observabilidad, UX completa | completar flujos cuenta/suscripción, verificación contratos, hardening |
+| Backend | 60 | 55 | 0 | 40 | runtime Node/SQLite acoplado, edge split, validación Zod completa, errores/observabilidad | refactor ports/adapters, separar edge/Node, contratos API |
+| Frontend | 55 | 25 | 0 | 45 | estados reales parciales, pruebas e2e, accesibilidad/perf prod | e2e, estados de error reales, integración staging |
+| Seguridad | 40 | 30 | 0 | 60 | distributed rate limit/WAF, CSRF/cookies prod, secret scanning CI, threat model, hardening admin | SECURITY gates, CI security, rotación/KMS operativa |
+| GPU Bridge | 60 | 55 | 0 | 40 | PG distribuido real, object storage real, control plane HTTPS desplegado, Colab/GPU real | Fase 7 PG, Fase 8 storage, validación real autorizada |
+| PostgreSQL | 20 | 10 | 0 | 80 | adapter/repos/transacciones reales, migraciones versionadas, `SKIP LOCKED`/claim distribuido, pruebas PG reales | implementar adapter aislado autorizado + tests concurrencia PG |
+| Object Storage | 15 | 15 | 0 | 85 | S3 real, multipart/resume provider, auth worker+job, signed URLs, cleanup, verificación | adapter S3 autorizado no productivo + pruebas |
+| Cloudflare | 15 | 5 | 0 | 85 | API usa better-sqlite3/FS/Node; bundle edge no validado | runtime split, eliminar incompatibilidades edge, validar bundle |
+| Colab | 25 | 20 | 0 | 75 | sin sesión real, sin control plane desplegado, hardware efímero | validación manual segura autorizada tras fases 7–10 prereqs |
+| Entrenamiento nativo | 20 | 15 | 0 | 80 | modelo no entrenado, sin pipeline real ejecutado, viabilidad 10B no cerrada, GPU/coste | plan viabilidad 10B, pipeline `init=random` dry-run autorizado |
+| Inferencia | 30 | 20 | 0 | 70 | sin endpoint real autorizado/deploy, streaming/colas/cancelación reales no validados, costes | adapter real + staging autorizado + límites coste |
+| QvaPay | 35 | 25 | 0 | 65 | firma/contrato merchant no confirmado prod, reconciliación, pruebas reales autorizadas | verificar docs oficiales, pruebas no productivas autorizadas |
+| Administración | 55 | 40 | 0 | 45 | auditoría operativa completa, hardening, flujos sensibles, observabilidad | ampliar acciones seguras/auditoría, RBAC fino |
+| Pruebas | 45 | 45 | 0 | 55 | faltan e2e, carga, PG distribuido, integración cloud/storage/pagos reales, chaos | añadir suites por gate |
+| Documentación | 70 | 50 | 0 | 30 | mantener sincronía con cambios reales, evidencia operativa futura | actualizar con cada fase/gate |
+| **Preparación global producción** | **32** | **24** | **0** | **68** | gates reales no cumplidos (DB/storage/cloud/seguridad ops/servicios reales) | ejecutar fases 7→15 por gates con autorización |
+
+## Estado honesto
+- **Desarrollo/implementación local:** en progreso avanzado en base y hardening.
+- **Probado localmente:** sí, en alcance de suites actuales (dev/mocks/SQLite).
+- **Validado externamente/servicio real:** **no**.
+- **Producción:** **no**.

@@ -72,10 +72,15 @@ export class QvaPayClient {
     }
   }
 
-  // Official docs verified 2026-11-09: /v2/info, /v2/balance, /v2/create_invoice (app credentials).
+  // Official docs: /v2/info, /v2/balance, /v2/create_invoice, /v2/transactions/:uuid (verify against current docs before production).
   async getBalanceV2() { return this.request<{ balance?: number }>("POST", "/v2/balance"); }
   async getInfoV2() { return this.request<Record<string, unknown>>("POST", "/v2/info"); }
   async createInvoiceV2(payload: QvaPayCreateInvoiceInput) { return this.request<QvaPayCreateInvoiceResult>("POST", "/v2/create_invoice", payload); }
+  async getTransactionV2(uuid: string) {
+    const id = encodeURIComponent(String(uuid || "").trim());
+    if (!id) return { ok: false as const, status: 400, data: { error: "transaction_uuid_required" } as any };
+    return this.request<Record<string, unknown>>("POST", `/v2/transactions/${id}`);
+  }
 }
 
 export function qvapayAuthFromEnv(env: Record<string, string | undefined>): QvaPayAuth | null {

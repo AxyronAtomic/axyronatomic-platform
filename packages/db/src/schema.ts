@@ -82,9 +82,11 @@ export const invoices = sqliteTable("invoices", {
   kind: text("kind", { enum: ["subscription", "credits"] }).notNull(),
   amountCents: integer("amount_cents").notNull(),
   currency: text("currency").notNull().default("USD"),
-  status: text("status", { enum: ["pending", "paid", "failed", "canceled"] }).notNull(),
+  status: text("status", { enum: ["pending", "paid", "failed", "canceled", "expired"] }).notNull(),
   provider: text("provider").notNull().default("qvapay"),
   providerInvoiceId: text("provider_invoice_id"),
+  providerStatus: text("provider_status"),
+  webhookEventId: text("webhook_event_id"),
   idempotencyKey: text("idempotency_key").unique(),
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -96,12 +98,18 @@ export const gpuJobs = sqliteTable("gpu_jobs", {
   userId: text("user_id").notNull().references(() => users.id),
   status: text("status", { enum: ["reserved", "queued", "running", "succeeded", "failed", "canceled"] }).notNull(),
   provider: text("provider"),
+  providerJobId: text("provider_job_id"),
   estimatedCostCredits: integer("estimated_cost_credits").notNull(),
   reservedCredits: integer("reserved_credits").notNull(),
   consumedCredits: integer("consumed_credits"),
   requestJson: text("request_json").notNull(),
   resultJson: text("result_json"),
   error: text("error"),
+  lastProviderStatus: text("last_provider_status"),
+  queuedAt: integer("queued_at", { mode: "timestamp_ms" }),
+  runningAt: integer("running_at", { mode: "timestamp_ms" }),
+  settledAt: integer("settled_at", { mode: "timestamp_ms" }),
+  canceledAt: integer("canceled_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });
@@ -170,9 +178,14 @@ export const protocolIdempotency = sqliteTable("protocol_idempotency", {
   payloadHash: text("payload_hash").notNull(),
   responseStatus: integer("response_status").notNull(),
   responseJson: text("response_json").notNull(),
-  status: text("status", { enum: ["processing", "completed"] }).notNull().default("completed"),
+  status: text("status", { enum: ["processing", "completed", "failed"] }).notNull().default("processing"),
+  ownerToken: text("owner_token"),
+  leaseExpiresAt: integer("lease_expires_at", { mode: "timestamp_ms" }),
+  recordExpiresAt: integer("record_expires_at", { mode: "timestamp_ms" }),
+  lastError: text("last_error"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  expiresAt: integer("expires_at", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }), // legacy alias for record retention
 }, (t)=>({
   reqUniq: uniqueIndex("protocol_idem_req_uniq").on(t.workerSessionId, t.requestId),
   nonceUniq: uniqueIndex("protocol_idem_nonce_uniq").on(t.workerSessionId, t.nonce),
@@ -216,4 +229,101 @@ export const trainingCheckpoints = sqliteTable("training_checkpoints", {
   transferred: integer("transferred", { mode: "boolean" }).notNull().default(false),
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// AXYRON AUTONOMOUS EVOLUTION ENGINE (AEE) — additive, local/dev first; no real side effects.
+export const aeeCoreState = sqliteTable("aee_core_state", {
+  id: text("id").primaryKey(),
+  mode: text("mode", { enum: ["disabled", "advisory", "guarded"] }).notNull().default("guarded"),
+  status: text("status", { enum: ["idle", "coordinating", "blocked", "degraded"] }).notNull().default("idle"),
+  version: text("version").notNull(),
+  policyProfile: text("policy_profile").notNull(),
+  lastDecisionAt: integer("last_decision_at", { mode: "timestamp_ms" }),
+  metaJson: text("meta_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeeEngineRuns = sqliteTable("aee_engine_runs", {
+  id: text("id").primaryKey(),
+  engine: text("engine").notNull(),
+  action: text("action").notNull(),
+  status: text("status", { enum: ["planned","blocked","approval_required","simulated_local","completed_local","failed"] }).notNull(),
+  requestedBy: text("requested_by").references(() => users.id),
+  inputJson: text("input_json"),
+  outputJson: text("output_json"),
+  error: text("error"),
+  policyResult: text("policy_result"),
+  linkedGpuBridgeJobId: text("linked_gpu_bridge_job_id"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeePolicyDecisions = sqliteTable("aee_policy_decisions", {
+  id: text("id").primaryKey(),
+  subjectType: text("subject_type").notNull(),
+  subjectId: text("subject_id").notNull(),
+  gate: text("gate").notNull(),
+  result: text("result").notNull(),
+  reason: text("reason").notNull(),
+  immutable: integer("immutable", { mode: "boolean" }).notNull().default(true),
+  metaJson: text("meta_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeeEvents = sqliteTable("aee_events", {
+  id: text("id").primaryKey(),
+  kind: text("kind").notNull(),
+  severity: text("severity", { enum: ["info", "warn", "error"] }).notNull().default("info"),
+  actor: text("actor"),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  payloadJson: text("payload_json"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const aeeMemoryItems = sqliteTable("aee_memory_items", {
+  id: text("id").primaryKey(),
+  namespace: text("namespace").notNull(),
+  kind: text("kind").notNull(),
+  key: text("key").notNull(),
+  version: integer("version").notNull().default(1),
+  parentId: text("parent_id"),
+  contentHash: text("content_hash").notNull(),
+  payloadJson: text("payload_json").notNull(),
+  tagsJson: text("tags_json"),
+  source: text("source"),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// AEE phases 3-12 additive entities (local/dev; no real side effects/promotion/training/deploy)
+export const aeeEvaluations = sqliteTable("aee_evaluations", {
+  id: text("id").primaryKey(), subjectType: text("subject_type").notNull(), subjectId: text("subject_id").notNull(),
+  suite: text("suite").notNull(), status: text("status").notNull(), score: integer("score"), verdict: text("verdict").notNull(),
+  metricsJson: text("metrics_json"), evidenceJson: text("evidence_json"), createdBy: text("created_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeeResearchItems = sqliteTable("aee_research_items", {
+  id: text("id").primaryKey(), sourceType: text("source_type").notNull(), title: text("title").notNull(), uri: text("uri"),
+  status: text("status").notNull(), summary: text("summary"), payloadJson: text("payload_json"), governanceJson: text("governance_json"), createdBy: text("created_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeeOptimizationProposals = sqliteTable("aee_optimization_proposals", {
+  id: text("id").primaryKey(), targetType: text("target_type").notNull(), targetId: text("target_id"),
+  status: text("status").notNull(), proposalJson: text("proposal_json").notNull(), risk: text("risk").notNull(), createdBy: text("created_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeeTrainingProposals = sqliteTable("aee_training_proposals", {
+  id: text("id").primaryKey(), experimentRef: text("experiment_ref"), gpuBridgeExperimentId: text("gpu_bridge_experiment_id"), gpuBridgeJobId: text("gpu_bridge_job_id"),
+  status: text("status").notNull(), configJson: text("config_json").notNull(), approvalState: text("approval_state").notNull(), createdBy: text("created_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeeEvolutionVersions = sqliteTable("aee_evolution_versions", {
+  id: text("id").primaryKey(), lineage: text("lineage").notNull(), version: text("version").notNull(), parentVersionId: text("parent_version_id"),
+  status: text("status").notNull(), artifactHash: text("artifact_hash"), manifestJson: text("manifest_json"), gatesJson: text("gates_json"), createdBy: text("created_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeePromotionRequests = sqliteTable("aee_promotion_requests", {
+  id: text("id").primaryKey(), versionId: text("version_id").notNull(), targetEnvironment: text("target_environment").notNull(), status: text("status").notNull(),
+  decision: text("decision").notNull(), reasonsJson: text("reasons_json"), requestedBy: text("requested_by").references(() => users.id), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+export const aeeRecoveryRecords = sqliteTable("aee_recovery_records", {
+  id: text("id").primaryKey(), sourceType: text("source_type").notNull(), sourceId: text("source_id").notNull(), status: text("status").notNull(),
+  diagnosisJson: text("diagnosis_json"), actionPlanJson: text("action_plan_json"), executed: integer("executed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });

@@ -55,3 +55,21 @@
 - Idempotency hardening: canonical payload hash, Idempotency-Key validation vs requestId, processing leases/recovery, fail path avoids permanent processing; durable replay/conflict preserved.
 - Runtime/persistence separation documented and scaffolded: Node-only SQLite/FS isolated as dev; PostgreSQL draft/contracts and S3-compatible skeleton added (no real credentials/DB). Cloudflare Workers compatibility not claimed for current Node/SQLite stack.
 - Added Phase 5 tests/docs. No deploy, no real PostgreSQL/Colab/cloud/training.
+
+## AEE 0-12 base local (incremental)
+- Added AEE package, Atomic Core, memory/evaluation/research/optimization/training-proposal/evolution/promotion/recovery base entities+APIs+admin UI; all local/dev, policy-gated, no real training/deploy/publish/promotion.
+
+## Phase 6 corrective hardening (local, 2026-11-09)
+- GPU Bridge: replaced FNV payload hash with portable SHA-256; strict deterministic canonicalization; hardened idempotency (Idempotency-Key required/==requestId for worker reports, owner fencing + lease_expires_at separated from record_expires_at, replay/conflict/lease recovery, no completed overwrite, safe abandon before mutation on authz failure) — SQLite dev/tests only, not distributed-validated.
+- Recovered and expanded `SECURITY.md` (platform + GPU Bridge + AEE) with honest status matrix.
+- PostgreSQL draft and persistence/object-storage contracts clarified; S3-compatible remains placeholder (no credentials/calls). Docs updated with non-validated limitations. Existing AEE/platform functionality preserved.
+
+## Production completion docs (2026-11-09)
+- Added `PRODUCTION_MASTER_PLAN`, `OWNER_ACTION_PLAN`, `PROJECT_PROGRESS`, `PRODUCTION_GATES`; fixed minor AEE route TS typing. Local validations green; no production claims, no deploys/external connections/GPU/training/payments.
+
+## 2026-11-09 — Independent-audit corrective pass (local branch)
+- Hardened inference credit lifecycle: transactional/idempotent transitions; chat no longer consumes credits on submit; submitted jobs remain reserved pending confirmed result.
+- Hardened QvaPay/billing/webhooks: server-computed pricing, local expectedCredits source of truth, webhook amount/id/status guards, event dedupe, idempotent paid grant.
+- Hardened auth/admin: safer proxy-gated IP handling, email+IP login throttling, optional email verification gate, session list/logout-all, admin credit adjustment idempotency.
+- Added safe additive DB migration fields and `balance_after`; GPU Bridge idempotency reason mapping fix.
+- Added API/DB tests; full workspace typecheck/test/web build passing locally. No deploys, GPU, or real payments.

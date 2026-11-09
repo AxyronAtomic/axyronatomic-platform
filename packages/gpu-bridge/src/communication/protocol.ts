@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { BridgeProtocolEnvelope } from "../types.ts";
+import { canonicalize } from "./canonical.ts";
+import { sha256HexPortable } from "./hash.ts";
 
 /** Single source of truth for worker protocol message types. */
 export const BRIDGE_PROTOCOL = "axyron.gpu-bridge.v1" as const;
@@ -37,12 +38,12 @@ export function validateEnvelopeFreshness(env: BridgeProtocolEnvelope, now = Dat
   if (Math.abs(now - t) > skewMs) throw new Error("stale_or_future_timestamp");
 }
 
-export function payloadHash(payload: unknown) {
-  return createHash("sha256").update(JSON.stringify(payload ?? null)).digest("hex");
+export async function payloadHash(payload: unknown) {
+  return sha256HexPortable(canonicalize(payload ?? null));
 }
 
-export function replayKey(env: BridgeProtocolEnvelope) {
-  return createHash("sha256").update(`${env.workerSessionId}:${env.nonce}:${env.requestId}:${env.type}:${payloadHash(env.payload)}`).digest("hex");
+export async function replayKey(env: BridgeProtocolEnvelope) {
+  return sha256HexPortable(`${env.workerSessionId}:${env.nonce}:${env.requestId}:${env.type}:${await payloadHash(env.payload)}`);
 }
 
 export function actionForMessageType(type: WorkerMessageType): WorkerAction {
