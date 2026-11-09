@@ -113,3 +113,18 @@ test("rejects invalid bucket names and timeout values", () => {
     /s3_request_timeout_invalid/,
   );
 });
+
+test("rejects traversal in configured object prefix and malformed signing settings", () => {
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, prefix: "checkpoints/../private" }),
+    /s3_prefix_invalid/,
+  );
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, region: "bad region" }),
+    /s3_region_invalid/,
+  );
+  assert.throws(
+    () => new S3CompatibleObjectStorage({ ...config, sessionToken: "bad\\nheader" }),
+    /s3_credentials_invalid/,
+  );
+});
