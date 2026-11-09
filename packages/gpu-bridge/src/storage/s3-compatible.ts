@@ -89,7 +89,6 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       .join("&");
 
     const headers: Record<string, string> = {
-      host: url.host,
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       ...(input.contentType ? { "content-type": input.contentType } : {}),
@@ -98,8 +97,8 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     for (const [name, value] of Object.entries(input.extraHeaders || {})) {
       headers[name.toLowerCase()] = value.trim();
     }
-    const signedNames = Object.keys(headers).sort();
-    const canonicalHeaders = signedNames.map(name => `${name}:${headers[name].replace(/\\s+/g, " ").trim()}\\n`).join("");
+    const signedNames = [...Object.keys(headers), "host"].sort();
+    const canonicalHeaders = signedNames.map(name => `${name}:${(name === "host" ? url.host : headers[name]).replace(/\\s+/g, " ").trim()}\\n`).join("");
     const canonicalQuery = url.search.length > 1
       ? url.search.slice(1).split("&").sort().join("&")
       : "";
@@ -201,7 +200,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       method: "POST",
       key: this.objectKey(key),
       query: { uploads: "" },
-      extraHeaders: headers,
+      extraHeaders: { ...headers, "x-amz-checksum-algorithm": "SHA256" },
     });
     const uploadId = xmlValue(new TextDecoder().decode(bytes), "UploadId");
     if (!uploadId) throw new Error("s3_multipart_upload_id_missing");
