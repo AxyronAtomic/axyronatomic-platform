@@ -9,6 +9,26 @@ export interface QvaPayClientOptions {
   fetchImpl?: typeof fetch;
 }
 
+export interface QvaPayCreateInvoiceInput {
+  amount: number; // >0, <=100000 (official docs)
+  description: string; // 1-255
+  remote_id: string; // 1-255
+  webhook?: string;
+  products?: Array<{ name: string; price: number; quantity?: number }>;
+  expire_at?: string; // ISO 8601 future
+}
+
+export interface QvaPayCreateInvoiceResult {
+  app_id?: string;
+  amount?: number;
+  description?: string;
+  remote_id?: string;
+  transaction_uuid?: string;
+  expire_at?: string | null;
+  url?: string;
+  [k: string]: unknown;
+}
+
 export class QvaPayClient {
   private baseUrl: string;
   private auth: QvaPayAuth;
@@ -52,10 +72,10 @@ export class QvaPayClient {
     }
   }
 
-  // Endpoints below follow QvaPay docs patterns; verify exact request/response fields against current official docs before production.
-  async getBalanceV2() { return this.request("POST", "/v2/balance"); }
-  async getInfoV2() { return this.request("POST", "/v2/info"); }
-  async createInvoiceV2(payload: Record<string, unknown>) { return this.request("POST", "/v2/create_invoice", payload); }
+  // Official docs verified 2026-11-09: /v2/info, /v2/balance, /v2/create_invoice (app credentials).
+  async getBalanceV2() { return this.request<{ balance?: number }>("POST", "/v2/balance"); }
+  async getInfoV2() { return this.request<Record<string, unknown>>("POST", "/v2/info"); }
+  async createInvoiceV2(payload: QvaPayCreateInvoiceInput) { return this.request<QvaPayCreateInvoiceResult>("POST", "/v2/create_invoice", payload); }
 }
 
 export function qvapayAuthFromEnv(env: Record<string, string | undefined>): QvaPayAuth | null {
@@ -65,4 +85,8 @@ export function qvapayAuthFromEnv(env: Record<string, string | undefined>): QvaP
   const token = env.QVPAY_USER_TOKEN?.trim();
   if (token) return { mode: "user", token };
   return null;
+}
+
+export function canCreateMerchantInvoices(auth: QvaPayAuth | null): boolean {
+  return auth?.mode === "app";
 }

@@ -10,6 +10,7 @@ import { requireAuth, type Authed } from "../middleware/auth.ts";
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
+const exposeDevTokens = process.env.APP_ENV !== "production" || process.env.EXPOSE_DEV_AUTH_TOKENS === "true";
 
 function createAuthToken(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
   const token = makeToken();
@@ -35,9 +36,9 @@ auth.post("/register", async (c) => {
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
   const id = randomUUID();
   state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
-  const devToken = createAuthToken(id, "email_verify", 24 * 3600_000);
+  const token = createAuthToken(id, "email_verify", 24 * 3600_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
-  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", devToken } }, 201);
+  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
 });
 
 auth.post("/verify-email", async (c) => {
@@ -59,9 +60,9 @@ auth.post("/password-reset/request", async (c) => {
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   const response = { ok: true, delivery: "pending_provider" as const };
   if (!user) return c.json(response);
-  const devToken = createAuthToken(user.id, "password_reset", 30 * 60_000);
+  const token = createAuthToken(user.id, "password_reset", 30 * 60_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
-  return c.json({ ...response, devToken });
+  return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
 
 auth.post("/password-reset/confirm", async (c) => {

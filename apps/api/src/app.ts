@@ -16,13 +16,14 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
-app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature"], allowMethods: ["GET", "POST", "OPTIONS"] }));
+app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp"], allowMethods: ["GET", "POST", "OPTIONS"] }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
   integration: (process.env.MODAL_AXYRON_ENDPOINT_BASE_URL || (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID)) ? "configured" : "pending",
   paidExecutionAuthorized: /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || ""),
   model: { adapter: "Korzadi/AXYRON-ATOMIC-2", base: "Qwen/Qwen2.5-7B-Instruct", type: "peft-lora" },
+  streaming: "not_validated",
   message: "Private inference requires authorized provider endpoint + ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
 }));
 app.get("/api/openapi.json", (c) => c.json(openApiLite));

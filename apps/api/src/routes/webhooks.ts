@@ -12,10 +12,9 @@ function safeEqualHex(a: string, b: string) {
   try { return timingSafeEqual(Buffer.from(a), Buffer.from(b)); } catch { return false; }
 }
 
-function verifySignature(secret: string, raw: string, headers: Headers): boolean {
-  // Verified against QvaPay TopUp webhook docs (HMAC-SHA256 of raw body, x-qvapay-signature sha256=<hex>).
-  // Merchant invoice webhook signature format must be confirmed with current official docs; we accept
-  // the documented pattern and fail closed when signature headers are present but invalid.
+export function verifyQvaPayWebhookSignature(secret: string, raw: string, headers: Headers): boolean {
+  // TopUp webhook docs (verified): x-qvapay-signature sha256=<hex>, HMAC-SHA256 of raw body using app-secret.
+  // Merchant invoice webhook format must be confirmed against current official docs before production.
   const candidates = [headers.get("x-qvapay-signature"), headers.get("x-signature"), headers.get("signature")].filter(Boolean) as string[];
   if (!candidates.length) return false;
   const expected = createHmac("sha256", secret).update(raw).digest("hex");
@@ -23,10 +22,10 @@ function verifySignature(secret: string, raw: string, headers: Headers): boolean
 }
 
 webhooks.post("/qvapay", async (c) => {
-  const secret = process.env.QVPAY_WEBHOOK_SECRET;
+  const secret = process.env.QVPAY_WEBHOOK_SECRET || process.env.QVPAY_APP_SECRET;
   if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
   const raw = await c.req.text();
-  if (!verifySignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
+  if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
   let body: any = {};
   try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json" }, 400); }
   const providerInvoiceId = String(body.transaction_uuid ?? body.uuid ?? body.invoice_id ?? body.id ?? body.remote_id ?? "");

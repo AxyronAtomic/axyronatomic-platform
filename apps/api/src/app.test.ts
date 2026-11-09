@@ -1,15 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
+process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger } = await import("@axyron/db");
+const { addLedger, invoices } = await import("@axyron/db");
+const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;
@@ -29,6 +31,7 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.ok, true);
   assert.ok(["pending", "configured"].includes(body.integration));
   assert.equal(body.paidExecutionAuthorized, false);
+  assert.equal(body.model.adapter, "Korzadi/AXYRON-ATOMIC-2");
 });
 
 test("register/login/me flow", async () => {
@@ -55,7 +58,7 @@ test("chat with credits but no paid provider returns honest state and no double 
   const body = await res.json();
   assert.ok(["blocked_or_pending", "submitted", "not_configured"].includes(body.inference), JSON.stringify(body));
   assert.equal(typeof body.balance, "number");
-  assert.ok(body.balance >= 4, JSON.stringify(body)); // blocked/not_configured path must not consume grant
+  assert.ok(body.balance >= 4, JSON.stringify(body));
 });
 
 test("admin endpoint forbidden for normal user", async () => {
@@ -76,4 +79,23 @@ test("openapi served", async () => {
   assert.equal(res.status, 200);
   const b = await res.json();
   assert.equal(b.openapi, "3.1.0");
+});
+
+test("qvapay webhook requires valid signature and is idempotent for paid invoice", async () => {
+  const u = await regLogin("w");
+  const invId = randomUUID();
+  const providerId = `tx-${randomUUID()}`;
+  state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ credits: 25 }), createdAt: new Date() }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid" });
+  const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef" }, body: raw });
+  assert.equal(bad.status, 401);
+  const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const ok = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  assert.equal(ok.status, 200);
+  const ok2 = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  assert.equal(ok2.status, 200);
+  const body2 = await ok2.json();
+  assert.equal(body2.idempotent, true);
+  const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
+  assert.equal(inv?.status, "paid");
 });

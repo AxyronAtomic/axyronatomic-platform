@@ -55,3 +55,9 @@ test("QvaPayClient uses documented v2 paths", async () => {
   assert.ok(calls[0].endsWith("/v2/info"));
   assert.ok(calls[1].endsWith("/v2/create_invoice"));
 });
+
+test("merchant invoices require app auth", async () => {
+  const { canCreateMerchantInvoices } = await import("./qvapay.ts");
+  assert.equal(canCreateMerchantInvoices({ mode: "user", token: "t" }), false);
+  assert.equal(canCreateMerchantInvoices({ mode: "app", appId: "i", appSecret: "s" }), true);
+});
