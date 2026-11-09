@@ -27,6 +27,7 @@ export async function normalizeProviderStatus(adapter: ProviderAdapter | undefin
 export class GpuOrchestrator {
   constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {}
   getAdapters() { return this.adapters.map(a => a.name); }
+  getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
   validate(req: JobRequest): string | null {
     if (!req.prompt?.trim()) return "prompt_required";
     if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";
