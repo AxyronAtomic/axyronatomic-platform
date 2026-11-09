@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { S3CompatibleObjectStorage } from "./s3-compatible.ts";
@@ -127,4 +128,36 @@ test("rejects traversal in configured object prefix and malformed signing settin
     () => new S3CompatibleObjectStorage({ ...config, sessionToken: "bad\\nheader" }),
     /s3_credentials_invalid/,
   );
+});
+
+
+test("treats an S3 HTTP 200 XML Error as a failed multipart completion", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const part = new TextEncoder().encode("part-data");
+  const checksum = createHash("sha256").update(part).digest("base64");
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>\"etag-1\"</ETag><ChecksumSHA256>${checksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        { status: 200 },
+      );
+    }
+    return new Response("<Error><Code>InternalError</Code><Message>completion failed</Message></Error>", { status: 200 });
+  };
+  try {
+    await assert.rejects(
+      store.completeMultipart({
+        uploadId: "upload-1",
+        key: "run-1/model.bin",
+        parts: [{ partNumber: 1, sha256: createHash("sha256").update(part).digest("hex") }],
+      }),
+      /s3_multipart_completion_error:InternalError/,
+    );
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
