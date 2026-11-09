@@ -10,7 +10,7 @@ try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, invoices } = await import("@axyron/db");
+const { addLedger, getBalance, invoices } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -91,7 +91,7 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   const invId = randomUUID();
   const providerId = `tx-${randomUUID()}`;
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() }).run();
-  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10 });
+  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10, credits: 999999 });
   const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef" }, body: raw });
   assert.equal(bad.status, 401);
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
@@ -103,6 +103,7 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   assert.equal(body2.idempotent, true);
   const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
   assert.equal(inv?.status, "paid");
+  assert.equal(getBalance(state.db, u.userId), 25, "webhook must grant only server-stored invoice credits, not payload-supplied credits");
 });
 
 test("billing rejects client amount mismatch (server computes pricing)", async () => {
