@@ -32,10 +32,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build --workspaces --if-present
-      - name: postgres integration (guarded)
-        run: |
-          if [ -f tests/integration/postgres.integration.test.ts ]; then
-            node --test --import tsx tests/integration/postgres.integration.test.ts
-          else
-            echo "postgres integration test not present on this revision; isolated service provisioned for future guarded tests"
-          fi
+      - name: postgres integration (real isolated DB required)
+        run: node --test --import tsx tests/integration/postgres.integration.test.ts

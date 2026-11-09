@@ -24,3 +24,14 @@ export function getSqlite(db: AppDb): Database.Database | null {
   return (db as any)._sqlite ?? (db as any).sqlite ?? null;
 }
 
+
+export type DbMode = "sqlite" | "postgres";
+
+export function resolveDbMode(): DbMode {
+  const explicit = (process.env.DB_DRIVER || "").toLowerCase();
+  if (explicit === "postgres" || explicit === "postgresql") return "postgres";
+  if (explicit === "sqlite") return "sqlite";
+  const url = process.env.DATABASE_URL || "";
+  if (/^postgres(ql)?:\/\//i.test(url)) return "postgres";
+  return "sqlite";
+}
