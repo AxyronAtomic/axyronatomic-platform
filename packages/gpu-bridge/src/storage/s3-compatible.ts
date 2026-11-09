@@ -230,6 +230,14 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     return { uploadId, key };
   }
 
+  async abortMultipart(input: { uploadId: string; key: string }) {
+    await this.request({
+      method: "DELETE",
+      key: this.objectKey(input.key),
+      query: { uploadId: input.uploadId },
+    });
+  }
+
   async putPart(input: { uploadId: string; key: string; part: PartUpload }) {
     if (!Number.isInteger(input.part.partNumber) || input.part.partNumber < 1 || input.part.partNumber > 10000) {
       throw new Error("invalid_multipart_part_number");
