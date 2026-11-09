@@ -13,6 +13,10 @@ function safeEqualHex(a: string, b: string) {
 }
 
 export function verifyQvaPayWebhookSignature(secret: string, raw: string, headers: Headers): boolean {
+  const timestampHeader = headers.get("x-qvapay-timestamp");
+  const timestamp = timestampHeader == null ? NaN : Number(timestampHeader);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!Number.isSafeInteger(timestamp) || Math.abs(nowSeconds - timestamp) > 300) return false;
   const candidates = [headers.get("x-qvapay-signature"), headers.get("x-signature"), headers.get("signature")].filter(Boolean) as string[];
   if (!candidates.length) return false;
   const expected = createHmac("sha256", secret).update(raw).digest("hex");
