@@ -1,6 +1,6 @@
 from __future__ import annotations
 import json, os, random
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from .config import sha256_text, stable_json
 
 
