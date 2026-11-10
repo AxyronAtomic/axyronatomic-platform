@@ -16,6 +16,8 @@ export interface TransferSessionRepository {
   create(session: TransferSession): Promise<void>;
   get(id: string): Promise<TransferSession | null>;
   update(session: TransferSession): Promise<void>;
+  /** Atomically upsert one part to avoid lost updates when workers upload parts concurrently. */
+  recordPart?(input: { id: string; workerId: string; jobId: string; part: TransferPart; updatedAt: string }): Promise<void>;
   listExpired(before: string, workerId: string, jobId: string, limit: number): Promise<TransferSession[]>;
 }
 export type TransferAction = "upload" | "resume" | "complete" | "cleanup";
@@ -91,11 +93,19 @@ export class ResumableObjectTransfers {
       part: { partNumber: input.partNumber, offset, bytes: input.bytes, sha256: digest },
     });
     if (result.sha256 !== digest || result.bytes !== expectedBytes) throw new Error("transfer_part_verification_failed");
-    const index = session.parts.findIndex(part => part.partNumber === input.partNumber);
     const part = { partNumber: input.partNumber, sha256: digest, bytes: expectedBytes };
+    session.updatedAt = this.now().toISOString();
+    if (this.sessions.recordPart) {
+      await this.sessions.recordPart({
+        id: session.id, workerId: session.workerId, jobId: session.jobId, part, updatedAt: session.updatedAt,
+      });
+      const latest = await this.sessions.get(session.id);
+      if (!latest) throw new Error("transfer_session_not_found");
+      return latest;
+    }
+    const index = session.parts.findIndex(existing => existing.partNumber === input.partNumber);
     if (index >= 0) session.parts[index] = part; else session.parts.push(part);
     session.parts.sort((a, b) => a.partNumber - b.partNumber);
-    session.updatedAt = this.now().toISOString();
     await this.sessions.update(session);
     return session;
   }

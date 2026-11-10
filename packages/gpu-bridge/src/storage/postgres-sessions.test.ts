@@ -20,6 +20,15 @@ class FakePg implements TransferSqlExecutor {
       row.parts_json = JSON.parse(String(parts)); row.status = status; row.updated_at = updated_at;
       return { rows: [], rowCount: 1 };
     }
+    if (sql.includes("UPDATE gpu_transfer_sessions SET") && sql.includes("jsonb_array_elements")) {
+      const [id, worker, job, partNumber, updatedAt, _sha, partJson] = values as unknown[];
+      const row = this.rows.get(String(id));
+      if (!row || row.worker_id !== worker || row.job_id !== job || row.status !== "uploading") return { rows: [], rowCount: 0 };
+      const parts = row.parts_json as Array<{partNumber:number}>;
+      const next = [...parts.filter(p => p.partNumber !== Number(partNumber)), JSON.parse(String(partJson))];
+      next.sort((a,b) => a.partNumber-b.partNumber); row.parts_json = next; row.updated_at = updatedAt;
+      return { rows: [], rowCount: 1 };
+    }
     if (sql.includes("SELECT") && sql.includes("WHERE id = $1")) {
       const row = this.rows.get(String(values[0]));
       return { rows: row ? [row as T] : [], rowCount: row ? 1 : 0 };
@@ -62,4 +71,17 @@ test("PostgreSQL transfer repository scopes expired cleanup to worker and job", 
 test("PostgreSQL transfer repository rejects updates for a mismatched owner", async () => {
   const repo = new PostgresTransferSessionRepository(new FakePg());
   await assert.rejects(repo.update({ ...session, workerId: "other-worker" }), /transfer_session_not_found/);
+});
+
+test("PostgreSQL repository atomically merges concurrently uploaded part records", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, parts: [] });
+  await Promise.all([
+    repo.recordPart({ id: session.id, workerId: session.workerId, jobId: session.jobId,
+      part: { partNumber: 2, sha256: "c".repeat(64), bytes: 10 }, updatedAt: session.updatedAt }),
+    repo.recordPart({ id: session.id, workerId: session.workerId, jobId: session.jobId,
+      part: { partNumber: 1, sha256: "b".repeat(64), bytes: 10 }, updatedAt: session.updatedAt }),
+  ]);
+  assert.deepEqual((await repo.get(session.id))?.parts.map(p => p.partNumber), [1, 2]);
 });
