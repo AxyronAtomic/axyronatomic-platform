@@ -12,7 +12,7 @@ Portable object storage for checkpoint/artifact payloads. No provider account, p
 - `createObjectStore`: explicit driver selection; no silent fallback.
 
 ## Transfer state, resumption and receipts
-`ResumableObjectTransfers` uses `TransferSessionRepository` as a persistence port. A production integration must implement this port transactionally in the selected durable database and enforce uniqueness/optimistic concurrency. The service binds each session to worker + job, authorizes every action, validates part sizes and SHA-256, resumes by re-uploading idempotent part numbers, and refuses completion until all expected parts exist. It writes a receipt only after provider multipart completion and verifies the persisted receipt against downloaded object bytes.
+`ResumableObjectTransfers` uses `TransferSessionRepository` as a persistence port. `PostgresTransferSessionRepository` now provides durable PostgreSQL session metadata storage; migration `packages/db/migrations/sql/0005_object_storage_transfers.sql` provisions its table and the SQLite migrator has a matching additive migration for local/dev parity. Construct it with the application's PostgreSQL pool, for example `new PostgresTransferSessionRepository(pool)`. The adapter atomically merges concurrent part records in one SQL statement and scopes reads/updates/cleanup by worker + job. The service authorizes every action, validates part sizes and SHA-256, resumes by re-uploading idempotent part numbers, and refuses completion until all expected parts exist. It writes a receipt only after provider multipart completion and verifies the persisted receipt against downloaded object bytes. The application must still wire this repository into the transfer service; the repository is not silently auto-selected.
 
 Cleanup is explicit and scoped: only expired, uploading sessions belonging to the authorized worker/job are aborted. Completed sessions are never cleaned by this operation. Provider lifecycle rules remain recommended as a secondary safety net.
 
@@ -23,11 +23,12 @@ Cleanup is explicit and scoped: only expired, uploading sessions belonging to th
 SHA-256 is computed over object bytes. ETags are never treated as content hashes. Multipart completion validates remote part checksums where supported; checkpoint manifests and transfer receipts are checked against downloaded bytes before restore/use.
 
 ## Portability and limitations
-The adapter uses S3-compatible APIs (SigV4, ListParts, checksum headers, multipart operations). S3-compatible vendors differ in checksum support, virtual-host addressing, XML edge cases, object-lock/versioning, and presigned URL policy. A vendor-specific integration test matrix is required before declaring any provider certified. The generic session repository is a port, not a concrete DB adapter; durable persistence wiring is still required. No live provider was exercised in this no-spend phase.
+The adapter uses S3-compatible APIs (SigV4, ListParts, checksum headers, multipart operations). S3-compatible vendors differ in checksum support, virtual-host addressing, XML edge cases, object-lock/versioning, and presigned URL policy. A vendor-specific integration test matrix is required before declaring any provider certified. The PostgreSQL repository and schema migrations are implemented, but no live PostgreSQL instance has yet been used to validate migrations or process-restart recovery. No live object-storage provider was exercised in this no-spend phase.
 
 ## Required verification before approval
 - Run `npm run typecheck -w @axyron/gpu-bridge`.
 - Run `npm test -w @axyron/gpu-bridge`.
+- Run migration + repository integration tests against an ephemeral PostgreSQL instance.
 - Run integration tests against an ephemeral local S3-compatible service (e.g. MinIO) with synthetic bytes only.
-- Verify abort/cleanup and process-restart recovery using a durable repository implementation.
+- Verify abort/cleanup and process-restart recovery using the PostgreSQL repository wired into the transfer service.
 - Review URL expiry, method binding, worker/job authorization, and secret handling.
