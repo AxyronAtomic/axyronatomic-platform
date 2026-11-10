@@ -127,3 +127,26 @@ test("rejects unsafe object keys and multipart plans exceeding provider part lim
     totalBytes: 10_001 * 5 * 1024 * 1024,
   }), /transfer_input_invalid/);
 });
+
+test("rejects object keys containing control characters or empty path segments", async () => {
+  const service = new ResumableObjectTransfers(memoryMultipartStore(), new MemorySessions(), async () => true);
+  const valid = { workerId: "worker-key", jobId: "job-key", totalBytes: 1, expectedSha256: hash(new Uint8Array([1])), partSizeBytes: 5 * 1024 * 1024 };
+  await assert.rejects(service.start({ ...valid, objectKey: "folder/\\u0000secret.bin" }), /transfer_input_invalid/);
+  await assert.rejects(service.start({ ...valid, objectKey: "folder//secret.bin" }), /transfer_input_invalid/);
+  await assert.rejects(service.start({ ...valid, objectKey: "folder/./secret.bin" }), /transfer_input_invalid/);
+});
+test("does not mark an expired transfer aborted when provider abort fails", async () => {
+  const base = memoryMultipartStore();
+  const storage: ObjectStorageProvider = { ...base, async abortMultipart() { throw new Error("provider_abort_failed"); } };
+  const sessions = new MemorySessions();
+  const now = new Date("2026-11-10T12:00:00.000Z");
+  const service = new ResumableObjectTransfers(storage, sessions, async () => true, () => now);
+  const data = new TextEncoder().encode("expired-data");
+  const session = await service.start({
+    workerId: "worker-clean", jobId: "job-clean", objectKey: "jobs/job-clean/expired.bin",
+    totalBytes: data.byteLength, expectedSha256: hash(data), partSizeBytes: 5 * 1024 * 1024, ttlMs: 60_000,
+  });
+  now.setTime(now.getTime() + 61_000);
+  await assert.rejects(service.cleanupExpired({ workerId: "worker-clean", jobId: "job-clean" }), /provider_abort_failed/);
+  assert.equal((await sessions.get(session.id))?.status, "uploading");
+});
