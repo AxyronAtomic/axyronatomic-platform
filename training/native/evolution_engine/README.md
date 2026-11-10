@@ -1,9 +1,9 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
-Canonical identity and controlled architecture-growth entry points for the native model-training project.
+Official model name: **AXYRON ATOMIC — Autonomous Evolution Engine**. This package defines canonical identity and controlled architecture-growth entry points.
 
-- Evolution system: `AXYRON ATOMIC — Autonomous Evolution Engine`
-- Exact model ID: `AxyronAtomic/AXYRON-ATOMIC-2`
+- Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
+- Hugging Face artifact repository ID (not the model name): `AxyronAtomic/AXYRON-ATOMIC-2`
 - Hugging Face: https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2
 - Architecture and safety contract: [docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md](../../../docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md)
 
