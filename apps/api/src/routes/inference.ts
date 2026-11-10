@@ -4,6 +4,8 @@ import { gpuJobs } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, pg } from "../lib/db.ts";
+import { gpuOrchestrator } from "../lib/gpu.ts";
+import { syncInferenceJob, cancelInferenceJob } from "../lib/inference-jobs.ts";
 
 export const inference = new Hono<Authed>();
 inference.use("*", requireAuth);
@@ -22,9 +24,24 @@ inference.get("/jobs/:id", async (c) => {
   if (isPg()) {
     const r = await pg().query(`SELECT * FROM gpu_jobs WHERE id=$1 AND user_id=$2 LIMIT 1`, [id, userId]);
     if (!r.rowCount) return c.json({ ok: false, error: "not_found" }, 404);
-    return c.json({ ok: true, job: r.rows[0], settlement: r.rows[0].status === "succeeded" ? "settled" : "not_settled_or_pending" });
+    const j = r.rows[0];
+    return c.json({ ok: true, job: j, settlement: j.status === "succeeded" && j.settled_at ? "settled_confirmed_result" : j.status === "succeeded" ? "succeeded_unverified_settlement_flag" : "not_settled_or_pending" });
   }
   const job = state.db.select().from(gpuJobs).where(and(eq(gpuJobs.id, id), eq(gpuJobs.userId, userId))).get();
   if (!job) return c.json({ ok: false, error: "not_found" }, 404);
-  return c.json({ ok: true, job, settlement: job.status === "succeeded" ? "settled" : "not_settled_or_pending" });
+  return c.json({ ok: true, job, settlement: job.status === "succeeded" && job.settledAt ? "settled_confirmed_result" : "not_settled_or_pending" });
+});
+
+inference.post("/jobs/:id/sync", async (c) => {
+  const userId = c.get("user").id; const id = c.req.param("id");
+  if (isPg()) return c.json({ ok: false, error: "pg_inference_sync_pending", note: "PostgreSQL sync path is not implemented; no settlement is reported." }, 501);
+  const r = await syncInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  return c.json(r.body, r.status as any);
+});
+
+inference.post("/jobs/:id/cancel", async (c) => {
+  const userId = c.get("user").id; const id = c.req.param("id");
+  if (isPg()) return c.json({ ok: false, error: "pg_inference_cancel_pending" }, 501);
+  const r = await cancelInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  return c.json(r.body, r.status as any);
 });
