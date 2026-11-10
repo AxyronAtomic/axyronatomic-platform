@@ -187,10 +187,10 @@ class NativeManifestFlowTests(unittest.TestCase):
             path = os.path.join(td, "low-level.pt")
             with self.assertRaisesRegex(ValueError, "save_training_checkpoint_cannot_mark_corpus_verified"):
                 save_training_checkpoint(path, model, optimizer, step=1, config=config,
-                                         tokenizer_hash=tokenizer.hash(), corpus_hash="hash",
+                                         tokenizer_hash=tokenizer.hash(), corpus_hash="b"*64,
                                          metrics={"loss": 1.0}, corpus_verified=True)
             save_training_checkpoint(path, model, optimizer, step=1, config=config,
-                                     tokenizer_hash=tokenizer.hash(), corpus_hash="hash",
+                                     tokenizer_hash=tokenizer.hash(), corpus_hash="b"*64,
                                      metrics={"loss": 1.0})
             record = read_training_checkpoint(path)
             self.assertFalse(record["corpus_verified"])
