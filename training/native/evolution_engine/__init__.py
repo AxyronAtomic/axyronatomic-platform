@@ -2,6 +2,7 @@
 
 from .identity import EVOLUTION_ENGINE_NAME, MODEL_ID, MODEL_NAME
 from .learning import (LearningEngine, LearningError, LearningNotFoundError, LearningProposal, LearningRevisionConflictError, LearningSourceError, LearningStatus)
+from .evolution import EvolutionDecision, EvolutionEngine, EvolutionError, EvolutionEvidenceError
 from .core import CoreAction, CoreOrchestrator, CorePlan, CoreWorkItem
 from .experiment import (
     ExperimentRecord, ExperimentSpec, ExperimentState,
@@ -42,6 +43,7 @@ __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
     "LearningEngine", "LearningProposal", "LearningStatus", "LearningError",
     "LearningNotFoundError", "LearningRevisionConflictError", "LearningSourceError",
+    "EvolutionEngine", "EvolutionDecision", "EvolutionError", "EvolutionEvidenceError",
     "CoreAction", "CoreOrchestrator", "CorePlan", "CoreWorkItem",
     "ExperimentRecord", "ExperimentSpec", "ExperimentState",
     "experiment_record_to_dict", "transition_experiment",
