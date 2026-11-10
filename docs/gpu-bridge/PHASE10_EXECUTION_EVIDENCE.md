@@ -336,3 +336,21 @@ Validation status:
 ## 17. PostgreSQL admin-route safety boundary — 2026-11-10
 
 The administrative `/gpu-bridge` route family still uses synchronous SQLite controllers. Added an explicit PostgreSQL-mode guard returning HTTP 503 (`postgres_gpu_bridge_admin_not_integrated`) before any handler can call `getDb()`. This prevents the PostgreSQL runtime's intentionally-null SQLite handle from being accessed accidentally. Administrative worker/experiment/job operations are NOT yet implemented for PostgreSQL; the guard is a fail-closed boundary only.
+
+
+## 18. PostgreSQL worker-report route consolidation and replay regression test — 2026-11-10
+
+Follow-up review consolidated the PostgreSQL `/report` route so the API delegates to the dedicated `processPgWorkerReport()` service rather than maintaining a second copy of transaction, authorization, and lifecycle logic inside the route.
+
+The service now owns the PostgreSQL report flow:
+- Idempotency claim and request/payload binding.
+- Durable nonce consumption independent of idempotency response retention.
+- Worker session revalidation under row lock.
+- Per-job authorization/action verification and job ownership checks under database locks.
+- Validated checkpoint creation or allowed job-state transition.
+- Business write and terminal idempotency response in the same PostgreSQL transaction.
+- Transient infrastructure failures do not get converted into terminal idempotency failures; the lease remains eligible for retry/recovery.
+
+Added a root-level `packages/gpu-bridge/src/postgres-report.test.ts` case using a fake PostgreSQL pool. It asserts that a first report commits its job write and terminal response, and an exact retry returns the stored response without repeating the job write. The package test command (`node --test --import tsx src/*.test.ts`) includes this root-level test file.
+
+**Verification status:** tests have been authored but not executed in this session. The fake-pool test checks transaction ordering and replay behavior at the service boundary; it is not a substitute for a real isolated-PostgreSQL integration run. Typecheck, API suite, database migrations, full build and CI remain unverified. PostgreSQL admin-route support and complete master/Phase 10 reconciliation remain open gates.
