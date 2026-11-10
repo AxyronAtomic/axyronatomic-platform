@@ -7,7 +7,7 @@ import { createExperiment, createTrainingJob, createWorker, registerWorkerSessio
 import { InMemoryReplayGuard, validateWorkerEnvelope, authorizeWorkerJobAction } from "./controller/portable.ts";
 import { parseEnvelope } from "./communication/protocol.ts";
 import { InMemoryObjectStore } from "./storage/objects.ts";
-import { putCheckpointObject, verifyStoredCheckpoint, resumableParts } from "./transfer/checkpoints.ts";
+import { putCheckpointObject, verifyStoredCheckpointManifest, resumableParts } from "./transfer/checkpoints.ts";
 import { colabAdapter } from "./adapters/providers.ts";
 import { SimulatedHttpPollingTransport } from "./transport/http-poll.ts";
 
@@ -38,9 +38,9 @@ test("portable object storage + resumable checkpoint verification", async () => 
   const store = new InMemoryObjectStore();
   const bytes = new TextEncoder().encode("checkpoint-partial-bytes");
   const put = await putCheckpointObject(store, "exp1/job1/ckpt-1.bin", bytes);
-  const ok = await verifyStoredCheckpoint(store, { checkpointId: "c1", jobId: "j1", objectKey: "exp1/job1/ckpt-1.bin", sha256: put.sha256, bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
+  const ok = await verifyStoredCheckpointManifest(store, { checkpointId: "c1", jobId: "j1", objectKey: "exp1/job1/ckpt-1.bin", sha256: put.sha256, bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
   assert.equal(ok.ok, true);
-  const bad = await verifyStoredCheckpoint(store, { checkpointId: "c1", jobId: "j1", objectKey: "exp1/job1/ckpt-1.bin", sha256: "bad", bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
+  const bad = await verifyStoredCheckpointManifest(store, { checkpointId: "c1", jobId: "j1", objectKey: "exp1/job1/ckpt-1.bin", sha256: "bad", bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
   assert.equal(bad.ok, false);
   assert.deepEqual(resumableParts(10, 4).map(p => p.index), [0,1,2]);
 });
