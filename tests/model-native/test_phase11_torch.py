@@ -53,6 +53,20 @@ class NativeTokenizerTests(unittest.TestCase):
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
 class NativeCheckpointPersistenceTests(unittest.TestCase):
+ def test_checkpoint_rejects_invalid_step_and_artifact_hashes(self):
+  import tempfile
+  from atomic_native.torch_train import save_training_checkpoint, read_training_checkpoint
+  cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32)
+  model=AtomicTorchDecoder(cfg); optimizer=torch.optim.AdamW(model.parameters())
+  with tempfile.TemporaryDirectory() as td:
+   bad_step=os.path.join(td,"bad-step.pt")
+   save_training_checkpoint(bad_step,model,optimizer,step=-1,config=cfg,tokenizer_hash="a"*64,corpus_hash="b"*64,metrics={})
+   with self.assertRaisesRegex(ValueError,"invalid_checkpoint_step"):
+    read_training_checkpoint(bad_step)
+   bad_hash=os.path.join(td,"bad-hash.pt")
+   save_training_checkpoint(bad_hash,model,optimizer,step=0,config=cfg,tokenizer_hash="not-a-sha",corpus_hash="b"*64,metrics={})
+   with self.assertRaisesRegex(ValueError,"invalid_checkpoint_tokenizer_hash"):
+    read_training_checkpoint(bad_hash)
  def test_atomic_replace_preserves_previous_file_when_writer_fails(self):
   import tempfile
   from atomic_native.torch_train import _atomic_replace
