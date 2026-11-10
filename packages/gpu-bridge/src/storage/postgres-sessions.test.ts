@@ -21,7 +21,7 @@ class FakePg implements TransferSqlExecutor {
       return { rows: [], rowCount: 1 };
     }
     if (sql.includes("UPDATE gpu_transfer_sessions SET") && sql.includes("jsonb_array_elements")) {
-      const [id, worker, job, partNumber, updatedAt, _sha, partJson] = values as unknown[];
+      const [id, worker, job, partNumber, updatedAt, partJson] = values as unknown[];
       const row = this.rows.get(String(id));
       if (!row || row.worker_id !== worker || row.job_id !== job || row.status !== "uploading") return { rows: [], rowCount: 0 };
       const parts = row.parts_json as Array<{partNumber:number}>;

@@ -73,14 +73,13 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
           FROM (
             SELECT value AS part FROM jsonb_array_elements(gpu_transfer_sessions.parts_json)
               WHERE (value->>'partNumber')::integer <> $4
-            UNION ALL SELECT $7::jsonb AS part
+            UNION ALL SELECT $6::jsonb AS part
           ) AS merged
         ),
         updated_at = $5::timestamptz
        WHERE id = $1 AND worker_id = $2 AND job_id = $3 AND status = 'uploading'
          AND expires_at > $5::timestamptz`,
-      [input.id, input.workerId, input.jobId, input.part.partNumber, input.updatedAt,
-        input.part.sha256, JSON.stringify(input.part)],
+      [input.id, input.workerId, input.jobId, input.part.partNumber, input.updatedAt, JSON.stringify(input.part)],
     );
     if (result.rowCount === 0) throw new Error("transfer_session_not_found_or_not_uploading");
   }
