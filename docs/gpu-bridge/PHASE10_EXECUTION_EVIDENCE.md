@@ -152,3 +152,55 @@ The latest source commit was checked for GitHub Actions workflow runs and combin
 | main | 0 | 0 | 0 | 0 |
 
 Counts are a point-in-time GitHub comparison, not quality or completion measures. Branches 6–15 contain unmerged commits relative to `master`; `main` matches `master`. This Phase 10 work has not merged anything into `master` or `main`.
+
+
+## 10. Latest Phase 10 work snapshot — 2026-11-10
+
+### New source and test changes
+
+- `packages/db/src/schema.ts` and `packages/db/src/migrator.ts`: declare and create the durable replay-nonce registry for SQLite.
+- `packages/db/migrations/sql/0003_gpu_bridge_replay_nonces.sql`: PostgreSQL migration with worker+nonce uniqueness and expiry index.
+- `packages/gpu-bridge/src/communication/idempotency.ts`: compatibility nonce consumption now writes to the durable registry, prunes expired entries, and fails closed on duplicate nonce or storage errors.
+- `packages/gpu-bridge/src/controller/portable.ts`: envelope validation uses durable nonce consumption after worker/job authorization; authorization and active-session checks remain required.
+- `packages/gpu-bridge/src/phase6.test.ts`: added a test asserting one-time nonce consumption and duplicate replay rejection. This test has been authored but not run here.
+- `packages/gpu-bridge/src/controller/jobs.ts`: worker polling now requires an active, token-backed, non-revoked, non-expired worker.
+
+### Updated engineering estimates
+
+| Area | Estimated implementation |
+|---|---:|
+| Protocol and envelope validation | 80% |
+| Job lifecycle and transition guards | 70% |
+| Worker authentication/authorization | 75% |
+| Token rotation/revocation | 75% |
+| Heartbeat and polling | 55% |
+| Durable replay/idempotency | 75% |
+| Atomic assignment and concurrency | 50% |
+| Reports and metrics | 55% |
+| Cancellation | 45% |
+| Checkpoints | 60% |
+| Disconnect recovery/reassignment | 35% |
+| Artifact transfer/resume | 30% |
+| Server-side artifact integrity | 35% |
+| HTTPS/control-plane validation | 35% |
+| Provider compatibility | 55% |
+
+Overall source implementation estimate: **64%**. Historical local-test coverage remains **55%**; newly added tests have not been executed. Real provider/Colab validation remains **0%**. These are engineering estimates, not CI results or production readiness claims.
+
+### Latest live branch comparison against master
+
+| Branch | Ahead | Behind | Files | Diff lines |
+|---|---:|---:|---:|---:|
+| phase/06-corrective-hardening | 12 | 0 | 5 | 144 |
+| phase/07-postgresql | 1 | 0 | 1 | 48 |
+| phase/08-object-storage | 17 | 0 | 11 | 729 |
+| phase/09-cloud-portability | 8 | 0 | 14 | 379 |
+| phase/10-gpu-bridge | 24 | 0 | 9 | 336 |
+| phase/11-native-model | 40 | 0 | 21 | 377 |
+| phase/12-commercial-inference | 21 | 0 | 10 | 239 |
+| phase/13-saas-payments | 90 | 0 | 25 | 1685 |
+| phase/14-security-quality | 61 | 0 | 29 | 857 |
+| phase/15-production-launch | 10 | 0 | 5 | 319 |
+| main | 0 | 0 | 0 | 0 |
+
+The latest Phase 10 commit was queried for associated GitHub Actions workflow runs and combined commit status: both returned empty. CI is therefore unverified. The branch is 24 commits ahead and 0 behind `master`, with 9 changed files and 336 diff lines. No changes were made to `master` or `main`.
