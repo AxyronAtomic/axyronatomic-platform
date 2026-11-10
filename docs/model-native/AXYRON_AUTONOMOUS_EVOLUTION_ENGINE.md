@@ -93,6 +93,7 @@ The initial deterministic experiment contract is implemented in `training/native
 - `ExperimentRecord` is immutable and carries a revision counter and append-only decision-log tuple.
 - `transition_experiment` enforces the lifecycle state machine. Entering `running` requires a separate explicit operator execution grant; approval alone cannot start compute.
 - Terminal states cannot be reopened through this transition API.
+- Marking training as completed, an experiment as evaluated, or a candidate as promoted requires a SHA-256 evidence reference. The contract records those references but does not itself verify the contents of external reports or decide whether their metrics pass policy.
 
 **Scope limitation:** this is a pure, in-process contract and state-transition layer. It does not yet persist a registry to disk/database, schedule experiments, launch training, collect metrics, compare candidates, or promote a champion. Those require separate reviewed implementations and integration tests.
 
