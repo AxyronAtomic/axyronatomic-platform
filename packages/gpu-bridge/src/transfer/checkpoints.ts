@@ -8,7 +8,7 @@ export async function putCheckpointObject(store: ObjectStore, key: string, bytes
   return store.put({ key, bytes, sha256: sha, contentType: "application/octet-stream" });
 }
 
-export async function verifyStoredCheckpoint(store: ObjectStore, manifest: TrainingCheckpointManifest) {
+export async function verifyStoredCheckpointManifest(store: ObjectStore, manifest: TrainingCheckpointManifest) {
   const bytes = await store.get(manifest.objectKey);
   if (!bytes) return { ok: false, reason: "missing_object" as const };
   if (bytes.byteLength !== manifest.bytes) return { ok: false, reason: "size_mismatch" as const };
