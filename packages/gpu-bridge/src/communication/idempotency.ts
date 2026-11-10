@@ -82,6 +82,10 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
       } as any).run();
       return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
     } catch {
+      const nonceOwner = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.nonce, env.nonce))).get();
+      if (nonceOwner && nonceOwner.requestId !== env.requestId) {
+        return { kind: "conflict", reason: "idempotency_nonce_conflict" } as IdemClaim;
+      }
       const again = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId))).get();
       if (!again) return { kind: "processing", retryable: true } as IdemClaim;
       if (again.nonce !== env.nonce) return { kind: "conflict", reason: "idempotency_nonce_conflict" } as IdemClaim;
