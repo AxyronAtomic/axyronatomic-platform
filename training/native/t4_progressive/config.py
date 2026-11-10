@@ -8,7 +8,10 @@ from pathlib import Path
 
 AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
-HF_REPO_ID = "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine"
+MODEL_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
+EVOLUTION_ENGINE_NAME = MODEL_NAME
+MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine"
+HF_REPO_ID = MODEL_ID
 
 # Progressive ladder: each entry is an independent native experiment (random init).
 # Never claim weights transfer across different architecture sizes unless explicitly implemented.
@@ -48,6 +51,9 @@ def default_plan(publish_enabled: bool = False) -> dict:
         "plan_version": "t4-progressive-v1",
         "audited_engine_commit": AUDITED_ENGINE_COMMIT,
         "merge_commit_pr16": MERGE_COMMIT_PR16,
+        "model_name": MODEL_NAME,
+        "evolution_engine_name": EVOLUTION_ENGINE_NAME,
+        "model_id": MODEL_ID,
         "hf_repo_id": HF_REPO_ID,
         "notes": [
             "Progressive ladder selects larger configs only after measured success and VRAM headroom checks.",
@@ -102,6 +108,12 @@ def write_json(path: str | Path, obj):
 
 def validate_plan(plan: dict) -> list[str]:
     errors = []
+    if plan.get("model_name") != MODEL_NAME:
+        errors.append("model_name_mismatch")
+    if plan.get("evolution_engine_name") != EVOLUTION_ENGINE_NAME:
+        errors.append("evolution_engine_name_mismatch")
+    if plan.get("model_id") != MODEL_ID or plan.get("hf_repo_id") != MODEL_ID:
+        errors.append("model_repository_identity_mismatch")
     if plan.get("audited_engine_commit") != AUDITED_ENGINE_COMMIT:
         errors.append("audited_engine_commit_mismatch")
     ladder = plan.get("ladder")
