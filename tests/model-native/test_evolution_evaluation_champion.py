@@ -123,6 +123,34 @@ class EvaluationAndChampionTests(unittest.TestCase):
                 connection.execute("DELETE FROM champion_events")
         self.assertEqual(len(self.registry.history()), 1)
 
+    def test_replacement_promotion_records_previous_champion_for_rollback(self):
+        first_result = compare_validation_reports(self.incumbent, self.candidate, self.policy)
+        first = self.registry.promote(
+            experiment_id=self.candidate.experiment_id,
+            checkpoint_sha256=self.candidate.checkpoint_sha256,
+            validation_report_sha256=self.candidate.report_sha256,
+            comparison=first_result, expected_revision=None, reason="first approved champion",
+            operator_promotion_approval=True,
+        )
+        next_report = ValidationReport(
+            experiment_id="8" * 64, checkpoint_sha256="9" * 64,
+            suite_id="suite-v1", split="validation",
+            metrics={"loss": 0.65, "accuracy": 0.84}, sample_count=100,
+        )
+        replacement_result = compare_validation_reports(self.candidate, next_report, self.policy)
+        second = self.registry.promote(
+            experiment_id=next_report.experiment_id,
+            checkpoint_sha256=next_report.checkpoint_sha256,
+            validation_report_sha256=next_report.report_sha256,
+            comparison=replacement_result, expected_revision=first.revision,
+            reason="replacement passed the same versioned suite",
+            operator_promotion_approval=True,
+        )
+        self.assertEqual(second.revision, 1)
+        events = self.registry.history()
+        self.assertEqual(events[-1].previous_experiment_id, first.experiment_id)
+        self.assertEqual(events[-1].promoted_experiment_id, next_report.experiment_id)
+
     def test_promotion_rejects_checkpoint_hash_not_bound_to_validation_report(self):
         result = compare_validation_reports(self.incumbent, self.candidate, self.policy)
         with self.assertRaisesRegex(ChampionPromotionRejectedError, "checkpoint_evidence_mismatch"):
