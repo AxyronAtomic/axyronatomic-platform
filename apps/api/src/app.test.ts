@@ -4,12 +4,15 @@ import fs from "node:fs";
 import { randomUUID, createHmac } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
+process.env.APP_ENV = "test";
+process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
+const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { state } = await import("./lib/state.ts");
 const { addLedger, getBalance, invoices } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
@@ -20,6 +23,13 @@ async function regLogin(suffix: string) {
   const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
   return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
 }
+
+test("development auth tokens require explicit opt-in and are never exposed in production", () => {
+  assert.equal(shouldExposeDevAuthTokens({ APP_ENV: "test", EXPOSE_DEV_AUTH_TOKENS: "true" }), true);
+  assert.equal(shouldExposeDevAuthTokens({ APP_ENV: "development", EXPOSE_DEV_AUTH_TOKENS: "false" }), false);
+  assert.equal(shouldExposeDevAuthTokens({ APP_ENV: "production", EXPOSE_DEV_AUTH_TOKENS: "true" }), false);
+  assert.equal(shouldExposeDevAuthTokens({ EXPOSE_DEV_AUTH_TOKENS: "true" }), false);
+});
 
 test("health", async () => {
   const res = await app.request("/api/health");
