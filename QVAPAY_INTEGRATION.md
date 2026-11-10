@@ -1,19 +1,47 @@
 # QVAPAY_INTEGRATION
 
-**Estado:** pendiente (FASE 7, modo pruebas). **Sin pagos reales.**
+**Estado:** integración de facturas merchant parcialmente implementada; sin pagos reales ni validación transaccional productiva. La aprobación del propietario para usar QvaPay se respeta, pero no equivale a evidencia de transacciones validadas.
 
-## Requisitos de implementación (al integrar)
-- Consultar documentación oficial **actual** de QvaPay antes de codificar.
-- Crear facturas con identificación de pedido; verificar pagos; webhooks con autenticidad/firma según docs.
-- **Idempotencia** y reconciliación; registro de errores.
-- **Nunca** acreditar créditos solo por redirección del navegador.
-- No asumir renovaciones recurrentes automáticas si no están confirmadas; usar facturas de renovación manual si aplica.
-- No modificar cuentas QvaPay ni realizar cobros reales durante desarrollo.
+## Contrato merchant oficial revisado — 2026-11-10
 
-## Implementación parcial (dev)
-- `packages/payments`: verificación HMAC SHA-256 y builder de intención **marcado test/pendiente docs oficiales**.
-- API webhook: rechaza si no hay secreto, valida firma, idempotencia por estado/idempotency key al acreditar créditos de factura pagada. **No pagos reales.** Verificar formato exacto de firma/payload con docs QvaPay actuales antes de producción.
+- Base: `https://api.qvapay.com`.
+- Autenticación servidor-servidor: headers `app-id` + `app-secret`.
+- Crear factura: `POST /v2/create_invoice`, body requerido `amount`, `description`, `remote_id`; opcionales `webhook`, `products[]`, `expire_at`.
+- Respuesta documentada: `transaction_uuid`, `remote_id`, `amount`, `url`, entre otros.
+- Webhook de factura merchant: `transaction_uuid`, `remote_id`, `status`, `amount`; headers `x-qvapay-signature: sha256=<hex>` y `x-qvapay-timestamp`.
+- Firma: HMAC-SHA256 del cuerpo HTTP **crudo** usando `app-secret`; comparación en tiempo constante. Timestamp Unix con ventana anti-replay.
+- Verificación alternativa server-side: `POST /v2/transactions/:uuid`. La lista paginada de transacciones se documenta como `POST /v2/transactions`.
+- Nunca acreditar por redirección ni por eventos del navegador. El webhook firmado o una consulta server-side validada son la fuente de confirmación.
 
-## Nota operativa (credenciales)
-- Usuario indicó disponer de credenciales reales; **no se almacenan en este repositorio**. Configurar vía variables de entorno (`QVPAY_*`) fuera de Git.
-- Docs revisadas (alto nivel): `https://www.qvapay.com/docs` indica base `https://api.qvapay.com`, auth por Bearer token o `app-id`/`app-secret` para endpoints `/v2` (facturas/cobros/balance), webhooks en factura pagada, rate limits y requisitos KYC/compliance. **Confirmar contrato exacto de firma/headers/payload webhook y endpoints necesarios** antes de producción.
+Referencias oficiales consultadas:
+- https://www.qvapay.com/docs
+- https://www.qvapay.com/docs/merchants/create-invoice
+- https://www.qvapay.com/docs/miniapps/payments
+- https://www.qvapay.com/docs/merchants/transactions
+
+## Contrato separado: TopUp
+
+El TopUp de `POST /api/topup` no es el mismo producto que una factura merchant. Su webhook usa `uuid`, `is_partial`, `requested_usd`, `received_crypto`, `coin`, `tx_id` y `paid_at`. No mezclar estos campos con el webhook merchant, cuyo identificador es `transaction_uuid`.
+
+Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
+
+## Estado del código en este repositorio
+
+- `packages/payments/src/qvapay.ts`: cliente con app headers, `POST /v2/create_invoice` y consulta por UUID.
+- `apps/api/src/routes/webhooks.ts`: HMAC del raw body, timestamp y transición de factura + ledger + audit en una transacción; idempotencia básica por estado/ledger.
+- El handler requiere endurecimiento antes de aceptar tráfico real: exigir estrictamente `x-qvapay-signature` y `x-qvapay-timestamp`, validar `transaction_uuid` y `remote_id` contra la factura local, detectar conflicto de payload para el mismo UUID, registrar receipt durable y probar concurrencia PostgreSQL/SQLite.
+- No asumir que un webhook de TopUp es merchant invoice.
+- No se ha verificado una implementación completa de reconciliación ni reembolsos.
+
+## Renovaciones y reembolsos
+
+- Las renovaciones deben comenzar como facturas nuevas/manuales con idempotencia local.
+- QvaPay documenta funciones de cobro/autorizar pagos, pero no se implementará cobro recurrente hasta verificar el contrato completo de autorización/consentimiento, cobro, revocación, fallos y límites.
+- No se ha verificado en esta revisión un contrato oficial de reembolso merchant. No inventar endpoints ni estados; mantener la función bloqueada/manual hasta confirmación documental.
+- El ledger es inmutable: reembolsos y correcciones se registran como asientos compensatorios, nunca editando o borrando asientos previos.
+
+## Seguridad y credenciales
+
+- Usar solo variables de entorno fuera de Git. Nunca imprimir, copiar a logs o incluir credenciales en commits.
+- No realizar llamadas reales ni usar credenciales sin autorización explícita para esa acción.
+- No se ejecutaron pagos, reembolsos, consultas autenticadas, cambios de cuenta ni despliegues durante esta fase de auditoría.
