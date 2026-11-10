@@ -141,6 +141,16 @@ class VerifiedEvidence:
     claims_sha256: str
 
 
+def _signature_payload(claims: EvidenceClaims, key_id: str, signer_id: str) -> dict:
+    return {
+        "format": "axyron-signed-evidence-v1",
+        "algorithm": "HMAC-SHA256",
+        "key_id": key_id,
+        "signer_id": signer_id,
+        "claims": claims.payload(),
+    }
+
+
 def sign_evidence(
     claims: EvidenceClaims,
     *,
@@ -153,7 +163,8 @@ def sign_evidence(
     _identity(signer_id, "signer_id")
     if not isinstance(secret_key, bytes) or len(secret_key) < 32:
         raise EvidenceVerificationError("evidence_hmac_key_must_be_at_least_32_bytes")
-    signature = hmac.new(secret_key, _canonical(claims.payload()), hashlib.sha256).hexdigest()
+    signed_payload = _signature_payload(claims, key_id, signer_id)
+    signature = hmac.new(secret_key, _canonical(signed_payload), hashlib.sha256).hexdigest()
     return SignedEvidence(key_id, signer_id, claims, signature)
 
 
@@ -193,7 +204,8 @@ def verify_evidence(
     signature = data.get("signature_hmac_sha256")
     if not isinstance(signature, str) or not _SHA256.fullmatch(signature):
         raise EvidenceVerificationError("invalid_evidence_signature_encoding")
-    expected_signature = hmac.new(key, _canonical(claims.payload()), hashlib.sha256).hexdigest()
+    signed_payload = _signature_payload(claims, key_id, signer_id)
+    expected_signature = hmac.new(key, _canonical(signed_payload), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(signature, expected_signature):
         raise EvidenceVerificationError("evidence_signature_invalid")
     if expected is not None:
