@@ -31,17 +31,26 @@ class T4PrepCoherenceTests(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         cls.engine_wt = Path(cls._tmp.name) / "engine-7046540"
+        # Ensure audited engine commit objects and ancestry are available (CI shallow checkouts).
         have = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{ENGINE_COMMIT}^{{commit}}"],
             capture_output=True, text=True,
         )
         if have.returncode != 0:
             fetch = subprocess.run(
-                ["git", "-C", str(REPO_ROOT), "fetch", "--no-tags", "--depth=1", "origin", ENGINE_COMMIT],
+                ["git", "-C", str(REPO_ROOT), "fetch", "--no-tags", "origin", ENGINE_COMMIT],
                 capture_output=True, text=True,
             )
             if fetch.returncode != 0:
                 raise unittest.SkipTest(f"audited_engine_commit_unavailable:{fetch.stderr.strip() or fetch.stdout.strip()}")
+        # Ensure enough history so merge-base ancestry checks are verifiable.
+        is_shallow = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "--is-shallow-repository"],
+            capture_output=True, text=True,
+        )
+        if is_shallow.stdout.strip() == "true":
+            subprocess.run(["git", "-C", str(REPO_ROOT), "fetch", "--no-tags", "--unshallow", "origin"], capture_output=True, text=True)
+            subprocess.run(["git", "-C", str(REPO_ROOT), "fetch", "--no-tags", "--deepen=200", "origin"], capture_output=True, text=True)
         add = subprocess.run(
             ["git", "-C", str(REPO_ROOT), "worktree", "add", "--detach", str(cls.engine_wt), ENGINE_COMMIT],
             capture_output=True, text=True,
