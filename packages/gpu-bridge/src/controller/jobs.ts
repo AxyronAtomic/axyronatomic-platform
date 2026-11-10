@@ -98,12 +98,17 @@ const JOB_TRANSITIONS: Record<string, readonly string[]> = {
 };
 
 export function updateJobStatus(db: AppDb, jobId: string, status: string, patch: { metrics?: unknown; error?: string; lastCheckpointId?: string } = {}, auth?: { workerSessionId: string; action: string }) {
-  if (auth) authorizeWorkerJobAction(db, auth.workerSessionId, jobId, auth.action);
-  const job = db.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
-  if (!job) throw new Error("job_not_found");
-  if (!JOB_TRANSITIONS[job.status]?.includes(status)) throw new Error("invalid_job_transition");
-  const now = new Date();
-  db.update(trainingJobs).set({ status: status as any, metricsJson: patch.metrics ? JSON.stringify(patch.metrics) : undefined, error: patch.error, lastCheckpointId: patch.lastCheckpointId, updatedAt: now }).where(eq(trainingJobs.id, jobId)).run();
+  return db.transaction((tx) => {
+    if (auth) authorizeWorkerJobAction(tx as any, auth.workerSessionId, jobId, auth.action);
+    const job = tx.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
+    if (!job) throw new Error("job_not_found");
+    if (!JOB_TRANSITIONS[job.status]?.includes(status)) throw new Error("invalid_job_transition");
+    const now = new Date();
+    const changed = tx.update(trainingJobs).set({ status: status as any, metricsJson: patch.metrics ? JSON.stringify(patch.metrics) : undefined, error: patch.error, lastCheckpointId: patch.lastCheckpointId, updatedAt: now })
+      .where(and(eq(trainingJobs.id, jobId), eq(trainingJobs.status, job.status))).run();
+    if ((changed as any)?.changes !== 1) throw new Error("job_status_conflict");
+    return { ok: true, status };
+  });
 }
 
 export function rotateWorkerSessionToken(db: AppDb, actorUserId: string, workerSessionId: string, ttlHours = 24) {
@@ -124,9 +129,17 @@ export function rotateWorkerSessionToken(db: AppDb, actorUserId: string, workerS
 export function recordCheckpoint(db: AppDb, input: { jobId: string; workerSessionId: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified: boolean; transferred: boolean; meta?: unknown }) {
   return db.transaction((tx) => {
     authorizeWorkerJobAction(tx as any, input.workerSessionId, input.jobId, "checkpoint");
+    const job = tx.select().from(trainingJobs).where(eq(trainingJobs.id, input.jobId)).get();
+    if (!job) throw new Error("job_not_found");
+    if (job.workerSessionId !== input.workerSessionId) throw new Error("job_not_assigned_to_worker");
+    if (!JOB_TRANSITIONS[job.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
+    if (input.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(input.sha256)) throw new Error("checkpoint_hash_invalid");
+    if (input.bytes !== undefined && (!Number.isSafeInteger(input.bytes) || input.bytes < 1)) throw new Error("checkpoint_size_invalid");
     const id = randomUUID(); const now = new Date();
     tx.insert(trainingCheckpoints).values({ id, jobId: input.jobId, step: input.step, uri: input.uri, sha256: input.sha256, bytes: input.bytes, verified: false, transferred: false, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
-    tx.update(trainingJobs).set({ status: "checkpointing" as any, lastCheckpointId: id, updatedAt: now }).where(eq(trainingJobs.id, input.jobId)).run();
+    const changed = tx.update(trainingJobs).set({ status: "checkpointing" as any, lastCheckpointId: id, updatedAt: now })
+      .where(and(eq(trainingJobs.id, input.jobId), eq(trainingJobs.status, job.status), eq(trainingJobs.workerSessionId, input.workerSessionId))).run();
+    if ((changed as any)?.changes !== 1) throw new Error("job_checkpoint_conflict");
     return { id };
   });
 }
