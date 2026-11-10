@@ -60,3 +60,17 @@ Llevar AXYRON ATOMIC a una plataforma cloud IA **segura, portable, comercial y p
 
 ## Condición para declarar “listo para producción”
 Solo cuando **todos** los gates en `docs/PRODUCTION_GATES.md` estén en PASS con evidencia real (servicio desplegado autorizado, pruebas de integración/recuperación/seguridad, observabilidad, backups, rollback, aprobaciones del propietario). Hasta entonces: **no producción**.
+
+
+## Destino canónico Hugging Face del modelo nativo — 2026-11-10
+
+- **Nombre visible oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine` (no sustituirlo por el identificador técnico).
+- **Organización:** `AxyronAtomic`.
+- **Repositorio creado por el propietario:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+- **GitHub `korzadi/axyronatomic-platform`** conserva el código, la arquitectura, los pipelines, las herramientas, las pruebas y la documentación. **Hugging Face** es el destino de distribución de artefactos del modelo.
+- Artefactos previstos: pesos aprobados, tokenizer, configuración, model card, metadatos de versión/linaje, checkpoints seleccionados y resultados de evaluación.
+- La creación del repositorio no acredita privacidad, permisos, licencia aplicada ni publicación de pesos; esos puntos deben verificarse antes de cualquier release.
+- No publicar pesos hasta que el modelo nativo esté terminado, entrenado, evaluado de forma reproducible y auditado, con autorización expresa del propietario.
+- El modelo nativo mantiene `init=random` y componentes propios; no se inicializa desde Qwen, DeepSeek ni ATOMIC 1.1.
+- La licencia propietaria AXYRON ATOMIC es una decisión propuesta, pendiente de texto contractual definitivo y revisión; no etiquetar el repositorio como si ya existiera una licencia legal aprobada.
+- Esta publicación se vincula al trabajo de modelo nativo y AEE, y a un gate de release específico. La publicación de artefactos es posterior a los gates de entrenamiento y evaluación, no una tarea de la creación inicial del repositorio.

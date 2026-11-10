@@ -62,3 +62,15 @@
 Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge), Fase 13 (SaaS/pagos) y Fase 14 (calidad/seguridad), en ese orden, manteniendo cada ciclo con pruebas reales aisladas y sin tocar producción.
 
 - Ciclo Fase 4 (2026-11-10): rama `feat/phase4-db-consolidation`; migraciones versionadas, advisory lock PG, índices, triggers de integridad y contrato SQLite/PostgreSQL. `@axyron/db` 36/36 y suite completa 91/91.
+
+
+## Actualización documental — 2026-11-10: destino Hugging Face del modelo nativo
+
+- **Nombre oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine`.
+- **Organización:** `AxyronAtomic`.
+- **Repositorio comunicado por el propietario como creado:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+- **Estado documentado:** destino identificado y registrado; esta actualización no verifica por sí misma visibilidad, permisos, licencia aplicada, archivos presentes ni publicación de pesos.
+- **Separación de repositorios:** GitHub aloja código/plataforma/arquitectura/pipelines/tests/docs; Hugging Face aloja los artefactos aprobados del modelo.
+- **Modelo nativo:** sigue sin declararse entrenado ni validado. Mantener `init=random`; no usar Qwen, DeepSeek ni ATOMIC 1.1 como inicialización.
+- **Pendiente:** terminar el modelo, ejecutar entrenamiento autorizado, evaluación reproducible y auditoría; redactar/revisar licencia propietaria; verificar privacidad/permisos; obtener aprobación expresa antes de publicar artefactos.
+- La creación del repositorio Hugging Face no modifica porcentajes de implementación, pruebas, validación real ni preparación para producción.

@@ -61,3 +61,23 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 
 ## Hoja de ruta maestra
 Ver `docs/PRODUCTION_MASTER_PLAN.md`, `docs/PRODUCTION_GATES.md`, `docs/PROJECT_PROGRESS.md`, `docs/OWNER_ACTION_PLAN.md`. Las fases 7–15 requieren prerequisitos y, en varios casos, autorización/credenciales/presupuesto/deploy explícitos.
+
+
+## Destino oficial del modelo nativo — 2026-11-10
+
+**Nombre oficial e invariable:** `AXYRON ATOMIC — Autonomous Evolution Engine`.
+
+**Organización Hugging Face:** `AxyronAtomic`.
+
+**Repositorio oficial de artefactos:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+
+El repositorio de Hugging Face ya fue creado por el propietario. Este es el destino canónico para los artefactos de distribución del modelo nativo. No crear un segundo repositorio ni cambiar el nombre visible del modelo por el slug técnico.
+
+- **GitHub `korzadi/axyronatomic-platform`:** código de la plataforma, arquitectura, pipeline, herramientas, pruebas y documentación.
+- **Hugging Face:** pesos finales aprobados, tokenizer, configuración, model card, metadatos, versiones/linaje, checkpoints seleccionados y evaluaciones publicables.
+- **Estado actual:** repositorio de destino creado; no se afirma que sus permisos, privacidad, licencia o contenido hayan sido verificados por esta actualización documental.
+- **Publicación:** no subir pesos ni checkpoints experimentales todavía. Requiere modelo terminado, entrenamiento verificable, evaluación reproducible, auditoría y autorización explícita del propietario.
+- **Construcción nativa:** inicialización aleatoria `init=random`, arquitectura/tokenizer/pesos propios. No inicializar desde Qwen, DeepSeek ni ATOMIC 1.1.
+- **Licencia:** propuesta propietaria AXYRON ATOMIC; documento legal definitivo, condiciones y metadatos Hugging Face pendientes de redacción/revisión. No declarar una licencia final mientras no exista el texto aprobado.
+
+Relacionar este destino con la fase de modelo nativo, la fase de Autonomous Evolution Engine y los gates de empaquetado/publicación. La creación del repositorio no significa que el modelo esté entrenado, validado ni publicado.
