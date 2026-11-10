@@ -122,7 +122,7 @@ gpuBridgeWorker.post("/report", async (c) => {
     }
     const body = { ok: true, accepted: true, requestId: env.requestId, idempotent: false };
     if (ownerToken && !completeIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken, 200, { ...body, idempotent: true })) {
-      return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: true }, 409);
+      return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: false, outcome: "execution_may_have_completed" }, 409);
     }
     return c.json(body);
   } catch (e) {
