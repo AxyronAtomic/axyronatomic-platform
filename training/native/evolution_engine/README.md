@@ -90,3 +90,25 @@ This is the first local memory primitive, not a complete Memory Engine service.
 Authentication/authorization integration, encrypted-at-rest deployment,
 multi-process operational controls, backup/restore, semantic retrieval evaluation,
 and a governed memory-to-learning proposal workflow remain future work.
+
+
+## Research Engine — initial source-evidence registry
+
+`research.py` adds a local registry for source-grounded research records. It
+stores a task ID, canonical HTTPS source URL, publisher/author metadata, a
+captured excerpt, source and excerpt SHA-256 digests, rights/authorization
+status, human review status and append-only review history.
+
+- New records are pending and cannot be retrieved for approved research use.
+- Approval requires an explicit operator action, an authorized source, and a
+  rights status of open license, public domain, or documented permission.
+- Unknown, pending, restricted or unauthorized sources fail closed.
+- Excerpts are integrity-checked when retrieved.
+- URL capture is metadata-only: this module does not fetch pages, crawl, bypass
+  access controls, or infer rights from public availability.
+- No research record is automatically added to training data or model memory.
+
+This is an initial evidence registry, not a complete research agent. Source
+discovery/fetching, citation extraction, claim verification, multi-source
+synthesis, access-control integration, rights review workflow, and a governed
+research-to-experiment proposal path remain future work.
