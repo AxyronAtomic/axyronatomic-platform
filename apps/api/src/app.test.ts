@@ -19,7 +19,11 @@ const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;
-  await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const registration = await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const registered = await registration.json();
+  if (registered.emailVerification?.devToken) {
+    await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: registered.emailVerification.devToken }) });
+  }
   const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
   return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
 }
@@ -48,6 +52,15 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.model.training, "not_trained");
   assert.equal(body.model.pretrainedBase, null);
   assert.equal(body.model.lineage, "independent");
+});
+
+test("login rejects users before email verification", async () => {
+  const email = `unverified-${randomUUID()}@test.local`;
+  const registration = await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  assert.equal(registration.status, 201);
+  const login = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  assert.equal(login.status, 403);
+  assert.equal((await login.json()).error, "email_not_verified");
 });
 
 test("register/login/me flow", async () => {
