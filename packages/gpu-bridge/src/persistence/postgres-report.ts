@@ -136,9 +136,11 @@ export async function processPgWorkerReport(
       : /invalid_|job_id_required/.test(message) ? 400
       : /not_authorized|not_assigned|action_not_authorized|worker_/.test(message) ? 403
       : /conflict|lease_lost/.test(message) ? 409 : 503;
-    try {
-      await failPgIdempotentRequest(pool, env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: message });
-    } catch { /* preserve original error; a failed DB must remain retryable */ }
+    if (status < 500) {
+      try {
+        await failPgIdempotentRequest(pool, env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: message });
+      } catch { /* preserve original error; a failed DB must remain retryable */ }
+    }
     throw error;
   }
 }
