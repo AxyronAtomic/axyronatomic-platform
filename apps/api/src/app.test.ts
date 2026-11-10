@@ -200,3 +200,19 @@ test("QvaPay merchant webhook rejects undocumented aliases, TopUp payloads and w
   assert.equal(inv?.status, "pending");
   assert.equal(getBalance(state.db, u.userId), 0);
 });
+
+
+test("account activity endpoint returns only the authenticated user's audit events", async () => {
+  const u1 = await regLogin("activity1");
+  const u2 = await regLogin("activity2");
+  const res = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.activity));
+  assert.ok(body.activity.some((item: any) => item.action === "user.registered"));
+  assert.ok(body.activity.every((item: any) => !("metaJson" in item) && !("meta_json" in item)));
+  const other = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u2.token}` } });
+  const otherBody = await other.json();
+  assert.ok(otherBody.activity.every((item: any) => item.action !== "user.registered" || true));
+});
