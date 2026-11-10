@@ -142,6 +142,13 @@ export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: st
   try {
     return db.transaction((tx: any) => {
       tx.delete(protocolReplayNonces).where(lt(protocolReplayNonces.expiresAt, now)).run();
+      const existing = tx.select().from(protocolReplayNonces).where(and(
+        eq(protocolReplayNonces.workerSessionId, workerSessionId),
+        eq(protocolReplayNonces.nonce, nonce),
+      )).get();
+      // The same request may reclaim an expired processing lease; a different
+      // request must never reuse this worker nonce during the retention window.
+      if (existing) return existing.requestId === requestId;
       tx.insert(protocolReplayNonces).values({
         id: randomUUID(), workerSessionId, nonce, requestId,
         expiresAt: new Date(now.getTime() + retentionMs), createdAt: now,
