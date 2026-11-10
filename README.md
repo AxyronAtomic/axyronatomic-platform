@@ -3,9 +3,10 @@
 Plataforma SaaS comercial para acceso privado y de pago a **AXYRON ATOMIC 2**.
 
 - **Nombre comercial:** AXYRON ATOMIC
+- **Motor de evolución:** AXYRON ATOMIC — Autonomous Evolution Engine
 - **Dominio oficial:** https://axyronatomic.com
 - **Repositorio (código de plataforma):** `korzadi/axyronatomic-platform` (privado, independiente)
-- **Modelo (repositorio independiente, no mezclado):** https://huggingface.co/Korzadi/AXYRON-ATOMIC-2 (referencia; acceso/verificación técnica sujeta a permisos)
+- **Modelo (repositorio independiente, no mezclado):** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2 (referencia; acceso/verificación técnica sujeta a permisos)
 
 ## Estado
 
