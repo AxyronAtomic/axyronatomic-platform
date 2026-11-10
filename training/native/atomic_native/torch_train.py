@@ -128,7 +128,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               metrics, scheduler=None, scaler=None, precision="fp32",
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
-                              include_rng=True):
+                              include_rng=True, growth_metadata=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {
         "format": CHECKPOINT_FORMAT,
@@ -162,6 +162,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
         },
         "authenticity": _authenticity_record(),
+        "growth": growth_metadata,
     }
     if include_rng:
         payload["rng_state"] = torch.random.get_rng_state()
@@ -175,6 +176,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "step": step, "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
+        "growth": payload["growth"],
     }
     with open(path + ".manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
