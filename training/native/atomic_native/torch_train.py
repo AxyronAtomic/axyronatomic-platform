@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import random
 import hashlib
@@ -14,7 +13,7 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
 from .torch_model import AtomicTorchDecoder
-from .config import stable_json, sha256_text
+from .config import sha256_text
 from .lineage import write_lineage
 
 
@@ -121,9 +120,14 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
 
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
                  steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
-                 eval_batches=10, checkpoint_interval=500, resume=None, device=None):
-    if steps < 1 or batch_size < 1:
-        raise ValueError("steps_and_batch_size_must_be_positive")
+                 eval_batches=10, checkpoint_interval=500, resume=None, device=None, corpus_manifest_hash=None):
+    if steps < 1 or batch_size < 1 or learning_rate <= 0:
+        raise ValueError("steps_batch_size_and_learning_rate_must_be_positive")
+    if eval_interval < 1 or eval_batches < 1:
+        raise ValueError("evaluation_intervals_must_be_positive")
+    if checkpoint_interval < 0:
+        raise ValueError("checkpoint_interval_must_not_be_negative")
+    config.validate()
     seed_everything(config.seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model = AtomicTorchDecoder(config).to(device)
@@ -132,7 +136,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     val_data = encode_texts(tokenizer, validation_texts) if validation_texts else None
     if train_data.numel() <= config.context_length:
         raise ValueError("training_tokens_must_exceed_context_length")
-    corpus_hash = sha256_text("\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
+    corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
     start_step = 0
     if resume:
@@ -160,7 +164,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                 step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
                 metrics={"train_batch_loss": float(loss.item())})
     write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
-        tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_hash,
+        tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
         notes=f"native PyTorch decoder; device={device}; steps={start_step+steps}")
     return {"model": model, "history": history, "step": start_step + steps, "device": device,
             "parameters": sum(p.numel() for p in model.parameters())}
