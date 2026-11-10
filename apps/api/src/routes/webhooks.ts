@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { auditLog, invoices } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
@@ -93,22 +93,36 @@ webhooks.post("/qvapay", async (c) => {
     }
     // Keep invoice transition, credit grant, and audit record in one SQLite transaction.
     // A failure at any point rolls back the payment transition as well as the ledger grant.
+    let idempotent = false;
     state.sqlite.transaction(() => {
+      // Re-read after acquiring the write lock: the earlier lookup is not authoritative
+      // when two provider callbacks arrive concurrently.
+      const current = state.db.select().from(invoices).where(eq(invoices.id, inv.id)).get();
+      if (!current) throw new Error("invoice_not_found");
+      if (current.status === "paid") { idempotent = true; return; }
+      if (current.status !== "pending") throw new Error("invoice_not_payable");
+      const currentMeta = current.metaJson ? JSON.parse(current.metaJson) : {};
+      const currentCredits = Number(currentMeta.credits ?? currentMeta.expectedCredits ?? 0);
+      if (!Number.isSafeInteger(currentCredits) || currentCredits <= 0 || current.kind !== "credits") {
+        throw new Error("invalid_invoice_credit_metadata");
+      }
+      if (Number(current.amountCents) !== expectedAmountCents) throw new Error("invoice_amount_changed");
       const updated = state.db.update(invoices)
-        .set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }) })
-        .where(eq(invoices.id, inv.id)).run();
+        .set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...currentMeta, webhookStatus: status, txId: body.tx_id ?? null }) })
+        .where(and(eq(invoices.id, current.id), eq(invoices.status, "pending"))).run();
       const changes = Number((updated as any)?.changes ?? 0);
       if (changes !== 1) throw new Error("invoice_payment_state_conflict");
       ledger().addLedger({
-        userId: inv.userId, type: "grant_purchase", source: "purchase",
-        amount: Math.trunc(credits), refType: "invoice", refId: inv.id,
+        userId: current.userId, type: "grant_purchase", source: "purchase",
+        amount: currentCredits, refType: "invoice", refId: current.id,
         idempotencyKey: `qvapay:${providerInvoiceId}`,
       } as any);
       state.db.insert(auditLog).values({
         id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice",
-        targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, credits }), createdAt: new Date(),
+        targetId: current.id, metaJson: JSON.stringify({ providerInvoiceId, credits: currentCredits }), createdAt: new Date(),
       }).run();
     }).immediate();
+    if (idempotent) return c.json({ ok: true, idempotent: true });
   } else if (["failed", "canceled", "cancelled", "expired", "rejected"].includes(status)) {
     state.db.update(invoices).set({ status: status === "cancelled" ? "canceled" : (status as any) }).where(eq(invoices.id, inv.id)).run();
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date() }).run();
