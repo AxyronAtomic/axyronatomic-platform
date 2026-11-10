@@ -109,7 +109,7 @@ def main(argv=None) -> int:
     parser.add_argument("--scripts-dir", default=None, help="Directory containing t4_test scripts (defaults to prep repo scripts path)")
     parser.add_argument("--expected-engine-commit", default=AUDITED_ENGINE_COMMIT)
     parser.add_argument("--expected-commit", dest="expected_engine_commit_alias", help="Alias for --expected-engine-commit")
-    parser.add_argument("--expected-prep-commit", default=None)
+    parser.add_argument("--expected-prep-commit", required=True, help="Exact immutable T4 preparation commit SHA")
     parser.add_argument("--out")
     parser.add_argument("--out-dir")
     parser.add_argument("--require-t4", action="store_true")
@@ -122,6 +122,8 @@ def main(argv=None) -> int:
     prep_repo = Path(args.prep_repo_root or engine_repo).resolve()
     expected_engine = args.expected_engine_commit_alias or args.expected_engine_commit
     expected_prep = args.expected_prep_commit
+    if len(expected_prep) != 40 or any(ch not in "0123456789abcdef" for ch in expected_prep.lower()):
+        raise SystemExit("expected_prep_commit_must_be_full_40_char_sha")
     scripts_dir = Path(args.scripts_dir).resolve() if args.scripts_dir else (prep_repo / "training" / "native" / "t4_test")
 
     report = {
