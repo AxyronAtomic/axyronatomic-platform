@@ -97,7 +97,7 @@ test("PostgreSQL worker report commits the job effect with the idempotent respon
 
 
 const pgUrl = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
-const pgEnabled = !!pgUrl && /^postgres(ql)?:\\/\\//i.test(pgUrl);
+const pgEnabled = !!pgUrl && /^postgres(ql)?:\/\//i.test(pgUrl);
 
 test("PostgreSQL worker report persists a job transition once in an isolated database", { skip: !pgEnabled && "isolated PostgreSQL is not configured" }, async () => {
   const { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } = await import("@axyron/db");
