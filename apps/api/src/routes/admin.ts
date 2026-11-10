@@ -207,7 +207,7 @@ admin.post("/inference/recover", requirePermission("inference:recover"), async (
 
 admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(0).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(body);
+  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const id = randomUUID(); const now = new Date();
   if (isPg()) await tx(async (cx) => {
