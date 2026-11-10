@@ -3,6 +3,7 @@
 This module never loads pretrained weights. Every parameter is initialized locally.
 """
 from __future__ import annotations
+import math
 
 try:
     import torch
@@ -78,10 +79,13 @@ class AtomicTorchDecoder(nn.Module):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
     def forward(self, input_ids, targets=None):
-        batch, length = input_ids.shape
-        if length > self.config.context_length:
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("input_ids_must_be_nonempty_2d")
+        if input_ids.shape[1] > self.config.context_length:
             raise ValueError("sequence_exceeds_context_length")
-        positions = torch.arange(length, device=input_ids.device)
+        if targets is not None and targets.shape != input_ids.shape:
+            raise ValueError("targets_shape_must_match_input_ids")
+        positions = torch.arange(input_ids.shape[1], device=input_ids.device)
         x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
         for block in self.blocks:
             x = block(x)
@@ -93,12 +97,20 @@ class AtomicTorchDecoder(nn.Module):
 
     @torch.no_grad()
     def generate(self, input_ids, max_new_tokens=64, temperature=1.0, top_k=None):
+        if not isinstance(max_new_tokens, int) or max_new_tokens < 0:
+            raise ValueError("max_new_tokens_must_be_nonnegative_integer")
+        if not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature_must_be_finite_and_positive")
+        if top_k is not None and (not isinstance(top_k, int) or top_k < 1):
+            raise ValueError("top_k_must_be_positive_integer")
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("input_ids_must_be_nonempty_2d")
         self.eval()
         for _ in range(max_new_tokens):
             context = input_ids[:, -self.config.context_length:]
             logits, _ = self(context)
-            logits = logits[:, -1, :] / max(temperature, 1e-5)
-            if top_k:
+            logits = logits[:, -1, :] / temperature
+            if top_k is not None:
                 values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
                 logits[logits < values[:, [-1]]] = -float("inf")
             next_id = torch.multinomial(torch.softmax(logits, dim=-1), num_samples=1)
