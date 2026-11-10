@@ -30,6 +30,7 @@ export function Admin() {
   const [workerId, setWorkerId] = useState("");
   const [lastToken, setLastToken] = useState("");
   const [reconcileResult, setReconcileResult] = useState<any>(null);
+  const [reconcilePage, setReconcilePage] = useState(1);
 
   async function load() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
@@ -50,6 +51,7 @@ export function Admin() {
     const r = await api("/api/admin/aee/core/actions", { method: "POST", auth: true, body: JSON.stringify({ engine: aeeEngine, action: aeeAction, payload: { source: "admin_ui", localOnly: true } }) }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     setAeeResult(r); load();
   }
+  async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
   async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); load(); }
@@ -69,7 +71,7 @@ export function Admin() {
       <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría. Inferencia comercial AXYRON ATOMIC 2 y GPU Bridge de entrenamiento permanecen separados.</p>
       <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
       <div className="form"><h3>Reconciliación QvaPay</h3>
-        <p className="muted">Consulta el detalle oficial de una factura pendiente. Solo procesa pagos cuando UUID, remote_id y monto coinciden con la factura local; reutiliza el mismo handler idempotente del webhook.</p>
+        <p className="muted">Consulta el detalle oficial de una factura pendiente o recorre el listado paginado merchant. Solo procesa pagos cuando UUID, remote_id y monto coinciden; reutiliza el mismo handler idempotente del webhook.</p>\n        <button onClick={reconcilePageRun}>Reconciliar página QvaPay #{reconcilePage} (máx. 50)</button>
         {(data?.invoices || []).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).map((invoice: any) => <article key={invoice.id}>
           <strong>{invoice.id}</strong><p>{invoice.provider_invoice_id || invoice.providerInvoiceId} · {(Number(invoice.amount_cents ?? invoice.amountCents) / 100).toFixed(2)} {invoice.currency}</p>
           <button onClick={() => reconcileInvoice(invoice.id)}>Consultar y reconciliar</button>
