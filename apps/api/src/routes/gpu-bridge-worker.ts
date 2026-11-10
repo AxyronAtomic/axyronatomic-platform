@@ -81,7 +81,6 @@ gpuBridgeWorker.post("/report", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   // Do not fall through to the SQLite-only report/idempotency controller in PG mode.
   // Report writes require a single PostgreSQL transaction and are implemented as a separate gate.
-  if (isPostgresRuntime()) return c.json({ ok: false, error: "postgres_worker_report_not_integrated", retryable: true }, 503);
   const raw = await c.req.json().catch(() => null);
   const parsedEnv = reportPayload.safeParse(raw);
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
@@ -91,6 +90,12 @@ gpuBridgeWorker.post("/report", async (c) => {
     validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
     if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch" }, 403);
     const idemKey = c.req.header("idempotency-key");
+    if (isPostgresRuntime()) {
+      const result = await (await import("@axyron/gpu-bridge")).processPgWorkerReport(getPg(), env, idemKey);
+      if (result.kind === "response") return c.json(result.body as any, result.status as any);
+      if (result.kind === "conflict") return c.json({ ok: false, error: result.reason, requestId: env.requestId }, claimConflictStatus(result.reason) as any);
+      return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: true }, 409);
+    }
     const claim = await claimIdempotentRequest(getDb(), { ...env, idempotencyKey: idemKey }, { requireIdempotencyKey: true });
     if (claim.kind === "replay") return c.json(claim.body, claim.status as any);
     if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
