@@ -143,3 +143,15 @@ See `docs/PHASE13_PROGRESS.md` for the work-package percentages and remaining ta
 - Added SQLite API test cases for activation, replay, renewal, duplicate intent, ownership and cancellation.
 
 **Still not verified:** PostgreSQL integration/concurrency for subscription checkout and webhooks, CI execution, recurring automatic charge/mandate, grace-period scheduler, refunds, durable webhook inbox and reconciliation. Subscription payment behavior is implemented locally but not externally validated.
+
+
+## 9. Account and migration implementation update — 2026-11-10
+
+- Login now requires `email_verified_at`; valid credentials on an unverified account return `email_not_verified` and do not create a session.
+- Added privacy-preserving verification resend: unknown, already-verified and eligible accounts all receive the same public success response; raw tokens are exposed only under the explicit non-production dev-token gate.
+- Added profile display name field, authenticated update endpoint, frontend editor and user-scoped audit event.
+- Added SQLite additive migration and PostgreSQL migration `0006_user_display_name.sql`.
+- Added a partial unique index on non-null QvaPay provider invoice UUIDs in both SQLite and PostgreSQL migrations. This prevents one provider transaction from being linked to multiple local invoices. Before applying the PostgreSQL migration to a populated database, operators must inspect existing rows for duplicate non-null provider UUIDs; migration failure must not be bypassed by dropping data.
+- API regression cases now cover unverified login/resend and profile ownership/validation.
+
+The successful CI run `42853831652` predates these latest account and migration changes. A fresh run is required before these additions are considered verified.
