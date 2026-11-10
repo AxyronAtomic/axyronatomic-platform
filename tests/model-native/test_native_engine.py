@@ -74,7 +74,7 @@ class NativeConfigTests(unittest.TestCase):
     def test_accepts_explicit_native_configuration(self):
         config = AtomicModelConfig()
         config.validate()
-        self.assertEqual(config.init, "random_normal")
+        self.assertEqual(config.init, "random")
         self.assertTrue(config.config_hash())
         self.assertEqual(AtomicModelConfig.from_dict(config.to_dict()).config_hash(), config.config_hash())
 
