@@ -27,6 +27,11 @@ from .memory import (
     MemoryEntry, MemoryErrorBase, MemoryEvent, MemoryNotFoundError,
     MemoryRevisionConflictError, MemorySchemaError, MemoryStatus, MemoryStore,
 )
+from .research import (
+    ResearchError, ResearchNotFoundError, ResearchRecord,
+    ResearchRegistry, ResearchRevisionConflictError, ResearchReview,
+    ResearchRightsError,
+)
 from .recovery import (
     CheckpointStatus, RecoveryAction, RecoveryPlan, plan_recovery,
 )
@@ -46,6 +51,8 @@ __all__ = [
     "EvidenceClaims", "SignedEvidence", "VerifiedEvidence",
     "EvidenceVerificationError", "sign_evidence", "verify_evidence",
     "CheckpointStatus", "RecoveryAction", "RecoveryPlan", "plan_recovery",
+    "ResearchRegistry", "ResearchRecord", "ResearchReview", "ResearchError",
+    "ResearchNotFoundError", "ResearchRevisionConflictError", "ResearchRightsError",
     "MemoryStore", "MemoryEntry", "MemoryEvent", "MemoryStatus",
     "MemoryErrorBase", "MemoryNotFoundError", "MemoryRevisionConflictError",
     "MemorySchemaError",
