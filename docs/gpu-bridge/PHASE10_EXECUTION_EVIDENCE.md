@@ -450,3 +450,20 @@ Commits:
 - `d32893e` — add focused tests.
 
 Remaining limitations: PostgreSQL heartbeat, experiment/job creation, job authorization, and checkpoint administration are not yet ported. No typecheck, test run, PostgreSQL integration test, migration execution, or build was performed. No live worker or GPU activity occurred.
+
+
+## 20. PostgreSQL worker heartbeat administration — 2026-11-10
+
+Added PostgreSQL support for the administrative worker heartbeat endpoint:
+
+- Heartbeat updates are conditional on a present token hash, no revocation timestamp, an unexpired token (or no configured expiry), and an allowed worker lifecycle state.
+- A successful heartbeat marks the worker active/connected and updates its last heartbeat and optional metrics. A revoked, expired, missing, or otherwise ineligible worker receives `worker_not_authorized` rather than being reactivated.
+- The API route uses this helper in PostgreSQL mode, and the route allowlist now includes only the specifically implemented heartbeat endpoint alongside summary/create/register/revoke/rotate.
+- Added fake-pool tests for the SQL authorization predicates, metrics persistence, and rejected updates. These tests remain unexecuted.
+
+Commits:
+- `2ea3a6f` — PostgreSQL heartbeat persistence.
+- `d4a5541` — API route integration and explicit PostgreSQL route allowlist.
+- `af1294b` — focused heartbeat tests.
+
+The remaining PostgreSQL admin gaps include experiment/job creation, job authorization, checkpoint operations, and complete end-to-end API verification. No tests, typecheck, build, migration, or live GPU/worker operation has been run here.
