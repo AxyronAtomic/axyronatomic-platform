@@ -5,6 +5,7 @@ import type { AppDb } from "@axyron/db";
 import type { NativeModelConfig } from "../types.ts";
 import { validateNativeModelConfig } from "../experiments/config.ts";
 import { validateAllowedActions } from "../communication/protocol.ts";
+import { generateWorkerToken, hashWorkerToken } from "../communication/auth.ts";
 import { authorizeWorkerJobAction, revokeJobAuthorizationsForWorker, validateTtlMinutes } from "./portable.ts";
 
 export function listWorkers(db: AppDb) { return db.select().from(workerSessions).orderBy(desc(workerSessions.createdAt)).all(); }
@@ -79,17 +80,47 @@ export function authorizeJobForWorker(db: AppDb, actorUserId: string, jobId: str
   return result;
 }
 
+const JOB_TRANSITIONS: Record<string, readonly string[]> = {
+  queued: ["assigned", "canceled", "failed"],
+  assigned: ["assigned", "running", "checkpointing", "paused", "recoverable", "canceled", "failed"],
+  running: ["running", "checkpointing", "paused", "recoverable", "completed", "failed", "canceled"],
+  checkpointing: ["checkpointing", "running", "paused", "recoverable", "completed", "failed", "canceled"],
+  paused: ["paused", "assigned", "running", "canceled", "failed"],
+  recoverable: ["recoverable", "assigned", "running", "canceled", "failed"],
+  completed: ["completed"],
+  failed: ["failed"],
+  canceled: ["canceled"],
+};
+
 export function updateJobStatus(db: AppDb, jobId: string, status: string, patch: { metrics?: unknown; error?: string; lastCheckpointId?: string } = {}, auth?: { workerSessionId: string; action: string }) {
   if (auth) authorizeWorkerJobAction(db, auth.workerSessionId, jobId, auth.action);
+  const job = db.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
+  if (!job) throw new Error("job_not_found");
+  if (!JOB_TRANSITIONS[job.status]?.includes(status)) throw new Error("invalid_job_transition");
   const now = new Date();
   db.update(trainingJobs).set({ status: status as any, metricsJson: patch.metrics ? JSON.stringify(patch.metrics) : undefined, error: patch.error, lastCheckpointId: patch.lastCheckpointId, updatedAt: now }).where(eq(trainingJobs.id, jobId)).run();
+}
+
+export function rotateWorkerSessionToken(db: AppDb, actorUserId: string, workerSessionId: string, ttlHours = 24) {
+  if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 168) throw new Error("invalid_token_ttl");
+  const token = generateWorkerToken();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlHours * 3_600_000);
+  db.transaction((tx) => {
+    const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
+    if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
+    tx.update(workerSessions).set({ tokenHash: hashWorkerToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null as any, tokenRotatedAt: now, updatedAt: now }).where(eq(workerSessions.id, workerSessionId)).run();
+    tx.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).run();
+    tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.worker_token_rotated", targetType: "worker_session", targetId: workerSessionId, createdAt: now }).run();
+  });
+  return { token, expiresAt };
 }
 
 export function recordCheckpoint(db: AppDb, input: { jobId: string; workerSessionId: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified: boolean; transferred: boolean; meta?: unknown }) {
   return db.transaction((tx) => {
     authorizeWorkerJobAction(tx as any, input.workerSessionId, input.jobId, "checkpoint");
     const id = randomUUID(); const now = new Date();
-    tx.insert(trainingCheckpoints).values({ id, jobId: input.jobId, step: input.step, uri: input.uri, sha256: input.sha256, bytes: input.bytes, verified: input.verified, transferred: input.transferred, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
+    tx.insert(trainingCheckpoints).values({ id, jobId: input.jobId, step: input.step, uri: input.uri, sha256: input.sha256, bytes: input.bytes, verified: false, transferred: false, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
     tx.update(trainingJobs).set({ status: "checkpointing" as any, lastCheckpointId: id, updatedAt: now }).where(eq(trainingJobs.id, input.jobId)).run();
     return { id };
   });
