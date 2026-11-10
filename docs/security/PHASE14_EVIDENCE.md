@@ -26,12 +26,12 @@
 | RBAC/authorization | PARTIAL; UNVERIFIED | `requireAuth`/`requireAdmin` exist; exhaustive route/ownership matrix and negative tests not evidenced |
 | Distributed rate limiting | BLOCKED / NOT IMPLEMENTED | Existing documentation only records local login throttling; no shared Redis/Postgres limiter verified |
 | Admin operations/audit trail | UNVERIFIED | Components are documented as locally implemented; completeness, append-only protection and production retention not demonstrated |
-| Load testing | NOT RUN | No isolated target and safe workload profile/evidence supplied |
-| Concurrency testing | PARTIAL | Existing local idempotency tests are not multi-process or PostgreSQL concurrency evidence |
-| Failure/recovery tests | NOT RUN | Requires isolated disposable DB/storage and explicit recovery fixtures |
+| Load testing | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines bounded synthetic k6 profile; no isolated target/results supplied |
+| Concurrency testing | PLAN DOCUMENTED; PARTIAL LOCAL ONLY | `SAFE_VALIDATION_PLAN.md` defines PostgreSQL multi-process cases; existing local idempotency tests are not distributed evidence |
+| Failure/recovery tests | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines isolated, bounded drills; no drill results are available |
 | Observability/metrics/alerts | UNVERIFIED | No verified runtime dashboards, alert rules or telemetry export evidence |
 | Backups/restoration | NOT VERIFIED | No backup artifact, checksum, retention evidence or isolated restore log reviewed |
-| Incident response | DOCUMENTATION REQUIRED | Runbook to be completed with actual providers, contacts, access paths and escalation ownership |
+| Incident response | TEMPLATE DOCUMENTED; EXERCISE PENDING | `INCIDENT_RESPONSE.md` supplies containment/recovery procedures; operator contacts, provider paths and tabletop evidence remain unverified |
 | Supply chain | CONFIGURED; RUN PENDING | Gitleaks, npm audit and PR dependency review configured; action pinning/SBOM/provenance remain open |
 
 ## Initial findings (provisional severity)
