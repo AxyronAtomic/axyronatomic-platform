@@ -5,6 +5,12 @@
 **Platform repository:** `korzadi/axyronatomic-platform`  
 **Model repository:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 
+## Official scale targets
+
+- **Model size:** 250B parameters.
+- **Context window:** 125,000 tokens (125K).
+- These are final design targets, not claims about an existing trained model. The current experimental implementation does not yet validate 125K context. Long-context architecture, positional encoding, efficient attention, training curriculum, full-window retrieval/quality tests, and multi-GPU distributed training must be implemented and measured before claiming support.
+
 ## Purpose
 
 **AXYRON ATOMIC — Autonomous Evolution Engine** is the official name of the native language model. The autonomous evolution engine is the separate software system being developed to manage experiments around that model. The model name must not be confused with a claim that the orchestration software is already autonomous or complete.
