@@ -46,9 +46,13 @@ export class ResumableObjectTransfers {
     expectedSha256: string; partSizeBytes: number; ttlMs?: number;
   }): Promise<TransferSession> {
     await this.assertAuthorized(input.workerId, input.jobId, "upload");
-    if (!input.objectKey || !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
+    if (!input.objectKey || input.objectKey.startsWith("/") || input.objectKey.includes("\\") ||
+        /[\\x00-\\x1f\\x7f]/.test(input.objectKey) ||
+        input.objectKey.split("/").some(part => !part || part === "." || part === "..") ||
+        !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
         !validHash(input.expectedSha256) || !Number.isSafeInteger(input.partSizeBytes) ||
-        input.partSizeBytes < 5 * 1024 * 1024 || input.partSizeBytes > 5 * 1024 * 1024 * 1024) {
+        input.partSizeBytes < 5 * 1024 * 1024 || input.partSizeBytes > 5 * 1024 * 1024 * 1024 ||
+        Math.ceil(input.totalBytes / input.partSizeBytes) > 10_000) {
       throw new Error("transfer_input_invalid");
     }
     const ttl = input.ttlMs ?? 24 * 60 * 60 * 1000;

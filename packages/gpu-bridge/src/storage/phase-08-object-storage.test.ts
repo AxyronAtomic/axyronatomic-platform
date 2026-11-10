@@ -113,3 +113,17 @@ test("recovers when provider committed multipart data but completion response wa
   assert.equal(receipt.sha256, hash(data));
   assert.equal((await sessions.get(session.id))?.status, "completed");
 });
+
+test("rejects unsafe object keys and multipart plans exceeding provider part limits", async () => {
+  const storage = memoryMultipartStore();
+  const service = new ResumableObjectTransfers(storage, new MemorySessions(), async () => true);
+  const valid = {
+    workerId: "worker-limit", jobId: "job-limit", totalBytes: 1,
+    expectedSha256: hash(new Uint8Array([1])), partSizeBytes: 5 * 1024 * 1024,
+  };
+  await assert.rejects(service.start({ ...valid, objectKey: "../escape.bin" }), /transfer_input_invalid/);
+  await assert.rejects(service.start({
+    ...valid, objectKey: "too-many-parts.bin",
+    totalBytes: 10_001 * 5 * 1024 * 1024,
+  }), /transfer_input_invalid/);
+});
