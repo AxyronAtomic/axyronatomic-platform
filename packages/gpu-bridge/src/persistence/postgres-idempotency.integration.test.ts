@@ -51,8 +51,7 @@ test("PostgreSQL GPU Bridge idempotency atomically admits one concurrent owner a
 });
 
 test("PostgreSQL GPU Bridge replay nonce rejects reuse by another request across connections", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
-  await withDatabase(async pool => {
-    const worker = (await pool.query("SELECT id FROM worker_sessions WHERE label='integration worker' ORDER BY created_at DESC LIMIT 1")).rows[0].id as string;
+  await withDatabase(async (pool, worker) => {
     const nonce = randomUUID();
     const outcomes = await Promise.all([
       consumePgProtocolNonce(pool, worker, nonce, randomUUID()),
