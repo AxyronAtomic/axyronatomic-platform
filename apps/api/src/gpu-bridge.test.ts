@@ -7,7 +7,7 @@ import { hashPassword, makeToken } from "./lib/auth.ts";
 import { sessions, users } from "@axyron/db";
 
 function setup() {
-  state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
+  state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM protocol_replay_nonces; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
 }
 function createUser(role: "admin"|"user") {
   const id = randomUUID(); const now = new Date(); const token = makeToken();
