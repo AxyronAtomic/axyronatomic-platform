@@ -120,5 +120,13 @@ test("idempotency failure and abandon outcomes are fenced by the active lease", 
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=? WHERE request_id=?").run(Date.now()-1000, expiredAbandonRequest.requestId);
   assert.equal(abandonIdempotentRequest(db, w.id, expiredAbandonRequest.requestId, expiredAbandonClaim.ownerToken), false);
 
+  // A nonce is single-use per worker session, even when the requestId changes.
+  const nonceOwnerRequest = { ...base, requestId:"req-nonce-owner-12345", nonce:"nonce-reused-123456", idempotencyKey:"req-nonce-owner-12345" };
+  const nonceOwnerClaim = await claimIdempotentRequest(db, nonceOwnerRequest);
+  assert.equal(nonceOwnerClaim.kind, "fresh");
+  const nonceReplayRequest = { ...base, requestId:"req-nonce-replay-12345", nonce:"nonce-reused-123456", idempotencyKey:"req-nonce-replay-12345" };
+  const nonceReplayClaim = await claimIdempotentRequest(db, nonceReplayRequest);
+  assert.deepEqual(nonceReplayClaim, { kind: "conflict", reason: "idempotency_nonce_conflict" });
+
   sqlite.close();
 });
