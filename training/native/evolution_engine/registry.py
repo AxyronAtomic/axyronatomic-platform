@@ -95,16 +95,20 @@ class ExperimentRegistry:
     """
 
     def __init__(self, database_path: str | Path, *, timeout_seconds: float = 10.0):
-        self.database_path = str(database_path)
-        if self.database_path == ":memory:":
+        raw_path = str(database_path)
+        if raw_path == ":memory:":
             raise ValueError("persistent_registry_requires_file_backed_database")
-        if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
-            raise ValueError("registry_timeout_must_be_positive")
+        if (
+            not isinstance(timeout_seconds, (int, float))
+            or isinstance(timeout_seconds, bool)
+            or not 0 < timeout_seconds < float("inf")
+        ):
+            raise ValueError("registry_timeout_must_be_positive_and_finite")
+        self.database_path = str(Path(raw_path).expanduser())
         self.timeout_seconds = float(timeout_seconds)
-        if self.database_path != ":memory:":
-            Path(self.database_path).expanduser().resolve().parent.mkdir(
-                parents=True, exist_ok=True
-            )
+        Path(self.database_path).resolve().parent.mkdir(
+            parents=True, exist_ok=True
+        )
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
