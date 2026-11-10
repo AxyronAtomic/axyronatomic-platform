@@ -91,3 +91,25 @@ test("refuses to issue a receipt when committed object bytes differ from provide
   );
   assert.equal(await storage.get(session.objectKey + ".receipt.json"), null);
 });
+
+test("recovers when provider committed multipart data but completion response was lost", async () => {
+  const base = memoryMultipartStore();
+  const storage: ObjectStorageProvider = {
+    ...base,
+    async completeMultipart(input) {
+      await base.completeMultipart(input);
+      throw new Error("simulated_network_disconnect_after_provider_commit");
+    },
+  };
+  const sessions = new MemorySessions();
+  const service = new ResumableObjectTransfers(storage, sessions, async () => true);
+  const data = new TextEncoder().encode("recover-after-lost-response");
+  const session = await service.start({
+    workerId: "worker-recover", jobId: "job-recover", objectKey: "jobs/job-recover/artifact.bin",
+    totalBytes: data.byteLength, expectedSha256: hash(data), partSizeBytes: 5 * 1024 * 1024,
+  });
+  await service.resumePart({ transferId: session.id, workerId: "worker-recover", jobId: "job-recover", partNumber: 1, bytes: data });
+  const receipt = await service.complete({ transferId: session.id, workerId: "worker-recover", jobId: "job-recover" });
+  assert.equal(receipt.sha256, hash(data));
+  assert.equal((await sessions.get(session.id))?.status, "completed");
+});

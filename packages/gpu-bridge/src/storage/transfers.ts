@@ -118,10 +118,23 @@ export class ResumableObjectTransfers {
     if (session.parts.length !== expectedParts || session.parts.some((part, i) => part.partNumber !== i + 1)) {
       throw new Error("transfer_parts_incomplete");
     }
-    const completed = await this.storage.completeMultipart({
-      uploadId: session.uploadId, key: session.objectKey,
-      parts: session.parts.map(part => ({ partNumber: part.partNumber, sha256: part.sha256 })),
-    });
+    let completed: { key: string; sha256: string; bytes: number; manifestKey: string };
+    try {
+      completed = await this.storage.completeMultipart({
+        uploadId: session.uploadId, key: session.objectKey,
+        parts: session.parts.map(part => ({ partNumber: part.partNumber, sha256: part.sha256 })),
+      });
+    } catch (completionError) {
+      // A worker/process may lose the response after the provider committed the multipart object.
+      // Recover idempotently from the committed bytes instead of treating that as a permanent failure.
+      const alreadyCommitted = await this.storage.get(session.objectKey).catch(() => null);
+      if (!alreadyCommitted || alreadyCommitted.byteLength !== session.totalBytes ||
+          sha256(alreadyCommitted) !== session.expectedSha256) throw completionError;
+      completed = {
+        key: session.objectKey, sha256: session.expectedSha256, bytes: alreadyCommitted.byteLength,
+        manifestKey: `${session.objectKey}.manifest.json`,
+      };
+    }
     // Do not trust provider completion metadata alone: read the committed object
     // back and verify the actual bytes before issuing a durable receipt.
     if (completed.bytes !== session.totalBytes || completed.sha256 !== session.expectedSha256) {
