@@ -69,6 +69,29 @@ auth.post("/register", async (c) => {
   return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
 });
 
+
+auth.post("/email-verification/request", async (c) => {
+  const parsed = z.object({ email: emailSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const exposeDevTokens = shouldExposeDevAuthTokens(process.env as Record<string, string | undefined>);
+  if (isPg()) {
+    const user = (await pg().query(`SELECT id,email,email_verified_at FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email])).rows[0];
+    if (user && !user.email_verified_at) {
+      const token = await createAuthTokenPg(user.id, "email_verify", 24 * 60 * 60_000);
+      await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+      return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
+    }
+    return c.json({ ok: true });
+  }
+  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
+  if (user && !user.emailVerifiedAt) {
+    const token = createAuthTokenSqlite(user.id, "email_verify", 24 * 60 * 60_000);
+    await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+    return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
+  }
+  return c.json({ ok: true });
+});
+
 auth.post("/verify-email", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(body);
@@ -147,9 +170,11 @@ auth.post("/login", async (c) => {
     const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
     if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
     const u = (await pg().query(`SELECT * FROM users WHERE email=$1 LIMIT 1`, [email])).rows[0];
-    const ok = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    const credentialsOk = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    const ok = credentialsOk && !!u.email_verified_at;
     await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
-    if (!ok || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    if (!credentialsOk || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    if (!u.email_verified_at) return c.json({ ok: false, error: "email_not_verified" }, 403);
     const token = makeToken(); const sessionId = randomUUID();
     await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
     return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
@@ -157,9 +182,11 @@ auth.post("/login", async (c) => {
   const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();
   if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
   const user = state.db.select().from(users).where(eq(users.email, email)).get();
-  const ok = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
+  const credentialsOk = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
+  const ok = credentialsOk && !!user.emailVerifiedAt;
   state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
-  if (!ok || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (!credentialsOk || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (!user.emailVerifiedAt) return c.json({ ok: false, error: "email_not_verified" }, 403);
   const token = makeToken(); const sessionId = randomUUID();
   state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
