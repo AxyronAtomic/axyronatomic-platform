@@ -91,7 +91,9 @@ export const invoices = sqliteTable("invoices", {
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   paidAt: integer("paid_at", { mode: "timestamp_ms" }),
-});
+}, (t) => ({
+  providerInvoiceUnique: uniqueIndex("invoices_provider_invoice_unique").on(t.providerInvoiceId).where(sql`${t.providerInvoiceId} is not null`),
+}));
 
 export const gpuJobs = sqliteTable("gpu_jobs", {
   id: text("id").primaryKey(),
