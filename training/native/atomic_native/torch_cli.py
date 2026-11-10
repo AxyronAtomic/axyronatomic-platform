@@ -16,7 +16,7 @@ def _config_kwargs(args):
         "d_ff": args.ff_width,
         "dropout": args.dropout,
         "seed": args.seed,
-        "init": "random_normal",
+        "init": "random",
     }
 
 
