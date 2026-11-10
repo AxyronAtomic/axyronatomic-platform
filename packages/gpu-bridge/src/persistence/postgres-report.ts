@@ -105,8 +105,9 @@ export async function processPgWorkerReport(
               checkpoint.meta === undefined ? null : JSON.stringify(checkpoint.meta), now],
           );
           const changed = await client.query(
-            `UPDATE training_jobs SET status='checkpointing', last_checkpoint_id=$3, updated_at=$4
-              WHERE id=$1 AND status=$2 AND worker_session_id=$5`,
+            `UPDATE training_jobs SET status='checkpointing', worker_session_id=COALESCE(worker_session_id,$5),
+                  last_checkpoint_id=$3, updated_at=$4
+              WHERE id=$1 AND status=$2 AND (worker_session_id IS NULL OR worker_session_id=$5)`,
             [env.jobId, job.status, checkpointId, now, env.workerSessionId],
           );
           if (changed.rowCount !== 1) throw new Error("job_checkpoint_conflict");
