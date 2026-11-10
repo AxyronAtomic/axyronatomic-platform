@@ -35,5 +35,5 @@ export async function verifyStoredCheckpoint(
   if (head.sha256 && head.sha256 !== manifest.sha256) {
     return { ok: false, reason: "storage_metadata_hash_mismatch" };
   }
-  return { ok: true, actualHex: verified.actualHex };
+  return { ok: true, actualHex: sha256Hex(bytes) };
 }
