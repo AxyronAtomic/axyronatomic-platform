@@ -13,7 +13,10 @@ export const gpuBridge = new Hono<Authed>();
 gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
   // Mutating admin controllers below remain SQLite-only. Read-only summary has
   // an explicit PostgreSQL implementation and is safe to serve in either mode.
-  if (isPostgresRuntime() && !(c.req.method === "GET" && c.req.path.endsWith("/summary"))) {
+  const pgReadOnlySummary = c.req.method === "GET" && c.req.path.endsWith("/summary");
+  const pgCreateWorker = c.req.method === "POST" && c.req.path.endsWith("/workers");
+  const pgRegisterWorker = c.req.method === "POST" && /\/workers\/[^/]+\/register$/.test(c.req.path);
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
