@@ -1,15 +1,15 @@
 # Phase 15 — Upstream branch reconciliation report
 
-**Date:** 2026-11-10 (refreshed after integration PR CI run 42903142548)  
+**Date:** 2026-11-10 (historical branch-divergence snapshot captured before PR #52 merge)  
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Working branch:** `phase/15-production-launch`  
 **Comparison baseline:** `master`  
 **Master SHA reviewed:** `de674cce5d8e9b27762e7e788f185bb359a18060`  
 **Decision:** HOLD / NO-GO. This is a repository review, not launch authorization.
 
-## 1. Current branch divergence against master
+## 1. Branch divergence snapshot before PR #52 merge
 
-Counts below are the current GitHub compare results retrieved on 2026-11-10. “Ahead” is commits reachable from the phase branch but not master; “behind” is commits reachable from master but not the phase branch. These counts are branch-relative and are not additive project progress.
+Counts below are the GitHub compare results retrieved on 2026-11-10 against master SHA `de674cce5d8e9b27762e7e788f185bb359a18060`, before PR #52 was merged. They are historical and must not be read as current branch counts. “Ahead” is commits reachable from the phase branch but not master; “behind” is commits reachable from master but not the phase branch. These counts are branch-relative and are not additive project progress.
 
 | Branch | Ahead | Behind |
 |---|---:|---:|
@@ -56,8 +56,9 @@ No deployment, provider provisioning, payment activation, model training, weight
 - Launch-readiness audit: documented.
 - Operations/migration runbook: documented.
 - Branch reconciliation report: refreshed against current GitHub compare results.
-- Integration PR: [#52](https://github.com/AxyronAtomic/axyronatomic-platform/pull/52).
-- CI run on PR head `ec35b96cfa541ed014205d10cef511f364fc7860`: run `42903142548`; `test` and `native-torch` both completed successfully.
+- Integration PR: [#52](https://github.com/AxyronAtomic/axyronatomic-platform/pull/52), merged into `master` as `6afc0a4f08e64be88434521ebf4c11d7162532fe`.
+- CI run on the final PR head `b36431e362a78234ffeec2504b732ac02db8c631`: run `42903721975`; `test` and `native-torch` both completed successfully.
 - CI scope: repository tests, typecheck, workspace builds, Edge checks, Cloudflare bundle dry run, isolated PostgreSQL integration and CPU native-model test/smoke workflow. This does not establish service-real production gates.
+- Post-merge branch comparison: `phase/15-production-launch` is now 0 ahead / 403 behind `master`; all its source commits are contained in the merged history.
 - Production gates G3–G13: remain blocked pending current, reproducible evidence.
 - Release decision: **NO-GO**.
