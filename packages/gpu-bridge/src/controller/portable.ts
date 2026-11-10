@@ -1,9 +1,10 @@
-import { and, eq, gt, isNull, lt } from "drizzle-orm";
-import { auditLog, jobAuthorizations, protocolReplayNonces, trainingJobs, workerSessions } from "@axyron/db";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { auditLog, jobAuthorizations, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import { createHash, randomUUID } from "node:crypto";
 import { parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction } from "../communication/protocol.ts";
 import { canonicalize } from "../communication/canonical.ts";
+import { consumeProtocolNonce } from "../communication/idempotency.ts";
 
 export class InMemoryReplayGuard {
   private seen = new Set<string>();
@@ -68,37 +69,12 @@ export function revokeJobAuthorizationsForWorker(db: AppDb, actorUserId: string 
   db.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_auth_revoked_worker", targetType: "worker_session", targetId: workerSessionId, createdAt: now }).run();
 }
 
-export function consumeProtocolNonceDurably(db: AppDb, workerSessionId: string, nonce: string, requestId: string, retentionMs = 10 * 60_000) {
-  validateIdentifier(workerSessionId, "worker_session_id");
-  validateIdentifier(nonce, "nonce");
-  validateIdentifier(requestId, "request_id");
-  if (!Number.isSafeInteger(retentionMs) || retentionMs < 60_000 || retentionMs > 24 * 60 * 60_000) throw new Error("invalid_nonce_retention");
-  const now = new Date();
-  try {
-    return db.transaction((tx) => {
-      tx.delete(protocolReplayNonces).where(lt(protocolReplayNonces.expiresAt, now)).run();
-      tx.insert(protocolReplayNonces).values({
-        id: randomUUID(),
-        workerSessionId,
-        nonce,
-        requestId,
-        expiresAt: new Date(now.getTime() + retentionMs),
-        createdAt: now,
-      }).run();
-      return true;
-    });
-  } catch {
-    // A unique worker+nonce collision is a replay; fail closed for any storage error.
-    return false;
-  }
-}
-
 export function validateWorkerEnvelope(db: AppDb, replay: InMemoryReplayGuard, input: unknown) {
   const env = parseEnvelope(input);
   validateEnvelopeFreshness(env);
   assertAllowedWorkerAction(env);
   const rk = replayKeySync(env);
-  if (!consumeProtocolNonceDurably(db, env.workerSessionId, env.nonce, env.requestId)) throw new Error("replay_detected");
+  if (!consumeProtocolNonce(db, env.workerSessionId, env.nonce, env.requestId)) throw new Error("replay_detected");
   replay.check(rk);
   const action = env.type.startsWith("job.") ? (env.type === "job.accept" ? "report" : env.type.replace("job.", "")) : env.type.replace("worker.", "");
   if (env.jobId) authorizeWorkerJobAction(db, env.workerSessionId, env.jobId, action);
