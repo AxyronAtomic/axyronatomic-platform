@@ -25,7 +25,7 @@ app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "dev
 app.route("/api/system", system);
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
-  integration: (process.env.MODAL_AXYRON_ENDPOINT_BASE_URL || (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID)) ? "configured" : "pending",
+  integration: (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID) ? "configured" : "pending",
   paidExecutionAuthorized: /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || ""),
   model: {
     id: "Korzadi/AXYRON-ATOMIC-2",
