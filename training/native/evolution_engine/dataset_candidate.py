@@ -262,6 +262,32 @@ class DatasetCandidateRegistry:
             raise DatasetCandidateNotFoundError(candidate_id)
         return self._row(row)
 
+
+    def list(self, *, limit: int = 100, offset: int = 0,
+             status: DatasetCandidateStatus | None = None) -> tuple[DatasetCandidate, ...]:
+        """Return a stable page of candidates, optionally filtered by lifecycle state."""
+        if (not isinstance(limit, int) or isinstance(limit, bool)
+                or not 1 <= limit <= 1000):
+            raise ValueError("dataset_candidate_limit_must_be_between_1_and_1000")
+        if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+            raise ValueError("dataset_candidate_offset_must_be_nonnegative")
+        if status is not None and not isinstance(status, DatasetCandidateStatus):
+            raise ValueError("invalid_dataset_candidate_status_filter")
+        with closing(self._connect()) as db:
+            if status is None:
+                rows = db.execute(
+                    """SELECT * FROM dataset_candidates
+                       ORDER BY created_at, candidate_id LIMIT ? OFFSET ?""",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    """SELECT * FROM dataset_candidates WHERE status=?
+                       ORDER BY created_at, candidate_id LIMIT ? OFFSET ?""",
+                    (status.value, limit, offset),
+                ).fetchall()
+        return tuple(self._row(row) for row in rows)
+
     def history(self, candidate_id: str) -> tuple[DatasetCandidateEvent, ...]:
         self.get(candidate_id)
         with closing(self._connect()) as db:

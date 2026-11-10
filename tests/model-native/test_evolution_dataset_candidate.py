@@ -85,6 +85,24 @@ class DatasetCandidateRegistryTests(unittest.TestCase):
         self.assertEqual(self.registry.get(candidate.candidate_id).status,
                          DatasetCandidateStatus.PENDING)
 
+
+    def test_list_is_stable_paginated_and_status_filterable(self):
+        first = self.registry.create_from_learning(self.proposal.proposal_id)
+        all_items = self.registry.list(limit=10)
+        self.assertEqual([item.candidate_id for item in all_items],
+                         [first.candidate_id])
+        approved = self.registry.review(first.candidate_id, expected_revision=0,
+            decision="approved", reason="approved", evidence_sha256=self.evidence,
+            operator_approval=True)
+        self.assertEqual(self.registry.list(status=DatasetCandidateStatus.APPROVED),
+                         (approved,))
+        self.assertEqual(self.registry.list(status=DatasetCandidateStatus.PENDING), ())
+        self.assertEqual(self.registry.list(limit=1, offset=1), ())
+        with self.assertRaises(ValueError):
+            self.registry.list(limit=0)
+        with self.assertRaises(ValueError):
+            self.registry.list(offset=-1)
+
     def test_manifest_digest_and_event_history_are_stable(self):
         candidate = self.registry.create_from_learning(self.proposal.proposal_id)
         self.assertEqual(candidate.manifest_sha256,
