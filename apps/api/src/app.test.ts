@@ -389,4 +389,6 @@ test("QvaPay reconciliation is admin-only and fails closed without app credentia
   const noCredentials = await app.request(path, { method: "POST", headers: u.h });
   assert.equal(noCredentials.status, 503);
   assert.equal((await noCredentials.json()).error, "qvapay_app_credentials_required");
+  const page = await app.request("/api/admin/qvapay/reconcile-page", { method: "POST", headers: u.h, body: JSON.stringify({ page: 1, take: 50 }) });
+  assert.equal(page.status, 503);
 });
