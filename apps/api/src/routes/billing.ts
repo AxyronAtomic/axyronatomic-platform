@@ -283,7 +283,7 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
     return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
   }
   const updated = state.db.update(subscriptions).set({ status: "canceled" })
-    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"])))).run();
+    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
   const changed = Number((updated as any)?.changes ?? 0);
   if (changed !== 1) return c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
   state.db.insert(auditLog).values({
