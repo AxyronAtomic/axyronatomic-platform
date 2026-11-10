@@ -240,3 +240,55 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed" }, 500);
   }
 });
+
+
+billing.get("/subscriptions", async (c) => {
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT s.id,s.status,s.current_period_end,s.created_at,p.id AS plan_id,p.name AS plan_name,p.price_cents,p.currency,p.included_credits
+       FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+       WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 100`,
+      [userId],
+    );
+    return c.json({ ok: true, subscriptions: result.rows });
+  }
+  const rows = state.db.select({
+    id: subscriptions.id, status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd,
+    createdAt: subscriptions.createdAt, planId: plans.id, planName: plans.name,
+    priceCents: plans.priceCents, currency: plans.currency, includedCredits: plans.includedCredits,
+  }).from(subscriptions).innerJoin(plans, eq(plans.id, subscriptions.planId))
+    .where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(100).all();
+  return c.json({ ok: true, subscriptions: rows });
+});
+
+billing.post("/subscriptions/:id/cancel", async (c) => {
+  const userId = c.get("user").id;
+  const subscriptionId = c.req.param("id");
+  const now = new Date();
+  if (isPg()) {
+    const result = await tx(async (cx) => {
+      const updated = await cx.query(
+        `UPDATE subscriptions SET status='canceled' WHERE id=$1 AND user_id=$2 AND status IN ('active','past_due') RETURNING id`,
+        [subscriptionId, userId],
+      );
+      if (updated.rowCount !== 1) return false;
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'subscription.canceled','subscription',$3,'{}'::jsonb,$4)`,
+        [randomUUID(), userId, subscriptionId, now],
+      );
+      return true;
+    });
+    return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
+  }
+  const updated = state.db.update(subscriptions).set({ status: "canceled" })
+    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), eq(subscriptions.status, "active"))).run();
+  const changed = Number((updated as any)?.changes ?? 0);
+  if (changed !== 1) return c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
+  state.db.insert(auditLog).values({
+    id: randomUUID(), actorUserId: userId, action: "subscription.canceled",
+    targetType: "subscription", targetId: subscriptionId, metaJson: "{}", createdAt: now,
+  }).run();
+  return c.json({ ok: true });
+});
