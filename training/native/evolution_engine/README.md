@@ -142,3 +142,17 @@ This is the first Core coordination kernel, not a complete autonomous supervisor
 - approved proposals are records for a separately governed learning workflow, **not** training examples and are never automatically injected into a corpus.
 
 This is an initial Learning Engine governance primitive. It does not generate lessons, infer gradients, update model weights, alter datasets, or launch training. A future, separately reviewed adapter must transform approved proposals into versioned dataset candidates with license/provenance manifests and independent evaluation.
+
+
+## Evolution Engine — evidence-bound evaluation coordination
+
+`evolution.py` connects the experiment registry, current champion record, and validation comparison policy:
+
+- accepts only completed candidate experiments;
+- requires the incumbent validation report to match the active champion's experiment, checkpoint, and report hashes;
+- requires the candidate and policy to use the champion's evaluation suite and policy;
+- compares validation-only metrics using the existing fixed policy;
+- records the canonical comparison SHA-256 in the experiment event history and transitions the candidate to `EVALUATED`;
+- reports promotion eligibility without promoting the candidate or changing champion state.
+
+Champion promotion remains a separate explicit operation requiring its own operator approval. The coordinator does not launch training, access test-split metrics, alter weights, or deploy models.
