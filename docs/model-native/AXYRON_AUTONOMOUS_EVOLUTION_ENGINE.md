@@ -76,7 +76,7 @@ grown_model, growth_manifest = grow_native_model(
 
 - Verifies the parent's checkpoint digest, native lineage, and configuration hash.
 - Confirms every parent tensor is preserved in the grown model (the position table may only append rows).
-- Writes a new standard resumable checkpoint and refuses to overwrite the parent.
+- Writes a new standard resumable checkpoint and atomically reserves both output paths so neither an existing checkpoint nor its manifest can be overwritten.
 - Carries forward tokenizer/corpus hashes and the parent training step.
 - Records the parent checkpoint digest and growth manifest in the child checkpoint.
 - Creates a fresh AdamW optimizer with empty moment state; scheduler state is deliberately reset. The next `train_native(..., resume=child_path)` stage reconstructs its scheduler for the new stage.
