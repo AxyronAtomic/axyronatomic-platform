@@ -41,7 +41,7 @@ The `.manifest.json` digest detects byte changes. It does not prove who created 
 
 ## Resource envelope
 
-`resource_estimate.py` includes a 10B preset. It reports parameter count, FP32 weights/gradients/AdamW state, mixed-precision overhead (without assuming persistent storage shrinks), activation proxy, checkpoint sizes, total estimate, and strategies. On CUDA, `torch_train.py` can compare the estimate plus safety margin against total and real free memory before model creation. `validate_hardware`/memory-fit checks reject insufficient free memory unless the documented override is used; the override does not change the estimate. Estimates and activation/memory checks are planning proxies, not measured peak memory.
+`resource_estimate.py` includes a historical/intermediate 10B preset; this is not the final model target. The final target is 250B parameters and requires a separately designed and validated distributed training strategy. It reports parameter count, FP32 weights/gradients/AdamW state, mixed-precision overhead (without assuming persistent storage shrinks), activation proxy, checkpoint sizes, total estimate, and strategies. On CUDA, `torch_train.py` can compare the estimate plus safety margin against total and real free memory before model creation. `validate_hardware`/memory-fit checks reject insufficient free memory unless the documented override is used; the override does not change the estimate. Estimates and activation/memory checks are planning proxies, not measured peak memory.
 
 ## Verification
 
