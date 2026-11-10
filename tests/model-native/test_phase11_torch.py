@@ -36,6 +36,21 @@ class NativeTokenizerTests(unittest.TestCase):
    path=os.path.join(td,'tokenizer.json'); tok=ByteBPETokenizer.train(['texto autorizado'],vocab_size=280)
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
+class NativeCheckpointPersistenceTests(unittest.TestCase):
+ def test_atomic_replace_preserves_previous_file_when_writer_fails(self):
+  import tempfile
+  from atomic_native.torch_train import _atomic_replace
+  with tempfile.TemporaryDirectory() as td:
+   path=os.path.join(td,"checkpoint.bin")
+   with open(path,"wb") as handle: handle.write(b"previous-valid-checkpoint")
+   def fail_writer(handle):
+    handle.write(b"partial-new-checkpoint")
+    raise RuntimeError("simulated_write_failure")
+   with self.assertRaisesRegex(RuntimeError,"simulated_write_failure"):
+    _atomic_replace(path,fail_writer)
+   with open(path,"rb") as handle: self.assertEqual(handle.read(),b"previous-valid-checkpoint")
+   self.assertEqual(os.listdir(td),["checkpoint.bin"])
+
 class NativeTorchModelTests(unittest.TestCase):
  def test_native_config_uses_explicit_random_initialization_contract(self):
   cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64)
