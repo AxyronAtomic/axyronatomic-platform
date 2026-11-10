@@ -4,7 +4,7 @@
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Branch:** `phase/13-saas-payments`  
 **Integration target:** `master` only. Never modify `main`.  
-**PR:** https://github.com/AxyronAtomic/axyronatomic-platform/pull/35 (DRAFT / WIP)
+**PR:** https://github.com/AxyronAtomic/axyronatomic-platform/pull/36 (DRAFT / WIP)
 
 ## Progress measurement
 
@@ -97,7 +97,7 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 - Phase 9 has 7 commits / 12 files not yet integrated into `master`; it includes edge-runtime split and portability guards. Review before integration where relevant.
 - Phase 12 has 14 commits / 8 files not yet integrated into `master`; it modifies inference API, GPU orchestrator and chat integration. Phase 13 does not merge it implicitly.
 - Phase 14 has 43 commits / 26 files and overlaps Phase 13 in `apps/api/src/routes/auth.ts` and `apps/api/src/routes/billing.ts`; reconcile these changes before combining the branches.
-- Phase 13 remains isolated in draft PR #35 to `master`; it is 58 commits ahead, 0 behind. Do not merge before fresh CI and acceptance.
+- Phase 13 remains isolated in draft PR #36 to `master`; it is 58 commits ahead, 0 behind. Do not merge before fresh CI and acceptance.
 - Phase 6, 8, 10, 11 and 15 remain separate branches; do not merge unrelated work into Phase 13.
 - Never modify `main`.
 
