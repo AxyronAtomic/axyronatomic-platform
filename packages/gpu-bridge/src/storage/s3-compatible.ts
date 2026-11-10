@@ -157,7 +157,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const kRegion = hmac(kDate, this.region);
     const kService = hmac(kRegion, "s3");
     const kSigning = hmac(kService, "aws4_request");
-    const signature = hmac(kSigning, stringToSign, "hex");
+    const signature = hmac(kSigning, stringToSign, "hex" as any);
     headers.authorization = `AWS4-HMAC-SHA256 Credential=${this.accessKeyId}/${scope}, SignedHeaders=${signedNames.join(";")}, Signature=${signature}`;
 
     const controller = new AbortController();
@@ -166,7 +166,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       const response = await fetch(url, {
         method: input.method,
         headers,
-        body: payload.byteLength ? Buffer.from(payload) : undefined,
+        body: payload.length ? Buffer.from(payload) : undefined,
         signal: controller.signal,
         redirect: "error",
       });
