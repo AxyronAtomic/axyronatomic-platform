@@ -271,7 +271,7 @@ test("PostgreSQL job authorization locks and claims the job before creating scop
   assert.ok(calls.includes("COMMIT"));
 });
 
-test("PostgreSQL job authorization rejects unsafe actions and rolls back job claims", async () => {
+test("PostgreSQL job authorization rejects unsafe actions before opening a transaction", async () => {
   const calls: string[] = [];
   const pool = {
     async connect() {
