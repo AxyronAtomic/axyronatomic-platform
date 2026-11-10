@@ -4,7 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { auditLog, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
-import { requireAdmin, requireAuth, type Authed } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { recoverInferenceJobsPg } from "../lib/inference-jobs-pg.ts";
@@ -33,7 +33,7 @@ admin.get("/summary", async (c) => {
   });
 });
 
-admin.post("/inference/recover", async (c) => {
+admin.post("/inference/recover", requirePermission("inference:recover"), async (c) => {
   if (!isPg()) return c.json({ ok: false, error: "pg_recovery_requires_postgres" }, 501);
   const body = await c.req.json().catch(() => ({}));
   const parsed = z.object({ olderThanMinutes: z.number().int().min(1).max(10080).default(30), limit: z.number().int().min(1).max(500).default(50) }).safeParse(body ?? {});
@@ -46,7 +46,7 @@ admin.post("/inference/recover", async (c) => {
   return c.json({ ok: true, recovery: summary });
 });
 
-admin.post("/plans", async (c) => {
+admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(0).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -59,7 +59,7 @@ admin.post("/plans", async (c) => {
   return c.json({ ok: true, id }, 201);
 });
 
-admin.post("/subscriptions/assign", async (c) => {
+admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ userId: z.string().uuid(), planId: z.string().min(1), status: z.enum(["active", "past_due", "canceled", "expired"]).default("active"), periodDays: z.number().int().min(1).max(366).default(30) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -85,7 +85,7 @@ admin.post("/subscriptions/assign", async (c) => {
   return c.json({ ok: true, id }, 201);
 });
 
-admin.post("/credits/adjust", async (c) => {
+admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -96,7 +96,7 @@ admin.post("/credits/adjust", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.post("/users/:id/status", async (c) => {
+admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
