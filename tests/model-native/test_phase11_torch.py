@@ -15,6 +15,8 @@ class NativeTokenizerTests(unittest.TestCase):
   self.assertGreater(estimate.parameters, 8_000_000_000)
   self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
   self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
+  expected_checkpoint_gib=estimate.parameters*12/(1024**3)
+  self.assertAlmostEqual(estimate.training_checkpoint_gib,expected_checkpoint_gib,places=6)
  def test_manifest_requires_authorization_and_detects_tampering(self):
   docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
