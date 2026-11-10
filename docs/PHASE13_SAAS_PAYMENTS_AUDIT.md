@@ -1,0 +1,101 @@
+# Phase 13 — SaaS / payments audit
+
+**Review date:** 2026-11-10  
+**Working branch:** `phase/13-saas-payments`  
+**Base:** `master` at `d28e3bb188f585d468709d51e50c12595029a250`  
+**Repository:** `AxyronAtomic/axyronatomic-platform`  
+**Status:** `IN_PROGRESS` — audit evidence only; implementation and acceptance gates remain open.
+
+## 1. Branch and dependency check
+
+- `phase/13-saas-payments` existed and pointed to the same commit as `master` at review time; no unrelated branch history needed to be discarded.
+- Phase 7 PR #11 is merged. It routes PostgreSQL ledger runtime operations through the hardened adapter and records isolated PostgreSQL 16 tests for reservation lifecycle, concurrency, settlement/release idempotency and recovery.
+- Phase 12 PR #14 is merged. It adds PostgreSQL inference sync/cancel/recovery and tests with simulated provider responses. It explicitly does not claim a real GPU/provider or HTTP-level PostgreSQL E2E.
+- Phase 9 branch exists; this audit does not treat its existence as proof of every cloud portability gate. Phase 13 must continue to use the existing DB/runtime abstractions and must not assume a deployed cloud provider.
+- No production database migration, payment, external credential use, provider call, deploy or VPS operation was performed in this review.
+
+## 2. Existing SaaS implementation — observed from source
+
+| Area | Existing evidence | Audit result / gap |
+|---|---|---|
+| Registration/login | `apps/api/src/routes/auth.ts`; users, password hashes, auth tokens, sessions, login attempts | Base exists. Email verification delivery is still marked `pending_provider`; a real delivery adapter and delivery/retry evidence are not established. |
+| Email verification | Hashed, expiring, one-use auth token flow | Token mechanics exist; delivery/provider integration and end-to-end verification remain open. |
+| Password recovery | `password_reset` auth token kind and token-consumption helpers exist | Complete recovery lifecycle, email delivery, session revocation after reset and anti-enumeration behavior require verification. |
+| Sessions | Hashed session tokens, expiry and revocation columns | Need explicit lifecycle tests: logout, revoke-all, password reset, expiry, suspended/blocked user, concurrent requests and token rotation. |
+| RBAC | User role currently models `user` / `admin`; `requireAdmin` protects admin routes | Insufficient for the requested role/permission matrix. Define roles, permission catalogue, resource/action checks, default-deny and privilege-escalation tests. |
+| Profiles/accounts | User table stores identity/status and timestamps | Dedicated profile/account lifecycle and user-facing account endpoints were not established by the reviewed route inventory. |
+| Activity history | Audit log exists and several auth/admin/payment actions write rows | No complete user-scoped activity API, retention/redaction policy or exhaustive audit coverage established. |
+| Plans/subscriptions | Plan listing, admin plan creation and manual subscription assignment exist | Subscription checkout, plan changes, cancellation policy, period state machine and customer self-service remain incomplete. |
+| Credit ledger | SQLite/PG ledger, reservation and inference settlement/release lifecycle exist | Reuse the Phase 7 runtime ledger; do not create a second ledger implementation. Purchase/refund/subscription lifecycle integration still needs atomicity tests. |
+| Reservation/consumption/release | Phase 7 hardened ledger and Phase 12 inference lifecycle | Existing inference reservation path is not proof of SaaS purchase/renewal/refund completeness. Cross-flow race tests are required. |
+| Renewals | No complete renewal scheduler/state machine identified | Missing: due-subscription claiming, invoice creation, retry/grace policy, duplicate-run protection, period advancement and grant idempotency. |
+| Refunds | Ledger enum includes `refund` | No complete refund workflow/provider contract/compensating ledger path identified. Must not mutate/delete prior ledger entries. |
+| Reconciliation | QvaPay client supports create invoice and a transaction lookup path | No complete scheduled reconciliation workflow, cursor/watermark, mismatch queue, operator resolution and replay evidence established. |
+| QvaPay webhook | Raw-body HMAC + timestamp check; invoice row lock/conditional transition; purchase credit ledger idempotency | Strong base, but current route accepts legacy signature header aliases and loose payload aliases; bind strictly to documented merchant invoice contract, validate `remote_id`, app/invoice identity and amount/currency semantics, and persist a durable webhook receipt before acknowledging. |
+| Duplicate payments | Paid-state check and ledger idempotency key | Must test concurrent duplicate callbacks in PostgreSQL and SQLite, including different payload for same UUID, unknown invoice, wrong remote_id, partial amount and transaction rollback. |
+| Admin/audit | Admin summary, plan creation, subscription assignment, credit adjustment, user status, inference recovery | Expand audited admin actions, actor/target metadata, permission granularity, user activity view and safe refund/reconciliation controls. |
+
+## 3. QvaPay official contract — verified documentation snapshot
+
+The public QvaPay documentation was checked on 2026-11-10. The merchant invoice flow is now documented, including its signed webhook contract; the older statement that merchant invoice webhook signatures were unconfirmed is stale.
+
+| Contract item | Officially documented behavior | Implementation consequence |
+|---|---|---|
+| API base | `https://api.qvapay.com` | Keep base configurable; production TLS only. |
+| Merchant authentication | `app-id` and `app-secret` headers for `/v2/*` | Never expose app secret in frontend, logs, errors or Git. |
+| Create invoice | `POST /v2/create_invoice`; amount, description, remote_id; optional webhook, products, expire_at | Persist local invoice first with a unique local order/idempotency key; send stable local invoice ID as `remote_id`; validate returned `transaction_uuid` and URL. |
+| Merchant webhook | JSON POST with `transaction_uuid`, `remote_id`, `status`, `amount` and timestamps | Treat `transaction_uuid` as provider identity and `remote_id` as local invoice correlation; validate both against stored invoice. |
+| Webhook authentication | `x-qvapay-signature: sha256=<hex>`, HMAC-SHA256 over the exact raw body using app-secret; `x-qvapay-timestamp` Unix seconds | Require the documented signature and timestamp; constant-time comparison; bounded clock skew; reject missing/invalid signature. Do not accept undocumented aliases. |
+| Retry/idempotency | Merchant payments can be redelivered; documented retry on 5xx/429 and key by transaction UUID | Persist unique provider event/payment identity and process atomically; acknowledge only after durable receipt/processing decision. |
+| Transaction verification | `POST /v2/transactions/:uuid` is referenced by QvaPay's payment integration docs as a server-side verification fallback | Use only as reconciliation/verification, not as a browser callback substitute. Also use the documented paginated `POST /v2/transactions` for account reconciliation if appropriate. |
+| Automatic charges | QvaPay docs describe authorized/automatic payments, but this repository has not established the exact customer-consent, mandate, charge, failure and revocation contract for recurring subscriptions | Do not implement automatic renewals against an assumed endpoint. Keep renewal invoices/manual payment until the full official authorization/charge contract is verified. |
+| Refunds | No refund endpoint/contract was verified in this review | Do not invent a refund endpoint or status. Keep refund workflow blocked/manual until official contract and merchant permissions are verified. |
+
+Official references:
+- Introduction/authentication: https://www.qvapay.com/docs
+- Create invoice: https://www.qvapay.com/docs/merchants/create-invoice
+- Merchant payment/webhook and transaction verification: https://www.qvapay.com/docs/miniapps/payments
+- TopUp webhook (separate contract; do not conflate with merchant invoice): https://www.qvapay.com/docs/merchants/topup-webhook
+- Paginated merchant transactions: https://www.qvapay.com/docs/merchants/transactions
+
+**Important distinction:** the TopUp webhook payload uses `uuid`, `is_partial`, `requested_usd` and `received_crypto`; it is not interchangeable with the merchant invoice webhook payload. Phase 13 uses merchant invoices for SaaS purchases unless a separate, explicitly designed TopUp product is approved.
+
+## 4. Required implementation work before phase acceptance
+
+1. Finish email delivery abstraction and templates; ensure tokens are hashed, one-use, expiry-bound, rate-limited and never returned outside explicitly isolated test mode.
+2. Finish account recovery, revoke relevant sessions after password change/reset, and test account status enforcement on every authenticated request.
+3. Introduce explicit role/permission definitions and default-deny authorization; protect all admin routes and sensitive actions with permission checks.
+4. Add user profile/account endpoints and a user-scoped, privacy-filtered activity history.
+5. Implement subscription state machine and manual renewal invoices first; only enable automatic QvaPay charges after its complete official mandate/authorization contract is verified.
+6. Add immutable ledger compensation for refunds; never edit/delete prior credit entries. Provider refund behavior remains blocked pending verified official contract.
+7. Make purchase, invoice transition, credit grant and audit record one database transaction on PostgreSQL and SQLite. Unique constraints must prevent duplicate grants even under concurrent webhook delivery.
+8. Add durable webhook receipt/inbox, strict merchant payload validation, signature/timestamp verification, remote_id correlation, duplicate payload conflict detection and replay-safe processing.
+9. Implement reconciliation using provider transaction lookup/listing, paginated checkpoints, mismatch records and admin resolution; never grant credits from browser redirect.
+10. Add tests for email token lifecycle, session revocation, RBAC matrix, ledger invariants, reservation races, duplicate webhooks, payload mismatch, rollback, refunds, renewals, reconciliation replay and concurrent workers.
+11. Add operational runbooks for retries, stuck invoices, refunds, charge disputes, webhook delivery failures, audit retention and key rotation.
+
+## 5. Acceptance matrix
+
+| Gate | Required evidence | Status at audit |
+|---|---|---|
+| Auth + email | Provider adapter, end-to-end verification and recovery tests | BLOCKED / incomplete |
+| Session lifecycle | Logout/revoke/expiry/reset/suspension tests | INCOMPLETE |
+| RBAC | Permission matrix + default-deny and escalation tests | INCOMPLETE |
+| Profile/activity | Account endpoints + user-scoped audit tests | INCOMPLETE |
+| Subscription lifecycle | State machine, renewals, cancellation and idempotent grants | INCOMPLETE |
+| Ledger | PG runtime transaction tests across purchase/refund/renewal paths | PARTIAL (Phase 7 inference lifecycle evidence only) |
+| Reservation lifecycle | Cross-flow concurrent reserve/consume/release tests | PARTIAL (inference flow evidence only) |
+| QvaPay invoice | Contract-conformant client tests with fixtures from official docs | PARTIAL |
+| QvaPay webhook | Strict signed merchant fixture tests, duplicate/replay/concurrency/rollback | PARTIAL; needs hardening |
+| Refunds | Official provider contract or explicitly manual refund policy + immutable compensation tests | BLOCKED |
+| Reconciliation | Pagination, lookup, mismatch and replay tests | NOT IMPLEMENTED / not evidenced |
+| Admin/audit | RBAC-protected actions and complete actor/target audit coverage | PARTIAL |
+| External payment validation | Explicitly authorized non-production test-mode evidence | NOT RUN |
+| Production | No production transactions/deploy authorized or performed | NOT CLAIMED |
+
+## 6. Safety and release decision
+
+- The owner's QvaPay approval is respected. It is not evidence that this repository's credentials, webhook delivery, test-mode transactions or production transactions have been validated.
+- No real payments, live API calls, account changes, secret use, deployments or VPS changes were performed.
+- No payment credential or secret belongs in this repository.
+- **Phase 13 is not complete and must not merge into `master` yet.** Merge only after implementation, CI/integration/concurrency evidence and independent review satisfy the phase gates. Never touch `main`.
