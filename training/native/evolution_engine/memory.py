@@ -289,10 +289,13 @@ class MemoryStore:
                 current = self._row(row)
                 if current.revision != expected_revision:
                     raise MemoryRevisionConflictError("memory_revision_conflict")
-                if current.status is not MemoryStatus.PENDING:
-                    raise ValueError("only_pending_memory_can_be_reviewed")
-                if target not in (MemoryStatus.APPROVED, MemoryStatus.REVOKED):
-                    raise ValueError("invalid_memory_transition")
+                allowed = {
+                    MemoryStatus.PENDING: {MemoryStatus.APPROVED, MemoryStatus.REVOKED},
+                    MemoryStatus.APPROVED: {MemoryStatus.REVOKED},
+                    MemoryStatus.REVOKED: set(),
+                }
+                if target not in allowed[current.status]:
+                    raise ValueError("illegal_memory_status_transition")
                 if target is MemoryStatus.APPROVED and current.expires_at is not None:
                     if _parse_utc(current.expires_at, "expires_at") <= _utc_now():
                         raise ValueError("expired_memory_cannot_be_approved")
