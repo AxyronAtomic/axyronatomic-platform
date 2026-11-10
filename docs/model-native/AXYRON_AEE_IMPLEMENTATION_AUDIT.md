@@ -71,3 +71,10 @@ These are local code/test guarantees. They do **not** prove that evidence suppli
 7. Add adversarial tests, crash/restart tests, concurrent execution tests and reproducible GPU validation before production claims.
 
 **Conclusion:** AXYRON ATOMIC has a tested native model/training foundation and several useful experiment/evaluation/evolution control components. The ten-engine Autonomous Evolution Engine is still **PARTIAL**, not a complete autonomous system.
+
+
+## Evidence-authentication progress after the initial audit
+
+A first local security primitive now exists in `evolution_engine/evidence.py`: HMAC-SHA256 signed envelopes bind model identity, experiment/checkpoint digests, source commit, corpus/tokenizer digests, evaluation suite/policy, run ID, metrics, sample count and UTC creation time. Verification uses a trusted-key map supplied out-of-band and can compare expected provenance fields. Focused tests cover valid verification, unknown keys, tampering, provenance mismatch, weak keys and schema rejection.
+
+This improves the evidence foundation but does **not** close the production evidence gap: HMAC is shared-secret authentication, not asymmetric signing/non-repudiation; trusted-key lifecycle/rotation and signer authorization are not implemented; evidence verification is not yet enforced by champion promotion; and the current evaluator is not independently attested. Keep the Engine 8 and Engine 9 status **PARTIAL**.
