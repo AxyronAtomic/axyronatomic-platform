@@ -325,3 +325,12 @@ test("customer can list and cancel only their own active subscription", async ()
   const replay = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u1.token}` } });
   assert.equal(replay.status, 404);
 });
+
+
+test("provider transaction UUID cannot be attached to two local invoices", async () => {
+  const u = await regLogin("uniqueprovider");
+  const providerId = `unique-${randomUUID()}`;
+  const firstId = randomUUID();
+  state.db.insert(invoices).values({ id: firstId, userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${firstId}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run();
+  assert.throws(() => state.db.insert(invoices).values({ id: randomUUID(), userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${randomUUID()}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run());
+});
