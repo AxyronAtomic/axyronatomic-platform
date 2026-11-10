@@ -19,6 +19,7 @@ export * from "./storage/contracts.ts";
 export * from "./communication/canonical.ts";
 export * from "./communication/hash.ts";
 export * from "./persistence/contracts.ts";
+export * from "./persistence/postgres-idempotency.ts";
 export * from "./storage/s3-compatible.ts";
 export * from "./storage/factory.ts";
 export * from "./storage/provider.ts";
