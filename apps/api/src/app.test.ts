@@ -107,12 +107,18 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   assert.equal(getBalance(state.db, u.userId), 25, "webhook must grant only server-stored invoice credits, not payload-supplied credits");
 });
 
-test("billing rejects client amount mismatch (server computes pricing)", async () => {
+test("billing calculates purchase amount server-side and ignores client amount", async () => {
   const u = await regLogin("billm");
-  const res = await app.request("/api/billing/credits/purchase-intent", { method: "POST", headers: u.h, body: JSON.stringify({ credits: 10, amountCents: 1, currency: "USD" }) });
-  assert.equal(res.status, 400);
+  const pricing = await (await app.request("/api/billing/pricing", { headers: { authorization: `Bearer ${u.token}` } })).json();
+  assert.equal(pricing.unitPriceCents, 10);
+  const res = await app.request("/api/billing/credits/purchase-intent", { method: "POST", headers: u.h, body: JSON.stringify({ credits: 10, amountCents: 1, currency: "EUR" }) });
+  assert.equal(res.status, 202);
   const b = await res.json();
-  assert.equal(b.error, "amount_mismatch_local_pricing");
+  assert.equal(b.amountCents, 100);
+  assert.equal(b.currency, "USD");
+  const invoice = state.db.select().from(invoices).where(eq(invoices.id, b.invoiceId)).get();
+  assert.equal(invoice?.amountCents, 100, "stored invoice amount must be calculated by the server");
+  assert.equal(invoice?.currency, "USD");
 });
 
 test("qvapay webhook rejects amount mismatch and never grants credits", async () => {
