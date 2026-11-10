@@ -94,6 +94,12 @@ CREATE TABLE IF NOT EXISTS protocol_idempotency (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_req_uniq ON protocol_idempotency(worker_session_id, request_id);
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempotency(worker_session_id, nonce);
+CREATE TABLE IF NOT EXISTS protocol_replay_nonces (
+  id TEXT PRIMARY KEY, worker_session_id TEXT NOT NULL REFERENCES worker_sessions(id),
+  nonce TEXT NOT NULL, request_id TEXT NOT NULL, expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS protocol_replay_nonce_uniq ON protocol_replay_nonces(worker_session_id, nonce);
+CREATE INDEX IF NOT EXISTS protocol_replay_nonce_expiry_idx ON protocol_replay_nonces(expires_at);
 `;
 
 function additiveColumns(sqlite: Database.Database) {
