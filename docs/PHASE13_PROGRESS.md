@@ -19,13 +19,13 @@ These are engineering estimates, not certification:
 
 | Metric | Progress |
 |---|---:|
-| Implementation (weighted across 18 work packages) | **58%** |
-| Test coverage written | **45%** |
+| Implementation (weighted across 18 work packages) | **59%** |
+| Test coverage written | **50%** |
 | Current-branch tests/build/CI verified | **0%** |
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 20 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. The only observed CI run was on earlier head `c3e42b4`: `native-torch` passed, but API typecheck failed on a syntax error in `billing.ts` lines 286/294. That syntax error was corrected in later commits (including `cdcca1e`), but GitHub has not produced a rerun for the latest head. Therefore the current branch remains UNVERIFIED; do not interpret test source as passing evidence.
+The API test file currently defines 21 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. Since then, subscription checkout/renewal/cancellation, subscription webhook activation and the provider-UUID unique index/migrations were added. Those latest commits are not included in that successful run; current head still requires a fresh CI run.
 
 ## Work-package breakdown
 
@@ -46,11 +46,11 @@ The API test file currently defines 20 test cases, including new webhook-contrac
 | 13 | Refunds | 5% | Ledger supports refund entry type, but no safe operator workflow; provider refund contract unverified |
 | 14 | Reconciliation | 10% | Provider transaction lookup capability exists; paginated checkpoint/replay/mismatch queue not implemented |
 | 15 | QvaPay integration | 65% | Invoice client and documented merchant contract exist; no authenticated sandbox transaction run |
-| 16 | Webhooks and idempotency | 70% | Strict merchant signature, raw-body HMAC, timestamp, remote_id correlation, atomic credit/subscription activation and duplicate handling; durable inbox and PG concurrency proof pending |
+| 16 | Webhooks and idempotency | 75% | Strict merchant signature, raw-body HMAC, timestamp, remote_id correlation, atomic credit/subscription activation and duplicate handling; durable inbox and PG concurrency proof pending |
 | 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
-| 18 | Duplicate-payment prevention | 60% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
+| 18 | Duplicate-payment prevention | 70% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
 
-**Weighted implementation estimate: 58%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
+**Weighted implementation estimate: 59%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
 
 ## Implemented in the current branch
 
