@@ -74,14 +74,15 @@ export function validateWorkerEnvelope(db: AppDb, replay: InMemoryReplayGuard, i
   validateEnvelopeFreshness(env);
   assertAllowedWorkerAction(env);
   const rk = replayKeySync(env);
-  if (!consumeProtocolNonce(db, env.workerSessionId, env.nonce, env.requestId)) throw new Error("replay_detected");
-  replay.check(rk);
   const action = env.type.startsWith("job.") ? (env.type === "job.accept" ? "report" : env.type.replace("job.", "")) : env.type.replace("worker.", "");
   if (env.jobId) authorizeWorkerJobAction(db, env.workerSessionId, env.jobId, action);
   else {
     const worker = db.select().from(workerSessions).where(eq(workerSessions.id, env.workerSessionId)).get();
     if (!worker) throw new Error("worker_not_found"); assertWorkerActive(worker);
   }
+  // Consume only after authorization; invalid callers cannot burn a legitimate worker nonce.
+  if (!consumeProtocolNonce(db, env.workerSessionId, env.nonce, env.requestId)) throw new Error("replay_detected");
+  replay.check(rk);
   db.insert(auditLog).values({ id: rk.slice(0, 32), actorUserId: null, action: `gpu_bridge.protocol.${env.type}`, targetType: env.jobId ? "training_job" : "worker_session", targetId: env.jobId || env.workerSessionId, metaJson: JSON.stringify({ requestId: env.requestId }), createdAt: new Date() }).run();
   return env;
 }
