@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { TransferSession } from "./transfers.ts";
+import { PostgresTransferSessionRepository, type TransferSqlExecutor } from "./postgres-sessions.ts";
+
+type Row = Record<string, unknown>;
+class FakePg implements TransferSqlExecutor {
+  rows = new Map<string, Row>();
+  async query<T = Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<{ rows: T[]; rowCount?: number }> {
+    if (sql.includes("INSERT INTO gpu_transfer_sessions")) {
+      const [id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts, status, created_at, updated_at, expires_at] = values as unknown[];
+      if (this.rows.has(String(id))) throw new Error("duplicate");
+      this.rows.set(String(id), { id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts_json: JSON.parse(String(parts)), status, created_at, updated_at, expires_at });
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE gpu_transfer_sessions")) {
+      const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
+      const row = this.rows.get(String(id));
+      if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
+          !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
+      row.parts_json = JSON.parse(String(parts)); row.status = status; row.updated_at = updated_at;
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE gpu_transfer_sessions SET") && sql.includes("jsonb_array_elements")) {
+      const [id, worker, job, partNumber, updatedAt, partJson] = values as unknown[];
+      const row = this.rows.get(String(id));
+      if (!row || row.worker_id !== worker || row.job_id !== job || row.status !== "uploading") return { rows: [], rowCount: 0 };
+      const parts = row.parts_json as Array<{partNumber:number}>;
+      const next = [...parts.filter(p => p.partNumber !== Number(partNumber)), JSON.parse(String(partJson))];
+      next.sort((a,b) => a.partNumber-b.partNumber); row.parts_json = next; row.updated_at = updatedAt;
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("SELECT") && sql.includes("WHERE id = $1")) {
+      const row = this.rows.get(String(values[0]));
+      return { rows: row ? [row as T] : [], rowCount: row ? 1 : 0 };
+    }
+    if (sql.includes("SELECT") && sql.includes("expires_at <= $1")) {
+      const [before, worker, job, limit] = values as [string, string, string, number];
+      const rows = [...this.rows.values()]
+        .filter(r => r.status === "uploading" && r.worker_id === worker && r.job_id === job && new Date(String(r.expires_at)).getTime() <= new Date(before).getTime())
+        .sort((a,b) => String(a.expires_at).localeCompare(String(b.expires_at)))
+        .slice(0, limit) as T[];
+      return { rows, rowCount: rows.length };
+    }
+    throw new Error("unexpected_sql");
+  }
+}
+const session: TransferSession = {
+  id: "transfer-1", workerId: "worker-1", jobId: "job-1", objectKey: "jobs/job-1/model.bin",
+  uploadId: "provider-upload-1", totalBytes: 8_000_000, expectedSha256: "a".repeat(64),
+  partSizeBytes: 5_242_880, parts: [{ partNumber: 1, sha256: "b".repeat(64), bytes: 5_242_880 }],
+  status: "uploading", createdAt: "2026-11-10T10:00:00.000Z",
+  updatedAt: "2026-11-10T10:00:00.000Z", expiresAt: "2026-11-11T10:00:00.000Z",
+};
+test("PostgreSQL transfer repository persists and restores session state", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create(session);
+  assert.deepEqual(await repo.get(session.id), session);
+  const updated = { ...session, status: "completed" as const, updatedAt: "2026-11-10T11:00:00.000Z" };
+  await repo.update(updated);
+  assert.deepEqual(await repo.get(session.id), updated);
+});
+test("PostgreSQL transfer repository scopes expired cleanup to worker and job", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, expiresAt: "2026-11-10T09:00:00.000Z" });
+  await repo.create({ ...session, id: "transfer-2", workerId: "worker-other", expiresAt: "2026-11-10T09:00:00.000Z" });
+  const expired = await repo.listExpired("2026-11-10T10:00:00.000Z", "worker-1", "job-1", 10);
+  assert.deepEqual(expired.map(v => v.id), ["transfer-1"]);
+});
+test("PostgreSQL transfer repository rejects updates for a mismatched owner", async () => {
+  const repo = new PostgresTransferSessionRepository(new FakePg());
+  await assert.rejects(repo.update({ ...session, workerId: "other-worker" }), /transfer_session_not_found/);
+});
+
+test("PostgreSQL repository atomically merges concurrently uploaded part records", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, parts: [] });
+  await Promise.all([
+    repo.recordPart({ id: session.id, workerId: session.workerId, jobId: session.jobId,
+      part: { partNumber: 2, sha256: "c".repeat(64), bytes: 10 }, updatedAt: session.updatedAt }),
+    repo.recordPart({ id: session.id, workerId: session.workerId, jobId: session.jobId,
+      part: { partNumber: 1, sha256: "b".repeat(64), bytes: 10 }, updatedAt: session.updatedAt }),
+  ]);
+  assert.deepEqual((await repo.get(session.id))?.parts.map(p => p.partNumber), [1, 2]);
+});
+
+test("PostgreSQL repository prevents terminal transfer sessions from being reopened", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, status: "uploading" });
+  await repo.update({ ...session, status: "completed" });
+  await assert.rejects(repo.update({ ...session, status: "uploading" }), /transfer_session_not_found/);
+  assert.equal((await repo.get(session.id))?.status, "completed");
+});
