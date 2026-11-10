@@ -2,7 +2,7 @@
 
 This directory contains two distinct paths. The pure-Python model and `train_tiny` routine are reference-only contract tests, not useful language-model training. The optional PyTorch path provides a decoder-only Transformer and autoregressive next-token training.
 
-## Native lineage and corpus admission
+## Model specialization\n\nSee [ATOMIC 2 specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION.md): cybersecurity engineering, software engineering, and advanced reasoning. These are target capabilities, not yet verified model skills.\n\n## Native lineage and corpus admission
 
 All model parameters are initialized randomly. The trainer does not load, import, distill from, or use ATOMIC 1.1 or any other pretrained model as base, teacher, weights, or corpus. The tokenizer is learned from the authorized training split only.
 
@@ -14,8 +14,11 @@ The PyTorch CLI requires an `atomic-corpus-manifest-v1` JSON. Every document mus
 
 ## Build a manifest
 
-Use the existing manifest CLI with explicit metadata (example values below are test placeholders, not authorization):\n\n    PYTHONPATH=training/native python -m atomic_native.cli manifest --text-file /path/to/approved-documents.txt --out ./authorized-corpus-manifest.json --license 'documented-license' --provenance 'source-record-or-uri' --authorization 'permission-record-reference'\n\nOnly use a real permission record or other documented legal basis. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
+Use the existing manifest CLI with explicit metadata (example values below are test placeholders, not authorization):
 
+    PYTHONPATH=training/native python -m atomic_native.cli manifest --text-file /path/to/approved-documents.txt --out ./authorized-corpus-manifest.json --license 'documented-license' --provenance 'source-record-or-uri' --authorization 'permission-record-reference'
+
+Only use a real permission record or other documented legal basis. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
 ## Run a small experiment
 
     PYTHONPATH=training/native python -m atomic_native.torch_cli --manifest /path/to/authorized-corpus-manifest.json --out-dir ./out-atomic2 --vocab-size 2048 --context-length 512 --layers 6 --width 256 --heads 8 --ff-width 1024 --steps 1000 --batch-size 16
