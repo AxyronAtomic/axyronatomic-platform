@@ -11,7 +11,10 @@ import { isPg, pg, tx } from "../lib/db.ts";
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
-const exposeDevTokens = process.env.APP_ENV !== "production" || process.env.EXPOSE_DEV_AUTH_TOKENS === "true";
+export function shouldExposeDevAuthTokens(env: Record<string, string | undefined> = process.env) {
+  return (env.APP_ENV === "development" || env.APP_ENV === "test") && env.EXPOSE_DEV_AUTH_TOKENS === "true";
+}
+const exposeDevTokens = shouldExposeDevAuthTokens();
 
 function createAuthTokenSqlite(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
   const token = makeToken();

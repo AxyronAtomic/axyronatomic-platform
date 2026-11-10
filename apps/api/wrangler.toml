@@ -12,3 +12,7 @@ ALLOW_PAID_GPU_EXECUTION = "false"
 # - Neon/Postgres binding or DATABASE_URL secret
 # - QVPAY_* secrets, GPU provider secrets, session secrets
 # - Queues for async jobs (planned)
+
+[env.production.vars]
+APP_ENV = "production"
+ALLOW_PAID_GPU_EXECUTION = "false"
