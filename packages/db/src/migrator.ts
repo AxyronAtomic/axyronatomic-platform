@@ -213,6 +213,7 @@ export const sqliteMigrations: SqliteMigration[] = [
   { id: "0003_aee", up: migrateAee },
   { id: "0004_indexes", up: sqlite => sqlite.exec(INDEXES_DDL) },
   { id: "0005_integrity", up: sqlite => sqlite.exec(INTEGRITY_DDL) },
+  { id: "0006_invoice_provider_unique", up: sqlite => sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS invoices_provider_invoice_unique ON invoices(provider_invoice_id) WHERE provider_invoice_id IS NOT NULL") },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
