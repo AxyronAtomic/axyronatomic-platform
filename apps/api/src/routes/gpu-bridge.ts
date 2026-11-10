@@ -6,7 +6,7 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
-  createPgWorker, registerPgWorkerSession,
+  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -16,7 +16,9 @@ gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
   const pgReadOnlySummary = c.req.method === "GET" && c.req.path.endsWith("/summary");
   const pgCreateWorker = c.req.method === "POST" && c.req.path.endsWith("/workers");
   const pgRegisterWorker = c.req.method === "POST" && /\/workers\/[^/]+\/register$/.test(c.req.path);
-  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker)) {
+  const pgRotateWorker = c.req.method === "POST" && /\/workers\/[^/]+\/rotate-token$/.test(c.req.path);
+  const pgRevokeWorker = c.req.method === "POST" && /\/workers\/[^/]+\/revoke$/.test(c.req.path);
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
@@ -124,7 +126,7 @@ gpuBridge.post("/jobs/:id/authorize", async (c) => {
 gpuBridge.post("/workers/:id/rotate-token", async (c) => {
   const user = c.get("user");
   try {
-    const result = rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
+    const result = isPostgresRuntime() ? await rotatePgWorkerSessionToken(getPg(), user.id, c.req.param("id")) : rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
     return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: result.token, expiresAt: result.expiresAt, note: "Previous token and job authorizations were invalidated. Store this token securely; it is shown once." });
   } catch (e) {
     return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 400);
@@ -133,7 +135,10 @@ gpuBridge.post("/workers/:id/rotate-token", async (c) => {
 
 gpuBridge.post("/workers/:id/revoke", async (c) => {
   const user = c.get("user");
-  const { revokeWorkerSession } = await import("@axyron/gpu-bridge");
-  revokeWorkerSession(getDb(), user.id, c.req.param("id"));
+  if (isPostgresRuntime()) await revokePgWorkerSession(getPg(), user.id, c.req.param("id"));
+  else {
+    const { revokeWorkerSession } = await import("@axyron/gpu-bridge");
+    revokeWorkerSession(getDb(), user.id, c.req.param("id"));
+  }
   return c.json({ ok: true });
 });
