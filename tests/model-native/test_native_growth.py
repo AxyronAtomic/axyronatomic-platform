@@ -153,5 +153,37 @@ class NativeGrowthTests(unittest.TestCase):
             self.assertFalse(os.path.exists(child_path + ".manifest.json"))
 
 
+    def test_growth_checkpoint_rejects_tampered_manifest_provenance(self):
+        import copy
+        import os
+        import tempfile
+        from atomic_native.growth import save_growth_checkpoint
+        from atomic_native.torch_train import save_training_checkpoint
+
+        with tempfile.TemporaryDirectory() as td:
+            parent_path = os.path.join(td, "parent.pt")
+            optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
+            save_training_checkpoint(
+                parent_path, self.model, optimizer, step=2, config=self.config,
+                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+            )
+            grown, manifest = grow_native_model(self.model, new_context_length=20, new_n_layers=3)
+            corruptions = (
+                ("child_config_sha256", "0" * 64),
+                ("model_name", "AXYRON ATOMIC 2"),
+                ("added_parameters", manifest["added_parameters"] + 1),
+                ("new_layer_count", manifest["new_layer_count"] + 1),
+                ("existing_context_function_preserved_at_initialization", False),
+            )
+            for index, (key, value) in enumerate(corruptions):
+                with self.subTest(field=key):
+                    damaged = copy.deepcopy(manifest)
+                    damaged[key] = value
+                    output = os.path.join(td, f"child-{index}.pt")
+                    with self.assertRaises(ValueError):
+                        save_growth_checkpoint(parent_path, output, grown, damaged)
+                    self.assertFalse(os.path.exists(output))
+
+
 if __name__ == "__main__":
     unittest.main()
