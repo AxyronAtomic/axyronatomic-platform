@@ -23,6 +23,10 @@ from .evidence import (
     EvidenceClaims, EvidenceVerificationError, SignedEvidence,
     VerifiedEvidence, sign_evidence, verify_evidence,
 )
+from .memory import (
+    MemoryEntry, MemoryErrorBase, MemoryEvent, MemoryNotFoundError,
+    MemoryRevisionConflictError, MemorySchemaError, MemoryStatus, MemoryStore,
+)
 from .recovery import (
     CheckpointStatus, RecoveryAction, RecoveryPlan, plan_recovery,
 )
@@ -42,4 +46,7 @@ __all__ = [
     "EvidenceClaims", "SignedEvidence", "VerifiedEvidence",
     "EvidenceVerificationError", "sign_evidence", "verify_evidence",
     "CheckpointStatus", "RecoveryAction", "RecoveryPlan", "plan_recovery",
+    "MemoryStore", "MemoryEntry", "MemoryEvent", "MemoryStatus",
+    "MemoryErrorBase", "MemoryNotFoundError", "MemoryRevisionConflictError",
+    "MemorySchemaError",
 ]
