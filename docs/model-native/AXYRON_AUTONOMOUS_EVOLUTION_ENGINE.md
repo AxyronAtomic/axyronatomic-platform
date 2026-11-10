@@ -83,6 +83,19 @@ grown_model, growth_manifest = grow_native_model(
 
 The parent checkpoint remains untouched. A checkpoint's integrity hash is not a cryptographic identity signature. This handoff does not launch training or claim the expanded model has learned longer context.
 
+## Implemented experiment lifecycle contract
+
+The initial deterministic experiment contract is implemented in `training/native/evolution_engine/experiment.py`.
+
+- `ExperimentSpec` freezes a JSON-compatible configuration and validates the full source commit, seed, corpus hash, tokenizer hash and optional parent-checkpoint hash.
+- The experiment ID is a deterministic SHA-256 over the canonical model identity, source revision, frozen configuration, seed and data/checkpoint lineage.
+- The only permitted training split is `train`; candidate selection is restricted to `validation`. The final `test` split is intentionally excluded from the experiment's training and selection contract.
+- `ExperimentRecord` is immutable and carries a revision counter and append-only decision-log tuple.
+- `transition_experiment` enforces the lifecycle state machine. Entering `running` requires a separate explicit operator execution grant; approval alone cannot start compute.
+- Terminal states cannot be reopened through this transition API.
+
+**Scope limitation:** this is a pure, in-process contract and state-transition layer. It does not yet persist a registry to disk/database, schedule experiments, launch training, collect metrics, compare candidates, or promote a champion. Those require separate reviewed implementations and integration tests.
+
 ## Controlled evolution cycle
 
 1. Read the latest complete experiment record.
