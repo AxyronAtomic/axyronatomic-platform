@@ -162,7 +162,7 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
       details.push({ remoteId, status: String(transaction.status), result: "mismatch" });
       continue;
     }
-    if (invoice.status !== "pending") { ignored++; continue; }
+    if (invoice.status !== "pending" || transaction.status === "pending") { ignored++; details.push({ remoteId, status: String(transaction.status), result: "no_state_change" }); continue; }
     const payload = JSON.stringify({ transaction_uuid: providerId, remote_id: remoteId, status: String(transaction.status), amount: String(transaction.amount) });
     const timestamp = String(Math.floor(Date.now() / 1000));
     const signature = "sha256=" + createHmac("sha256", auth.appSecret).update(payload).digest("hex");
