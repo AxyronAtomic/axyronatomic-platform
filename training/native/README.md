@@ -1,19 +1,25 @@
 # AXYRON ATOMIC 2 — Native model training
 
-This directory contains two distinct paths. The pure-Python model and train_tiny routine are reference-only contract tests, not useful language-model training. The optional PyTorch path provides a decoder-only Transformer and autoregressive next-token training.
+This directory contains two distinct paths. The pure-Python model and `train_tiny` routine are reference-only contract tests, not useful language-model training. The optional PyTorch path provides a decoder-only Transformer and autoregressive next-token training.
 
-## Native lineage
-All model parameters are initialized randomly. The trainer does not load, import, distill from, or use ATOMIC 1.1 or any other pretrained model as base, teacher, weights, or corpus. The tokenizer is learned from supplied training text. Use only authorized data and preserve license/provenance in a corpus manifest. Keep validation and test data separate from training.
+## Native lineage and corpus admission
+
+All model parameters are initialized randomly. The trainer does not load, import, distill from, or use ATOMIC 1.1 or any other pretrained model as base, teacher, weights, or corpus. The tokenizer is learned from the authorized training split only.
+
+The PyTorch CLI requires an `atomic-corpus-manifest-v1` JSON. Every document must include source, license, provenance, explicit authorization evidence, and a matching SHA-256. The manifest hash and every document hash are checked before training. Training reads only the `train` and `validation` splits; the `test` split is not loaded by the training CLI. A license label alone is not proof of permission: the authorization field must refer to an actual permission or other documented legal basis.
 
 ## Install optional dependencies
 
     python -m pip install -r training/native/requirements-optional.txt
 
+## Build a manifest
+
+Use the existing corpus manifest builder to produce a manifest with all required authorization metadata. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
+
 ## Run a small experiment
-Prepare UTF-8 text files with one document per line, then run:
 
-    PYTHONPATH=training/native python -m atomic_native.torch_cli --train-file /path/to/train.txt --validation-file /path/to/validation.txt --out-dir ./out-atomic2 --vocab-size 2048 --context-length 512 --layers 6 --width 256 --heads 8 --ff-width 1024 --steps 1000 --batch-size 16
+    PYTHONPATH=training/native python -m atomic_native.torch_cli --manifest /path/to/authorized-corpus-manifest.json --out-dir ./out-atomic2 --vocab-size 2048 --context-length 512 --layers 6 --width 256 --heads 8 --ff-width 1024 --steps 1000 --batch-size 16
 
-The CLI learns a byte-BPE tokenizer from the training split and saves it. To resume, reuse the same tokenizer and corpus and pass --tokenizer plus --resume ./out-atomic2/checkpoint-last.pt. Resume rejects mismatched tokenizer/corpus hashes and checkpoints with forbidden lineage.
+The CLI learns a byte-BPE tokenizer from the training split and saves it. To resume, reuse the same manifest and tokenizer and pass `--tokenizer ./atomic2-tokenizer.json --resume ./out-atomic2/checkpoint-last.pt`. Resume rejects mismatched tokenizer/corpus hashes and checkpoints with forbidden lineage.
 
-Defaults are experimental, not a 10B or 250B model. Scale only after measuring GPU memory, tokens/second, validation loss, and checkpoint recovery. CI does not launch GPU jobs.
+Defaults are experimental, not a 10B or 250B model. Scale only after measuring GPU memory, tokens/second, validation loss, generalization on the untouched test split, and checkpoint recovery. CI does not launch GPU jobs.
