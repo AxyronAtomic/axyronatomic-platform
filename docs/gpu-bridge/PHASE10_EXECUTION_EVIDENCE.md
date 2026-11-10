@@ -73,3 +73,32 @@ This file is an audit/evidence register, not an implementation-complete declarat
 - Production readiness: requires all dependency gates and owner approval.
 
 **Current evidence from this review:** branch comparison completed; source-level audit partial; fresh tests not run; real-service validation 0%; deployment 0%; training 0%.
+
+
+## 7. Execution update — 2026-11-10
+
+The Phase 10 work branch was re-compared against `master` after the source changes. Current delta: **3 commits ahead, 0 behind**, affecting:
+
+- `docs/gpu-bridge/PHASE10_EXECUTION_EVIDENCE.md` — this audit/evidence register.
+- `packages/gpu-bridge/src/controller/jobs.ts` — enforced job transition graph; worker token rotation with hashed replacement, expiry, audit event, and invalidation of existing job authorizations; checkpoint records are stored as unverified/untransferred until server-side byte verification exists.
+- `apps/api/src/routes/gpu-bridge.ts` — admin endpoint `POST /workers/:id/rotate-token`, returning the replacement token once.
+
+**Important:** these source changes were committed to `phase/10-gpu-bridge` only. They have **not** been typechecked or tested in a local checkout during this execution, and have not been merged into `master`. Do not count them as verified. The transition graph is a first hardening layer; atomic multi-worker assignment, fencing, durable lease recovery, server-side artifact-byte verification, and transfer protocol remain open.
+
+### Fresh branch comparison against master
+
+| Branch | Commits ahead | Commits behind | Changed files | Change lines (GitHub diff) |
+|---|---:|---:|---:|---:|
+| phase/06-corrective-hardening | 2 | 0 | 1 | 8 |
+| phase/07-postgresql | 0 | 0 | 0 | 0 |
+| phase/08-object-storage | 3 | 0 | 4 | 358 |
+| phase/09-cloud-portability | 6 | 0 | 12 | 284 |
+| phase/10-gpu-bridge | 3 | 0 | 3 | 120 |
+| phase/11-native-model | 20 | 0 | 19 | 220 |
+| phase/12-commercial-inference | 9 | 0 | 7 | 117 |
+| phase/13-saas-payments | 21 | 0 | 14 | 684 |
+| phase/14-security-quality | 11 | 0 | 10 | 517 |
+| phase/15-production-launch | 1 | 0 | 1 | 70 |
+| main | 0 | 0 | 0 | 0 |
+
+These are Git deltas, not completion percentages. The Phase 6/8/9/11/12/13/14/15 branches have unmerged commits relative to `master`; Phase 7 and `main` are identical to `master`. No other branch was changed by this Phase 10 execution.
