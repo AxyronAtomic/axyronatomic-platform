@@ -155,7 +155,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity"]);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_invoice_provider_unique"]);
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();
@@ -175,7 +175,7 @@ test("migrated data persists across a database reopen", () => {
   const second = createDb(p);
   migrateSchema(second.sqlite);
   assert.equal(getBalance(second.db, userId), 42);
-  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 5);
+  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 6);
   second.sqlite.close();
   try { fs.unlinkSync(p); } catch {}
 });
