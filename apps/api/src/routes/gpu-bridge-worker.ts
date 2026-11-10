@@ -107,7 +107,7 @@ gpuBridgeWorker.post("/report", async (c) => {
     if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
     ownerToken = claim.ownerToken;
-    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId)) {
+    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId, 10 * 60_000, claim.recovered === true)) {
       abandonIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken); ownerToken = null;
       return c.json({ ok: false, error: "replay_detected", requestId: env.requestId }, 409);
     }
