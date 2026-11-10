@@ -6,19 +6,19 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
-  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken,
+  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
 gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
-  // Mutating admin controllers below remain SQLite-only. Read-only summary has
-  // an explicit PostgreSQL implementation and is safe to serve in either mode.
+  // PostgreSQL access is allowlisted per route; unported admin operations fail closed.
   const pgReadOnlySummary = c.req.method === "GET" && c.req.path.endsWith("/summary");
   const pgCreateWorker = c.req.method === "POST" && c.req.path.endsWith("/workers");
   const pgRegisterWorker = c.req.method === "POST" && /\/workers\/[^/]+\/register$/.test(c.req.path);
   const pgRotateWorker = c.req.method === "POST" && /\/workers\/[^/]+\/rotate-token$/.test(c.req.path);
   const pgRevokeWorker = c.req.method === "POST" && /\/workers\/[^/]+\/revoke$/.test(c.req.path);
-  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker)) {
+  const pgHeartbeatWorker = c.req.method === "POST" && /\/workers\/[^/]+\/heartbeat$/.test(c.req.path);
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
@@ -83,7 +83,8 @@ gpuBridge.post("/workers/:id/register", async (c) => {
 
 gpuBridge.post("/workers/:id/heartbeat", async (c) => {
   const body = await c.req.json<{ metrics?: unknown }>().catch(() => ({ metrics: undefined }));
-  heartbeatWorker(getDb(), c.req.param("id"), body.metrics);
+  if (isPostgresRuntime()) await heartbeatPgWorker(getPg(), c.req.param("id"), body.metrics);
+  else heartbeatWorker(getDb(), c.req.param("id"), body.metrics);
   return c.json({ ok: true });
 });
 
