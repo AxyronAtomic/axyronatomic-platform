@@ -11,6 +11,7 @@ import { gpuBridge } from "./routes/gpu-bridge.ts";
 import { gpuBridgeWorker } from "./routes/gpu-bridge-worker.ts";
 import { openApiLite } from "./openapi.ts";
 import { system } from "./routes/system.ts";
+import { rateLimit } from "./middleware/rate-limit.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -21,6 +22,12 @@ app.use("/api/*", async (c, next) => {
 });
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
 app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp"], allowMethods: ["GET", "POST", "OPTIONS"] }));
+app.use("/api/*", rateLimit({ bucket: "api", limit: 300, windowMs: 60_000 }));
+app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: 10, windowMs: 15 * 60_000 }));
+app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: 5, windowMs: 60 * 60_000 }));
+app.use("/api/auth/password-reset/*", rateLimit({ bucket: "password-reset", limit: 5, windowMs: 60 * 60_000 }));
+app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: 60, windowMs: 60_000 }));
+app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
 app.route("/api/system", system);
 app.get("/api/inference/status", (c) => c.json({
