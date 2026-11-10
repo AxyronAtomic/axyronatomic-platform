@@ -1,0 +1,6 @@
+# Reviewed Gitleaks false positives from historical commits. Each fingerprint
+# is tied to a non-secret documentation phrase or deterministic test request ID.
+e53f50aaafb2c37aa3620424a2822b4ac15d36a2:docs/PHASE15_OPERATIONS_RUNBOOK.md:generic-api-key:49 # Documentation text (backup/RPO/RTO terminology), not a credential.
+ad1e8f7e031d580ce34f68bcaa364c902cc09412:docs/PRODUCTION_GATES.md:generic-api-key:17 # Production gate prose, not a credential.
+d1b7b00cb33cebcefa6fd1d81cac9739b18c100c:packages/gpu-bridge/src/phase5.test.ts:generic-api-key:64 # Deterministic synthetic idempotency request ID in a test.
+10a1ea602b55dcd3517542d8dbaaa2b4cc9d17b4:packages/gpu-bridge/src/phase4.test.ts:generic-api-key:33 # Deterministic synthetic idempotency request ID in a test.
