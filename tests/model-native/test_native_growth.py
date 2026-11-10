@@ -69,5 +69,63 @@ class NativeGrowthTests(unittest.TestCase):
             grow_native_model(self.model, new_context_length=16, new_n_layers=2)
 
 
+    def test_growth_checkpoint_preserves_lineage_and_resets_optimizer(self):
+        import os
+        import tempfile
+        from atomic_native.growth import save_growth_checkpoint
+        from atomic_native.torch_train import (
+            read_training_checkpoint, save_training_checkpoint, load_training_checkpoint
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            parent_path = os.path.join(td, "parent.pt")
+            grown_path = os.path.join(td, "grown.pt")
+            parent_optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
+            save_training_checkpoint(
+                parent_path, self.model, parent_optimizer, step=7, config=self.config,
+                tokenizer_hash="tokenizer-sha", corpus_hash="corpus-sha",
+                metrics={"validation_loss": 4.2},
+            )
+            parent_before = read_training_checkpoint(parent_path)["checkpoint_sha256"]
+            grown, manifest = grow_native_model(
+                self.model, new_context_length=24, new_n_layers=3
+            )
+            saved = save_growth_checkpoint(parent_path, grown_path, grown, manifest)
+            child = read_training_checkpoint(grown_path)
+
+            self.assertTrue(saved["integrity_verified"])
+            self.assertEqual(saved["step"], 7)
+            self.assertEqual(saved["parent_checkpoint_sha256"], parent_before)
+            self.assertTrue(saved["optimizer_state_reset"])
+            self.assertTrue(child["payload"]["growth"]["requires_new_training_stage"])
+            self.assertEqual(child["payload"]["growth"]["parent_checkpoint_sha256"], parent_before)
+            self.assertEqual(read_training_checkpoint(parent_path)["checkpoint_sha256"], parent_before)
+
+            optimizer = torch.optim.AdamW(grown.parameters(), lr=1e-3)
+            resumed_step, _ = load_training_checkpoint(
+                grown_path, grown, optimizer, tokenizer_hash="tokenizer-sha",
+                corpus_hash="corpus-sha", config=grown.config, device="cpu",
+            )
+            self.assertEqual(resumed_step, 7)
+            self.assertEqual(len(optimizer.state), 0)
+
+    def test_growth_checkpoint_rejects_parent_overwrite(self):
+        import os
+        import tempfile
+        from atomic_native.growth import save_growth_checkpoint
+        from atomic_native.torch_train import save_training_checkpoint
+
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "parent.pt")
+            optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
+            save_training_checkpoint(
+                path, self.model, optimizer, step=1, config=self.config,
+                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+            )
+            grown, manifest = grow_native_model(self.model, new_context_length=20)
+            with self.assertRaisesRegex(ValueError, "must_not_overwrite_parent"):
+                save_growth_checkpoint(path, path, grown, manifest)
+
+
 if __name__ == "__main__":
     unittest.main()
