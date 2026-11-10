@@ -102,7 +102,11 @@ gpuBridgeWorker.post("/report", async (c) => {
       updateJobStatus(getDb(), env.jobId, status, { metrics: env.payload, error: (env.payload as any)?.error }, { workerSessionId: r.worker.id, action });
     }
     const body = { ok: true, accepted: true, requestId: env.requestId, idempotent: false };
-    if (ownerToken) completeIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken, 200, { ...body, idempotent: true });
+    if (ownerToken && !completeIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken, 200, { ...body, idempotent: true })) {
+      // The lease may have expired or been reclaimed after the side effect ran.
+      // Never tell the worker this request was durably accepted without terminal ownership.
+      return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: true }, 409);
+    }
     return c.json(body);
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
