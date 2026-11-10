@@ -33,6 +33,10 @@ test("gpu bridge admin endpoints require admin and support mocked flow", async (
   await jpost(`/api/admin/gpu-bridge/jobs/${job.json.id}/authorize`, admin.token, { workerSessionId: w.json.id });
   const sum = await (await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } })).json() as any;
   assert.equal(sum.realColabValidated, false); assert.ok(sum.workers.length >= 1); assert.ok(sum.jobs.length >= 1);
+  const started = state.sqlite.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action = ?").get("admin.request_started") as { count: number };
+  const completed = state.sqlite.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE action = ?").get("admin.request_completed") as { count: number };
+  assert.ok(started.count >= 5, "every privileged GPU bridge request must create a durable start audit event");
+  assert.ok(completed.count >= 5, "every completed privileged GPU bridge request must create an outcome audit event");
 });
 
 test("worker protocol blocks cross-worker, revoked and expired authorization (simulated)", async () => {
