@@ -25,7 +25,7 @@ These are engineering estimates, not certification:
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 24 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. A later run `42854172618` on `befa97f` passed typecheck and native-torch but failed two DB tests because their expected SQLite migration count still said 5 after the new provider-UUID index migration. The test expectations were updated in `ca47933`; profile migrations and email-verification gating were added after that. Latest head still requires a fresh CI run.
+The API test file currently defines 25 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. A later run `42854172618` on `befa97f` passed typecheck and native-torch but failed two DB tests because their expected SQLite migration count still said 5 after the new provider-UUID index migration. The test expectations were updated in `ca47933`; profile migrations and email-verification gating were added after that. Latest head still requires a fresh CI run.
 
 ## Work-package breakdown
 
