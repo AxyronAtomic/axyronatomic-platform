@@ -51,6 +51,16 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   const h1 = (nonce:string) => ({ authorization: `Bearer ${r1.json.workerTokenOnce}`, "x-worker-session-id": w1.json.id, "content-type": "application/json", "idempotency-key": `req-${nonce}` });
   const ok = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-ok-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.report", "nonce-ok-123456")) });
   assert.equal(ok.status, 200);
+  // Exact retries use the cached idempotent response and do not re-run the action.
+  const exactRetry = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-ok-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.report", "nonce-ok-123456")) });
+  assert.equal(exactRetry.status, 200);
+  // Even if the short-lived idempotency row is gone, durable nonce retention
+  // blocks a different request from replaying the same worker nonce.
+  state.sqlite.prepare("DELETE FROM protocol_idempotency WHERE worker_session_id=? AND request_id=?").run(w1.json.id, "req-nonce-ok-123456");
+  const reusedNonceEnv = { ...mkEnv(w1.json.id, "job.report", "nonce-ok-123456"), requestId: "req-new-request-123456" };
+  const reusedNonce = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: { ...h1('nonce-ok-123456'), "idempotency-key": reusedNonceEnv.requestId }, body: JSON.stringify(reusedNonceEnv) });
+  assert.equal(reusedNonce.status, 409);
+  assert.equal((await reusedNonce.json() as any).error, "replay_detected");
   // revoke worker 2 and ensure denied
   await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
   const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2('poll-revoked-12345'), body: JSON.stringify({}) });
