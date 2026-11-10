@@ -35,7 +35,7 @@ class T4ProgressiveConfigTests(unittest.TestCase):
         self.assertEqual(plan["merge_commit_pr16"], config.MERGE_COMMIT_PR16)
         self.assertEqual(config.validate_plan(plan), [])
         self.assertFalse(plan["publish"]["enabled"])
-        self.assertEqual(plan["release_gates"], {
+        self.assertEqual(plan["release_gate"], {
             "model_architecture_complete": False,
             "training_and_evaluation_complete": False,
             "operator_release_approved": False,
@@ -152,7 +152,7 @@ class T4ProgressivePublishTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
-            plan["release_gates"] = {"model_architecture_complete": True, "training_and_evaluation_complete": True, "operator_release_approved": True}
+            plan["release_gate"] = {"model_architecture_complete": True, "training_and_evaluation_complete": True, "operator_release_approved": True}
             plan["publish"]["every_n_successful_runs"] = 1
             for k in ("HF_TOKEN", "HUGGINGFACE_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
                 os.environ.pop(k, None)
@@ -281,7 +281,7 @@ class T4ProgressivePublishSafetyExtraTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
-            plan['release_gates'] = {'model_architecture_complete': True, 'training_and_evaluation_complete': True, 'operator_release_approved': True}
+            plan['release_gate'] = {'model_architecture_complete': True, 'training_and_evaluation_complete': True, 'operator_release_approved': True}
             plan['publish']['every_n_successful_runs'] = 1
             os.environ['HF_TOKEN'] = 'secret-test-token-value'
             try:
