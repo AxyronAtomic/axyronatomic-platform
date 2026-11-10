@@ -9,3 +9,12 @@
 - **GPU Bridge:** idempotency conflict reason mapping fixed (`idempotency_key_required` distinct); worker route returns 400 for missing required key. Protocol semantics preserved.
 - **Admin:** `/api/admin/credits/adjust` accepts optional idempotency key.
 - **Tests run locally (pass):** `@axyron/db` 6/6, `@axyron/payments` 8/8, `@axyron/api` 15/15, `@axyron/gpu-bridge` 25/25, `@axyron/aee` 10/10, `@axyron/gpu-orchestrator` 6/6, `@axyron/shared` 1/1, `@axyron/web` 1/1; `npm run typecheck`; `npm run build -w @axyron/web`. No deploy, no GPU, no real payments.
+
+## 2026-11-10 Phase 7 — PostgreSQL ledger runtime parity (local isolated PG, no deploy)
+- Branch: `fix/phase7-runtime-ledger-parity` (not merged to `main`).
+- **Defect found:** the runtime ledger selector (`packages/db/src/runtime-select.ts`) used `ledger-pg.ts`, while the hardened implementation and its tests targeted `postgres-ledger.ts`. The runtime path lacked the users-row lock anchor, safe-integer/negative-balance invariants, and allowed generic `reserve`/`consume`/`release` inserts that bypass the reservation lifecycle.
+- **Fix:** `runtime-select.ts` now routes every PostgreSQL ledger operation to `postgres-ledger.ts`. `ledger-pg.ts` is a compatibility shim over the same implementation; there is no second runtime code path.
+- **Lifecycle:** added `settlePostgresInference` / `releasePostgresInference` with users-row + job-row locking, idempotent `consume:`/`release:` keys, guarded job transitions, and no double settle/release. Added `listStalePostgresReservations` for recovering incomplete reservations.
+- **Schema:** added `0004_ledger_indexes.sql` (`credit_ledger(ref_id,type)`, `credit_ledger(user_id,type)`, `gpu_jobs(user_id,status)`).
+- **Tests (disposable isolated PostgreSQL 16 via `TEST_DATABASE_URL`):** `@axyron/db` 25/25 pass, including 5 new tests that exercise the runtime `ledgerApi` (bypass rejection, 8-way concurrent reservations, settle/release idempotency, stale-reservation recovery, concurrent settle-vs-release); `tests/integration/postgres.integration.test.ts` 4/4; `npm run typecheck` and `npm run build` pass.
+- **Pending / not claimed:** PostgreSQL API inference sync/cancel still returns 501 (Phase 12); no app-level PG end-to-end; no production migration; no real provider/GPU/payments.
