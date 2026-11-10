@@ -361,3 +361,16 @@ Added a root-level `packages/gpu-bridge/src/postgres-report.test.ts` case using 
 The root-level `postgres-report.test.ts` now also contains an isolated-PostgreSQL integration case (enabled only when `TEST_DATABASE_URL` or `AXYRON_TEST_DATABASE_URL` points to a PostgreSQL test database). It provisions a worker, experiment, assigned job and report authorization; submits a report; then retries the identical request and checks that the job's status and `updated_at` do not change on replay. The test uses the package's isolated-pool/migration helpers and is included by the package's `src/*.test.ts` script.
 
 This integration case is **authored but not run**. No test database was connected in this session. Latest live GitHub check for the PR head: 78 commits ahead / 52 behind master; PR #41 remains open and draft with `mergeable=false`; the head has no associated Actions runs or commit status checks. This is not a CI pass.
+
+
+## 19. Nonce replay after idempotency-record loss — 2026-11-10
+
+A further security review identified a subtle replay condition: the nonce registry previously accepted the same `(worker, nonce, requestId)` even when the idempotency record had been deleted and a brand-new claim was created. That could permit the original business operation to run again if the shorter idempotency row disappeared while the nonce row remained.
+
+Corrective changes:
+- SQLite and PostgreSQL idempotency claims now distinguish a newly created claim (`recovered: false`) from an expired processing lease reclaimed by a new owner (`recovered: true`).
+- Durable nonce consumers reject an already-seen nonce by default, including same-request reuse.
+- The worker-report paths permit same-request nonce reuse only when the idempotency service confirms it reclaimed the same still-processing request after lease expiry.
+- Updated unit tests assert the recovered-owner marker and nonce policy. The isolated PostgreSQL report test now also deletes the idempotency row after a successful request and verifies the retained nonce rejects re-execution with HTTP-equivalent 409 response and no second job write.
+
+**Verification:** these tests are authored but not executed. The PostgreSQL integration case requires an isolated test database. This hardening does not change the outstanding requirements for full master reconciliation, admin PostgreSQL routes, CI, typecheck, and build.
