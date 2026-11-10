@@ -7,9 +7,9 @@
 
 ## Purpose
 
-**AXYRON ATOMIC — Autonomous Evolution Engine** is the official name of the native model. Its evolution engine coordinates reproducible experiments intended to improve the model. It is not itself the language model and it does not make an experiment successful merely because a process exits with code zero.
+**AXYRON ATOMIC — Autonomous Evolution Engine** is the official name of the native language model. The autonomous evolution engine is the separate software system being developed to manage experiments around that model. The model name must not be confused with a claim that the orchestration software is already autonomous or complete.
 
-Its responsibilities are to plan experiments, enforce lineage and data boundaries, measure resources, evaluate results, preserve verified checkpoints, compare candidate generations, and prepare releases only when explicit gates pass.
+The separate evolution system is intended to plan reproducible experiments, enforce lineage and data boundaries, measure resources, evaluate results, preserve verified checkpoints, compare candidate generations, and prepare releases only when explicit gates pass. These capabilities must be implemented and verified individually; a successful process exit alone is not evidence of model quality.
 
 ## System identity
 
