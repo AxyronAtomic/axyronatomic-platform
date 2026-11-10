@@ -99,9 +99,11 @@ gpuBridgeWorker.post("/report", async (c) => {
       if (claim.kind === "replay") return c.json(claim.body as any, claim.status as any);
       if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claim.reason === "idempotency_key_required" || claim.reason === "idempotency_key_mismatch" ? 400 : 409);
       if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
+      ownerToken = claim.ownerToken;
 
       if (!await bridge.consumePgProtocolNonce(pg, r.worker.id, env.nonce, env.requestId)) {
         await bridge.failPgIdempotentRequest(pg, r.worker.id, env.requestId, claim.ownerToken, 409, { ok: false, error: "replay_detected", requestId: env.requestId });
+        ownerToken = null;
         return c.json({ ok: false, error: "replay_detected", requestId: env.requestId }, 409);
       }
 
@@ -181,7 +183,8 @@ gpuBridgeWorker.post("/report", async (c) => {
         },
         value => ({ status: 200, body: { ok: true, accepted: true, requestId: env.requestId, idempotent: true, result: value } }),
       );
-      if (!result.committed) return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: true }, 409);
+      if (!result.committed) { ownerToken = null; return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: true }, 409); }
+      ownerToken = null;
       return c.json({ ok: true, accepted: true, requestId: env.requestId, idempotent: false, result: result.value });
     }
 
