@@ -26,7 +26,9 @@ def seed_everything(seed):
 
 def encode_texts(tokenizer, texts):
     ids = []
-    for text in texts:
+    for index, text in enumerate(texts):
+        if index:
+            ids.extend(tokenizer.encode("\\n\\n"))
         ids.extend(tokenizer.encode(text))
     if len(ids) < 2:
         raise ValueError("training_corpus_too_small")
@@ -82,7 +84,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         },
     }
     torch.save(payload, path)
-    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    with open(path, "rb") as checkpoint_file:\n        digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
     manifest = {
         "format": payload["format"], "model_name": payload["model_name"],
         "step": step, "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
@@ -93,7 +95,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
     return digest
 
 
-def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, device):
+def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config, device):
     manifest_path = path + ".manifest.json"
     if not os.path.exists(manifest_path):
         raise ValueError("checkpoint_manifest_missing")
@@ -141,7 +143,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     start_step = 0
     if resume:
         start_step, _ = load_training_checkpoint(resume, model, optimizer,
-            tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash, device=device)
+            tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash, config=config, device=device)
     os.makedirs(output_dir, exist_ok=True)
     history = []
     for step in range(start_step + 1, start_step + steps + 1):
