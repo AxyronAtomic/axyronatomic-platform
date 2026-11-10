@@ -1,4 +1,4 @@
-"""Conservative native architecture growth for AXYRON ATOMIC 2.
+"""Conservative native architecture growth for AXYRON ATOMIC — Autonomous Evolution Engine.
 
 This first growth path supports context extension and depth expansion while
 preserving every existing tensor. Newly added Transformer blocks are initialized
@@ -90,7 +90,7 @@ def grow_native_model(
 
     manifest = {
         "format": "axyron-native-growth-v1",
-        "model_name": "AXYRON-ATOMIC-2",
+        "model_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
         "parent_config_sha256": _config_digest(old),
         "child_config_sha256": _config_digest(new_config),
         "parent_config": asdict(old),
