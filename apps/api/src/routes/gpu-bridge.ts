@@ -6,7 +6,7 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
-  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker, createPgExperiment, createPgTrainingJob, authorizePgJobForWorker, updatePgJobStatus,
+  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker, createPgExperiment, createPgTrainingJob, authorizePgJobForWorker, updatePgJobStatus, recordPgCheckpoint,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -22,7 +22,8 @@ gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
   const pgCreateJob = c.req.method === "POST" && c.req.path.endsWith("/jobs");
   const pgAuthorizeJob = c.req.method === "POST" && /\/jobs\/[^/]+\/authorize$/.test(c.req.path);
   const pgUpdateJobStatus = c.req.method === "POST" && /\/jobs\/[^/]+\/status$/.test(c.req.path);
-  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob || pgAuthorizeJob || pgUpdateJobStatus)) {
+  const pgRecordCheckpoint = c.req.method === "POST" && /\/jobs\/[^/]+\/checkpoints$/.test(c.req.path);
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob || pgAuthorizeJob || pgUpdateJobStatus || pgRecordCheckpoint)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
@@ -115,7 +116,13 @@ gpuBridge.post("/jobs/:id/status", async (c) => {
 
 gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
   const body = await c.req.json<{ workerSessionId?: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
-  const workerSessionId = body.workerSessionId || (await import("@axyron/db")).trainingJobs && undefined;
+  if (isPostgresRuntime()) {
+    const user = c.get("user");
+    const assigned = body.workerSessionId ? null : await getPg().query("SELECT worker_session_id FROM training_jobs WHERE id=$1", [c.req.param("id")]);
+    const workerSessionId = body.workerSessionId || assigned?.rows?.[0]?.worker_session_id;
+    if (!workerSessionId) return c.json({ ok: false, error: "worker_session_required" }, 400);
+    return c.json({ ok: true, ...await recordPgCheckpoint(getPg(), user.id, { jobId: c.req.param("id"), workerSessionId, step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, meta: body.meta }) });
+  }
   const { trainingJobs } = await import("@axyron/db"); const { eq } = await import("drizzle-orm");
   const job = getDb().select().from(trainingJobs).where(eq(trainingJobs.id, c.req.param("id"))).get();
   if (!body.workerSessionId && !job?.workerSessionId) return c.json({ ok: false, error: "worker_session_required" }, 400);
