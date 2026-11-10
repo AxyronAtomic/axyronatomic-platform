@@ -48,3 +48,58 @@ test("PostgreSQL nonce: infrastructure failure propagates instead of masqueradin
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(calls.includes("RELEASE"));
 });
+
+import { executePgIdempotentEffect } from "./persistence/postgres-idempotency.ts";
+
+test("PostgreSQL idempotency: business effect and terminal response share one transaction", async () => {
+  const statements: string[] = [];
+  let effectCount = 0;
+  const client = {
+    async query(sql: string) {
+      statements.push(sql.trim().split(/\\s+/).slice(0, 4).join(" "));
+      if (sql.includes("SELECT status, owner_token, lease_expires_at")) {
+        return { rowCount: 1, rows: [{ status: "processing", owner_token: "owner-current", lease_expires_at: new Date(Date.now() + 60_000) }] };
+      }
+      if (sql.includes("UPDATE protocol_idempotency")) return { rowCount: 1, rows: [] };
+      return { rowCount: 0, rows: [] };
+    },
+    release() { statements.push("RELEASE"); },
+  };
+  const pool = { connect: async () => client } as any;
+  const result = await executePgIdempotentEffect(
+    pool, "worker-123", "request-123", "owner-current",
+    async (tx) => { effectCount += 1; await tx.query("INSERT INTO training_checkpoints(id) VALUES('cp-1')"); return { checkpointId: "cp-1" }; },
+    (value) => ({ status: 200, body: { ok: true, checkpointId: value.checkpointId } }),
+  );
+  assert.equal(result.committed, true);
+  assert.equal(effectCount, 1);
+  assert.ok(statements[0] === "BEGIN");
+  assert.ok(statements.some((s) => s.startsWith("SELECT status, owner_token")));
+  assert.ok(statements.some((s) => s.startsWith("UPDATE protocol_idempotency")));
+  assert.ok(statements.includes("COMMIT"));
+  assert.ok(statements.indexOf("COMMIT") > statements.findIndex((s) => s.startsWith("UPDATE protocol_idempotency")));
+});
+
+test("PostgreSQL idempotency: stale owner cannot execute business effect", async () => {
+  let effectCount = 0;
+  let rolledBack = false;
+  const client = {
+    async query(sql: string) {
+      if (sql.includes("SELECT status, owner_token, lease_expires_at")) {
+        return { rowCount: 1, rows: [{ status: "processing", owner_token: "new-owner", lease_expires_at: new Date(Date.now() + 60_000) }] };
+      }
+      if (sql === "ROLLBACK") rolledBack = true;
+      return { rowCount: 0, rows: [] };
+    },
+    release() {},
+  };
+  const pool = { connect: async () => client } as any;
+  const result = await executePgIdempotentEffect(
+    pool, "worker-123", "request-123", "old-owner",
+    async () => { effectCount += 1; return "should-not-run"; },
+    () => ({ status: 200, body: { ok: true } }),
+  );
+  assert.deepEqual(result, { committed: false });
+  assert.equal(effectCount, 0);
+  assert.equal(rolledBack, true);
+});
