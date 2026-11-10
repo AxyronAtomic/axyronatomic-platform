@@ -279,3 +279,24 @@ The Phase 10 branch now:
 - Clears the replay-nonce table in API test setup to keep tests isolated.
 
 **Verification remains pending.** These changes were committed to the Phase 10 branch, but no local execution or successful Actions run has yet been observed. This does not establish distributed PostgreSQL atomicity, real Colab/GPU execution, or production readiness.
+
+## 14. PostgreSQL nonce failure semantics and atomic effect primitive — 2026-11-10
+
+The following changes were added after the integration audit:
+
+- consumePgProtocolNonce() now returns false only for a domain-level duplicate/replay or invalid input. PostgreSQL connection, query, and transaction failures are rolled back and re-thrown instead of being silently converted into false.
+- Added executePgIdempotentEffect() as a PostgreSQL transaction primitive. It locks the idempotency row, verifies current owner and unexpired lease, executes database effects using the same transaction client, and commits the terminal response in that transaction. If ownership is stale or the lease is expired, the callback is not executed.
+- Added packages/gpu-bridge/src/postgres-idempotency.test.ts with tests for cross-request nonce replay, same-request nonce retry, infrastructure-error propagation, atomic effect/terminal-record ordering, and stale-owner rejection.
+
+**Important limitation:** the new transaction primitive is not yet wired into apps/api/src/routes/gpu-bridge-worker.ts. The actual worker routes still call getDb() and synchronous SQLite controllers. Therefore PostgreSQL runtime support for worker authentication, polling, heartbeat, and report/checkpoint mutations remains not implemented. The primitive alone does not satisfy the PostgreSQL integration requirement.
+
+### Latest commit and verification
+
+- Initial commit for this follow-up: e5a11caacc7685fac281ae06f30a7408dd135140.
+- Latest Phase 10 commit before this evidence update: 9105c87781763f793d76460f783e5452f3b52b08.
+- GitHub compare master...phase/10-gpu-bridge: 51 ahead / 52 behind, merge base d28e3bb188f585d468709d51e50c12595029a250.
+- PR #41 remains open, draft, and mergeable=false.
+- The latest code commit has no associated GitHub Actions workflow runs and no commit status checks.
+- No local typecheck, test suite, PostgreSQL integration test, migration test, workspace build, or CI pass has been observed.
+
+This is a partial corrective implementation, not a declaration that the Phase 10 branch is reconciled or ready to merge.
