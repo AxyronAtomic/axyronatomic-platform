@@ -2,6 +2,9 @@
   "plan_version": "t4-progressive-v1",
   "audited_engine_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
   "merge_commit_pr16": "c6e8009724eded2cb96c709bb6256b64eb43860e",
+  "model_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "evolution_engine_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "model_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
   "hf_repo_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
   "notes": [
     "Example only. Generate a plan with progressive_train.py init-plan for full default ladder."
