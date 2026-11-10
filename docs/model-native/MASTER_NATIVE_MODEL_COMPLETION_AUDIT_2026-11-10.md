@@ -8,7 +8,7 @@
 
 ## Executive finding
 
-The repository contains a meaningful native-from-random experimental training stack and several tested AEE contracts. It does **not** yet contain a complete, trained, benchmarked 10B model or a fully autonomous evolution system.
+The repository contains a meaningful native-from-random experimental training stack and several tested AEE contracts. It does **not** yet contain a complete, trained, benchmarked 250B model or a fully autonomous evolution system.
 
 The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**. The canonical Hugging Face destination is `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. The native model must start with random initialization and must not use Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teachers, or distillation as a base or source.
 
@@ -31,7 +31,7 @@ The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**.
 | Trainer | AdamW, scheduler, gradient accumulation/clipping, optional autocast, validation loss and resumable checkpoints are present. | Implemented experimental trainer |
 | Checkpoints | Model/optimizer/scheduler/RNG state, tokenizer/corpus/config lineage and SHA-256 manifest are stored. The code explicitly marks authorship authenticity unverified without signing keys. | Partial; cryptographic provenance/signatures absent |
 | Growth | `growth.py` supports context extension and depth expansion while preserving existing tensors; optimizer/scheduler must be recreated. | Partial; no width/head/FFN/vocabulary/tokenizer evolution |
-| Resource planning | Explicit 10B preset and memory estimates exist; persistent parameters, gradients and AdamW state are FP32 in the current implementation. | Planning estimate only; no measured peak or 10B feasibility evidence |
+| Resource planning | Historical intermediate 10B preset and memory estimates exist; persistent parameters, gradients and AdamW state are FP32 in the current implementation. | Planning estimate only; no measured peak or 10B feasibility evidence |
 | Evaluation | Split loss and domain-suite paths exist; AEE validation comparison is versioned and validation-only. | Partial; full benchmark and independent evidence verification absent |
 | Training at scale | CI smoke path is CPU-based; repository documentation says no large-corpus or GPU campaign has been performed. | Not verified / not performed |
 | Release | Hugging Face release destination and explicit gates are documented. | Not released; publication remains separately approval-gated |
@@ -40,7 +40,7 @@ The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**.
 
 The current default configuration (2 layers, width 32, context 64) is a tiny experimental configuration, not the final model. The CLI example (6 layers, width 256, context 512) is also a small experiment.
 
-The 10B preset (vocabulary 50,000; context 4,096; 40 layers; width 5,120; FFN width 13,824) is a planning target, not a trained checkpoint. With FP32 parameters, gradients and AdamW moments, the current trainer's memory floor is far beyond a 16 GB T4. Autocast does not remove the persistent FP32 optimizer-state floor in this implementation. A different validated optimizer/sharding/offload strategy and measured hardware campaign are prerequisites; no 10B-on-T4 claim is justified.
+The historical 10B preset (vocabulary 50,000; context 4,096; 40 layers; width 5,120; FFN width 13,824) is an intermediate planning configuration, not the final target. The final target is 250B parameters, not a trained checkpoint. With FP32 parameters, gradients and AdamW moments, the current trainer's memory floor is far beyond a 16 GB T4. Autocast does not remove the persistent FP32 optimizer-state floor in this implementation. A different validated optimizer/sharding/offload strategy and measured hardware campaign are prerequisites; no 10B-on-T4 claim is justified.
 
 The current decoder uses learned absolute position embeddings. This is a valid experimental choice, but context extension is not equivalent to a modern long-context strategy. Positional encoding choice, attention implementation, normalization, initialization scaling, weight tying, and architecture scaling laws need explicit ADRs and comparative experiments before architecture freeze.
 
@@ -68,7 +68,7 @@ The existing AEE implementation audit and source inspection establish the follow
 1. **Freeze architecture decisions:** write ADRs for positional encoding, normalization, attention, FFN, weight tying, initialization/scaling, parameter-count accounting and target parameter tiers. Compare small random-initialized configurations before selecting a final architecture.
 2. **Harden tokenizer and data pipeline:** add large-corpus throughput/memory benchmarks, tokenizer round-trip/property tests, corpus source/license/permission review workflow, near-duplicate detection and reproducible dataset manifests. Never infer permission from public availability or a license label alone.
 3. **Complete native architecture growth:** support and test width, head count, FFN and vocabulary/tokenizer evolution with explicit tensor-mapping rules, optimizer reset policy, preservation tests and lineage manifests. If a transformation cannot preserve semantics, require a new independent random-initialized experiment rather than pretending continuity.
-4. **Establish measured training strategy:** benchmark memory, throughput, loss curves and checkpoint recovery on approved hardware at progressively larger sizes. Separate parameter, optimizer, activation and communication costs. Do not promise 10B feasibility until measured.
+4. **Establish measured training strategy:** benchmark memory, throughput, loss curves and checkpoint recovery on approved hardware at progressively larger sizes. Separate parameter, optimizer, activation and communication costs. Do not promise feasibility at 250B until a distributed training design is implemented and measured. The existing 10B preset is only an intermediate scaling experiment.
 5. **Implement Memory Engine:** start with a local, typed, provenance-bound store for experiment observations and approved lessons—not hidden model-weight updates. Add retention/deletion, access controls, retrieval evaluation and immutable event history.
 6. **Implement Research Engine:** source-grounded task records with URLs/references, captured excerpts/hashes, license/authorization status, confidence, review status and explicit prohibition on unreviewed research entering training data.
 7. **Implement the Core Orchestrator:** connect the ten engines through typed contracts and an explicit state machine. Keep proposal, approval, execution, evaluation, promotion and release as distinct states.
