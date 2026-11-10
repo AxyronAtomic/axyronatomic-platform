@@ -145,6 +145,12 @@ def save_growth_checkpoint(
     parent_config = AtomicModelConfig.from_dict(payload["config"])
     if _config_digest(parent_config) != growth_manifest.get("parent_config_sha256"):
         raise ValueError("growth_parent_config_hash_mismatch")
+    parent_model = AtomicTorchDecoder(parent_config)
+    parent_model.load_state_dict(payload["model_state"], strict=True)
+    if parent_model.parameter_count() != growth_manifest.get("old_parameter_count"):
+        raise ValueError("growth_parent_parameter_count_mismatch")
+    if not getattr(grown_model, "native_random_init", False):
+        raise ValueError("grown_model_native_initialization_required")
     if asdict(grown_model.config) != growth_manifest.get("child_config"):
         raise ValueError("growth_child_config_mismatch")
     if grown_model.parameter_count() != growth_manifest.get("new_parameter_count"):
@@ -161,6 +167,9 @@ def save_growth_checkpoint(
         if candidate.shape != tensor.shape or not torch.equal(candidate.detach().cpu(), tensor.detach().cpu()):
             raise ValueError(f"growth_parent_tensor_changed:{name}")
 
+    parent_precision = (payload.get("training") or {}).get("precision", "fp32")
+    if parent_precision == "fp16":
+        raise ValueError("growth_checkpoint_fp16_scaler_reset_not_supported")
     # A fresh optimizer intentionally starts with no stale moments for the new
     # Parameter objects. The next train_native(..., resume=...) stage restores it.
     optimizer = torch.optim.AdamW(
@@ -193,7 +202,7 @@ def save_growth_checkpoint(
         tokenizer_hash=payload["tokenizer_hash"],
         corpus_hash=payload["corpus_hash"],
         metrics=metrics,
-        precision=(payload.get("training") or {}).get("precision", "fp32"),
+        precision=parent_precision,
         grad_accum_steps=(payload.get("training") or {}).get("grad_accum_steps", 1),
         warmup_steps=(payload.get("training") or {}).get("warmup_steps", 0),
         scheduler_type=(payload.get("training") or {}).get("scheduler_type", "cosine"),
