@@ -243,3 +243,23 @@ The branch contains a separate worker router at `apps/api/src/routes/gpu-bridge-
 ### Integration gate at this snapshot
 
 PR #41 remains open and draft, GitHub reports `mergeable=false` / `mergeable_state=dirty`, the branch has zero associated Actions runs, and the head commit has zero status checks with combined state `pending`. No CI pass is claimed. Do not merge until reconciliation and fresh CI/test evidence are available.
+
+## 12. Follow-up code reconciliation — 2026-11-10
+
+The following corrective changes have now been committed to `phase/10-gpu-bridge`:
+
+- `packages/db/src/migrator.ts` is based on the current `master` migrator, preserving `0006_object_storage_transfers`, and adds additive migration `0007_gpu_bridge_replay_nonces`.
+- Migration 0007 creates the SQLite replay-nonce table, its unique worker/nonce index, and an expiry index. It runs independently of the already-applied `0001_core` migration.
+- `packages/gpu-bridge/src/communication/idempotency.ts` now retains master's stricter SQLite transaction requirement and owner/lease fencing for completion, failure, and abandonment, while adding Phase 10's separate durable replay-nonce registry.
+- `packages/db/src/db.test.ts` now checks fresh schema creation and an upgrade from migrations 0001–0006, including preservation of an existing object-transfer row and rejection of a duplicate worker nonce.
+- Existing Phase 10 tests in `packages/gpu-bridge/src/phase6.test.ts` already exercise one-time nonce consumption and replay rejection.
+
+These are source and test additions only. They have **not** been executed in a local checkout or in GitHub Actions in this session. The latest checked head had zero check runs and zero commit statuses; no passing CI is claimed.
+
+### Current integration blockers
+
+- PR #41 (Phase 10 -> master) remains draft and `dirty`.
+- PR #42 (master -> Phase 10 synchronization) was opened as a draft and is also `dirty`; it has not been merged.
+- The branch remains diverged from master. Do not merge either PR until all conflicting files have been reconciled and the final head has successful CI, DB migration tests, GPU Bridge tests, typecheck, and build.
+
+The live branch comparison immediately before this documentation commit reported Phase 10 at 29 commits ahead and 52 behind master. This documentation commit itself adds one further Phase 10-only commit; re-query GitHub for the authoritative post-commit count.
