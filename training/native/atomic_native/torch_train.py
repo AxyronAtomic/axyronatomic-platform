@@ -95,7 +95,16 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
 
 
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, device):
-    manifest_path = path + ".manifest.json"\n    if not os.path.exists(manifest_path):\n        raise ValueError("checkpoint_manifest_missing")\n    with open(path, "rb") as checkpoint_file:\n        actual_digest = hashlib.sha256(checkpoint_file.read()).hexdigest()\n    with open(manifest_path, "r", encoding="utf-8") as manifest_file:\n        checkpoint_manifest = json.load(manifest_file)\n    if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:\n        raise ValueError("checkpoint_digest_mismatch")\n    payload = torch.load(path, map_location=device, weights_only=True)
+    manifest_path = path + ".manifest.json"
+    if not os.path.exists(manifest_path):
+        raise ValueError("checkpoint_manifest_missing")
+    with open(path, "rb") as checkpoint_file:
+        actual_digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
+    with open(manifest_path, "r", encoding="utf-8") as manifest_file:
+        checkpoint_manifest = json.load(manifest_file)
+    if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:
+        raise ValueError("checkpoint_digest_mismatch")
+    payload = torch.load(path, map_location=device, weights_only=True)
     if payload.get("format") != "axyron-atomic2-torch-checkpoint-v1":
         raise ValueError("unsupported_checkpoint_format")
     lineage = payload.get("lineage") or {}
