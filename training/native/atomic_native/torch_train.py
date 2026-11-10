@@ -153,7 +153,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             "corpus_verified": bool(corpus_verified),
         },
         "lineage": {
-            "initialization": "random_normal",
+            "initialization": "random",
             "base_weights": None,
             "teacher_model": None,
             "atomic_1_1_used": False,
@@ -215,7 +215,7 @@ def _read_verified_payload(path):
     if payload.get("format") != CHECKPOINT_FORMAT:
         raise ValueError("unsupported_checkpoint_format")
     lineage = payload.get("lineage") or {}
-    if lineage.get("initialization") != "random_normal" or lineage.get("base_weights") is not None:
+    if lineage.get("initialization") != "random" or lineage.get("base_weights") is not None:
         raise ValueError("checkpoint_lineage_not_native")
     if lineage.get("teacher_model") is not None or lineage.get("atomic_1_1_used") is not False or lineage.get("pretrained_weights_used") is not False:
         raise ValueError("checkpoint_contains_forbidden_model_lineage")
