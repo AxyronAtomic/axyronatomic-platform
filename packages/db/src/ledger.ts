@@ -31,7 +31,9 @@ function readBalance(db: AppDb, userId: string): number {
     if (CREDIT_TYPES.has(r.type as LedgerType)) bal += r.amount;
     if (r.type === "reserve") bal -= r.amount;
     else if (r.type === "consume") bal -= 0; // reserved credits already debited by reserve; consume records actual usage against that reservation
+    if (!Number.isSafeInteger(bal)) throw new Error("ledger_balance_exceeds_safe_integer");
   }
+  if (bal < 0) throw new Error("ledger_balance_invariant_failed");
   return bal;
 }
 
