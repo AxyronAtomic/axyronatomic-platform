@@ -44,7 +44,7 @@ The native work does not change the TypeScript workspaces. Local checks passed:
 
 ## CI
 
-The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. CI status for the branch is reported on the pull request. No GPU, paid service, VPS, production database, or infrastructure change is involved.
+The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. For PR #16, both `native-torch` and `test` passed. No GPU, paid service, VPS, production database, or infrastructure change is involved.
 
 ## Explicit non-claims
 
