@@ -73,3 +73,91 @@ export async function registerPgWorkerSession(
     result.release();
   }
 }
+
+
+/** Revokes a worker and every outstanding job authorization atomically. */
+export async function revokePgWorkerSession(pool: PgPoolLike, actorUserId: string, workerSessionId: string) {
+  const client = await pool.connect();
+  const now = new Date();
+  try {
+    await client.query("BEGIN");
+    const worker = await client.query(
+      "SELECT id FROM worker_sessions WHERE id=$1 FOR UPDATE",
+      [workerSessionId],
+    );
+    if (worker.rowCount !== 1) throw new Error("worker_not_found");
+    await client.query(
+      `UPDATE worker_sessions
+       SET status='revoked', token_revoked_at=$2, updated_at=$2
+       WHERE id=$1`,
+      [workerSessionId, now],
+    );
+    await client.query(
+      `UPDATE job_authorizations SET revoked_at=$2
+       WHERE worker_session_id=$1 AND revoked_at IS NULL`,
+      [workerSessionId, now],
+    );
+    await client.query(
+      `INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, created_at)
+       VALUES ($1,$2,'gpu_bridge.worker_revoked','worker_session',$3,$4)`,
+      [randomUUID(), actorUserId, workerSessionId, now],
+    );
+    await client.query("COMMIT");
+    return { ok: true };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Rotates a worker credential once and revokes all prior job authorizations. */
+export async function rotatePgWorkerSessionToken(
+  pool: PgPoolLike,
+  actorUserId: string,
+  workerSessionId: string,
+  ttlHours = 24,
+) {
+  if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 168) throw new Error("invalid_token_ttl");
+  const { generateWorkerToken, hashWorkerToken } = await import("../communication/auth.ts");
+  const token = generateWorkerToken();
+  const tokenHash = hashWorkerToken(token);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlHours * 3_600_000);
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const worker = await client.query(
+      "SELECT id, status, token_revoked_at FROM worker_sessions WHERE id=$1 FOR UPDATE",
+      [workerSessionId],
+    );
+    if (worker.rowCount !== 1 || worker.rows[0].status === "revoked" || worker.rows[0].token_revoked_at) {
+      throw new Error("worker_not_authorized");
+    }
+    await client.query(
+      `UPDATE worker_sessions
+       SET token_hash=$2, token_expires_at=$3, token_revoked_at=NULL,
+           token_rotated_at=$4, updated_at=$4
+       WHERE id=$1`,
+      [workerSessionId, tokenHash, expiresAt, now],
+    );
+    await client.query(
+      `UPDATE job_authorizations SET revoked_at=$2
+       WHERE worker_session_id=$1 AND revoked_at IS NULL`,
+      [workerSessionId, now],
+    );
+    await client.query(
+      `INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, created_at)
+       VALUES ($1,$2,'gpu_bridge.worker_token_rotated','worker_session',$3,$4)`,
+      [randomUUID(), actorUserId, workerSessionId, now],
+    );
+    await client.query("COMMIT");
+    return { token, expiresAt };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
