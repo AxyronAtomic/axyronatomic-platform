@@ -46,8 +46,13 @@ def plan_recovery(
     record: ExperimentRecord,
     *,
     checkpoint_status: CheckpointStatus = CheckpointStatus.NOT_APPLICABLE,
+    execution_is_confirmed_interrupted: bool = False,
 ) -> RecoveryPlan:
-    """Return a conservative recovery recommendation without changing state."""
+    """Return a conservative recovery recommendation without changing state.
+
+    A RUNNING record alone does not prove a crash: callers must independently
+    establish that its worker is no longer active before resume is considered.
+    """
     record.validate()
     if not isinstance(checkpoint_status, CheckpointStatus):
         raise ValueError("invalid_checkpoint_status")
@@ -61,7 +66,9 @@ def plan_recovery(
     elif state is ExperimentState.APPROVED:
         action, reason = RecoveryAction.WAIT_FOR_OPERATOR_APPROVAL, "execution_grant_not_present"
     elif state is ExperimentState.RUNNING:
-        if checkpoint_status is CheckpointStatus.VALID:
+        if execution_is_confirmed_interrupted is not True:
+            action, reason = RecoveryAction.REQUIRE_MANUAL_RECOVERY_ASSESSMENT, "execution_not_confirmed_interrupted"
+        elif checkpoint_status is CheckpointStatus.VALID:
             action, reason = RecoveryAction.RESUME_FROM_VERIFIED_CHECKPOINT, "verified_checkpoint_available"
         elif checkpoint_status in (CheckpointStatus.MISSING, CheckpointStatus.CORRUPT):
             action, reason = RecoveryAction.QUARANTINE_AND_REQUIRE_OPERATOR, "checkpoint_unavailable_or_corrupt"
