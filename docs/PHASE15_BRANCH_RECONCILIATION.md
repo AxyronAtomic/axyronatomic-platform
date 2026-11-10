@@ -20,7 +20,7 @@ Counts below are from GitHub compare results retrieved on 2026-11-10. "Ahead" is
 | phase/11-native-model | 38 | 0 | 21 |
 | phase/12-commercial-inference | 21 | 0 | 10 |
 | phase/13-saas-payments | 89 | 0 | 25 |
-| phase/14-security-quality | 57 | 0 | 29 |
+| phase/14-security-quality | 58 | 0 | 29 |
 | phase/15-production-launch | 7 | 0 | 5 |
 
 These are branch-relative commit counts, not additive project progress. The branches are not a linear chain: their commits are not necessarily contained in the next phase branch. Do not merge them in numeric order without ancestry and conflict review.
