@@ -25,3 +25,4 @@ export * from "./storage/factory.ts";
 export * from "./storage/provider.ts";
 export * from "./checkpoints/storage.ts";
 export * from "./persistence/postgres-workers.ts";
+export * from "./persistence/postgres-report.ts";
