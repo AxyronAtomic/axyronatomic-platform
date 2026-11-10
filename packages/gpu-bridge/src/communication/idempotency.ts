@@ -13,7 +13,7 @@ import { sha256HexPortable } from "./hash.ts";
  *   claim (INSERT/UPDATE ... WHERE owner/lease conditions / FOR UPDATE SKIP LOCKED) and same semantics.
  */
 export type IdemClaim =
-  | { kind: "fresh"; ownerToken: string }
+  | { kind: "fresh"; ownerToken: string; recovered?: boolean }
   | { kind: "replay"; status: number; body: unknown }
   | { kind: "conflict"; reason: "idempotency_payload_conflict" | "idempotency_key_mismatch" | "idempotency_key_required" | "idempotency_nonce_conflict" }
   | { kind: "processing"; retryable: boolean };
@@ -68,7 +68,7 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
         const newOwner = ownerToken();
         const updated = db.update(protocolIdempotency).set({ ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs), status: "processing" as any, updatedAt: now } as any)
           .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lte(protocolIdempotency.leaseExpiresAt as any, now))).run();
-        if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
+        if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner, recovered: true } as IdemClaim;
         return { kind: "processing", retryable: true } as IdemClaim;
       }
     }
@@ -80,7 +80,7 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
         status: "processing" as any, ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs),
         createdAt: now, updatedAt: now, expiresAt: recordExpiry(nowMs, ttlMs) as any,
       } as any).run();
-      return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
+      return { kind: "fresh", ownerToken: newOwner, recovered: false } as IdemClaim;
     } catch {
       const nonceOwner = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.nonce, env.nonce))).get();
       if (nonceOwner && nonceOwner.requestId !== env.requestId) {
@@ -136,7 +136,7 @@ export function abandonIdempotentRequest(db: AppDb, workerSessionId: string, req
 
 // Compatibility export backed by a separate durable nonce table so replay protection
 // does not collide with the request/response idempotency lifecycle.
-export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: string, requestId: string, retentionMs = 10 * 60_000) {
+export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: string, requestId: string, retentionMs = 10 * 60_000, allowSameRequestRetry = false) {
   if (!workerSessionId || !nonce || !requestId || !Number.isSafeInteger(retentionMs) || retentionMs < 60_000 || retentionMs > 24 * 60 * 60_000) return false;
   const now = new Date();
   try {
@@ -148,7 +148,7 @@ export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: st
       )).get();
       // The same request may reclaim an expired processing lease; a different
       // request must never reuse this worker nonce during the retention window.
-      if (existing) return existing.requestId === requestId;
+      if (existing) return allowSameRequestRetry && existing.requestId === requestId;
       tx.insert(protocolReplayNonces).values({
         id: randomUUID(), workerSessionId, nonce, requestId,
         expiresAt: new Date(now.getTime() + retentionMs), createdAt: now,
