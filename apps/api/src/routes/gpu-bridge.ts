@@ -5,7 +5,7 @@ import { getDb } from "../lib/state.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
-  generateWorkerToken, hashWorkerToken,
+  generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -69,6 +69,16 @@ gpuBridge.post("/jobs/:id/authorize", async (c) => {
   const body = await c.req.json<{ workerSessionId: string; ttlMinutes?: number }>();
   const { authorizeJobForWorker } = await import("@axyron/gpu-bridge");
   return c.json({ ok: true, ...authorizeJobForWorker(getDb(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes) });
+});
+
+gpuBridge.post("/workers/:id/rotate-token", async (c) => {
+  const user = c.get("user");
+  try {
+    const result = rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
+    return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: result.token, expiresAt: result.expiresAt, note: "Previous token and job authorizations were invalidated. Store this token securely; it is shown once." });
+  } catch (e) {
+    return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 400);
+  }
 });
 
 gpuBridge.post("/workers/:id/revoke", async (c) => {
