@@ -49,7 +49,7 @@ export async function processPgWorkerReport(
   const ownerToken = claim.ownerToken;
   try {
     // Durable replay nonce is independent of response-retention cleanup.
-    if (!await consumePgProtocolNonce(pool, env.workerSessionId, env.nonce, env.requestId)) {
+    if (!await consumePgProtocolNonce(pool, env.workerSessionId, env.nonce, env.requestId, undefined, claim.recovered === true)) {
       const body = { ok: false, error: "replay_detected", requestId: env.requestId };
       await failPgIdempotentRequest(pool, env.workerSessionId, env.requestId, ownerToken, 409, body);
       return { kind: "response", status: 409, body };
