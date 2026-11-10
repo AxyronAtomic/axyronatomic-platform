@@ -161,3 +161,26 @@ export async function rotatePgWorkerSessionToken(
     client.release();
   }
 }
+
+
+/** Updates administrative worker liveness only while its credential remains valid. */
+export async function heartbeatPgWorker(pool: PgPoolLike, workerSessionId: string, metrics?: unknown) {
+  const client = await pool.connect();
+  const now = new Date();
+  try {
+    const updated = await client.query(
+      `UPDATE worker_sessions
+       SET status='active', readiness='connected', last_heartbeat_at=$2,
+           last_metrics_json=CASE WHEN $3::jsonb IS NULL THEN last_metrics_json ELSE $3::jsonb END,
+           updated_at=$2
+       WHERE id=$1 AND token_hash IS NOT NULL AND token_revoked_at IS NULL
+         AND (token_expires_at IS NULL OR token_expires_at > $2)
+         AND status IN ('registered','active','stale','disconnected')`,
+      [workerSessionId, now, metrics === undefined ? null : JSON.stringify(metrics)],
+    );
+    if (updated.rowCount !== 1) throw new Error("worker_not_authorized");
+    return { ok: true };
+  } finally {
+    client.release();
+  }
+}
