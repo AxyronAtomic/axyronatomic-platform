@@ -276,6 +276,29 @@ class LearningEngine:
                 LearningStatus.REJECTED: set(), LearningStatus.REVOKED: set(),
             }
             target = LearningStatus(decision)
+            if target is LearningStatus.APPROVED:
+                # Revalidate sources at approval time; they may have expired or
+                # been revoked after proposal creation.
+                for source_id in current.memory_ids:
+                    source = self.memory_store.get(source_id)
+                    if source.status is not MemoryStatus.APPROVED:
+                        db.rollback()
+                        raise LearningSourceError("memory_source_no_longer_approved")
+                    if source.expires_at is not None:
+                        expiry = datetime.fromisoformat(source.expires_at.replace("Z", "+00:00"))
+                        if expiry.tzinfo is None or expiry <= datetime.now(timezone.utc):
+                            db.rollback()
+                            raise LearningSourceError("memory_source_expired")
+                for source_id in current.research_ids:
+                    source = self.research_registry.get(source_id)
+                    if (source.review_status is not ResearchReview.APPROVED
+                            or source.authorization_status != "authorized"
+                            or source.license_status not in {"open_license", "public_domain", "permission_granted"}):
+                        db.rollback()
+                        raise LearningSourceError("research_source_no_longer_approved_or_rights_not_cleared")
+                    if hashlib.sha256(source.excerpt.encode("utf-8")).hexdigest() != source.excerpt_sha256:
+                        db.rollback()
+                        raise LearningSourceError("research_excerpt_integrity_mismatch")
             if target not in allowed[current.status]:
                 db.rollback()
                 raise LearningError("illegal_learning_status_transition")
