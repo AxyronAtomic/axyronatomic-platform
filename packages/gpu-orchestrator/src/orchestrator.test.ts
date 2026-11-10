@@ -90,3 +90,23 @@ test("rejects malformed configured model digest", () => {
   const o = new GpuOrchestrator([], { operationalCreditBudget: 100, allowPaidExecution: true, authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "not-a-sha256" });
   assert.equal(o.validate(req), "authorized_model_digest_invalid");
 });
+
+
+test("RunPod rejects successful HTTP responses without a real provider job id", async () => {
+  const adapter = new RunpodAdapter({ apiKey: "test", endpointId: "endpoint", fetchImpl: (async () => new Response(JSON.stringify({ status: "IN_QUEUE" }), { status: 200 })) as typeof fetch });
+  await assert.rejects(() => adapter.start(req), /runpod_start_missing_job_id/);
+});
+
+test("Modal rejects successful HTTP responses without a real provider job id", async () => {
+  const adapter = new ModalAdapter({ endpointBaseUrl: "https://example.invalid", fetchImpl: (async () => new Response(JSON.stringify({ status: "queued" }), { status: 200 })) as typeof fetch });
+  await assert.rejects(() => adapter.start(req), /modal_start_missing_job_id/);
+});
+
+test("provider adapters attach bounded request timeouts", async () => {
+  let signal: AbortSignal | null | undefined;
+  const adapter = new RunpodAdapter({ apiKey: "test", endpointId: "endpoint", timeoutMs: 500000, fetchImpl: (async (_input, init) => { signal = init?.signal; return new Response(JSON.stringify({ id: "job-1" }), { status: 200 }); }) as typeof fetch });
+  const result = await adapter.start(req);
+  assert.equal(result.providerJobId, "job-1");
+  assert.ok(signal instanceof AbortSignal);
+  assert.equal(signal?.aborted, false);
+});
