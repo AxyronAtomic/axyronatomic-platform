@@ -57,20 +57,20 @@
 
 All comparisons below are against `main` (the repository default branch). `master` currently points to the same commit as `main`; no merge or ref update was performed.
 
-| Branch | Commits ahead | Files changed | Total changed lines (additions + deletions) | Status |
-|---|---:|---:|---:|---|
-| `phase/06-corrective-hardening` | 4 | 1 | 48 | ahead |
-| `phase/07-postgresql` | 0 | 0 | 0 | identical |
-| `phase/08-object-storage` | 4 | 5 | 388 | ahead |
-| `phase/09-cloud-portability` | 7 | 12 | 318 | ahead |
-| `phase/10-gpu-bridge` | 5 | 3 | 149 | ahead |
-| `phase/11-native-model` | 23 | 20 | 229 | ahead |
-| `phase/12-commercial-inference` | 11 | 7 | 128 | ahead |
-| `phase/13-saas-payments` | 30 | 15 | 1017 | ahead |
-| `phase/14-security-quality` | 20 | 16 | 609 | ahead |
-| `phase/15-production-launch` | 2 | 2 | 157 | ahead |
+| Branch | Commits ahead | Commits behind | Files changed | Additions | Deletions | Status |
+|---|---:|---:|---:|---:|---:|---|
+| `phase/06-corrective-hardening` | 5 | 0 | 2 | 41 | 16 | ahead |
+| `phase/07-postgresql` | 0 | 0 | 0 | 0 | 0 | identical |
+| `phase/08-object-storage` | 10 | 0 | 9 | 641 | 0 | ahead |
+| `phase/09-cloud-portability` | 7 | 0 | 12 | 303 | 15 | ahead |
+| `phase/10-gpu-bridge` | 7 | 0 | 3 | 170 | 7 | ahead |
+| `phase/11-native-model` | 27 | 0 | 20 | 208 | 23 | ahead |
+| `phase/12-commercial-inference` | 12 | 0 | 7 | 115 | 13 | ahead |
+| `phase/13-saas-payments` | 40 | 0 | 17 | 1101 | 106 | ahead |
+| `phase/14-security-quality` | 38 | 0 | 26 | 688 | 71 | ahead |
+| `phase/15-production-launch` | 2 | 0 | 2 | 157 | 0 | ahead |
 
-The Phase 12 branch has 11 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code change removes Modal from the commercial provider selection path. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch has 12 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection and ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
