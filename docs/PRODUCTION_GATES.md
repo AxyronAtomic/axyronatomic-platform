@@ -20,3 +20,14 @@ Ninguna fase se marca como terminada sin cumplir **todos** sus criterios. Estado
 
 ## Regla de cierre
 **“Listo para producción” = G12 PASS_SERVICE_REAL** (y todos los gates previos aplicables en PASS). Cualquier mock/local-only no satisface gates de servicio real.
+
+
+## Gate adicional — Publicación controlada en Hugging Face
+
+| Gate | Criterio de aceptación | Evidencia mínima | Estado | Bloqueantes |
+|---|---|---|---|---|
+| G13 Hugging Face model release | Publicación únicamente del modelo nativo terminado y aprobado en el repositorio canónico de `AxyronAtomic`; pesos/tokenizer/config/model card/versionado/linaje coherentes; licencia y permisos revisados; artefactos y evaluaciones reproducibles; autorización expresa del propietario | revisión de artefactos, hashes/manifiestos, model card, informe de evaluación/auditoría, comprobación de permisos/licencia y aprobación registrada | NOT_STARTED | modelo nativo no terminado/entrenado/evaluado; revisión legal/licencia; autorización de release |
+
+**Destino canónico:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+
+La existencia del repositorio no satisface G13. No subir pesos, checkpoints experimentales ni datos sensibles antes de que el gate esté aprobado. El estado del repositorio (privado/público), los permisos y la licencia aplicada deben comprobarse directamente antes de publicar.
