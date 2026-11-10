@@ -18,7 +18,7 @@
 |---|---:|---:|---:|---|
 | 1. Audit current inference | 100% | 0% | 0% | Source inspection completed; tests not rerun in this review. |
 | 2. GPU provider adapters | 45% | 35% | 0% | Modal and RunPod adapters exist; estimates are placeholders, Modal points at an unauthorized Qwen+LoRA runtime, and neither adapter is approved for use. |
-| 3. Private, versioned model loading | 10% | 0% | 0% | No verified private artifact loader, immutable version/digest pin, or deployment attestation. |
+| 3. Private, versioned model loading | 25% | 0% | 0% | Commercial requests now fail closed unless `AXYRON_AUTHORIZED_MODEL_REF` and a matching 64-character `AXYRON_AUTHORIZED_MODEL_SHA256` are configured; no artifact loader or deployment attestation yet. |
 | 4. Real streaming | 0% | 0% | 0% | No streaming transport contract or end-to-end implementation. |
 | 5. Request cancellation | 45% | 30% | 0% | API cancellation exists; provider cancellation is best-effort/no-op for Modal. Race-safe cancellation is not proven. |
 | 6. Queues | 35% | 20% | 0% | Job states and PostgreSQL recovery exist; no verified durable claim/dispatch worker for commercial inference. |
@@ -31,7 +31,7 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Estimated baseline completion:** 40% implemented, 22% locally tested (evidence in repository; not rerun in this review), 0% validated against an authorized real inference service. The overall implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above.
+**Current estimated completion:** 41% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. The new model-identity gate is implemented but not yet verified by a test run.
 
 ## Critical blockers
 
@@ -45,7 +45,7 @@
 
 ## Required implementation order to finish quickly without unsafe shortcuts
 
-1. Remove the unauthorized Modal/Qwen route from the commercial selection path and introduce an explicit allowlist for the approved native model artifact (immutable model reference + version + SHA-256).
+1. Keep the commercial path fail-closed with an explicit approved model reference + SHA-256 digest. The request path now reads these values only from server environment and rejects missing/mismatched identities before provider selection. Next: bind the digest to a verified private artifact/version and remove the unauthorized Modal/Qwen adapter from the commercial provider list.
 2. Add provider-neutral execution contracts: abortable streaming, cancellation, idempotency key, timeout, health/capability reporting, and measured quote semantics.
 3. Implement durable PostgreSQL queue claiming/leases and bounded concurrency; separate enqueue from provider dispatch.
 4. Add safe retry rules only for idempotent operations; add request deadlines and cancellation propagation.
@@ -59,22 +59,22 @@ All comparisons below are against `main` (the repository default branch). `maste
 
 | Branch | Commits ahead | Files changed | Total changed lines (additions + deletions) | Status |
 |---|---:|---:|---:|---|
-| `phase/06-corrective-hardening` | 0 | 0 | 0 | identical |
+| `phase/06-corrective-hardening` | 2 | 1 | 8 | ahead |
 | `phase/07-postgresql` | 0 | 0 | 0 | identical |
-| `phase/08-object-storage` | 0 | 0 | 0 | identical |
-| `phase/09-cloud-portability` | 2 | 9 | 237 | ahead |
-| `phase/10-gpu-bridge` | 1 | 1 | 75 | ahead |
-| `phase/11-native-model` | 19 | 19 | 215 | ahead |
-| `phase/12-commercial-inference` | 2 | 1 | 80 | ahead (this status report only) |
-| `phase/13-saas-payments` | 6 | 6 | 367 | ahead |
-| `phase/14-security-quality` | 6 | 5 | 372 | ahead |
-| `phase/15-production-launch` | 0 | 0 | 0 | identical |
+| `phase/08-object-storage` | 2 | 5 | 351 | ahead |
+| `phase/09-cloud-portability` | 6 | 12 | 313 | ahead |
+| `phase/10-gpu-bridge` | 2 | 2 | 108 | ahead |
+| `phase/11-native-model` | 20 | 19 | 221 | ahead |
+| `phase/12-commercial-inference` | 9 | 7 | 117 | ahead (3 documentation + 6 implementation commits) |
+| `phase/13-saas-payments` | 20 | 14 | 687 | ahead |
+| `phase/14-security-quality` | 11 | 10 | 517 | ahead |
+| `phase/15-production-launch` | 1 | 1 | 70 | ahead |
 
-The Phase 12 branch now has two documentation-only commits recording this audit and its corrected aggregate progress; no inference implementation code has been added yet. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch has 9 commits ahead of `main`: three documentation commits and six implementation commits (model identity gate across orchestrator/API plus fail-closed tests). The latest branch head is `5a8180d0363a4132d740476d7d8466a6eb891bdf`. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
-- No external provider calls, paid GPU jobs, model uploads, deployments, or secret changes.
+- No external provider calls, paid GPU jobs, model uploads, deployments, or secret changes. The required environment variables are configuration gates only; do not populate them until an approved native artifact and its SHA-256 digest are verified.
 - No model other than the approved native AXYRON ATOMIC artifact may be selected.
 - No merge to `master` until the phase acceptance tests pass and the dependency changes are reviewed.
 - `main` remains untouched.
