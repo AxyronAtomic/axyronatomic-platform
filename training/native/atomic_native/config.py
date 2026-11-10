@@ -46,7 +46,7 @@ class AtomicModelConfig:
             raise ValueError("invalid_native_version_marker")
         integer_bounds = {
             "vocab_size": (1, 1_000_000),
-            "context_length": (1, 32_768),
+            "context_length": (1, 125_000),
             "n_layers": (1, 256),
             "d_model": (1, 16_384),
             "n_heads": (1, 256),
