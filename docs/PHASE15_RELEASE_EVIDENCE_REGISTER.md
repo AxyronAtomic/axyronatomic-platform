@@ -10,9 +10,9 @@
 |---|---|
 | Repository | `AxyronAtomic/axyronatomic-platform` |
 | Candidate branch | `integration/phase-15-reconciled-2026-11-10` |
-| Candidate commit SHA | `ec35b96cfa541ed014205d10cef511f364fc7860` (PR head at this evidence refresh) |
+| Candidate commit SHA | `b36431e362a78234ffeec2504b732ac02db8c631` (final PR head; merged into master) |
 | Source branch ancestry reviewed | YES — two-parent integration commit includes master and Phase 15 source branch |
-| CI run URL and conclusion | [Run 42903142548](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903142548) — SUCCESS |
+| CI run URL and conclusion | [Run 42903721975](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903721975) — SUCCESS |
 | Release artifact digest / provenance | TBD |
 | Staging environment identifier | TBD — owner-approved provisioning required |
 | Production change window | NOT SCHEDULED |
@@ -89,11 +89,11 @@ Phase 15 can be proposed for closure only when:
 
 ## 8. Latest implementation note (2026-11-10)
 
-- The PR head `ec35b96cfa541ed014205d10cef511f364fc7860` triggered workflow run [42903142548](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903142548).
+- The final PR head `b36431e362a78234ffeec2504b732ac02db8c631` triggered workflow run [42903721975](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903721975).
 - Both required jobs completed successfully: `test` and `native-torch`.
 - The `test` job completed typecheck, tests, workspace builds, Edge import/adapter checks, Cloudflare Workers bundle dry run and isolated PostgreSQL integration.
 - The `native-torch` job completed CPU PyTorch verification, native engine compilation, model/training tests and the real ingest-train-infer-evaluate smoke pipeline.
 - This is CI evidence for the exact PR head only. It does not establish service-real production gates G3–G13 or substitute for security scans not included in this run.
-- The PR is still open and has not been merged.
+- PR #52 was merged into `master` as commit `6afc0a4f08e64be88434521ebf4c11d7162532fe` after both required jobs passed on the exact PR head.
 
 **Current decision: NO-GO.** Documentation readiness and passing CI are not production readiness.
