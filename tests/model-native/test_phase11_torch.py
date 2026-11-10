@@ -3,8 +3,14 @@ ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..'))
 sys.path.insert(0,os.path.join(ROOT,'training','native'))
 from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.corpus import CorpusDocument, build_manifest, verify_manifest
+from atomic_native.resource_estimate import estimate_decoder_resources
 
 class NativeTokenizerTests(unittest.TestCase):
+ def test_10b_fp32_adamw_memory_floor_is_not_t4_sized(self):
+  estimate=estimate_decoder_resources(vocab_size=50000,context_length=4096,layers=40,width=5120,ff_width=13824,batch_size=1)
+  self.assertGreater(estimate.parameters, 8_000_000_000)
+  self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
+  self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
  def test_manifest_requires_authorization_and_detects_tampering(self):
   docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "written permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
