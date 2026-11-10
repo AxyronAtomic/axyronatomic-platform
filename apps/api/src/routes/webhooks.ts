@@ -69,13 +69,12 @@ webhooks.post("/qvapay", async (c) => {
   if (status === "paid" || status === "completed" || status === "success") {
     const meta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
     const reported = body.amount ?? body.amount_cents;
-    if (reported != null && meta.expectedCredits != null) {
-      const unit = Math.max(1, Number(process.env.CREDIT_UNIT_CENTS || "100"));
-      const expectedCents = Number(meta.expectedCredits) * unit;
-      const gotCents = typeof reported === "number" && reported < 100000 ? Math.round(reported * (String(reported).includes(".") ? 100 : (reported > 1000 ? 1 : 100))) : Number(reported);
-      // conservative: if gross mismatch by factor (test sends amount=99 dollars vs 1000 cents local)
-      if (Number.isFinite(gotCents) && Math.abs(gotCents - expectedCents) > 0 && Math.abs(gotCents - expectedCents) !== 0 && (gotCents < expectedCents/2 || gotCents > expectedCents*2)) {
-        state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.amount_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ expectedCents, reported }), createdAt: new Date() }).run();
+    if (reported != null && Number.isFinite(Number(reported)) && Number(inv.amountCents) > 0) {
+      const r = Number(reported);
+      // Heuristic: decimals treated as major units (dollars); large ints as cents. Compare to local invoice amountCents.
+      const gotCents = Number.isInteger(r) && Math.abs(r) >= 1000 ? Math.trunc(r) : Math.round(r * 100);
+      if (Math.abs(gotCents - Number(inv.amountCents)) > 0 && (gotCents < Number(inv.amountCents) / 2 || gotCents > Number(inv.amountCents) * 2)) {
+        state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.amount_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ expectedCents: inv.amountCents, reported }), createdAt: new Date() }).run();
         return c.json({ ok: false, error: "amount_mismatch" }, 200);
       }
     }
