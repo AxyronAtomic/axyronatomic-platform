@@ -9,6 +9,8 @@ Plataforma para desarrollar y operar el modelo **AXYRON ATOMIC — Autonomous Ev
 - **Organización Hugging Face:** `AxyronAtomic`
 - **Repositorio de modelo creado por el propietario:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` — https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine. Su privacidad, permisos, configuración y contenido aún no se han verificado independientemente; no se afirma que contenga pesos ni una versión publicada.
 
+- El VPS actual es temporal; la arquitectura debe permanecer portable y no depender permanentemente de sus rutas, puertos, IP ni filesystem.
+
 ## Estado
 
 Proyecto en construcción progresiva desde entorno de desarrollo VPS (sin despliegue). Ver [ROADMAP.md](./ROADMAP.md) y [docs/PHASE0_AUDIT.md](./docs/PHASE0_AUDIT.md).
@@ -24,7 +26,6 @@ Proyecto en construcción progresiva desde entorno de desarrollo VPS (sin despli
 - No subir pesos ni publicar checkpoints antes de completar y auditar el modelo, terminar el entrenamiento/evaluación autorizados y aprobar expresamente la liberación.
 - Inferencia GPU bajo demanda (planificada).
 - Sin secretos en Git; usar `.env.example` como referencia.
-- El VPS actual es temporal; la arquitectura debe permanecer portable y no depender permanentemente de sus rutas, puertos, IP ni filesystem.
 
 ## Documentación
 
