@@ -4,7 +4,7 @@ import { canonicalize } from "../communication/canonical.ts";
 import { sha256HexPortable } from "../communication/hash.ts";
 
 export type PgIdemClaim =
-  | { kind: "fresh"; ownerToken: string }
+  | { kind: "fresh"; ownerToken: string; recovered?: boolean }
   | { kind: "replay"; status: number; body: unknown }
   | { kind: "conflict"; reason: "idempotency_payload_conflict" | "idempotency_nonce_conflict" | "idempotency_key_required" | "idempotency_key_mismatch" }
   | { kind: "processing"; retryable: true };
@@ -91,7 +91,7 @@ export async function claimPgIdempotentRequest(
           [input.workerSessionId, input.requestId, ownerToken, new Date(now.getTime() + leaseMs), new Date(now.getTime() + ttlMs), now],
         );
         await client.query("COMMIT");
-        return updated.rowCount === 1 ? { kind: "fresh", ownerToken } : { kind: "processing", retryable: true };
+        return updated.rowCount === 1 ? { kind: "fresh", ownerToken, recovered: true } : { kind: "processing", retryable: true };
       }
     }
 
@@ -107,7 +107,7 @@ export async function claimPgIdempotentRequest(
     );
     if (inserted.rowCount === 1) {
       await client.query("COMMIT");
-      return { kind: "fresh", ownerToken };
+      return { kind: "fresh", ownerToken, recovered: false };
     }
     const collision = await client.query(
       "SELECT request_id, nonce, payload_hash, message_type, status, response_status, response_json FROM protocol_idempotency WHERE worker_session_id=$1 AND (request_id=$2 OR nonce=$3) FOR UPDATE",
@@ -222,6 +222,7 @@ export async function failPgIdempotentRequest(
 
 export async function consumePgProtocolNonce(
   pool: PgPool, workerSessionId: string, nonce: string, requestId: string, retentionMs = 10 * 60_000,
+  allowSameRequestRetry = false,
 ): Promise<boolean> {
   if (!workerSessionId || !nonce || !requestId || !Number.isSafeInteger(retentionMs) || retentionMs < 60_000 || retentionMs > 24 * 60 * 60_000) return false;
   const client = await pool.connect();
@@ -243,7 +244,7 @@ export async function consumePgProtocolNonce(
       [workerSessionId, nonce],
     );
     const row = existing.rows[0];
-    const accepted = !!row && row.request_id === requestId && new Date(row.expires_at).getTime() > now.getTime();
+    const accepted = allowSameRequestRetry && !!row && row.request_id === requestId && new Date(row.expires_at).getTime() > now.getTime();
     await client.query("COMMIT");
     return accepted;
   } catch (error) {
