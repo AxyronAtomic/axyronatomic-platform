@@ -24,7 +24,18 @@ export async function createAndSubmitInference(ctx: Ctx, input: { userId: string
     ctx.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
     return { ok: false as const, status: 402, body: { ok: false, error: "insufficient_credits", inference: "not_started" } };
   }
-  const run = await ctx.orchestrator.run(req, estimated);
+  let run: Awaited<ReturnType<typeof ctx.orchestrator.run>>;
+  try {
+    run = await ctx.orchestrator.run(req, estimated);
+  } catch {
+    // A thrown provider/network error must not strand reserved user credits.
+    releaseInference(ctx.db, input.userId, jobId, estimated, "failed", "provider_submission_failed");
+    ctx.db.update(gpuJobs).set({ status: "failed", error: "provider_submission_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+    const assistantId = randomUUID();
+    const content = "No se pudo enviar la inferencia al proveedor GPU. La reserva de créditos fue liberada; puedes intentarlo más tarde.";
+    ctx.db.insert(messages).values({ id: assistantId, conversationId: input.conversationId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+    return { ok: false as const, status: 502, body: { ok: false, error: "provider_submission_failed", inference: "not_started", jobId, messageId: assistantId, balance: getBalance(ctx.db, input.userId) } };
+  }
   if (run.status !== "submitted") {
     releaseInference(ctx.db, input.userId, jobId, estimated, "failed", run.reason);
     const assistantId = randomUUID();
