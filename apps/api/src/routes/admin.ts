@@ -1,13 +1,15 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { auditLog, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
-import { requireAdmin, requireAuth, type Authed } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { recoverInferenceJobsPg } from "../lib/inference-jobs-pg.ts";
+import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
+import { webhooks } from "./webhooks.ts";
 
 export const admin = new Hono<Authed>();
 admin.use("*", requireAuth, requireAdmin);
@@ -33,7 +35,164 @@ admin.get("/summary", async (c) => {
   });
 });
 
-admin.post("/inference/recover", async (c) => {
+
+
+admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async (c) => {
+  const invoiceId = c.req.param("id");
+  let invoice: any;
+  if (isPg()) {
+    invoice = (await pg().query(`SELECT * FROM invoices WHERE id=$1 LIMIT 1`, [invoiceId])).rows[0];
+  } else {
+    invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
+  }
+  if (!invoice) return c.json({ ok: false, error: "invoice_not_found" }, 404);
+  const providerInvoiceId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
+  if (invoice.provider !== "qvapay" || !providerInvoiceId) return c.json({ ok: false, error: "invoice_provider_reference_missing" }, 409);
+  if (invoice.status !== "pending") return c.json({ ok: false, error: "invoice_not_pending" }, 409);
+
+  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
+  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required" }, 503);
+  const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
+  let response: any;
+  try {
+    response = await client.getTransactionV2(String(providerInvoiceId));
+  } catch {
+    return c.json({ ok: false, error: "qvapay_transaction_lookup_failed" }, 502);
+  }
+  if (!response.ok) return c.json({ ok: false, error: "qvapay_transaction_lookup_failed", providerStatus: response.status }, 502);
+  // Official merchant detail response nests the transaction under "transaction".
+  const transaction = response.data?.transaction;
+  if (!transaction || String(transaction.uuid) !== String(providerInvoiceId) ||
+      String(transaction.remote_id) !== String(invoice.id) ||
+      !["pending", "paid", "cancelled"].includes(String(transaction.status))) {
+    if (isPg()) {
+      await pg().query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.reconcile_mismatch','invoice',$3,$4::jsonb,$5)`,
+        [randomUUID(), c.get("user").id, invoice.id, JSON.stringify({ providerInvoiceId, reason: "provider_identity_or_state_mismatch" }), new Date()],
+      );
+    } else {
+      state.db.insert(auditLog).values({
+        id: randomUUID(), actorUserId: c.get("user").id, action: "qvapay.reconcile_mismatch",
+        targetType: "invoice", targetId: invoice.id,
+        metaJson: JSON.stringify({ providerInvoiceId, reason: "provider_identity_or_state_mismatch" }), createdAt: new Date(),
+      }).run();
+    }
+    return c.json({ ok: false, error: "qvapay_invoice_identity_or_state_mismatch" }, 409);
+  }
+  const amount = Number(transaction.amount);
+  const expectedCents = Number(invoice.amount_cents ?? invoice.amountCents);
+  if (!Number.isFinite(amount) || Math.round(amount * 100) !== expectedCents) {
+    return c.json({ ok: false, error: "qvapay_amount_mismatch" }, 409);
+  }
+
+  // Re-enter the same signed webhook processor after server-side provider verification;
+  // this preserves one atomic invoice/ledger/subscription code path.
+  const payload = JSON.stringify({
+    transaction_uuid: String(transaction.uuid),
+    remote_id: String(transaction.remote_id),
+    status: String(transaction.status),
+    amount: String(transaction.amount),
+  });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = "sha256=" + createHmac("sha256", auth.appSecret).update(payload).digest("hex");
+  const applied = await webhooks.request("/qvapay", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-qvapay-signature": signature, "x-qvapay-timestamp": timestamp },
+    body: payload,
+  });
+  const appliedBody = await applied.json().catch(() => ({}));
+  if (!applied.ok || !appliedBody.ok) return c.json({ ok: false, error: "reconciliation_apply_failed" }, 409);
+  if (isPg()) {
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.invoice_reconciled','invoice',$3,$4::jsonb,$5)`,
+      [randomUUID(), c.get("user").id, invoice.id, JSON.stringify({ providerInvoiceId, providerStatus: transaction.status }), new Date()],
+    );
+  } else {
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: c.get("user").id, action: "qvapay.invoice_reconciled",
+      targetType: "invoice", targetId: invoice.id,
+      metaJson: JSON.stringify({ providerInvoiceId, providerStatus: transaction.status }), createdAt: new Date(),
+    }).run();
+  }
+  return c.json({ ok: true, invoiceId: invoice.id, providerStatus: transaction.status, result: appliedBody });
+});
+
+
+
+admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async (c) => {
+  const parsed = z.object({ page: z.number().int().min(1).max(100000).default(1), take: z.number().int().min(1).max(100).default(50) }).safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
+  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required" }, 503);
+  const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
+  let providerPage: any;
+  try {
+    providerPage = await client.request<{ transactions?: any[] }>("POST", "/v2/transactions", parsed.data);
+  } catch {
+    return c.json({ ok: false, error: "qvapay_transaction_page_failed" }, 502);
+  }
+  if (!providerPage.ok) return c.json({ ok: false, error: "qvapay_transaction_page_failed", providerStatus: providerPage.status }, 502);
+  const rows = Array.isArray(providerPage.data?.transactions) ? providerPage.data.transactions : [];
+  let matched = 0, applied = 0, mismatched = 0, ignored = 0;
+  const details: Array<{ remoteId: string; status: string; result: string }> = [];
+  for (const transaction of rows) {
+    const remoteId = typeof transaction.remote_id === "string" ? transaction.remote_id : "";
+    const providerId = typeof transaction.uuid === "string" ? transaction.uuid : "";
+    if (!remoteId || !providerId) { ignored++; continue; }
+    let invoice: any;
+    if (isPg()) invoice = (await pg().query(`SELECT * FROM invoices WHERE id=$1 AND provider='qvapay' LIMIT 1`, [remoteId])).rows[0];
+    else invoice = state.db.select().from(invoices).where(eq(invoices.id, remoteId)).get();
+    if (!invoice || invoice.provider !== "qvapay") { ignored++; continue; }
+    matched++;
+    const savedProviderId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
+    const amount = Number(transaction.amount);
+    const expectedCents = Number(invoice.amount_cents ?? invoice.amountCents);
+    if (String(savedProviderId) !== providerId || !["pending", "paid", "cancelled"].includes(String(transaction.status)) ||
+        !Number.isFinite(amount) || Math.round(amount * 100) !== expectedCents) {
+      mismatched++;
+      if (isPg()) await pg().query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.reconcile_mismatch','invoice',$3,$4::jsonb,$5)`,
+        [randomUUID(), c.get("user").id, invoice.id, JSON.stringify({ providerId, remoteId, providerStatus: transaction.status, amount: transaction.amount }), new Date()],
+      );
+      else state.db.insert(auditLog).values({
+        id: randomUUID(), actorUserId: c.get("user").id, action: "qvapay.reconcile_mismatch",
+        targetType: "invoice", targetId: invoice.id,
+        metaJson: JSON.stringify({ providerId, remoteId, providerStatus: transaction.status, amount: transaction.amount }), createdAt: new Date(),
+      }).run();
+      details.push({ remoteId, status: String(transaction.status), result: "mismatch" });
+      continue;
+    }
+    if (invoice.status !== "pending" || transaction.status === "pending") { ignored++; details.push({ remoteId, status: String(transaction.status), result: "no_state_change" }); continue; }
+    const payload = JSON.stringify({ transaction_uuid: providerId, remote_id: remoteId, status: String(transaction.status), amount: String(transaction.amount) });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = "sha256=" + createHmac("sha256", auth.appSecret).update(payload).digest("hex");
+    const appliedResponse = await webhooks.request("/qvapay", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-qvapay-signature": signature, "x-qvapay-timestamp": timestamp },
+      body: payload,
+    });
+    const result = await appliedResponse.json().catch(() => ({}));
+    if (appliedResponse.ok && result.ok) {
+      applied++;
+      details.push({ remoteId, status: String(transaction.status), result: result.idempotent ? "idempotent" : "applied" });
+    } else {
+      mismatched++;
+      details.push({ remoteId, status: String(transaction.status), result: "apply_failed" });
+    }
+  }
+  if (isPg()) await pg().query(
+    `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.reconcile_page','provider_page',$3,$4::jsonb,$5)`,
+    [randomUUID(), c.get("user").id, String(parsed.data.page), JSON.stringify({ take: parsed.data.take, received: rows.length, matched, applied, mismatched, ignored }), new Date()],
+  );
+  else state.db.insert(auditLog).values({
+    id: randomUUID(), actorUserId: c.get("user").id, action: "qvapay.reconcile_page",
+    targetType: "provider_page", targetId: String(parsed.data.page),
+    metaJson: JSON.stringify({ take: parsed.data.take, received: rows.length, matched, applied, mismatched, ignored }), createdAt: new Date(),
+  }).run();
+  return c.json({ ok: true, page: parsed.data.page, received: rows.length, matched, applied, mismatched, ignored, nextPage: rows.length === parsed.data.take ? parsed.data.page + 1 : null, details });
+});
+
+admin.post("/inference/recover", requirePermission("inference:recover"), async (c) => {
   if (!isPg()) return c.json({ ok: false, error: "pg_recovery_requires_postgres" }, 501);
   const body = await c.req.json().catch(() => ({}));
   const parsed = z.object({ olderThanMinutes: z.number().int().min(1).max(10080).default(30), limit: z.number().int().min(1).max(500).default(50) }).safeParse(body ?? {});
@@ -46,9 +205,9 @@ admin.post("/inference/recover", async (c) => {
   return c.json({ ok: true, recovery: summary });
 });
 
-admin.post("/plans", async (c) => {
+admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(0).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(body);
+  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const id = randomUUID(); const now = new Date();
   if (isPg()) await tx(async (cx) => {
@@ -59,7 +218,7 @@ admin.post("/plans", async (c) => {
   return c.json({ ok: true, id }, 201);
 });
 
-admin.post("/subscriptions/assign", async (c) => {
+admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ userId: z.string().uuid(), planId: z.string().min(1), status: z.enum(["active", "past_due", "canceled", "expired"]).default("active"), periodDays: z.number().int().min(1).max(366).default(30) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -85,7 +244,7 @@ admin.post("/subscriptions/assign", async (c) => {
   return c.json({ ok: true, id }, 201);
 });
 
-admin.post("/credits/adjust", async (c) => {
+admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -96,7 +255,7 @@ admin.post("/credits/adjust", async (c) => {
   return c.json({ ok: true });
 });
 
-admin.post("/users/:id/status", async (c) => {
+admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]) }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);

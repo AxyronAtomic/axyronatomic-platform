@@ -12,7 +12,7 @@ test("verifies hmac", () => {
 
 test("builds test intent", () => {
   const i = buildQvaPayIntent({ localInvoiceId:"1", amountCents: 100, currency:"USD", description:"x" });
-  assert.equal(i.mode, "test_pending_official_docs");
+  assert.equal(i.mode, "documented_v2_invoice_intent");
 });
 
 test("rejects tampered payload", () => {
@@ -64,7 +64,7 @@ test("merchant invoices require app auth", async () => {
   assert.equal(canCreateMerchantInvoices({ mode: "app", appId: "i", appSecret: "s" }), true);
 });
 
-test("merchant webhook signature is fail-closed until contract explicitly verified", async () => {
+test("merchant invoice webhook signature uses documented HMAC contract and strict header", async () => {
   const { verifyQvaPayWebhookSignatureDetailed } = await import("./index.ts");
   const raw = '{"status":"paid"}';
   const secret = "s";
@@ -72,11 +72,9 @@ test("merchant webhook signature is fail-closed until contract explicitly verifi
   const h = new Headers({ "x-qvapay-signature": `sha256=${sig}` });
   const prev = process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
   delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED;
-  const blocked = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
-  assert.equal(blocked.ok, false);
-  assert.equal(blocked.reason, "merchant_webhook_contract_unverified");
-  process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = "true";
-  const allowed = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_pending_official" });
+  const allowed = verifyQvaPayWebhookSignatureDetailed(secret, raw, h, { contract: "merchant_invoice_official" });
   assert.equal(allowed.ok, true);
+  const legacy = verifyQvaPayWebhookSignatureDetailed(secret, raw, new Headers({ "x-signature": `sha256=${sig}` }), { contract: "merchant_invoice_official", allowLegacyHeaders: true });
+  assert.equal(legacy.ok, false);
   if (prev == null) delete process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED; else process.env.QVPAY_MERCHANT_WEBHOOK_SIGNATURE_VERIFIED = prev;
 });

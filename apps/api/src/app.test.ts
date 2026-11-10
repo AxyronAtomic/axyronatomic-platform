@@ -7,24 +7,28 @@ process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
 process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
-// Test-only immutable artifact identity; production must provide its real approved digest.
 process.env.AXYRON_AUTHORIZED_MODEL_REF = "Korzadi/AXYRON-ATOMIC-2";
 process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "a".repeat(64);
 process.env.MAX_TOKENS_HARD = "2048";
 process.env.MAX_PROMPT_CHARS = "24000";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
+process.env.QVPAY_APP_SECRET = "test-webhook-secret";
 process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
+const { hasPermission } = await import("./middleware/auth.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, auditLog, plans, subscriptions, users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;
-  await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
+  if (registration.emailVerification?.devToken) {
+    await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: registration.emailVerification.devToken }) });
+  }
   const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
   return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
 }
@@ -107,7 +111,7 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   const invId = randomUUID();
   const providerId = `tx-${randomUUID()}`;
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() }).run();
-  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10, credits: 999999 });
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 10, credits: 999999 });
   const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef", "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(bad.status, 401);
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
@@ -141,7 +145,7 @@ test("qvapay webhook rejects amount mismatch and never grants credits", async ()
   const invId = randomUUID();
   const providerId = `tx-${randomUUID()}`;
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25 }), createdAt: new Date() }).run();
-  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 99 });
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 99 });
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
   const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(res.status, 200);
@@ -178,4 +182,255 @@ test("auth tokens are single-use and password reset revokes sessions (atomic)", 
   assert.equal(c1.status, 200);
   const c2 = await app.request("/api/auth/password-reset/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: pr.devToken, password: "otherpassword123" }) });
   assert.equal(c2.status, 400);
+});
+
+
+test("QvaPay merchant webhook rejects undocumented aliases, TopUp payloads and wrong remote_id", async () => {
+  const u = await regLogin("strict");
+  const invId = randomUUID();
+  const providerId = `tx-${randomUUID()}`;
+  state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ credits: 25 }), createdAt: new Date() }).run();
+  const ts = String(Math.floor(Date.now() / 1000));
+  const aliasRaw = JSON.stringify({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 10 });
+  const aliasSig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(aliasRaw).digest("hex");
+  const alias = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-signature": aliasSig, "x-qvapay-timestamp": ts }, body: aliasRaw });
+  assert.equal(alias.status, 401);
+
+  const topupRaw = JSON.stringify({ uuid: providerId, status: "paid", amount: "10", is_partial: false });
+  const topupSig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(topupRaw).digest("hex");
+  const topup = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": topupSig, "x-qvapay-timestamp": ts }, body: topupRaw });
+  assert.equal(topup.status, 400);
+
+  const wrongRaw = JSON.stringify({ transaction_uuid: providerId, remote_id: randomUUID(), status: "paid", amount: 10 });
+  const wrongSig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(wrongRaw).digest("hex");
+  const wrong = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": wrongSig, "x-qvapay-timestamp": ts }, body: wrongRaw });
+  assert.equal(wrong.status, 409);
+  const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
+  assert.equal(inv?.status, "pending");
+  assert.equal(getBalance(state.db, u.userId), 0);
+});
+
+
+test("account activity endpoint returns only the authenticated user's audit events", async () => {
+  const u1 = await regLogin("activity1");
+  const u2 = await regLogin("activity2");
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: u1.userId, action: "test.private_activity_marker", targetType: "test", targetId: "private", createdAt: new Date() }).run();
+  const res = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.activity));
+  assert.ok(body.activity.some((item: any) => item.action === "test.private_activity_marker"));
+  assert.ok(body.activity.every((item: any) => !("metaJson" in item) && !("meta_json" in item)));
+  const other = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u2.token}` } });
+  const otherBody = await other.json();
+  assert.ok(otherBody.activity.every((item: any) => item.action !== "test.private_activity_marker"));
+});
+
+
+test("RBAC permission matrix denies unknown roles and grants only explicit permissions", () => {
+  assert.equal(hasPermission("admin", "admin:read"), true);
+  assert.equal(hasPermission("admin", "billing:manage"), true);
+  assert.equal(hasPermission("user", "admin:read"), false);
+  assert.equal(hasPermission("user", "credits:adjust"), false);
+  assert.equal(hasPermission("billing_admin", "billing:manage"), false, "unconfigured roles fail closed");
+  assert.equal(hasPermission("unknown", "admin:write"), false);
+});
+
+
+test("verified subscription invoice activates once and renewal advances one period once", async () => {
+  const u = await regLogin("subflow");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Starter", priceCents: 1500, currency: "USD", interval: "month", includedCredits: 40, active: true, createdAt: new Date() }).run();
+
+  const invoiceId = randomUUID();
+  const providerId = `sub-tx-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "subscription", amountCents: 1500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `sub-intent:${invoiceId}`,
+    metaJson: JSON.stringify({ planId, credits: 40, periodDays: 30, subscriptionAction: "new" }), createdAt: new Date(),
+  }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invoiceId, status: "paid", amount: 15 });
+  const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const headers = { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) };
+  const paid = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(paid.status, 200);
+  const created = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).get();
+  assert.ok(created);
+  assert.equal(created?.status, "active");
+  assert.equal(getBalance(state.db, u.userId), 40);
+
+  const duplicate = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(duplicate.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 40);
+
+  const priorEnd = new Date(created!.currentPeriodEnd).getTime();
+  const renewalId = randomUUID();
+  const renewalProviderId = `renew-tx-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: renewalId, userId: u.userId, kind: "subscription", amountCents: 1500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: renewalProviderId, idempotencyKey: `renew:${renewalId}`,
+    metaJson: JSON.stringify({ planId, credits: 40, periodDays: 30, subscriptionAction: "renewal", subscriptionId: created!.id }), createdAt: new Date(),
+  }).run();
+  const renewalRaw = JSON.stringify({ transaction_uuid: renewalProviderId, remote_id: renewalId, status: "paid", amount: 15 });
+  const renewalSig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(renewalRaw).digest("hex");
+  const renewalHeaders = { ...headers, "x-qvapay-signature": renewalSig };
+  const renewed = await app.request("/api/webhooks/qvapay", { method: "POST", headers: renewalHeaders, body: renewalRaw });
+  assert.equal(renewed.status, 200);
+  const afterRenewal = state.db.select().from(subscriptions).where(eq(subscriptions.id, created!.id)).get();
+  assert.ok(new Date(afterRenewal!.currentPeriodEnd).getTime() >= priorEnd + 29 * 86400_000);
+  assert.equal(getBalance(state.db, u.userId), 80);
+  const renewalReplay = await app.request("/api/webhooks/qvapay", { method: "POST", headers: renewalHeaders, body: renewalRaw });
+  assert.equal(renewalReplay.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 80);
+});
+
+
+test("subscription checkout and renewal intents are idempotent before payment", async () => {
+  const u = await regLogin("subintent");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Pro", priceCents: 2500, currency: "USD", interval: "month", includedCredits: 100, active: true, createdAt: new Date() }).run();
+  const checkoutBody = JSON.stringify({ planId });
+  const first = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: checkoutBody });
+  assert.equal(first.status, 202);
+  const firstBody = await first.json();
+  assert.equal(firstBody.amountCents, 2500);
+  const second = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: checkoutBody });
+  assert.equal(second.status, 202);
+  const secondBody = await second.json();
+  assert.equal(secondBody.invoiceId, firstBody.invoiceId);
+  assert.equal(secondBody.idempotent, true);
+
+  const subscriptionId = randomUUID();
+  state.db.insert(subscriptions).values({ id: subscriptionId, userId: u.userId, planId, status: "active", currentPeriodEnd: new Date(Date.now() + 10 * 86400_000), createdAt: new Date() }).run();
+  const renewPath = `/api/billing/subscriptions/${subscriptionId}/renew-intent`;
+  const renewal1 = await app.request(renewPath, { method: "POST", headers: u.h });
+  assert.equal(renewal1.status, 202);
+  const renewalBody1 = await renewal1.json();
+  const renewal2 = await app.request(renewPath, { method: "POST", headers: u.h });
+  assert.equal(renewal2.status, 202);
+  const renewalBody2 = await renewal2.json();
+  assert.equal(renewalBody2.invoiceId, renewalBody1.invoiceId);
+  assert.equal(renewalBody2.idempotent, true);
+});
+
+
+test("customer can list and cancel only their own active subscription", async () => {
+  const u1 = await regLogin("subowner");
+  const u2 = await regLogin("subother");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Account Plan", priceCents: 1200, currency: "USD", interval: "month", includedCredits: 10, active: true, createdAt: new Date() }).run();
+  const subscriptionId = randomUUID();
+  state.db.insert(subscriptions).values({ id: subscriptionId, userId: u1.userId, planId, status: "active", currentPeriodEnd: new Date(Date.now() + 86400_000), createdAt: new Date() }).run();
+  const list = await app.request("/api/billing/subscriptions", { headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(list.status, 200);
+  const listBody = await list.json();
+  assert.ok(listBody.subscriptions.some((item: any) => item.id === subscriptionId));
+  const forbidden = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u2.token}` } });
+  assert.equal(forbidden.status, 404);
+  const canceled = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(canceled.status, 200);
+  const replay = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(replay.status, 404);
+});
+
+
+test("provider transaction UUID cannot be attached to two local invoices", async () => {
+  const u = await regLogin("uniqueprovider");
+  const providerId = `unique-${randomUUID()}`;
+  const firstId = randomUUID();
+  state.db.insert(invoices).values({ id: firstId, userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${firstId}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run();
+  assert.throws(() => state.db.insert(invoices).values({ id: randomUUID(), userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${randomUUID()}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run());
+});
+
+
+test("profile display name is editable only for the authenticated account", async () => {
+  const u1 = await regLogin("profileone");
+  const u2 = await regLogin("profiletwo");
+  const update = await app.request("/api/auth/profile", { method: "PATCH", headers: u1.h, body: JSON.stringify({ displayName: "Axyron Member" }) });
+  assert.equal(update.status, 200);
+  const me1 = await app.request("/api/auth/me", { headers: u1.h });
+  const me1Body = await me1.json();
+  assert.equal(me1Body.user.displayName, "Axyron Member");
+  const me2 = await app.request("/api/auth/me", { headers: u2.h });
+  const me2Body = await me2.json();
+  assert.notEqual(me2Body.user.displayName, "Axyron Member");
+  const invalid = await app.request("/api/auth/profile", { method: "PATCH", headers: u1.h, body: JSON.stringify({ displayName: " " }) });
+  assert.equal(invalid.status, 400);
+});
+
+
+test("unverified accounts cannot log in and can request a verification resend without enumeration", async () => {
+  const email = `unverified${Date.now()}@test.local`;
+  const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
+  const login = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  assert.equal(login.status, 403);
+  assert.equal((await login.json()).error, "email_not_verified");
+  const resend = await app.request("/api/auth/email-verification/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+  assert.equal(resend.status, 200);
+  const resendBody = await resend.json();
+  assert.equal(resendBody.ok, true);
+  assert.ok(resendBody.devToken);
+  const verified = await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: resendBody.devToken }) });
+  assert.equal(verified.status, 200);
+  assert.equal((await verified.json()).ok, true);
+  const loginAfter = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  assert.equal(loginAfter.status, 200);
+});
+
+
+test("QvaPay reconciliation is admin-only and fails closed without app credentials", async () => {
+  const u = await regLogin("reconcile");
+  const invoiceId = randomUUID();
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: `reconcile-${randomUUID()}`,
+    idempotencyKey: `reconcile:${invoiceId}`, metaJson: JSON.stringify({ credits: 10 }), createdAt: new Date(),
+  }).run();
+  const path = `/api/admin/invoices/${invoiceId}/reconcile`;
+  const forbidden = await app.request(path, { method: "POST", headers: u.h });
+  assert.equal(forbidden.status, 403);
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const noCredentials = await app.request(path, { method: "POST", headers: u.h });
+  assert.equal(noCredentials.status, 503);
+  assert.equal((await noCredentials.json()).error, "qvapay_app_credentials_required");
+  const page = await app.request("/api/admin/qvapay/reconcile-page", { method: "POST", headers: u.h, body: JSON.stringify({ page: 1, take: 50 }) });
+  assert.equal(page.status, 503);
+});
+
+
+test("subscription checkout rejects non-billable zero-price plans", async () => {
+  const u = await regLogin("zeroplan");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Invalid Free Plan", priceCents: 0, currency: "USD", interval: "month", includedCredits: 10, active: true, createdAt: new Date() }).run();
+  const res = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: JSON.stringify({ planId }) });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, "plan_not_billable");
+});
+
+
+test("concurrent duplicate QvaPay callbacks grant credits exactly once", async () => {
+  const u = await regLogin("concurrentwebhook");
+  const invoiceId = randomUUID();
+  const providerId = `concurrent-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "credits", amountCents: 500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: providerId,
+    idempotencyKey: `concurrent:${invoiceId}`, metaJson: JSON.stringify({ credits: 17 }), createdAt: new Date(),
+  }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invoiceId, status: "paid", amount: 5 });
+  const signature = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const headers = {
+    "content-type": "application/json",
+    "x-qvapay-signature": signature,
+    "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)),
+  };
+  const responses = await Promise.all([
+    app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw }),
+    app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw }),
+  ]);
+  for (const response of responses) assert.equal(response.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 17);
+  const invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
+  assert.equal(invoice?.status, "paid");
 });
