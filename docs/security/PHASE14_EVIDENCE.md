@@ -25,7 +25,7 @@
 | Cookies/CSRF | NOT APPLICABLE TO CURRENT BEARER-ONLY FLOW; REASSESS BEFORE COOKIE AUTH | Current auth middleware reads Authorization Bearer; no cookie session flow evidenced in inspected files |
 | RBAC/authorization | PARTIAL; UNVERIFIED | `requireAuth`/`requireAdmin` exist; exhaustive route/ownership matrix and negative tests not evidenced |
 | Distributed rate limiting | IMPLEMENTED; CI VERIFICATION PENDING | New PostgreSQL atomic UPSERT bucket table/middleware, production fail-closed behavior, route limits and cross-instance integration test added; current full CI run must pass before this is marked verified. Trusted-proxy source identity remains deployment-gated |
-| Admin operations/audit trail | PARTIAL; UNVERIFIED | Existing privileged actions write audit events; attempted generic middleware was removed after CI exposed failure behavior. Append-only protection, complete route coverage and production retention remain open |
+| Admin operations/audit trail | IMPLEMENTED; CI VERIFICATION PENDING | `auditAdminAccess` is now mounted after authentication/authorization on both `/api/admin` and `/api/admin/gpu-bridge`; it writes a durable start marker before privileged work (fail-closed if unavailable) and a completion outcome without recording request bodies/secrets. GPU bridge integration test asserts start/outcome coverage. Append-only protection, retention and fresh CI remain open |
 | Load testing | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines bounded synthetic k6 profile; no isolated target/results supplied |
 | Concurrency testing | PLAN DOCUMENTED; PARTIAL LOCAL ONLY | `SAFE_VALIDATION_PLAN.md` defines PostgreSQL multi-process cases; existing local idempotency tests are not distributed evidence |
 | Failure/recovery tests | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines isolated, bounded drills; no drill results are available |
@@ -44,11 +44,11 @@
 | P14-004 | HIGH | Payment and credit integrity has no verified real PostgreSQL multi-instance/concurrency evidence | Isolated PostgreSQL race/replay tests and official provider signature contract verification |
 | P14-005 | HIGH | Backup restore and recovery have no reproducible isolated restore evidence | Timestamped restore drill, checksum/integrity checks, measured RPO/RTO and no production writes |
 | P14-006 | MEDIUM | Initial scan found four historical generic-api-key matches in docs/test fixtures; each was reviewed as non-secret and fingerprint-allowlisted; security workflow now passes | Keep future scans green and review any new finding; do not allowlist without manual verification |
-| P14-007 | MEDIUM | Observability, security alerts and audit-trail completeness are not verified | Dashboard/alert test evidence, redaction review and audit event coverage tests |
+| P14-007 | MEDIUM | Observability/alerts remain unverified; admin audit coverage has now been mounted but awaits fresh CI verification | Dashboard/alert evidence, redaction review, audit event coverage and retention tests |
 | P14-008 | MEDIUM | Load, concurrency and failure-injection suites have not been run against isolated targets | Versioned workload scripts, bounded test profile, results and recovery evidence |
 | P14-009 | MEDIUM | CI third-party actions are not pinned to immutable commit SHAs and SBOM/provenance are not evidenced | SHA-pinned actions, generated SBOM, artifact attestation and dependency policy |
 
-No finding is marked fixed solely because documentation or workflow configuration was added. Security workflow and full CI both passed on `8370dd1800725a37b7fb39355b6286dd1632370e` (run `42855053775` and `42855053485` respectively). Full CI included typecheck, all workspace tests, builds, isolated PostgreSQL integration tests, and native PyTorch smoke pipeline. A later evidence-only documentation commit is undergoing its own CI run.
+Admin route audit middleware was mounted on both admin routers and GPU bridge tests now assert durable start/outcome markers; this is implemented but not marked verified until fresh CI passes. No finding is marked fixed solely because documentation or workflow configuration was added. Security workflow and full CI both passed on `8370dd1800725a37b7fb39355b6286dd1632370e` (run `42855053775` and `42855053485` respectively). Full CI included typecheck, all workspace tests, builds, isolated PostgreSQL integration tests, and native PyTorch smoke pipeline. A later evidence-only documentation commit is undergoing its own CI run.
 
 ## Safe reproducibility
 
