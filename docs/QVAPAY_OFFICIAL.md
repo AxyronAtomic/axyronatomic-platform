@@ -84,3 +84,8 @@ No se verificó un endpoint oficial merchant de reembolso en las páginas consul
 - Listado paginado: `POST /v2/transactions`, body `page` y `take` (máximo 100), con `transactions[]`.
 - La plataforma incorpora reconciliación administrativa por factura usando el detalle de transacción. Valida UUID, remote_id, estado y monto, y luego reutiliza el mismo procesador de webhook firmado e idempotente.
 - Aún falta reconciliación paginada de toda la cuenta, checkpoints, cola de discrepancias y resolución operativa.
+
+
+## Reconciliación paginada
+
+La ruta oficial `POST /v2/transactions` admite `page` y `take` (máximo 100). La plataforma ya permite al administrador recorrer páginas manualmente, correlacionar por `remote_id`, validar UUID/estado/importe y aplicar eventos mediante el procesador de webhook idempotente. Los checkpoints persistentes y la reconciliación programada siguen pendientes.
