@@ -21,6 +21,8 @@ export function makeOrchestrator() {
   }
   return new GpuOrchestrator(adapters, {
     operationalCreditBudget: envInt(process.env.GPU_OPERATIONAL_CREDIT_BUDGET, 100),
+    authorizedModelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || undefined,
+    authorizedModelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || undefined,
     allowPaidExecution: envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
     maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 24000),
     maxTokens: envInt(process.env.MAX_TOKENS_HARD, 2048),
