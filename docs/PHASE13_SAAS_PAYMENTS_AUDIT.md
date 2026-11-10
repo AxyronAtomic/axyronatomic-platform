@@ -155,3 +155,15 @@ See `docs/PHASE13_PROGRESS.md` for the work-package percentages and remaining ta
 - API regression cases now cover unverified login/resend and profile ownership/validation.
 
 The successful CI run `42853831652` predates these latest account and migration changes. A fresh run is required before these additions are considered verified.
+
+
+## 10. Reconciliation implementation update — 2026-11-10
+
+- Added admin-only `POST /api/admin/invoices/:id/reconcile`.
+- Uses QvaPay's documented `POST /v2/transactions/:uuid` with app credentials.
+- Validates provider `transaction.uuid`, `remote_id`, documented status and exact amount against the local invoice before applying any state change.
+- Re-enters the same signed merchant webhook handler internally, preserving one invoice/ledger/subscription processing path and idempotency.
+- Added admin UI action for pending QvaPay invoices and a test proving default users are denied and reconciliation fails closed when app credentials are absent.
+- No authenticated provider request or real payment was executed.
+
+**Remaining:** paginated `POST /v2/transactions` account reconciliation, checkpoints/watermarks, durable mismatch queue, retry/backoff and operator resolution. Per-invoice reconciliation is implemented but unverified against a live or sandbox QvaPay account.
