@@ -54,7 +54,7 @@ class Phase11NativeTests(unittest.TestCase):
             r = train_tiny(cfg, tok, self.sample_texts(), steps=3, checkpoint_dir=td, corpus_hash="corpushash")
             ck = os.path.join(td, "checkpoint-last.json")
             model2, payload = load_checkpoint(ck)
-            self.assertEqual(payload["model_name"], "AXYRON-ATOMIC-2")
+            self.assertEqual(payload["model_name"], "AXYRON ATOMIC — Autonomous Evolution Engine")
             self.assertTrue(payload["no_pretrained_weights"])
             self.assertTrue(payload["no_atomic_1_1_dependency"])
             lin = write_lineage(os.path.join(td, "lineage.json"), config_hash=cfg.config_hash(), tokenizer_hash=tok.hash(), corpus_manifest_hash="m", checkpoint_hash="c")
