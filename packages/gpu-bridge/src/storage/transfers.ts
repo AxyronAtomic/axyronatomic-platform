@@ -47,7 +47,7 @@ export class ResumableObjectTransfers {
   }): Promise<TransferSession> {
     await this.assertAuthorized(input.workerId, input.jobId, "upload");
     if (!input.objectKey || input.objectKey.startsWith("/") || input.objectKey.includes("\\") ||
-        /[\\x00-\\x1f\\x7f]/.test(input.objectKey) ||
+        /[\x00-\x1f\x7f]/.test(input.objectKey) ||
         input.objectKey.split("/").some(part => !part || part === "." || part === "..") ||
         !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
         !validHash(input.expectedSha256) || !Number.isSafeInteger(input.partSizeBytes) ||
