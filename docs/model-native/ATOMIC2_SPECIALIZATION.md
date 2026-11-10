@@ -1,8 +1,10 @@
-# AXYRON ATOMIC 2 — Intended specialization and capability priorities
+# AXYRON ATOMIC — Autonomous Evolution Engine
+
+## Intended specialization and capability priorities
 
 ## Product identity
 
-AXYRON ATOMIC 2 is intended to be a natively initialized and natively trained language model specialized in three connected domains:
+**AXYRON ATOMIC — Autonomous Evolution Engine** is intended to be a natively initialized and natively trained language model specialized in three connected domains:
 
 1. **Cybersecurity engineering** — defensive security analysis, secure architecture, threat modeling, vulnerability triage, incident response support, secure configuration, and authorized security testing.
 2. **Software engineering** — software architecture, implementation, debugging, code review, testing, reliability, DevOps, API and database engineering, and maintainable production systems.
@@ -24,7 +26,7 @@ Keep training, validation, and test splits isolated. Report per-domain results r
 
 ## Native lineage requirements
 
-All ATOMIC 2 parameters must originate from random initialization and be trained through the native training pipeline. ATOMIC 1.1 and other pretrained models must not be used as base weights, teachers, distillation sources, pretrained tokenizers, or training corpus. No model-generated synthetic corpus from a prohibited teacher is allowed.
+All model parameters must originate from random initialization and be trained through the native training pipeline. ATOMIC 1.1 and other pretrained models must not be used as base weights, teachers, distillation sources, pretrained tokenizers, or training corpus. No model-generated synthetic corpus from a prohibited teacher is allowed.
 
 ## Current status
 
