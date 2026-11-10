@@ -41,7 +41,7 @@ export async function createAndSubmitInference(ctx: Ctx, input: { userId: string
   return { ok: true as const, status: 202, body: { ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: getBalance(ctx.db, input.userId) } };
 }
 
-function extractAssistantText(output: unknown): string | null {
+export function extractAssistantText(output: unknown): string | null {
   if (output == null) return null;
   if (typeof output === "string") return output;
   const o = output as any;

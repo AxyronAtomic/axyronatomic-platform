@@ -6,6 +6,7 @@ import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, pg } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { syncInferenceJob, cancelInferenceJob } from "../lib/inference-jobs.ts";
+import { syncInferenceJobPg, cancelInferenceJobPg } from "../lib/inference-jobs-pg.ts";
 
 export const inference = new Hono<Authed>();
 inference.use("*", requireAuth);
@@ -34,14 +35,20 @@ inference.get("/jobs/:id", async (c) => {
 
 inference.post("/jobs/:id/sync", async (c) => {
   const userId = c.get("user").id; const id = c.req.param("id");
-  if (isPg()) return c.json({ ok: false, error: "pg_inference_sync_pending", note: "PostgreSQL sync path is not implemented; no settlement is reported." }, 501);
+  if (isPg()) {
+    const r = await syncInferenceJobPg(pg(), gpuOrchestrator, id, userId);
+    return c.json(r.body, r.status as any);
+  }
   const r = await syncInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
   return c.json(r.body, r.status as any);
 });
 
 inference.post("/jobs/:id/cancel", async (c) => {
   const userId = c.get("user").id; const id = c.req.param("id");
-  if (isPg()) return c.json({ ok: false, error: "pg_inference_cancel_pending" }, 501);
+  if (isPg()) {
+    const r = await cancelInferenceJobPg(pg(), gpuOrchestrator, id, userId);
+    return c.json(r.body, r.status as any);
+  }
   const r = await cancelInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
   return c.json(r.body, r.status as any);
 });

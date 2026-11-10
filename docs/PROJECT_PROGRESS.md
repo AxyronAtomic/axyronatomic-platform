@@ -42,3 +42,21 @@
 - **Probado localmente:** sí, en alcance de suites actuales (dev/mocks/SQLite).
 - **Validado externamente/servicio real:** **no**.
 - **Producción:** **no**.
+
+## Actualización 2026-11-10 — ciclos Fase 7 y Fase 12 (ramas de trabajo, no `main`)
+- Ramas: `fix/phase7-runtime-ledger-parity` (PR #11) y `feat/phase12-pg-inference-lifecycle` (PR #14, apilada sobre #11).
+- Evidencia PG: PostgreSQL 16 real, aislado y desechable (contenedor local). **No** es producción.
+- Regla: "servicio real" aquí solo cuenta PostgreSQL aislado; proveedores GPU, pagos y cloud real siguen en 0%.
+
+| Fase asignada | Implementado % | Verificado local % | Servicio real % | Producción | Nota |
+|---|---:|---:|---:|---|---|
+| 4 — Base de datos | 70 | 60 | 0 | No | Adaptador PG, migraciones, transacciones, índices y concurrencia; falta paridad/constraints completas y backup/restore. |
+| 7 — PostgreSQL y ledger | 80 | 75 | 0 | No | Runtime usa una sola implementación endurecida; reservas/settlement/release/recovery/concurrencia probados en PG aislado. |
+| 8 — Almacenamiento S3 | 45 | 35 | 0 | No | Contratos y pruebas simuladas; falta proveedor real autorizado, multipart/restore real. |
+| 10 — GPU Bridge | 60 | 55 | 0 | No | Protocolo/leases/idempotencia locales; falta worker/GPU y control plane real. |
+| 12 — Inferencia comercial | 55 | 45 | 0 | No | Sync/cancel/recovery PG completos y probados; falta E2E HTTP PG, proveedor real, streaming/cuotas. |
+| 13 — SaaS, créditos y pagos | 45 | 35 | 0 | No | Ledger/planes/facturas/webhooks parciales; falta renovaciones/reembolsos/reconciliación y contrato QvaPay real. |
+| 14 — Calidad y seguridad operativa | 35 | 30 | 0 | No | Tests/CI/typecheck/build; faltan secret scan, dep audit, observabilidad, carga/chaos y backup/restore. |
+| **Conjunto de las 7 fases** | **~56** | **~48** | **0** | **No** | Preparación global para producción: **no lista**. |
+
+Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge), Fase 13 (SaaS/pagos) y Fase 14 (calidad/seguridad), en ese orden, manteniendo cada ciclo con pruebas reales aisladas y sin tocar producción.

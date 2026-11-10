@@ -18,3 +18,12 @@
 - **Schema:** added `0004_ledger_indexes.sql` (`credit_ledger(ref_id,type)`, `credit_ledger(user_id,type)`, `gpu_jobs(user_id,status)`).
 - **Tests (disposable isolated PostgreSQL 16 via `TEST_DATABASE_URL`):** `@axyron/db` 25/25 pass, including 5 new tests that exercise the runtime `ledgerApi` (bypass rejection, 8-way concurrent reservations, settle/release idempotency, stale-reservation recovery, concurrent settle-vs-release); `tests/integration/postgres.integration.test.ts` 4/4; `npm run typecheck` and `npm run build` pass.
 - **Pending / not claimed:** PostgreSQL API inference sync/cancel still returns 501 (Phase 12); no app-level PG end-to-end; no production migration; no real provider/GPU/payments.
+
+## 2026-11-10 Phase 12 — PostgreSQL inference lifecycle (local isolated PG, no deploy)
+- Branch: `feat/phase12-pg-inference-lifecycle` (stacked on Phase 7; not merged to `main`).
+- **Implemented:** PostgreSQL `sync` and `cancel` no longer return 501. `apps/api/src/lib/inference-jobs-pg.ts` provides `syncInferenceJobPg`, `cancelInferenceJobPg` and `recoverInferenceJobsPg`; the routes dispatch to them when the runtime is PostgreSQL.
+- **Settlement rules:** credits settle only when the provider reports success **and** a usable assistant result is extracted. A success without extractable text leaves the reservation untouched. Provider failure/timeout releases the reservation; cancellation releases it exactly once; races resolve through the Phase 7 ledger locks.
+- **Idempotency:** final assistant message (`assistant:<jobId>`) and settlement audit (`audit:settle:<jobId>`) use deterministic IDs + `ON CONFLICT DO NOTHING`; repeated sync/cancel cannot double-charge or duplicate artifacts.
+- **Recovery:** `POST /api/admin/inference/recover` (admin-only, PG) syncs stale provider jobs and releases stale reservations with no provider id. Defaults: 30 minutes, limit 50.
+- **Tests (disposable isolated PostgreSQL 16; provider responses simulated, clearly not a real GPU):** new `tests/integration/inference-pg.integration.test.ts` 6/6 pass: confirmed-result settlement + replay, no-extractable-result non-settlement, provider-failure release, cancel idempotency, stale recovery, and 6-way concurrent sync settling exactly once. CI now runs all `tests/integration/*.integration.test.ts`.
+- **Not claimed:** no HTTP-level PG end-to-end test, no real provider/GPU, no production migration/deploy.
