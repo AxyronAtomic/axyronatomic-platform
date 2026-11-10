@@ -15,7 +15,7 @@ const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { hasPermission } = await import("./middleware/auth.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices, auditLog, plans, subscriptions } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, auditLog, plans, subscriptions, users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -371,4 +371,22 @@ test("unverified accounts cannot log in and can request a verification resend wi
   assert.equal((await verified.json()).ok, true);
   const loginAfter = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
   assert.equal(loginAfter.status, 200);
+});
+
+
+test("QvaPay reconciliation is admin-only and fails closed without app credentials", async () => {
+  const u = await regLogin("reconcile");
+  const invoiceId = randomUUID();
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: `reconcile-${randomUUID()}`,
+    idempotencyKey: `reconcile:${invoiceId}`, metaJson: JSON.stringify({ credits: 10 }), createdAt: new Date(),
+  }).run();
+  const path = `/api/admin/invoices/${invoiceId}/reconcile`;
+  const forbidden = await app.request(path, { method: "POST", headers: u.h });
+  assert.equal(forbidden.status, 403);
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const noCredentials = await app.request(path, { method: "POST", headers: u.h });
+  assert.equal(noCredentials.status, 503);
+  assert.equal((await noCredentials.json()).error, "qvapay_app_credentials_required");
 });
