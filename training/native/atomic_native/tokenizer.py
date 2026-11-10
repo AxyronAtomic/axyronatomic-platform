@@ -76,7 +76,7 @@ class ByteBPETokenizer:
         raw = b"".join(self._id_to_token[int(i)] for i in ids)
         return raw.decode("utf-8", errors="replace")
 
-    def hash(self):
+    def __len__(self):\n        return len(self.vocab)\n\n    def hash(self):
         payload = {"format": self.FORMAT, "merges": [[a.hex(), b.hex()] for a,b in self.merges]}
         return sha256_text(stable_json(payload))
 
