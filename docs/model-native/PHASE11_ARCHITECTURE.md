@@ -17,7 +17,7 @@ The target specialization is cybersecurity engineering, software engineering, an
 - Checkpoint lineage records `initialization=random`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`.
 - Local inference with temperature, top-k, top-p, EOS, seed, and context truncation.
 - Split and domain evaluation with JSON reports; domain evaluation computes completion-only token cross-entropy.
-- Resource estimates for target configurations, including an explicit 10B preset and CUDA pre-creation memory-fit checks (total/free/estimate/margin/override), with activations as planning proxy.
+- Resource estimates for target configurations, including an explicit historical/intermediate 10B preset and CUDA pre-creation memory-fit checks (total/free/estimate/margin/override), with activations as planning proxy.
 
 See [NATIVE_ENGINE.md](NATIVE_ENGINE.md) for the engine contract and [PHASE11_EVIDENCE.md](PHASE11_EVIDENCE.md) for verification evidence.
 
@@ -27,7 +27,7 @@ See [NATIVE_ENGINE.md](NATIVE_ENGINE.md) for the engine contract and [PHASE11_EV
 2. Complete CI and code review for the native training branch.
 3. Run a small, explicitly approved dry-run on an available non-production compute environment.
 4. Measure peak GPU memory, tokens/second, checkpoint size, recovery, train/validation loss, and held-out test metrics.
-5. Use measurements to plan scale-up; do not assume that 10B parameters fit a T4 or any particular GPU.
+5. Use measurements to plan scale-up; the final target is 250B parameters; do not assume that either the 10B intermediate preset or the 250B target fits a T4 or any single GPU. 250B requires distributed training architecture and measured multi-node validation.
 
 ## Limitations
 
