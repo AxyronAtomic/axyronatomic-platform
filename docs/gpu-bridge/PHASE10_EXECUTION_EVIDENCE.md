@@ -391,3 +391,12 @@ Commits:
 - `8aa260637aa9bb712ce3883e8178f60eb03db956`
 
 These corrections are source-reviewed only. No typecheck, unit test, PostgreSQL integration test, build, or live worker session was executed in this environment. The administrative PostgreSQL router is still fail-closed with HTTP 503 and remains unfinished. The branch is still divergent from `master`; do not merge or claim Phase 10 complete.
+
+## 16. PostgreSQL administrative summary — 2026-11-10
+
+The administrative GPU Bridge router now serves its read-only `/summary` endpoint from PostgreSQL when PostgreSQL is the active runtime. It reads worker sessions, training experiments, and training jobs from the PostgreSQL pool and returns an explicit read-only status. The middleware continues to fail closed with HTTP 503 for all other administrative endpoints in PostgreSQL mode; create/register/heartbeat/experiment/job/authorization/checkpoint/token-rotation/revocation mutations have not been ported yet.
+
+Changed file: `apps/api/src/routes/gpu-bridge.ts`
+Commit: `5efc5f6435b8cc26412bda8225e538bff171c4ef`
+
+This is partial read-only compatibility, not completion of PostgreSQL administrative support. No test, typecheck, build, or live PostgreSQL runtime was executed for this change. The result is source-level only.
