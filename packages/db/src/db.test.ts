@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createDb } from "./client.ts";
-import { migrateSchema } from "./migrator.ts";
+import { getAppliedSqliteMigrations, migrateSchema } from "./migrator.ts";
 import { creditLedger, gpuJobs, users } from "./schema.ts";
 import { addLedger, getBalance, markInferenceJobQueued, releaseInference, reserveCredits, settleInference } from "./ledger.ts";
 import { eq } from "drizzle-orm";
@@ -150,4 +150,90 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
   assert.equal(reserves.length, 1);
   assert.equal(getBalance(db, userId), 4);
   sqlite.close(); try { fs.unlinkSync(p); } catch {}
+});
+
+test("versioned migrations are recorded and idempotent", () => {
+  const { sqlite } = setup();
+  const first = getAppliedSqliteMigrations(sqlite);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity"]);
+  migrateSchema(sqlite);
+  assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
+  sqlite.close();
+});
+
+test("migrated data persists across a database reopen", () => {
+  const p = path.join(os.tmpdir(), `axyron-persist-${randomUUID()}.sqlite`);
+  try { fs.unlinkSync(p); } catch {}
+  const first = createDb(p);
+  migrateSchema(first.sqlite);
+  const userId = randomUUID();
+  const now = new Date();
+  first.db.insert(users).values({ id: userId, email: `${userId}@persist.test`, passwordHash: "x", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+  addLedger(first.db, { userId, type: "grant_purchase", source: "purchase", amount: 42, idempotencyKey: `persist:${userId}` });
+  first.sqlite.close();
+
+  const second = createDb(p);
+  migrateSchema(second.sqlite);
+  assert.equal(getBalance(second.db, userId), 42);
+  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 5);
+  second.sqlite.close();
+  try { fs.unlinkSync(p); } catch {}
+});
+
+test("foreign keys are enforced on SQLite", () => {
+  const { sqlite } = setup();
+  assert.throws(
+    () => sqlite.prepare("insert into sessions(id,user_id,token_hash,expires_at,created_at) values(?,?,?,?,?)").run(randomUUID(), "missing-user", randomUUID(), Date.now(), Date.now()),
+    /FOREIGN KEY constraint failed/,
+  );
+  sqlite.close();
+});
+
+test("ledger triggers reject invalid rows and keep the ledger append-only", () => {
+  const { sqlite, userId } = setup();
+  const now = Date.now();
+  assert.throws(
+    () => sqlite.prepare("insert into credit_ledger(id,user_id,type,source,amount,created_at) values(?,?,?,?,?,?)").run(randomUUID(), userId, "grant_purchase", "purchase", -1, now),
+    /credit_ledger_integrity_violation/,
+  );
+  assert.throws(
+    () => sqlite.prepare("insert into credit_ledger(id,user_id,type,source,amount,created_at) values(?,?,?,?,?,?)").run(randomUUID(), userId, "bogus", "purchase", 1, now),
+    /credit_ledger_integrity_violation/,
+  );
+  const id = randomUUID();
+  sqlite.prepare("insert into credit_ledger(id,user_id,type,source,amount,created_at) values(?,?,?,?,?,?)").run(id, userId, "grant_purchase", "purchase", 5, now);
+  assert.throws(() => sqlite.prepare("update credit_ledger set amount=9 where id=?").run(id), /credit_ledger_is_append_only/);
+  assert.throws(() => sqlite.prepare("delete from credit_ledger where id=?").run(id), /credit_ledger_is_append_only/);
+  sqlite.close();
+});
+
+test("gpu job triggers reject unknown lifecycle states", () => {
+  const { sqlite, userId } = setup();
+  assert.throws(
+    () => sqlite.prepare("insert into gpu_jobs(id,user_id,status,estimated_cost_credits,reserved_credits,request_json,created_at,updated_at) values(?,?,?,?,?,?,?,?)").run(randomUUID(), userId, "bogus", 1, 1, "{}", Date.now(), Date.now()),
+    /gpu_jobs_integrity_violation/,
+  );
+  sqlite.close();
+});
+
+test("SQLite addLedger blocks reservation lifecycle bypass", () => {
+  const { db, sqlite, userId } = setup();
+  for (const type of ["reserve", "consume", "release"] as const) {
+    assert.throws(() => addLedger(db, { userId, type, source: "system", amount: 1 }), /use_sqlite_reservation_lifecycle/);
+  }
+  assert.equal(getBalance(db, userId), 0);
+  sqlite.close();
+});
+
+test("idempotency conflicts roll back without partial writes", () => {
+  const { db, sqlite, userId } = setup();
+  addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 50, idempotencyKey: "inv:conflict" });
+  assert.throws(
+    () => addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 60, idempotencyKey: "inv:conflict" }),
+    /idempotency_key_conflict/,
+  );
+  assert.equal(getBalance(db, userId), 50);
+  const rows = sqlite.prepare("select count(*) as n from credit_ledger where user_id=?").get(userId) as { n: number };
+  assert.equal(rows.n, 1);
+  sqlite.close();
 });
