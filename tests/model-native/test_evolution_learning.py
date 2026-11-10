@@ -112,6 +112,25 @@ class LearningEngineTests(unittest.TestCase):
             operator_approval=True)
         self.assertEqual(revoked.status, LearningStatus.REVOKED)
 
+    def test_source_revocation_after_proposal_blocks_learning_approval(self):
+        memory = self.approved_memory()
+        proposal = self.engine.create_proposal(
+            task_id="task", objective="Objective", rationale="Rationale",
+            memory_ids=(memory.memory_id,),
+        )
+        self.memory.revoke(
+            memory.memory_id, expected_revision=1, reason="source withdrawn",
+            evidence_sha256=self.evidence, operator_approval=True,
+        )
+        with self.assertRaises(LearningSourceError):
+            self.engine.review(
+                proposal.proposal_id, expected_revision=0, decision="approved",
+                reason="must fail closed", evidence_sha256=self.evidence,
+                operator_approval=True,
+            )
+        self.assertEqual(self.engine.get(proposal.proposal_id).status,
+                         LearningStatus.PENDING)
+
     def test_duplicate_proposal_is_not_overwritten(self):
         memory = self.approved_memory()
         args = dict(task_id="task", objective="Objective", rationale="Rationale",
