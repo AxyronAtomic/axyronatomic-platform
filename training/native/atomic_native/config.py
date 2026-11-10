@@ -34,9 +34,13 @@ class AtomicModelConfig:
             raise ValueError("init_must_be_random_normal_for_native_model")
         if "pretrain" in self.version.lower() or "finetune" in self.version.lower():
             raise ValueError("invalid_native_version_marker")
-        for k in ("vocab_size", "context_length", "n_layers", "d_model", "n_heads", "d_ff", "seed"):
+        for k in ("vocab_size", "context_length", "n_layers", "d_model", "n_heads", "d_ff"):
             if int(getattr(self, k)) <= 0:
                 raise ValueError(f"invalid_{k}")
+        if not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("invalid_seed")
+        if not isinstance(self.dropout, (int, float)) or not 0.0 <= self.dropout < 1.0:
+            raise ValueError("invalid_dropout")
         if self.d_model % self.n_heads != 0:
             raise ValueError("d_model_must_be_divisible_by_n_heads")
         if self.context_length > 4096:
