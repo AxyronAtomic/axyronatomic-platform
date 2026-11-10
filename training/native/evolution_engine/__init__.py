@@ -1,6 +1,15 @@
 """Identity and controlled contracts for the AXYRON ATOMIC evolution system."""
 
 from .identity import EVOLUTION_ENGINE_NAME, MODEL_ID, MODEL_NAME
+from .dataset_candidate import (
+    DatasetCandidate, DatasetCandidateError, DatasetCandidateEvent,
+    DatasetCandidateNotFoundError, DatasetCandidateRegistry,
+    DatasetCandidateRevisionConflictError, DatasetCandidateSourceError,
+    DatasetCandidateStatus,
+)
+from .learning import (LearningEngine, LearningError, LearningNotFoundError, LearningProposal, LearningRevisionConflictError, LearningSourceError, LearningStatus)
+from .evolution import EvolutionDecision, EvolutionEngine, EvolutionError, EvolutionEvidenceError
+from .core import CoreAction, CoreOrchestrator, CorePlan, CoreWorkItem
 from .experiment import (
     ExperimentRecord, ExperimentSpec, ExperimentState,
     experiment_record_to_dict, transition_experiment,
@@ -23,12 +32,29 @@ from .evidence import (
     EvidenceClaims, EvidenceVerificationError, SignedEvidence,
     VerifiedEvidence, sign_evidence, verify_evidence,
 )
+from .memory import (
+    MemoryEntry, MemoryErrorBase, MemoryEvent, MemoryNotFoundError,
+    MemoryRevisionConflictError, MemorySchemaError, MemoryStatus, MemoryStore,
+)
+from .research import (
+    ResearchError, ResearchNotFoundError, ResearchRecord,
+    ResearchRegistry, ResearchRevisionConflictError, ResearchReview,
+    ResearchRightsError,
+)
 from .recovery import (
     CheckpointStatus, RecoveryAction, RecoveryPlan, plan_recovery,
 )
 
 __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
+    "DatasetCandidate", "DatasetCandidateEvent", "DatasetCandidateStatus",
+    "DatasetCandidateRegistry", "DatasetCandidateError",
+    "DatasetCandidateNotFoundError", "DatasetCandidateRevisionConflictError",
+    "DatasetCandidateSourceError",
+    "LearningEngine", "LearningProposal", "LearningStatus", "LearningError",
+    "LearningNotFoundError", "LearningRevisionConflictError", "LearningSourceError",
+    "EvolutionEngine", "EvolutionDecision", "EvolutionError", "EvolutionEvidenceError",
+    "CoreAction", "CoreOrchestrator", "CorePlan", "CoreWorkItem",
     "ExperimentRecord", "ExperimentSpec", "ExperimentState",
     "experiment_record_to_dict", "transition_experiment",
     "ExperimentRegistry", "ExperimentEvent", "ExperimentRegistryError",
@@ -42,4 +68,9 @@ __all__ = [
     "EvidenceClaims", "SignedEvidence", "VerifiedEvidence",
     "EvidenceVerificationError", "sign_evidence", "verify_evidence",
     "CheckpointStatus", "RecoveryAction", "RecoveryPlan", "plan_recovery",
+    "ResearchRegistry", "ResearchRecord", "ResearchReview", "ResearchError",
+    "ResearchNotFoundError", "ResearchRevisionConflictError", "ResearchRightsError",
+    "MemoryStore", "MemoryEntry", "MemoryEvent", "MemoryStatus",
+    "MemoryErrorBase", "MemoryNotFoundError", "MemoryRevisionConflictError",
+    "MemorySchemaError",
 ]

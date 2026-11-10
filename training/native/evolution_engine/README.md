@@ -1,65 +1,27 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
-Official model name: **AXYRON ATOMIC — Autonomous Evolution Engine**. This package defines canonical identity and controlled architecture-growth entry points.
+**Official model name:** `AXYRON ATOMIC — Autonomous Evolution Engine`  
+**Hugging Face artifact repository ID:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 
-- Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
-- Hugging Face artifact repository ID (not the model name): `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
-- Hugging Face: https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
-- Architecture and safety contract: [docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md](../../../docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md)
+## Controlled engine status
 
-Implemented native growth APIs:
+The native AEE is still under construction. Its components are local, approval-gated primitives; they do not constitute a fully autonomous or production-ready system.
 
-- `atomic_native.growth.grow_native_model`: extend context and/or depth while preserving existing tensors and the previous-context function at initialization.
-- `atomic_native.growth.save_growth_checkpoint`: verify a parent checkpoint and lineage, preserve parent weights, write a separate resumable child checkpoint, record the parent digest and growth manifest, and reset optimizer/scheduler state for a new stage.
+- Core orchestration, memory and research have initial controlled primitives.
+- Learning proposals require approved, provenance-bound memory/research sources and explicit operator review.
+- Dataset candidate manifests now bind an approved Learning proposal to source IDs, revisions, rights states and evidence hashes. Their SHA-256 digest is immutable; candidate approval revalidates every source and requires a separate operator approval.
+- Dataset candidates are **provenance manifests only**. They do not copy text, create a training corpus, export examples, launch training or modify weights.
+- Experiment, validation/evaluation, evolution and recovery controls remain local and approval-gated.
+- Training is a separate native PyTorch pipeline initialized with random weights and its own tokenizer; no pretrained base, teacher, distillation source or ATOMIC 1.1 artifact is used.
 
-The parent checkpoint is never overwritten. The next explicit training stage can resume from the child checkpoint through the existing `train_native(..., resume=...)` flow.
+## Dataset candidate lifecycle
 
-This package does not yet implement the autonomous orchestrator, experiment search, checkpoint promotion, or unattended publishing. No GPU training is started by these APIs.
+1. An operator-approved Learning proposal is the only accepted input.
+2. The registry snapshots memory/research source IDs, revisions, provenance and rights metadata.
+3. It creates a deterministic manifest and SHA-256 candidate identity in pending state.
+4. A separate operator decision approves, rejects or later revokes the candidate.
+5. Approval rechecks proposal revision, source approval/expiry, research rights and manifest integrity. Any mismatch fails closed.
 
-## Model artifact destination
+The registry is a local SQLite component, not a distributed production service. A future explicit export stage must independently define dataset schema, transformations, redaction, license policy, train/validation/test splitting and evidence; candidate approval alone must never authorize training.
 
-The source and training system stay in GitHub. Final approved model weights and release artifacts belong in the Hugging Face organization `AxyronAtomic`, repository `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. Do not publish intermediate checkpoints: architecture completion, the approved training/evaluation campaign, evidence verification and explicit operator release approval are all required first.
-
-See [the artifact and Hugging Face release policy](../../../docs/model-native/MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md).
-
-
-## Experiment lifecycle contract
-
-`experiment.py` provides deterministic experiment IDs, deeply immutable specifications, strict train/validation split boundaries, immutable lifecycle records, and approval-gated state transitions. It is deliberately a pure contract layer: no persistence, job scheduling, training launch, metric collection, champion promotion, or publication is implemented by this module.
-
-## Persistent experiment registry
-
-`registry.py` adds a local SQLite-backed registry for experiment metadata:
-
-- schema-versioned SQLite database with WAL mode and full synchronous commits;
-- deterministic experiment ID as the unique key; duplicate creates are rejected, never overwritten;
-- transactional lifecycle transitions with expected-revision compare-and-swap;
-- append-only revision/event history, including the separate operator execution grant and evidence digests;
-- restart recovery through `get`, filtered/paginated `list`, and `history`;
-- each operation opens its own connection, allowing concurrent local processes to serialize writes through SQLite.
-
-The registry stores experiment specifications and audit metadata only. It does not store model weights, datasets, optimizer states, run metrics, or secrets; it does not schedule or launch training. It is a single-database local persistence layer, not a distributed registry or a production multi-host service. Backups, retention, access control, and deployment-specific durability still require an operational design.
-
-
-## Validation comparison and champion registry
-
-- `evaluation.py` accepts immutable validation-only reports and compares them against a versioned policy with explicit metric direction, minimum improvement, regression tolerance, required metrics, and a fixed evaluation-suite ID.
-- Test-split reports are rejected at construction; missing required metrics, suite mismatches, non-finite values, and unacceptable regressions fail closed.
-- `champion.py` stores the current champion pointer and append-only promotion history in SQLite. Promotion requires a passing comparison, matching candidate/report digests, an expected revision, and a separate explicit operator approval.
-- The champion registry stores hashes and metadata, not checkpoint bytes. It does not independently inspect checkpoint files or prove that an externally supplied report was honestly generated. Evidence verification and policy governance remain upstream requirements.
-- The registry is local SQLite, not distributed/high-availability storage. It does not trigger rollback automatically; it preserves the previous champion identity in history for a separately controlled rollback workflow.
-
-
-## Ten-engine implementation status
-
-See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for the evidence-based status of all ten planned engines, verified local controls, critical gaps and the next implementation sequence. The Autonomous Evolution Engine is not yet a complete autonomous system: Core, Learning, Optimization, Training, Experiment, Evaluation and Evolution are partial; Memory, Research and Recovery are not implemented as dedicated engines. Do not claim full autonomy or production readiness.
-
-
-## Signed evidence envelopes (initial security primitive)
-
-`evidence.py` defines provenance-bound evidence claims and HMAC-SHA256 envelopes. Verification checks a protected trusted-key map, signature integrity and caller-supplied expected provenance (experiment, checkpoint, source commit, corpus, tokenizer and evaluation policy). Keys are never embedded in the envelope or repository. This is a shared-secret authentication primitive, not an asymmetric digital signature or non-repudiation mechanism. It is not yet wired into `ChampionRegistry.promote`; production promotion must require verified evidence from an authenticated evaluator and an operator-controlled key service.
-
-
-## Recovery planning (non-executing)
-
-The initial `recovery.py` module provides deterministic recovery recommendations from experiment state and an externally supplied checkpoint-integrity observation. It does not inspect or repair checkpoints, restart jobs, change registry state, roll back champions or authorize execution. Every recommendation remains subject to operator approval. See the [AEE implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for remaining recovery-engine work.
+See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) and [native training README](../README.md).
