@@ -192,9 +192,12 @@ export async function consumePgProtocolNonce(
     const accepted = !!row && row.request_id === requestId && new Date(row.expires_at).getTime() > now.getTime();
     await client.query("COMMIT");
     return accepted;
-  } catch {
+  } catch (error) {
+    // A replay is a domain result (false); a database/transaction failure is not.
+    // Propagate infrastructure failures so callers return a retryable server error
+    // instead of misclassifying an unavailable PostgreSQL instance as a replay.
     await client.query("ROLLBACK").catch(() => undefined);
-    return false;
+    throw error;
   } finally {
     client.release();
   }
