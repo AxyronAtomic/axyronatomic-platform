@@ -16,7 +16,6 @@ from pathlib import Path
 import re
 import sqlite3
 from contextlib import closing
-from typing import Iterable
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -172,7 +171,7 @@ class MemoryStore:
                 );
                 CREATE TABLE IF NOT EXISTS memory_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    memory_id TEXT NOT NULL REFERENCES memory_items(memory_id),
+                    memory_id TEXT NOT NULL,
                     revision INTEGER NOT NULL CHECK(revision >= 0),
                     from_status TEXT,
                     to_status TEXT NOT NULL,
@@ -363,12 +362,12 @@ class MemoryStore:
 
     def history(self, memory_id: str) -> list[MemoryEvent]:
         with closing(self._connect()) as db:
-            exists = db.execute("SELECT 1 FROM memory_items WHERE memory_id=?",
-                                (memory_id,)).fetchone()
-            if exists is None:
-                raise MemoryNotFoundError(memory_id)
             rows = db.execute("""SELECT * FROM memory_events WHERE memory_id=?
                                  ORDER BY revision""", (memory_id,)).fetchall()
+            tombstone = db.execute("SELECT 1 FROM memory_tombstones WHERE memory_id=?",
+                                   (memory_id,)).fetchone()
+        if not rows and tombstone is None:
+            raise MemoryNotFoundError(memory_id)
         return [MemoryEvent(
             memory_id=row["memory_id"], revision=row["revision"],
             from_status=row["from_status"], to_status=row["to_status"],
