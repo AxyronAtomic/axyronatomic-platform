@@ -214,7 +214,17 @@ gpuBridgeWorker.post("/report", async (c) => {
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
     if (ownerToken && env?.workerSessionId && env?.requestId) {
-      try { failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, bridgeErrorStatus(msg), { ok:false,error:msg }); } catch {}
+      const status = bridgeErrorStatus(msg);
+      try {
+        if (isPostgresRuntime()) {
+          if (status < 500) {
+            const bridge = await import("@axyron/gpu-bridge");
+            await bridge.failPgIdempotentRequest(getPg(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+          }
+        } else {
+          failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+        }
+      } catch {}
     }
     return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
   }
