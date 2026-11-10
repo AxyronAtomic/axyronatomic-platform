@@ -85,20 +85,20 @@ The Phase 10 work branch was re-compared against `master` after the source chang
 
 **Important:** these source changes were committed to `phase/10-gpu-bridge` only. They have **not** been typechecked or tested in a local checkout during this execution, and have not been merged into `master`. Do not count them as verified. The transition graph is a first hardening layer; atomic multi-worker assignment, fencing, durable lease recovery, server-side artifact-byte verification, and transfer protocol remain open.
 
-### Fresh branch comparison against master
+### Fresh branch comparison against master — 2026-11-10
 
 | Branch | Commits ahead | Commits behind | Changed files | Change lines (GitHub diff) |
 |---|---:|---:|---:|---:|
-| phase/06-corrective-hardening | 2 | 0 | 1 | 8 |
+| phase/06-corrective-hardening | 5 | 0 | 2 | 57 |
 | phase/07-postgresql | 0 | 0 | 0 | 0 |
-| phase/08-object-storage | 3 | 0 | 4 | 360 |
-| phase/09-cloud-portability | 6 | 0 | 12 | 313 |
-| phase/10-gpu-bridge | 4 | 0 | 3 | 149 |
-| phase/11-native-model | 20 | 0 | 19 | 221 |
-| phase/12-commercial-inference | 9 | 0 | 7 | 117 |
-| phase/13-saas-payments | 21 | 0 | 14 | 641 |
-| phase/14-security-quality | 11 | 0 | 10 | 517 |
-| phase/15-production-launch | 1 | 0 | 1 | 70 |
+| phase/08-object-storage | 10 | 0 | 9 | 641 |
+| phase/09-cloud-portability | 7 | 0 | 12 | 318 |
+| phase/10-gpu-bridge | 7 | 0 | 3 | 177 |
+| phase/11-native-model | 27 | 0 | 20 | 231 |
+| phase/12-commercial-inference | 12 | 0 | 7 | 128 |
+| phase/13-saas-payments | 39 | 0 | 16 | 1203 |
+| phase/14-security-quality | 38 | 0 | 26 | 759 |
+| phase/15-production-launch | 2 | 0 | 2 | 157 |
 | main | 0 | 0 | 0 | 0 |
 
-These are Git deltas, not completion percentages. The Phase 6/8/9/11/12/13/14/15 branches have unmerged commits relative to `master`; Phase 7 and `main` are identical to `master`. No other branch was changed by this Phase 10 execution.
+The figures are live GitHub comparisons against `master`, not completion percentages. Phase 6/8/9 and 11–15 contain unmerged commits; Phase 7 and `main` match `master`. No other branch was changed by this Phase 10 work. The latest Phase 10 commit has no reported status checks; this is not evidence of passing CI.
