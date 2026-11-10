@@ -53,7 +53,7 @@ try:
     self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
     changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
     changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
-    corpus_hash=sha256_text("test-manifest\\n"+"\\n".join(texts)+"\\n--VALIDATION--\\n"+"\\n".join(validation))
+    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
     with self.assertRaisesRegex(ValueError,"resume_model_config_mismatch"):
      load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu")
 except ImportError: pass
