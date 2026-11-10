@@ -392,3 +392,13 @@ test("QvaPay reconciliation is admin-only and fails closed without app credentia
   const page = await app.request("/api/admin/qvapay/reconcile-page", { method: "POST", headers: u.h, body: JSON.stringify({ page: 1, take: 50 }) });
   assert.equal(page.status, 503);
 });
+
+
+test("subscription checkout rejects non-billable zero-price plans", async () => {
+  const u = await regLogin("zeroplan");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Invalid Free Plan", priceCents: 0, currency: "USD", interval: "month", includedCredits: 10, active: true, createdAt: new Date() }).run();
+  const res = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: JSON.stringify({ planId }) });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, "plan_not_billable");
+});
