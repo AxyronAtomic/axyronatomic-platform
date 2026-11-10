@@ -78,10 +78,10 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=?, record_expires_at=? WHERE request_id=?").run(Date.now()-5000, Date.now()+60000, env.requestId);
   const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh");
   // old owner cannot complete
-  if(c1.kind==="fresh") completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"});
+  if(c1.kind==="fresh") assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"}), false);
   const row = sqlite.prepare("SELECT status,response_json FROM protocol_idempotency WHERE request_id=?").get(env.requestId) as any;
   assert.equal(row.status,"processing"); // old owner fenced out
-  if(c2.kind==="fresh") completeIdempotentRequest(db,w.id,env.requestId,c2.ownerToken,200,{ok:true,owner:"new"});
+  if(c2.kind==="fresh") assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c2.ownerToken,200,{ok:true,owner:"new"}), true);
   const replay = await claimIdempotentRequest(db,env); assert.equal(replay.kind,"replay"); assert.equal((replay as any).body.owner,"new");
   sqlite.close();
 });
