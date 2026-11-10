@@ -1,6 +1,12 @@
 """Identity and controlled contracts for the AXYRON ATOMIC evolution system."""
 
 from .identity import EVOLUTION_ENGINE_NAME, MODEL_ID, MODEL_NAME
+from .dataset_candidate import (
+    DatasetCandidate, DatasetCandidateError, DatasetCandidateEvent,
+    DatasetCandidateNotFoundError, DatasetCandidateRegistry,
+    DatasetCandidateRevisionConflictError, DatasetCandidateSourceError,
+    DatasetCandidateStatus,
+)
 from .learning import (LearningEngine, LearningError, LearningNotFoundError, LearningProposal, LearningRevisionConflictError, LearningSourceError, LearningStatus)
 from .evolution import EvolutionDecision, EvolutionEngine, EvolutionError, EvolutionEvidenceError
 from .core import CoreAction, CoreOrchestrator, CorePlan, CoreWorkItem
@@ -41,6 +47,10 @@ from .recovery import (
 
 __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
+    "DatasetCandidate", "DatasetCandidateEvent", "DatasetCandidateStatus",
+    "DatasetCandidateRegistry", "DatasetCandidateError",
+    "DatasetCandidateNotFoundError", "DatasetCandidateRevisionConflictError",
+    "DatasetCandidateSourceError",
     "LearningEngine", "LearningProposal", "LearningStatus", "LearningError",
     "LearningNotFoundError", "LearningRevisionConflictError", "LearningSourceError",
     "EvolutionEngine", "EvolutionDecision", "EvolutionError", "EvolutionEvidenceError",
