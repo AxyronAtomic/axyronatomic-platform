@@ -74,9 +74,9 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   const w = createWorker(db, adminId, { provider:"colab", label:"c" }); registerWorkerSession(db,w.id,{},"h");
   const e = createExperiment(db, adminId, { name:"e", modelConfig:cfg }); const j = createTrainingJob(db, adminId, e.id); authorizeJobForWorker(db,adminId,j.id,w.id);
   const env = baseEnv(w,j,"req-lease-123456","nonce-lease-1234",{step:1});
-  const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh");
+  const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh"); if(c1.kind==="fresh") assert.equal(c1.recovered,false);
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=?, record_expires_at=? WHERE request_id=?").run(Date.now()-5000, Date.now()+60000, env.requestId);
-  const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh");
+  const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh"); if(c2.kind==="fresh") assert.equal(c2.recovered,true);
   // old owner cannot complete
   if(c1.kind==="fresh") assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"}), false);
   const row = sqlite.prepare("SELECT status,response_json FROM protocol_idempotency WHERE request_id=?").get(env.requestId) as any;
