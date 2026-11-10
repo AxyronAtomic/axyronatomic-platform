@@ -48,3 +48,8 @@ The registry stores experiment specifications and audit metadata only. It does n
 - `champion.py` stores the current champion pointer and append-only promotion history in SQLite. Promotion requires a passing comparison, matching candidate/report digests, an expected revision, and a separate explicit operator approval.
 - The champion registry stores hashes and metadata, not checkpoint bytes. It does not independently inspect checkpoint files or prove that an externally supplied report was honestly generated. Evidence verification and policy governance remain upstream requirements.
 - The registry is local SQLite, not distributed/high-availability storage. It does not trigger rollback automatically; it preserves the previous champion identity in history for a separately controlled rollback workflow.
+
+
+## Ten-engine implementation status
+
+See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for the evidence-based status of all ten planned engines, verified local controls, critical gaps and the next implementation sequence. The Autonomous Evolution Engine is not yet a complete autonomous system: Core, Learning, Optimization, Training, Experiment, Evaluation and Evolution are partial; Memory, Research and Recovery are not implemented as dedicated engines. Do not claim full autonomy or production readiness.
