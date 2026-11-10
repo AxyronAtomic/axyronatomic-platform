@@ -1,0 +1,51 @@
+"""CLI for validating a native corpus and estimating training resources."""
+from __future__ import annotations
+
+import argparse
+import json
+
+from .preflight import preflight_manifest
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="atomic-native-preflight")
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--vocab-size", type=int, default=2048)
+    parser.add_argument("--context-length", type=int, default=512)
+    parser.add_argument("--layers", type=int, default=6)
+    parser.add_argument("--width", type=int, default=256)
+    parser.add_argument("--heads", type=int, default=8)
+    parser.add_argument("--ff-width", type=int, default=1024)
+    parser.add_argument("--dropout", type=float, default=0.0)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--precision", choices=("fp32", "fp16", "bf16"), default="fp32")
+    parser.add_argument("--total-memory-gib", type=float)
+    parser.add_argument("--free-memory-gib", type=float)
+    parser.add_argument("--safety-margin", type=float, default=0.1)
+    args = parser.parse_args(argv)
+
+    result = preflight_manifest(
+        args.manifest,
+        tokenizer_vocab_size=args.vocab_size,
+        config_kwargs={
+            "context_length": args.context_length,
+            "n_layers": args.layers,
+            "d_model": args.width,
+            "n_heads": args.heads,
+            "d_ff": args.ff_width,
+            "dropout": args.dropout,
+            "seed": args.seed,
+            "init": "random_normal",
+        },
+        batch_size=args.batch_size,
+        precision=args.precision,
+        total_memory_gib=args.total_memory_gib,
+        free_memory_gib=args.free_memory_gib,
+        safety_margin=args.safety_margin,
+    )
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

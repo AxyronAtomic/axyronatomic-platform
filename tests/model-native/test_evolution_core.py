@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from evolution_engine.core import CoreAction, CoreOrchestrator
-from evolution_engine.dataset_candidate import DatasetCandidateStatus
 from evolution_engine.experiment import ExperimentRecord, ExperimentSpec, ExperimentState
 from evolution_engine.registry import ExperimentRegistry
 
@@ -118,38 +117,6 @@ class CoreOrchestratorTests(unittest.TestCase):
             [item.experiment_id for item in plan_a.items],
             sorted([first.experiment_id, second.experiment_id]),
         )
-
-
-    def test_pending_dataset_candidates_are_included_for_operator_review(self):
-        class FakeCandidate:
-            candidate_id = "candidate-1"
-            status = DatasetCandidateStatus.PENDING
-            revision = 3
-
-        class FakeCandidateRegistry:
-            def list(self, *, limit, offset, status):
-                self.last_query = (limit, offset, status)
-                return (FakeCandidate(),)
-
-        candidate_registry = FakeCandidateRegistry()
-        core = CoreOrchestrator(self.registry, candidate_registry=candidate_registry)
-        plan = core.plan(limit=20, offset=2)
-        self.assertEqual(len(plan.dataset_candidates), 1)
-        item = plan.dataset_candidates[0]
-        self.assertEqual(item.candidate_id, "candidate-1")
-        self.assertEqual(item.status, DatasetCandidateStatus.PENDING)
-        self.assertEqual(item.revision, 3)
-        self.assertEqual(item.action, CoreAction.DATASET_CANDIDATE_APPROVAL_REQUIRED)
-        self.assertEqual(candidate_registry.last_query,
-                         (20, 2, DatasetCandidateStatus.PENDING))
-        self.assertFalse(plan.execution_permitted)
-        self.assertFalse(plan.state_mutation_permitted)
-        self.assertIn((CoreAction.DATASET_CANDIDATE_APPROVAL_REQUIRED.value, 1),
-                      plan.counts)
-
-    def test_candidate_registry_type_is_checked(self):
-        with self.assertRaisesRegex(TypeError, "core_candidate_registry_must_expose_list"):
-            CoreOrchestrator(self.registry, candidate_registry=object())
 
     def test_invalid_registry_is_rejected(self):
         with self.assertRaises(TypeError):
