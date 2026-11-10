@@ -45,6 +45,12 @@ class SignedEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceVerificationError, "untrusted_evidence_key"):
             verify_evidence(self.envelope, trusted_keys={})
 
+    def test_tampered_signer_identity_is_rejected(self):
+        damaged = self.envelope.to_dict()
+        damaged["signer_id"] = "attacker-controlled-identity"
+        with self.assertRaisesRegex(EvidenceVerificationError, "evidence_signature_invalid"):
+            verify_evidence(damaged, trusted_keys={"eval-key-v1": self.key})
+
     def test_tampered_metrics_are_rejected(self):
         damaged = self.envelope.to_dict()
         damaged["claims"]["metrics"]["loss"] = 0.01
