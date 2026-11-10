@@ -9,7 +9,7 @@ test("PostgreSQL worker creation commits session and audit event together", asyn
     async connect() {
       return {
         async query(sql: string, values: unknown[] = []) {
-          calls.push(sql.trim().split(/\\s+/).slice(0, 3).join(" "));
+          calls.push(sql.trim().split(/\s+/).slice(0, 3).join(" "));
           if (sql.trim() === "BEGIN" || sql.trim() === "COMMIT" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
           if (sql.includes("INSERT INTO worker_sessions")) {
             assert.equal(values[1], "colab");
@@ -84,7 +84,7 @@ test("PostgreSQL worker revocation invalidates sessions and authorizations in on
     async connect() {
       return {
         async query(sql: string) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
           if (normalized.startsWith("SELECT id FROM worker_sessions")) return { rowCount: 1, rows: [{ id: "worker-1" }] };
@@ -131,7 +131,7 @@ test("PostgreSQL token rotation rolls back for revoked workers and never returns
     async connect() {
       return {
         async query(sql: string) {
-          calls.push(sql.trim().replace(/\\s+/g, " "));
+          calls.push(sql.trim().replace(/\s+/g, " "));
           if (sql.trim() === "BEGIN" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
           if (sql.includes("SELECT id, status, token_revoked_at")) return { rowCount: 1, rows: [{ id: "worker-1", status: "revoked", token_revoked_at: new Date() }] };
           throw new Error("unexpected_sql");
@@ -182,7 +182,7 @@ test("PostgreSQL job creation uses the stored experiment config and audits atomi
     async connect() {
       return {
         async query(sql: string, values: unknown[] = []) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
           if (normalized.startsWith("SELECT id, model_config_json")) return { rowCount: 1, rows: [{ id: "exp-1", model_config_json: config }] };
@@ -234,7 +234,7 @@ test("PostgreSQL job authorization locks and claims the job before creating scop
     async connect() {
       return {
         async query(sql: string, values: unknown[] = []) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           paramsSeen.push(values);
           if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
@@ -289,7 +289,7 @@ test("PostgreSQL admin job status enforces transition rules", async () => {
     async connect() {
       return {
         async query(sql: string) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           if (normalized === "BEGIN" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
           if (normalized.startsWith("SELECT id,status FROM training_jobs")) return { rowCount: 1, rows: [{ id: "job-123", status: "queued" }] };
@@ -312,7 +312,7 @@ test("PostgreSQL checkpoint requires active worker authorization and atomically 
     async connect() {
       return {
         async query(sql: string, values: unknown[] = []) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
           if (normalized.startsWith("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
@@ -346,7 +346,7 @@ test("PostgreSQL checkpoint rolls back when checkpoint action is not authorized"
     async connect() {
       return {
         async query(sql: string) {
-          const normalized = sql.trim().replace(/\\s+/g, " ");
+          const normalized = sql.trim().replace(/\s+/g, " ");
           calls.push(normalized);
           if (normalized === "BEGIN" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
           if (normalized.startsWith("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
