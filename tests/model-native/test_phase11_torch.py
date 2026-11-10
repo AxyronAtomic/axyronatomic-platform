@@ -17,6 +17,22 @@ class NativeTokenizerTests(unittest.TestCase):
   self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
   expected_checkpoint_gib=estimate.parameters*12/(1024**3)
   self.assertAlmostEqual(estimate.training_checkpoint_gib,expected_checkpoint_gib,places=6)
+ def test_manifest_rejects_forged_counts_and_empty_required_splits(self):
+  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
+  manifest=build_manifest(docs,seed=4)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["train"] += 1
+  from atomic_native.config import sha256_text, stable_json
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"corpus_split_count_mismatch:train"):
+   verify_manifest(forged)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["cleaned"] += 1
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"corpus_cleaned_count_mismatch"):
+   verify_manifest(forged)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["test"]=True
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"invalid_corpus_count:test"):
+   verify_manifest(forged)
  def test_manifest_requires_authorization_and_detects_tampering(self):
   docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
