@@ -74,8 +74,8 @@ class CoreOrchestrator:
                  candidate_registry: DatasetCandidateRegistry | None = None):
         if not isinstance(registry, ExperimentRegistry):
             raise TypeError("core_requires_experiment_registry")
-        if candidate_registry is not None and not isinstance(candidate_registry, DatasetCandidateRegistry):
-            raise TypeError("core_candidate_registry_must_be_dataset_candidate_registry")
+        if candidate_registry is not None and not callable(getattr(candidate_registry, "list", None)):
+            raise TypeError("core_candidate_registry_must_expose_list")
         self.registry = registry
         self.candidate_registry = candidate_registry
 

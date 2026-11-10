@@ -148,7 +148,7 @@ class CoreOrchestratorTests(unittest.TestCase):
                       plan.counts)
 
     def test_candidate_registry_type_is_checked(self):
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, "core_candidate_registry_must_expose_list"):
             CoreOrchestrator(self.registry, candidate_registry=object())
 
     def test_invalid_registry_is_rejected(self):
