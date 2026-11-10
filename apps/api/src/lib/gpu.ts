@@ -26,3 +26,5 @@ export function makeOrchestrator() {
     maxTokens: envInt(process.env.MAX_TOKENS_HARD, 2048),
   });
 }
+
+export const gpuOrchestrator = makeOrchestrator();
