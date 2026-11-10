@@ -29,7 +29,7 @@ test("idempotency key required/mismatch, property order canonicalization, expire
   sqlite.prepare("UPDATE protocol_idempotency SET status='processing', lease_expires_at=?, record_expires_at=? WHERE request_id=?").run(Date.now()-1000, Date.now()+60000, base.requestId);
   const c2 = await claimIdempotentRequest(db, { ...base, idempotencyKey: base.requestId, payload:{b:2,a:1} }); // same canonical payload
   assert.equal(c2.kind, "fresh");
-  if (c2.kind === "fresh") completeIdempotentRequest(db, w.id, base.requestId, c2.ownerToken, 200, { ok:true, replayable:true });
+  if (c2.kind === "fresh") assert.equal(completeIdempotentRequest(db, w.id, base.requestId, c2.ownerToken, 200, { ok:true, replayable:true }), true);
   const replay = await claimIdempotentRequest(db, { ...base, idempotencyKey: base.requestId, payload:{b:2,a:1} });
   assert.equal(replay.kind, "replay");
   const mismatch = await claimIdempotentRequest(db, { ...base, requestId:"req-mismatch-123", nonce:"nonce-mismatch-1", idempotencyKey:"different-key", payload:{} });
@@ -66,9 +66,9 @@ test("late owner cannot overwrite completed fenced result", async () => {
   sqlite.prepare("UPDATE protocol_idempotency SET status='processing', lease_expires_at=?, owner_token=? WHERE request_id=?").run(Date.now()-1000, 'stale-owner', base.requestId);
   const c2 = await claimIdempotentRequest(db, base); assert.equal(c2.kind, "fresh");
   if (c2.kind !== "fresh") throw new Error("expected fresh");
-  completeIdempotentRequest(db, w.id, base.requestId, c2.ownerToken, 200, { ok:true, owner:"new" });
-  // stale owner attempts completion must not overwrite
-  completeIdempotentRequest(db, w.id, base.requestId, "stale-owner", 500, { ok:false, owner:"stale" });
+  assert.equal(completeIdempotentRequest(db, w.id, base.requestId, c2.ownerToken, 200, { ok:true, owner:"new" }), true);
+  // stale owner attempts completion must not overwrite and must report that fencing rejected it
+  assert.equal(completeIdempotentRequest(db, w.id, base.requestId, "stale-owner", 500, { ok:false, owner:"stale" }), false);
   const row = db.select().from((await import("@axyron/db")).protocolIdempotency).where((await import("drizzle-orm")).eq((await import("@axyron/db")).protocolIdempotency.requestId, base.requestId)).get() as any;
   assert.equal(row.status, "completed");
   assert.match(row.responseJson, /"owner":"new"/);
