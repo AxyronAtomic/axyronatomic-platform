@@ -70,6 +70,11 @@ def default_plan(publish_enabled: bool = False) -> dict:
             "test_split_used_for_training": False,
             "manual_execution_only": True,
         },
+        "release_gate": {
+            "model_architecture_complete": False,
+            "training_and_evaluation_complete": False,
+            "operator_release_approved": False,
+        },
         "publish": {
             "enabled": bool(publish_enabled),
             "repo_id": HF_REPO_ID,
@@ -124,6 +129,13 @@ def validate_plan(plan: dict) -> list[str]:
         if tr.get("steps", 0) < 1:
             errors.append(f"invalid_steps:{rid}")
     pub = plan.get("publish") or {}
+    gate = plan.get("release_gate") or {}
+    if pub.get("enabled") and not all(gate.get(k) is True for k in (
+        "model_architecture_complete",
+        "training_and_evaluation_complete",
+        "operator_release_approved",
+    )):
+        errors.append("hf_release_gate_not_satisfied")
     if pub.get("enabled") and not pub.get("publish_only_verified", False):
         errors.append("publish_must_require_verification")
     if pub.get("enabled") and not pub.get("never_overwrite_existing_versions", False):
