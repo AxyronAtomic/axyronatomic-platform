@@ -129,5 +129,29 @@ class NativeGrowthTests(unittest.TestCase):
                 save_growth_checkpoint(path, path, grown, manifest)
 
 
+    def test_growth_checkpoint_never_overwrites_existing_destination(self):
+        import os
+        import tempfile
+        from atomic_native.growth import save_growth_checkpoint
+        from atomic_native.torch_train import save_training_checkpoint
+
+        with tempfile.TemporaryDirectory() as td:
+            parent_path = os.path.join(td, "parent.pt")
+            child_path = os.path.join(td, "child.pt")
+            optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
+            save_training_checkpoint(
+                parent_path, self.model, optimizer, step=1, config=self.config,
+                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+            )
+            with open(child_path, "wb") as child:
+                child.write(b"preserve-existing-artifact")
+            grown, manifest = grow_native_model(self.model, new_context_length=20)
+            with self.assertRaisesRegex(FileExistsError, "destination_exists"):
+                save_growth_checkpoint(parent_path, child_path, grown, manifest)
+            with open(child_path, "rb") as child:
+                self.assertEqual(child.read(), b"preserve-existing-artifact")
+            self.assertFalse(os.path.exists(child_path + ".manifest.json"))
+
+
 if __name__ == "__main__":
     unittest.main()
