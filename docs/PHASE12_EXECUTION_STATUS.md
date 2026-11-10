@@ -31,7 +31,7 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Estimated baseline completion:** 41% implemented, 27% locally tested (evidence in repository; not rerun in this review), 0% validated against an authorized real inference service. The overall implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above.
+**Estimated baseline completion:** 40% implemented, 22% locally tested (evidence in repository; not rerun in this review), 0% validated against an authorized real inference service. The overall implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above.
 
 ## Critical blockers
 
