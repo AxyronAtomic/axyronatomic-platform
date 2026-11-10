@@ -58,3 +58,8 @@ See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_
 ## Signed evidence envelopes (initial security primitive)
 
 `evidence.py` defines provenance-bound evidence claims and HMAC-SHA256 envelopes. Verification checks a protected trusted-key map, signature integrity and caller-supplied expected provenance (experiment, checkpoint, source commit, corpus, tokenizer and evaluation policy). Keys are never embedded in the envelope or repository. This is a shared-secret authentication primitive, not an asymmetric digital signature or non-repudiation mechanism. It is not yet wired into `ChampionRegistry.promote`; production promotion must require verified evidence from an authenticated evaluator and an operator-controlled key service.
+
+
+## Recovery planning (non-executing)
+
+The initial `recovery.py` module provides deterministic recovery recommendations from experiment state and an externally supplied checkpoint-integrity observation. It does not inspect or repair checkpoints, restart jobs, change registry state, roll back champions or authorize execution. Every recommendation remains subject to operator approval. See the [AEE implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for remaining recovery-engine work.
