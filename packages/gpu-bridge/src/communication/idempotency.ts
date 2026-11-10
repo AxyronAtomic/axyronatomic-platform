@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, lt, or, isNull } from "drizzle-orm";
+import { and, eq, lt, lte, gt, or } from "drizzle-orm";
 import { protocolIdempotency } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import { canonicalize } from "./canonical.ts";
@@ -65,7 +65,7 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
       if (row.status === "processing" && leaseMsLeft <= 0) {
         const newOwner = ownerToken();
         const updated = db.update(protocolIdempotency).set({ ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs), status: "processing" as any, updatedAt: now } as any)
-          .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+          .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lte(protocolIdempotency.leaseExpiresAt as any, now))).run();
         if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner } as IdemClaim;
         return { kind: "processing", retryable: true } as IdemClaim;
       }
@@ -95,7 +95,7 @@ function safeJson(s: string) { try { return JSON.parse(s); } catch { return { ok
 export function completeIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = DEFAULT_TTL_MS) {
   const now = new Date();
   db.update(protocolIdempotency).set({ status: "completed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: new Date(Date.now() + ttlMs), expiresAt: new Date(Date.now() + ttlMs) as any, updatedAt: now } as any)
-    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any))).run();
+    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
 }
 
 export function failIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = TERMINAL_ERROR_TTL_MS) {
