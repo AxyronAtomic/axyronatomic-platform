@@ -86,7 +86,7 @@ Resultado: **10.391.173.120 parámetros (10,39B)**.
 | Total de planificación FP32 | **167,34** |
 | Total de planificación mixed precision | **186,70** |
 | Checkpoint de inferencia FP32 | 38,71 |
-| Checkpoint de entrenamiento (pesos + dos momentos + step) | **193,55** |
+| Checkpoint de entrenamiento (pesos + dos momentos AdamW; metadatos por tensor excluidos) | **116,13** |
 
 Son estimaciones del código actual, no mediciones de pico. La implementación mantiene parámetros, gradientes y estados AdamW en FP32 incluso con autocast; no debe asumirse que BF16/FP16 reduce el suelo persistente.
 
@@ -114,7 +114,7 @@ El pipeline exige metadatos por documento (source, license, provenance, authoriz
 
 ## Verificación y estado de CI
 
-CI verificado para el HEAD actual `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workflow run `42852209340` terminó en SUCCESS; jobs `native-torch` y `test` terminaron correctamente. Esta evidencia corresponde a ese SHA exacto. CI aprobado no sustituye la auditoría técnica, la validación GPU real ni los gates de corpus, entrenamiento y release.
+CI histórico verificado para `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workflow run `42852209340` terminó en SUCCESS. Para el HEAD actual `4a19865b6357aecfa9802cc02973c10941eda769`, el workflow `42853323762` está en ejecución; `native-torch` y `test` siguen sin conclusión. No declarar CI aprobado hasta que ese run termine en SUCCESS. CI aprobado no sustituye la auditoría técnica, la validación GPU real ni los gates de corpus, entrenamiento y release.
 
 ## Cambios aplicados en esta ejecución
 
