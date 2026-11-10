@@ -25,7 +25,7 @@ test("PostgreSQL nonce: duplicate nonce owned by another request is a replay res
   assert.equal(await consumePgProtocolNonce(pool, "worker-session", "nonce-12345678", "different-request"), false);
 });
 
-test("PostgreSQL nonce: same request retry remains accepted", async () => {
+test("PostgreSQL nonce: same request retry is accepted only with reclaimed-lease proof", async () => {
   const { pool } = fakePool(async (sql) => {
     if (sql.includes("INSERT INTO protocol_replay_nonces")) return { rowCount: 0, rows: [] };
     if (sql.includes("SELECT request_id, expires_at")) {
@@ -33,7 +33,8 @@ test("PostgreSQL nonce: same request retry remains accepted", async () => {
     }
     return { rowCount: 0, rows: [] };
   });
-  assert.equal(await consumePgProtocolNonce(pool, "worker-session", "nonce-12345678", "same-request"), true);
+  assert.equal(await consumePgProtocolNonce(pool, "worker-session", "nonce-12345678", "same-request"), false);
+  assert.equal(await consumePgProtocolNonce(pool, "worker-session", "nonce-12345678", "same-request", undefined, true), true);
 });
 
 test("PostgreSQL nonce: infrastructure failure propagates instead of masquerading as replay", async () => {
