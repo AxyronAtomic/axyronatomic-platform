@@ -79,7 +79,7 @@ export function rateLimit(options: RateLimitOptions) {
     try {
       if (state.mode === "postgres") {
         count = await consumeDistributed(key, now, options.windowMs);
-      } else if (process.env.APP_ENV === "test" || process.env.APP_ENV === "development") {
+      } else if (process.env.APP_ENV !== "production") {
         // Local-only fallback. It is deliberately unavailable in production.
         count = consumeLocal(key, now, options.windowMs);
       } else {
