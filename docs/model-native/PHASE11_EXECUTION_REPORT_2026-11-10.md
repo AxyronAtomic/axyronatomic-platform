@@ -135,3 +135,11 @@ CI histórico verificado para `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workfl
 6. No hay autorización de publicación ni release HF.
 
 No iniciar GPU/Colab, no incurrir en gastos, no iniciar entrenamiento real y no subir pesos/checkpoints. Mantener el diseño portable para sacar la infraestructura del VPS en el futuro; no ejecutar esa migración ahora.
+
+
+### Auditoría adicional de checkpoint (última revisión)
+
+- Se reforzó `_read_verified_payload` para comparar también `training`, `metrics`, `authenticity` y `growth` del manifiesto contra el payload cuyo SHA-256 se verifica. Antes solo se comparaban formato, nombre, paso, hashes de tokenizer/corpus y linaje.
+- Se añadió una prueba que modifica `corpus_verified` en el manifiesto sin modificar el checkpoint y exige `checkpoint_manifest_payload_mismatch:training`.
+- Se aclaró que la estimación de 12 bytes/parámetro excluye metadatos `step` por tensor y overhead de serialización.
+- Estos cambios están en la rama `phase/11-native-model`, último commit `e650b68c75cb2549a8319c854decfd28fa645518`. No hay workflow run asociado a ese SHA (`total_count=0`) y el estado combinado figura `pending` sin checks. Por tanto, los cambios requieren CI ejecutado sobre el HEAD exacto antes de aceptar el gate.
