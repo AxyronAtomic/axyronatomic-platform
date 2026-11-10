@@ -2,6 +2,7 @@ import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
 import { AuthPage } from "./pages/AuthPage";
+import { AuthActionPage } from "./pages/AuthActionPage";
 import { ChatPage } from "./pages/ChatPage";
 import { Pricing } from "./pages/Pricing";
 import { Account } from "./pages/Account";
@@ -18,6 +19,8 @@ export function App() {
           <Route path="/" element={<Home />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/verify-email" element={<AuthActionPage mode="verify" />} />
+          <Route path="/reset-password" element={<AuthActionPage mode="reset" />} />
           <Route path="/chat" element={<ChatPage />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/account" element={<Account />} />
