@@ -10,7 +10,7 @@ const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_UR
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
-async function withDatabase(fn: (pool: Awaited<ReturnType<typeof createIsolatedPgPool>>) => Promise<void>) {
+async function withDatabase(fn: (pool: Awaited<ReturnType<typeof createIsolatedPgPool>>, workerId: string) => Promise<void>) {
   const pool = await createIsolatedPgPool(url);
   try {
     await migratePostgresPool(pool, loadCorePgMigrations());
@@ -21,7 +21,7 @@ async function withDatabase(fn: (pool: Awaited<ReturnType<typeof createIsolatedP
        VALUES($1,'local','integration worker','active','prepared',$2,$2)`,
       [workerId, now],
     );
-    await fn(pool);
+    await fn(pool, workerId);
   } finally {
     await pool.end();
   }
@@ -32,8 +32,7 @@ function input(workerSessionId: string, requestId: string, nonce: string) {
 }
 
 test("PostgreSQL GPU Bridge idempotency atomically admits one concurrent owner and replays terminal response", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
-  await withDatabase(async pool => {
-    const worker = (await pool.query("SELECT id FROM worker_sessions WHERE label='integration worker' ORDER BY created_at DESC LIMIT 1")).rows[0].id as string;
+  await withDatabase(async (pool, worker) => {
     const requestId = randomUUID();
     const nonce = randomUUID();
     const attempts = await Promise.all(Array.from({ length: 8 }, () =>
