@@ -10,7 +10,7 @@ AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
 MODEL_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
 EVOLUTION_ENGINE_NAME = MODEL_NAME
-MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-2"
+MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine"
 HF_REPO_ID = MODEL_ID
 
 # Progressive ladder: each entry is an independent native experiment (random init).
