@@ -24,7 +24,7 @@ export async function heartbeatPgWorker(pool: PgPool, id: string, metrics?: unkn
   const result = await pool.query(
     `UPDATE worker_sessions
        SET status='active', readiness='connected', last_heartbeat_at=$2,
-           last_metrics_json=$3::jsonb, updated_at=$2
+           last_metrics_json=CASE WHEN $3::jsonb IS NULL THEN last_metrics_json ELSE $3::jsonb END, updated_at=$2
      WHERE id=$1 AND token_hash IS NOT NULL AND token_revoked_at IS NULL
        AND status IN ('registered','active','stale','disconnected')
        AND (token_expires_at IS NULL OR token_expires_at > $2)`,
