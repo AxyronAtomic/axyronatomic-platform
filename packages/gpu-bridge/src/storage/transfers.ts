@@ -112,7 +112,16 @@ export class ResumableObjectTransfers {
       uploadId: session.uploadId, key: session.objectKey,
       parts: session.parts.map(part => ({ partNumber: part.partNumber, sha256: part.sha256 })),
     });
-    if (completed.bytes !== session.totalBytes || completed.sha256 !== session.expectedSha256) throw new Error("transfer_final_integrity_mismatch");
+    // Do not trust provider completion metadata alone: read the committed object
+    // back and verify the actual bytes before issuing a durable receipt.
+    if (completed.bytes !== session.totalBytes || completed.sha256 !== session.expectedSha256) {
+      throw new Error("transfer_final_integrity_mismatch");
+    }
+    const committedObject = await this.storage.get(session.objectKey);
+    if (!committedObject || committedObject.byteLength !== session.totalBytes ||
+        sha256(committedObject) !== session.expectedSha256) {
+      throw new Error("transfer_committed_object_integrity_mismatch");
+    }
     const receipt: TransferReceipt = {
       transferId: session.id, workerId: session.workerId, jobId: session.jobId,
       objectKey: session.objectKey, sha256: completed.sha256, bytes: completed.bytes,
