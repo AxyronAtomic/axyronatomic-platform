@@ -35,6 +35,13 @@ class NativeTokenizerTests(unittest.TestCase):
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
 class NativeTorchModelTests(unittest.TestCase):
+ def test_native_config_uses_explicit_random_initialization_contract(self):
+  cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64)
+  self.assertEqual(cfg.init,"random")
+  cfg.validate()
+  with self.assertRaisesRegex(ValueError,"init_must_be_random_for_native_model"):
+   AtomicModelConfig(init="random_normal").validate()
+
  def test_random_init_causal_decoder_and_loss(self):
   cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64,seed=7)
   model=AtomicTorchDecoder(cfg); ids=torch.randint(0,260,(2,8)); logits,loss=model(ids,ids)
