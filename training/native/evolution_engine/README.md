@@ -53,3 +53,8 @@ The registry stores experiment specifications and audit metadata only. It does n
 ## Ten-engine implementation status
 
 See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for the evidence-based status of all ten planned engines, verified local controls, critical gaps and the next implementation sequence. The Autonomous Evolution Engine is not yet a complete autonomous system: Core, Learning, Optimization, Training, Experiment, Evaluation and Evolution are partial; Memory, Research and Recovery are not implemented as dedicated engines. Do not claim full autonomy or production readiness.
+
+
+## Signed evidence envelopes (initial security primitive)
+
+`evidence.py` defines provenance-bound evidence claims and HMAC-SHA256 envelopes. Verification checks a protected trusted-key map, signature integrity and caller-supplied expected provenance (experiment, checkpoint, source commit, corpus, tokenizer and evaluation policy). Keys are never embedded in the envelope or repository. This is a shared-secret authentication primitive, not an asymmetric digital signature or non-repudiation mechanism. It is not yet wired into `ChampionRegistry.promote`; production promotion must require verified evidence from an authenticated evaluator and an operator-controlled key service.
