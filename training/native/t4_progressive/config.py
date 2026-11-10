@@ -8,7 +8,7 @@ from pathlib import Path
 
 AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
-HF_REPO_ID = "AxyronAtomic/AXYRON-ATOMIC-2"
+HF_REPO_ID = "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine"
 
 # Progressive ladder: each entry is an independent native experiment (random init).
 # Never claim weights transfer across different architecture sizes unless explicitly implemented.
