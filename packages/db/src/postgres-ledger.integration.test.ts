@@ -15,6 +15,19 @@ const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_UR
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
+test("PostgreSQL migration set preserves object storage and orders GPU replay nonces afterward", () => {
+  const migrations = loadCorePgMigrations();
+  const ids = migrations.map(m => m.id);
+  assert.equal(new Set(ids).size, ids.length, "migration identifiers must be unique");
+  const objectStorage = ids.indexOf("0005_object_storage_transfers");
+  const replayNonces = ids.indexOf("0006_gpu_bridge_replay_nonces");
+  assert.ok(objectStorage >= 0, "object storage migration must be present");
+  assert.ok(replayNonces > objectStorage, "replay nonce migration must follow object storage");
+  assert.match(migrations[objectStorage].sql, /CREATE TABLE IF NOT EXISTS gpu_transfer_sessions/);
+  assert.match(migrations[replayNonces].sql, /CREATE TABLE IF NOT EXISTS protocol_replay_nonces/);
+});
+
+
 async function withDatabase(fn: (pool: import("pg").Pool) => Promise<void>) {
   const pool = await createIsolatedPgPool(url);
   try {
