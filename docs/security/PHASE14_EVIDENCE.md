@@ -21,7 +21,7 @@
 | Secret scanning in CI | PASS ON CURRENT COMMIT | Gitleaks OSS workflow runs `42854700200` and `42855053775` passed; the latest security run is on commit `8370dd1800725a37b7fb39355b6286dd1632370e`; 4 historical findings were reviewed and fingerprint-allowlisted as documentation/test false positives (artifact reviewed; no raw values retained) |
 | Dependency audit in CI | PASS ON CURRENT COMMIT | Latest workflow run `42855053775` passed `npm audit --audit-level=high` and generated/uploaded CycloneDX SBOM |
 | Dependency review on PR | NOT ENABLED; ENTITLEMENT UNVERIFIED | Repository is private; official Dependency Review action requires GitHub Advanced Security for private repositories. Do not add it until organization entitlement is confirmed; npm audit remains active |
-| Authentication/session review | PARTIAL; UNVERIFIED IN DEPLOYMENT | `SECURITY.md` describes token hashing, expiry and revocation; cookie/MFA and exhaustive negative tests remain open |
+| Authentication/session review | PARTIAL; EMAIL VERIFICATION GATE IMPLEMENTED | Login now refuses unverified accounts in PostgreSQL and SQLite (`email_not_verified`); test covers rejection and the test helper verifies its account. CI for commit `b86cd4c6b5` is pending. Password reset revokes sessions; MFA, refresh/rotation, deployment policy and end-to-end lifecycle remain open |
 | Cookies/CSRF | NOT APPLICABLE TO CURRENT BEARER-ONLY FLOW; REASSESS BEFORE COOKIE AUTH | Current auth middleware reads Authorization Bearer; no cookie session flow evidenced in inspected files |
 | RBAC/authorization | PARTIAL; UNVERIFIED | `requireAuth`/`requireAdmin` exist; exhaustive route/ownership matrix and negative tests not evidenced |
 | Distributed rate limiting | IMPLEMENTED; CI VERIFICATION PENDING | New PostgreSQL atomic UPSERT bucket table/middleware, production fail-closed behavior, route limits and cross-instance integration test added; current full CI run must pass before this is marked verified. Trusted-proxy source identity remains deployment-gated |
@@ -39,7 +39,7 @@
 | ID | Severity | Finding | Required closure evidence |
 |---|---|---|---|
 | P14-001 | MEDIUM | Distributed PostgreSQL rate limiting is implemented and passed isolated cross-instance CI; trusted-proxy identity/network policy and production rollout remain unverified | Passing PostgreSQL integration test across >=2 API instances, fail-safe behavior, trusted-proxy/network policy and route abuse tests |
-| P14-002 | HIGH | Full authentication/session lifecycle is not verified (email verification, reset, MFA, token rotation and deployment cookie policy) | End-to-end tests, negative/replay tests and deployment configuration review |
+| P14-002 | HIGH | Email verification is now enforced at login; full authentication/session lifecycle remains unverified (MFA, token rotation and deployment cookie policy) | Passing CI for the unverified-login regression test, end-to-end reset/replay tests, MFA/rotation and deployment configuration review |
 | P14-003 | HIGH | RBAC/ownership coverage across all routes is not proven | Route inventory plus user/admin/worker negative authorization matrix with passing tests |
 | P14-004 | HIGH | Payment and credit integrity has no verified real PostgreSQL multi-instance/concurrency evidence | Isolated PostgreSQL race/replay tests and official provider signature contract verification |
 | P14-005 | HIGH | Backup restore and recovery have no reproducible isolated restore evidence | Timestamped restore drill, checksum/integrity checks, measured RPO/RTO and no production writes |
