@@ -113,8 +113,9 @@ class EvaluationAndChampionTests(unittest.TestCase):
         self.assertIsNone(self.registry.history()[0].previous_experiment_id)
         with self.assertRaises(ChampionRevisionConflictError):
             self.registry.promote(
-                experiment_id="8" * 64, checkpoint_sha256="8" * 64,
-                validation_report_sha256="9" * 64, comparison=result,
+                experiment_id=self.candidate.experiment_id,
+                checkpoint_sha256=self.candidate.checkpoint_sha256,
+                validation_report_sha256=self.candidate.report_sha256, comparison=result,
                 expected_revision=None, reason="stale attempt",
                 operator_promotion_approval=True,
             )
