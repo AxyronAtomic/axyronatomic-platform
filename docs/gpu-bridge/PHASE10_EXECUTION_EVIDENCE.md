@@ -505,3 +505,20 @@ Commits:
 - `f713e0f` — clarify test coverage name.
 
 Remaining work includes PostgreSQL admin checkpoint management, reviewing migration/schema parity, reconciling the branch with `master`, and executing automated tests/typecheck/build/integration checks. No deployment, live GPU session, or real training was performed.
+
+
+## 23. PostgreSQL administrative checkpoint recording — 2026-11-10
+
+Added PostgreSQL support for `POST /jobs/:id/checkpoints`:
+
+- The API resolves the assigned worker when the request omits `workerSessionId`, then the persistence helper rechecks assignment under row locks.
+- `recordPgCheckpoint()` validates step, URI, SHA-256 and byte-size bounds; checks that the worker is registered/active, has a non-revoked unexpired credential, and has a live authorization containing the `checkpoint` action.
+- The checkpoint insert, job transition to `checkpointing`, `last_checkpoint_id` update, and audit event commit atomically. Checkpoints remain unverified/untransferred until a separate trusted verification/transfer process exists.
+- Added fake-pool tests for successful checkpoint persistence and rollback when the authorization lacks the checkpoint action. Tests have not been executed.
+
+Commits:
+- `10736a5` — PostgreSQL checkpoint persistence and authorization checks.
+- `89a7b88` — API route integration.
+- `69a11ec` — checkpoint tests.
+
+No real object-store upload or checksum verification is performed by this admin endpoint. It stores checkpoint metadata only. Production readiness still requires storage integration, verification/transfer lifecycle, migration parity, reconciliation, and executed CI/integration checks.
