@@ -132,7 +132,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {
         "format": CHECKPOINT_FORMAT,
-        "model_name": "AXYRON-ATOMIC-2",
+        "model_name": config.model_name,
         "architecture": "transformer-decoder-only",
         "step": int(step),
         "config": asdict(config),
