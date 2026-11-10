@@ -1,0 +1,106 @@
+# AXYRON ATOMIC — Autonomous Evolution Engine
+
+**Official model ID:** [`AxyronAtomic/AXYRON-ATOMIC-2`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2)  
+**Platform repository:** `korzadi/axyronatomic-platform`  
+**Model repository:** `AxyronAtomic/AXYRON-ATOMIC-2`
+
+## Purpose
+
+The Autonomous Evolution Engine is the controlled research and operations system responsible for coordinating reproducible experiments that may improve AXYRON ATOMIC 2. It is not itself the language model and it does not make an experiment successful merely because a process exits with code zero.
+
+Its responsibilities are to plan experiments, enforce lineage and data boundaries, measure resources, evaluate results, preserve verified checkpoints, compare candidate generations, and prepare releases only when explicit gates pass.
+
+## System identity
+
+- Product/model family: **AXYRON ATOMIC**
+- Exact model/repository identifier: **`AxyronAtomic/AXYRON-ATOMIC-2`**
+- Evolution system: **AXYRON ATOMIC — Autonomous Evolution Engine**
+- Training implementation: native PyTorch engine under `training/native/`
+- Progressive T4 execution flow: `training/native/t4_progressive/`
+
+The Hugging Face identifier is case-sensitive in project documentation and configuration. Do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
+
+## Logical components
+
+| Component | Responsibility | Required evidence |
+|---|---|---|
+| Evolution Orchestrator | Coordinates one bounded evolution cycle and its state transitions | Immutable cycle record and decision log |
+| Experiment Manager | Creates reproducible experiment IDs and freezes configurations | Config hash, parent experiment, seed |
+| Training Controller | Invokes the approved native training entry point | Training logs, exit status, checkpoint manifest |
+| Evaluation Engine | Runs train/validation reporting and isolated final test evaluation | Split-specific metrics and suite version |
+| Architecture Planner | Proposes model dimensions and training configurations | Proposal plus resource estimate |
+| Resource Manager | Enforces GPU type, VRAM headroom, time and budget limits | Pre/post snapshots and measured peaks |
+| Checkpoint Manager | Tracks candidate, champion and rollback checkpoints | SHA-256, manifest and lineage |
+| Lineage & Evidence Manager | Verifies corpus, tokenizer, code, configuration and checkpoint provenance | Signed/hashed evidence bundle |
+| Release Manager | Prepares immutable model snapshots for explicit release approval | Release report and destination revision |
+
+These are logical boundaries. They do not imply that all components are implemented or autonomous today.
+
+## Controlled evolution cycle
+
+1. Read the latest complete experiment record.
+2. Verify code, corpus, tokenizer, configuration and checkpoint lineage.
+3. Compare candidate metrics against the current champion using the same evaluation suite.
+4. Generate a bounded proposal using training and validation evidence only.
+5. Estimate resource requirements and reject proposals outside configured limits.
+6. Require an operator-approved execution grant before starting a new GPU run.
+7. Execute the approved experiment and persist resumable state.
+8. Run validation and the approved evaluation suites.
+9. Use the test split only for final, isolated evaluation; never use test results to tune or select a candidate.
+10. Promote a candidate only if all integrity, lineage, quality and regression gates pass.
+11. Keep the previous champion available for rollback.
+12. Prepare a release candidate; publication remains a separate, explicitly authorized action.
+
+## Promotion policy
+
+A candidate must not replace the champion solely because it has more parameters, lower training loss, or a successful process exit. Promotion requires:
+
+- finite and complete training/validation metrics;
+- no test-set contamination;
+- matching authorized corpus and tokenizer lineage;
+- verified checkpoint digest and native initialization lineage;
+- reproducible configuration and source commit references;
+- passing domain evaluation with a fixed, versioned suite;
+- no unacceptable regression against the champion;
+- measured resource usage within the approved budget;
+- a complete evidence bundle.
+
+Thresholds must be versioned in policy configuration. Missing metrics are **unknown**, not passing. A failed or incomplete gate means no promotion.
+
+## Autonomy and hard safety boundaries
+
+The initial implementation is **manual and approval-gated**. Future automation may analyze results and prepare proposals, but it must not:
+
+- start paid GPU jobs or incur costs without explicit authorization;
+- use the test split for training, tuning, or candidate selection;
+- load external pretrained weights, adapters, teachers, distillation outputs, or ATOMIC 1.1 assets;
+- change the model's native-lineage or data authorization rules;
+- overwrite a checkpoint or published model revision;
+- promote a candidate without passing the promotion policy;
+- publish to Hugging Face without a separate explicit release authorization;
+- merge pull requests, deploy services, or modify the VPS;
+- access or print secrets.
+
+No autonomous self-modification of the safety policy is permitted. Policy changes require reviewed source changes and tests.
+
+## Current implementation status
+
+This document establishes the target architecture and policy boundaries. It does **not** claim that the orchestrator, experiment scheduler, champion registry, automatic architecture search, or unattended evolution loop is implemented.
+
+The existing native trainer and progressive T4 flow remain separate implementation components. The T4 notebook is manually launched; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
+
+## Hardware reality
+
+The NVIDIA T4 workflow is intended for bounded experiments and measured scaling. It does not establish that a 10B model can be trained from scratch on a 16 GB T4. The largest viable configuration must be determined through measured, reproducible runs. Different architecture sizes remain independent random-initialized experiments unless a tested weight-growth method is implemented.
+
+## Future implementation sequence
+
+1. Canonical identity and architecture contract.
+2. Typed experiment and evidence schemas.
+3. Deterministic experiment registry and state machine.
+4. Evaluation comparison and regression policy.
+5. Champion/rollback checkpoint registry.
+6. Resource-aware proposal engine.
+7. Approval-gated orchestration.
+8. Release preparation and immutable publication workflow.
+9. Only after extensive validation: optional unattended operation within explicit resource and approval limits.
