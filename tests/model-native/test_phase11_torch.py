@@ -25,7 +25,7 @@ class NativeTokenizerTests(unittest.TestCase):
   forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
   with self.assertRaisesRegex(ValueError,"corpus_split_count_mismatch:train"):
    verify_manifest(forged)
-  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["cleaned"] += 1
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["cleaned"] += 1; forged["counts"]["input"] += 1
   forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
   with self.assertRaisesRegex(ValueError,"corpus_cleaned_count_mismatch"):
    verify_manifest(forged)
