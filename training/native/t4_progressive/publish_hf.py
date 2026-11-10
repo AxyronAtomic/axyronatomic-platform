@@ -105,16 +105,6 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
     if not pub.get("enabled"):
         record["reason"] = "publish_disabled"
         return record
-    gate = plan.get("release_gate") or {}
-    required_gate = (
-        "model_architecture_complete",
-        "training_and_evaluation_complete",
-        "operator_release_approved",
-    )
-    if not all(gate.get(key) is True for key in required_gate):
-        record["reason"] = "release_gate_not_satisfied"
-        record["release_gate"] = {key: gate.get(key) is True for key in required_gate}
-        return record
     if not pub.get("publish_only_verified", False) or not pub.get("never_overwrite_existing_versions", False) or not pub.get("no_per_step_upload", False):
         record["reason"] = "unsafe_publish_policy"
         return record
@@ -123,6 +113,7 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
     missing_gates = [gate for gate in required_gates if release_gates.get(gate) is not True]
     if missing_gates:
         record["reason"] = "release_gates_not_satisfied:" + ",".join(missing_gates)
+        record["release_gate"] = {gate: release_gates.get(gate) is True for gate in required_gates}
         return record
     checks = verify_checkpoint_for_publish(run_dir, run_summary)
     record["verification"] = checks
