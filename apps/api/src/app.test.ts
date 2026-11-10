@@ -13,6 +13,7 @@ try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
+const { hasPermission } = await import("./middleware/auth.ts");
 const { state } = await import("./lib/state.ts");
 const { addLedger, getBalance, invoices, auditLog } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
@@ -216,4 +217,14 @@ test("account activity endpoint returns only the authenticated user's audit even
   const other = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u2.token}` } });
   const otherBody = await other.json();
   assert.ok(otherBody.activity.every((item: any) => item.action !== "test.private_activity_marker"));
+});
+
+
+test("RBAC permission matrix denies unknown roles and grants only explicit permissions", () => {
+  assert.equal(hasPermission("admin", "admin:read"), true);
+  assert.equal(hasPermission("admin", "billing:manage"), true);
+  assert.equal(hasPermission("user", "admin:read"), false);
+  assert.equal(hasPermission("user", "credits:adjust"), false);
+  assert.equal(hasPermission("billing_admin", "billing:manage"), false, "unconfigured roles fail closed");
+  assert.equal(hasPermission("unknown", "admin:write"), false);
 });
