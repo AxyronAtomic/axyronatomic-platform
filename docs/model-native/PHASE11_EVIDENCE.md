@@ -33,9 +33,10 @@ It proves that the corrected native engine code executes on CPU and that its tes
 
 ### Train/validation/test separation and corpus verification integrity
 
-- `train_from_manifest` and `torch_cli` are the protected official flow: manifest verification, contamination checks, tokenizer learned from train only, train/validation only passed to training, and `corpus_verified=true` recorded only from that verified flow.
-- The low-level `train_native` API remains for controlled experiments but cannot accept or record caller-declared `corpus_verified`; it records `corpus_verified=false` and cannot prove manifest provenance.
-- Tests cover tokenizer training on train only, official flow boundaries, low-level verification spoof rejection, low-level unverified marking, training batches using the train split only, and tampered-manifest rejection.
+- `train_from_manifest` and `torch_cli` are the protected official flow: manifest verification, contamination checks, tokenizer learned from train only, train/validation only passed to training, and `corpus_verified=true` recorded only from an internal implementation path reached after that verification.
+- The low-level public `train_native` API remains for controlled experiments but cannot accept or record caller-declared `corpus_verified`/internal verification arguments; it records `corpus_verified=false` and cannot prove manifest provenance. Public `save_training_checkpoint` cannot declare `corpus_verified=true`.
+- No public module attribute exposes a verification token. This closes documented/public-API spoofing; it is not claimed as an absolute Python runtime security boundary.
+- Tests cover tokenizer training on train only, official flow boundaries, low-level spoof rejection (including internal-argument attempts), public save spoof rejection, absence of public verification token, low-level unverified marking, training batches using the train split only, tampered-manifest rejection, and payload/manifest metadata consistency.
 
 ## Local verification
 
@@ -43,7 +44,7 @@ Environment: Python 3.12 with `torch 2.15.0+cpu` in an isolated virtual environm
 
     PYTHONPATH=training/native python -m unittest discover -s tests/model-native -p 'test_*.py' -v
 
-Result: 61 tests, 0 failures, 0 skips. PyTorch tests import `torch` at module scope; they fail rather than silently skip when PyTorch is absent.
+Result: 64 tests, 0 failures, 0 skips. PyTorch tests import `torch` at module scope; they fail rather than silently skip when PyTorch is absent.
 
 ### Smoke pipeline
 
@@ -63,7 +64,7 @@ The smoke run uses the protected manifest flow, trains two CPU steps, verifies c
 
 ## CI
 
-The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. Latest corrective commit CI (push/PR): `native-torch` pass, `test` pass. No GPU, paid service, VPS, production database, or infrastructure change is involved.
+The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. Latest integrity commit CI (push/PR): `native-torch` pass, `test` pass. No GPU, paid service, VPS, production database, or infrastructure change is involved.
 
 ## Explicit non-claims
 

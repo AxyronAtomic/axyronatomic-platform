@@ -15,7 +15,7 @@ This document describes the implemented native training and evaluation engine. I
 
 ## Data path
 
-`dataset_cli ingest` reads authorized JSONL, normalizes text, rejects missing/invalid metadata, deduplicates by exact SHA-256, assigns deterministic train/validation/test splits, verifies every record hash, and rejects cross-split ID or text contamination. `train_from_manifest` and `torch_cli` verify the manifest, learn the tokenizer from train only, pass only train/validation texts to training, and mark the run `corpus_verified=true`. The low-level `train_native` API remains for controlled experiments and is always marked `corpus_verified=false`; callers cannot declare verified provenance through it. The test split is reserved for evaluation.
+`dataset_cli ingest` reads authorized JSONL, normalizes text, rejects missing/invalid metadata, deduplicates by exact SHA-256, assigns deterministic train/validation/test splits, verifies every record hash, and rejects cross-split ID or text contamination. `train_from_manifest` and `torch_cli` verify the manifest, learn the tokenizer from train only, pass only train/validation texts to training, and mark the run `corpus_verified=true`. The low-level public `train_native` API remains for controlled experiments and is always marked `corpus_verified=false`; callers cannot declare verified provenance through public arguments. Public checkpoint saving also cannot declare `corpus_verified=true`. The test split is reserved for evaluation.
 
 ## Training path
 

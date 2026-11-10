@@ -23,7 +23,6 @@ from .resource_estimate import evaluate_memory_fit, estimate_for_config, validat
 from .tokenizer import ByteBPETokenizer
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
-_OFFICIAL_CORPUS_VERIFIED_TOKEN = object()
 
 
 def seed_everything(seed):
@@ -125,11 +124,11 @@ def _authenticity_record():
     }
 
 
-def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
-                             metrics, scheduler=None, scaler=None, precision="fp32",
-                             grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
-                             max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
-                             include_rng=True):
+def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
+                              metrics, scheduler=None, scaler=None, precision="fp32",
+                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
+                              max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
+                              include_rng=True):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {
         "format": CHECKPOINT_FORMAT,
@@ -180,6 +179,24 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
     with open(path + ".manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
     return digest
+
+
+def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
+                             metrics, scheduler=None, scaler=None, precision="fp32",
+                             grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
+                             max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True, **kwargs):
+    """Public low-level checkpoint save. It cannot mark a corpus as verified."""
+    if "corpus_verified" in kwargs:
+        raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
+    if kwargs:
+        raise TypeError(f"save_training_checkpoint_got_unexpected_arguments:{','.join(sorted(kwargs))}")
+    return _save_training_checkpoint(
+        path, model, optimizer, step=step, config=config, tokenizer_hash=tokenizer_hash,
+        corpus_hash=corpus_hash, metrics=metrics, scheduler=scheduler, scaler=scaler,
+        precision=precision, grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
+        scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
+        min_lr_ratio=min_lr_ratio, corpus_verified=False, include_rng=include_rng,
+    )
 
 
 def _read_verified_payload(path):
@@ -259,25 +276,19 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     return int(payload["step"]), payload.get("metrics") or {}
 
 
-def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
-                 steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
-                 eval_batches=10, checkpoint_interval=500, resume=None, device=None,
-                 corpus_manifest_hash=None, warmup_steps=0,
-                 scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
-                 max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                 allow_memory_override=False, save_interrupt=True, **kwargs):
-    """Low-level text API.
+def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, output_dir,
+                       steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
+                       eval_batches=10, checkpoint_interval=500, resume=None, device=None,
+                       corpus_manifest_hash=None, warmup_steps=0,
+                       scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
+                       max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
+                       allow_memory_override=False, save_interrupt=True, _corpus_verified=False):
+    """Internal training implementation.
 
-    Accepts caller-supplied train/validation texts and cannot prove manifest
-    provenance. It always records ``corpus_verified=false``. Use
-    ``train_from_manifest`` for the protected official flow.
+    ``_corpus_verified`` is controlled only by internal flows after manifest
+    verification. Public callers must use ``train_native`` or ``train_from_manifest``.
     """
-    if "corpus_verified" in kwargs:
-        raise ValueError("train_native_cannot_be_marked_corpus_verified")
-    token = kwargs.pop("_verified_corpus_token", None)
-    if kwargs:
-        raise TypeError(f"train_native_got_unexpected_arguments:{','.join(sorted(kwargs))}")
-    corpus_verified = token is _OFFICIAL_CORPUS_VERIFIED_TOKEN
+    corpus_verified = bool(_corpus_verified)
     if corpus_verified and not corpus_manifest_hash:
         raise ValueError("verified_corpus_requires_manifest_hash")
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
@@ -387,14 +398,14 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                     "seconds": time.time() - step_started,
                 })
                 history.append(metrics)
-                save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
+                _save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
                     metrics=metrics, scheduler=scheduler, scaler=scaler, precision=precision,
                     grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
                     scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
                     min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
             elif checkpoint_interval and step % checkpoint_interval == 0:
-                save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
+                _save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
                     metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0])},
                     scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
@@ -403,7 +414,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     except KeyboardInterrupt:
         interrupted = True
         if save_interrupt:
-            save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
+            _save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
                 step=max(start_step, last_step), config=config, tokenizer_hash=tokenizer_hash,
                 corpus_hash=corpus_hash, metrics={"interrupted": True},
                 scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
@@ -420,6 +431,37 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
             "corpus_verified": corpus_verified,
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
             "training_config": training_config, "memory_check": memory_check}
+
+
+def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
+                 steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
+                 eval_batches=10, checkpoint_interval=500, resume=None, device=None,
+                 corpus_manifest_hash=None, warmup_steps=0,
+                 scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
+                 max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
+                 allow_memory_override=False, save_interrupt=True, **kwargs):
+    """Low-level public text API.
+
+    Accepts caller-supplied train/validation texts and cannot prove manifest
+    provenance. It always records ``corpus_verified=false``. Use
+    ``train_from_manifest`` for the protected official flow.
+    """
+    if "corpus_verified" in kwargs or "_verified_corpus_token" in kwargs or "_corpus_verified" in kwargs:
+        raise ValueError("train_native_cannot_be_marked_corpus_verified")
+    if kwargs:
+        raise TypeError(f"train_native_got_unexpected_arguments:{','.join(sorted(kwargs))}")
+    return _train_native_impl(
+        config, tokenizer, train_texts, validation_texts, output_dir=output_dir,
+        steps=steps, batch_size=batch_size, learning_rate=learning_rate,
+        eval_interval=eval_interval, eval_batches=eval_batches,
+        checkpoint_interval=checkpoint_interval, resume=resume, device=device,
+        corpus_manifest_hash=corpus_manifest_hash, warmup_steps=warmup_steps,
+        scheduler_type=scheduler_type, grad_accum_steps=grad_accum_steps,
+        precision=precision, max_grad_norm=max_grad_norm, min_lr_ratio=min_lr_ratio,
+        enforce_memory_check=enforce_memory_check,
+        allow_memory_override=allow_memory_override, save_interrupt=save_interrupt,
+        _corpus_verified=False,
+    )
 
 
 def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs=None,
@@ -454,9 +496,9 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         config = AtomicModelConfig(vocab_size=len(tokenizer), **kwargs)
     elif config.vocab_size != len(tokenizer):
         raise ValueError("manifest_tokenizer_vocab_size_mismatch")
-    result = train_native(
+    result = _train_native_impl(
         config, tokenizer, train_texts, validation_texts, output_dir=output_dir,
-        corpus_manifest_hash=manifest_hash, _verified_corpus_token=_OFFICIAL_CORPUS_VERIFIED_TOKEN, **train_kwargs,
+        corpus_manifest_hash=manifest_hash, _corpus_verified=True, **train_kwargs,
     )
     result.update({
         "tokenizer": tokenizer,

@@ -68,7 +68,7 @@ Only use a real permission record or other documented legal basis. Do not put pr
       --steps 1000 --batch-size 16 --grad-accum-steps 4 \
       --scheduler cosine --warmup-steps 100 --precision bf16
 
-`train_from_manifest` and `torch_cli` are the protected official flow. They verify the manifest, reject split contamination, learn the byte-BPE tokenizer from the training split only, pass only train/validation texts to training, and record `corpus_verified=true`. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers; it records `corpus_verified=false`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
+`train_from_manifest` and `torch_cli` are the protected official flow. They verify the manifest, reject split contamination, learn the byte-BPE tokenizer from the training split only, pass only train/validation texts to training, and record `corpus_verified=true`. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers through public arguments; it records `corpus_verified=false`. Public checkpoint saving (`save_training_checkpoint`) likewise cannot declare `corpus_verified=true`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
 
 ## Inference and evaluation
 

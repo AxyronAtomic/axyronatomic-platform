@@ -59,7 +59,7 @@ class NativeManifestFlowTests(unittest.TestCase):
             return real_train(texts, vocab_size=vocab_size)
 
         with mock.patch("atomic_native.torch_train.ByteBPETokenizer.train", side_effect=capture_train), \
-             mock.patch("atomic_native.torch_train.train_native") as mocked_train:
+             mock.patch("atomic_native.torch_train._train_native_impl") as mocked_train:
             mocked_train.return_value = {"model": None, "step": 0}
             result = train_from_manifest(
                 self.manifest_path,
@@ -77,8 +77,8 @@ class NativeManifestFlowTests(unittest.TestCase):
         _, _, passed_train, passed_validation = mocked_train.call_args.args[:4]
         self.assertEqual(passed_train, train_texts)
         self.assertEqual(passed_validation, [row["text"] for row in self.ingested["manifest"]["validation"]])
+        self.assertTrue(mocked_train.call_args.kwargs.get("_corpus_verified"))
         self.assertNotIn("corpus_verified", mocked_train.call_args.kwargs)
-        self.assertIsNotNone(mocked_train.call_args.kwargs.get("_verified_corpus_token"))
         self.assertNotIn("test", str(mocked_train.call_args))
 
     def test_low_level_training_is_marked_unverified(self):
@@ -103,6 +103,19 @@ class NativeManifestFlowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "train_native_cannot_be_marked_corpus_verified"):
                 train_native(config, tokenizer, texts, validation, output_dir=td,
                              steps=1, device="cpu", corpus_verified=False)
+            with self.assertRaisesRegex(ValueError, "train_native_cannot_be_marked_corpus_verified"):
+                train_native(config, tokenizer, texts, validation, output_dir=td,
+                             steps=1, device="cpu", _verified_corpus_token=object())
+            with self.assertRaisesRegex(ValueError, "train_native_cannot_be_marked_corpus_verified"):
+                train_native(config, tokenizer, texts, validation, output_dir=td,
+                             steps=1, device="cpu", _corpus_verified=True)
+            with self.assertRaises(ValueError):
+                train_from_manifest(
+                    self.manifest_path, output_dir=td, vocab_size=280,
+                    config_kwargs={"context_length": 8, "n_layers": 1, "d_model": 16,
+                                   "n_heads": 2, "d_ff": 32, "seed": 7},
+                    steps=1, device="cpu", corpus_verified=True)
+
 
     def test_training_batches_use_train_split_only(self):
         texts = ["train-only content alpha " * 8 for _ in range(4)]
@@ -158,6 +171,55 @@ class NativeManifestFlowTests(unittest.TestCase):
                                    "n_heads": 2, "d_ff": 32, "seed": 7},
                     steps=1, device="cpu",
                 )
+
+
+    def test_public_checkpoint_save_cannot_mark_corpus_verified(self):
+        from atomic_native.torch_model import AtomicTorchDecoder
+        from atomic_native.torch_train import save_training_checkpoint
+
+        texts = ["native atomic training sample " * 8 for _ in range(4)]
+        tokenizer = ByteBPETokenizer.train(texts, vocab_size=280)
+        config = AtomicModelConfig(vocab_size=len(tokenizer), context_length=8, n_layers=1,
+                                   d_model=16, n_heads=2, d_ff=32, seed=11)
+        model = AtomicTorchDecoder(config)
+        optimizer = torch.optim.AdamW(model.parameters())
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "low-level.pt")
+            with self.assertRaisesRegex(ValueError, "save_training_checkpoint_cannot_mark_corpus_verified"):
+                save_training_checkpoint(path, model, optimizer, step=1, config=config,
+                                         tokenizer_hash=tokenizer.hash(), corpus_hash="hash",
+                                         metrics={"loss": 1.0}, corpus_verified=True)
+            save_training_checkpoint(path, model, optimizer, step=1, config=config,
+                                     tokenizer_hash=tokenizer.hash(), corpus_hash="hash",
+                                     metrics={"loss": 1.0})
+            record = read_training_checkpoint(path)
+            self.assertFalse(record["corpus_verified"])
+            self.assertEqual(record["training"]["corpus_verified"], False)
+            self.assertEqual(record["manifest"]["lineage"]["corpus_verified"], False)
+            self.assertEqual(record["payload"]["lineage"]["corpus_api"], "caller_supplied_texts")
+            self.assertEqual(record["manifest"]["training"], record["payload"]["training"])
+            self.assertEqual(record["manifest"]["lineage"], record["payload"]["lineage"])
+
+    def test_no_public_token_exposes_corpus_verification(self):
+        import atomic_native.torch_train as torch_train
+
+        self.assertFalse(hasattr(torch_train, "_OFFICIAL_CORPUS_VERIFIED_TOKEN"))
+        with tempfile.TemporaryDirectory() as td:
+            result = train_from_manifest(
+                self.manifest_path,
+                output_dir=os.path.join(td, "out"),
+                vocab_size=280,
+                config_kwargs={"context_length": 8, "n_layers": 1, "d_model": 16,
+                               "n_heads": 2, "d_ff": 32, "seed": 7},
+                steps=1, batch_size=2, eval_interval=1, eval_batches=1,
+                checkpoint_interval=1, device="cpu",
+            )
+            self.assertTrue(result["corpus_verified"])
+            record = read_training_checkpoint(os.path.join(td, "out", "checkpoint-last.pt"))
+            self.assertTrue(record["corpus_verified"])
+            self.assertEqual(record["training"]["corpus_verified"], True)
+            self.assertEqual(record["manifest"]["training"], record["payload"]["training"])
+            self.assertEqual(record["manifest"]["lineage"], record["payload"]["lineage"])
 
 
 if __name__ == "__main__":

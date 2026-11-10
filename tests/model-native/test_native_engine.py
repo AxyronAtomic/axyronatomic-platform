@@ -305,11 +305,11 @@ class NativeTrainingTests(unittest.TestCase):
                 path, model, optimizer, step=1, config=config,
                 tokenizer_hash="tokenizer", corpus_hash="corpus",
                 metrics={"loss": 1.0}, scheduler=scheduler, scaler=scaler,
-                precision="fp16", scheduler_type="linear", corpus_verified=True,
+                precision="fp16", scheduler_type="linear",
             )
             record = read_training_checkpoint(path)
             self.assertEqual(record["training"]["precision"], "fp16")
-            self.assertTrue(record["corpus_verified"])
+            self.assertFalse(record["corpus_verified"])
             self.assertEqual(record["payload"]["grad_scaler_state"]["scale"], 1024.0)
 
             restored_model = AtomicTorchDecoder(config)
@@ -323,7 +323,7 @@ class NativeTrainingTests(unittest.TestCase):
                 training_config={
                     "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
-                    "min_lr_ratio": 0.1, "corpus_verified": True,
+                    "min_lr_ratio": 0.1, "corpus_verified": False,
                 },
             )
             restored_state = restored_scaler.state_dict()
@@ -362,6 +362,19 @@ class NativeTrainingTests(unittest.TestCase):
                 load_training_checkpoint(fp32_path, restored_model, restored_optimizer,
                                          tokenizer_hash="tokenizer", corpus_hash="corpus",
                                          config=config, device="cpu", scaler=restored_scaler)
+
+    def test_public_save_cannot_mark_corpus_verified(self):
+        config = tiny_config()
+        model = AtomicTorchDecoder(config)
+        optimizer = torch.optim.AdamW(model.parameters())
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "ckpt.pt")
+            with self.assertRaisesRegex(ValueError, "save_training_checkpoint_cannot_mark_corpus_verified"):
+                save_training_checkpoint(
+                    path, model, optimizer, step=1, config=config,
+                    tokenizer_hash="tokenizer", corpus_hash="corpus",
+                    metrics={"loss": 1.0}, corpus_verified=True,
+                )
 
     def test_checkpoint_digest_and_forbidden_lineage_are_rejected(self):
         texts = training_texts()
