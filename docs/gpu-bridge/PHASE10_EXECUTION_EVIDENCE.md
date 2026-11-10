@@ -522,3 +522,10 @@ Commits:
 - `69a11ec` — checkpoint tests.
 
 No real object-store upload or checksum verification is performed by this admin endpoint. It stores checkpoint metadata only. Production readiness still requires storage integration, verification/transfer lifecycle, migration parity, reconciliation, and executed CI/integration checks.
+
+
+## 24. PostgreSQL admin capability reporting — 2026-11-10
+
+Updated the summary status label from `gpu_bridge_postgres_read_only_admin` to `gpu_bridge_postgres_admin_partial`, because the API now supports several PostgreSQL mutations while still intentionally blocking unported operations. This avoids describing the PostgreSQL admin surface as read-only when that is no longer accurate.
+
+Commit: `53ba320`.
