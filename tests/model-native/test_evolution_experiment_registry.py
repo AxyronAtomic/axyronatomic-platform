@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -131,6 +132,25 @@ class ExperimentRegistryTests(unittest.TestCase):
             [item.experiment_id for item in self.registry.list(offset=1)],
             [second.experiment_id],
         )
+
+    def test_event_history_is_database_enforced_append_only(self):
+        created = self.registry.create(self.record)
+        with sqlite3.connect(self.database) as connection:
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "append_only"):
+                connection.execute(
+                    "UPDATE experiment_events SET reason = 'rewritten' WHERE experiment_id = ?",
+                    (created.experiment_id,),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "append_only"):
+                connection.execute(
+                    "DELETE FROM experiment_events WHERE experiment_id = ?",
+                    (created.experiment_id,),
+                )
+        self.assertEqual(self.registry.history(created.experiment_id)[0].reason, "experiment_created")
+
+    def test_memory_database_is_rejected_because_registry_must_survive_connections(self):
+        with self.assertRaisesRegex(ValueError, "file_backed"):
+            ExperimentRegistry(":memory:")
 
     def test_missing_records_and_invalid_pagination_are_rejected(self):
         with self.assertRaises(ExperimentNotFoundError):
