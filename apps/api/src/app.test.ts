@@ -14,7 +14,7 @@ try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, users, auditLog } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -94,6 +94,20 @@ test("admin endpoint forbidden for normal user", async () => {
   const u = await regLogin("a");
   const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${u.token}` } });
   assert.equal(res.status, 403);
+});
+
+test("admin summary writes durable start and completion audit events", async () => {
+  const u = await regLogin("audit");
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const before = state.db.select().from(auditLog).all().length;
+  const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${u.token}` } });
+  assert.equal(res.status, 200);
+  const rows = state.db.select().from(auditLog).all().slice(before);
+  const start = rows.find((row: { action: string; targetId: string | null }) => row.action === "admin.request_started" && row.targetId === "/api/admin/summary");
+  const finish = rows.find((row: { action: string; targetId: string | null }) => row.action === "admin.request_completed" && row.targetId === "/api/admin/summary");
+  assert.ok(start, "admin access must be durably recorded before privileged work");
+  assert.ok(finish, "admin request outcome must be recorded");
+  assert.equal(JSON.parse(finish.metaJson || "{}").state, "completed");
 });
 
 test("user data separation conversations", async () => {
