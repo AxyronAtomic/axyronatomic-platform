@@ -213,6 +213,7 @@ export const sqliteMigrations: SqliteMigration[] = [
   { id: "0003_aee", up: migrateAee },
   { id: "0004_indexes", up: sqlite => sqlite.exec(INDEXES_DDL) },
   { id: "0005_integrity", up: sqlite => sqlite.exec(INTEGRITY_DDL) },
+  { id: "0006_object_storage_transfers", up: sqlite => sqlite.exec("CREATE TABLE IF NOT EXISTS gpu_transfer_sessions (\n  id TEXT PRIMARY KEY,\n  worker_id TEXT NOT NULL,\n  job_id TEXT NOT NULL,\n  object_key TEXT NOT NULL,\n  upload_id TEXT NOT NULL,\n  total_bytes INTEGER NOT NULL CHECK (total_bytes > 0),\n  expected_sha256 TEXT NOT NULL CHECK (length(expected_sha256) = 64),\n  part_size_bytes INTEGER NOT NULL CHECK (part_size_bytes >= 5242880),\n  parts_json TEXT NOT NULL DEFAULT '[]',\n  status TEXT NOT NULL CHECK (status IN ('uploading', 'completed', 'aborted')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS gpu_transfer_sessions_expiry_idx\n  ON gpu_transfer_sessions (worker_id, job_id, expires_at, id)\n  WHERE status = 'uploading';") },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
