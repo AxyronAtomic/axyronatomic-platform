@@ -93,7 +93,7 @@ export async function processPgWorkerReport(
           if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("checkpoint_payload_invalid");
           const checkpoint = p as Record<string, unknown>;
           if (checkpoint.step !== undefined && (!Number.isSafeInteger(checkpoint.step) || Number(checkpoint.step) < 0)) throw new Error("checkpoint_step_invalid");
-          if (checkpoint.uri !== undefined && (typeof checkpoint.uri !== "string" || checkpoint.uri.length < 1 || checkpoint.uri.length > 2048 || /[\\0\\r\\n]/.test(checkpoint.uri))) throw new Error("checkpoint_uri_invalid");
+          if (checkpoint.uri !== undefined && (typeof checkpoint.uri !== "string" || checkpoint.uri.length < 1 || checkpoint.uri.length > 2048 || /[\0\r\n]/.test(checkpoint.uri))) throw new Error("checkpoint_uri_invalid");
           if (checkpoint.sha256 !== undefined && (typeof checkpoint.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(checkpoint.sha256))) throw new Error("checkpoint_hash_invalid");
           if (checkpoint.bytes !== undefined && (!Number.isSafeInteger(checkpoint.bytes) || Number(checkpoint.bytes) < 1 || Number(checkpoint.bytes) > 1024*1024*1024*64)) throw new Error("checkpoint_size_invalid");
           if (!transitions[job.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
@@ -118,7 +118,7 @@ export async function processPgWorkerReport(
             const changed = await client.query(
               `UPDATE training_jobs SET status=$3, metrics_json=$4::jsonb, error=$5, updated_at=$6
                 WHERE id=$1 AND status=$2 AND (worker_session_id IS NULL OR worker_session_id=$7)`,
-              [env.jobId, job.status, next, JSON.stringify(env.payload ?? {}), payload.error ?? null, now, env.workerSessionId],
+              [env.jobId, job.status, next, JSON.stringify(env.payload ?? {}), typeof payload.error === "string" ? payload.error : null, now, env.workerSessionId],
             );
             if (changed.rowCount !== 1) throw new Error("job_status_conflict");
           }
