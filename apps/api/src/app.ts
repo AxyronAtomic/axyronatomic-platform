@@ -23,7 +23,7 @@ app.use("/api/*", async (c, next) => {
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
 app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp"], allowMethods: ["GET", "POST", "OPTIONS"] }));
 app.use("/api/*", rateLimit({ bucket: "api", limit: 300, windowMs: 60_000 }));
-app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: 10, windowMs: 15 * 60_000 }));
+app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: 5, windowMs: 60 * 60_000 }));
 app.use("/api/auth/password-reset/*", rateLimit({ bucket: "password-reset", limit: 5, windowMs: 60 * 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: 60, windowMs: 60_000 }));
