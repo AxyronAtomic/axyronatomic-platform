@@ -19,7 +19,7 @@ These are engineering estimates, not certification:
 
 | Metric | Progress |
 |---|---:|
-| Implementation (weighted across 18 work packages) | **62%** |
+| Implementation (weighted across 18 work packages) | **61%** |
 | Test coverage written | **60%** |
 | Current-branch tests/build/CI verified | **0%** |
 | External QvaPay test transaction validated | **0%** |
