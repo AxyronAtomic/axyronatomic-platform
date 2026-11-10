@@ -17,13 +17,13 @@
 | Work item | Implemented | Locally tested | Real service | Findings / remaining |
 |---|---:|---:|---:|---|
 | 1. Audit current inference | 100% | 0% | 0% | Source inspection completed; tests not rerun in this review. |
-| 2. GPU provider adapters | 55% | 35% | 0% | Commercial orchestrator now excludes Modal/Qwen+LoRA entirely. RunPod remains gated by configuration and native artifact identity; quote values are still placeholders and no real provider was exercised. |
+| 2. GPU provider adapters | 65% | 40% | 0% | RunPod and Modal adapters now enforce bounded HTTP timeouts, reject successful responses without a real provider job ID, encode job IDs in status/cancel paths, and reject failed status HTTP responses. Pricing remains placeholder and no real provider was exercised. |
 | 3. Private, versioned model loading | 25% | 0% | 0% | Commercial requests now fail closed unless `AXYRON_AUTHORIZED_MODEL_REF` and a matching 64-character `AXYRON_AUTHORIZED_MODEL_SHA256` are configured; no artifact loader or deployment attestation yet. |
 | 4. Real streaming | 0% | 0% | 0% | No streaming transport contract or end-to-end implementation. |
 | 5. Request cancellation | 45% | 30% | 0% | API cancellation exists; provider cancellation is best-effort/no-op for Modal. Race-safe cancellation is not proven. |
 | 6. Queues | 35% | 20% | 0% | Job states and PostgreSQL recovery exist; no verified durable claim/dispatch worker for commercial inference. |
 | 7. Concurrency | 15% | 0% | 0% | Ledger/PG work exists, but no bounded inference execution concurrency or distributed worker limit is proven. |
-| 8. Timeouts and retries | 10% | 0% | 0% | Lifecycle recognizes timeout status; provider HTTP timeout and safe retry/idempotency policy are absent. |
+| 8. Timeouts and retries | 25% | 20% | 0% | Provider HTTP requests now have bounded 1–120 second abort timeouts; safe retry/idempotency policy and end-to-end deadline propagation remain absent. Tests were added but not executed. |
 | 9. Usage and cost limits | 45% | 35% | 0% | Credit reservation and operational budget exist; provider cost/latency values are placeholders, not measured prices. |
 | 10. Metrics | 5% | 0% | 0% | No production inference metrics/telemetry pipeline verified. |
 | 11. Endpoint protection | 75% | 55% | 0% | Inference routes use authentication and user-scoped job lookup; deployment/network policy and streaming auth are unverified. |
@@ -31,7 +31,7 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Current estimated completion:** 42% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. The model-identity gate and stricter request validation are implemented; regression tests were added for malformed token counts, temperatures, context limits and configured digests, but were not executed in this review.
+**Current estimated completion:** 44% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. Provider HTTP calls now use bounded abort timeouts, and adapters reject successful responses that do not return a genuine provider job identifier. Regression tests cover malformed request controls, configured digests, missing provider job IDs and timeout signal behavior; they have not been executed in this review.
 
 ## Critical blockers
 
@@ -45,7 +45,7 @@
 
 ## Required implementation order to finish quickly without unsafe shortcuts
 
-1. Keep the commercial path fail-closed with an explicit approved model reference + SHA-256 digest. The request path reads these values only from server environment and rejects missing/mismatched identities and malformed inference controls before provider selection. Regression tests now cover invalid maxTokens, temperature, contextTokens and configured digest. Next: bind the digest to a verified private artifact/version and verify provider-side artifact pinning/attestation.
+1. Keep the commercial path fail-closed with an explicit approved model reference + SHA-256 digest. The request path reads these values only from server environment and rejects missing/mismatched identities and malformed inference controls before provider selection. Provider adapters now reject fabricated/missing job identifiers and apply bounded request timeouts. Next: bind the digest to a verified private artifact/version and verify provider-side artifact pinning/attestation.
 2. Add provider-neutral execution contracts: abortable streaming, cancellation, idempotency key, timeout, health/capability reporting, and measured quote semantics.
 3. Implement durable PostgreSQL queue claiming/leases and bounded concurrency; separate enqueue from provider dispatch.
 4. Add safe retry rules only for idempotent operations; add request deadlines and cancellation propagation.
@@ -59,18 +59,18 @@ All comparisons below are against `main` (the repository default branch). `maste
 
 | Branch | Commits ahead | Commits behind | Files changed | Additions | Deletions | Status |
 |---|---:|---:|---:|---:|---:|---|
-| `phase/06-corrective-hardening` | 5 | 0 | 2 | 41 | 16 | ahead |
-| `phase/07-postgresql` | 0 | 0 | 0 | 0 | 0 | identical |
-| `phase/08-object-storage` | 10 | 0 | 9 | 641 | 0 | ahead |
-| `phase/09-cloud-portability` | 7 | 0 | 12 | 303 | 15 | ahead |
-| `phase/10-gpu-bridge` | 7 | 0 | 3 | 170 | 7 | ahead |
-| `phase/11-native-model` | 27 | 0 | 20 | 208 | 23 | ahead |
-| `phase/12-commercial-inference` | 12 | 0 | 7 | 115 | 13 | ahead |
-| `phase/13-saas-payments` | 40 | 0 | 17 | 1101 | 106 | ahead |
-| `phase/14-security-quality` | 38 | 0 | 26 | 688 | 71 | ahead |
-| `phase/15-production-launch` | 2 | 0 | 2 | 157 | 0 | ahead |
+| `phase/06-corrective-hardening` | 7 | 0 | 3 | 87 | 21 | ahead |
+| `phase/07-postgresql` | 1 | 0 | 1 | 39 | 9 | ahead |
+| `phase/08-object-storage` | 13 | 0 | 9 | 670 | 0 | ahead |
+| `phase/09-cloud-portability` | 8 | 0 | 14 | 367 | 15 | ahead |
+| `phase/10-gpu-bridge` | 14 | 0 | 4 | 208 | 14 | ahead |
+| `phase/11-native-model` | 38 | 0 | 21 | 322 | 30 | ahead |
+| `phase/12-commercial-inference` | 20 | 0 | 10 | 194 | 45 | ahead |
+| `phase/13-saas-payments` | 86 | 0 | 25 | 1521 | 137 | ahead |
+| `phase/14-security-quality` | 57 | 0 | 29 | 749 | 76 | ahead |
+| `phase/15-production-launch` | 7 | 0 | 5 | 311 | 1 | ahead |
 
-The Phase 12 branch has 12 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch has 20 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
