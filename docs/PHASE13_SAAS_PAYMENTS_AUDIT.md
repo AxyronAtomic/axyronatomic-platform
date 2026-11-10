@@ -130,3 +130,16 @@ See `docs/PHASE13_PROGRESS.md` for the work-package percentages and remaining ta
 | Subscription checkout/renewal | Still incomplete |
 | Refund workflow | Still blocked pending safe manual compensation design and provider contract evidence |
 | Reconciliation | Still incomplete |
+
+
+## 8. Subscription lifecycle implementation update — 2026-11-10
+
+- Added authenticated customer subscription checkout using active plans and local invoice persistence before contacting the provider.
+- Added manual renewal invoice creation, scoped to the user's own active/past-due subscription.
+- Added idempotency keys scoped to a subscription period; duplicate requests return the existing invoice rather than intentionally creating a second invoice.
+- Added customer subscription listing and cancellation endpoints, with owner checks and audit records.
+- Updated billing UI for plans, checkout, renewal, cancellation and invoice history.
+- Merchant webhook now handles `kind=subscription` in the same transaction as invoice payment: create/activate a new subscription or advance a renewal period; add subscription credits with provider-UUID idempotency.
+- Added SQLite API test cases for activation, replay, renewal, duplicate intent, ownership and cancellation.
+
+**Still not verified:** PostgreSQL integration/concurrency for subscription checkout and webhooks, CI execution, recurring automatic charge/mandate, grace-period scheduler, refunds, durable webhook inbox and reconciliation. Subscription payment behavior is implemented locally but not externally validated.
