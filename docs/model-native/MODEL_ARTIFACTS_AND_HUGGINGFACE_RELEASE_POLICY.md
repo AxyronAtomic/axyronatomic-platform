@@ -1,0 +1,83 @@
+# AXYRON ATOMIC 2 — Model artifacts and Hugging Face release policy
+
+**Hugging Face organization:** `AxyronAtomic`  
+**Exact model repository ID:** `AxyronAtomic/AXYRON-ATOMIC-2`  
+**Target model URL:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2  
+**Source/platform repository:** `korzadi/axyronatomic-platform`
+
+## 1. GitHub and Hugging Face have different jobs
+
+The model is **not supposed to live as large model-weight files in the Git source repository**.
+
+| Destination | What belongs there |
+|---|---|
+| GitHub `korzadi/axyronatomic-platform` | Native model source code, architecture, tokenizer implementation, training/evaluation engine, tests, notebooks, reproducible configs, release tooling, documentation and CI |
+| Hugging Face organization `AxyronAtomic` → `AXYRON-ATOMIC-2` | Released model artifacts: trained weights/checkpoints selected for release, model config, tokenizer files, generation config, model card, provenance/lineage manifests and approved evaluation reports |
+| Google Colab T4 + persistent Google Drive during the authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
+
+GitHub remains the source of truth for code. Hugging Face becomes the canonical distribution and versioning destination for released model artifacts. Do not commit large weights, optimizer states, training checkpoints or datasets to the platform Git repository.
+
+## 2. Canonical identity
+
+All code, manifests, notebooks, training plans, model cards and release metadata must use the exact, case-sensitive identifier:
+
+`AxyronAtomic/AXYRON-ATOMIC-2`
+
+The owning Hugging Face organization is `AxyronAtomic`. Do not create an alternate `korzadi` namespace, change capitalization, or publish a similarly named duplicate repository.
+
+The model is intended to be a native AXYRON ATOMIC model: random native initialization and project-owned architecture. No external pretrained weights, external adapters, teachers, distillation, ATOMIC 1.1, or external tokenizer/vocabulary assets are permitted under the project's native-lineage rules.
+
+## 3. Required order — no premature model upload
+
+The project must complete the model implementation before the first real training campaign. The order is:
+
+1. Finish the native model architecture and its supported growth operations.
+2. Finish and audit checkpoint save/load, lineage, resume, tokenizer, corpus boundaries, training, evaluation, resource controls and recovery.
+3. Finish the evolution workflow: experiment records, reproducible configuration, candidate/champion comparison, rollback and release evidence.
+4. Run the full CPU test/CI suite and resolve all audit findings.
+5. Freeze a reviewed training release and its exact source commit.
+6. Only then start the explicitly authorized training campaign on the free Google Colab T4 workflow. Persist recovery-critical files to Google Drive; do not rely on ephemeral Colab storage.
+7. Train, validate and evaluate with disjoint train/validation/test splits. The test split is held out and used only for final evaluation.
+8. Verify the final checkpoint, native lineage, corpus/tokenizer hashes, metrics, source commit, model dimensions and release evidence.
+9. Package the complete model release bundle and review the model card and metadata.
+10. Publish to `AxyronAtomic/AXYRON-ATOMIC-2` only after the explicit release gates and a separate operator approval.
+
+No training run, upload, model-repository creation, publication, or paid compute is authorized merely because this plan exists.
+
+## 4. Hugging Face release bundle
+
+A complete release should include, as applicable to the final implementation:
+
+- trained native model weights in the selected supported format;
+- exact model configuration and architecture metadata;
+- tokenizer vocabulary/merges and tokenizer configuration learned only from the authorized training split;
+- generation configuration and documented supported context limits;
+- model card describing intended use, limitations, training methodology and actual verified capabilities;
+- immutable source commit and training-run identifiers;
+- checkpoint SHA-256 and native-lineage manifest;
+- authorized corpus and tokenizer hashes (never private raw data unless separately approved);
+- train/validation/final-test evaluation reports with suite versions and split boundaries;
+- resource and hardware measurements, including measured peak VRAM where available;
+- release version/tag and changelog.
+
+Do not upload API keys, HF tokens, secrets, private user data, unapproved datasets, raw environment files, or unnecessary optimizer/scaler/RNG state. Recovery checkpoints may remain in the controlled training storage; only artifacts required by the approved release are published.
+
+## 5. Mandatory release gate
+
+Hugging Face publication is blocked unless all three conditions are explicitly true in the release plan:
+
+- `model_architecture_complete`
+- `training_and_evaluation_complete`
+- `operator_release_approved`
+
+The default values are all `false`. Merely enabling the publisher is insufficient. Checkpoint integrity, native lineage, corpus verification, test-split isolation, unique destination path and remote non-existence checks remain mandatory additional gates.
+
+The current progressive publisher is a release mechanism prepared for a future approved release; it is not permission to upload intermediate checkpoints now. The first public model release must not be an unreviewed training probe or an incomplete architecture snapshot.
+
+## 6. Current status
+
+- The canonical Hugging Face organization and repository ID are defined in project configuration.
+- The GitHub platform repository contains code and release tooling, not the final model weights.
+- The Hugging Face target repository is a planned destination; this document does not assert that it has been created, populated, or verified.
+- The complete final model has not yet been declared ready.
+- No final training campaign, checkpoint promotion, or Hugging Face upload is claimed by this policy.
