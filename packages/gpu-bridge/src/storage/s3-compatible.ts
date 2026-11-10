@@ -26,7 +26,7 @@ type S3Request = {
 const sha256 = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");
 const hmac = (key: Buffer | string, value: string, encoding?: "hex" | "base64") =>
-  createHmac("sha256", key).update(value).digest(encoding);
+  encoding ? createHmac("sha256", key).update(value).digest(encoding) : createHmac("sha256", key).update(value).digest();
 const encode = (value: string) =>
   encodeURIComponent(value).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const encodePath = (value: string) => value.split("/").map(encode).join("/");
