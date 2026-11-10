@@ -25,7 +25,7 @@
 | 7 | Experiment Engine | PARTIAL | Deterministic experiment specs, lifecycle contracts, SQLite persistence, revision checks and append-only event history are implemented and tested. | No autonomous experiment proposer/prioritizer, queue, scheduler integration, policy service or multi-host registry. |
 | 8 | Evaluation Engine | PARTIAL | Validation-only reports and versioned metric policies support deterministic local comparisons; candidate/test split separation is enforced. | No complete benchmark suite, independent report provenance, signed evidence verification, adversarial/safety evaluation or external reproduction. |
 | 9 | Evolution Engine | PARTIAL | Native depth/context growth, lineage-aware child checkpoints and approval-gated champion registry are implemented. | No complete observe→propose→train→evaluate→compare→promote cycle; no supported width/head/vocabulary/tokenizer evolution; no automated rollback execution. |
-| 10 | Recovery Engine | NOT IMPLEMENTED | No dedicated recovery engine was found in the audited package. | Design checkpoint discovery, crash/restart recovery, corruption quarantine, backup verification, rollback drills and operator-controlled recovery policy. |
+| 10 | Recovery Engine | PARTIAL (initial planner) | `evolution_engine/recovery.py` classifies persisted experiment lifecycle states and checkpoint observations into conservative recovery recommendations; focused tests cover verified, missing, corrupt and unknown checkpoints plus terminal-state protection. | No checkpoint discovery/integrity scanner, durable recovery event log, actual crash/restart integration, backup verification, rollback drills or authenticated recovery grants. The planner never executes actions. |
 
 ## Verified local controls
 
@@ -78,3 +78,8 @@ These are local code/test guarantees. They do **not** prove that evidence suppli
 A first local security primitive now exists in `evolution_engine/evidence.py`: HMAC-SHA256 signed envelopes bind model identity, experiment/checkpoint digests, source commit, corpus/tokenizer digests, evaluation suite/policy, run ID, metrics, sample count and UTC creation time. Verification uses a trusted-key map supplied out-of-band and can compare expected provenance fields. Focused tests cover valid verification, unknown keys, tampering, provenance mismatch, weak keys and schema rejection.
 
 This improves the evidence foundation but does **not** close the production evidence gap: HMAC is shared-secret authentication, not asymmetric signing/non-repudiation; trusted-key lifecycle/rotation and signer authorization are not implemented; evidence verification is not yet enforced by champion promotion; and the current evaluator is not independently attested. Keep the Engine 8 and Engine 9 status **PARTIAL**.
+
+
+## Recovery planner progress
+
+A non-executing recovery planner now exists in `training/native/evolution_engine/recovery.py`. It classifies proposed/approved/running/completed/evaluated/terminal experiments and distinguishes valid, missing, corrupt and unknown checkpoint observations. A running experiment is only recommended for checkpoint resume when the caller reports a verified checkpoint; missing/corrupt checkpoints are quarantined for operator assessment; unknown integrity never resumes. Every plan explicitly requires operator approval and has `execution_permitted=False`. This is an initial decision layer, not an operational recovery service: it does not inspect files, validate checkpoint bytes, mutate registry state, restart compute or perform rollback.
