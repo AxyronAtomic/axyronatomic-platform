@@ -136,6 +136,26 @@ def save_growth_checkpoint(
 
     if os.path.realpath(parent_checkpoint_path) == os.path.realpath(output_checkpoint_path):
         raise ValueError("growth_checkpoint_must_not_overwrite_parent")
+    output_manifest_path = output_checkpoint_path + ".manifest.json"
+    output_dir = os.path.dirname(output_checkpoint_path) or "."
+    os.makedirs(output_dir, exist_ok=True)
+    reserved_paths = []
+    try:
+        for candidate_path in (output_checkpoint_path, output_manifest_path):
+            try:
+                descriptor = os.open(candidate_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError as exc:
+                raise FileExistsError("growth_checkpoint_destination_exists") from exc
+            else:
+                os.close(descriptor)
+                reserved_paths.append(candidate_path)
+    except Exception:
+        for reserved_path in reserved_paths:
+            try:
+                os.unlink(reserved_path)
+            except FileNotFoundError:
+                pass
+        raise
     if not isinstance(growth_manifest, dict) or growth_manifest.get("format") != "axyron-native-growth-v1":
         raise ValueError("invalid_growth_manifest")
     if not isinstance(learning_rate, (int, float)) or isinstance(learning_rate, bool) or not 0 < float(learning_rate) < float("inf"):
@@ -194,28 +214,36 @@ def save_growth_checkpoint(
         "old_layers": growth_manifest["old_layer_count"],
         "new_layers": growth_manifest["new_layer_count"],
     }
-    digest = _save_training_checkpoint(
-        output_checkpoint_path,
-        grown_model,
-        optimizer,
-        step=int(payload["step"]),
-        config=grown_model.config,
-        tokenizer_hash=payload["tokenizer_hash"],
-        corpus_hash=payload["corpus_hash"],
-        metrics=metrics,
-        precision=parent_precision,
-        grad_accum_steps=(payload.get("training") or {}).get("grad_accum_steps", 1),
-        warmup_steps=(payload.get("training") or {}).get("warmup_steps", 0),
-        scheduler_type=(payload.get("training") or {}).get("scheduler_type", "cosine"),
-        max_grad_norm=(payload.get("training") or {}).get("max_grad_norm", 1.0),
-        min_lr_ratio=(payload.get("training") or {}).get("min_lr_ratio", 0.1),
-        corpus_verified=parent["corpus_verified"],
-        include_rng=True,
-        growth_metadata=metadata,
-    )
-    verified = read_training_checkpoint(output_checkpoint_path)
-    if verified["checkpoint_sha256"] != digest:
-        raise RuntimeError("growth_checkpoint_post_save_verification_failed")
+    try:
+        digest = _save_training_checkpoint(
+            output_checkpoint_path,
+            grown_model,
+            optimizer,
+            step=int(payload["step"]),
+            config=grown_model.config,
+            tokenizer_hash=payload["tokenizer_hash"],
+            corpus_hash=payload["corpus_hash"],
+            metrics=metrics,
+            precision=parent_precision,
+            grad_accum_steps=(payload.get("training") or {}).get("grad_accum_steps", 1),
+            warmup_steps=(payload.get("training") or {}).get("warmup_steps", 0),
+            scheduler_type=(payload.get("training") or {}).get("scheduler_type", "cosine"),
+            max_grad_norm=(payload.get("training") or {}).get("max_grad_norm", 1.0),
+            min_lr_ratio=(payload.get("training") or {}).get("min_lr_ratio", 0.1),
+            corpus_verified=parent["corpus_verified"],
+            include_rng=True,
+            growth_metadata=metadata,
+        )
+        verified = read_training_checkpoint(output_checkpoint_path)
+        if verified["checkpoint_sha256"] != digest:
+            raise RuntimeError("growth_checkpoint_post_save_verification_failed")
+    except Exception:
+        for reserved_path in reserved_paths:
+            try:
+                os.unlink(reserved_path)
+            except FileNotFoundError:
+                pass
+        raise
     return {
         "checkpoint_path": output_checkpoint_path,
         "checkpoint_sha256": digest,
