@@ -47,7 +47,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   const orchestrator = makeOrchestrator();
-  const req = { userId, modelRef: "Korzadi/AXYRON-ATOMIC-2", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
+  const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started" }, 400);
   const quote = await orchestrator.select(req);
@@ -76,7 +76,27 @@ chat.post("/conversations/:id/messages", async (c) => {
     return c.json({ ok: false, error: "insufficient_credits", inference: "not_started" }, 402);
   }
 
-  const run = await orchestrator.run(req, estimated);
+  let run: Awaited<ReturnType<typeof orchestrator.run>>;
+  try {
+    run = await orchestrator.run(req, estimated);
+  } catch {
+    // Provider submission can fail after credits have been reserved. Always release
+    // the reservation and persist a terminal job state before returning to the client.
+    await L.releaseInference(userId, jobId, estimated, "failed", "provider_submission_failed");
+    if (isPg()) await pg().query(
+      `UPDATE gpu_jobs SET status='failed', error='provider_submission_failed', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='reserved'`,
+      [jobId, userId],
+    );
+    else state.db.update(gpuJobs).set({ status: "failed", error: "provider_submission_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+    const assistantId = randomUUID();
+    const content = "No se pudo enviar la inferencia al proveedor GPU. La reserva de créditos fue liberada; puedes intentarlo más tarde.";
+    if (isPg()) await pg().query(
+      `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`,
+      [assistantId, convId, content, jobId, new Date()],
+    );
+    else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+    return c.json({ ok: false, error: "provider_submission_failed", inference: "not_started", jobId, messageId: assistantId, balance: await L.getBalance(userId) }, 502);
+  }
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
     const assistantId = randomUUID();
