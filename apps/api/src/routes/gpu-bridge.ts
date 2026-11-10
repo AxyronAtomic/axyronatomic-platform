@@ -6,6 +6,7 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
+  createPgWorker, registerPgWorkerSession,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -63,13 +64,15 @@ gpuBridge.get("/summary", async (c) => {
 gpuBridge.post("/workers", async (c) => {
   const user = c.get("user");
   const body = await c.req.json<{ provider: string; label: string; capabilities?: string[] }>();
+  if (isPostgresRuntime()) return c.json({ ok: true, ...await createPgWorker(getPg(), user.id, body) });
   return c.json({ ok: true, ...createWorker(getDb(), user.id, body) });
 });
 
 gpuBridge.post("/workers/:id/register", async (c) => {
   const body = await c.req.json<{ hardware?: unknown; capabilities?: string[] }>().catch(() => ({ hardware: undefined, capabilities: undefined }));
   const token = generateWorkerToken();
-  registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
+  if (isPostgresRuntime()) await registerPgWorkerSession(getPg(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
+  else registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
   return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: token, note: "No real Colab session validated. Store token securely outside Git; rotate/revoke for production." });
 });
 
