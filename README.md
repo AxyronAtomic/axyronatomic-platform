@@ -3,11 +3,11 @@
 Plataforma para desarrollar y operar el modelo **AXYRON ATOMIC — Autonomous Evolution Engine**.
 
 - **Nombre oficial y nombre del modelo:** AXYRON ATOMIC — Autonomous Evolution Engine
-- **ID técnico del repositorio de artefactos Hugging Face (no es el nombre del modelo):** `AxyronAtomic/AXYRON-ATOMIC-2`
+- **ID técnico del repositorio de artefactos Hugging Face (no es el nombre del modelo):** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 - **Dominio oficial:** https://axyronatomic.com
 - **Repositorio GitHub (código de plataforma y motor nativo):** `korzadi/axyronatomic-platform` (privado; no contiene los pesos grandes del modelo).
 - **Organización Hugging Face:** `AxyronAtomic`
-- **Repositorio de modelo previsto:** `AxyronAtomic/AXYRON-ATOMIC-2` — https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2 (destino canónico; no afirmar creado, cargado ni publicado hasta verificarlo).
+- **Repositorio de modelo previsto:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` — https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine (destino canónico; no afirmar creado, cargado ni publicado hasta verificarlo).
 
 ## Estado
 
@@ -20,7 +20,7 @@ Proyecto en construcción progresiva desde entorno de desarrollo VPS (sin despli
 ## Principios
 
 - Sin demo pública ni inferencia sin autenticación.
-- El código, entrenamiento, pruebas y motor evolutivo permanecen en GitHub; los pesos y artefactos de las versiones liberadas del modelo **AXYRON ATOMIC — Autonomous Evolution Engine** irán al repositorio Hugging Face `AxyronAtomic/AXYRON-ATOMIC-2`.
+- El código, entrenamiento, pruebas y motor evolutivo permanecen en GitHub; los pesos y artefactos de las versiones liberadas del modelo **AXYRON ATOMIC — Autonomous Evolution Engine** irán al repositorio Hugging Face `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`.
 - No subir pesos ni publicar checkpoints antes de completar y auditar el modelo, terminar el entrenamiento/evaluación autorizados y aprobar expresamente la liberación.
 - Inferencia GPU bajo demanda (planificada).
 - Sin secretos en Git; usar `.env.example` como referencia.
