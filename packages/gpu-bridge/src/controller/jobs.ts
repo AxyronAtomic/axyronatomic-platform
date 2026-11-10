@@ -158,6 +158,10 @@ export function recordCheckpoint(db: AppDb, input: { jobId: string; workerSessio
 
 export function pollAuthorizedJob(db: AppDb, workerSessionId: string) {
   const now = new Date();
+  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
+  if (!worker) throw new Error("worker_not_found");
+  if (!worker.tokenHash || worker.status !== "active" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
+  if (worker.tokenExpiresAt && worker.tokenExpiresAt <= now) throw new Error("worker_token_expired");
   const auths = db.select().from(jobAuthorizations).where(and(eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).orderBy(desc(jobAuthorizations.createdAt)).all();
   for (const auth of auths) {
     if (auth.expiresAt <= now) continue;
