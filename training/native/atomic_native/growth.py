@@ -47,9 +47,9 @@ def grow_native_model(
     context = old.context_length if new_context_length is None else new_context_length
     layers = old.n_layers if new_n_layers is None else new_n_layers
     if not isinstance(context, int) or isinstance(context, bool) or context < old.context_length:
-        raise ValueError("new_context_length_must_be_integer_and_not_shrink")
+        raise ValueError("new_context_length_must_be_integer_and_must_not_shrink")
     if not isinstance(layers, int) or isinstance(layers, bool) or layers < old.n_layers:
-        raise ValueError("new_n_layers_must_be_integer_and_not_shrink")
+        raise ValueError("new_n_layers_must_be_integer_and_must_not_shrink")
     if context == old.context_length and layers == old.n_layers:
         raise ValueError("growth_must_increase_context_or_layer_count")
 
