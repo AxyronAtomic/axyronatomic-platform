@@ -6,6 +6,7 @@ import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
+import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 
 export const auth = new Hono<Authed>();
@@ -57,13 +58,15 @@ auth.post("/register", async (c) => {
       await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
     });
-    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+    const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
+    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
   }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
   state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
   const token = createAuthTokenSqlite(id, "email_verify", 24 * 3600_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
-  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+  const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
+  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
 });
 
 auth.post("/verify-email", async (c) => {
@@ -92,18 +95,20 @@ auth.post("/password-reset/request", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ email: emailSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const response = { ok: true, delivery: "pending_provider" as const };
+  const response = { ok: true };
   if (isPg()) {
     const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
     if (!u.rowCount) return c.json(response);
     const token = await createAuthTokenPg(u.rows[0].id, "password_reset", 30 * 60_000);
     await pg().query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_requested','user',$2,$3)`, [randomUUID(), u.rows[0].id, new Date()]);
+    await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
     return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
   }
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   if (!user) return c.json(response);
   const token = createAuthTokenSqlite(user.id, "password_reset", 30 * 60_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
+  await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
   return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
 
