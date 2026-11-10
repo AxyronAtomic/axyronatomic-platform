@@ -21,6 +21,7 @@ function bridgeErrorStatus(msg: string) {
   if (/not_assigned|not_authorized|action_not_authorized|worker_mismatch/.test(msg)) return 403;
   if (/not_found/.test(msg)) return 404;
   if (/idempotency_key_required/.test(msg)) return 400;
+  if (/postgres_unavailable|connection terminated|ECONNREFUSED|timeout|database|query_failed/i.test(msg)) return 503;
   if (/invalid_|job_id_required/.test(msg)) return 400;
   if (/replay|conflict|nonce/.test(msg)) return 409;
   return 403;
@@ -78,6 +79,9 @@ const reportPayload = z.object({
 
 gpuBridgeWorker.post("/report", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  // Do not fall through to the SQLite-only report/idempotency controller in PG mode.
+  // Report writes require a single PostgreSQL transaction and are implemented as a separate gate.
+  if (isPostgresRuntime()) return c.json({ ok: false, error: "postgres_worker_report_not_integrated", retryable: true }, 503);
   const raw = await c.req.json().catch(() => null);
   const parsedEnv = reportPayload.safeParse(raw);
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
