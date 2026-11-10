@@ -57,7 +57,8 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
     const result = await this.db.query(
       `UPDATE gpu_transfer_sessions SET
         parts_json = $2::jsonb, status = $3, updated_at = $4::timestamptz
-       WHERE id = $1 AND worker_id = $5 AND job_id = $6`,
+       WHERE id = $1 AND worker_id = $5 AND job_id = $6 AND status = 'uploading'
+         AND $3 IN ('completed', 'aborted')`,
       [session.id, JSON.stringify(session.parts), session.status, session.updatedAt,
         session.workerId, session.jobId],
     );

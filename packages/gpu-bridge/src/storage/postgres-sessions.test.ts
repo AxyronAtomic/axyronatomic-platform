@@ -16,7 +16,8 @@ class FakePg implements TransferSqlExecutor {
     if (sql.includes("UPDATE gpu_transfer_sessions")) {
       const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
       const row = this.rows.get(String(id));
-      if (!row || row.worker_id !== worker_id || row.job_id !== job_id) return { rows: [], rowCount: 0 };
+      if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
+          !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
       row.parts_json = JSON.parse(String(parts)); row.status = status; row.updated_at = updated_at;
       return { rows: [], rowCount: 1 };
     }
@@ -84,4 +85,13 @@ test("PostgreSQL repository atomically merges concurrently uploaded part records
       part: { partNumber: 1, sha256: "b".repeat(64), bytes: 10 }, updatedAt: session.updatedAt }),
   ]);
   assert.deepEqual((await repo.get(session.id))?.parts.map(p => p.partNumber), [1, 2]);
+});
+
+test("PostgreSQL repository prevents terminal transfer sessions from being reopened", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, status: "uploading" });
+  await repo.update({ ...session, status: "completed" });
+  await assert.rejects(repo.update({ ...session, status: "uploading" }), /transfer_session_not_found/);
+  assert.equal((await repo.get(session.id))?.status, "completed");
 });
