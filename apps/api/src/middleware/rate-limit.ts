@@ -15,15 +15,13 @@ export function fixedWindow(nowMs: number, windowMs: number) {
   return Math.floor(nowMs / windowMs) * windowMs;
 }
 
-function clientAddress(c: any) {
+function clientAddress(c: any): string | null {
   // Forwarded headers are attacker-controlled unless the deployment explicitly
   // enables trusted-proxy handling. Never trust X-Forwarded-For by default.
-  if (process.env.TRUST_PROXY_HEADERS === "true") {
-    const forwarded = c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded.slice(0, 128);
-  }
-  return "untrusted-proxy-or-unknown";
+  if (process.env.TRUST_PROXY_HEADERS !== "true") return null;
+  const forwarded = c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
+    c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded ? forwarded.slice(0, 128) : null;
 }
 
 function digest(value: string) {
@@ -38,11 +36,17 @@ async function consumeDistributed(key: string, nowMs: number, windowMs: number) 
     `INSERT INTO rate_limit_buckets(bucket_key,window_start,request_count,expires_at,updated_at)
      VALUES($1,$2,1,$3,$4)
      ON CONFLICT(bucket_key) DO UPDATE SET
-       window_start=EXCLUDED.window_start,
-       request_count=CASE WHEN rate_limit_buckets.window_start=EXCLUDED.window_start
-         THEN rate_limit_buckets.request_count+1 ELSE 1 END,
-       expires_at=EXCLUDED.expires_at,
-       updated_at=EXCLUDED.updated_at
+       window_start=GREATEST(rate_limit_buckets.window_start, EXCLUDED.window_start),
+       request_count=CASE
+         WHEN EXCLUDED.window_start > rate_limit_buckets.window_start THEN 1
+         WHEN EXCLUDED.window_start = rate_limit_buckets.window_start THEN rate_limit_buckets.request_count+1
+         ELSE rate_limit_buckets.request_count
+       END,
+       expires_at=CASE
+         WHEN EXCLUDED.window_start > rate_limit_buckets.window_start THEN EXCLUDED.expires_at
+         ELSE rate_limit_buckets.expires_at
+       END,
+       updated_at=GREATEST(rate_limit_buckets.updated_at, EXCLUDED.updated_at)
      RETURNING request_count`,
     [key, start, expires, now],
   );
@@ -73,7 +77,16 @@ export function rateLimit(options: RateLimitOptions) {
   }
   return createMiddleware(async (c, next) => {
     const now = Date.now();
-    const identity = options.key ? options.key(c) : clientAddress(c);
+    let identity = options.key ? options.key(c) : clientAddress(c);
+    if (!identity) {
+      // Never collapse every production client into one shared unknown bucket.
+      // Configure a trusted edge proxy that strips client-supplied forwarding
+      // headers and sets the canonical client address before enabling this.
+      if (process.env.APP_ENV === "production") {
+        return c.json({ ok: false, error: "rate_limit_client_identity_unavailable" }, 503, { "retry-after": "30" });
+      }
+      identity = "untrusted-proxy-or-unknown";
+    }
     const key = digest(`${options.bucket}:${identity}`);
     let count: number;
     try {
