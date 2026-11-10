@@ -137,6 +137,13 @@ CI histórico verificado para `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workfl
 No iniciar GPU/Colab, no incurrir en gastos, no iniciar entrenamiento real y no subir pesos/checkpoints. Mantener el diseño portable para sacar la infraestructura del VPS en el futuro; no ejecutar esa migración ahora.
 
 
+### Robustez de persistencia de checkpoints (implementación posterior)
+
+- Los checkpoints PyTorch y sus manifiestos JSON ahora se escriben primero en archivos temporales dentro del mismo directorio, se sincronizan (fsync) y se publican con os.replace.
+- Esto evita exponer archivos parcialmente escritos en cada artefacto y limpia el temporal cuando falla la escritura. El checkpoint y su manifiesto son dos reemplazos atómicos separados; si el proceso cae entre ambos, la verificación de hash falla de forma cerrada y el artefacto no se acepta como válido.
+- Se añadió una comprobación de prueba para asegurar que el flujo de entrenamiento no deja temporales .atomic-tmp-* después de guardar checkpoints.
+- Implementación en training/native/atomic_native/torch_train.py; prueba en tests/model-native/test_phase11_torch.py. CI del nuevo HEAD todavía pendiente.
+
 ### Auditoría adicional de checkpoint (última revisión)
 
 - Se reforzó `_read_verified_payload` para comparar también `training`, `metrics`, `authenticity` y `growth` del manifiesto contra el payload cuyo SHA-256 se verifica. Antes solo se comparaban formato, nombre, paso, hashes de tokenizer/corpus y linaje.
