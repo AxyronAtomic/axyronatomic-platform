@@ -5,7 +5,7 @@
 ## 1. Referencias verificadas (GitHub `main`)
 
 - Repositorio: `korzadi/axyronatomic-platform`
-- Modelo HF destino (solo publicación verificada opcional): `AxyronAtomic/AXYRON-ATOMIC-2`
+- Modelo HF destino (solo publicación verificada opcional): `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 - Motor nativo auditado (commit verificable en `main`): `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (ancestro de `main`)
 - Merge PR #16: `c6e8009724eded2cb96c709bb6256b64eb43860e`
 - **Commit de preparación/scripts T4 progresivo**: SHA completo del commit de esta rama/PR (debe verificarse explícitamente en preflight/notebook; no reutilizar SHAs obsoletos).
@@ -35,7 +35,7 @@ Artefactos: `training/native/t4_progressive/progressive_train.py`, `config.py`, 
 
 ## 4. Publicación segura a Hugging Face (opcional, desactivable)
 
-- Repo: `AxyronAtomic/AXYRON-ATOMIC-2`. **Desactivada por defecto** (`publish.enabled=false`).
+- Repo: `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. **Desactivada por defecto** (`publish.enabled=false`).
 - Token HF **solo** desde entorno seguro (Colab Secrets inyectado a env por celda manual del usuario); nunca en archivos versionados.
 - Publica solo checkpoints que superen verificaciones: integridad/manifest SHA-256, linaje nativo, corpus verificado, evidencia esencial completa, test no usado en entrenamiento.
 - Snapshots versionados por run/paso/parámetros en rutas únicas; **nunca sobrescribe** versiones existentes; **nunca** subida por paso (intervalo configurable de runs exitosos).
