@@ -45,3 +45,13 @@ Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
 - Usar solo variables de entorno fuera de Git. Nunca imprimir, copiar a logs o incluir credenciales en commits.
 - No realizar llamadas reales ni usar credenciales sin autorización explícita para esa acción.
 - No se ejecutaron pagos, reembolsos, consultas autenticadas, cambios de cuenta ni despliegues durante esta fase de auditoría.
+
+
+## Suscripciones SaaS (código de plataforma)
+
+- La plataforma ofrece ahora checkout de planes mediante facturas merchant, renovaciones manuales y cancelación/listado de suscripciones.
+- La factura local se persiste antes de solicitar la factura externa; `remote_id` identifica la factura local.
+- La suscripción y sus créditos incluidos se activan únicamente dentro de la transacción del webhook merchant validado.
+- Las renovaciones son manuales; el webhook extiende el período una sola vez por factura y concede los créditos con idempotencia.
+- No se habilita cobro automático recurrente hasta validar el contrato oficial completo de mandato/consentimiento, cobro, revocación y fallos.
+- Pruebas de regresión SQLite están escritas, pero no se ejecutaron en este branch. La validación PostgreSQL concurrente y test-mode QvaPay siguen pendientes.
