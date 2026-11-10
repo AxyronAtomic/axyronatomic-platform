@@ -484,3 +484,24 @@ Commits:
 - `08ad1fd` — job creation tests.
 
 No test suite, typecheck, build, migration, or live PostgreSQL integration test has been executed. The implementation remains unverified at runtime.
+
+
+## 22. PostgreSQL job authorization and administrative status — 2026-11-10
+
+Added the next PostgreSQL admin slice:
+
+- `authorizePgJobForWorker()` validates the TTL and action allowlist, locks and validates the worker credential state, locks the job, rejects terminal/already-assigned jobs, claims the job with a conditional update, creates a scoped expiring authorization, and writes an audit event in one transaction.
+- `updatePgJobStatus()` applies the same job-state transition graph as the SQLite controller and uses a row lock plus compare-and-set update. Omitted metrics/errors preserve stored values.
+- The API routes `POST /jobs/:id/authorize` and `POST /jobs/:id/status` now use PostgreSQL implementations. The route guard remains deny-by-default for every unported admin operation.
+- Corrected PostgreSQL summary aliases to match the SQLite API response names (`modelConfigJson`, `configJson`, `metricsJson`) and restricted worker provider values to the supported provider enum.
+- Removed a duplicate PostgreSQL heartbeat export so the canonical worker persistence helper is used consistently.
+- Added fake-pool tests for authorization creation, unsafe-action rejection, and invalid status transition rollback. Tests are authored but not executed.
+
+Commits:
+- `d8b9e9a` — PostgreSQL authorization and job status persistence.
+- `e6f9485` — route integration and summary response aliases.
+- `3a31af3` — focused tests.
+- `c2d8c38` — preserve omitted job error values.
+- `f713e0f` — clarify test coverage name.
+
+Remaining work includes PostgreSQL admin checkpoint management, reviewing migration/schema parity, reconciling the branch with `master`, and executing automated tests/typecheck/build/integration checks. No deployment, live GPU session, or real training was performed.
