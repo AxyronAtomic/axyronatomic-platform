@@ -19,24 +19,24 @@ These are engineering estimates, not certification:
 
 | Metric | Progress |
 |---|---:|
-| Implementation (weighted across 18 work packages) | **59%** |
-| Test coverage written | **50%** |
+| Implementation (weighted across 18 work packages) | **62%** |
+| Test coverage written | **60%** |
 | Current-branch tests/build/CI verified | **0%** |
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 21 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. Since then, subscription checkout/renewal/cancellation, subscription webhook activation and the provider-UUID unique index/migrations were added. Those latest commits are not included in that successful run; current head still requires a fresh CI run.
+The API test file currently defines 23 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. Since then, subscription checkout/renewal/cancellation, subscription webhook activation and the provider-UUID unique index/migrations were added. Those latest commits are not included in that successful run; current head still requires a fresh CI run.
 
 ## Work-package breakdown
 
 | # | Work package | Implemented | Remaining / evidence |
 |---:|---|---:|---|
-| 1 | Registration and login | 85% | Core flows exist; full auth hardening and production validation remain |
-| 2 | Email verification | 70% | Hashed one-use token, optional Resend delivery adapter and frontend verification page added; provider delivery not tested |
+| 1 | Registration and login | 90% | Core flows exist; login now requires verified email; production hardening remains |
+| 2 | Email verification | 80% | Hashed one-use token, optional Resend delivery, frontend verification page and safe resend flow; provider delivery not tested |
 | 3 | Account recovery | 70% | Reset token, optional email delivery, reset page and session revocation added; end-to-end provider test pending |
 | 4 | Sessions and permissions | 75% | Session listing/logout/logout-all and reset revocation exist; expiry, suspension and rotation matrix incomplete |
 | 5 | Roles and RBAC | 55% | Default-deny permission matrix and granular admin mutation guards added; persisted roles remain only user/admin |
-| 6 | Profiles and accounts | 45% | Authenticated account summary exists; editable profile/preferences lifecycle incomplete |
+| 6 | Profiles and accounts | 75% | Editable display name, account summary and session controls added; preferences and full account lifecycle remain |
 | 7 | Activity history | 75% | User-scoped activity endpoint and account UI added; retention policy and exhaustive audit coverage pending |
 | 8 | Plans and subscriptions | 65% | Customer checkout, manual renewal invoices, listing/cancellation and invoice idempotency added; period state machine and production billing still need tests |
 | 9 | Credits and ledger | 60% | Reuse of Phase 7 ledger and invoice credit grant exists; commercial lifecycle invariants need dedicated tests |
@@ -56,17 +56,17 @@ The API test file currently defines 21 test cases, including new webhook-contrac
 
 1. `apps/api/src/lib/email.ts`: optional server-side Resend adapter. It is inert unless `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL` are configured. No email was sent during this work.
 2. `apps/web/src/pages/AuthActionPage.tsx` and `App.tsx`: verification and reset links now have frontend routes matching the email adapter.
-3. `apps/api/src/middleware/auth.ts`: default-deny permission matrix; unknown roles are denied.
+3. `apps/api/src/middleware/auth.ts`: default-deny permission matrix; unknown roles are denied. Login now blocks unverified accounts and a privacy-preserving verification resend endpoint is available.
 4. `apps/api/src/routes/admin.ts`: granular permission checks on recovery, plan creation, subscription assignment, credit adjustment and user-status changes.
-5. `apps/api/src/routes/auth.ts`: user-scoped activity API; sensitive audit metadata is omitted.
-6. `apps/web/src/pages/Account.tsx`: displays the user's activity history.
+5. `apps/api/src/routes/auth.ts`: user-scoped activity API, display-name profile update and verification resend; sensitive audit metadata is omitted.
+6. `apps/web/src/pages/Account.tsx`: displays the user's activity history and supports display-name edits.
 7. `apps/api/src/routes/webhooks.ts`: only accepts the documented merchant invoice signature header; rejects TopUp payload shape; validates `transaction_uuid` and local `remote_id` correlation before any credit grant.
 8. `apps/api/src/app.test.ts`: regression cases added for merchant signature aliases, TopUp separation, wrong remote_id, activity privacy and default-deny RBAC.
 
 ## Critical remaining work
 
-- Add persisted role/permission management without unsafe privilege escalation.
-- Complete profile/account settings and account lifecycle.
+- Add persisted delegated role/permission management without unsafe privilege escalation.
+- Complete profile/account preferences and remaining account lifecycle.
 - Implement customer subscription checkout and period state machine.
 - Implement manual renewal invoices with safe due-item claiming and idempotent period advancement. Automatic recurring charges remain disabled until the complete official QvaPay mandate/consent/charge/revocation contract is verified.
 - Implement safe refund approvals and immutable compensating ledger entries. Do not invent a QvaPay refund endpoint.
