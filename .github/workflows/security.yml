@@ -28,11 +28,28 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan repository history for secrets
+        id: scan
+        shell: bash
         run: |
+          set +e
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/repo" \
             zricethezav/gitleaks:v8.24.2 \
-            detect --source=/repo --redact --no-banner --exit-code 1
+            detect --source=/repo --redact --no-banner --report-format json --report-path=/repo/gitleaks-report.json --exit-code 1
+          code=$?
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Upload redacted secret scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-redacted-report
+          path: gitleaks-report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Enforce secret scan result
+        if: steps.scan.outputs.exit_code != '0'
+        run: exit 1
 
   dependency-audit:
     name: Dependency vulnerability audit and SBOM
