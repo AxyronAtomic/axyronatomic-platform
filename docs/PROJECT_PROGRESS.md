@@ -74,3 +74,10 @@ Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge),
 - **Modelo nativo:** sigue sin declararse entrenado ni validado. Mantener `init=random`; no usar Qwen, DeepSeek ni ATOMIC 1.1 como inicialización.
 - **Pendiente:** terminar el modelo, ejecutar entrenamiento autorizado, evaluación reproducible y auditoría; redactar/revisar licencia propietaria; verificar privacidad/permisos; obtener aprobación expresa antes de publicar artefactos.
 - La creación del repositorio Hugging Face no modifica porcentajes de implementación, pruebas, validación real ni preparación para producción.
+
+
+## Actualización — Fase 11 modelo nativo (2026-11-10)
+
+Rama exclusiva `phase/11-native-model`, basada en `master` (`d28e3bb188f585d468709d51e50c12595029a250`). El trabajo previo contiene arquitectura PyTorch decoder-only, byte-BPE, ingesta/manifiestos con procedencia y splits, trainer, checkpoints/reanudación, evaluación y los diez motores AEE. En esta ejecución se alineó la identidad canónica y se hizo explícito `init=random` en configuración, CLI, checkpoint lineage y tests. El informe detallado M0–M10 y viabilidad 10B está en `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`.
+
+**Estado real:** entrenamiento final 0%; GPU real 0%; publicación de pesos 0%. El preset 10B calculado es 10,39B parámetros; suelo FP32 AdamW 154,84 GiB y mixed precision 174,20 GiB antes de overhead adicional. Una T4 de 16 GB no es viable para entrenamiento completo con el trainer actual. CI del commit nuevo aún debe ejecutarse en el PR. No activar Colab/GPU, gastar, entrenar ni publicar pesos.
