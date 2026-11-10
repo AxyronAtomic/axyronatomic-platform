@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, eq, gt, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -204,4 +204,29 @@ auth.post("/logout-all", requireAuth, async (c) => {
 auth.get("/me", requireAuth, async (c) => {
   const u = c.get("user") as any;
   return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
+});
+
+
+auth.get("/activity", requireAuth, async (c) => {
+  const user = c.get("user") as any;
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT action, target_type, target_id, created_at
+       FROM audit_log WHERE actor_user_id=$1
+       ORDER BY created_at DESC LIMIT 100`,
+      [user.id],
+    );
+    return c.json({ ok: true, activity: result.rows });
+  }
+  const rows = state.db.select({
+    action: auditLog.action,
+    targetType: auditLog.targetType,
+    targetId: auditLog.targetId,
+    createdAt: auditLog.createdAt,
+  }).from(auditLog)
+    .where(eq(auditLog.actorUserId, user.id))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(100)
+    .all();
+  return c.json({ ok: true, activity: rows });
 });
