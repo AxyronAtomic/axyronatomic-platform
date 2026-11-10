@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { desc, eq } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
 import { auditLog, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
+import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { recoverInferenceJobsPg } from "../lib/inference-jobs-pg.ts";
@@ -12,7 +13,7 @@ import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 
 export const admin = new Hono<Authed>();
-admin.use("*", requireAuth, requireAdmin);
+admin.use("*", requireAuth, requireAdmin, auditAdminAccess);
 
 async function list(table: string, order = "created_at DESC", limit = 100) {
   return (await pg().query(`SELECT * FROM ${table} ORDER BY ${order} LIMIT $1`, [limit])).rows;

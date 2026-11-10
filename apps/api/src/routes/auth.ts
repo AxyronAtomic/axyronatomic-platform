@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { z } from "zod";
+import { z } from "zod/v3";
 import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";

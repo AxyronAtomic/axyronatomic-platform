@@ -4,7 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { app } from "./app.ts";
 import { state } from "./lib/state.ts";
 import { hashPassword, makeToken } from "./lib/auth.ts";
-import { sessions, users } from "@axyron/db";
+import { auditLog, sessions, users } from "@axyron/db";
 
 function setup() {
   state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM protocol_replay_nonces; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
@@ -20,6 +20,17 @@ async function jpost(path: string, token: string, body: unknown, extra: Record<s
   const res = await app.request(path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...extra }, body: JSON.stringify(body) });
   return { res, json: await res.json().catch(() => ({})) as any };
 }
+
+test("privileged GPU bridge requests write start and completion audit records", async () => {
+  setup();
+  const admin = createUser("admin");
+  const before = state.db.select().from(auditLog).all().length;
+  const res = await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } });
+  assert.equal(res.status, 200);
+  const records = state.db.select().from(auditLog).all().slice(before);
+  assert.ok(records.some((row: { action: string; targetId: string | null }) => row.action === "admin.request_started" && row.targetId === "/api/admin/gpu-bridge/summary"));
+  assert.ok(records.some((row: { action: string; targetId: string | null }) => row.action === "admin.request_completed" && row.targetId === "/api/admin/gpu-bridge/summary"));
+});
 
 test("gpu bridge admin endpoints require admin and support mocked flow", async () => {
   setup();
