@@ -3,6 +3,7 @@ export type ProviderName = "runpod" | "modal" | "other";
 export interface JobRequest {
   userId: string;
   modelRef: string;
+  modelSha256: string;
   prompt: string;
   maxTokens: number;
   contextTokens?: number;
@@ -45,6 +46,9 @@ export interface ProviderAdapter {
 export interface OrchestratorConfig {
   operationalCreditBudget: number;
   allowPaidExecution: boolean;
+  /** Exact immutable artifact identity approved for commercial inference. */
+  authorizedModelRef?: string;
+  authorizedModelSha256?: string;
   maxPromptChars?: number;
   maxTokens?: number;
 }
