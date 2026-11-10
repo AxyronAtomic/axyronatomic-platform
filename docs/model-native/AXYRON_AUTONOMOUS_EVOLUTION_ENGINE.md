@@ -95,7 +95,15 @@ The initial deterministic experiment contract is implemented in `training/native
 - Terminal states cannot be reopened through this transition API.
 - Marking training as completed, an experiment as evaluated, or a candidate as promoted requires a SHA-256 evidence reference. The contract records those references but does not itself verify the contents of external reports or decide whether their metrics pass policy.
 
-**Scope limitation:** this is a pure, in-process contract and state-transition layer. It does not yet persist a registry to disk/database, schedule experiments, launch training, collect metrics, compare candidates, or promote a champion. Those require separate reviewed implementations and integration tests.
+**Scope limitation:** the experiment contract and local SQLite registry are implemented. The registry persists metadata and append-only state history, but does not schedule experiments or launch training. Candidate comparison and champion tracking are implemented as separate local SQLite/policy components described below; they do not verify checkpoint bytes or launch rollback.
+
+## Implemented validation comparison and champion registry
+
+`training/native/evolution_engine/evaluation.py` accepts immutable validation-only reports, binds each report digest to its experiment and checkpoint identities, and compares candidates under a versioned policy. The policy fixes the evaluation suite, primary metric, metric direction, minimum improvement, regression tolerance, and required metrics. Test-split reports, non-finite metrics, suite mismatches, and missing required metrics fail closed.
+
+`training/native/evolution_engine/champion.py` persists the current champion pointer and append-only promotion history. Promotion requires a passing comparison, exact candidate/report/checkpoint digest matches, a current expected revision, a reason, and a separate explicit operator approval. The previous champion identity remains in the event history.
+
+These components store metadata and evidence hashes only. They do not inspect checkpoint files, authenticate report producers, prove that metrics were honestly measured, automatically restore a prior checkpoint, or change the experiment lifecycle record. A caller must independently verify evidence before invoking promotion. The SQLite registries are local single-database components, not distributed or production high-availability services.
 
 ## Controlled evolution cycle
 
@@ -147,6 +155,8 @@ No autonomous self-modification of the safety policy is permitted. Policy change
 ## Current implementation status
 
 This document establishes the target architecture and policy boundaries. It does **not** claim that the orchestrator, experiment scheduler, champion registry, automatic architecture search, or unattended evolution loop is implemented.
+
+The experiment lifecycle, local persistent experiment registry, validation comparison policy, and local champion metadata registry now have implementations and CI coverage. The full orchestrator, resource-aware search, automatic checkpoint verification/rollback and unattended evolution loop remain unimplemented.
 
 The existing native trainer and progressive T4 flow remain separate implementation components. The T4 notebook is manually launched; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
 
