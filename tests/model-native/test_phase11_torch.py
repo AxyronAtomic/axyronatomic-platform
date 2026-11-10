@@ -39,6 +39,9 @@ try:
    cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64,seed=7)
    model=AtomicTorchDecoder(cfg); ids=torch.randint(0,260,(2,8)); logits,loss=model(ids,ids)
    self.assertEqual(tuple(logits.shape),(2,8,260)); self.assertTrue(torch.isfinite(loss).item()); self.assertTrue(model.native_random_init)
+   model.eval(); changed=ids.clone(); changed[:, -1]=(changed[:, -1]+1)%260
+   changed_logits,_=model(changed)
+   self.assertTrue(torch.allclose(logits[:, :-1],changed_logits[:, :-1],atol=1e-6))
   def test_native_training_runs_and_writes_verified_checkpoint(self):
    import tempfile
    from atomic_native.torch_train import train_native, load_training_checkpoint
