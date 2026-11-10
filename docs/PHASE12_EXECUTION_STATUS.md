@@ -31,7 +31,7 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Current estimated completion:** 42% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. The new model-identity gate is implemented but not yet verified by a test run.
+**Current estimated completion:** 42% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. The model-identity gate and stricter request validation are implemented; regression tests were added for malformed token counts, temperatures, context limits and configured digests, but were not executed in this review.
 
 ## Critical blockers
 
@@ -45,7 +45,7 @@
 
 ## Required implementation order to finish quickly without unsafe shortcuts
 
-1. Keep the commercial path fail-closed with an explicit approved model reference + SHA-256 digest. The request path now reads these values only from server environment and rejects missing/mismatched identities before provider selection. Next: bind the digest to a verified private artifact/version and verify provider-side artifact pinning/attestation.
+1. Keep the commercial path fail-closed with an explicit approved model reference + SHA-256 digest. The request path reads these values only from server environment and rejects missing/mismatched identities and malformed inference controls before provider selection. Regression tests now cover invalid maxTokens, temperature, contextTokens and configured digest. Next: bind the digest to a verified private artifact/version and verify provider-side artifact pinning/attestation.
 2. Add provider-neutral execution contracts: abortable streaming, cancellation, idempotency key, timeout, health/capability reporting, and measured quote semantics.
 3. Implement durable PostgreSQL queue claiming/leases and bounded concurrency; separate enqueue from provider dispatch.
 4. Add safe retry rules only for idempotent operations; add request deadlines and cancellation propagation.
@@ -70,7 +70,7 @@ All comparisons below are against `main` (the repository default branch). `maste
 | `phase/14-security-quality` | 38 | 0 | 26 | 688 | 71 | ahead |
 | `phase/15-production-launch` | 2 | 0 | 2 | 157 | 0 | ahead |
 
-The Phase 12 branch has 12 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection and ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch has 12 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
