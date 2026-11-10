@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
@@ -95,7 +95,7 @@ async function createSubscriptionInvoice(
   const priceCents = Number(plan.price_cents ?? plan.priceCents);
   const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
   const periodDays = 30;
-  if (!Number.isSafeInteger(priceCents) || priceCents < 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0) {
+  if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0) {
     throw new Error("invalid_plan_billing_values");
   }
   const meta = {
@@ -159,7 +159,7 @@ async function createSubscriptionInvoice(
     }
   }
 
-  const finalMeta = JSON.stringify({ ...meta, providerStatus });
+  const finalMeta = JSON.stringify({ ...meta, providerStatus, paymentUrl: paymentUrl ?? null });
   if (isPg()) {
     await pg().query(
       `UPDATE invoices SET provider_invoice_id=$1,meta_json=$2::jsonb WHERE id=$3`,
@@ -169,7 +169,7 @@ async function createSubscriptionInvoice(
     state.db.update(invoices).set({ providerInvoiceId, metaJson: finalMeta }).where(eq(invoices.id, localId)).run();
   }
   return {
-    invoiceId: localId, providerInvoiceId, paymentUrl, providerStatus,
+    invoiceId: localId, providerInvoiceId, paymentUrl, providerStatus, idempotent: false,
     amountCents: priceCents, currency: "USD", planId: String(plan.id),
   };
 }
