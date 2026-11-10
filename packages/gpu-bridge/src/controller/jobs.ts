@@ -65,8 +65,8 @@ export function authorizeJobForWorker(db: AppDb, actorUserId: string, jobId: str
   const safeActions = validateAllowedActions(actions);
   const result = db.transaction((tx) => {
     const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
-    if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
-    if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
+    if (!worker || !["registered", "active"].includes(worker.status) || worker.tokenRevokedAt || !worker.tokenHash) throw new Error("worker_not_authorized");
+    if (worker.tokenExpiresAt && worker.tokenExpiresAt <= new Date()) throw new Error("worker_token_expired");
     const job = tx.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
     if (!job) throw new Error("job_not_found");
     if (["completed","failed","canceled"].includes(job.status)) throw new Error("job_not_authorizable");
@@ -102,6 +102,7 @@ export function updateJobStatus(db: AppDb, jobId: string, status: string, patch:
     if (auth) authorizeWorkerJobAction(tx as any, auth.workerSessionId, jobId, auth.action);
     const job = tx.select().from(trainingJobs).where(eq(trainingJobs.id, jobId)).get();
     if (!job) throw new Error("job_not_found");
+    if (auth && job.workerSessionId !== auth.workerSessionId) throw new Error("job_not_assigned_to_worker");
     if (!JOB_TRANSITIONS[job.status]?.includes(status)) throw new Error("invalid_job_transition");
     const now = new Date();
     const changed = tx.update(trainingJobs).set({ status: status as any, metricsJson: patch.metrics ? JSON.stringify(patch.metrics) : undefined, error: patch.error, lastCheckpointId: patch.lastCheckpointId, updatedAt: now })
@@ -133,6 +134,8 @@ export function recordCheckpoint(db: AppDb, input: { jobId: string; workerSessio
     if (!job) throw new Error("job_not_found");
     if (job.workerSessionId !== input.workerSessionId) throw new Error("job_not_assigned_to_worker");
     if (!JOB_TRANSITIONS[job.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
+    if (input.step !== undefined && (!Number.isSafeInteger(input.step) || input.step < 0)) throw new Error("checkpoint_step_invalid");
+    if (input.uri !== undefined && (typeof input.uri !== "string" || input.uri.length < 1 || input.uri.length > 2048 || /[\\0\\r\\n]/.test(input.uri))) throw new Error("checkpoint_uri_invalid");
     if (input.sha256 !== undefined && !/^[a-f0-9]{64}$/.test(input.sha256)) throw new Error("checkpoint_hash_invalid");
     if (input.bytes !== undefined && (!Number.isSafeInteger(input.bytes) || input.bytes < 1)) throw new Error("checkpoint_size_invalid");
     const id = randomUUID(); const now = new Date();
