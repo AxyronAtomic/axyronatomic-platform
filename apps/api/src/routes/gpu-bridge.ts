@@ -63,7 +63,7 @@ gpuBridge.get("/summary", async (c) => {
       workers: workers.rows,
       experiments: experiments.rows,
       jobs: jobs.rows,
-      status: "gpu_bridge_postgres_read_only_admin",
+      status: "gpu_bridge_postgres_admin_partial",
       realColabValidated: false,
     });
   }
