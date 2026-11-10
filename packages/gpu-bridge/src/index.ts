@@ -27,5 +27,6 @@ export * from "./storage/presigned.ts";
 export * from "./storage/transfers.ts";
 export * from "./storage/postgres-sessions.ts";
 export * from "./persistence/postgres-workers.ts";
+export * from "./persistence/postgres-idempotency.ts";
 export * from "./persistence/postgres-report.ts";
 export * from "./persistence/postgres-admin.ts";

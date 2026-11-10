@@ -151,20 +151,14 @@ test("PostgreSQL heartbeat only activates a non-revoked, unexpired worker", asyn
   let queryText = "";
   let params: unknown[] = [];
   const pool = {
-    async connect() {
-      return {
-        async query(sql: string, values: unknown[] = []) {
-          queryText = sql;
-          params = values;
-          return { rowCount: 1, rows: [] };
-        },
-        release() {},
-      };
+    async query(sql: string, values: unknown[] = []) {
+      queryText = sql;
+      params = values;
+      return { rowCount: 1, rows: [] };
     },
   } as any;
-  const { heartbeatPgWorker } = await import("./persistence/postgres-admin.ts");
-  const result = await heartbeatPgWorker(pool, "worker-1", { utilization: 0.5 });
-  assert.deepEqual(result, { ok: true });
+  const { heartbeatPgWorker } = await import("./persistence/postgres-workers.ts");
+  await heartbeatPgWorker(pool, "worker-1", { utilization: 0.5 });
   assert.match(queryText, /token_revoked_at IS NULL/);
   assert.match(queryText, /token_expires_at IS NULL OR token_expires_at >/);
   assert.match(queryText, /status IN \('registered','active','stale','disconnected'\)/);
@@ -174,14 +168,9 @@ test("PostgreSQL heartbeat only activates a non-revoked, unexpired worker", asyn
 
 test("PostgreSQL heartbeat rejects revoked or expired workers", async () => {
   const pool = {
-    async connect() {
-      return {
-        async query() { return { rowCount: 0, rows: [] }; },
-        release() {},
-      };
-    },
+    async query() { return { rowCount: 0, rows: [] }; },
   } as any;
-  const { heartbeatPgWorker } = await import("./persistence/postgres-admin.ts");
+  const { heartbeatPgWorker } = await import("./persistence/postgres-workers.ts");
   await assert.rejects(() => heartbeatPgWorker(pool, "worker-1"), /worker_not_authorized/);
 });
 
