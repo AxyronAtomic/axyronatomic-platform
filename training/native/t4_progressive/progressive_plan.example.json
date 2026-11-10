@@ -1,0 +1,64 @@
+{
+  "plan_version": "t4-progressive-v1",
+  "audited_engine_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
+  "merge_commit_pr16": "c6e8009724eded2cb96c709bb6256b64eb43860e",
+  "hf_repo_id": "AxyronAtomic/AXYRON-ATOMIC-2",
+  "notes": [
+    "Example only. Generate a plan with progressive_train.py init-plan for full default ladder."
+  ],
+  "safety": {
+    "require_t4": true,
+    "stop_on_oom_or_memory_failure": true,
+    "stop_on_non_finite_loss": true,
+    "allow_memory_override": false,
+    "enforce_memory_check": true,
+    "test_split_used_for_training": false,
+    "manual_execution_only": true
+  },
+  "publish": {
+    "enabled": false,
+    "repo_id": "AxyronAtomic/AXYRON-ATOMIC-2",
+    "every_n_successful_runs": 0,
+    "publish_only_verified": true,
+    "never_overwrite_existing_versions": true,
+    "no_per_step_upload": true,
+    "require_integrity_and_lineage": true,
+    "token_source": "COLAB_SECRETS_OR_ENV_ONLY"
+  },
+  "ladder": [
+    {
+      "id": "probe-micro",
+      "kind": "memory_probe",
+      "description": "Short probe; independent native experiment.",
+      "tokenizer": {
+        "vocab_size": 300
+      },
+      "model_config_kwargs": {
+        "context_length": 64,
+        "n_layers": 2,
+        "d_model": 64,
+        "n_heads": 4,
+        "d_ff": 256,
+        "dropout": 0.0
+      },
+      "training": {
+        "steps": 2,
+        "batch_size": 1,
+        "grad_accum_steps": 1,
+        "learning_rate": 0.0003,
+        "eval_interval": 2,
+        "eval_batches": 1,
+        "checkpoint_interval": 1,
+        "warmup_steps": 0,
+        "scheduler": "cosine",
+        "precision": "fp16",
+        "device": "cuda",
+        "enforce_memory_check": true,
+        "allow_memory_override": false
+      },
+      "evaluation": {
+        "max_new_tokens": 8
+      }
+    }
+  ]
+}

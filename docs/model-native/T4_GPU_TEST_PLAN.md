@@ -15,7 +15,7 @@ El notebook clona/obtiene el repo y crea: `ENGINE_DIR` en `7046540...` y `PREP_D
 ## 2. Referencias obligatorias
 
 - Repositorio: `korzadi/axyronatomic-platform`
-- Rama: `feat/phase11-native-completion`, PR **#16 abierta y sin fusionar** (no usar `main`)
+- Rama: `feat/phase11-native-completion`, PR **#16 fusionada en `main`** (`c6e8009724eded2cb96c709bb6256b64eb43860e`) (no usar `main`)
 - Motor auditado: `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20`
 - Prep T4: SHA completo del commit de preparación publicado en PR #16 (explícito en notebook/preflight)
 
@@ -80,5 +80,5 @@ El notebook clona/obtiene el repo y crea: `ENGINE_DIR` en `7046540...` y `PREP_D
 - No entrenamiento grande, no GPU de pago, no ejecución automática.
 - No subir secretos/`.env`/corpus privado.
 - No modificar/desplegar VPS, DB, backups o servicios.
-- No modificar `main`, no fusionar PR #16, no cambiar arquitectura/motor sin aprobación.
+- No modificar `main` directamente (trabajar en rama/PR nueva sin fusionar), no cambiar arquitectura/motor sin aprobación.
 - Sin evidencia real completa no declarar preparación aprobada ni prueba T4 ejecutada.
