@@ -11,7 +11,7 @@ import { authorizeWorkerJobAction, revokeJobAuthorizationsForWorker } from "./co
 import { HttpWorkerClient } from "./transport/http-worker-client.ts";
 import { LocalFsObjectStore } from "./storage/persistent.ts";
 import { uploadWithResume } from "./storage/persistent.ts";
-import { verifyStoredCheckpoint } from "./transfer/checkpoints.ts";
+import { verifyStoredCheckpointManifest } from "./transfer/checkpoints.ts";
 
 const cfg = { architecture: "decoder", init: "random" as const, tokenizer: { strategy: "train_new" as const }, corpus: { id: "c" }, training: { objective: "causal_lm", maxSteps: 10, gradientAccumulation: 2, gradientCheckpointing: true, optimizer: "adamw", scheduler: "cosine", checkpointEverySteps: 5, evaluationEverySteps: 5 } };
 function setup() {
@@ -66,6 +66,6 @@ test("persistent portable local adapter + resume hash/manifest verification (dev
   assert.ok(up.receipt.sha256);
   const badResume = await uploadWithResume(store, "exp/job/ckpt.bin", bytes, "deadbeef").catch(e => e);
   assert.match(String(badResume), /resume_hash_mismatch/);
-  const v = await verifyStoredCheckpoint(store, { checkpointId: "c", jobId: "j", objectKey: "exp/job/ckpt.bin", sha256: up.sha256, bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
+  const v = await verifyStoredCheckpointManifest(store, { checkpointId: "c", jobId: "j", objectKey: "exp/job/ckpt.bin", sha256: up.sha256, bytes: bytes.byteLength, createdAt: new Date().toISOString(), resumable: true });
   assert.equal(v.ok, true);
 });
