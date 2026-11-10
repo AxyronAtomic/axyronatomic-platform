@@ -17,10 +17,12 @@ export function verifyQvaPayWebhookSignature(secret: string, raw: string, header
   const timestamp = timestampHeader == null ? NaN : Number(timestampHeader);
   const nowSeconds = Math.floor(Date.now() / 1000);
   if (!Number.isSafeInteger(timestamp) || Math.abs(nowSeconds - timestamp) > 300) return false;
-  const candidates = [headers.get("x-qvapay-signature"), headers.get("x-signature"), headers.get("signature")].filter(Boolean) as string[];
-  if (!candidates.length) return false;
+  // Merchant invoice webhooks have one documented signature header. Do not accept
+  // undocumented aliases: they blur the boundary with unrelated webhook contracts.
+  const signature = headers.get("x-qvapay-signature");
+  if (!signature || !/^sha256=[a-f0-9]{64}$/i.test(signature.trim())) return false;
   const expected = createHmac("sha256", secret).update(raw).digest("hex");
-  return candidates.some(sig => safeEqualHex(sig.trim().replace(/^sha256=/i, ""), expected));
+  return safeEqualHex(signature.trim().slice("sha256=".length).toLowerCase(), expected);
 }
 
 webhooks.post("/qvapay", async (c) => {
@@ -30,20 +32,31 @@ webhooks.post("/qvapay", async (c) => {
   if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
   let body: any = {};
   try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json" }, 400); }
-  const providerInvoiceId = String(body.transaction_uuid ?? body.uuid ?? body.invoice_id ?? body.id ?? body.remote_id ?? "");
-  const status = String(body.status ?? body.state ?? "").toLowerCase();
-  if (!providerInvoiceId) return c.json({ ok: false, error: "invalid_payload" }, 400);
+  // Merchant invoice contract only: TopUp's "uuid" payload is intentionally rejected.
+  const providerInvoiceId = typeof body.transaction_uuid === "string" ? body.transaction_uuid.trim() : "";
+  const remoteId = typeof body.remote_id === "string" ? body.remote_id.trim() : "";
+  const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
+  if (!providerInvoiceId || !remoteId || !["pending", "paid", "cancelled"].includes(status)) {
+    return c.json({ ok: false, error: "invalid_merchant_invoice_payload" }, 400);
+  }
 
   if (isPg()) {
     return c.json(await tx(async (cx) => {
       const r = await cx.query(`SELECT * FROM invoices WHERE provider_invoice_id=$1 FOR UPDATE`, [providerInvoiceId]);
       const inv = r.rows[0];
       if (!inv) {
-        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.ignored','provider_invoice',$2,$3::jsonb,$4)`, [randomUUID(), providerInvoiceId, JSON.stringify({ status }), new Date()]);
+        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.ignored','provider_invoice',$2,$3::jsonb,$4)`, [randomUUID(), providerInvoiceId, JSON.stringify({ status, remoteId }), new Date()]);
         return { ok: true, ignored: true, idempotent: false };
       }
+      // remote_id is the merchant's external invoice identifier. Matching only the
+      // provider UUID is insufficient: a valid event for another local order must
+      // never credit this account.
+      if (String(inv.id) !== remoteId) {
+        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.correlation_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, remoteId }), new Date()]);
+        return { ok: false, error: "invoice_correlation_mismatch" };
+      }
       if (inv.status === "paid") return { ok: true, idempotent: true };
-      if (status === "paid" || status === "completed" || status === "success") {
+      if (status === "paid") {
         if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
         const paidAmount = Number(body.amount);
         const expectedAmountCents = Number(inv.amount_cents);
@@ -66,9 +79,8 @@ webhooks.post("/qvapay", async (c) => {
             [randomUUID(), inv.user_id, Math.trunc(credits), inv.id, `qvapay:${providerInvoiceId}`, new Date()]);
         }
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.paid','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, credits }), new Date()]);
-      } else if (["failed", "canceled", "cancelled", "expired", "rejected"].includes(status)) {
-        const st = status === "cancelled" ? "canceled" : status;
-        await cx.query(`UPDATE invoices SET status=$1 WHERE id=$2 AND status<>'paid'`, [st, inv.id]);
+      } else if (status === "cancelled") {
+        await cx.query(`UPDATE invoices SET status='canceled' WHERE id=$1 AND status='pending'`, [inv.id]);
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.status','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ status, providerInvoiceId }), new Date()]);
       }
       return { ok: true };
@@ -77,11 +89,15 @@ webhooks.post("/qvapay", async (c) => {
 
   const inv = state.db.select().from(invoices).where(eq(invoices.providerInvoiceId, providerInvoiceId)).get();
   if (!inv) {
-    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.ignored", targetType: "provider_invoice", targetId: providerInvoiceId, metaJson: JSON.stringify({ status }), createdAt: new Date() }).run();
+    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.ignored", targetType: "provider_invoice", targetId: providerInvoiceId, metaJson: JSON.stringify({ status, remoteId }), createdAt: new Date() }).run();
     return c.json({ ok: true, ignored: true, idempotent: false });
   }
+  if (inv.id !== remoteId) {
+    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
+    return c.json({ ok: false, error: "invoice_correlation_mismatch" }, 409);
+  }
   if (inv.status === "paid") return c.json({ ok: true, idempotent: true });
-  if (status === "paid" || status === "completed" || status === "success") {
+  if (status === "paid") {
     const paidAmount = Number(body.amount);
     const expectedAmountCents = Number(inv.amountCents);
     const meta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
@@ -125,8 +141,8 @@ webhooks.post("/qvapay", async (c) => {
       }).run();
     }).immediate();
     if (idempotent) return c.json({ ok: true, idempotent: true });
-  } else if (["failed", "canceled", "cancelled", "expired", "rejected"].includes(status)) {
-    state.db.update(invoices).set({ status: status === "cancelled" ? "canceled" : (status as any) }).where(eq(invoices.id, inv.id)).run();
+  } else if (status === "cancelled") {
+    state.db.update(invoices).set({ status: "canceled" }).where(and(eq(invoices.id, inv.id), eq(invoices.status, "pending"))).run();
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date() }).run();
   }
   return c.json({ ok: true });
