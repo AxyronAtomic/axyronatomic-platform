@@ -20,6 +20,7 @@ class NativeGrowthTests(unittest.TestCase):
             seed=123,
         )
         self.model = AtomicTorchDecoder(self.config).eval()
+        self.assertEqual(self.config.model_name, "AXYRON ATOMIC — Autonomous Evolution Engine")
         self.tokens = torch.randint(0, self.config.vocab_size, (2, 12))
 
     def test_depth_growth_preserves_existing_function_and_weights(self):
@@ -34,6 +35,7 @@ class NativeGrowthTests(unittest.TestCase):
         self.assertTrue(torch.allclose(before, after, atol=1e-6, rtol=1e-6))
         self.assertEqual(grown.config.n_layers, 4)
         self.assertGreater(grown.parameter_count(), self.model.parameter_count())
+        self.assertEqual(manifest["model_name"], "AXYRON ATOMIC — Autonomous Evolution Engine")
         self.assertTrue(manifest["existing_context_function_preserved_at_initialization"])
         self.assertFalse(manifest["optimizer_state_migrated"])
 
