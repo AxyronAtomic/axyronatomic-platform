@@ -1,6 +1,6 @@
 # T4 GPU manual test preparation (audited, commit-coherent)
 
-- **Audited native engine commit** (must be checked out as engine): `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (branch `feat/phase11-native-completion`, PR #16 open, not merged)
+- **Audited native engine commit** (must be checked out as engine): `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (branch `feat/phase11-native-completion`, PR #16 merged into `main` as `c6e8009724eded2cb96c709bb6256b64eb43860e`)
 - **T4 preparation commit** (contains these scripts/notebook/runbook): set explicitly to the full SHA of the published prep commit on PR #16. Prep commit must be a descendant of the audited engine commit.
 - **Purpose**: prepare a **manual** Colab NVIDIA T4 (16 GB) validation of the audited native engine. **Not executed here. Not approved until checkout/coherence is resolved and real T4 evidence exists.**
 
