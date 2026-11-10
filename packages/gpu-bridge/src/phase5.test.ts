@@ -106,6 +106,13 @@ test("idempotency failure and abandon outcomes are fenced by the active lease", 
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=? WHERE request_id=?").run(Date.now()-1000, expiredFailRequest.requestId);
   assert.equal(failIdempotentRequest(db, w.id, expiredFailRequest.requestId, expiredFailClaim.ownerToken, 500, { error:"late_failure" }), false);
 
+  const expiredCompleteRequest = { ...base, requestId:"req-complete-expired-1", nonce:"nonce-complete-expired", idempotencyKey:"req-complete-expired-1" };
+  const expiredCompleteClaim = await claimIdempotentRequest(db, expiredCompleteRequest);
+  assert.equal(expiredCompleteClaim.kind, "fresh");
+  if (expiredCompleteClaim.kind !== "fresh") throw new Error("expected fresh expired-complete claim");
+  sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=? WHERE request_id=?").run(Date.now()-1000, expiredCompleteRequest.requestId);
+  assert.equal(completeIdempotentRequest(db, w.id, expiredCompleteRequest.requestId, expiredCompleteClaim.ownerToken, 200, { ok:true, late:true }), false);
+
   const expiredAbandonRequest = { ...base, requestId:"req-abandon-expired-12", nonce:"nonce-abandon-expired-1", idempotencyKey:"req-abandon-expired-12" };
   const expiredAbandonClaim = await claimIdempotentRequest(db, expiredAbandonRequest);
   assert.equal(expiredAbandonClaim.kind, "fresh");
