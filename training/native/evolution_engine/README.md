@@ -39,3 +39,12 @@ See [the artifact and Hugging Face release policy](../../../docs/model-native/MO
 - each operation opens its own connection, allowing concurrent local processes to serialize writes through SQLite.
 
 The registry stores experiment specifications and audit metadata only. It does not store model weights, datasets, optimizer states, run metrics, or secrets; it does not schedule or launch training. It is a single-database local persistence layer, not a distributed registry or a production multi-host service. Backups, retention, access control, and deployment-specific durability still require an operational design.
+
+
+## Validation comparison and champion registry
+
+- `evaluation.py` accepts immutable validation-only reports and compares them against a versioned policy with explicit metric direction, minimum improvement, regression tolerance, required metrics, and a fixed evaluation-suite ID.
+- Test-split reports are rejected at construction; missing required metrics, suite mismatches, non-finite values, and unacceptable regressions fail closed.
+- `champion.py` stores the current champion pointer and append-only promotion history in SQLite. Promotion requires a passing comparison, matching candidate/report digests, an expected revision, and a separate explicit operator approval.
+- The champion registry stores hashes and metadata, not checkpoint bytes. It does not independently inspect checkpoint files or prove that an externally supplied report was honestly generated. Evidence verification and policy governance remain upstream requirements.
+- The registry is local SQLite, not distributed/high-availability storage. It does not trigger rollback automatically; it preserves the previous champion identity in history for a separately controlled rollback workflow.
