@@ -106,7 +106,7 @@ Un checkpoint de entrenamiento del preset se estima en ~116,13 GiB (pesos FP32 +
 
 No se puede dar una duración o coste responsable sin throughput medido (tokens/s), cantidad de tokens objetivo, precio/horas de GPU, paralelismo, tiempo de comunicación, fallos y número de reanudaciones. Fórmula: `horas = tokens_objetivo / tokens_por_segundo / 3600`; `coste = horas_GPU_por_tipo × tarifa_verificada`. No se han supuesto tarifas ni se ha contratado/provisionado hardware.
 
-**Dictamen M8 (análisis histórico):** el preset intermedio de 10,39B no cabe en una T4 de 16 GB con el trainer actual. La meta final del proyecto se actualiza a 250B parámetros. Este informe no contiene una estimación completa de memoria/coste ni una validación de viabilidad para 250B. La ruta requiere arquitectura distribuida, sharding de parámetros y estados del optimizador, estrategia de interconexión, offload, checkpoint/recovery y campañas de medición multi-nodo antes de afirmar viabilidad.
+**Dictamen M8 (análisis histórico):** el preset intermedio de 10,39B no cabe en una T4 de 16 GB con el trainer actual. La meta final del proyecto se actualiza a 250B parámetros y 125.000 tokens de contexto. Este informe no contiene una estimación completa de memoria/coste ni una validación de viabilidad para 250B. La ruta requiere arquitectura distribuida, una arquitectura de contexto largo validada para 125K, sharding de parámetros y estados del optimizador, estrategia de interconexión, offload, checkpoint/recovery y campañas de medición multi-nodo antes de afirmar viabilidad.
 
 ## Corpus y derechos
 
