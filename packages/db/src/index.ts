@@ -8,3 +8,4 @@ export * from "./migrate-postgres.ts";
 export { initDbRuntime, initDbRuntimeSync, getDbRuntime, closeDbRuntime, resolveDbMode, type DbMode, type DbRuntime } from "./runtime.ts";
 export { isPgDb, ledgerApi } from "./runtime-select.ts";
 export { tx, q } from "./pg.ts";
+export * from "./postgres-ledger.ts";
