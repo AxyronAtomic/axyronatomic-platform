@@ -1,17 +1,78 @@
-# QvaPay — referencia oficial verificada (lectura docs públicas, 2026-11-09)
+# QvaPay — referencia oficial verificada
 
-Base: `https://api.qvapay.com` (docs). Auth app: headers `app-id` + `app-secret`. Auth usuario: `Authorization: Bearer <token>`.
+**Última revisión documental:** 2026-11-10  
+**Base API:** `https://api.qvapay.com`
 
-## Endpoints v2 verificados en docs
-- `POST /v2/info` — info app.
-- `POST /v2/balance` — `{ "balance": <number USD> }`.
-- `POST /v2/create_invoice` — body: `amount` (>0, max 100000), `description` (1-255), `remote_id` (1-255), opcionales `webhook` (URL), `products[]`, `expire_at` ISO8601 futuro. Respuesta: `app_id`, `amount`, `description`, `remote_id`, `transaction_uuid`, `expire_at`, `url` (`https://www.qvapay.com/pay/<transaction_uuid>`).
+Esta nota distingue el contrato de facturas merchant del contrato TopUp. Los contratos son referencias de documentación pública; no implican que se hayan ejecutado transacciones ni que las credenciales del propietario hayan sido probadas.
 
-## TopUp webhook (doc “TopUp Webhook”)
-- POST JSON a `webhook_url` configurada al crear TOPUP. Headers: `Content-Type: application/json`; si TOPUP creado con app credentials, `x-qvapay-signature: sha256=<hex>` (HMAC-SHA256 del **raw body** con `app-secret`) y `x-qvapay-timestamp`.
-- Payload: `uuid`, `status` ("paid"), `is_partial`, `amount` USD acreditado string, `requested_usd`, `received_crypto`, `coin`, `tx_id`, `paid_at`.
-- Reintentos: hasta 3 con backoff `[0s,5s,30s]`; 2xx éxito; 4xx (salvo 429) no reintenta; 429/5xx/timeout reintenta. Responder rápido; ser idempotente por `uuid`.
+## Autenticación
 
-## No asumido
-- Firma exacta de webhooks de **factura merchant** (`/v2/create_invoice`) no fue confirmada en la página leída; TopUp webhook sí documenta firma HMAC con `app-secret`. La plataforma debe soportar verificación configurable y **no acreditar sin verificación cuando aplique**.
-- Suscripciones recurrentes automáticas: no confirmadas; tratar como facturas/renovación manual hasta verificación oficial.
+- Backend merchant `/v2/*`: headers `app-id` y `app-secret`.
+- Bearer token: endpoints de usuario que actúan en nombre de una cuenta.
+- El secreto de aplicación es servidor-only; no debe exponerse en frontend, logs, respuestas API o Git.
+
+Referencia: https://www.qvapay.com/docs
+
+## Facturas merchant
+
+### Crear factura
+
+`POST /v2/create_invoice` con app credentials.
+
+Campos requeridos:
+- `amount`: mayor que 0; máximo documentado 100,000.
+- `description`: 1–255 caracteres.
+- `remote_id`: identificador externo de la plataforma, 1–255 caracteres.
+
+Campos opcionales: `webhook`, `products[]`, `expire_at` (ISO 8601 futuro).
+
+La respuesta documentada incluye `transaction_uuid`, `remote_id`, `amount`, `expire_at` y `url`.
+
+Referencia: https://www.qvapay.com/docs/merchants/create-invoice
+
+### Webhook merchant
+
+La guía oficial de cobros documenta un POST con payload:
+- `transaction_uuid`
+- `remote_id`
+- `status`
+- `amount`
+- `signed`, `created_at`, `updated_at` (según ejemplo)
+
+Headers:
+- `x-qvapay-signature: sha256=<hex>`
+- `x-qvapay-timestamp: <unix_seconds>`
+
+Firma: HMAC-SHA256 del cuerpo HTTP exacto, sin parsear, con `app-secret`. Rechazar firma ausente/inválida, timestamp fuera de ventana y comparar en tiempo constante. Para reconciliación/confirmación server-side, la guía de integración cita `POST /v2/transactions/:uuid`.
+
+Referencia: https://www.qvapay.com/docs/miniapps/payments
+
+### Listado de transacciones merchant
+
+`POST /v2/transactions`, app credentials; body opcional `page` (default 1) y `take` (default 30, máximo 100). Respuesta incluye transacciones con `uuid`, `amount`, `remote_id`, `status`, `created_at`, `updated_at`. Estados listados en la documentación: `pending`, `paid`, `cancelled`.
+
+Referencia: https://www.qvapay.com/docs/merchants/transactions
+
+## TopUp — contrato distinto
+
+`POST /api/topup` crea un depósito cripto y permite `webhook_url`. Si se autentica con app credentials, el webhook lleva HMAC en `x-qvapay-signature` y timestamp. Payload documentado: `uuid`, `status`, `is_partial`, `amount`, `requested_usd`, `received_crypto`, `coin`, `tx_id`, `paid_at`.
+
+No reutilizar el parser de TopUp para facturas merchant ni al revés.
+
+Referencia: https://www.qvapay.com/docs/merchants/topup-webhook
+
+## Cobros recurrentes y reembolsos
+
+La introducción de QvaPay menciona cobros automáticos autorizados; esta revisión no ha establecido el contrato completo necesario para suscripciones (consentimiento/mandato, endpoint exacto, límites, revocación, fallos y reintentos). No asumir un mecanismo de renovación automática.
+
+No se verificó un endpoint oficial merchant de reembolso en las páginas consultadas. No inventar endpoint, firma ni estado. Mantener reembolsos externos como bloqueados hasta verificar documentación oficial específica.
+
+## Estado de validación
+
+- Contrato documental de crear factura merchant: **verificado en documentación pública**.
+- Contrato documental de firma webhook merchant: **verificado en documentación pública**.
+- Contrato documental de TopUp webhook: **verificado por separado**.
+- Credenciales del propietario / llamadas autenticadas: **no probadas en esta fase**.
+- Transacciones test-mode: **no ejecutadas**.
+- Pagos/reembolsos productivos: **no ejecutados**.
+- Integración de producción: **no validada**.
