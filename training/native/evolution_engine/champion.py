@@ -177,6 +177,8 @@ class ChampionRegistry:
             raise ChampionPromotionRejectedError("comparison_candidate_identity_mismatch")
         if comparison.candidate_report_sha256 != validation_report_sha256:
             raise ChampionPromotionRejectedError("candidate_validation_evidence_mismatch")
+        if comparison.candidate_checkpoint_sha256 != checkpoint_sha256:
+            raise ChampionPromotionRejectedError("candidate_checkpoint_evidence_mismatch")
         comparison_payload = {
             "policy_id": comparison.policy_id,
             "suite_id": comparison.suite_id,
@@ -184,6 +186,8 @@ class ChampionRegistry:
             "candidate_experiment_id": comparison.candidate_experiment_id,
             "incumbent_report_sha256": comparison.incumbent_report_sha256,
             "candidate_report_sha256": comparison.candidate_report_sha256,
+            "incumbent_checkpoint_sha256": comparison.incumbent_checkpoint_sha256,
+            "candidate_checkpoint_sha256": comparison.candidate_checkpoint_sha256,
             "eligible": comparison.eligible,
             "reasons": list(comparison.reasons),
             "comparisons": [
@@ -192,7 +196,8 @@ class ChampionRegistry:
                 for c in comparison.comparisons
             ],
         }
-        comparison_sha = __import__("hashlib").sha256(
+        import hashlib
+        comparison_sha = hashlib.sha256(
             json.dumps(comparison_payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest()
         now = _now()
