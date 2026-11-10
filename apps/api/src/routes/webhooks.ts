@@ -44,6 +44,7 @@ webhooks.post("/qvapay", async (c) => {
       }
       if (inv.status === "paid") return { ok: true, idempotent: true };
       if (status === "paid" || status === "completed" || status === "success") {
+        if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
         const paidAmount = Number(body.amount);
         const expectedAmountCents = Number(inv.amount_cents);
         const meta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
@@ -55,7 +56,8 @@ webhooks.post("/qvapay", async (c) => {
         if (!Number.isSafeInteger(credits) || credits <= 0 || inv.kind !== "credits") {
           return { ok: false, error: "invalid_invoice_credit_metadata" };
         }
-        await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status<>'paid'`, [new Date(), JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }), inv.id]);
+        const transitioned = await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id`, [new Date(), JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }), inv.id]);
+        if (transitioned.rowCount !== 1) throw new Error("invoice_payment_state_conflict");
         // grant via SQL idempotent ledger insert under same tx
         if (credits > 0) {
           await cx.query(`INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at)
