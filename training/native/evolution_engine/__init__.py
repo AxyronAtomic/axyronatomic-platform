@@ -19,6 +19,10 @@ from .champion import (
     ChampionRecord, ChampionRegistry, ChampionRegistryError,
     ChampionRevisionConflictError,
 )
+from .evidence import (
+    EvidenceClaims, EvidenceVerificationError, SignedEvidence,
+    VerifiedEvidence, sign_evidence, verify_evidence,
+)
 
 __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
@@ -32,4 +36,6 @@ __all__ = [
     "ChampionRegistry", "ChampionRecord", "ChampionEvent",
     "ChampionRegistryError", "ChampionNotFoundError",
     "ChampionRevisionConflictError", "ChampionPromotionRejectedError",
+    "EvidenceClaims", "SignedEvidence", "VerifiedEvidence",
+    "EvidenceVerificationError", "sign_evidence", "verify_evidence",
 ]
