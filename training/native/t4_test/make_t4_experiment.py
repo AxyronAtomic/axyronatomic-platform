@@ -34,7 +34,7 @@ def main(argv=None) -> int:
     parser.add_argument("--prep-repo-root", default=None, help="T4 prep scripts checkout")
     parser.add_argument("--expected-engine-commit", default=AUDITED_ENGINE_COMMIT)
     parser.add_argument("--expected-commit", dest="expected_engine_commit_alias")
-    parser.add_argument("--expected-prep-commit", default=None)
+    parser.add_argument("--expected-prep-commit", required=True, help="Exact immutable T4 preparation commit SHA")
     parser.add_argument("--corpus-jsonl", required=True)
     parser.add_argument("--out-dir", required=True)
     parser.add_argument("--seed", type=int, default=42)
@@ -63,6 +63,8 @@ def main(argv=None) -> int:
     engine_repo = Path(args.engine_repo_root_alias or args.engine_repo_root).resolve()
     prep_repo = Path(args.prep_repo_root or engine_repo).resolve()
     expected_engine = args.expected_engine_commit_alias or args.expected_engine_commit
+    if len(args.expected_prep_commit) != 40 or any(ch not in "0123456789abcdef" for ch in args.expected_prep_commit.lower()):
+        raise SystemExit("expected_prep_commit_must_be_full_40_char_sha")
     sys.path.insert(0, str(engine_repo / "training" / "native"))
 
     from atomic_native.config import AtomicModelConfig
