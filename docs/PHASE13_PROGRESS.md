@@ -25,18 +25,18 @@ These are engineering estimates, not certification:
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 23 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. Since then, subscription checkout/renewal/cancellation, subscription webhook activation and the provider-UUID unique index/migrations were added. Those latest commits are not included in that successful run; current head still requires a fresh CI run.
+The API test file currently defines 23 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. A later run `42854172618` on `befa97f` passed typecheck and native-torch but failed two DB tests because their expected SQLite migration count still said 5 after the new provider-UUID index migration. The test expectations were updated in `ca47933`; profile migrations and email-verification gating were added after that. Latest head still requires a fresh CI run.
 
 ## Work-package breakdown
 
 | # | Work package | Implemented | Remaining / evidence |
 |---:|---|---:|---|
 | 1 | Registration and login | 90% | Core flows exist; login now requires verified email; production hardening remains |
-| 2 | Email verification | 80% | Hashed one-use token, optional Resend delivery, frontend verification page and safe resend flow; provider delivery not tested |
+| 2 | Email verification | 80% | Hashed one-use token, optional Resend delivery, frontend verification page, resend flow and login gate; provider delivery not tested |
 | 3 | Account recovery | 70% | Reset token, optional email delivery, reset page and session revocation added; end-to-end provider test pending |
 | 4 | Sessions and permissions | 75% | Session listing/logout/logout-all and reset revocation exist; expiry, suspension and rotation matrix incomplete |
 | 5 | Roles and RBAC | 55% | Default-deny permission matrix and granular admin mutation guards added; persisted roles remain only user/admin |
-| 6 | Profiles and accounts | 75% | Editable display name, account summary and session controls added; preferences and full account lifecycle remain |
+| 6 | Profiles and accounts | 75% | Editable display name, SQLite/PostgreSQL migrations, account summary and session controls added; preferences and full account lifecycle remain |
 | 7 | Activity history | 75% | User-scoped activity endpoint and account UI added; retention policy and exhaustive audit coverage pending |
 | 8 | Plans and subscriptions | 65% | Customer checkout, manual renewal invoices, listing/cancellation and invoice idempotency added; period state machine and production billing still need tests |
 | 9 | Credits and ledger | 60% | Reuse of Phase 7 ledger and invoice credit grant exists; commercial lifecycle invariants need dedicated tests |
