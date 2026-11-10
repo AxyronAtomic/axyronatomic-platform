@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main, master, "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*", "phase/*"]
+    branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*"]
   pull_request:
 jobs:
   test:
@@ -38,7 +38,6 @@ jobs:
           node --test --import tsx tests/integration/*.integration.test.ts
 
   native-torch:
-    if: ${{ !startsWith(github.ref, 'refs/heads/phase/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
