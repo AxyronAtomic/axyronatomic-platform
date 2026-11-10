@@ -12,7 +12,9 @@ test("fixed window aligns timestamps to deterministic window boundaries", () => 
 
 test("local development/test limiter blocks requests above the configured threshold", async () => {
   const previous = process.env.APP_ENV;
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
   process.env.APP_ENV = "test";
+  delete process.env.TRUST_PROXY_HEADERS;
   resetLocalRateLimitStateForTests();
   const app = new Hono();
   app.get("/limited", rateLimit({ bucket: "rate-limit-test", limit: 2, windowMs: 60_000 }), (c) => c.json({ ok: true }));
@@ -26,20 +28,45 @@ test("local development/test limiter blocks requests above the configured thresh
     resetLocalRateLimitStateForTests();
     if (previous === undefined) delete process.env.APP_ENV;
     else process.env.APP_ENV = previous;
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
+  }
+});
+
+test("production refuses a shared unknown client identity when trusted proxy headers are disabled", async () => {
+  const previous = process.env.APP_ENV;
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
+  process.env.APP_ENV = "production";
+  delete process.env.TRUST_PROXY_HEADERS;
+  const app = new Hono();
+  app.get("/limited", rateLimit({ bucket: "rate-limit-production-identity", limit: 2, windowMs: 60_000 }), (c) => c.json({ ok: true }));
+  try {
+    const response = await app.request("/limited");
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, "rate_limit_client_identity_unavailable");
+  } finally {
+    if (previous === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = previous;
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
   }
 });
 
 test("production fails closed when a shared PostgreSQL limiter is unavailable", async () => {
   const previous = process.env.APP_ENV;
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
   process.env.APP_ENV = "production";
+  process.env.TRUST_PROXY_HEADERS = "true";
   const app = new Hono();
   app.get("/limited", rateLimit({ bucket: "rate-limit-production-test", limit: 2, windowMs: 60_000 }), (c) => c.json({ ok: true }));
   try {
-    const response = await app.request("/limited");
+    const response = await app.request("/limited", { headers: { "cf-connecting-ip": "192.0.2.10" } });
     assert.equal(response.status, 503);
     assert.equal((await response.json()).error, "rate_limit_store_unavailable");
   } finally {
     if (previous === undefined) delete process.env.APP_ENV;
     else process.env.APP_ENV = previous;
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
   }
 });

@@ -36,3 +36,31 @@ test("PostgreSQL rate limit is shared across independent API app instances", { s
     await closeDbRuntime();
   }
 });
+
+test("PostgreSQL rate-limit window never moves backwards on out-of-order timestamps", { skip: !databaseUrl }, async () => {
+  await initState();
+  const bucket = `pg-out-of-order-${randomUUID()}`;
+  const identity = "synthetic-out-of-order-client";
+  const key = createHash("sha256").update(`${bucket}:${identity}`).digest("hex");
+  const limiter = rateLimit({ bucket, limit: 5, windowMs: 60_000, key: () => identity });
+  const app = new Hono().get("/", limiter, (c) => c.json({ ok: true }));
+  const originalNow = Date.now;
+  try {
+    Date.now = () => 60_001;
+    assert.equal((await app.request("/")).status, 200);
+    Date.now = () => 59_999;
+    assert.equal((await app.request("/")).status, 200);
+    let row = await state.pg.query("SELECT window_start,request_count FROM rate_limit_buckets WHERE bucket_key=$1", [key]);
+    assert.equal(new Date(row.rows[0].window_start).getTime(), 60_000);
+    assert.equal(Number(row.rows[0].request_count), 1);
+    Date.now = () => 60_002;
+    assert.equal((await app.request("/")).status, 200);
+    row = await state.pg.query("SELECT window_start,request_count FROM rate_limit_buckets WHERE bucket_key=$1", [key]);
+    assert.equal(new Date(row.rows[0].window_start).getTime(), 60_000);
+    assert.equal(Number(row.rows[0].request_count), 2);
+  } finally {
+    Date.now = originalNow;
+    await state.pg.query("DELETE FROM rate_limit_buckets WHERE bucket_key=$1", [key]).catch(() => {});
+    await closeDbRuntime();
+  }
+});
