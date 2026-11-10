@@ -226,6 +226,10 @@ def _read_verified_payload(path):
         "tokenizer_hash": payload.get("tokenizer_hash"),
         "corpus_hash": payload.get("corpus_hash"),
         "lineage": payload.get("lineage"),
+        "training": payload.get("training"),
+        "metrics": payload.get("metrics"),
+        "authenticity": payload.get("authenticity"),
+        "growth": payload.get("growth"),
     }
     for key, value in expected_manifest.items():
         if checkpoint_manifest.get(key) != value:
