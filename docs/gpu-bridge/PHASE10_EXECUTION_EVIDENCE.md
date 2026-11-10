@@ -400,3 +400,16 @@ Changed file: `apps/api/src/routes/gpu-bridge.ts`
 Commit: `5efc5f6435b8cc26412bda8225e538bff171c4ef`
 
 This is partial read-only compatibility, not completion of PostgreSQL administrative support. No test, typecheck, build, or live PostgreSQL runtime was executed for this change. The result is source-level only.
+
+## 17. PostgreSQL admin summary data minimization — 2026-11-10
+
+A follow-up security review found that the initial PostgreSQL `/summary` implementation used `SELECT *` on `worker_sessions`. That could expose the stored `token_hash` in an administrative API response, and raw PostgreSQL snake_case fields did not preserve the camelCase shape returned by the SQLite controllers.
+
+Correction committed to `phase/10-gpu-bridge`:
+- Replaced wildcard worker selection with an explicit allowlist of operational fields. `token_hash`, token expiry/revocation metadata, and other credential fields are not returned.
+- Explicitly aliased PostgreSQL columns to the camelCase response contract for workers, experiments, and jobs.
+- Kept the summary read-only; all PostgreSQL administrative mutations remain fail-closed with HTTP 503 until individually implemented.
+
+Commit: `843cd06d1e756237803f8a22fc69030a94d19dc9`.
+
+This is a source-level correction only. No API test, typecheck, PostgreSQL integration test, or build was executed in this environment. The summary still needs an automated regression test asserting that credential fields are absent and that the response shape matches SQLite. This does not resolve the broader Phase 10/master divergence or establish production readiness.
