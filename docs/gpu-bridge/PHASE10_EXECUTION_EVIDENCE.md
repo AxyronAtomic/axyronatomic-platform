@@ -91,12 +91,12 @@ The Phase 10 work branch was re-compared against `master` after the source chang
 |---|---:|---:|---:|---:|
 | phase/06-corrective-hardening | 2 | 0 | 1 | 8 |
 | phase/07-postgresql | 0 | 0 | 0 | 0 |
-| phase/08-object-storage | 3 | 0 | 4 | 358 |
-| phase/09-cloud-portability | 6 | 0 | 12 | 284 |
-| phase/10-gpu-bridge | 3 | 0 | 3 | 120 |
-| phase/11-native-model | 20 | 0 | 19 | 220 |
+| phase/08-object-storage | 3 | 0 | 4 | 360 |
+| phase/09-cloud-portability | 6 | 0 | 12 | 313 |
+| phase/10-gpu-bridge | 4 | 0 | 3 | 149 |
+| phase/11-native-model | 20 | 0 | 19 | 221 |
 | phase/12-commercial-inference | 9 | 0 | 7 | 117 |
-| phase/13-saas-payments | 21 | 0 | 14 | 684 |
+| phase/13-saas-payments | 21 | 0 | 14 | 641 |
 | phase/14-security-quality | 11 | 0 | 10 | 517 |
 | phase/15-production-launch | 1 | 0 | 1 | 70 |
 | main | 0 | 0 | 0 | 0 |
