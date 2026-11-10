@@ -25,7 +25,7 @@ These are engineering estimates, not certification:
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 20 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. GitHub Actions currently reports no workflow runs/checks for the draft PR head. Do not interpret test source as passing evidence.
+The API test file currently defines 20 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. The only observed CI run was on earlier head `c3e42b4`: `native-torch` passed, but API typecheck failed on a syntax error in `billing.ts` lines 286/294. That syntax error was corrected in later commits (including `cdcca1e`), but GitHub has not produced a rerun for the latest head. Therefore the current branch remains UNVERIFIED; do not interpret test source as passing evidence.
 
 ## Work-package breakdown
 
@@ -79,9 +79,9 @@ The API test file currently defines 20 test cases, including new webhook-contrac
 ## Branch/dependency snapshot
 
 - Phase 7 branch compares identical to `master` (0 commits ahead).
-- Phase 9 branch is 5 commits ahead of `master`; it has 12 changed files. Its cloud portability changes are not integrated into `master` yet. Review/apply only the relevant safe dependencies before any merge.
-- Phase 12 branch is 3 commits ahead of `master`, but its only current diff against `master` is `docs/PHASE12_EXECUTION_STATUS.md`; the code changes from the earlier Phase 12 PR are already represented in the base source. Confirm exact integration history before phase closure.
-- Phase 13 is isolated on its own branch and has an open draft PR #35 to `master`.
+- Phase 9 branch is 7 commits ahead of `master`; it has 12 changed files. Its cloud portability changes are not integrated into `master` yet. Review/apply only the relevant safe dependencies before any merge.
+- Phase 12 branch is 12 commits ahead of `master` with 7 changed files at the latest compare. Its dependency delta is not fully integrated into `master`; inspect the exact diff and integrate only required, reviewed dependencies before final Phase 13 merge.
+- Phase 13 is isolated on its own branch and has an open draft PR #35 to `master`; latest comparison: 38 commits ahead, 0 behind, 16 changed files.
 - Phase 14 and other phase branches remain separate; do not merge unrelated work into Phase 13.
 
 ## Safety / release decision
