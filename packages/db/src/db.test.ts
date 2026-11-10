@@ -68,6 +68,7 @@ test("ledger rejects unsafe integer credit amounts", () => {
     /amount_must_be_non_negative_safe_integer/,
   );
   assert.equal(getBalance(db, userId), 0);
+  assert.throws(() => reserveCredits(db, userId, Number.MAX_SAFE_INTEGER + 1, "unsafe-job"), /invalid_amount/);
   sqlite.close();
 });
 
