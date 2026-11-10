@@ -1,5 +1,11 @@
 # Phase 11 — AXYRON ATOMIC — Autonomous Evolution Engine (native model)
 
+## Official target scale
+
+- **Parameter target:** 250B.
+- **Context target:** 125,000 tokens (125K) per sequence.
+- Both are design targets, not implemented or validated model capabilities. The current experimental decoder uses learned absolute position embeddings and standard causal attention; this is not yet an approved long-context architecture. Before claiming 125K support, select and implement a scalable positional-encoding strategy (for example, a validated RoPE/long-context variant), efficient attention, long-context training data/curriculum, and tests for position extrapolation, retrieval across the full window, memory/throughput, and quality degradation. The current code config validation limit is being raised to 125,000 only; that alone does not establish runtime feasibility.
+
 ## Intended model specialization
 
 The target specialization is cybersecurity engineering, software engineering, and advanced reasoning. See [ATOMIC2_SPECIALIZATION.md](ATOMIC2_SPECIALIZATION.md) for domain priorities, dataset requirements, and evaluation gates. These are intended capabilities, not claims about a trained model.
