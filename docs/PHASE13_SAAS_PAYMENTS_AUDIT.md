@@ -99,3 +99,34 @@ Official references:
 - No real payments, live API calls, account changes, secret use, deployments or VPS changes were performed.
 - No payment credential or secret belongs in this repository.
 - **Phase 13 is not complete and must not merge into `master` yet.** Merge only after implementation, CI/integration/concurrency evidence and independent review satisfy the phase gates. Never touch `main`.
+
+
+## 7. Implementation update — 2026-11-10
+
+The first implementation cycle is now present on `phase/13-saas-payments`:
+
+- Optional Resend email delivery adapter added for email verification and password reset; no email delivery was executed in this review.
+- Frontend routes added for verification and password-reset links.
+- Default-deny role/permission matrix added; admin mutation routes now request granular permissions. Persisted roles remain `user` and `admin`; adding delegated staff roles requires a separately migrated role model.
+- User-scoped activity history API and account UI added; audit metadata is intentionally not exposed.
+- Merchant webhook now requires only `x-qvapay-signature`, verifies raw-body HMAC and timestamp, rejects TopUp payloads, and checks `remote_id` equals the local invoice ID before crediting.
+- Regression tests were added for signature aliases, TopUp separation, remote_id mismatch, RBAC default-deny and activity privacy.
+
+**Current estimated implementation:** 54% across the 18 work packages.  
+**Current-branch validation:** no CI runs or passing checks are available yet. The API test file contains 17 test cases, but this branch's tests/build have not been run.  
+**Real payment validation:** 0%. Production validation: 0%.
+
+See `docs/PHASE13_PROGRESS.md` for the work-package percentages and remaining tasks.
+
+### Updated assessment of previous gaps
+
+| Area | Updated status |
+|---|---|
+| Email delivery | Adapter and UI flow implemented; provider delivery/end-to-end remains unverified |
+| Password recovery | Adapter/UI flow and session revocation implemented; end-to-end remains unverified |
+| RBAC | Permission catalogue, default-deny and admin mutation guards implemented; only persisted user/admin roles |
+| Activity | User-scoped API/UI implemented; retention and full audit coverage remain |
+| Merchant webhook | Strict documented signature header and remote_id correlation implemented; durable inbox and PostgreSQL race tests remain |
+| Subscription checkout/renewal | Still incomplete |
+| Refund workflow | Still blocked pending safe manual compensation design and provider contract evidence |
+| Reconciliation | Still incomplete |
