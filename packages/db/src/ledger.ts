@@ -15,7 +15,7 @@ const CREDIT_TYPES = new Set<LedgerType>(["grant_subscription", "grant_purchase"
 const TERMINAL_JOB_STATUSES = new Set<InferenceJobStatus>(["succeeded", "failed", "canceled"]);
 
 function assertAmount(amount: number) {
-  if (!Number.isInteger(amount) || amount < 0) throw new Error("amount_must_be_non_negative_integer");
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new Error("amount_must_be_non_negative_safe_integer");
 }
 
 function asTx<T>(db: AppDb, fn: () => T): T {
