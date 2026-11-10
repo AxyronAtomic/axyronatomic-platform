@@ -59,5 +59,14 @@ try:
     corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
     with self.assertRaisesRegex(ValueError,"resume_model_config_mismatch"):
      load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu")
+ def test_training_rejects_validation_split_too_short_for_context(self):
+   import tempfile
+   from atomic_native.torch_train import train_native
+   texts=["native atomic training sample " * 8 for _ in range(4)]
+   tokenizer=ByteBPETokenizer.train(texts,vocab_size=280)
+   cfg=AtomicModelConfig(vocab_size=len(tokenizer),context_length=8,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
+   with tempfile.TemporaryDirectory() as td:
+    with self.assertRaisesRegex(ValueError,"validation_tokens_must_exceed_context_length"):
+     train_native(cfg,tokenizer,texts,["tiny"],output_dir=td,steps=1,batch_size=1,device="cpu")
 except ImportError: pass
 if __name__=='__main__': unittest.main()
