@@ -77,7 +77,8 @@ class NativeManifestFlowTests(unittest.TestCase):
         _, _, passed_train, passed_validation = mocked_train.call_args.args[:4]
         self.assertEqual(passed_train, train_texts)
         self.assertEqual(passed_validation, [row["text"] for row in self.ingested["manifest"]["validation"]])
-        self.assertTrue(mocked_train.call_args.kwargs["corpus_verified"])
+        self.assertNotIn("corpus_verified", mocked_train.call_args.kwargs)
+        self.assertIsNotNone(mocked_train.call_args.kwargs.get("_verified_corpus_token"))
         self.assertNotIn("test", str(mocked_train.call_args))
 
     def test_low_level_training_is_marked_unverified(self):
@@ -96,9 +97,12 @@ class NativeManifestFlowTests(unittest.TestCase):
             self.assertFalse(record["corpus_verified"])
             self.assertEqual(record["training"]["corpus_verified"], False)
         with tempfile.TemporaryDirectory() as td:
-            with self.assertRaisesRegex(ValueError, "verified_corpus_requires_manifest_hash"):
+            with self.assertRaisesRegex(ValueError, "train_native_cannot_be_marked_corpus_verified"):
                 train_native(config, tokenizer, texts, validation, output_dir=td,
                              steps=1, device="cpu", corpus_verified=True)
+            with self.assertRaisesRegex(ValueError, "train_native_cannot_be_marked_corpus_verified"):
+                train_native(config, tokenizer, texts, validation, output_dir=td,
+                             steps=1, device="cpu", corpus_verified=False)
 
     def test_training_batches_use_train_split_only(self):
         texts = ["train-only content alpha " * 8 for _ in range(4)]

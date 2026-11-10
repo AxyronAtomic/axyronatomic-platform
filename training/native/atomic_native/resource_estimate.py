@@ -96,9 +96,10 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
             "parameter count follows torch_model.py's untied-embedding decoder",
             "parameters, gradients, and AdamW moments remain FP32 during training",
             "autocast adds a conservative 2-byte-per-parameter temporary cast-copy allowance",
-            "activation estimate is a planning proxy, not a measured peak",
+            "activation estimate is a planning proxy, not measured peak memory",
             "training checkpoint includes FP32 weights, two FP32 AdamW moments, and an int64 step",
             "no sharding, offload, optimizer compression, or gradient-checkpointing savings assumed",
+            "free CUDA memory checks use mem_get_info before model creation when available; they are not measured training peaks",
         ),
         fp16_weights_gib=parameters * 2 / BYTES_PER_GIB,
         bf16_weights_gib=parameters * 2 / BYTES_PER_GIB,
@@ -124,17 +125,53 @@ def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32") ->
 
 
 def required_memory_gib(estimate: ResourceEstimate, safety_margin: float = 0.1) -> float:
-    if not isinstance(safety_margin, (int, float)) or not 0.0 <= float(safety_margin) < 1.0:
+    if not isinstance(safety_margin, (int, float)) or isinstance(safety_margin, bool) or not 0.0 <= float(safety_margin) < 1.0:
         raise ValueError("invalid_safety_margin")
     return estimate.total_estimate_gib * (1.0 + float(safety_margin))
 
 
+def evaluate_memory_fit(estimate: ResourceEstimate, *, total_memory_gib: float, free_memory_gib: float,
+                        safety_margin: float = 0.1, allow_override: bool = False) -> dict:
+    """Evaluate estimated training memory against device memory.
+
+    ``free_memory_gib`` should be the real free CUDA memory before model creation
+    when available. The activation figure remains a planning proxy, not measured
+    peak memory. ``allow_override`` only suppresses rejection; it does not change
+    the estimate.
+    """
+    for name, value in (("total_memory_gib", total_memory_gib), ("free_memory_gib", free_memory_gib)):
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+            raise ValueError(f"{name}_must_be_positive")
+    required_with_margin_gib = required_memory_gib(estimate, safety_margin)
+    sufficient = float(free_memory_gib) >= required_with_margin_gib
+    result = {
+        "total_memory_gib": float(total_memory_gib),
+        "free_memory_gib": float(free_memory_gib),
+        "estimated_training_floor_gib": estimate.fp32_adamw_training_floor_gib,
+        "estimated_mixed_precision_floor_gib": estimate.mixed_precision_training_floor_gib,
+        "estimated_activation_proxy_gib": estimate.activation_estimate_gib,
+        "estimated_mixed_precision_overhead_gib": estimate.mixed_precision_overhead_gib,
+        "estimated_total_gib": estimate.total_estimate_gib,
+        "safety_margin": float(safety_margin),
+        "required_with_margin_gib": required_with_margin_gib,
+        "sufficient": sufficient,
+        "override_used": bool(allow_override and not sufficient),
+        "activation_is_measured_peak": False,
+    }
+    if not sufficient and not allow_override:
+        raise ValueError(
+            f"insufficient_free_memory_for_estimated_training:required_gib={required_with_margin_gib:.2f}:"
+            f"free_gib={float(free_memory_gib):.2f}:total_gib={float(total_memory_gib):.2f}"
+        )
+    return result
+
+
 def validate_hardware(estimate: ResourceEstimate, available_memory_gib: float,
                       safety_margin: float = 0.1, allow_override: bool = False) -> None:
-    if not isinstance(available_memory_gib, (int, float)) or isinstance(available_memory_gib, bool) or available_memory_gib <= 0:
-        raise ValueError("available_memory_gib_must_be_positive")
-    required = required_memory_gib(estimate, safety_margin)
-    if required > float(available_memory_gib) and not allow_override:
-        raise ValueError(
-            f"insufficient_memory_for_estimated_training:required_gib={required:.2f}:available_gib={float(available_memory_gib):.2f}"
-        )
+    evaluate_memory_fit(
+        estimate,
+        total_memory_gib=available_memory_gib,
+        free_memory_gib=available_memory_gib,
+        safety_margin=safety_margin,
+        allow_override=allow_override,
+    )

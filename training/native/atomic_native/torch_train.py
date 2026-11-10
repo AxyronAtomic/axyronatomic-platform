@@ -19,10 +19,11 @@ from .config import AtomicModelConfig, sha256_text
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
 from .lineage import write_lineage
-from .resource_estimate import estimate_for_config, validate_hardware
+from .resource_estimate import evaluate_memory_fit, estimate_for_config, validate_hardware
 from .tokenizer import ByteBPETokenizer
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
+_OFFICIAL_CORPUS_VERIFIED_TOKEN = object()
 
 
 def seed_everything(seed):
@@ -261,17 +262,24 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
                  steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
                  eval_batches=10, checkpoint_interval=500, resume=None, device=None,
-                 corpus_manifest_hash=None, corpus_verified=False, warmup_steps=0,
+                 corpus_manifest_hash=None, warmup_steps=0,
                  scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                  max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                 allow_memory_override=False, save_interrupt=True):
+                 allow_memory_override=False, save_interrupt=True, **kwargs):
     """Low-level text API.
 
-    This function accepts caller-supplied train/validation texts. It cannot prove
-    that those texts came from a verified manifest. Use ``train_from_manifest`` for
-    the protected official flow; low-level callers must pass ``corpus_verified=True``
-    only after performing equivalent manifest and contamination verification.
+    Accepts caller-supplied train/validation texts and cannot prove manifest
+    provenance. It always records ``corpus_verified=false``. Use
+    ``train_from_manifest`` for the protected official flow.
     """
+    if "corpus_verified" in kwargs:
+        raise ValueError("train_native_cannot_be_marked_corpus_verified")
+    token = kwargs.pop("_verified_corpus_token", None)
+    if kwargs:
+        raise TypeError(f"train_native_got_unexpected_arguments:{','.join(sorted(kwargs))}")
+    corpus_verified = token is _OFFICIAL_CORPUS_VERIFIED_TOKEN
+    if corpus_verified and not corpus_manifest_hash:
+        raise ValueError("verified_corpus_requires_manifest_hash")
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("steps_batch_size_and_learning_rate_must_be_positive")
     if eval_interval < 1 or eval_batches < 1:
@@ -282,8 +290,6 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         raise ValueError("grad_accum_steps_must_be_positive")
     if max_grad_norm <= 0:
         raise ValueError("max_grad_norm_must_be_positive")
-    if corpus_verified and not corpus_manifest_hash:
-        raise ValueError("verified_corpus_requires_manifest_hash")
     config.validate()
     if not validation_texts:
         raise ValueError("validation_corpus_required")
@@ -296,10 +302,21 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     seed_everything(config.seed)
     device = resolve_device(device)
     dtype = precision_dtype(precision, device)
+    memory_check = None
     if enforce_memory_check and torch.device(device).type == "cuda":
         estimate = estimate_for_config(config, batch_size=batch_size, precision=precision)
-        total_gib = torch.cuda.get_device_properties(torch.device(device)).total_memory / (1024 ** 3)
-        validate_hardware(estimate, total_gib, allow_override=allow_memory_override)
+        device_index = torch.device(device).index
+        if device_index is None:
+            device_index = torch.cuda.current_device()
+        free_bytes, total_bytes = torch.cuda.mem_get_info(device_index)
+        gib = 1024 ** 3
+        memory_check = evaluate_memory_fit(
+            estimate,
+            total_memory_gib=total_bytes / gib,
+            free_memory_gib=free_bytes / gib,
+            safety_margin=0.1,
+            allow_override=allow_memory_override,
+        )
     model = AtomicTorchDecoder(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
@@ -402,7 +419,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
             "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
             "corpus_verified": corpus_verified,
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
-            "training_config": training_config}
+            "training_config": training_config, "memory_check": memory_check}
 
 
 def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs=None,
@@ -410,8 +427,8 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
     """Protected official flow: verify a manifest, isolate splits, learn tokenizer on train only.
 
     The test split is never passed to training. The tokenizer is learned exclusively
-    from the manifest's train split. The low-level ``train_native`` API remains
-    available for controlled experiments but is marked as caller-supplied text.
+    from the manifest's train split. The low-level ``train_native`` API remains available for controlled
+    experiments but cannot be marked corpus-verified by the caller.
     """
     for key in ("corpus_manifest_hash", "corpus_verified"):
         if key in train_kwargs:
@@ -439,7 +456,7 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         raise ValueError("manifest_tokenizer_vocab_size_mismatch")
     result = train_native(
         config, tokenizer, train_texts, validation_texts, output_dir=output_dir,
-        corpus_manifest_hash=manifest_hash, corpus_verified=True, **train_kwargs,
+        corpus_manifest_hash=manifest_hash, _verified_corpus_token=_OFFICIAL_CORPUS_VERIFIED_TOKEN, **train_kwargs,
     )
     result.update({
         "tokenizer": tokenizer,

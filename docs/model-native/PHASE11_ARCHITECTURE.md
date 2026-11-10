@@ -11,13 +11,13 @@ The target specialization is cybersecurity engineering, software engineering, an
 - Deterministic byte-level BPE tokenizer trained from the authorized training split only.
 - Corpus manifest with train/validation/test split, normalization, exact SHA-256 deduplication, per-document hashes, license, source, provenance, and permission-reference metadata.
 - Authorized JSONL ingestion with deterministic split assignment and cross-split contamination checks.
-- Protected manifest flow that verifies manifests, isolates splits, and marks low-level text training as unverified.
+- Protected manifest flow that verifies manifests, isolates splits, and records corpus verification only after that flow. The low-level text API cannot be marked corpus-verified by callers.
 - Manifest and document hashes verified before PyTorch training; the official training flow does not read the test split.
 - AdamW training loop with gradient clipping, warmup plus linear/cosine scheduling, gradient accumulation, optional autocast, validation loss, checkpoint save/resume, GradScaler recovery, checkpoint digest verification, and strict native-lineage checks.
 - Checkpoint lineage records `initialization=random_normal`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`.
 - Local inference with temperature, top-k, top-p, EOS, seed, and context truncation.
 - Split and domain evaluation with JSON reports; domain evaluation computes completion-only token cross-entropy.
-- Resource estimates for target configurations, including an explicit 10B preset and hardware fit checks.
+- Resource estimates for target configurations, including an explicit 10B preset and CUDA pre-creation memory-fit checks (total/free/estimate/margin/override), with activations as planning proxy.
 
 See [NATIVE_ENGINE.md](NATIVE_ENGINE.md) for the engine contract and [PHASE11_EVIDENCE.md](PHASE11_EVIDENCE.md) for verification evidence.
 
