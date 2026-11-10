@@ -374,3 +374,20 @@ Corrective changes:
 - Updated unit tests assert the recovered-owner marker and nonce policy. The isolated PostgreSQL report test now also deletes the idempotency row after a successful request and verifies the retained nonce rejects re-execution with HTTP-equivalent 409 response and no second job write.
 
 **Verification:** these tests are authored but not executed. The PostgreSQL integration case requires an isolated test database. This hardening does not change the outstanding requirements for full master reconciliation, admin PostgreSQL routes, CI, typecheck, and build.
+
+## 15. Follow-up source audit — 2026-11-10
+
+A source-level review of the PostgreSQL worker/report paths found and corrected two edge cases:
+
+- **Unassigned checkpoint claim:** when a training job had no `worker_session_id`, the report transaction allowed the worker through its initial ownership check but its checkpoint update required an already-matching worker ID. The checkpoint update now atomically binds the job to the reporting worker with `COALESCE`, while its compare-and-set predicate permits only an unassigned job or the same worker. The checkpoint row and job binding remain in the same transaction as the idempotent terminal response.
+- **Malformed token expiry:** PostgreSQL driver values may be returned as either `Date` or string. The worker route previously relied on JavaScript relational coercion, which does not safely compare arbitrary date strings to a `Date`. Expiry is now parsed explicitly and invalid timestamps fail closed as expired credentials.
+
+Files changed in this update:
+- `packages/gpu-bridge/src/persistence/postgres-report.ts`
+- `apps/api/src/routes/gpu-bridge-worker.ts`
+
+Commits:
+- `0b36731104ed4d0d87de9a7585593f95c57b40e4`
+- `8aa260637aa9bb712ce3883e8178f60eb03db956`
+
+These corrections are source-reviewed only. No typecheck, unit test, PostgreSQL integration test, build, or live worker session was executed in this environment. The administrative PostgreSQL router is still fail-closed with HTTP 503 and remains unfinished. The branch is still divergent from `master`; do not merge or claim Phase 10 complete.
