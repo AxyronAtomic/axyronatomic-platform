@@ -334,3 +334,19 @@ test("provider transaction UUID cannot be attached to two local invoices", async
   state.db.insert(invoices).values({ id: firstId, userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${firstId}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run();
   assert.throws(() => state.db.insert(invoices).values({ id: randomUUID(), userId: u.userId, kind: "credits", amountCents: 100, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `provider-unique:${randomUUID()}`, metaJson: JSON.stringify({ credits: 1 }), createdAt: new Date() }).run());
 });
+
+
+test("profile display name is editable only for the authenticated account", async () => {
+  const u1 = await regLogin("profileone");
+  const u2 = await regLogin("profiletwo");
+  const update = await app.request("/api/auth/profile", { method: "PATCH", headers: u1.h, body: JSON.stringify({ displayName: "Axyron Member" }) });
+  assert.equal(update.status, 200);
+  const me1 = await app.request("/api/auth/me", { headers: u1.h });
+  const me1Body = await me1.json();
+  assert.equal(me1Body.user.displayName, "Axyron Member");
+  const me2 = await app.request("/api/auth/me", { headers: u2.h });
+  const me2Body = await me2.json();
+  assert.notEqual(me2Body.user.displayName, "Axyron Member");
+  const invalid = await app.request("/api/auth/profile", { method: "PATCH", headers: u1.h, body: JSON.stringify({ displayName: " " }) });
+  assert.equal(invalid.status, 400);
+});
