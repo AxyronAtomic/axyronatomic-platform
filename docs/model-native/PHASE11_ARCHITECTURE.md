@@ -7,7 +7,7 @@ The target specialization is cybersecurity engineering, software engineering, an
 ## Implemented engineering scaffold
 
 - Native decoder-only Transformer in PyTorch with causal self-attention and next-token loss.
-- Trainable matrix weights initialized locally from a deterministic normal distribution under the explicit contract `init=random`; LayerNorm scales start at one and biases at zero. No pretrained model import, adapter, teacher, or distillation path. No pretrained model import, adapter, teacher, or distillation path.
+- Trainable matrix weights initialized locally from a deterministic normal distribution under the explicit contract `init=random`; LayerNorm scales start at one and biases at zero. No pretrained model import, adapter, teacher, or distillation path.
 - Deterministic byte-level BPE tokenizer trained from the authorized training split only.
 - Corpus manifest with train/validation/test split, normalization, exact SHA-256 deduplication, per-document hashes, license, source, provenance, and permission-reference metadata.
 - Authorized JSONL ingestion with deterministic split assignment and cross-split contamination checks.
