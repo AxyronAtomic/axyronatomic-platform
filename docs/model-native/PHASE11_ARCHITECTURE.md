@@ -1,9 +1,13 @@
 # Phase 11 — AXYRON ATOMIC 2 native model
 
-## Intended model specialization\n\nThe target specialization is cybersecurity engineering, software engineering, and advanced reasoning. See [ATOMIC2_SPECIALIZATION.md](ATOMIC2_SPECIALIZATION.md) for the domain priorities, dataset requirements, and evaluation gates. These are intended capabilities, not claims about a trained model.\n\n## Implemented engineering scaffold
+## Intended model specialization
+
+The target specialization is cybersecurity engineering, software engineering, and advanced reasoning. See [ATOMIC2_SPECIALIZATION.md](ATOMIC2_SPECIALIZATION.md) for the domain priorities, dataset requirements, and evaluation gates. These are intended capabilities, not claims about a trained model.
+
+## Implemented engineering scaffold
 
 - Native decoder-only Transformer in PyTorch with causal self-attention and next-token loss.
-- All weights initialized locally with deterministic random initialization; no pretrained model import or teacher path.
+- Trainable matrix weights are initialized locally from a deterministic normal distribution; LayerNorm scales use ones and biases use zeros. No pretrained model import or teacher path.
 - Deterministic byte-level BPE tokenizer trained from the authorized training split only.
 - Corpus manifest with train/validation/test split, normalization, exact SHA-256 deduplication, per-document hashes, license, source, provenance, and explicit authorization metadata.
 - Manifest and document hashes verified before PyTorch training; test split is not read by the training CLI.
