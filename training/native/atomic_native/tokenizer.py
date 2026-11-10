@@ -29,7 +29,7 @@ class ByteBPETokenizer:
     def train(cls, texts, vocab_size=512):
         if vocab_size < 256:
             raise ValueError("vocab_size_must_be_at_least_256")
-        sequences = [list(text.encode("utf-8")) for text in texts if text]
+        sequences = [[bytes([b]) for b in text.encode("utf-8")] for text in texts if text]
         merges = []
         target = vocab_size - 256
         for _ in range(target):
