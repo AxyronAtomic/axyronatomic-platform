@@ -201,7 +201,7 @@ test("rejects malformed remote multipart part numbers", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(
-    "<ListPartsResult><Part><ETag>\\"etag-1\\"</ETag><ChecksumSHA256>AAAA</ChecksumSHA256></Part></ListPartsResult>",
+    `<ListPartsResult><Part><ETag>"etag-1"</ETag><ChecksumSHA256>AAAA</ChecksumSHA256></Part></ListPartsResult>`,
     { status: 200 },
   );
   try {
