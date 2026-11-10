@@ -78,11 +78,28 @@ The API test file currently defines 23 test cases, including new webhook-contrac
 
 ## Branch/dependency snapshot
 
-- Phase 7 branch compares identical to `master` (0 commits ahead).
-- Phase 9 branch is 7 commits ahead of `master`; it has 12 changed files. Its cloud portability changes are not integrated into `master` yet. Review/apply only the relevant safe dependencies before any merge.
-- Phase 12 branch is 12 commits ahead of `master` with 7 changed files at the latest compare. Its dependency delta is not fully integrated into `master`; inspect the exact diff and integrate only required, reviewed dependencies before final Phase 13 merge.
-- Phase 13 is isolated on its own branch and has an open draft PR #35 to `master`; latest comparison: 38 commits ahead, 0 behind, 16 changed files.
-- Phase 14 and other phase branches remain separate; do not merge unrelated work into Phase 13.
+Latest GitHub comparison against `master` (commit counts are unique commits ahead; all listed branches are 0 commits behind at this snapshot):
+
+| Branch | Ahead | Behind | Changed files | Changes |
+|---|---:|---:|---:|---:|
+| `phase/06-corrective-hardening` | 5 | 0 | 2 | 57 |
+| `phase/07-postgresql` | 1 | 0 | 1 | 48 |
+| `phase/08-object-storage` | 10 | 0 | 9 | 641 |
+| `phase/09-cloud-portability` | 7 | 0 | 12 | 318 |
+| `phase/10-gpu-bridge` | 9 | 0 | 3 | 177 |
+| `phase/11-native-model` | 31 | 0 | 20 | 258 |
+| `phase/12-commercial-inference` | 14 | 0 | 8 | 130 |
+| `phase/13-saas-payments` | 58 | 0 | 22 | 1,370 |
+| `phase/14-security-quality` | 43 | 0 | 26 | 790 |
+| `phase/15-production-launch` | 3 | 0 | 3 | 220 |
+
+- Phase 7 branch currently has a one-file documentation delta against `master`; the Phase 7 code dependency is already represented in the current base source.
+- Phase 9 has 7 commits / 12 files not yet integrated into `master`; it includes edge-runtime split and portability guards. Review before integration where relevant.
+- Phase 12 has 14 commits / 8 files not yet integrated into `master`; it modifies inference API, GPU orchestrator and chat integration. Phase 13 does not merge it implicitly.
+- Phase 14 has 43 commits / 26 files and overlaps Phase 13 in `apps/api/src/routes/auth.ts` and `apps/api/src/routes/billing.ts`; reconcile these changes before combining the branches.
+- Phase 13 remains isolated in draft PR #35 to `master`; it is 58 commits ahead, 0 behind. Do not merge before fresh CI and acceptance.
+- Phase 6, 8, 10, 11 and 15 remain separate branches; do not merge unrelated work into Phase 13.
+- Never modify `main`.
 
 ## Safety / release decision
 
