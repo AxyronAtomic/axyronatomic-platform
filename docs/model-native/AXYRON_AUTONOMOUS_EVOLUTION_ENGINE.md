@@ -56,6 +56,19 @@ grown_model, growth_manifest = grow_native_model(
 # Recreate optimizer and scheduler before the next training stage.
 ```
 
+### Growth checkpoint handoff
+
+`atomic_native.growth.save_growth_checkpoint(parent_path, child_path, grown_model, growth_manifest)` adds a verified checkpoint handoff:
+
+- Verifies the parent's checkpoint digest, native lineage, and configuration hash.
+- Confirms every parent tensor is preserved in the grown model (the position table may only append rows).
+- Writes a new standard resumable checkpoint and refuses to overwrite the parent.
+- Carries forward tokenizer/corpus hashes and the parent training step.
+- Records the parent checkpoint digest and growth manifest in the child checkpoint.
+- Creates a fresh AdamW optimizer with empty moment state; scheduler state is deliberately reset. The next `train_native(..., resume=child_path)` stage reconstructs its scheduler for the new stage.
+
+The parent checkpoint remains untouched. A checkpoint's integrity hash is not a cryptographic identity signature. This handoff does not launch training or claim the expanded model has learned longer context.
+
 ## Controlled evolution cycle
 
 1. Read the latest complete experiment record.
