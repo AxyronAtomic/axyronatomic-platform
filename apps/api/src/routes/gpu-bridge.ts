@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getDb } from "../lib/state.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
@@ -9,7 +10,7 @@ import {
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
-gpuBridge.use("*", requireAuth, requireAdmin);
+gpuBridge.use("*", requireAuth, requireAdmin, auditAdminAccess);
 
 gpuBridge.get("/summary", (c) => {
   const db = getDb();
