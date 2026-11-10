@@ -15,7 +15,7 @@ const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { hasPermission } = await import("./middleware/auth.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices, auditLog } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, auditLog, plans, subscriptions } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -227,4 +227,52 @@ test("RBAC permission matrix denies unknown roles and grants only explicit permi
   assert.equal(hasPermission("user", "credits:adjust"), false);
   assert.equal(hasPermission("billing_admin", "billing:manage"), false, "unconfigured roles fail closed");
   assert.equal(hasPermission("unknown", "admin:write"), false);
+});
+
+
+test("verified subscription invoice activates once and renewal advances one period once", async () => {
+  const u = await regLogin("subflow");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Starter", priceCents: 1500, currency: "USD", interval: "month", includedCredits: 40, active: true, createdAt: new Date() }).run();
+
+  const invoiceId = randomUUID();
+  const providerId = `sub-tx-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "subscription", amountCents: 1500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `sub-intent:${invoiceId}`,
+    metaJson: JSON.stringify({ planId, credits: 40, periodDays: 30, subscriptionAction: "new" }), createdAt: new Date(),
+  }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invoiceId, status: "paid", amount: 15 });
+  const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const headers = { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) };
+  const paid = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(paid.status, 200);
+  const created = state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).get();
+  assert.ok(created);
+  assert.equal(created?.status, "active");
+  assert.equal(getBalance(state.db, u.userId), 40);
+
+  const duplicate = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(duplicate.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 40);
+
+  const priorEnd = new Date(created!.currentPeriodEnd).getTime();
+  const renewalId = randomUUID();
+  const renewalProviderId = `renew-tx-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: renewalId, userId: u.userId, kind: "subscription", amountCents: 1500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: renewalProviderId, idempotencyKey: `renew:${renewalId}`,
+    metaJson: JSON.stringify({ planId, credits: 40, periodDays: 30, subscriptionAction: "renewal", subscriptionId: created!.id }), createdAt: new Date(),
+  }).run();
+  const renewalRaw = JSON.stringify({ transaction_uuid: renewalProviderId, remote_id: renewalId, status: "paid", amount: 15 });
+  const renewalSig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(renewalRaw).digest("hex");
+  const renewalHeaders = { ...headers, "x-qvapay-signature": renewalSig };
+  const renewed = await app.request("/api/webhooks/qvapay", { method: "POST", headers: renewalHeaders, body: renewalRaw });
+  assert.equal(renewed.status, 200);
+  const afterRenewal = state.db.select().from(subscriptions).where(eq(subscriptions.id, created!.id)).get();
+  assert.ok(new Date(afterRenewal!.currentPeriodEnd).getTime() >= priorEnd + 29 * 86400_000);
+  assert.equal(getBalance(state.db, u.userId), 80);
+  const renewalReplay = await app.request("/api/webhooks/qvapay", { method: "POST", headers: renewalHeaders, body: renewalRaw });
+  assert.equal(renewalReplay.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 80);
 });
