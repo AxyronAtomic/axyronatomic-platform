@@ -235,3 +235,82 @@ test("PostgreSQL job creation rolls back if the experiment does not exist", asyn
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(!calls.some((sql) => sql.includes("INSERT INTO training_jobs")));
 });
+
+
+test("PostgreSQL job authorization locks and claims the job before creating scoped authorization", async () => {
+  const calls: string[] = [];
+  const paramsSeen: unknown[][] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values: unknown[] = []) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          paramsSeen.push(values);
+          if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
+          if (normalized.startsWith("SELECT id,status,worker_session_id")) return { rowCount: 1, rows: [{ id: "job-123", status: "queued", worker_session_id: null }] };
+          if (normalized.startsWith("UPDATE training_jobs")) return { rowCount: 1, rows: [] };
+          if (normalized.startsWith("SELECT id FROM job_authorizations")) return { rowCount: 0, rows: [] };
+          if (normalized.startsWith("INSERT INTO job_authorizations")) return { rowCount: 1, rows: [] };
+          if (normalized.startsWith("INSERT INTO audit_log")) return { rowCount: 1, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { authorizePgJobForWorker } = await import("./persistence/postgres-admin.ts");
+  const result = await authorizePgJobForWorker(pool, "admin-123", "job-123", "worker-123", 60, ["poll", "report"]);
+  assert.match(result.id, /^[0-9a-f-]{36}$/i);
+  assert.ok(calls.some((sql) => sql.startsWith("UPDATE training_jobs SET worker_session_id=")));
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO job_authorizations")));
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO audit_log")));
+  const authParams = paramsSeen.find((p, i) => calls[i]?.startsWith("INSERT INTO job_authorizations"));
+  assert.equal(authParams?.[3], JSON.stringify(["poll", "report"]));
+  assert.ok(calls.includes("COMMIT"));
+});
+
+test("PostgreSQL job authorization rejects unsafe actions and rolls back job claims", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          calls.push(sql.trim());
+          if (sql.trim() === "BEGIN" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (sql.includes("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
+          if (sql.includes("SELECT id,status,worker_session_id")) return { rowCount: 1, rows: [{ id: "job-123", status: "queued", worker_session_id: null }] };
+          throw new Error("unexpected_sql");
+        },
+        release() {},
+      };
+    },
+  } as any;
+  const { authorizePgJobForWorker } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => authorizePgJobForWorker(pool, "admin-123", "job-123", "worker-123", 60, ["shell"]), /unknown_or_unsafe_action/);
+  assert.ok(!calls.includes("BEGIN"));
+  assert.ok(!calls.some((sql) => sql.includes("UPDATE training_jobs")));
+});
+
+test("PostgreSQL admin job status enforces transition rules", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          if (normalized === "BEGIN" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id,status FROM training_jobs")) return { rowCount: 1, rows: [{ id: "job-123", status: "queued" }] };
+          throw new Error("unexpected_sql");
+        },
+        release() {},
+      };
+    },
+  } as any;
+  const { updatePgJobStatus } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => updatePgJobStatus(pool, "job-123", "completed"), /invalid_job_transition/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.some((sql) => sql.startsWith("UPDATE training_jobs")));
+});
