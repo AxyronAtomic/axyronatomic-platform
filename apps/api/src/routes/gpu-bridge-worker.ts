@@ -6,7 +6,7 @@ import { getDb } from "../lib/state.ts";
 import {
   verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
-  claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, abandonIdempotentRequest, actionForMessageType,
+  claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, abandonIdempotentRequest, consumeProtocolNonce, actionForMessageType,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridgeWorker = new Hono();
@@ -77,6 +77,13 @@ gpuBridgeWorker.post("/report", async (c) => {
     if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
     ownerToken = claim.ownerToken;
+    // Persist nonce independently of the short-lived response/idempotency record.
+    // Same requestId is allowed for lease recovery; reuse by another request is rejected.
+    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId)) {
+      abandonIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken);
+      ownerToken = null;
+      return c.json({ ok: false, error: "replay_detected", requestId: env.requestId }, 409);
+    }
     const action = actionForMessageType(env.type as any);
     if (env.jobId) {
       try { authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action); }
