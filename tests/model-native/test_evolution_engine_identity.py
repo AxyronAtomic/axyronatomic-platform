@@ -21,10 +21,10 @@ class EvolutionEngineIdentityTests(unittest.TestCase):
             EVOLUTION_ENGINE_NAME,
             "AXYRON ATOMIC — Autonomous Evolution Engine",
         )
-        self.assertEqual(MODEL_ID, "AxyronAtomic/AXYRON-ATOMIC-2")
+        self.assertEqual(MODEL_ID, "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine")
         self.assertEqual(
             MODEL_REPOSITORY_URL,
-            "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2",
+            "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
         )
 
     def test_progressive_plan_carries_canonical_identity(self):
