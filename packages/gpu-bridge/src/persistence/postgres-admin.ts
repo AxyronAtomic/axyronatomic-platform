@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { NativeModelConfig } from "../types.ts";
+import { validateNativeModelConfig } from "../experiments/config.ts";
 
 type PgPoolLike = {
   connect(): Promise<{
@@ -180,6 +182,77 @@ export async function heartbeatPgWorker(pool: PgPoolLike, workerSessionId: strin
     );
     if (updated.rowCount !== 1) throw new Error("worker_not_authorized");
     return { ok: true };
+  } finally {
+    client.release();
+  }
+}
+
+
+/** Creates a validated experiment and audit event in one PostgreSQL transaction. */
+export async function createPgExperiment(
+  pool: PgPoolLike,
+  actorUserId: string,
+  input: { name: string; modelConfig: NativeModelConfig; notes?: string },
+) {
+  if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 160) throw new Error("experiment_name_invalid");
+  const issues = validateNativeModelConfig(input.modelConfig);
+  if (issues.length) throw new Error(`invalid_model_config:${issues.join(",")}`);
+  if (input.notes !== undefined && (typeof input.notes !== "string" || input.notes.length > 4000)) throw new Error("experiment_notes_invalid");
+  const client = await pool.connect();
+  const id = randomUUID();
+  const now = new Date();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO training_experiments
+       (id,name,status,model_config_json,notes,created_by,created_at,updated_at)
+       VALUES ($1,$2,'draft',$3::jsonb,$4,$5,$6,$6)`,
+      [id, input.name.trim(), JSON.stringify(input.modelConfig), input.notes ?? null, actorUserId, now],
+    );
+    await client.query(
+      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,created_at)
+       VALUES ($1,$2,'gpu_bridge.experiment_created','training_experiment',$3,$4)`,
+      [randomUUID(), actorUserId, id, now],
+    );
+    await client.query("COMMIT");
+    return { id };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Queues a job from the persisted experiment configuration, atomically with its audit event. */
+export async function createPgTrainingJob(pool: PgPoolLike, actorUserId: string, experimentId: string) {
+  const client = await pool.connect();
+  const id = randomUUID();
+  const now = new Date();
+  try {
+    await client.query("BEGIN");
+    const experiment = await client.query(
+      "SELECT id, model_config_json FROM training_experiments WHERE id=$1 FOR SHARE",
+      [experimentId],
+    );
+    if (experiment.rowCount !== 1) throw new Error("experiment_not_found");
+    const config = experiment.rows[0].model_config_json;
+    await client.query(
+      `INSERT INTO training_jobs
+       (id,experiment_id,status,config_json,metrics_json,created_by,created_at,updated_at)
+       VALUES ($1,$2,'queued',$3::jsonb,'{}'::jsonb,$4,$5,$5)`,
+      [id, experimentId, JSON.stringify(config), actorUserId, now],
+    );
+    await client.query(
+      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,created_at)
+       VALUES ($1,$2,'gpu_bridge.job_queued','training_job',$3,$4)`,
+      [randomUUID(), actorUserId, id, now],
+    );
+    await client.query("COMMIT");
+    return { id };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
   } finally {
     client.release();
   }
