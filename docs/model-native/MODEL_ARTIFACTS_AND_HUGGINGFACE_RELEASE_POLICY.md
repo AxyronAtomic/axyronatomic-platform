@@ -4,11 +4,11 @@
 
 **Official model name (display name):** `AXYRON ATOMIC — Autonomous Evolution Engine`  
 **Hugging Face organization:** `AxyronAtomic`  
-**Hugging Face artifact repository ID (technical destination, not the model's display name):** `AxyronAtomic/AXYRON-ATOMIC-2`
+**Hugging Face artifact repository ID (technical destination, not the model's display name):** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 
 **Hugging Face organization:** `AxyronAtomic`  
-**Exact model repository ID:** `AxyronAtomic/AXYRON-ATOMIC-2`  
-**Target model URL:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2  
+**Exact model repository ID:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`  
+**Target model URL:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine  
 **Source/platform repository:** `korzadi/axyronatomic-platform`
 
 ## 1. GitHub and Hugging Face have different jobs
@@ -25,12 +25,12 @@ GitHub remains the source of truth for code. Hugging Face becomes the canonical 
 
 ## 2. Canonical identity
 
-The model's official and permanent name is **`AXYRON ATOMIC — Autonomous Evolution Engine`**. Use this exact spelling, capitalization, and em dash in the model card, documentation, training reports, checkpoints' human-readable metadata, UI labels, and release notes. Do not call the model “AXYRON ATOMIC 2” as its official name. The string `AxyronAtomic/AXYRON-ATOMIC-2` is only the case-sensitive Hugging Face repository ID used to store and distribute its artifacts.
+The model's official and permanent name is **`AXYRON ATOMIC — Autonomous Evolution Engine`**. Use this exact spelling, capitalization, and em dash in the model card, documentation, training reports, checkpoints' human-readable metadata, UI labels, and release notes. Do not call the model “AXYRON ATOMIC 2” as its official name. The string `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` is only the case-sensitive Hugging Face repository ID used to store and distribute its artifacts.
 
 All code, manifests, notebooks, training plans, model cards and release metadata must distinguish the two canonical values:
 
 - Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
-- Hugging Face artifact repository ID: `AxyronAtomic/AXYRON-ATOMIC-2`
+- Hugging Face artifact repository ID: `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 
 The owning Hugging Face organization is `AxyronAtomic`. Do not create an alternate `korzadi` namespace, change capitalization, or publish a similarly named duplicate repository.
 
@@ -49,9 +49,9 @@ The project must complete the model implementation before the first real trainin
 7. Train, validate and evaluate with disjoint train/validation/test splits. The test split is held out and used only for final evaluation.
 8. Verify the final checkpoint, native lineage, corpus/tokenizer hashes, metrics, source commit, model dimensions and release evidence.
 9. Package the complete model release bundle and review the model card and metadata.
-10. Publish to `AxyronAtomic/AXYRON-ATOMIC-2` only after the explicit release gates and a separate operator approval.
+10. Publish to `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` only after the explicit release gates and a separate operator approval.
 
-No training run, upload, model-repository creation, publication, or paid compute is authorized merely because this plan exists.
+No training run, upload, publication, or paid compute is authorized merely because this plan exists.
 
 ## 4. Hugging Face release bundle
 
@@ -87,6 +87,6 @@ The current progressive publisher is a release mechanism prepared for a future a
 
 - The canonical Hugging Face organization and repository ID are defined in project configuration.
 - The GitHub platform repository contains code and release tooling, not the final model weights.
-- The Hugging Face target repository is a planned destination; this document does not assert that it has been created, populated, or verified.
+- The owner confirms that the canonical Hugging Face repository has been created. Its privacy, permissions, settings and contents have not yet been independently verified; no model weights or final release are claimed to be published.
 - The complete final model has not yet been declared ready.
 - No final training campaign, checkpoint promotion, or Hugging Face upload is claimed by this policy.
