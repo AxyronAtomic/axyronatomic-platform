@@ -37,7 +37,7 @@ def encode_texts(tokenizer, texts):
 def sample_batch(data, batch_size, context_length, device):
     if data.numel() <= context_length:
         raise ValueError("token_stream_must_exceed_context_length")
-    starts = torch.randint(0, data.numel() - context_length - 1, (batch_size,))
+    starts = torch.randint(0, data.numel() - context_length, (batch_size,))
     x = torch.stack([data[i:i+context_length] for i in starts])
     y = torch.stack([data[i+1:i+context_length+1] for i in starts])
     return x.to(device), y.to(device)
@@ -95,7 +95,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
 
 
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, device):
-    payload = torch.load(path, map_location=device, weights_only=False)
+    manifest_path = path + ".manifest.json"\n    if not os.path.exists(manifest_path):\n        raise ValueError("checkpoint_manifest_missing")\n    with open(path, "rb") as checkpoint_file:\n        actual_digest = hashlib.sha256(checkpoint_file.read()).hexdigest()\n    with open(manifest_path, "r", encoding="utf-8") as manifest_file:\n        checkpoint_manifest = json.load(manifest_file)\n    if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:\n        raise ValueError("checkpoint_digest_mismatch")\n    payload = torch.load(path, map_location=device, weights_only=True)
     if payload.get("format") != "axyron-atomic2-torch-checkpoint-v1":
         raise ValueError("unsupported_checkpoint_format")
     lineage = payload.get("lineage") or {}
