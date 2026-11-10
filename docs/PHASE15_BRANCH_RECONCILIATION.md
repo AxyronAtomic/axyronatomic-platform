@@ -1,6 +1,6 @@
 # Phase 15 — Upstream branch reconciliation report
 
-**Date:** 2026-11-10  
+**Date:** 2026-11-10 (refreshed after Phase 15 CI-trigger change)  
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Working branch:** `phase/15-production-launch`  
 **Comparison baseline:** `master`  
@@ -13,21 +13,21 @@ Counts below are from GitHub compare results retrieved on 2026-11-10. "Ahead" is
 | Branch | Ahead | Behind | Changed paths |
 |---|---:|---:|---:|
 | phase/06-corrective-hardening | 5 | 0 | 2 |
-| phase/07-postgresql | 0 | 0 | 0 |
+| phase/07-postgresql | 1 | 0 | 1 |
 | phase/08-object-storage | 10 | 0 | 9 |
-| phase/09-cloud-portability | 7 | 0 | 12 |
-| phase/10-gpu-bridge | 7 | 0 | 3 |
-| phase/11-native-model | 27 | 0 | 20 |
-| phase/12-commercial-inference | 12 | 0 | 7 |
-| phase/13-saas-payments | 43 | 0 | 19 |
-| phase/14-security-quality | 39 | 0 | 27 |
-| phase/15-production-launch | 2 | 0 | 2 |
+| phase/09-cloud-portability | 8 | 0 | 300 (compare API response capped/large) |
+| phase/10-gpu-bridge | 9 | 0 | 3 |
+| phase/11-native-model | 31 | 0 | 20 |
+| phase/12-commercial-inference | 17 | 0 | 8 |
+| phase/13-saas-payments | 84 | 0 | 25 |
+| phase/14-security-quality | 50 | 0 | 26 |
+| phase/15-production-launch | 4 | 0 | 4 |
 
 These are branch-relative commit counts, not additive project progress. The branches are not a linear chain: their commits are not necessarily contained in the next phase branch. Do not merge them in numeric order without ancestry and conflict review.
 
 ## 2. Immediate reconciliation findings
 
-- Phase 07 is identical to master at this snapshot. Its earlier implementation may already have been integrated; do not cherry-pick based on the branch name alone.
+- Phase 07 now has one commit and one changed path relative to master; inspect that exact change before deciding whether it is additive or already represented elsewhere.
 - Phase 06 contains worker-route and idempotency changes. The idempotency implementation explicitly documents a SQLite-only immediate transaction and says distributed PostgreSQL atomicity is not validated. This is a blocker for any claim of multi-instance production idempotency.
 - Phase 08 adds PostgreSQL transfer-session persistence, resumable object transfer and presigned URLs, plus local tests. These are implementation artifacts, not provider-backed S3 integration or real PostgreSQL concurrency evidence.
 - Phase 09 adds Edge/Node split and import/configuration tests. A branch and test files do not prove deployment portability or a staging runtime.
@@ -36,7 +36,7 @@ These are branch-relative commit counts, not additive project progress. The bran
 - Phase 12 adds inference orchestration changes and tests. Simulated provider responses are not a real inference provider acceptance test.
 - Phase 13 contains substantial auth, billing, webhook, email and UI changes. Its audit still lists material lifecycle, RBAC, renewals, reconciliation and provider verification gaps.
 - Phase 14 contains security middleware/workflows and evidence plans. Its evidence document explicitly marks distributed rate limiting, full auth lifecycle, RBAC coverage, payment concurrency, backup restore, observability and load/recovery drills as unverified or not run.
-- Phase 15 currently contains only its launch-readiness audit and operations runbook. It is preparation documentation, not launch certification.
+- Phase 15 contains the launch-readiness audit, operations runbook, reconciliation report and release evidence register. Its CI push filter was amended to include `phase/*`; the resulting run must still be inspected. These are preparation artifacts, not launch certification.
 
 ## 3. Required integration order (proposed, not executed)
 
