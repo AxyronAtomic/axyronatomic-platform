@@ -84,7 +84,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         },
     }
     torch.save(payload, path)
-    with open(path, "rb") as checkpoint_file:\n        digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
+    with open(path, "rb") as checkpoint_file:
+        digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
     manifest = {
         "format": payload["format"], "model_name": payload["model_name"],
         "step": step, "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
@@ -115,6 +116,19 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         raise ValueError("checkpoint_contains_forbidden_model_lineage")
     if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
         raise ValueError("resume_artifact_hash_mismatch")
+    if asdict(config) != payload.get("config"):
+        raise ValueError("resume_model_config_mismatch")
+    expected_manifest = {
+        "format": payload.get("format"),
+        "model_name": payload.get("model_name"),
+        "step": payload.get("step"),
+        "tokenizer_hash": payload.get("tokenizer_hash"),
+        "corpus_hash": payload.get("corpus_hash"),
+        "lineage": payload.get("lineage"),
+    }
+    for key, value in expected_manifest.items():
+        if checkpoint_manifest.get(key) != value:
+            raise ValueError(f"checkpoint_manifest_payload_mismatch:{key}")
     model.load_state_dict(payload["model_state"])
     optimizer.load_state_dict(payload["optimizer_state"])
     return int(payload["step"]), payload.get("metrics") or {}
