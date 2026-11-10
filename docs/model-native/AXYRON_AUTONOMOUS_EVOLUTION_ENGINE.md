@@ -36,6 +36,26 @@ The Hugging Face identifier is case-sensitive in project documentation and confi
 
 These are logical boundaries. They do not imply that all components are implemented or autonomous today.
 
+## Native architecture growth — first implementation
+
+The native engine now includes `atomic_native.growth.grow_native_model`.
+
+- Context extension enlarges the learned position table while copying every existing position vector unchanged.
+- Depth expansion appends native Transformer blocks while preserving all existing blocks. New blocks start with zero residual output projections, preserving the previous-context function at initialization within floating-point tolerance.
+- Context and depth may be increased together.
+- The returned manifest records parent/child config hashes, parameter counts, changed dimensions and the required optimizer action.
+
+Limits: this first implementation does not widen `d_model`, change attention heads, expand vocabulary, or replace the tokenizer. It does not migrate optimizer/scheduler state; recreate both before resuming training. New positions and layers still require actual training and evaluation. No GPU run is performed by this code.
+
+```python
+from atomic_native.growth import grow_native_model
+
+grown_model, growth_manifest = grow_native_model(
+    model, new_context_length=512, new_n_layers=4
+)
+# Recreate optimizer and scheduler before the next training stage.
+```
+
 ## Controlled evolution cycle
 
 1. Read the latest complete experiment record.
