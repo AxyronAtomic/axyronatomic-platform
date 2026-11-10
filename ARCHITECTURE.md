@@ -39,3 +39,8 @@ SaaS comercial (dominio oficial `https://axyronatomic.com`) con acceso **privado
 - Stack concreto (p. ej. Workers+Hono/TS vs. alternativa) compatible con despliegue futuro y pruebas locales.
 - Estrategia de sesiones/tokens, email provider, esquema de ledger y reservas de créditos.
 - Verificación técnica real de AXYRON ATOMIC 2 (requiere acceso autorizado).
+
+
+## Modelo fundacional nativo — Fase 11
+
+La identidad oficial del modelo es **AXYRON ATOMIC — Autonomous Evolution Engine**. El identificador técnico de artefactos es `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. El modelo se inicializa con `init=random`, arquitectura y tokenizer propios, y corpus/pesos propios. No puede depender de Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus, destilación o inicialización. La implementación de entrenamiento vive en `training/native` y se mantiene separada del runtime SaaS. El AEE coordina Core, Memory, Learning, Research, Optimization, Training, Experiment, Evaluation, Evolution y Recovery con aprobaciones humanas; ningún motor puede iniciar entrenamiento ni promover/cambiar pesos por sí solo. Ver el [informe Fase 11](./docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md). La infraestructura debe seguir portable para futura salida del VPS.
