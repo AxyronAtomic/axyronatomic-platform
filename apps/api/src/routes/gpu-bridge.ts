@@ -21,10 +21,31 @@ gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
 gpuBridge.get("/summary", async (c) => {
   if (isPostgresRuntime()) {
     const pg = getPg();
+    // Never return token_hash or other credential material from the admin summary.
+    // Explicit aliases preserve the camelCase API shape used by the SQLite controller.
     const [workers, experiments, jobs] = await Promise.all([
-      pg.query("SELECT * FROM worker_sessions ORDER BY created_at DESC"),
-      pg.query("SELECT * FROM training_experiments ORDER BY created_at DESC"),
-      pg.query("SELECT * FROM training_jobs ORDER BY created_at DESC"),
+      pg.query(`
+        SELECT id, provider, label, status, readiness,
+          hardware_json AS "hardwareJson", capabilities_json AS "capabilitiesJson",
+          last_heartbeat_at AS "lastHeartbeatAt", last_metrics_json AS "lastMetricsJson",
+          created_at AS "createdAt", updated_at AS "updatedAt"
+        FROM worker_sessions ORDER BY created_at DESC
+      `),
+      pg.query(`
+        SELECT id, name, status, model_config_json AS "modelConfig",
+          notes, created_by AS "createdBy", created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM training_experiments ORDER BY created_at DESC
+      `),
+      pg.query(`
+        SELECT id, experiment_id AS "experimentId",
+          worker_session_id AS "workerSessionId", status,
+          config_json AS "config", metrics_json AS "metrics",
+          last_checkpoint_id AS "lastCheckpointId", error,
+          created_by AS "createdBy", created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM training_jobs ORDER BY created_at DESC
+      `),
     ]);
     return c.json({
       ok: true,
