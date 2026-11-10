@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
 import { auditLog, jobAuthorizations, protocolIdempotency, trainingCheckpoints, trainingExperiments, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import type { NativeModelConfig } from "../types.ts";
@@ -35,11 +35,20 @@ export function revokeWorkerSession(db: AppDb, actorUserId: string, id: string) 
 }
 
 export function heartbeatWorker(db: AppDb, id: string, metrics?: unknown) {
-  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, id)).get();
-  if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
-  if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
   const now = new Date();
-  db.update(workerSessions).set({ status: "active", readiness: "connected", lastHeartbeatAt: now, lastMetricsJson: metrics ? JSON.stringify(metrics) : undefined, updatedAt: now }).where(eq(workerSessions.id, id)).run();
+  const worker = db.select().from(workerSessions).where(eq(workerSessions.id, id)).get();
+  if (!worker || !worker.tokenHash || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
+  if (worker.tokenExpiresAt && worker.tokenExpiresAt <= now) throw new Error("worker_token_expired");
+  // Conditional update prevents a heartbeat racing with revocation from restoring an active status.
+  const changed = db.update(workerSessions).set({ status: "active", readiness: "connected", lastHeartbeatAt: now, lastMetricsJson: metrics ? JSON.stringify(metrics) : undefined, updatedAt: now })
+    .where(and(
+      eq(workerSessions.id, id),
+      isNotNull(workerSessions.tokenHash),
+      isNull(workerSessions.tokenRevokedAt),
+      or(eq(workerSessions.status, "registered"), eq(workerSessions.status, "active"), eq(workerSessions.status, "stale"), eq(workerSessions.status, "disconnected")),
+      or(isNull(workerSessions.tokenExpiresAt), gt(workerSessions.tokenExpiresAt, now)),
+    )).run();
+  if ((changed as any)?.changes !== 1) throw new Error("worker_not_authorized");
 }
 
 export function createExperiment(db: AppDb, actorUserId: string, input: { name: string; modelConfig: NativeModelConfig; notes?: string }) {
