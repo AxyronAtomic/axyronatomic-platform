@@ -2,11 +2,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
-import { getDb } from "../lib/state.ts";
+import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
   verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
-  claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, abandonIdempotentRequest, actionForMessageType,
+  claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, abandonIdempotentRequest, consumeProtocolNonce, actionForMessageType,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridgeWorker = new Hono();
@@ -21,6 +21,7 @@ function bridgeErrorStatus(msg: string) {
   if (/not_assigned|not_authorized|action_not_authorized|worker_mismatch/.test(msg)) return 403;
   if (/not_found/.test(msg)) return 404;
   if (/idempotency_key_required/.test(msg)) return 400;
+  if (/postgres_unavailable|connection terminated|ECONNREFUSED|timeout|database|query_failed/i.test(msg)) return 503;
   if (/invalid_|job_id_required/.test(msg)) return 400;
   if (/replay|conflict|nonce/.test(msg)) return 409;
   return 403;
@@ -35,16 +36,35 @@ async function requireWorker(c: any) {
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const sessionId = c.req.header("x-worker-session-id") || "";
   if (!token || !sessionId) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
-  const row = getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
+  const row = isPostgresRuntime()
+    ? await (await import("@axyron/gpu-bridge")).getPgWorkerSession(getPg(), sessionId)
+    : getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
   if (!row || !row.tokenHash) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   if (row.status === "revoked" || row.tokenRevokedAt) return { ok: false as const, error: "worker_revoked" as WorkerError };
-  if (row.tokenExpiresAt && row.tokenExpiresAt < new Date()) return { ok: false as const, error: "worker_token_expired" as WorkerError };
+  if (row.tokenExpiresAt) {
+    const expiresAt = row.tokenExpiresAt instanceof Date
+      ? row.tokenExpiresAt.getTime()
+      : typeof row.tokenExpiresAt === "string" ? Date.parse(row.tokenExpiresAt) : Number.NaN;
+    // Fail closed for malformed timestamps; never let string-to-Date coercion bypass expiry.
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      return { ok: false as const, error: "worker_token_expired" as WorkerError };
+    }
+  }
   if (!verifyWorkerToken(token, row.tokenHash)) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   return { ok: true as const, worker: row };
 }
 
 gpuBridgeWorker.post("/poll", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  if (isPostgresRuntime()) {
+    try {
+      const job = await (await import("@axyron/gpu-bridge")).pollPgAuthorizedJob(getPg(), r.worker.id);
+      return c.json({ ok: true, worker: { id: r.worker.id, readiness: r.worker.readiness, status: r.worker.status }, authorizedJob: job, protocol: "axyron.gpu-bridge.v1", realSessionValidated: false });
+    } catch (e) {
+      const msg = String(e instanceof Error ? e.message : e);
+      return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
+    }
+  }
   const job = pollAuthorizedJob(getDb(), r.worker.id);
   return c.json({ ok: true, worker: { id: r.worker.id, readiness: r.worker.readiness, status: r.worker.status }, authorizedJob: job, protocol: "axyron.gpu-bridge.v1", realSessionValidated: false });
 });
@@ -52,7 +72,11 @@ gpuBridgeWorker.post("/poll", async (c) => {
 gpuBridgeWorker.post("/heartbeat", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const body = await c.req.json().catch(() => ({}));
-  try { heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {}); return c.json({ ok: true }); }
+  try {
+    if (isPostgresRuntime()) await (await import("@axyron/gpu-bridge")).heartbeatPgWorker(getPg(), r.worker.id, body.metrics || body.hardware || {});
+    else heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {});
+    return c.json({ ok: true });
+  }
   catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }
 });
 
@@ -66,27 +90,37 @@ gpuBridgeWorker.post("/report", async (c) => {
   const raw = await c.req.json().catch(() => null);
   const parsedEnv = reportPayload.safeParse(raw);
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
-  let ownerToken: string | null = null; let env: any = null;
+
+  let env: any;
+  let ownerToken: string | null = null;
   try {
     env = parseEnvelope(parsedEnv.data);
     validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
     if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch" }, 403);
     const idemKey = c.req.header("idempotency-key");
+
+    if (isPostgresRuntime()) {
+      const bridge = await import("@axyron/gpu-bridge");
+      const result = await bridge.processPgWorkerReport(getPg(), env, idemKey);
+      if (result.kind === "response") return c.json(result.body as any, result.status as any);
+      if (result.kind === "conflict") {
+        const status = result.reason === "idempotency_key_required" || result.reason === "idempotency_key_mismatch" ? 400 : 409;
+        return c.json({ ok: false, error: result.reason, requestId: env.requestId }, status as any);
+      }
+      return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: true }, 409);
+    }
+
     const claim = await claimIdempotentRequest(getDb(), { ...env, idempotencyKey: idemKey }, { requireIdempotencyKey: true });
     if (claim.kind === "replay") return c.json(claim.body, claim.status as any);
     if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
     ownerToken = claim.ownerToken;
-    const action = actionForMessageType(env.type as any);
-    if (env.jobId) {
-      try { authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action); }
-      catch (authErr) {
-        // avoid poisoning key for a later legitimate owner/request path; abandon only current owner
-        if (ownerToken) abandonIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken);
-        const msg = String(authErr instanceof Error ? authErr.message : authErr);
-        return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
-      }
+    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId, 10 * 60_000, claim.recovered === true)) {
+      abandonIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken); ownerToken = null;
+      return c.json({ ok: false, error: "replay_detected", requestId: env.requestId }, 409);
     }
+    const action = actionForMessageType(env.type as any);
+    if (env.jobId) authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action);
     if (env.type === "job.checkpoint" && env.jobId) {
       const p = z.object({ step: z.number().int().nonnegative().optional(), uri: z.string().max(2048).optional(), sha256: z.string().max(128).optional(), bytes: z.number().int().nonnegative().max(1024*1024*1024*64).optional(), verified: z.boolean().default(false), transferred: z.boolean().default(false), meta: z.unknown().optional() }).parse(env.payload);
       recordCheckpoint(getDb(), { jobId: env.jobId, workerSessionId: r.worker.id, ...p });
@@ -107,7 +141,17 @@ gpuBridgeWorker.post("/report", async (c) => {
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
     if (ownerToken && env?.workerSessionId && env?.requestId) {
-      try { failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, bridgeErrorStatus(msg), { ok:false,error:msg }); } catch {}
+      const status = bridgeErrorStatus(msg);
+      try {
+        if (isPostgresRuntime()) {
+          if (status < 500) {
+            const bridge = await import("@axyron/gpu-bridge");
+            await bridge.failPgIdempotentRequest(getPg(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+          }
+        } else {
+          failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+        }
+      } catch {}
     }
     return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
   }

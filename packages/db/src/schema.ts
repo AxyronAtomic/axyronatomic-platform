@@ -190,6 +190,17 @@ export const protocolIdempotency = sqliteTable("protocol_idempotency", {
   reqUniq: uniqueIndex("protocol_idem_req_uniq").on(t.workerSessionId, t.requestId),
   nonceUniq: uniqueIndex("protocol_idem_nonce_uniq").on(t.workerSessionId, t.nonce),
 }));
+export const protocolReplayNonces = sqliteTable("protocol_replay_nonces", {
+  id: text("id").primaryKey(),
+  workerSessionId: text("worker_session_id").notNull().references(() => workerSessions.id),
+  nonce: text("nonce").notNull(),
+  requestId: text("request_id").notNull(),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+}, (t) => ({
+  workerNonceUniq: uniqueIndex("protocol_replay_nonce_uniq").on(t.workerSessionId, t.nonce),
+}));
+
 // Legacy table name kept for migration compatibility; prefer protocolIdempotency.
 export const protocolNonces = protocolIdempotency;
 

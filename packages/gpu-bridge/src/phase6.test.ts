@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createDb, migrateSchema, users } from "@axyron/db";
 import { createExperiment, createTrainingJob, createWorker, registerWorkerSession, authorizeJobForWorker } from "./controller/jobs.ts";
-import { claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, canonicalPayloadHash } from "./communication/idempotency.ts";
+import { claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, canonicalPayloadHash, consumeProtocolNonce } from "./communication/idempotency.ts";
 import { canonicalize, CanonicalizationError } from "./communication/canonical.ts";
 
 const cfg = { architecture: "decoder", init: "random" as const, tokenizer: { strategy: "train_new" as const }, corpus: { id: "c" }, training: { objective: "causal_lm", maxSteps: 10 } };
@@ -76,9 +76,9 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   const w = createWorker(db, adminId, { provider:"colab", label:"c" }); registerWorkerSession(db,w.id,{},"h");
   const e = createExperiment(db, adminId, { name:"e", modelConfig:cfg }); const j = createTrainingJob(db, adminId, e.id); authorizeJobForWorker(db,adminId,j.id,w.id);
   const env = baseEnv(w,j,"req-lease-123456","nonce-lease-1234",{step:1});
-  const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh");
+  const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh"); if(c1.kind==="fresh") assert.equal(c1.recovered,false);
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=?, record_expires_at=? WHERE request_id=?").run(Date.now()-5000, Date.now()+60000, env.requestId);
-  const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh");
+  const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh"); if(c2.kind==="fresh") assert.equal(c2.recovered,true);
   // old owner cannot complete
   if(c1.kind==="fresh") {
     assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"}), false);
@@ -90,3 +90,19 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   const replay = await claimIdempotentRequest(db,env); assert.equal(replay.kind,"replay"); assert.equal((replay as any).body.owner,"new");
   sqlite.close();
 });
+
+test("Phase10: durable worker nonce is consumed once and rejects replay across connections", () => {
+  const { db, sqlite, adminId } = setup();
+  const w = createWorker(db, adminId, { provider:"colab", label:"nonce-test" });
+  registerWorkerSession(db, w.id, {}, "token-hash");
+  const nonce = `nonce-${randomUUID()}`;
+  const requestId = `request-${randomUUID()}`;
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), true);
+  // A duplicate is rejected unless the caller proves it reclaimed the same processing lease.
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), false);
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId, 10 * 60_000, true), true);
+  // A different request cannot reuse the nonce during its retention window.
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, `request-${randomUUID()}`, 10 * 60_000, true), false);
+  sqlite.close();
+});
+
