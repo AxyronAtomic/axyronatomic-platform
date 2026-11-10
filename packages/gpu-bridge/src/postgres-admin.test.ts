@@ -183,3 +183,55 @@ test("PostgreSQL heartbeat rejects revoked or expired workers", async () => {
   const { heartbeatPgWorker } = await import("./persistence/postgres-admin.ts");
   await assert.rejects(() => heartbeatPgWorker(pool, "worker-1"), /worker_not_authorized/);
 });
+
+
+test("PostgreSQL job creation uses the stored experiment config and audits atomically", async () => {
+  const calls: string[] = [];
+  const config = { model: "axyron-test", training: { steps: 10 } };
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values: unknown[] = []) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id, model_config_json")) return { rowCount: 1, rows: [{ id: "exp-1", model_config_json: config }] };
+          if (normalized.startsWith("INSERT INTO training_jobs")) {
+            assert.equal(values[1], "exp-1");
+            assert.equal(values[2], JSON.stringify(config));
+            return { rowCount: 1, rows: [] };
+          }
+          if (normalized.startsWith("INSERT INTO audit_log")) return { rowCount: 1, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { createPgTrainingJob } = await import("./persistence/postgres-admin.ts");
+  const result = await createPgTrainingJob(pool, "admin-1", "exp-1");
+  assert.match(result.id, /^[0-9a-f-]{36}$/i);
+  assert.ok(calls.includes("COMMIT"));
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO audit_log")));
+});
+
+test("PostgreSQL job creation rolls back if the experiment does not exist", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          calls.push(sql.trim());
+          if (sql.trim() === "BEGIN" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (sql.includes("SELECT id, model_config_json")) return { rowCount: 0, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() {},
+      };
+    },
+  } as any;
+  const { createPgTrainingJob } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => createPgTrainingJob(pool, "admin-1", "missing"), /experiment_not_found/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.some((sql) => sql.includes("INSERT INTO training_jobs")));
+});
