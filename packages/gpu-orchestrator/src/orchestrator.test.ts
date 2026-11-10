@@ -12,7 +12,7 @@ test("blocks when no compatible provider", async () => {
 });
 
 test("blocks paid execution without authorization", async () => {
-  const o = new GpuOrchestrator([{ name: "modal", quote: async () => ({ provider: "modal", compatible: true, estimatedCredits: 5, estimatedSeconds: 10 }), start: async () => ({ providerJobId: "x" }), cancel: async () => {} }], { operationalCreditBudget: 100, allowPaidExecution: false });
+  const o = new GpuOrchestrator([{ name: "modal", quote: async () => ({ provider: "modal", compatible: true, estimatedCredits: 5, estimatedSeconds: 10 }), start: async () => ({ providerJobId: "x" }), cancel: async () => {} }], { operationalCreditBudget: 100, allowPaidExecution: false, ...modelPolicy });
   const r = await o.run(req, 10);
   assert.equal(r.status, "blocked");
   assert.equal(r.reason, "paid_execution_not_authorized");
