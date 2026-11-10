@@ -91,9 +91,24 @@ webhooks.post("/qvapay", async (c) => {
     if (!Number.isSafeInteger(credits) || credits <= 0 || inv.kind !== "credits") {
       return c.json({ ok: false, error: "invalid_invoice_credit_metadata" });
     }
-    state.db.update(invoices).set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }) }).where(eq(invoices.id, inv.id)).run();
-    if (credits > 0) await ledger().addLedger({ userId: inv.userId, type: "grant_purchase", source: "purchase", amount: Math.trunc(credits), refType: "invoice", refId: inv.id, idempotencyKey: `qvapay:${providerInvoiceId}` } as any);
-    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, credits }), createdAt: new Date() }).run();
+    // Keep invoice transition, credit grant, and audit record in one SQLite transaction.
+    // A failure at any point rolls back the payment transition as well as the ledger grant.
+    state.sqlite.transaction(() => {
+      const updated = state.db.update(invoices)
+        .set({ status: "paid", paidAt: new Date(), metaJson: JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }) })
+        .where(eq(invoices.id, inv.id)).run();
+      const changes = Number((updated as any)?.changes ?? 0);
+      if (changes !== 1) throw new Error("invoice_payment_state_conflict");
+      ledger().addLedger({
+        userId: inv.userId, type: "grant_purchase", source: "purchase",
+        amount: Math.trunc(credits), refType: "invoice", refId: inv.id,
+        idempotencyKey: `qvapay:${providerInvoiceId}`,
+      } as any);
+      state.db.insert(auditLog).values({
+        id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice",
+        targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, credits }), createdAt: new Date(),
+      }).run();
+    }).immediate();
   } else if (["failed", "canceled", "cancelled", "expired", "rejected"].includes(status)) {
     state.db.update(invoices).set({ status: status === "cancelled" ? "canceled" : (status as any) }).where(eq(invoices.id, inv.id)).run();
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date() }).run();
