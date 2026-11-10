@@ -8,7 +8,8 @@ from pathlib import Path
 
 AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
-EVOLUTION_ENGINE_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
+MODEL_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
+EVOLUTION_ENGINE_NAME = MODEL_NAME
 MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-2"
 HF_REPO_ID = MODEL_ID
 
@@ -48,6 +49,7 @@ DEFAULT_PROGRESSIVE_LADDER = [
 def default_plan(publish_enabled: bool = False) -> dict:
     return {
         "plan_version": "t4-progressive-v1",
+        "model_name": MODEL_NAME,
         "evolution_engine_name": EVOLUTION_ENGINE_NAME,
         "model_id": MODEL_ID,
         "audited_engine_commit": AUDITED_ENGINE_COMMIT,
