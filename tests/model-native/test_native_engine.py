@@ -181,7 +181,7 @@ class NativeResourceTests(unittest.TestCase):
         self.assertAlmostEqual(fp32.fp16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.bf16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.inference_checkpoint_gib, parameters * 4 / gib)
-        self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 20 / gib)
+        self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 12 / gib)
         self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.total_estimate_gib * 1.1)
         validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
