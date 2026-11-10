@@ -1,6 +1,6 @@
 # Phase 15 — Upstream branch reconciliation report
 
-**Date:** 2026-11-10 (refreshed after Phase 15 CI-trigger change)  
+**Date:** 2026-11-10 (latest GitHub compare snapshot after Phase 15 CI-trigger/evidence updates)  
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Working branch:** `phase/15-production-launch`  
 **Comparison baseline:** `master`  
@@ -12,16 +12,16 @@ Counts below are from GitHub compare results retrieved on 2026-11-10. "Ahead" is
 
 | Branch | Ahead | Behind | Changed paths |
 |---|---:|---:|---:|
-| phase/06-corrective-hardening | 5 | 0 | 2 |
+| phase/06-corrective-hardening | 10 | 0 | 3 |
 | phase/07-postgresql | 1 | 0 | 1 |
-| phase/08-object-storage | 10 | 0 | 9 |
-| phase/09-cloud-portability | 8 | 0 | 300 (compare API response capped/large) |
-| phase/10-gpu-bridge | 9 | 0 | 3 |
-| phase/11-native-model | 31 | 0 | 20 |
-| phase/12-commercial-inference | 17 | 0 | 8 |
-| phase/13-saas-payments | 84 | 0 | 25 |
-| phase/14-security-quality | 50 | 0 | 26 |
-| phase/15-production-launch | 7 (including this refresh commit) | 0 | 5 (compare snapshot before this refresh) |
+| phase/08-object-storage | 13 | 0 | 9 |
+| phase/09-cloud-portability | 8 | 0 | 14 |
+| phase/10-gpu-bridge | 14 | 0 | 4 |
+| phase/11-native-model | 38 | 0 | 21 |
+| phase/12-commercial-inference | 21 | 0 | 10 |
+| phase/13-saas-payments | 89 | 0 | 25 |
+| phase/14-security-quality | 57 | 0 | 29 |
+| phase/15-production-launch | 7 | 0 | 5 |
 
 These are branch-relative commit counts, not additive project progress. The branches are not a linear chain: their commits are not necessarily contained in the next phase branch. Do not merge them in numeric order without ancestry and conflict review.
 
@@ -36,7 +36,7 @@ These are branch-relative commit counts, not additive project progress. The bran
 - Phase 12 adds inference orchestration changes and tests. Simulated provider responses are not a real inference provider acceptance test.
 - Phase 13 contains substantial auth, billing, webhook, email and UI changes. Its audit still lists material lifecycle, RBAC, renewals, reconciliation and provider verification gaps.
 - Phase 14 contains security middleware/workflows and evidence plans. Its evidence document explicitly marks distributed rate limiting, full auth lifecycle, RBAC coverage, payment concurrency, backup restore, observability and load/recovery drills as unverified or not run.
-- Phase 15 contains the launch-readiness audit, operations runbook, reconciliation report and release evidence register. Its CI push filter was amended to include `phase/*`; the resulting run must still be inspected. These are preparation artifacts, not launch certification.
+- Phase 15 contains the launch-readiness audit, operations runbook, reconciliation report and release evidence register. Its CI push filter includes `phase/*`; workflow/status lookup for the latest commit returned no associated run record, so CI remains unverified. These are preparation artifacts, not launch certification.
 
 ## 3. Required integration order (proposed, not executed)
 
