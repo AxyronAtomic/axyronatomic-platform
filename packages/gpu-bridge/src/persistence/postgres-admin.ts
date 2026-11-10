@@ -275,3 +275,76 @@ export async function updatePgJobStatus(
     client.release();
   }
 }
+
+
+/** Records a checkpoint and advances its job atomically after checking worker authorization. */
+export async function recordPgCheckpoint(
+  pool: PgPoolLike,
+  actorUserId: string,
+  input: {
+    jobId: string; workerSessionId: string; step?: number; uri?: string;
+    sha256?: string; bytes?: number; meta?: unknown;
+  },
+) {
+  if (input.step !== undefined && (!Number.isSafeInteger(input.step) || input.step < 0)) throw new Error("checkpoint_step_invalid");
+  if (input.uri !== undefined && (typeof input.uri !== "string" || input.uri.length < 1 || input.uri.length > 2048 || /[\\0\\r\\n]/.test(input.uri))) throw new Error("checkpoint_uri_invalid");
+  if (input.sha256 !== undefined && (typeof input.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(input.sha256))) throw new Error("checkpoint_hash_invalid");
+  if (input.bytes !== undefined && (!Number.isSafeInteger(input.bytes) || input.bytes < 1 || input.bytes > 1024 * 1024 * 1024 * 64)) throw new Error("checkpoint_size_invalid");
+  const client = await pool.connect();
+  const now = new Date();
+  const checkpointId = randomUUID();
+  try {
+    await client.query("BEGIN");
+    const workerResult = await client.query(
+      `SELECT id,status,token_hash,token_expires_at,token_revoked_at
+         FROM worker_sessions WHERE id=$1 FOR UPDATE`,
+      [input.workerSessionId],
+    );
+    const worker = workerResult.rows[0];
+    if (!worker || !["registered", "active"].includes(worker.status) || !worker.token_hash || worker.token_revoked_at) throw new Error("worker_not_authorized");
+    if (worker.token_expires_at && new Date(worker.token_expires_at).getTime() <= now.getTime()) throw new Error("worker_token_expired");
+    const jobResult = await client.query(
+      "SELECT id,status,worker_session_id FROM training_jobs WHERE id=$1 FOR UPDATE",
+      [input.jobId],
+    );
+    const job = jobResult.rows[0];
+    if (!job) throw new Error("job_not_found");
+    if (job.worker_session_id !== input.workerSessionId) throw new Error("job_not_assigned_to_worker");
+    if (!PG_JOB_TRANSITIONS[job.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
+    const authorization = await client.query(
+      `SELECT actions_json FROM job_authorizations
+        WHERE job_id=$1 AND worker_session_id=$2 AND revoked_at IS NULL AND expires_at > $3
+        ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [input.jobId, input.workerSessionId, now],
+    );
+    if (authorization.rowCount !== 1) throw new Error("job_authorization_missing_or_expired");
+    const actions = Array.isArray(authorization.rows[0].actions_json)
+      ? authorization.rows[0].actions_json : JSON.parse(authorization.rows[0].actions_json);
+    if (!actions.includes("checkpoint")) throw new Error("action_not_authorized");
+    await client.query(
+      `INSERT INTO training_checkpoints
+       (id,job_id,step,uri,sha256,bytes,verified,transferred,meta_json,created_at)
+       VALUES($1,$2,$3,$4,$5,$6,false,false,$7::jsonb,$8)`,
+      [checkpointId, input.jobId, input.step ?? null, input.uri ?? null, input.sha256 ?? null,
+        input.bytes ?? null, input.meta === undefined ? null : JSON.stringify(input.meta), now],
+    );
+    const changed = await client.query(
+      `UPDATE training_jobs SET status='checkpointing',last_checkpoint_id=$3,updated_at=$4
+        WHERE id=$1 AND status=$2 AND worker_session_id=$5`,
+      [input.jobId, job.status, checkpointId, now, input.workerSessionId],
+    );
+    if (changed.rowCount !== 1) throw new Error("job_checkpoint_conflict");
+    await client.query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES($1,$2,'gpu_bridge.checkpoint_recorded','training_checkpoint',$3,$4::jsonb,$5)`,
+      [randomUUID(), actorUserId, checkpointId, JSON.stringify({ jobId: input.jobId, workerSessionId: input.workerSessionId }), now],
+    );
+    await client.query("COMMIT");
+    return { id: checkpointId };
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+}
