@@ -1,4 +1,5 @@
 import type { DbRuntime } from "@axyron/db";
+import { EnvironmentSecretProvider, SecretManager } from "./secrets.ts";
 
 /**
  * Reject an unsafe production configuration before initDbRuntime can create
@@ -11,6 +12,20 @@ export function assertProductionPersistenceConfiguration(env: Record<string, str
   const postgresSelected = driver === "postgres" || driver === "postgresql" || /^postgres(ql)?:\/\//i.test(databaseUrl);
   if (!postgresSelected || !/^postgres(ql)?:\/\//i.test(databaseUrl)) {
     throw new Error("production_requires_managed_postgres_no_sqlite_or_local_filesystem_fallback");
+  }
+}
+
+/** Production auth secrets must be supplied by the selected secret provider. */
+export async function assertProductionSecrets(
+  env: Record<string, string | undefined>,
+  manager = new SecretManager(new EnvironmentSecretProvider(env)),
+) {
+  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
+  for (const name of ["SESSION_SECRET", "JWT_SECRET"]) {
+    const secret = await manager.require(name);
+    if (secret.value.length < 32 || /^(replace|changeme|password|secret)/i.test(secret.value)) {
+      throw new Error(`production_secret_is_weak_or_placeholder:${name}`);
+    }
   }
 }
 
