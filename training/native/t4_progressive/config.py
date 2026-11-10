@@ -77,6 +77,11 @@ def default_plan(publish_enabled: bool = False) -> dict:
             "training_and_evaluation_complete": False,
             "operator_release_approved": False,
         },
+        "release_gates": {
+            "model_architecture_complete": False,
+            "training_and_evaluation_complete": False,
+            "operator_release_approved": False,
+        },
         "publish": {
             "enabled": bool(publish_enabled),
             "repo_id": HF_REPO_ID,
