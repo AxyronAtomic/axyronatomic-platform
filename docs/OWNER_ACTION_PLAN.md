@@ -52,3 +52,17 @@
 - **Probado localmente:** pasan pruebas en este entorno (SQLite/mocks/dev).
 - **Validado en servicio real:** comprobado en infraestructura/servicios reales autorizados.
 - **Producción:** solo después de pasar todos los gates de `docs/PRODUCTION_GATES.md`.
+
+
+## Repositorio oficial del modelo nativo en Hugging Face — 2026-11-10
+
+El propietario ha creado el repositorio de destino:
+
+https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+
+- Nombre oficial: **AXYRON ATOMIC — Autonomous Evolution Engine**.
+- Organización: `AxyronAtomic`.
+- GitHub sigue siendo el repositorio de desarrollo del código y la plataforma; Hugging Face será el destino de los artefactos aprobados del modelo.
+- No hace falta crear otro repositorio de modelo.
+- Antes de publicar: verificar privacidad y permisos, aprobar el texto definitivo de licencia propietaria, completar el modelo nativo desde `init=random`, entrenar, evaluar y auditar.
+- No subir pesos ni checkpoints experimentales sin autorización explícita. La creación del repositorio no significa que el modelo esté terminado ni publicado.
