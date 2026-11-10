@@ -467,3 +467,20 @@ Commits:
 - `af1294b` — focused heartbeat tests.
 
 The remaining PostgreSQL admin gaps include experiment/job creation, job authorization, checkpoint operations, and complete end-to-end API verification. No tests, typecheck, build, migration, or live GPU/worker operation has been run here.
+
+
+## 21. PostgreSQL experiment and training-job creation — 2026-11-10
+
+Extended the PostgreSQL administrative API to create experiments and queue jobs:
+
+- `createPgExperiment()` applies the same native model-config validator used by the SQLite controller, bounds name/notes input, and inserts the draft experiment plus audit event in one transaction.
+- `createPgTrainingJob()` reads the persisted experiment configuration under a shared row lock, queues a job from that stored configuration (rather than trusting a client-supplied config), and writes the audit event in the same transaction.
+- The API now routes `POST /experiments` and `POST /jobs` to PostgreSQL helpers when PostgreSQL is active. The route guard remains an explicit allowlist; job authorization, status mutation, and checkpoint routes are still blocked in PostgreSQL mode.
+- Added fake-pool tests for job creation using stored config and rollback when the experiment is missing. These tests have not been executed.
+
+Commits:
+- `050ad4c` — PostgreSQL experiment/job persistence.
+- `29f07be` — route integration.
+- `08ad1fd` — job creation tests.
+
+No test suite, typecheck, build, migration, or live PostgreSQL integration test has been executed. The implementation remains unverified at runtime.
