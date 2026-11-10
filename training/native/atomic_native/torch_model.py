@@ -1,4 +1,4 @@
-"""Native PyTorch decoder-only Transformer for AXYRON ATOMIC 2.
+"""Native PyTorch decoder-only Transformer for AXYRON ATOMIC — Autonomous Evolution Engine.
 
 Every parameter is initialized locally from a deterministic normal distribution.
 This module never loads pretrained weights, adapters, teachers, or external tokenizers.
@@ -51,7 +51,7 @@ class TransformerBlock(nn.Module):
 
 
 class AtomicTorchDecoder(nn.Module):
-    """GPT-style causal decoder initialized from random normal weights."""
+    """Native causal decoder initialized from random normal weights."""
 
     def __init__(self, config):
         super().__init__()
