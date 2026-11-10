@@ -144,14 +144,18 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     if checkpoint_interval < 0:
         raise ValueError("checkpoint_interval_must_not_be_negative")
     config.validate()
+    if not validation_texts:
+        raise ValueError("validation_corpus_required")
+    train_data = encode_texts(tokenizer, train_texts)
+    val_data = encode_texts(tokenizer, validation_texts)
+    if train_data.numel() <= config.context_length:
+        raise ValueError("training_tokens_must_exceed_context_length")
+    if val_data.numel() <= config.context_length:
+        raise ValueError("validation_tokens_must_exceed_context_length")
     seed_everything(config.seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     model = AtomicTorchDecoder(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
-    train_data = encode_texts(tokenizer, train_texts)
-    val_data = encode_texts(tokenizer, validation_texts) if validation_texts else None
-    if train_data.numel() <= config.context_length:
-        raise ValueError("training_tokens_must_exceed_context_length")
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
     start_step = 0
