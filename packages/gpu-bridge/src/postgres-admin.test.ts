@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPgWorker, registerPgWorkerSession } from "./persistence/postgres-admin.ts";
+import { heartbeatPgWorker } from "./persistence/postgres-workers.ts";
 
 test("PostgreSQL worker creation commits session and audit event together", async () => {
   const calls: string[] = [];
@@ -372,4 +373,20 @@ test("PostgreSQL checkpoint rolls back when checkpoint action is not authorized"
   await assert.rejects(() => recordPgCheckpoint(pool, "admin-123", { jobId: "job-123", workerSessionId: "worker-123" }), /action_not_authorized/);
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(!calls.some((sql) => sql.startsWith("INSERT INTO training_checkpoints")));
+});
+
+test("PostgreSQL heartbeat preserves previously stored metrics when metrics are omitted", async () => {
+  let query = "";
+  let values: unknown[] = [];
+  const pool = {
+    async query(sql: string, params: unknown[] = []) {
+      query = sql;
+      values = params;
+      return { rowCount: 1, rows: [] };
+    },
+  } as any;
+  await heartbeatPgWorker(pool, "worker-a");
+  assert.match(query, /last_metrics_json=CASE WHEN \$3::jsonb IS NULL THEN last_metrics_json ELSE \$3::jsonb END/);
+  assert.equal(values[0], "worker-a");
+  assert.equal(values[2], null);
 });
