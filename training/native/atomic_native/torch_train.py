@@ -28,7 +28,7 @@ def encode_texts(tokenizer, texts):
     ids = []
     for index, text in enumerate(texts):
         if index:
-            ids.extend(tokenizer.encode("\\n\\n"))
+            ids.extend(tokenizer.encode("\n\n"))
         ids.extend(tokenizer.encode(text))
     if len(ids) < 2:
         raise ValueError("training_corpus_too_small")
