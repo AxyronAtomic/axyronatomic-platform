@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { auditLog, jobAuthorizations, protocolIdempotency, trainingCheckpoints, trainingExperiments, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import type { NativeModelConfig } from "../types.ts";
@@ -72,8 +72,13 @@ export function authorizeJobForWorker(db: AppDb, actorUserId: string, jobId: str
     if (["completed","failed","canceled"].includes(job.status)) throw new Error("job_not_authorizable");
     if (job.workerSessionId && job.workerSessionId !== workerSessionId) throw new Error("job_already_assigned");
     const id = randomUUID(); const now = new Date(); const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+    // Conditional claim is the final arbiter: concurrent callers cannot overwrite a different worker's claim.
+    const claim = tx.update(trainingJobs).set({ workerSessionId, status: job.status === "queued" ? "assigned" : job.status, updatedAt: now })
+      .where(and(eq(trainingJobs.id, jobId), or(isNull(trainingJobs.workerSessionId), eq(trainingJobs.workerSessionId, workerSessionId)), eq(trainingJobs.status, job.status))).run();
+    if ((claim as any)?.changes !== 1) throw new Error("job_claim_conflict");
+    const activeAuthorization = tx.select().from(jobAuthorizations).where(and(eq(jobAuthorizations.jobId, jobId), eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).get();
+    if (activeAuthorization && activeAuthorization.expiresAt > now) throw new Error("job_authorization_already_active");
     tx.insert(jobAuthorizations).values({ id, jobId, workerSessionId, actionsJson: JSON.stringify(safeActions), expiresAt, createdAt: now }).run();
-    tx.update(trainingJobs).set({ workerSessionId, status: job.status === "queued" ? "assigned" : job.status, updatedAt: now }).where(eq(trainingJobs.id, jobId)).run();
     tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.job_authorized", targetType: "training_job", targetId: jobId, metaJson: JSON.stringify({ workerSessionId }), createdAt: now }).run();
     return { id, expiresAt };
   });
