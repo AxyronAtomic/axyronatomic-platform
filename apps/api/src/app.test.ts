@@ -7,6 +7,9 @@ process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
 process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
+// Test-only immutable artifact identity; production must provide its real approved digest.
+process.env.AXYRON_AUTHORIZED_MODEL_REF = "Korzadi/AXYRON-ATOMIC-2";
+process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "a".repeat(64);
 process.env.MAX_TOKENS_HARD = "2048";
 process.env.MAX_PROMPT_CHARS = "24000";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";

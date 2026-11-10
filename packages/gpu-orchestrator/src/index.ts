@@ -29,10 +29,16 @@ export class GpuOrchestrator {
   getAdapters() { return this.adapters.map(a => a.name); }
   getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
   validate(req: JobRequest): string | null {
-    if (!req.prompt?.trim()) return "prompt_required";
+    if (!this.cfg.authorizedModelRef?.trim() || !this.cfg.authorizedModelSha256) return "authorized_model_artifact_not_configured";
+    if (!/^[a-f0-9]{64}$/i.test(this.cfg.authorizedModelSha256)) return "authorized_model_digest_invalid";
+    if (req.modelRef !== this.cfg.authorizedModelRef) return "model_ref_not_authorized";
+    if (!/^[a-f0-9]{64}$/i.test(req.modelSha256) || req.modelSha256 !== this.cfg.authorizedModelSha256) return "model_artifact_digest_mismatch";
+    if (typeof req.prompt !== "string" || !req.prompt.trim()) return "prompt_required";
     if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";
+    if (!Number.isSafeInteger(req.maxTokens) || req.maxTokens < 1) return "max_tokens_invalid";
     if (req.maxTokens > (this.cfg.maxTokens ?? 2048)) return "max_tokens_too_large";
-    if (req.contextTokens && req.contextTokens > 131072) return "context_request_unverified"; // tokenizer max declared; effective runtime context not benchmarked
+    if (req.temperature !== undefined && (!Number.isFinite(req.temperature) || req.temperature < 0 || req.temperature > 2)) return "temperature_invalid";
+    if (req.contextTokens !== undefined && (!Number.isSafeInteger(req.contextTokens) || req.contextTokens < 1 || req.contextTokens > 131072)) return "context_request_unverified"; // tokenizer max declared; effective runtime context not benchmarked
     return null;
   }
   async select(req: JobRequest): Promise<ProviderQuote | null> {
