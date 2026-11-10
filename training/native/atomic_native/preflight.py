@@ -27,8 +27,8 @@ def preflight_manifest(
     safety_margin: float = 0.1,
 ) -> dict:
     """Verify an authorized manifest and estimate training resources without training."""
-    if not isinstance(tokenizer_vocab_size, int) or isinstance(tokenizer_vocab_size, bool) or tokenizer_vocab_size < 1:
-        raise ValueError("tokenizer_vocab_size_must_be_positive_integer")
+    if not isinstance(tokenizer_vocab_size, int) or isinstance(tokenizer_vocab_size, bool) or tokenizer_vocab_size < 256:
+        raise ValueError("tokenizer_vocab_size_must_be_between_256_and_1000000")
     if (total_memory_gib is None) != (free_memory_gib is None):
         raise ValueError("total_and_free_memory_must_be_provided_together")
 

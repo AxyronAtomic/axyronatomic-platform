@@ -33,7 +33,7 @@ class NativePreflightTests(unittest.TestCase):
     def test_preflight_verifies_manifest_and_estimates_without_training(self):
         result = preflight_manifest(
             self.manifest_path,
-            tokenizer_vocab_size=64,
+            tokenizer_vocab_size=256,
             config_kwargs={
                 "context_length": 16, "n_layers": 2, "d_model": 32,
                 "n_heads": 4, "d_ff": 64, "seed": 7,
@@ -53,7 +53,7 @@ class NativePreflightTests(unittest.TestCase):
     def test_preflight_checks_supplied_memory_headroom(self):
         result = preflight_manifest(
             self.manifest_path,
-            tokenizer_vocab_size=64,
+            tokenizer_vocab_size=256,
             config_kwargs={
                 "context_length": 16, "n_layers": 1, "d_model": 16,
                 "n_heads": 2, "d_ff": 32,
@@ -71,7 +71,7 @@ class NativePreflightTests(unittest.TestCase):
     def test_preflight_does_not_modify_manifest(self):
         with open(self.manifest_path, "rb") as handle:
             before = handle.read()
-        preflight_manifest(self.manifest_path, tokenizer_vocab_size=64)
+        preflight_manifest(self.manifest_path, tokenizer_vocab_size=256)
         with open(self.manifest_path, "rb") as handle:
             after = handle.read()
         self.assertEqual(before, after)
