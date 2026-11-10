@@ -1,0 +1,19 @@
+# Local/dev only. Never use this compose file for production deployment.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: axyron
+      POSTGRES_PASSWORD: axyron_dev
+      POSTGRES_DB: axyron_atomic_dev
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - axyron_pg_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U axyron -d axyron_atomic_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+volumes:
+  axyron_pg_dev:

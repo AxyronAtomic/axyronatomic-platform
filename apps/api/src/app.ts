@@ -10,6 +10,7 @@ import { webhooks } from "./routes/webhooks.ts";
 import { gpuBridge } from "./routes/gpu-bridge.ts";
 import { gpuBridgeWorker } from "./routes/gpu-bridge-worker.ts";
 import { openApiLite } from "./openapi.ts";
+import { system } from "./routes/system.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -21,6 +22,7 @@ app.use("/api/*", async (c, next) => {
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
 app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp"], allowMethods: ["GET", "POST", "OPTIONS"] }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
+app.route("/api/system", system);
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
   integration: (process.env.MODAL_AXYRON_ENDPOINT_BASE_URL || (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID)) ? "configured" : "pending",

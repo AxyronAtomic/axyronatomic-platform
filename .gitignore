@@ -63,3 +63,4 @@ data/local/
 .tmp/
 tmp/
 out-atomic2-stub/
+data/*.sqlite*
