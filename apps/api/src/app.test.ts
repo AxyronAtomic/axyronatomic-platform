@@ -20,7 +20,10 @@ const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
   const email = `${suffix}${Date.now()}@test.local`;
-  await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
+  const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
+  if (registration.emailVerification?.devToken) {
+    await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: registration.emailVerification.devToken }) });
+  }
   const login = await (await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) })).json();
   return { email, token: login.token, userId: login.user.id, h: { authorization: `Bearer ${login.token}`, "content-type": "application/json" } };
 }
@@ -349,4 +352,23 @@ test("profile display name is editable only for the authenticated account", asyn
   assert.notEqual(me2Body.user.displayName, "Axyron Member");
   const invalid = await app.request("/api/auth/profile", { method: "PATCH", headers: u1.h, body: JSON.stringify({ displayName: " " }) });
   assert.equal(invalid.status, 400);
+});
+
+
+test("unverified accounts cannot log in and can request a verification resend without enumeration", async () => {
+  const email = `unverified${Date.now()}@test.local`;
+  const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
+  const login = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  assert.equal(login.status, 403);
+  assert.equal((await login.json()).error, "email_not_verified");
+  const resend = await app.request("/api/auth/email-verification/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+  assert.equal(resend.status, 200);
+  const resendBody = await resend.json();
+  assert.equal(resendBody.ok, true);
+  assert.ok(resendBody.devToken);
+  const verified = await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: resendBody.devToken }) });
+  assert.equal(verified.status, 200);
+  assert.equal((await verified.json()).ok, true);
+  const loginAfter = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
+  assert.equal(loginAfter.status, 200);
 });
