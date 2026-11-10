@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../packages/db/src/migrate-postgres.ts";
+import { PostgresTransferSessionRepository } from "../../packages/gpu-bridge/src/storage/postgres-sessions.ts";
+import type { TransferSession } from "../../packages/gpu-bridge/src/storage/transfers.ts";
 
 // Isolated PostgreSQL only. CI sets TEST_DATABASE_URL to a disposable postgres service.
 // No production DB. Tests fail if URL configured but DB unreachable/migrations invalid.
@@ -81,5 +83,36 @@ test("postgres integration: webhook/invoice provider-event dedupe keys", { skip:
     const inv = randomUUID(); const idem = `intent:${inv}`;
     await pool.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,provider_invoice_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'credits',1000,'USD','pending','qvapay',$3,$4,$5::jsonb,$6)`, [inv, uid, `tx:${inv}`, idem, JSON.stringify({ expectedCredits: 10 }), now]);
     await assert.rejects(pool.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,created_at) VALUES($1,$2,'credits',1000,'USD','pending','qvapay',$3,$4)`, [randomUUID(), uid, idem, now]), /unique|duplicate|constraint/i);
+  });
+});
+
+test("postgres integration: durable GPU transfer sessions, concurrent part merge and ownership isolation", { skip: !enabled && "set TEST_DATABASE_URL to isolated postgres" }, async () => {
+  await withPool(async (pool) => {
+    await migratePostgresPool(pool, loadCorePgMigrations(path.resolve("packages/db/migrations/sql")));
+    const repo = new PostgresTransferSessionRepository(pool);
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    const session: TransferSession = {
+      id, workerId: "integration-worker", jobId: "integration-job",
+      objectKey: `integration/${id}/artifact.bin`, uploadId: `upload-${id}`,
+      totalBytes: 10, expectedSha256: "a".repeat(64), partSizeBytes: 5 * 1024 * 1024,
+      parts: [], status: "uploading", createdAt: now, updatedAt: now,
+      expiresAt: "2100-01-01T00:00:00.000Z",
+    };
+    await repo.create(session);
+    assert.deepEqual(await repo.get(id), session);
+    await Promise.all([
+      repo.recordPart({ id, workerId: session.workerId, jobId: session.jobId,
+        part: { partNumber: 2, sha256: "b".repeat(64), bytes: 5 }, updatedAt: now }),
+      repo.recordPart({ id, workerId: session.workerId, jobId: session.jobId,
+        part: { partNumber: 1, sha256: "c".repeat(64), bytes: 5 }, updatedAt: now }),
+    ]);
+    assert.deepEqual((await repo.get(id))?.parts.map(part => part.partNumber), [1, 2]);
+    assert.equal((await repo.listExpired("2101-01-01T00:00:00.000Z", "another-worker", session.jobId, 10)).length, 0);
+    assert.equal((await repo.listExpired("2101-01-01T00:00:00.000Z", session.workerId, session.jobId, 10)).length, 1);
+    await repo.update({ ...session, parts: (await repo.get(id))!.parts, status: "completed", updatedAt: now });
+    await assert.rejects(repo.update({ ...session, status: "uploading" }), /transfer_session_not_found/);
+    assert.equal((await repo.get(id))?.status, "completed");
+    await pool.query("DELETE FROM gpu_transfer_sessions WHERE id=$1", [id]);
   });
 });
