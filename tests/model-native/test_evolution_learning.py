@@ -140,18 +140,14 @@ class LearningEngineTests(unittest.TestCase):
             self.engine.create_proposal(**args)
         self.assertEqual(self.engine.get(first.proposal_id).revision, 0)
 
-    def test_expired_memory_is_rejected(self):
-        expired = self.memory.add(
-            kind="lesson", title="Expired", content="Expired content",
-            source_type="experiment", source_ref="run-expired",
-            experiment_id=sha("experiment"), evidence_sha256=sha("memory evidence"),
-            expires_at=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat(),
-        )
-        self.memory.approve(expired.memory_id, expected_revision=0, reason="reviewed",
-                            evidence_sha256=self.evidence, operator_approval=True)
-        with self.assertRaises(LearningSourceError):
-            self.engine.create_proposal(task_id="task", objective="Objective",
-                rationale="Rationale", memory_ids=(expired.memory_id,))
+    def test_memory_store_rejects_expired_entries(self):
+        with self.assertRaisesRegex(ValueError, "memory_expiry_must_be_in_future"):
+            self.memory.add(
+                kind="lesson", title="Expired", content="Expired content",
+                source_type="experiment", source_ref="run-expired",
+                experiment_id=sha("experiment"), evidence_sha256=sha("memory evidence"),
+                expires_at=(datetime.now(timezone.utc)-timedelta(days=1)).isoformat(),
+            )
 
 
 if __name__ == "__main__":
