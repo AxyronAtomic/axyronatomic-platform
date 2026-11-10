@@ -3,8 +3,8 @@
 Official model name: **AXYRON ATOMIC — Autonomous Evolution Engine**. This package defines canonical identity and controlled architecture-growth entry points.
 
 - Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
-- Hugging Face artifact repository ID (not the model name): `AxyronAtomic/AXYRON-ATOMIC-2`
-- Hugging Face: https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2
+- Hugging Face artifact repository ID (not the model name): `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+- Hugging Face: https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
 - Architecture and safety contract: [docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md](../../../docs/model-native/AXYRON_AUTONOMOUS_EVOLUTION_ENGINE.md)
 
 Implemented native growth APIs:
@@ -18,7 +18,7 @@ This package does not yet implement the autonomous orchestrator, experiment sear
 
 ## Model artifact destination
 
-The source and training system stay in GitHub. Final approved model weights and release artifacts belong in the Hugging Face organization `AxyronAtomic`, repository `AxyronAtomic/AXYRON-ATOMIC-2`. Do not publish intermediate checkpoints: architecture completion, the approved training/evaluation campaign, evidence verification and explicit operator release approval are all required first.
+The source and training system stay in GitHub. Final approved model weights and release artifacts belong in the Hugging Face organization `AxyronAtomic`, repository `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. Do not publish intermediate checkpoints: architecture completion, the approved training/evaluation campaign, evidence verification and explicit operator release approval are all required first.
 
 See [the artifact and Hugging Face release policy](../../../docs/model-native/MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md).
 
