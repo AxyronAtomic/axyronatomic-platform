@@ -204,3 +204,42 @@ Overall source implementation estimate: **64%**. Historical local-test coverage 
 | main | 0 | 0 | 0 | 0 |
 
 The latest Phase 10 commit was queried for associated GitHub Actions workflow runs and combined commit status: both returned empty. CI is therefore unverified. The branch is 24 commits ahead and 0 behind `master`, with 9 changed files and 336 diff lines. No changes were made to `master` or `main`.
+
+## 11. Independent follow-up audit — 2026-11-10 (current branch snapshot)
+
+The live GitHub comparison was repeated against `master` after the Phase 9 merge. Current counts are:
+
+| Branch | Ahead of master | Behind master |
+|---|---:|---:|
+| main | 0 | 52 |
+| phase/06-corrective-hardening | 0 | 40 |
+| phase/07-postgresql | 0 | 51 |
+| phase/08-object-storage | 0 | 31 |
+| phase/09-cloud-portability | 0 | 1 |
+| phase/10-gpu-bridge | 25 | 52 |
+| phase/11-native-model | 40 | 52 |
+| phase/12-commercial-inference | 25 | 52 |
+| phase/13-saas-payments | 90 | 52 |
+| phase/14-security-quality | 61 | 52 |
+| phase/15-production-launch | 10 | 52 |
+
+This table supersedes earlier point-in-time tables in this document for the current audit snapshot. These counts show commit divergence, not implementation or test completion. In particular, the Phase 10 branch is not a simple fast-forward candidate: it has unique commits and is missing 52 commits now present in master.
+
+### Migration finding — confirmed
+
+The Phase 10 SQLite migrator's `CORE_DDL` includes `protocol_replay_nonces`, but that DDL is only executed by migration `0001_core`. The migration runner records applied IDs and skips them on subsequent runs. Therefore an existing database that has already recorded `0001_core` will not receive the new replay-nonce table merely because the table was added to `CORE_DDL`. The Phase 10 migrator also lacks master's `0006_object_storage_transfers` entry.
+
+Required correction before merge:
+- Start from master's current migrator, retaining `0006_object_storage_transfers`.
+- Add a separate, later SQLite migration for `protocol_replay_nonces` (with safe `CREATE TABLE/INDEX IF NOT EXISTS` behavior).
+- Keep the Drizzle schema and migration DDL aligned.
+- Add tests for both a fresh database and an existing database with migrations `0001` through `0006` already recorded; verify no existing rows are lost and the new table/indexes exist.
+- Re-run the complete DB and GPU Bridge test suites after reconciliation.
+
+### Worker API review
+
+The branch contains a separate worker router at `apps/api/src/routes/gpu-bridge-worker.ts`. Its worker authentication checks a bearer token against a stored token hash and checks revocation/expiry; the report path validates the envelope, checks worker-session identity, claims idempotency, and authorizes job actions. These are positive source-level controls. Existing tests exercise simulated API flows, but they do not establish real Colab/GPU execution, distributed PostgreSQL replay atomicity, or live multi-worker race safety. Those remain unverified.
+
+### Integration gate at this snapshot
+
+PR #41 remains open and draft, GitHub reports `mergeable=false` / `mergeable_state=dirty`, the branch has zero associated Actions runs, and the head commit has zero status checks with combined state `pending`. No CI pass is claimed. Do not merge until reconciliation and fresh CI/test evidence are available.
