@@ -6,11 +6,12 @@ import { randomUUID, createHmac } from "node:crypto";
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
+process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, invoices } = await import("@axyron/db");
+const { addLedger, getBalance, invoices } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -31,7 +32,12 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.ok, true);
   assert.ok(["pending", "configured"].includes(body.integration));
   assert.equal(body.paidExecutionAuthorized, false);
-  assert.equal(body.model.adapter, "Korzadi/AXYRON-ATOMIC-2");
+  assert.equal(body.model.id, "Korzadi/AXYRON-ATOMIC-2");
+  assert.equal(body.model.architecture, "native_scaffold");
+  assert.equal(body.model.initialization, "random_required");
+  assert.equal(body.model.training, "not_trained");
+  assert.equal(body.model.pretrainedBase, null);
+  assert.equal(body.model.lineage, "independent");
 });
 
 test("register/login/me flow", async () => {
@@ -86,26 +92,33 @@ test("qvapay webhook requires valid signature and is idempotent for paid invoice
   const invId = randomUUID();
   const providerId = `tx-${randomUUID()}`;
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25, credits: 25 }), createdAt: new Date() }).run();
-  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10 });
-  const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef" }, body: raw });
+  const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 10, credits: 999999 });
+  const bad = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": "sha256=deadbeef", "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(bad.status, 401);
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
-  const ok = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const ok = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(ok.status, 200);
-  const ok2 = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const ok2 = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(ok2.status, 200);
   const body2 = await ok2.json();
   assert.equal(body2.idempotent, true);
   const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
   assert.equal(inv?.status, "paid");
+  assert.equal(getBalance(state.db, u.userId), 25, "webhook must grant only server-stored invoice credits, not payload-supplied credits");
 });
 
-test("billing rejects client amount mismatch (server computes pricing)", async () => {
+test("billing calculates purchase amount server-side and ignores client amount", async () => {
   const u = await regLogin("billm");
-  const res = await app.request("/api/billing/credits/purchase-intent", { method: "POST", headers: u.h, body: JSON.stringify({ credits: 10, amountCents: 1, currency: "USD" }) });
-  assert.equal(res.status, 400);
+  const pricing = await (await app.request("/api/billing/pricing", { headers: { authorization: `Bearer ${u.token}` } })).json();
+  assert.equal(pricing.unitPriceCents, 10);
+  const res = await app.request("/api/billing/credits/purchase-intent", { method: "POST", headers: u.h, body: JSON.stringify({ credits: 10, amountCents: 1, currency: "EUR" }) });
+  assert.equal(res.status, 202);
   const b = await res.json();
-  assert.equal(b.error, "amount_mismatch_local_pricing");
+  assert.equal(b.amountCents, 100);
+  assert.equal(b.currency, "USD");
+  const invoice = state.db.select().from(invoices).where(eq(invoices.id, b.invoiceId)).get();
+  assert.equal(invoice?.amountCents, 100, "stored invoice amount must be calculated by the server");
+  assert.equal(invoice?.currency, "USD");
 });
 
 test("qvapay webhook rejects amount mismatch and never grants credits", async () => {
@@ -115,7 +128,7 @@ test("qvapay webhook rejects amount mismatch and never grants credits", async ()
   state.db.insert(invoices).values({ id: invId, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: `intent:${invId}`, metaJson: JSON.stringify({ expectedCredits: 25 }), createdAt: new Date() }).run();
   const raw = JSON.stringify({ transaction_uuid: providerId, status: "paid", amount: 99 });
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
-  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig }, body: raw });
+  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
   assert.equal(res.status, 200);
   const b = await res.json();
   assert.equal(b.ok, false);

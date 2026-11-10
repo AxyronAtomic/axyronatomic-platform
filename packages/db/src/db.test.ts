@@ -61,6 +61,29 @@ test("settle/release are idempotent and do not double-charge", () => {
   sqlite.close();
 });
 
+test("ledger rejects unsafe integer credit amounts", () => {
+  const { db, sqlite, userId } = setup();
+  assert.throws(
+    () => addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: Number.MAX_SAFE_INTEGER + 1 }),
+    /amount_must_be_non_negative_safe_integer/,
+  );
+  assert.equal(getBalance(db, userId), 0);
+  assert.throws(() => reserveCredits(db, userId, Number.MAX_SAFE_INTEGER + 1, "unsafe-job"), /invalid_amount/);
+  sqlite.close();
+});
+
+test("ledger rolls back grants that overflow the safe balance range", () => {
+  const { db, sqlite, userId } = setup();
+  addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: Number.MAX_SAFE_INTEGER });
+  assert.equal(getBalance(db, userId), Number.MAX_SAFE_INTEGER);
+  assert.throws(
+    () => addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 1 }),
+    /ledger_balance_exceeds_safe_integer/,
+  );
+  assert.equal(getBalance(db, userId), Number.MAX_SAFE_INTEGER);
+  sqlite.close();
+});
+
 test("idempotent ledger ops", () => {
   const { db, sqlite, userId } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 50, idempotencyKey: "inv:1" });
