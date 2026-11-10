@@ -29,6 +29,7 @@ export function Admin() {
   const [jobId, setJobId] = useState("");
   const [workerId, setWorkerId] = useState("");
   const [lastToken, setLastToken] = useState("");
+  const [reconcileResult, setReconcileResult] = useState<any>(null);
 
   async function load() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
@@ -49,6 +50,7 @@ export function Admin() {
     const r = await api("/api/admin/aee/core/actions", { method: "POST", auth: true, body: JSON.stringify({ engine: aeeEngine, action: aeeAction, payload: { source: "admin_ui", localOnly: true } }) }).catch((e: unknown) => ({ ok: false, error: String(e) }));
     setAeeResult(r); load();
   }
+  async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
   async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); load(); }
   async function registerWorker() { if (!workerId) return; const r = await api(`/api/admin/gpu-bridge/workers/${workerId}/register`, { method: "POST", auth: true, body: JSON.stringify({ hardware: {}, capabilities: ["training"] }) }); if (r?.workerTokenOnce) setLastToken(r.workerTokenOnce); load(); }
@@ -66,6 +68,14 @@ export function Admin() {
       <h2>Panel administrativo</h2>
       <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría. Inferencia comercial AXYRON ATOMIC 2 y GPU Bridge de entrenamiento permanecen separados.</p>
       <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
+      <div className="form"><h3>Reconciliación QvaPay</h3>
+        <p className="muted">Consulta el detalle oficial de una factura pendiente. Solo procesa pagos cuando UUID, remote_id y monto coinciden con la factura local; reutiliza el mismo handler idempotente del webhook.</p>
+        {(data?.invoices || []).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).map((invoice: any) => <article key={invoice.id}>
+          <strong>{invoice.id}</strong><p>{invoice.provider_invoice_id || invoice.providerInvoiceId} · {(Number(invoice.amount_cents ?? invoice.amountCents) / 100).toFixed(2)} {invoice.currency}</p>
+          <button onClick={() => reconcileInvoice(invoice.id)}>Consultar y reconciliar</button>
+        </article>)}
+        {reconcileResult && <pre>{JSON.stringify(reconcileResult, null, 2)}</pre>}
+      </div>
       <div className="form"><h3>AXYRON AUTONOMOUS EVOLUTION ENGINE (AEE) — Atomic Core base</h3>
         <p className="muted"><strong>FASE 1 base local / NO VALIDADA EN SERVICIO REAL.</strong> Coordinación y policy gates inmutables activos; <strong>sin entrenamiento real, sin deploy/publicación real, sin créditos GPU reales, sin cambios productivos</strong>. Motores no-core en estado planificado.</p>
         <p className="muted">Core: {aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"} · {aeeData?.core?.policyProfile || "n/d"} · {aeeData?.statusLabel || "cargando/no disponible"}</p>
