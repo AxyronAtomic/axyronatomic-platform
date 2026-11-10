@@ -62,7 +62,7 @@ No se utiliza Qwen, DeepSeek, ATOMIC 1.1, Llama ni otro modelo externo como base
 
 La promoción del champion requiere aprobación explícita del operador, evidencia y revisión de versión. Ningún motor puede aprobar su propia propuesta, iniciar una campaña, cambiar/promover pesos o saltarse los gates. La automatización actual es un conjunto de contratos y planificadores, no un agente autónomo operativo.
 
-## Viabilidad del objetivo 10B
+## Análisis histórico del preset intermedio 10B (objetivo final actualizado a 250B)
 
 ### Configuración analizada
 
@@ -106,7 +106,7 @@ Un checkpoint de entrenamiento del preset se estima en ~116,13 GiB (pesos FP32 +
 
 No se puede dar una duración o coste responsable sin throughput medido (tokens/s), cantidad de tokens objetivo, precio/horas de GPU, paralelismo, tiempo de comunicación, fallos y número de reanudaciones. Fórmula: `horas = tokens_objetivo / tokens_por_segundo / 3600`; `coste = horas_GPU_por_tipo × tarifa_verificada`. No se han supuesto tarifas ni se ha contratado/provisionado hardware.
 
-**Dictamen M8:** el preset de 10,39B no cabe en una T4 de 16 GB con el trainer actual. La ruta de entrenamiento completo requiere una arquitectura distribuida/offload aún no implementada y mediciones reales. 10B es un objetivo condicionado, no una viabilidad demostrada.
+**Dictamen M8 (análisis histórico):** el preset intermedio de 10,39B no cabe en una T4 de 16 GB con el trainer actual. La meta final del proyecto se actualiza a 250B parámetros. Este informe no contiene una estimación completa de memoria/coste ni una validación de viabilidad para 250B. La ruta requiere arquitectura distribuida, sharding de parámetros y estados del optimizador, estrategia de interconexión, offload, checkpoint/recovery y campañas de medición multi-nodo antes de afirmar viabilidad.
 
 ## Corpus y derechos
 
