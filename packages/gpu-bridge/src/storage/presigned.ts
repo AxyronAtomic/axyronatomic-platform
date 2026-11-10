@@ -70,7 +70,7 @@ export function createS3PresignedUrl(
   if (config.sessionToken) params["X-Amz-Security-Token"] = config.sessionToken;
   const canonicalQuery = Object.entries(params)
     .map(([k, v]) => [encode(k), encode(v)] as const)
-    .sort(([ak, av], [bk, bv]) => ak.localeCompare(bk) || av.localeCompare(bv))
+    .sort(([ak, av], [bk, bv]) => ak < bk ? -1 : ak > bk ? 1 : av < bv ? -1 : av > bv ? 1 : 0)
     .map(([k, v]) => `${k}=${v}`).join("&");
   const canonicalRequest = [
     input.method, endpoint.pathname, canonicalQuery, `host:${endpoint.host}\n`,

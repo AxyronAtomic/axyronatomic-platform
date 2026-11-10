@@ -136,7 +136,8 @@ export class ResumableObjectTransfers {
     for (const session of expired) {
       if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
           session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
-      if (this.storage.abortMultipart) await this.storage.abortMultipart({ uploadId: session.uploadId, key: session.objectKey });
+      if (!this.storage.abortMultipart) throw new Error("transfer_abort_unsupported");
+      await this.storage.abortMultipart({ uploadId: session.uploadId, key: session.objectKey });
       session.status = "aborted"; session.updatedAt = this.now().toISOString();
       await this.sessions.update(session);
       cleaned++;
