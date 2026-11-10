@@ -6,7 +6,7 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
-  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker, createPgExperiment, createPgTrainingJob,
+  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker, createPgExperiment, createPgTrainingJob, authorizePgJobForWorker, updatePgJobStatus,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -20,7 +20,9 @@ gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
   const pgHeartbeatWorker = c.req.method === "POST" && /\/workers\/[^/]+\/heartbeat$/.test(c.req.path);
   const pgCreateExperiment = c.req.method === "POST" && c.req.path.endsWith("/experiments");
   const pgCreateJob = c.req.method === "POST" && c.req.path.endsWith("/jobs");
-  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob)) {
+  const pgAuthorizeJob = c.req.method === "POST" && /\/jobs\/[^/]+\/authorize$/.test(c.req.path);
+  const pgUpdateJobStatus = c.req.method === "POST" && /\/jobs\/[^/]+\/status$/.test(c.req.path);
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob || pgAuthorizeJob || pgUpdateJobStatus)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
@@ -40,7 +42,7 @@ gpuBridge.get("/summary", async (c) => {
         FROM worker_sessions ORDER BY created_at DESC
       `),
       pg.query(`
-        SELECT id, name, status, model_config_json AS "modelConfig",
+        SELECT id, name, status, model_config_json AS "modelConfigJson",
           notes, created_by AS "createdBy", created_at AS "createdAt",
           updated_at AS "updatedAt"
         FROM training_experiments ORDER BY created_at DESC
@@ -48,7 +50,7 @@ gpuBridge.get("/summary", async (c) => {
       pg.query(`
         SELECT id, experiment_id AS "experimentId",
           worker_session_id AS "workerSessionId", status,
-          config_json AS "config", metrics_json AS "metrics",
+          config_json AS "configJson", metrics_json AS "metricsJson",
           last_checkpoint_id AS "lastCheckpointId", error,
           created_by AS "createdBy", created_at AS "createdAt",
           updated_at AS "updatedAt"
@@ -106,7 +108,8 @@ gpuBridge.post("/jobs", async (c) => {
 
 gpuBridge.post("/jobs/:id/status", async (c) => {
   const body = await c.req.json<{ status: string; metrics?: unknown; error?: string }>();
-  updateJobStatus(getDb(), c.req.param("id"), body.status, body);
+  if (isPostgresRuntime()) await updatePgJobStatus(getPg(), c.req.param("id"), body.status, body);
+  else updateJobStatus(getDb(), c.req.param("id"), body.status, body);
   return c.json({ ok: true });
 });
 
@@ -122,8 +125,10 @@ gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
 gpuBridge.post("/jobs/:id/authorize", async (c) => {
   const user = c.get("user");
   const body = await c.req.json<{ workerSessionId: string; ttlMinutes?: number }>();
-  const { authorizeJobForWorker } = await import("@axyron/gpu-bridge");
-  return c.json({ ok: true, ...authorizeJobForWorker(getDb(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes) });
+  const result = isPostgresRuntime()
+    ? await authorizePgJobForWorker(getPg(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes)
+    : (await import("@axyron/gpu-bridge")).authorizeJobForWorker(getDb(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes);
+  return c.json({ ok: true, ...result });
 });
 
 gpuBridge.post("/workers/:id/rotate-token", async (c) => {
