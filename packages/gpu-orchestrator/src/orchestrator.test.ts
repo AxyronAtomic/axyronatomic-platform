@@ -66,3 +66,27 @@ test("rejects model ref or digest not matching the approved artifact", async () 
   assert.equal(o.validate({ ...req, modelSha256: "b".repeat(64) }), "model_artifact_digest_mismatch");
   assert.equal(o.validate({ ...req, modelSha256: "not-a-digest" }), "model_artifact_digest_mismatch");
 });
+
+
+test("rejects malformed inference controls before provider selection", async () => {
+  let quoteCalls = 0;
+  const adapter = { name: "runpod" as const, quote: async () => { quoteCalls += 1; return { provider: "runpod" as const, compatible: true, estimatedCredits: 1, estimatedSeconds: 1 }; }, start: async () => ({ providerJobId: "must-not-start" }), cancel: async () => {} };
+  const o = new GpuOrchestrator([adapter], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
+  for (const invalid of [
+    { ...req, maxTokens: 0 },
+    { ...req, maxTokens: -1 },
+    { ...req, maxTokens: 1.5 },
+    { ...req, temperature: Number.NaN },
+    { ...req, temperature: 2.1 },
+    { ...req, contextTokens: -5 },
+    { ...req, contextTokens: 1.2 },
+  ]) {
+    assert.notEqual(o.validate(invalid), null);
+  }
+  assert.equal(quoteCalls, 0);
+});
+
+test("rejects malformed configured model digest", () => {
+  const o = new GpuOrchestrator([], { operationalCreditBudget: 100, allowPaidExecution: true, authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "not-a-sha256" });
+  assert.equal(o.validate(req), "authorized_model_digest_invalid");
+});
