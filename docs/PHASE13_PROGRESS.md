@@ -21,11 +21,11 @@ These are engineering estimates, not certification:
 |---|---:|
 | Implementation (weighted across 18 work packages) | **65%** |
 | Test coverage written | **65%** |
-| Current-branch tests/build/CI verified | **0%** |
+| Current-branch tests/build/CI verified | **0% pending fresh run** |
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 25 test cases. CI run `42855687999` passed on earlier code head `f895c15`: typecheck, all tests, workspace builds, isolated PostgreSQL integration and native-torch tests/smoke pipeline. That run covered 24 API test cases. The zero-price subscription guard and its 25th regression test were added afterward, and the current branch head `7679b97` has no corresponding CI run yet. Therefore current-head verification remains 0%; do not treat the earlier successful run as validation of the latest commit.
+The API test file currently defines 26 test cases, including a concurrent duplicate-callback regression test added in commit `a9f556f`. CI run `42855687999` passed on earlier code head `f895c15`: typecheck, all tests, workspace builds, isolated PostgreSQL integration and native-torch tests/smoke pipeline. That run covered 24 API test cases. The zero-price subscription guard and its regression test were followed by a concurrent duplicate-callback test. The latest code commit is `a9f556f`; a fresh CI run has not yet been returned by the commit-workflow lookup. The prior run `42856457701` passed both jobs (typecheck, tests, workspace builds, isolated PostgreSQL integration, native-torch tests and smoke pipeline), but it predates the concurrent callback test. Do not treat it as validation of the latest code commit.
 
 ## Work-package breakdown
 
@@ -82,22 +82,22 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 
 | Branch | Ahead | Behind | Changed files | Changes |
 |---|---:|---:|---:|---:|
-| `phase/06-corrective-hardening` | 5 | 0 | 2 | 57 |
+| `phase/06-corrective-hardening` | 7 | 0 | 3 | 108 |
 | `phase/07-postgresql` | 1 | 0 | 1 | 48 |
-| `phase/08-object-storage` | 10 | 0 | 9 | 641 |
-| `phase/09-cloud-portability` | 8 | 0 | 300 | 21,497 |
-| `phase/10-gpu-bridge` | 9 | 0 | 3 | 177 |
-| `phase/11-native-model` | 34 | 0 | 20 | 301 |
-| `phase/12-commercial-inference` | 17 | 0 | 8 | 161 |
-| `phase/13-saas-payments` | 85 | 0 | 25 | 1,658 |
-| `phase/14-security-quality` | 52 | 0 | 27 | 815 |
-| `phase/15-production-launch` | 4 | 0 | 4 | 310 |
+| `phase/08-object-storage` | 13 | 0 | 9 | 670 |
+| `phase/09-cloud-portability` | 8 | 0 | 14 | 382 |
+| `phase/10-gpu-bridge` | 14 | 0 | 4 | 222 |
+| `phase/11-native-model` | 38 | 0 | 21 | 352 |
+| `phase/12-commercial-inference` | 20 | 0 | 10 | 239 |
+| `phase/13-saas-payments` | 87 | 0 | 25 | 1,685 |
+| `phase/14-security-quality` | 57 | 0 | 29 | 825 |
+| `phase/15-production-launch` | 7 | 0 | 5 | 312 |
 
 - Phase 7 branch currently has a one-file documentation delta against `master`; the Phase 7 code dependency is already represented in the current base source.
 - Phase 9 now compares 8 commits ahead but **300 changed files / 21,497 line changes**, with a large number of repository files marked removed. Treat this branch as unsafe to merge until its history/tree is reconciled; do not merge it wholesale.
 - Phase 12 has 17 commits / 8 files not yet integrated into `master`; it modifies inference API, GPU orchestrator and chat integration. Phase 13 does not merge it implicitly.
 - Phase 14 has 50 commits / 26 files and overlaps Phase 13 in `apps/api/src/routes/auth.ts` and `apps/api/src/routes/billing.ts`; reconcile these changes before combining the branches.
-- Phase 13 remains isolated in draft PR #36 to `master`; it is 85 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
+- Phase 13 remains isolated in draft PR #36 to `master`; it is 87 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
 - Phase 6, 8, 10, 11 and 15 remain separate branches; do not merge unrelated work into Phase 13.
 - Never modify `main`.
 
@@ -105,5 +105,5 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 
 - No real QvaPay payment/refund, credential use, email delivery, production database mutation, deployment, VPS change or DNS change was performed.
 - The owner's QvaPay approval is respected; it does not prove sandbox or production transaction success.
-- Phase 13 is **IN_PROGRESS** and PR #35 remains draft. Do not merge until tests, integration gates and independent review pass.
+- Phase 13 is **IN_PROGRESS** and PR #36 remains draft. Do not merge until tests, integration gates and independent review pass.
 - Never touch `main`.
