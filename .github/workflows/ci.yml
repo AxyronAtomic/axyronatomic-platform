@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main, master, "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*"]
+    branches: [main, master, "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*", "phase/**"]
   pull_request:
 jobs:
   test:
