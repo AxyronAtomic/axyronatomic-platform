@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, lt, or, isNull } from "drizzle-orm";
-import { protocolIdempotency } from "@axyron/db";
+import { protocolIdempotency, protocolReplayNonces } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import { canonicalize } from "./canonical.ts";
 import { sha256HexPortable } from "./hash.ts";
@@ -112,10 +112,22 @@ export function abandonIdempotentRequest(db: AppDb, workerSessionId: string, req
   void now;
 }
 
-// Compatibility export name kept; prefer claimIdempotentRequest/complete/fail.
-export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: string, requestId: string) {
-  if (!workerSessionId || !nonce || !requestId) return false;
-  const existing = db.select().from(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.nonce, nonce))).get();
-  if (existing && existing.requestId !== requestId) return false;
-  return true;
+// Compatibility export backed by a separate durable nonce table so replay protection
+// does not collide with the request/response idempotency lifecycle.
+export function consumeProtocolNonce(db: any, workerSessionId: string, nonce: string, requestId: string, retentionMs = 10 * 60_000) {
+  if (!workerSessionId || !nonce || !requestId || !Number.isSafeInteger(retentionMs) || retentionMs < 60_000 || retentionMs > 24 * 60 * 60_000) return false;
+  const now = new Date();
+  try {
+    return db.transaction((tx: any) => {
+      tx.delete(protocolReplayNonces).where(lt(protocolReplayNonces.expiresAt, now)).run();
+      tx.insert(protocolReplayNonces).values({
+        id: randomUUID(), workerSessionId, nonce, requestId,
+        expiresAt: new Date(now.getTime() + retentionMs), createdAt: now,
+      }).run();
+      return true;
+    });
+  } catch {
+    // Unique nonce collision or storage error: fail closed.
+    return false;
+  }
 }
