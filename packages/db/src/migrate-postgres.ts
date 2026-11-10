@@ -20,9 +20,14 @@ function assertIsolatedTestUrl(url: string) {
   if (!okHost && !okDb) throw new Error(`refusing_migrations_on_unverified_database_host:${host}`);
 }
 
+const MIGRATION_LOCK_KEY = "axyron_schema_migrations";
+
 export async function migratePostgresPool(pool: pg.Pool, migrations: PgMigration[], opts: { allowUnsafeUrl?: boolean } = {}) {
   const c = await pool.connect();
+  let locked = false;
   try {
+    await c.query("SELECT pg_advisory_lock(hashtext($1))", [MIGRATION_LOCK_KEY]);
+    locked = true;
     await c.query("CREATE TABLE IF NOT EXISTS schema_migrations (id text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())");
     for (const m of migrations) {
       const seen = await c.query("SELECT 1 FROM schema_migrations WHERE id=$1", [m.id]);
@@ -38,6 +43,7 @@ export async function migratePostgresPool(pool: pg.Pool, migrations: PgMigration
       }
     }
   } finally {
+    if (locked) await c.query("SELECT pg_advisory_unlock(hashtext($1))", [MIGRATION_LOCK_KEY]).catch(() => {});
     c.release();
   }
 }

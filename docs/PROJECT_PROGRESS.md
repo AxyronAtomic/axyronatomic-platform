@@ -50,13 +50,15 @@
 
 | Fase asignada | Implementado % | Verificado local % | Servicio real % | Producción | Nota |
 |---|---:|---:|---:|---|---|
-| 4 — Base de datos | 70 | 60 | 0 | No | Adaptador PG, migraciones, transacciones, índices y concurrencia; falta paridad/constraints completas y backup/restore. |
+| 4 — Base de datos | 85 | 80 | 0 | No | Migraciones versionadas SQLite+PG, advisory lock, índices, triggers de integridad y contrato compartido SQLite/PG; falta backup/restore y E2E PG de API. |
 | 7 — PostgreSQL y ledger | 80 | 75 | 0 | No | Runtime usa una sola implementación endurecida; reservas/settlement/release/recovery/concurrencia probados en PG aislado. |
 | 8 — Almacenamiento S3 | 45 | 35 | 0 | No | Contratos y pruebas simuladas; falta proveedor real autorizado, multipart/restore real. |
 | 10 — GPU Bridge | 60 | 55 | 0 | No | Protocolo/leases/idempotencia locales; falta worker/GPU y control plane real. |
 | 12 — Inferencia comercial | 55 | 45 | 0 | No | Sync/cancel/recovery PG completos y probados; falta E2E HTTP PG, proveedor real, streaming/cuotas. |
 | 13 — SaaS, créditos y pagos | 45 | 35 | 0 | No | Ledger/planes/facturas/webhooks parciales; falta renovaciones/reembolsos/reconciliación y contrato QvaPay real. |
 | 14 — Calidad y seguridad operativa | 35 | 30 | 0 | No | Tests/CI/typecheck/build; faltan secret scan, dep audit, observabilidad, carga/chaos y backup/restore. |
-| **Conjunto de las 7 fases** | **~56** | **~48** | **0** | **No** | Preparación global para producción: **no lista**. |
+| **Conjunto de las 7 fases** | **~58** | **~51** | **0** | **No** | Preparación global para producción: **no lista**. |
 
 Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge), Fase 13 (SaaS/pagos) y Fase 14 (calidad/seguridad), en ese orden, manteniendo cada ciclo con pruebas reales aisladas y sin tocar producción.
+
+- Ciclo Fase 4 (2026-11-10): rama `feat/phase4-db-consolidation`; migraciones versionadas, advisory lock PG, índices, triggers de integridad y contrato SQLite/PostgreSQL. `@axyron/db` 36/36 y suite completa 91/91.

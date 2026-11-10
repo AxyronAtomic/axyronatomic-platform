@@ -27,3 +27,12 @@
 - **Recovery:** `POST /api/admin/inference/recover` (admin-only, PG) syncs stale provider jobs and releases stale reservations with no provider id. Defaults: 30 minutes, limit 50.
 - **Tests (disposable isolated PostgreSQL 16; provider responses simulated, clearly not a real GPU):** new `tests/integration/inference-pg.integration.test.ts` 6/6 pass: confirmed-result settlement + replay, no-extractable-result non-settlement, provider-failure release, cancel idempotency, stale recovery, and 6-way concurrent sync settling exactly once. CI now runs all `tests/integration/*.integration.test.ts`.
 - **Not claimed:** no HTTP-level PG end-to-end test, no real provider/GPU, no production migration/deploy.
+
+## 2026-11-10 Phase 4 — database consolidation (local, isolated PG, no deploy)
+- Branch: `feat/phase4-db-consolidation` (not merged to `main`).
+- **Versioned migrations:** SQLite now uses `schema_migrations` with ordered, transactional migrations (`0001_core`, `0002_additive_columns`, `0003_aee`, `0004_indexes`, `0005_integrity`); re-running is a no-op and the applied set is queryable via `getAppliedSqliteMigrations`. The PostgreSQL migration runner now takes a `pg_advisory_lock`, so concurrent runners cannot double-apply; the applied check and insert stay in one transaction.
+- **Indexes:** SQLite added ledger (`user_id,created_at`, `ref_id,type`, `user_id,type`), jobs (`user_id,status`, `status,created_at`), sessions/auth/subscriptions/invoices/messages/audit indexes.
+- **Integrity:** SQLite triggers reject negative/non-integer ledger amounts, unknown ledger types/sources, negative balances, unknown job states and negative job amounts; `credit_ledger` is append-only (UPDATE/DELETE rejected). `foreign_keys=ON` is verified by test.
+- **Adapter parity:** SQLite `addLedger` now rejects `reserve`/`consume`/`release` bypass (`use_sqlite_reservation_lifecycle`), matching PostgreSQL; reservation/settlement/release validate safe integers; internal lifecycle writes use a private insert path.
+- **Tests:** a new shared contract suite runs identical grant/reserve/settle/release/idempotency/conflict/bypass/insufficient-credit scenarios against SQLite and PostgreSQL. `@axyron/db` 36/36 pass with isolated PostgreSQL 16 (fresh schema + two concurrent migration runners); full workspace suite 91/91 pass; `npm run typecheck` and `npm run build` pass.
+- **Not claimed:** no production migration, no backup/restore drill, no app-level PostgreSQL E2E, no real provider/GPU/payments.

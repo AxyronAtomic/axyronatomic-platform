@@ -12,6 +12,7 @@ export interface LedgerInput { userId: string; type: LedgerType; source: LedgerS
 export interface LedgerResult { id: string | null; deduped: boolean; balance: number }
 
 const CREDIT_TYPES = new Set<LedgerType>(["grant_subscription", "grant_purchase", "release", "refund", "adjust_admin"]);
+const LIFECYCLE_TYPES = new Set<LedgerType>(["reserve", "consume", "release"]);
 const TERMINAL_JOB_STATUSES = new Set<InferenceJobStatus>(["succeeded", "failed", "canceled"]);
 
 function assertAmount(amount: number) {
@@ -39,7 +40,7 @@ function readBalance(db: AppDb, userId: string): number {
 
 export function getBalance(db: AppDb, userId: string): number { return readBalance(db, userId); }
 
-export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
+function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
   assertAmount(input.amount);
   return asTx(db, () => {
     if (input.idempotencyKey) {
@@ -69,8 +70,14 @@ export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
   });
 }
 
+export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
+  if (LIFECYCLE_TYPES.has(input.type)) throw new Error("use_sqlite_reservation_lifecycle");
+  return insertLedgerRaw(db, input);
+}
+
 export function reserveCredits(db: AppDb, userId: string, amount: number, refId: string) {
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("invalid_amount");
+  if (!refId || !refId.trim()) throw new Error("ref_id_required");
   return asTx(db, () => {
     const idem = `reserve:${refId}`;
     const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, userId: creditLedger.userId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, idem)).get();
@@ -80,7 +87,7 @@ export function reserveCredits(db: AppDb, userId: string, amount: number, refId:
     }
     const bal = readBalance(db, userId);
     if (bal < amount) throw new Error("insufficient_credits");
-    const out = addLedger(db, { userId, type: "reserve", source: "system", amount, refType: "gpu_job", refId, idempotencyKey: idem });
+    const out = insertLedgerRaw(db, { userId, type: "reserve", source: "system", amount, refType: "gpu_job", refId, idempotencyKey: idem });
     const after = readBalance(db, userId);
     if (after < 0) throw new Error("negative_balance_guard");
     return { ...out, balance: after };
@@ -109,6 +116,8 @@ function assertTransition(from: InferenceJobStatus, to: InferenceJobStatus) {
 
 /** Settle only after a confirmed real result. Idempotent: terminal jobs do not double-settle. */
 export function settleInference(db: AppDb, userId: string, jobId: string, consumed: number, reserved: number, opts: { result?: unknown; providerStatus?: string } = {}) {
+  if (!Number.isSafeInteger(consumed) || consumed < 0) throw new Error("consumed_must_be_non_negative_safe_integer");
+  if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
@@ -117,8 +126,8 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
     assertTransition(job.status as InferenceJobStatus, "succeeded");
     const c = Math.max(0, Math.min(Math.trunc(consumed), Math.trunc(reserved), Math.trunc(job.reservedCredits ?? reserved)));
     const release = Math.max(0, Math.trunc(job.reservedCredits ?? reserved) - c);
-    if (c > 0) addLedger(db, { userId, type: "consume", source: "system", amount: c, refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}` });
-    if (release > 0) addLedger(db, { userId, type: "release", source: "system", amount: release, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
+    if (c > 0) insertLedgerRaw(db, { userId, type: "consume", source: "system", amount: c, refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}` });
+    if (release > 0) insertLedgerRaw(db, { userId, type: "release", source: "system", amount: release, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
     const now = new Date();
     const updated = db.update(gpuJobs).set({ consumedCredits: c, status: "succeeded", resultJson: opts.result == null ? job.resultJson : JSON.stringify(opts.result), lastProviderStatus: opts.providerStatus ?? job.lastProviderStatus, settledAt: job.settledAt ?? now, updatedAt: now, error: null }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, job.status as any))).run();
     const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);
@@ -133,6 +142,7 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
 
 /** Release reservation for failed/canceled jobs. Idempotent for the same terminal status; rejects nonexistent jobs. */
 export function releaseInference(db: AppDb, userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string) {
+  if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
@@ -141,7 +151,7 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
     if (job.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
     if (TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus) && job.status !== status) return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: `already_${job.status}` };
     assertTransition(job.status as InferenceJobStatus, status);
-    if (amt > 0) addLedger(db, { userId, type: "release", source: "system", amount: amt, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
+    if (amt > 0) insertLedgerRaw(db, { userId, type: "release", source: "system", amount: amt, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
     const now = new Date();
     const updated = db.update(gpuJobs).set({ status, error: error?.slice(0, 500), updatedAt: now, consumedCredits: 0, canceledAt: status === "canceled" ? (job as any)?.canceledAt ?? now : (job as any)?.canceledAt, settledAt: (job as any)?.settledAt ?? now }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, job.status as any))).run();
     const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);

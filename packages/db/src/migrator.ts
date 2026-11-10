@@ -8,8 +8,7 @@ function addColumn(sqlite: Database.Database, table: string, col: string, ddl: s
   if (!hasColumn(sqlite, table, col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
 }
 
-export function migrateSchema(sqlite: Database.Database) {
-  sqlite.exec(`
+const CORE_DDL = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
@@ -95,7 +94,9 @@ CREATE TABLE IF NOT EXISTS protocol_idempotency (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_req_uniq ON protocol_idempotency(worker_session_id, request_id);
 CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempotency(worker_session_id, nonce);
-`);
+`;
+
+function additiveColumns(sqlite: Database.Database) {
   addColumn(sqlite, "worker_sessions", "readiness", "readiness TEXT NOT NULL DEFAULT 'simulated'");
   addColumn(sqlite, "worker_sessions", "token_expires_at", "token_expires_at INTEGER");
   addColumn(sqlite, "worker_sessions", "token_revoked_at", "token_revoked_at INTEGER");
@@ -120,12 +121,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
   addColumn(sqlite, "gpu_jobs", "canceled_at", "canceled_at INTEGER");
   addColumn(sqlite, "invoices", "webhook_event_id", "webhook_event_id TEXT");
   addColumn(sqlite, "invoices", "provider_status", "provider_status TEXT");
-  migrateAee(sqlite);
 }
 
-// AEE additive tables (safe create-if-not-exists)
-export function migrateAee(sqlite: Database.Database) {
-  sqlite.exec(`
+const AEE_DDL = `
 CREATE TABLE IF NOT EXISTS aee_core_state (
   id TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'guarded', status TEXT NOT NULL DEFAULT 'idle',
   version TEXT NOT NULL, policy_profile TEXT NOT NULL, last_decision_at INTEGER, meta_json TEXT,
@@ -157,5 +155,85 @@ CREATE TABLE IF NOT EXISTS aee_training_proposals (id TEXT PRIMARY KEY, experime
 CREATE TABLE IF NOT EXISTS aee_evolution_versions (id TEXT PRIMARY KEY, lineage TEXT NOT NULL, version TEXT NOT NULL, parent_version_id TEXT, status TEXT NOT NULL, artifact_hash TEXT, manifest_json TEXT, gates_json TEXT, created_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS aee_promotion_requests (id TEXT PRIMARY KEY, version_id TEXT NOT NULL, target_environment TEXT NOT NULL, status TEXT NOT NULL, decision TEXT NOT NULL, reasons_json TEXT, requested_by TEXT REFERENCES users(id), created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS aee_recovery_records (id TEXT PRIMARY KEY, source_type TEXT NOT NULL, source_id TEXT NOT NULL, status TEXT NOT NULL, diagnosis_json TEXT, action_plan_json TEXT, executed INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
-`);
+`;
+
+const INDEXES_DDL = `
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_created ON credit_ledger(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_ref_type ON credit_ledger(ref_id, type);
+CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_type ON credit_ledger(user_id, type);
+CREATE INDEX IF NOT EXISTS idx_gpu_jobs_user_status ON gpu_jobs(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_gpu_jobs_status_created ON gpu_jobs(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id);
+CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);
+`;
+
+const INTEGRITY_DDL = `
+CREATE TRIGGER IF NOT EXISTS trg_credit_ledger_insert_guard
+BEFORE INSERT ON credit_ledger
+WHEN NEW.amount < 0
+  OR NEW.amount != CAST(NEW.amount AS INTEGER)
+  OR NEW.type NOT IN ('grant_subscription','grant_purchase','reserve','consume','release','refund','adjust_admin')
+  OR NEW.source NOT IN ('subscription','purchase','admin','system')
+  OR (NEW.balance_after IS NOT NULL AND (NEW.balance_after < 0 OR NEW.balance_after != CAST(NEW.balance_after AS INTEGER)))
+BEGIN SELECT RAISE(ABORT, 'credit_ledger_integrity_violation'); END;
+CREATE TRIGGER IF NOT EXISTS trg_credit_ledger_no_update
+BEFORE UPDATE ON credit_ledger
+BEGIN SELECT RAISE(ABORT, 'credit_ledger_is_append_only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_credit_ledger_no_delete
+BEFORE DELETE ON credit_ledger
+BEGIN SELECT RAISE(ABORT, 'credit_ledger_is_append_only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_gpu_jobs_insert_guard
+BEFORE INSERT ON gpu_jobs
+WHEN NEW.status NOT IN ('reserved','queued','running','succeeded','failed','canceled')
+  OR NEW.estimated_cost_credits < 0
+  OR NEW.reserved_credits < 0
+  OR (NEW.consumed_credits IS NOT NULL AND NEW.consumed_credits < 0)
+BEGIN SELECT RAISE(ABORT, 'gpu_jobs_integrity_violation'); END;
+CREATE TRIGGER IF NOT EXISTS trg_gpu_jobs_update_guard
+BEFORE UPDATE ON gpu_jobs
+WHEN NEW.status NOT IN ('reserved','queued','running','succeeded','failed','canceled')
+  OR NEW.estimated_cost_credits < 0
+  OR NEW.reserved_credits < 0
+  OR (NEW.consumed_credits IS NOT NULL AND NEW.consumed_credits < 0)
+BEGIN SELECT RAISE(ABORT, 'gpu_jobs_integrity_violation'); END;
+`;
+
+export interface SqliteMigration {
+  id: string;
+  up: (sqlite: Database.Database) => void;
+}
+
+export const sqliteMigrations: SqliteMigration[] = [
+  { id: "0001_core", up: sqlite => sqlite.exec(CORE_DDL) },
+  { id: "0002_additive_columns", up: additiveColumns },
+  { id: "0003_aee", up: migrateAee },
+  { id: "0004_indexes", up: sqlite => sqlite.exec(INDEXES_DDL) },
+  { id: "0005_integrity", up: sqlite => sqlite.exec(INTEGRITY_DDL) },
+];
+
+export function migrateAee(sqlite: Database.Database) {
+  sqlite.exec(AEE_DDL);
+}
+
+export function getAppliedSqliteMigrations(sqlite: Database.Database): string[] {
+  const exists = sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
+  if (!exists) return [];
+  return (sqlite.prepare("SELECT id FROM schema_migrations ORDER BY id").all() as Array<{ id: string }>).map(r => r.id);
+}
+
+export function migrateSchema(sqlite: Database.Database) {
+  sqlite.exec("CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
+  const has = sqlite.prepare("SELECT 1 FROM schema_migrations WHERE id=?");
+  const mark = sqlite.prepare("INSERT INTO schema_migrations(id, applied_at) VALUES (?, ?)");
+  for (const migration of sqliteMigrations) {
+    sqlite.transaction(() => {
+      if (has.get(migration.id)) return;
+      migration.up(sqlite);
+      mark.run(migration.id, Date.now());
+    }).immediate();
+  }
 }
