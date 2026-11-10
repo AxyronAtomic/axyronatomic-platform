@@ -215,7 +215,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
   let plan: any;
   if (isPg()) {
     const row = (await pg().query(
-      `SELECT p.* FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+      `SELECT p.*, s.current_period_end AS subscription_period_end FROM subscriptions s JOIN plans p ON p.id=s.plan_id
        WHERE s.id=$1 AND s.user_id=$2 AND s.status IN ('active','past_due') LIMIT 1`,
       [subscriptionId, userId],
     )).rows[0];
@@ -226,7 +226,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
       .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId)))
       .get();
     const sub = state.db.select().from(subscriptions).where(eq(subscriptions.id, subscriptionId)).get();
-    plan = row?.plan && sub && ["active", "past_due"].includes(sub.status) ? row.plan : null;
+    plan = row?.plan && sub && ["active", "past_due"].includes(sub.status) ? { ...row.plan, subscriptionPeriodEnd: sub.currentPeriodEnd } : null;
   }
   if (!plan) return c.json({ ok: false, error: "subscription_not_renewable" }, 404);
   try {
