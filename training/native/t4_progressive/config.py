@@ -8,7 +8,9 @@ from pathlib import Path
 
 AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
-HF_REPO_ID = "AxyronAtomic/AXYRON-ATOMIC-2"
+EVOLUTION_ENGINE_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
+MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-2"
+HF_REPO_ID = MODEL_ID
 
 # Progressive ladder: each entry is an independent native experiment (random init).
 # Never claim weights transfer across different architecture sizes unless explicitly implemented.
@@ -46,6 +48,8 @@ DEFAULT_PROGRESSIVE_LADDER = [
 def default_plan(publish_enabled: bool = False) -> dict:
     return {
         "plan_version": "t4-progressive-v1",
+        "evolution_engine_name": EVOLUTION_ENGINE_NAME,
+        "model_id": MODEL_ID,
         "audited_engine_commit": AUDITED_ENGINE_COMMIT,
         "merge_commit_pr16": MERGE_COMMIT_PR16,
         "hf_repo_id": HF_REPO_ID,
