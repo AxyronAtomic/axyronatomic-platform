@@ -305,3 +305,23 @@ test("subscription checkout and renewal intents are idempotent before payment", 
   assert.equal(renewalBody2.invoiceId, renewalBody1.invoiceId);
   assert.equal(renewalBody2.idempotent, true);
 });
+
+
+test("customer can list and cancel only their own active subscription", async () => {
+  const u1 = await regLogin("subowner");
+  const u2 = await regLogin("subother");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Account Plan", priceCents: 1200, currency: "USD", interval: "month", includedCredits: 10, active: true, createdAt: new Date() }).run();
+  const subscriptionId = randomUUID();
+  state.db.insert(subscriptions).values({ id: subscriptionId, userId: u1.userId, planId, status: "active", currentPeriodEnd: new Date(Date.now() + 86400_000), createdAt: new Date() }).run();
+  const list = await app.request("/api/billing/subscriptions", { headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(list.status, 200);
+  const listBody = await list.json();
+  assert.ok(listBody.subscriptions.some((item: any) => item.id === subscriptionId));
+  const forbidden = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u2.token}` } });
+  assert.equal(forbidden.status, 404);
+  const canceled = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(canceled.status, 200);
+  const replay = await app.request(`/api/billing/subscriptions/${subscriptionId}/cancel`, { method: "POST", headers: { authorization: `Bearer ${u1.token}` } });
+  assert.equal(replay.status, 404);
+});
