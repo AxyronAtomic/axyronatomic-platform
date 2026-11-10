@@ -26,3 +26,16 @@ See [the artifact and Hugging Face release policy](../../../docs/model-native/MO
 ## Experiment lifecycle contract
 
 `experiment.py` provides deterministic experiment IDs, deeply immutable specifications, strict train/validation split boundaries, immutable lifecycle records, and approval-gated state transitions. It is deliberately a pure contract layer: no persistence, job scheduling, training launch, metric collection, champion promotion, or publication is implemented by this module.
+
+## Persistent experiment registry
+
+`registry.py` adds a local SQLite-backed registry for experiment metadata:
+
+- schema-versioned SQLite database with WAL mode and full synchronous commits;
+- deterministic experiment ID as the unique key; duplicate creates are rejected, never overwritten;
+- transactional lifecycle transitions with expected-revision compare-and-swap;
+- append-only revision/event history, including the separate operator execution grant and evidence digests;
+- restart recovery through `get`, filtered/paginated `list`, and `history`;
+- each operation opens its own connection, allowing concurrent local processes to serialize writes through SQLite.
+
+The registry stores experiment specifications and audit metadata only. It does not store model weights, datasets, optimizer states, run metrics, or secrets; it does not schedule or launch training. It is a single-database local persistence layer, not a distributed registry or a production multi-host service. Backups, retention, access control, and deployment-specific durability still require an operational design.
