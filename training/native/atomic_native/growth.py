@@ -15,6 +15,7 @@ import torch
 from torch import nn
 
 from .torch_model import AtomicTorchDecoder
+from .config import AtomicModelConfig
 
 
 def _config_digest(config) -> str:
