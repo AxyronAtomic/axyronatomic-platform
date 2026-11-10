@@ -262,7 +262,7 @@ export async function updatePgJobStatus(
     const updated = await client.query(
       `UPDATE training_jobs SET status=$3,
          metrics_json=CASE WHEN $4::jsonb IS NULL THEN metrics_json ELSE $4::jsonb END,
-         error=$5,updated_at=$6 WHERE id=$1 AND status=$2`,
+         error=CASE WHEN $5::text IS NULL THEN error ELSE $5 END,updated_at=$6 WHERE id=$1 AND status=$2`,
       [jobId, job.status, status, patch.metrics === undefined ? null : JSON.stringify(patch.metrics), patch.error ?? null, now],
     );
     if (updated.rowCount !== 1) throw new Error("job_status_conflict");
