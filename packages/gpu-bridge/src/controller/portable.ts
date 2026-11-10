@@ -24,8 +24,9 @@ export function validateIdentifier(id: string | undefined, name: string) {
 
 export function assertWorkerActive(worker: { status: string; tokenRevokedAt?: Date | null; tokenExpiresAt?: Date | null }) {
   if (worker.status === "revoked") throw new Error("worker_revoked");
+  if (!["registered", "active"].includes(worker.status)) throw new Error("worker_not_active");
   if (worker.tokenRevokedAt) throw new Error("worker_token_revoked");
-  if (worker.tokenExpiresAt && worker.tokenExpiresAt < new Date()) throw new Error("worker_token_expired");
+  if (worker.tokenExpiresAt && worker.tokenExpiresAt <= new Date()) throw new Error("worker_token_expired");
 }
 
 export function getActiveJobAuthorization(db: AppDb, workerSessionId: string, jobId: string) {
