@@ -145,6 +145,17 @@ test("PostgreSQL worker report persists a job transition once in an isolated dat
     const afterReplay = await pool.query("SELECT status, updated_at FROM training_jobs WHERE id=$1", [jobId]);
     assert.equal(afterReplay.rows[0].status, "running");
     assert.equal(new Date(afterReplay.rows[0].updated_at).getTime(), new Date(afterFirst.rows[0].updated_at).getTime());
+
+    // Even if the response/idempotency row is removed, the retained nonce must not
+    // authorize a fresh execution merely because the requestId is identical.
+    await pool.query("DELETE FROM protocol_idempotency WHERE worker_session_id=$1 AND request_id=$2", [workerId, env.requestId]);
+    const afterRecordDeletion = await processPgWorkerReport(pool, env, env.requestId);
+    assert.equal(afterRecordDeletion.kind, "response");
+    if (afterRecordDeletion.kind !== "response") throw new Error("expected replay rejection response");
+    assert.equal(afterRecordDeletion.status, 409);
+    assert.equal((afterRecordDeletion.body as any).error, "replay_detected");
+    const afterRejectedReplay = await pool.query("SELECT status, updated_at FROM training_jobs WHERE id=$1", [jobId]);
+    assert.equal(new Date(afterRejectedReplay.rows[0].updated_at).getTime(), new Date(afterFirst.rows[0].updated_at).getTime());
   } finally {
     await pool.end();
   }
