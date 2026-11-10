@@ -124,6 +124,38 @@ class ExperimentContractTests(unittest.TestCase):
                 operator_execution_grant=True,
             )
 
+    def test_completed_evaluated_and_promoted_states_require_evidence_hashes(self):
+        approved = transition_experiment(
+            self.record, ExperimentState.APPROVED, reason="approved"
+        )
+        running = transition_experiment(
+            approved, ExperimentState.RUNNING, reason="authorized execution",
+            operator_execution_grant=True,
+        )
+        with self.assertRaisesRegex(ValueError, "transition_evidence_sha256_must_be_lowercase_sha256"):
+            transition_experiment(
+                running, ExperimentState.COMPLETED, reason="training ended"
+            )
+        completed = transition_experiment(
+            running, ExperimentState.COMPLETED, reason="checkpoint verified",
+            evidence_sha256="d" * 64,
+        )
+        with self.assertRaisesRegex(ValueError, "transition_evidence_sha256_must_be_lowercase_sha256"):
+            transition_experiment(
+                completed, ExperimentState.EVALUATED, reason="evaluation claimed"
+            )
+        evaluated = transition_experiment(
+            completed, ExperimentState.EVALUATED, reason="validation report verified",
+            evidence_sha256="e" * 64,
+        )
+        promoted = transition_experiment(
+            evaluated, ExperimentState.PROMOTED, reason="promotion report approved",
+            evidence_sha256="f" * 64,
+        )
+        self.assertEqual(
+            promoted.evidence_sha256, ("d" * 64, "e" * 64, "f" * 64)
+        )
+
     def test_serialized_record_contains_identity_revision_and_decisions(self):
         approved = transition_experiment(
             self.record, ExperimentState.APPROVED, reason="review passed"
@@ -133,6 +165,7 @@ class ExperimentContractTests(unittest.TestCase):
         self.assertEqual(payload["state"], "approved")
         self.assertEqual(payload["revision"], 1)
         self.assertEqual(payload["decision_log"], ["review passed"])
+        self.assertEqual(payload["evidence_sha256"], [])
         self.assertEqual(payload["spec"]["model_name"], "AXYRON ATOMIC — Autonomous Evolution Engine")
 
 
