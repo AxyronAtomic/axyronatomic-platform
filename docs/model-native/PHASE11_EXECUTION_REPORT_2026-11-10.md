@@ -102,7 +102,7 @@ Son estimaciones del código actual, no mediciones de pico. La implementación m
 
 ### Almacenamiento, duración y coste
 
-Un checkpoint de entrenamiento del preset se estima en ~193,55 GiB; tres copias equivaldrían a ~580,65 GiB antes de logs, dataset, tokenizer, redundancia y snapshots. El peso FP32 de inferencia estimado es ~38,71 GiB. El almacenamiento persistente deberá ser externo y portable, no ligado permanentemente al VPS actual.
+Un checkpoint de entrenamiento del preset se estima en ~116,13 GiB (pesos FP32 + dos momentos AdamW FP32; excluye metadatos por tensor y overhead de serialización); tres copias equivaldrían a ~348,39 GiB antes de logs, dataset, tokenizer, redundancia y snapshots. El peso FP32 de inferencia estimado es ~38,71 GiB. El almacenamiento persistente deberá ser externo y portable, no ligado permanentemente al VPS actual.
 
 No se puede dar una duración o coste responsable sin throughput medido (tokens/s), cantidad de tokens objetivo, precio/horas de GPU, paralelismo, tiempo de comunicación, fallos y número de reanudaciones. Fórmula: `horas = tokens_objetivo / tokens_por_segundo / 3600`; `coste = horas_GPU_por_tipo × tarifa_verificada`. No se han supuesto tarifas ni se ha contratado/provisionado hardware.
 
@@ -114,7 +114,7 @@ El pipeline exige metadatos por documento (source, license, provenance, authoriz
 
 ## Verificación y estado de CI
 
-La evidencia previa documentada para el commit `01e18eb2c0463134a104dfeae9cc851548b0ded7` indica CI SUCCESS, 64 tests nativos, smoke CPU y suites de workspaces/build. Es evidencia de ese commit, no de los cambios actuales de esta rama. El PR de esta fase debe ejecutar CI de nuevo; el resultado de CI actualizado es gate obligatorio antes de merge.
+CI verificado para el HEAD actual `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workflow run `42852209340` terminó en SUCCESS; jobs `native-torch` y `test` terminaron correctamente. Esta evidencia corresponde a ese SHA exacto. CI aprobado no sustituye la auditoría técnica, la validación GPU real ni los gates de corpus, entrenamiento y release.
 
 ## Cambios aplicados en esta ejecución
 
