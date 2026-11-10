@@ -13,7 +13,6 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog="atomic-native-torch")
     parser.add_argument("--manifest", required=True,
                         help="Verified atomic-corpus-manifest-v1 JSON; test split is never used")
-    parser.add_argument("--tokenizer")
     parser.add_argument("--tokenizer-out", default="./atomic2-tokenizer.json")
     parser.add_argument("--out-dir", default="./out-atomic2")
     parser.add_argument("--vocab-size", type=int, default=2048)
@@ -44,10 +43,10 @@ def main(argv=None):
     train_texts = [row["text"] for row in train_rows]
     validation_texts = [row["text"] for row in validation_rows]
 
-    tokenizer = (ByteBPETokenizer.load(args.tokenizer) if args.tokenizer
-                 else ByteBPETokenizer.train(train_texts, args.vocab_size))
-    if not args.tokenizer:
-        tokenizer.save(args.tokenizer_out)
+    # Native tokenizer is always learned from the training split only.
+    # No external/pretrained tokenizer artifact can enter through this CLI.
+    tokenizer = ByteBPETokenizer.train(train_texts, args.vocab_size)
+    tokenizer.save(args.tokenizer_out)
 
     config = AtomicModelConfig(
         vocab_size=len(tokenizer), context_length=args.context_length,
