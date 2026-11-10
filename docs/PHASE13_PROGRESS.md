@@ -25,7 +25,7 @@ These are engineering estimates, not certification:
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 25 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. CI run `42853831652` passed on earlier head `f7cbb50`: typecheck, tests, workspace builds, isolated PostgreSQL integration and native-torch checks all passed. A later run `42854172618` on `befa97f` passed typecheck and native-torch but failed two DB tests because their expected SQLite migration count still said 5 after the new provider-UUID index migration. The test expectations were updated in `ca47933`; profile migrations and email-verification gating were added after that. Latest head still requires a fresh CI run.
+The API test file currently defines 25 test cases. CI run `42855687999` passed on earlier code head `f895c15`: typecheck, all tests, workspace builds, isolated PostgreSQL integration and native-torch tests/smoke pipeline. That run covered 24 API test cases. The zero-price subscription guard and its 25th regression test were added afterward, and the current branch head `7679b97` has no corresponding CI run yet. Therefore current-head verification remains 0%; do not treat the earlier successful run as validation of the latest commit.
 
 ## Work-package breakdown
 
@@ -50,7 +50,7 @@ The API test file currently defines 25 test cases, including new webhook-contrac
 | 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
 | 18 | Duplicate-payment prevention | 70% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
 
-**Weighted implementation estimate: 59%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
+**Weighted implementation estimate: 65%** (simple mean of the 18 work-package estimates above). The remaining 35% includes subscription lifecycle hardening, refunds, reconciliation durability and independent verification.
 
 ## Implemented in the current branch
 
@@ -78,7 +78,7 @@ The API test file currently defines 25 test cases, including new webhook-contrac
 
 ## Branch/dependency snapshot
 
-Latest GitHub comparison against `master` (commit counts are unique commits ahead; all listed branches are 0 commits behind at this snapshot). The Phase 13 row is measured immediately before this documentation-only update, which adds one more Phase 13 commit.
+Latest GitHub comparison against `master` (commit counts are unique commits ahead; all listed branches are 0 commits behind at this snapshot). All rows were measured against `master` on 2026-11-10. Counts are unique commits ahead/behind, not a comparison between phase branches.
 
 | Branch | Ahead | Behind | Changed files | Changes |
 |---|---:|---:|---:|---:|
@@ -87,17 +87,17 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 | `phase/08-object-storage` | 10 | 0 | 9 | 641 |
 | `phase/09-cloud-portability` | 8 | 0 | 300 | 21,497 |
 | `phase/10-gpu-bridge` | 9 | 0 | 3 | 177 |
-| `phase/11-native-model` | 31 | 0 | 20 | 258 |
+| `phase/11-native-model` | 34 | 0 | 20 | 301 |
 | `phase/12-commercial-inference` | 17 | 0 | 8 | 161 |
-| `phase/13-saas-payments` | 83 | 0 | 25 | 1,658 |
-| `phase/14-security-quality` | 50 | 0 | 26 | 798 |
-| `phase/15-production-launch` | 3 | 0 | 3 | 220 |
+| `phase/13-saas-payments` | 85 | 0 | 25 | 1,658 |
+| `phase/14-security-quality` | 52 | 0 | 27 | 815 |
+| `phase/15-production-launch` | 4 | 0 | 4 | 310 |
 
 - Phase 7 branch currently has a one-file documentation delta against `master`; the Phase 7 code dependency is already represented in the current base source.
 - Phase 9 now compares 8 commits ahead but **300 changed files / 21,497 line changes**, with a large number of repository files marked removed. Treat this branch as unsafe to merge until its history/tree is reconciled; do not merge it wholesale.
 - Phase 12 has 17 commits / 8 files not yet integrated into `master`; it modifies inference API, GPU orchestrator and chat integration. Phase 13 does not merge it implicitly.
 - Phase 14 has 50 commits / 26 files and overlaps Phase 13 in `apps/api/src/routes/auth.ts` and `apps/api/src/routes/billing.ts`; reconcile these changes before combining the branches.
-- Phase 13 remains isolated in draft PR #36 to `master`; it is 83 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
+- Phase 13 remains isolated in draft PR #36 to `master`; it is 85 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
 - Phase 6, 8, 10, 11 and 15 remain separate branches; do not merge unrelated work into Phase 13.
 - Never modify `main`.
 
