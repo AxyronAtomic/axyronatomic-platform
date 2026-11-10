@@ -300,3 +300,17 @@ The following changes were added after the integration audit:
 - No local typecheck, test suite, PostgreSQL integration test, migration test, workspace build, or CI pass has been observed.
 
 This is a partial corrective implementation, not a declaration that the Phase 10 branch is reconciled or ready to merge.
+
+## 15. PostgreSQL worker authentication, polling and heartbeat — 2026-11-10
+
+Implemented on `phase/10-gpu-bridge`:
+- Added `packages/gpu-bridge/src/persistence/postgres-workers.ts` with PostgreSQL-backed worker-session lookup, conditional heartbeat and authorized-job polling.
+- Exported the persistence module from the GPU Bridge package entrypoint.
+- Updated `apps/api/src/routes/gpu-bridge-worker.ts` so worker authentication, `/poll` and `/heartbeat` select the PostgreSQL implementation when PostgreSQL is authoritative; SQLite remains the existing path in SQLite mode.
+- PostgreSQL session fields are aliased to the route's existing camelCase contract.
+- PostgreSQL report requests now fail closed with HTTP 503 (`postgres_worker_report_not_integrated`) instead of invoking SQLite-only idempotency/checkpoint/status code. This is an explicit safety boundary, not a completed report implementation.
+
+Validation limits:
+- Source and migration definitions were inspected against the current phase branch before implementation.
+- No repository checkout or test runner is available in this session. Typecheck, unit tests, integration tests and build have NOT been executed; no passing result is claimed.
+- PostgreSQL worker report/checkpoint/status atomic integration and the admin GPU Bridge routes remain outstanding. The worker API is therefore not yet fully PostgreSQL-compatible or production-ready.
