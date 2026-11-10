@@ -114,7 +114,7 @@ El pipeline exige metadatos por documento (source, license, provenance, authoriz
 
 ## Verificación y estado de CI
 
-CI histórico verificado para `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workflow run `42852209340` terminó en SUCCESS. Para el HEAD actual `4a19865b6357aecfa9802cc02973c10941eda769`, el workflow `42853323762` está en ejecución; `native-torch` y `test` siguen sin conclusión. No declarar CI aprobado hasta que ese run termine en SUCCESS. CI aprobado no sustituye la auditoría técnica, la validación GPU real ni los gates de corpus, entrenamiento y release.
+CI histórico verificado para `41cee565bb332785a5f025ec38daed6ad18ddb6d`: workflow run `42852209340` terminó en SUCCESS. Para `4a19865b6357aecfa9802cc02973c10941eda769`, el workflow `42853323762` terminó en FAILURE: `test` pasó, pero `native-torch` falló porque `tests/model-native/test_native_engine.py` todavía esperaba 20 bytes por parámetro para el checkpoint AdamW, mientras la corrección documentada es 12 bytes por parámetro (el contador `step` es escalar por tensor). Se corrigió esa expectativa en el commit `904eabeeabdb818e412bbadaf43a10a5568ade81`. El HEAD nuevo necesita una ejecución CI propia; no reutilizar ni atribuirle resultados de SHA anteriores. CI aprobado no sustituye la auditoría técnica, la validación GPU real ni los gates de corpus, entrenamiento y release.
 
 ## Cambios aplicados en esta ejecución
 
