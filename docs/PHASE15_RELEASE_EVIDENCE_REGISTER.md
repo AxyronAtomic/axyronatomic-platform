@@ -9,10 +9,10 @@
 | Field | Required value |
 |---|---|
 | Repository | `AxyronAtomic/axyronatomic-platform` |
-| Candidate branch | `phase/15-production-launch` |
-| Candidate commit SHA | TBD — freeze only after upstream integration review |
-| Source branch ancestry reviewed | NO |
-| CI run URL and conclusion | No run returned by connected workflow lookup; trigger includes phase/* |
+| Candidate branch | `integration/phase-15-reconciled-2026-11-10` |
+| Candidate commit SHA | `ec35b96cfa541ed014205d10cef511f364fc7860` (PR head at this evidence refresh) |
+| Source branch ancestry reviewed | YES — two-parent integration commit includes master and Phase 15 source branch |
+| CI run URL and conclusion | [Run 42903142548](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903142548) — SUCCESS |
 | Release artifact digest / provenance | TBD |
 | Staging environment identifier | TBD — owner-approved provisioning required |
 | Production change window | NOT SCHEDULED |
@@ -24,9 +24,9 @@ Use only these statuses: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `PASS_LOCAL_ON
 
 | ID | Deliverable | Evidence required to close | Current status |
 |---|---|---|---|
-| P15-01 | Candidate freeze | Exact SHA, clean diff, branch ancestry and dependency review | BLOCKED — upstream branches diverge |
-| P15-02 | CI quality | Successful required workflows on exact SHA: typecheck, tests, builds, security scans | IN_PROGRESS — CI push trigger includes phase/*; no successful run verified for this SHA |
-| P15-03 | Upstream gates | G3–G11 evidence mapped to exact SHAs and test reports | BLOCKED — gates remain NOT_STARTED in master register |
+| P15-01 | Candidate freeze | Exact SHA, clean diff, branch ancestry and dependency review | BLOCKED — upstream branches still diverge |
+| P15-02 | CI quality | Successful required workflows on exact SHA, including typecheck, tests, builds and applicable security scans | IN_PROGRESS — CI run 42903142548 passed on PR head ec35b96cfa541ed014205d10cef511f364fc7860; security-scan coverage remains separately unverified |
+| P15-03 | Upstream gates | G3–G11 evidence mapped to exact SHAs and test reports | BLOCKED — production gates remain uncertified |
 | P15-04 | Environment & secrets | Approved dev/staging/prod matrix; secret names, owners, scopes and rotation evidence (never values) | IN_PROGRESS — plan documented; provider/owners TBD |
 | P15-05 | Database recovery | Authorized isolated PostgreSQL migration, backup, restore, integrity and ledger-invariant report | BLOCKED — G3 |
 | P15-06 | Object storage | Authorized provider integration report for multipart/resume, checksums, receipts, access and cleanup | BLOCKED — G4 |
@@ -89,9 +89,11 @@ Phase 15 can be proposed for closure only when:
 
 ## 8. Latest implementation note (2026-11-10)
 
-- The repository CI workflow push filter now includes `phase/*`, so pushes to the dedicated Phase 15 branch are eligible to trigger the existing validation workflow.
-- The workflow still requires Node 22, `npm ci`, workspace typecheck/tests/builds, isolated PostgreSQL integration tests and CPU PyTorch/native-model tests.
-- Workflow/status lookup for the latest Phase 15 commit returned no associated run/status record. Treat this as **unverified**, not as a pass or proof that GitHub did not schedule a run.
-- The workflow does not yet establish service-real gates G3–G13; it is CI evidence only.
+- The PR head `ec35b96cfa541ed014205d10cef511f364fc7860` triggered workflow run [42903142548](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42903142548).
+- Both required jobs completed successfully: `test` and `native-torch`.
+- The `test` job completed typecheck, tests, workspace builds, Edge import/adapter checks, Cloudflare Workers bundle dry run and isolated PostgreSQL integration.
+- The `native-torch` job completed CPU PyTorch verification, native engine compilation, model/training tests and the real ingest-train-infer-evaluate smoke pipeline.
+- This is CI evidence for the exact PR head only. It does not establish service-real production gates G3–G13 or substitute for security scans not included in this run.
+- The PR is still open and has not been merged.
 
-**Current decision: NO-GO.** Documentation readiness is not production readiness.
+**Current decision: NO-GO.** Documentation readiness and passing CI are not production readiness.
