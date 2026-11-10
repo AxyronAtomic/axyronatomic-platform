@@ -7,6 +7,7 @@ import math
 import os
 import random
 import time
+import tempfile
 from dataclasses import asdict
 
 try:
@@ -124,6 +125,34 @@ def _authenticity_record():
     }
 
 
+def _atomic_replace(path, writer):
+    """Write one artifact beside its destination, fsync it, then atomically replace."""
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary_path = tempfile.mkstemp(prefix=".atomic-tmp-", dir=directory)
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            writer(handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, path)
+        # Persist the directory entry where supported.
+        try:
+            directory_fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            pass
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
                               metrics, scheduler=None, scaler=None, precision="fp32",
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
@@ -168,7 +197,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         payload["rng_state"] = torch.random.get_rng_state()
         if torch.cuda.is_available():
             payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
-    torch.save(payload, path)
+    _atomic_replace(path, lambda handle: torch.save(payload, handle))
     with open(path, "rb") as checkpoint_file:
         digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
     manifest = {
@@ -178,8 +207,8 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
     }
-    with open(path + ".manifest.json", "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2, sort_keys=True)
+    manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
+    _atomic_replace(path + ".manifest.json", lambda handle: handle.write(manifest_bytes))
     return digest
 
 
