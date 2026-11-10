@@ -241,8 +241,19 @@ def _read_verified_payload(path):
     if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:
         raise ValueError("checkpoint_digest_mismatch")
     payload = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(checkpoint_manifest, dict):
+        raise ValueError("checkpoint_manifest_must_be_object")
     if payload.get("format") != CHECKPOINT_FORMAT:
         raise ValueError("unsupported_checkpoint_format")
+    step = payload.get("step")
+    if not isinstance(step, int) or isinstance(step, bool) or step < 0:
+        raise ValueError("invalid_checkpoint_step")
+    for field in ("tokenizer_hash", "corpus_hash"):
+        value = payload.get(field)
+        if not isinstance(value, str) or len(value) != 64 or any(char not in "0123456789abcdef" for char in value.lower()):
+            raise ValueError(f"invalid_checkpoint_{field}")
+    if not isinstance(payload.get("config"), dict) or not isinstance(payload.get("training"), dict):
+        raise ValueError("checkpoint_config_and_training_metadata_required")
     lineage = payload.get("lineage") or {}
     if lineage.get("initialization") != "random" or lineage.get("base_weights") is not None:
         raise ValueError("checkpoint_lineage_not_native")
