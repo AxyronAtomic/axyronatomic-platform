@@ -32,15 +32,15 @@ class AtomicModelConfig:
     d_ff: int = 64
     dropout: float = 0.0
     seed: int = 42
-    init: str = "random_normal"
+    init: str = "random"
 
     def validate(self) -> None:
         if self.model_name != MODEL_NAME:
             raise ValueError("invalid_native_model_name")
         if self.architecture != ARCH:
             raise ValueError("invalid_native_architecture")
-        if self.init != "random_normal":
-            raise ValueError("init_must_be_random_normal_for_native_model")
+        if self.init != "random":
+            raise ValueError("init_must_be_random_for_native_model")
         version = str(self.version).lower()
         if any(marker in version for marker in FORBIDDEN_VERSION_MARKERS):
             raise ValueError("invalid_native_version_marker")

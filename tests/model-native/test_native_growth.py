@@ -85,7 +85,7 @@ class NativeGrowthTests(unittest.TestCase):
             parent_optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
             save_training_checkpoint(
                 parent_path, self.model, parent_optimizer, step=7, config=self.config,
-                tokenizer_hash="tokenizer-sha", corpus_hash="corpus-sha",
+                tokenizer_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", corpus_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                 metrics={"validation_loss": 4.2},
             )
             parent_before = read_training_checkpoint(parent_path)["checkpoint_sha256"]
@@ -105,8 +105,8 @@ class NativeGrowthTests(unittest.TestCase):
 
             optimizer = torch.optim.AdamW(grown.parameters(), lr=1e-3)
             resumed_step, _ = load_training_checkpoint(
-                grown_path, grown, optimizer, tokenizer_hash="tokenizer-sha",
-                corpus_hash="corpus-sha", config=grown.config, device="cpu",
+                grown_path, grown, optimizer, tokenizer_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                corpus_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", config=grown.config, device="cpu",
             )
             self.assertEqual(resumed_step, 7)
             self.assertEqual(len(optimizer.state), 0)
@@ -122,7 +122,7 @@ class NativeGrowthTests(unittest.TestCase):
             optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
             save_training_checkpoint(
                 path, self.model, optimizer, step=1, config=self.config,
-                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+                tokenizer_hash="a"*64, corpus_hash="b"*64, metrics={},
             )
             grown, manifest = grow_native_model(self.model, new_context_length=20)
             with self.assertRaisesRegex(ValueError, "must_not_overwrite_parent"):
@@ -141,7 +141,7 @@ class NativeGrowthTests(unittest.TestCase):
             optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
             save_training_checkpoint(
                 parent_path, self.model, optimizer, step=1, config=self.config,
-                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+                tokenizer_hash="a"*64, corpus_hash="b"*64, metrics={},
             )
             with open(child_path, "wb") as child:
                 child.write(b"preserve-existing-artifact")
@@ -165,7 +165,7 @@ class NativeGrowthTests(unittest.TestCase):
             optimizer = torch.optim.AdamW(self.model.parameters(), lr=1e-3)
             save_training_checkpoint(
                 parent_path, self.model, optimizer, step=2, config=self.config,
-                tokenizer_hash="tok", corpus_hash="corpus", metrics={},
+                tokenizer_hash="a"*64, corpus_hash="b"*64, metrics={},
             )
             grown, manifest = grow_native_model(self.model, new_context_length=20, new_n_layers=3)
             corruptions = (

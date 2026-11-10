@@ -2,7 +2,7 @@
 
 ## What this evidence proves
 
-It proves that the corrected native engine code executes on CPU and that its tests pass. It does not prove that AXYRON ATOMIC 2 is trained, capable, benchmarked, or released.
+It proves that the corrected native engine code executes on CPU and that its tests pass. It does not prove that AXYRON ATOMIC — Autonomous Evolution Engine is trained, capable, benchmarked, or released.
 
 ## Corrective implementation evidence
 

@@ -1,4 +1,4 @@
-# AXYRON ATOMIC 2 native engine
+# AXYRON ATOMIC — Autonomous Evolution Engine native engine
 
 ## Scope
 
@@ -10,7 +10,7 @@ This document describes the implemented native training and evaluation engine. I
 2. Model construction saves and restores the global PyTorch RNG state, so initialization is reproducible without perturbing unrelated sampling.
 3. The tokenizer is a byte-level BPE learned only from the authorized training split.
 4. No runtime module imports `transformers`, `safetensors`, `torch.hub`, `peft`, `vllm`, `timm`, or `from_pretrained` loaders.
-5. Checkpoints record `initialization=random_normal`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`. Resume rejects forbidden lineage and mismatched training configuration.
+5. Checkpoints record `initialization=random`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`. Resume rejects forbidden lineage and mismatched training configuration.
 6. License, source, provenance, and permission reference are separate fields. The permission reference must use a recognized scheme (`record:`, `contract:`, `permission:`, `grant:`, `license-grant:`, `evidence:`, `https://`, `urn:`, `mailto:`, `doi:`). The code validates format and separation only; operators must retain the referenced evidence and assess legal sufficiency.
 
 ## Data path

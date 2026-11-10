@@ -81,3 +81,8 @@ El repositorio de Hugging Face ya fue creado por el propietario. Este es el dest
 - **Licencia:** propuesta propietaria AXYRON ATOMIC; documento legal definitivo, condiciones y metadatos Hugging Face pendientes de redacción/revisión. No declarar una licencia final mientras no exista el texto aprobado.
 
 Relacionar este destino con la fase de modelo nativo, la fase de Autonomous Evolution Engine y los gates de empaquetado/publicación. La creación del repositorio no significa que el modelo esté entrenado, validado ni publicado.
+
+
+## Actualización Fase 11 — 2026-11-10
+
+La Fase 11 se trabaja en `phase/11-native-model`, sincronizada desde `master`. El informe M0–M10 y el cálculo de viabilidad 10B están en `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`. La base de software nativa incluye Transformer PyTorch, tokenizer byte-BPE, pipeline de corpus/manifiestos, trainer/checkpoints/evaluación y motores AEE gobernados. El objetivo 10B (10,39B parámetros en el preset analizado) no cabe en una T4 16 GB con el trainer AdamW actual; no hay validación de hardware, throughput ni coste. Entrenamiento real, GPU/Colab y publicación de pesos permanecen desactivados y requieren autorizaciones separadas.

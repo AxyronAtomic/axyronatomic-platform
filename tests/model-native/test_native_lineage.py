@@ -45,7 +45,7 @@ class NativeLineageTests(unittest.TestCase):
                                      tokenizer_hash="tokenizer", corpus_hash="corpus",
                                      metrics={"loss": 1.0})
             payload = torch.load(path, weights_only=True)
-            self.assertEqual(payload["lineage"]["initialization"], "random_normal")
+            self.assertEqual(payload["lineage"]["initialization"], "random")
             self.assertIsNone(payload["lineage"]["base_weights"])
             self.assertIsNone(payload["lineage"]["teacher_model"])
             self.assertFalse(payload["lineage"]["atomic_1_1_used"])

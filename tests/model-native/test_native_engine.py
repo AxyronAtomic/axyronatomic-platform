@@ -74,7 +74,7 @@ class NativeConfigTests(unittest.TestCase):
     def test_accepts_explicit_native_configuration(self):
         config = AtomicModelConfig()
         config.validate()
-        self.assertEqual(config.init, "random_normal")
+        self.assertEqual(config.init, "random")
         self.assertTrue(config.config_hash())
         self.assertEqual(AtomicModelConfig.from_dict(config.to_dict()).config_hash(), config.config_hash())
 
@@ -181,7 +181,7 @@ class NativeResourceTests(unittest.TestCase):
         self.assertAlmostEqual(fp32.fp16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.bf16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.inference_checkpoint_gib, parameters * 4 / gib)
-        self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 20 / gib)
+        self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 12 / gib)
         self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.total_estimate_gib * 1.1)
         validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
@@ -303,7 +303,7 @@ class NativeTrainingTests(unittest.TestCase):
             path = os.path.join(td, "fp16.pt")
             save_training_checkpoint(
                 path, model, optimizer, step=1, config=config,
-                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                tokenizer_hash="a"*64, corpus_hash="b"*64,
                 metrics={"loss": 1.0}, scheduler=scheduler, scaler=scaler,
                 precision="fp16", scheduler_type="linear",
             )
@@ -318,7 +318,7 @@ class NativeTrainingTests(unittest.TestCase):
             restored_scaler = torch.amp.GradScaler("cpu", enabled=True)
             load_training_checkpoint(
                 path, restored_model, restored_optimizer,
-                tokenizer_hash="tokenizer", corpus_hash="corpus", config=config,
+                tokenizer_hash="a"*64, corpus_hash="b"*64, config=config,
                 device="cpu", scheduler=restored_scheduler, scaler=restored_scaler,
                 training_config={
                     "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
@@ -332,11 +332,11 @@ class NativeTrainingTests(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "resume_requires_grad_scaler"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
-                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scheduler=restored_scheduler)
             with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
-                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scheduler=restored_scheduler,
                                          scaler=restored_scaler,
                                          training_config={"precision": "fp32"})
@@ -344,23 +344,23 @@ class NativeTrainingTests(unittest.TestCase):
             no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
             save_training_checkpoint(
                 no_scaler_path, model, optimizer, step=1, config=config,
-                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                tokenizer_hash="a"*64, corpus_hash="b"*64,
                 metrics={"loss": 1.0}, precision="fp16",
             )
             with self.assertRaisesRegex(ValueError, "resume_missing_grad_scaler_state"):
                 load_training_checkpoint(no_scaler_path, restored_model, restored_optimizer,
-                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scaler=restored_scaler)
 
             fp32_path = os.path.join(td, "fp32.pt")
             save_training_checkpoint(
                 fp32_path, model, optimizer, step=1, config=config,
-                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                tokenizer_hash="a"*64, corpus_hash="b"*64,
                 metrics={"loss": 1.0}, precision="fp32",
             )
             with self.assertRaisesRegex(ValueError, "resume_grad_scaler_not_applicable"):
                 load_training_checkpoint(fp32_path, restored_model, restored_optimizer,
-                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scaler=restored_scaler)
 
     def test_public_save_cannot_mark_corpus_verified(self):
@@ -372,7 +372,7 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "save_training_checkpoint_cannot_mark_corpus_verified"):
                 save_training_checkpoint(
                     path, model, optimizer, step=1, config=config,
-                    tokenizer_hash="tokenizer", corpus_hash="corpus",
+                    tokenizer_hash="a"*64, corpus_hash="b"*64,
                     metrics={"loss": 1.0}, corpus_verified=True,
                 )
 
@@ -396,7 +396,7 @@ class NativeTrainingTests(unittest.TestCase):
             good = os.path.join(td, "checkpoint-good.pt")
             optimizer = torch.optim.AdamW(result["model"].parameters())
             save_training_checkpoint(good, result["model"], optimizer, step=1, config=config,
-                                     tokenizer_hash=tokenizer.hash(), corpus_hash="corpus",
+                                     tokenizer_hash=tokenizer.hash(), corpus_hash="b"*64,
                                      metrics={"loss": 1.0})
             payload = torch.load(good, weights_only=True)
             payload["lineage"]["pretrained_weights_used"] = True
@@ -411,6 +411,19 @@ class NativeTrainingTests(unittest.TestCase):
                 json.dump(manifest, handle)
             with self.assertRaisesRegex(ValueError, "checkpoint_contains_forbidden_model_lineage"):
                 read_training_checkpoint(good)
+            metadata_tamper = os.path.join(td, "checkpoint-metadata-tamper.pt")
+            save_training_checkpoint(
+                metadata_tamper, result["model"], optimizer, step=1, config=config,
+                tokenizer_hash=tokenizer.hash(), corpus_hash="b"*64,
+                metrics={"loss": 1.0},
+            )
+            with open(metadata_tamper + ".manifest.json", encoding="utf-8") as handle:
+                metadata_manifest = json.load(handle)
+            metadata_manifest["training"]["corpus_verified"] = True
+            with open(metadata_tamper + ".manifest.json", "w", encoding="utf-8") as handle:
+                json.dump(metadata_manifest, handle)
+            with self.assertRaisesRegex(ValueError, "checkpoint_manifest_payload_mismatch:training"):
+                read_training_checkpoint(metadata_tamper)
 
 
 if __name__ == "__main__":

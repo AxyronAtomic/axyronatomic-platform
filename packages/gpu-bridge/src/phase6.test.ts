@@ -38,15 +38,17 @@ test("Phase6: two concurrent same-key claims -> one fresh owner, other processin
   const [a,b] = await Promise.all([claimIdempotentRequest(db,env), claimIdempotentRequest(db,env)]);
   const kinds = [a.kind,b.kind].sort();
   // SQLite serializes; distributed PG requires true atomic claim - not validated here.
-  assert.ok(kinds.includes("fresh"));
+  assert.equal(kinds.filter(kind => kind === "fresh").length, 1, JSON.stringify(kinds));
+  assert.equal(kinds.filter(kind => kind === "processing").length, 1, JSON.stringify(kinds));
   const owner = (a.kind==="fresh"?a:b.kind==="fresh"?b:null) as any;
   assert.ok(owner?.ownerToken);
-  completeIdempotentRequest(db,w.id,env.requestId,owner.ownerToken,200,{ok:true,data:"original"});
+  assert.equal(completeIdempotentRequest(db,w.id,env.requestId,owner.ownerToken,200,{ok:true,data:"original"}), true);
   const replay = await claimIdempotentRequest(db,env);
   assert.equal(replay.kind,"replay");
   assert.deepEqual((replay as any).body,{ok:true,data:"original",});
   // late/error from stale owner must not overwrite
-  failIdempotentRequest(db,w.id,env.requestId,"stale-owner",500,{ok:false,error:"late"});
+  assert.equal(failIdempotentRequest(db,w.id,env.requestId,"stale-owner",500,{ok:false,error:"late"}), false);
+  assert.equal(completeIdempotentRequest(db,w.id,env.requestId,"stale-owner",500,{ok:false,error:"late-complete"}), false);
   const replay2 = await claimIdempotentRequest(db,env);
   assert.equal(replay2.kind,"replay");
   assert.equal((replay2 as any).body.data,"original");
@@ -78,7 +80,10 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   sqlite.prepare("UPDATE protocol_idempotency SET lease_expires_at=?, record_expires_at=? WHERE request_id=?").run(Date.now()-5000, Date.now()+60000, env.requestId);
   const c2 = await claimIdempotentRequest(db,env); assert.equal(c2.kind,"fresh"); if(c2.kind==="fresh") assert.equal(c2.recovered,true);
   // old owner cannot complete
-  if(c1.kind==="fresh") assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"}), false);
+  if(c1.kind==="fresh") {
+    assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,200,{ok:true,owner:"old"}), false);
+    assert.equal(failIdempotentRequest(db,w.id,env.requestId,c1.ownerToken,500,{ok:false,error:"old-owner"}), false);
+  }
   const row = sqlite.prepare("SELECT status,response_json FROM protocol_idempotency WHERE request_id=?").get(env.requestId) as any;
   assert.equal(row.status,"processing"); // old owner fenced out
   if(c2.kind==="fresh") assert.equal(completeIdempotentRequest(db,w.id,env.requestId,c2.ownerToken,200,{ok:true,owner:"new"}), true);

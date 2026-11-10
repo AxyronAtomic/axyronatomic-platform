@@ -74,3 +74,13 @@ Solo cuando **todos** los gates en `docs/PRODUCTION_GATES.md` estén en PASS con
 - El modelo nativo mantiene `init=random` y componentes propios; no se inicializa desde Qwen, DeepSeek ni ATOMIC 1.1.
 - La licencia propietaria AXYRON ATOMIC es una decisión propuesta, pendiente de texto contractual definitivo y revisión; no etiquetar el repositorio como si ya existiera una licencia legal aprobada.
 - Esta publicación se vincula al trabajo de modelo nativo y AEE, y a un gate de release específico. La publicación de artefactos es posterior a los gates de entrenamiento y evaluación, no una tarea de la creación inicial del repositorio.
+
+
+## Actualización de ejecución — Fase 11 (2026-11-10)
+
+- Rama de trabajo exclusiva: `phase/11-native-model`; base sincronizada con `master` en `d28e3bb188f585d468709d51e50c12595029a250`.
+- Identidad canónica: `AXYRON ATOMIC — Autonomous Evolution Engine`; HF `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`.
+- Contrato técnico explícito `init=random`; arquitectura Transformer, tokenizer, trainer, checkpoints, evaluación y corpus propios. Sin Qwen/DeepSeek/ATOMIC 1.1 como base, profesor, corpus, destilación o dependencia.
+- El informe M0–M10 está en `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`.
+- Cálculo del preset 10B: 10,39B parámetros; suelo AdamW FP32 154,84 GiB; suelo mixed precision del trainer actual 174,20 GiB; T4 16 GB no viable. No hay throughput/coste ni prueba de GPU; multi-GPU/offload son estrategias por implementar/medir.
+- No se inicia entrenamiento real, GPU/Colab, gasto ni publicación. El merge queda condicionado a CI actualizado y auditoría del diff. Fase 10 integrada en `master` solo demuestra infraestructura de software local, no GPU Bridge real.

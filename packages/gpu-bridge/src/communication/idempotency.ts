@@ -68,7 +68,6 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
         const newOwner = ownerToken();
         const updated = db.update(protocolIdempotency).set({ ownerToken: newOwner, leaseExpiresAt: leaseExpiry(nowMs, leaseMs), recordExpiresAt: recordExpiry(nowMs, ttlMs), status: "processing" as any, updatedAt: now } as any)
           .where(and(eq(protocolIdempotency.workerSessionId, env.workerSessionId), eq(protocolIdempotency.requestId, env.requestId), eq(protocolIdempotency.status, "processing" as any), lte(protocolIdempotency.leaseExpiresAt as any, now))).run();
-        if ((updated as any)?.changes > 0) return { kind: "fresh", ownerToken: newOwner, recovered: true } as IdemClaim;
         return { kind: "processing", retryable: true } as IdemClaim;
       }
     }
