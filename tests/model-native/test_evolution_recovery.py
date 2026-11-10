@@ -41,6 +41,7 @@ class RecoveryPlannerTests(unittest.TestCase):
                 plan = plan_recovery(
                     self.make_record(ExperimentState.RUNNING),
                     checkpoint_status=status,
+                    execution_is_confirmed_interrupted=True,
                 )
                 self.assertEqual(plan.action, RecoveryAction.QUARANTINE_AND_REQUIRE_OPERATOR)
                 self.assertFalse(plan.execution_permitted)
@@ -49,6 +50,7 @@ class RecoveryPlannerTests(unittest.TestCase):
         plan = plan_recovery(
             self.make_record(ExperimentState.RUNNING),
             checkpoint_status=CheckpointStatus.UNKNOWN,
+            execution_is_confirmed_interrupted=True,
         )
         self.assertEqual(plan.action, RecoveryAction.REQUIRE_MANUAL_RECOVERY_ASSESSMENT)
 
