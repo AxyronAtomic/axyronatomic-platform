@@ -14,7 +14,7 @@ try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, auditLog } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -205,14 +205,15 @@ test("QvaPay merchant webhook rejects undocumented aliases, TopUp payloads and w
 test("account activity endpoint returns only the authenticated user's audit events", async () => {
   const u1 = await regLogin("activity1");
   const u2 = await regLogin("activity2");
+  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: u1.userId, action: "test.private_activity_marker", targetType: "test", targetId: "private", createdAt: new Date() }).run();
   const res = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u1.token}` } });
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.ok, true);
   assert.ok(Array.isArray(body.activity));
-  assert.ok(body.activity.some((item: any) => item.action === "user.registered"));
+  assert.ok(body.activity.some((item: any) => item.action === "test.private_activity_marker"));
   assert.ok(body.activity.every((item: any) => !("metaJson" in item) && !("meta_json" in item)));
   const other = await app.request("/api/auth/activity", { headers: { authorization: `Bearer ${u2.token}` } });
   const otherBody = await other.json();
-  assert.ok(otherBody.activity.every((item: any) => item.action !== "user.registered" || true));
+  assert.ok(otherBody.activity.every((item: any) => item.action !== "test.private_activity_marker"));
 });
