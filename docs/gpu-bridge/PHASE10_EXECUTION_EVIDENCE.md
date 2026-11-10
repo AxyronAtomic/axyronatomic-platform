@@ -85,20 +85,20 @@ The Phase 10 work branch was re-compared against `master` after the source chang
 
 **Important:** these source changes were committed to `phase/10-gpu-bridge` only. They have **not** been typechecked or tested in a local checkout during this execution, and have not been merged into `master`. Do not count them as verified. The transition graph is a first hardening layer; atomic multi-worker assignment, fencing, durable lease recovery, server-side artifact-byte verification, and transfer protocol remain open.
 
-### Fresh branch comparison against master — 2026-11-10
+### Fresh branch comparison against master — 2026-11-10 (latest check)
 
 | Branch | Commits ahead | Commits behind | Changed files | Change lines (GitHub diff) |
 |---|---:|---:|---:|---:|
 | phase/06-corrective-hardening | 5 | 0 | 2 | 57 |
 | phase/07-postgresql | 0 | 0 | 0 | 0 |
 | phase/08-object-storage | 10 | 0 | 9 | 641 |
-| phase/09-cloud-portability | 7 | 0 | 12 | 318 |
-| phase/10-gpu-bridge | 7 | 0 | 3 | 177 |
-| phase/11-native-model | 27 | 0 | 20 | 231 |
-| phase/12-commercial-inference | 12 | 0 | 7 | 128 |
-| phase/13-saas-payments | 39 | 0 | 16 | 1203 |
-| phase/14-security-quality | 38 | 0 | 26 | 759 |
+| phase/09-cloud-portability | 8 | 0 | 300 | 21,411 |
+| phase/10-gpu-bridge | 8 | 0 | 3 | 177 |
+| phase/11-native-model | 28 | 0 | 20 | 235 |
+| phase/12-commercial-inference | 14 | 0 | 8 | 130 |
+| phase/13-saas-payments | 43 | 0 | 19 | 1,222 |
+| phase/14-security-quality | 39 | 0 | 27 | 797 |
 | phase/15-production-launch | 2 | 0 | 2 | 157 |
 | main | 0 | 0 | 0 | 0 |
 
-The figures are live GitHub comparisons against `master`, not completion percentages. Phase 6/8/9 and 11–15 contain unmerged commits; Phase 7 and `main` match `master`. No other branch was changed by this Phase 10 work. The latest Phase 10 commit has no reported status checks; this is not evidence of passing CI.
+These are live GitHub comparisons against `master`, not completion percentages. **Phase 9 now reports an unusually large 300-file / 21,411-line delta** and must be investigated before any integration; do not treat the earlier 12-file comparison as current. Phase 6/8/9 and 11–15 contain unmerged commits; Phase 7 and `main` match `master`. No other branch was changed by this Phase 10 work. The latest Phase 10 source commit has no reported pull-request workflow runs or status checks; no passing CI is claimed.
