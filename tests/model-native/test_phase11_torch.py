@@ -2,8 +2,16 @@ import os, sys, unittest
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..'))
 sys.path.insert(0,os.path.join(ROOT,'training','native'))
 from atomic_native.tokenizer import ByteBPETokenizer
+from atomic_native.corpus import CorpusDocument, build_manifest, verify_manifest
 
 class NativeTokenizerTests(unittest.TestCase):
+ def test_manifest_requires_authorization_and_detects_tampering(self):
+  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "written permission") for i in range(10)]
+  manifest=build_manifest(docs,seed=4)
+  self.assertEqual(verify_manifest(manifest),manifest["manifest_sha256"])
+  altered=dict(manifest); altered["train"]=list(manifest["train"]); altered["train"][0]=dict(altered["train"][0]); altered["train"][0]["text"] += " altered"
+  with self.assertRaises(ValueError): verify_manifest(altered)
+  with self.assertRaises(ValueError): build_manifest([CorpusDocument("x","valid text","source","MIT","provenance")])
  def test_byte_bpe_round_trip_utf8_and_determinism(self):
   texts=['AXYRON ATOMIC 2 desde cero','modelo nativo español','entrenamiento reproducible']
   a=ByteBPETokenizer.train(texts,vocab_size=300); b=ByteBPETokenizer.train(texts,vocab_size=300)
