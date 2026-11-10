@@ -101,7 +101,7 @@ export function completeIdempotentRequest(db: AppDb, workerSessionId: string, re
 export function failIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = TERMINAL_ERROR_TTL_MS) {
   const now = new Date();
   db.update(protocolIdempotency).set({ status: "failed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: new Date(Date.now() + ttlMs), expiresAt: new Date(Date.now() + ttlMs) as any, updatedAt: now, lastError: typeof body === "object" && body && "error" in (body as any) ? String((body as any).error).slice(0, 200) : null } as any)
-    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any))).run();
+    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
 }
 
 export function abandonIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string) {
