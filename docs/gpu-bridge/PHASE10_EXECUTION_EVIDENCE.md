@@ -102,3 +102,21 @@ The Phase 10 work branch was re-compared against `master` after the source chang
 | main | 0 | 0 | 0 | 0 |
 
 These are live GitHub comparisons against `master`, not completion percentages. **Phase 9 now reports an unusually large 300-file / 21,411-line delta** and must be investigated before any integration; do not treat the earlier 12-file comparison as current. Phase 6/8/9 and 11–15 contain unmerged commits; Phase 7 and `main` match `master`. No other branch was changed by this Phase 10 work. The latest Phase 10 source commit has no reported pull-request workflow runs or status checks; no passing CI is claimed.
+
+
+## 8. Additional hardening — 2026-11-10
+
+The Phase 10 branch now also contains these source-level safeguards in `packages/gpu-bridge/src/controller/jobs.ts`:
+
+- Worker assignment requires a registered/active worker with a stored token hash and a non-expired credential.
+- Assignment uses a conditional database update as the final claim check; conflicting claims fail rather than overwrite another worker.
+- Job status transitions execute inside a transaction and use a compare-and-set condition on the previous status.
+- Worker-originated status changes must match the job's assigned worker session.
+- Checkpoint metadata validates step, URI, SHA-256 syntax, and positive byte size; worker-supplied verified/transferred flags are ignored.
+- Heartbeats use a conditional update requiring a live token and non-revoked session, preventing a heartbeat racing with revocation from restoring an active worker state.
+
+These are source changes only. They have not been typechecked or executed against a local database in this session; no fresh test pass or production readiness is claimed.
+
+### Latest observed Git comparison
+
+At the latest GitHub comparison, `phase/10-gpu-bridge` was **11 commits ahead, 0 behind** `master`, with 3 changed files and 201 diff lines. Current changed files: `apps/api/src/routes/gpu-bridge.ts`, `packages/gpu-bridge/src/controller/jobs.ts`, and this evidence document. Branch counters for other phases are volatile while those branches are being updated; use the latest live comparison table in the execution report rather than treating prior snapshots as permanent.
