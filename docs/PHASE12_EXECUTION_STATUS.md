@@ -17,7 +17,7 @@
 | Work item | Implemented | Locally tested | Real service | Findings / remaining |
 |---|---:|---:|---:|---|
 | 1. Audit current inference | 100% | 0% | 0% | Source inspection completed; tests not rerun in this review. |
-| 2. GPU provider adapters | 65% | 40% | 0% | RunPod and Modal adapters now enforce bounded HTTP timeouts, reject successful responses without a real provider job ID, encode job IDs in status/cancel paths, and reject failed status HTTP responses. Pricing remains placeholder and no real provider was exercised. |
+| 2. GPU provider adapters | 70% | 40% | 0% | Adapters enforce bounded HTTP timeouts and reject responses without a real provider job ID. Provider submission exceptions now release reserved credits in PostgreSQL and SQLite paths. Pricing remains placeholder; no real provider was exercised. |
 | 3. Private, versioned model loading | 25% | 0% | 0% | Commercial requests now fail closed unless `AXYRON_AUTHORIZED_MODEL_REF` and a matching 64-character `AXYRON_AUTHORIZED_MODEL_SHA256` are configured; no artifact loader or deployment attestation yet. |
 | 4. Real streaming | 0% | 0% | 0% | No streaming transport contract or end-to-end implementation. |
 | 5. Request cancellation | 45% | 30% | 0% | API cancellation exists; provider cancellation is best-effort/no-op for Modal. Race-safe cancellation is not proven. |
@@ -31,7 +31,7 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Current estimated completion:** 44% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. Provider HTTP calls now use bounded abort timeouts, and adapters reject successful responses that do not return a genuine provider job identifier. Regression tests cover malformed request controls, configured digests, missing provider job IDs and timeout signal behavior; they have not been executed in this review.
+**Current estimated completion:** 45% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. Provider HTTP calls now use bounded abort timeouts, and adapters reject successful responses that do not return a genuine provider job identifier. Regression tests cover malformed request controls, configured digests, missing provider job IDs and timeout signal behavior; they have not been executed in this review. Provider submission exceptions now release reservations and persist failed job state; a dedicated regression test remains outstanding.
 
 ## Critical blockers
 
@@ -59,18 +59,18 @@ All comparisons below are against `main` (the repository default branch). `maste
 
 | Branch | Commits ahead | Commits behind | Files changed | Additions | Deletions | Status |
 |---|---:|---:|---:|---:|---:|---|
-| `phase/06-corrective-hardening` | 7 | 0 | 3 | 87 | 21 | ahead |
+| `phase/06-corrective-hardening` | 12 | 0 | 5 | 117 | 27 | ahead |
 | `phase/07-postgresql` | 1 | 0 | 1 | 39 | 9 | ahead |
-| `phase/08-object-storage` | 13 | 0 | 9 | 670 | 0 | ahead |
-| `phase/09-cloud-portability` | 8 | 0 | 14 | 367 | 15 | ahead |
-| `phase/10-gpu-bridge` | 14 | 0 | 4 | 208 | 14 | ahead |
-| `phase/11-native-model` | 38 | 0 | 21 | 322 | 30 | ahead |
-| `phase/12-commercial-inference` | 20 | 0 | 10 | 194 | 45 | ahead |
-| `phase/13-saas-payments` | 86 | 0 | 25 | 1521 | 137 | ahead |
-| `phase/14-security-quality` | 57 | 0 | 29 | 749 | 76 | ahead |
-| `phase/15-production-launch` | 7 | 0 | 5 | 311 | 1 | ahead |
+| `phase/08-object-storage` | 19 | 0 | 12 | 730 | 3 | ahead |
+| `phase/09-cloud-portability` | 8 | 0 | 14 | 364 | 15 | ahead |
+| `phase/10-gpu-bridge` | 25 | 0 | 9 | 365 | 23 | ahead |
+| `phase/11-native-model` | 40 | 0 | 21 | 347 | 30 | ahead |
+| `phase/12-commercial-inference` | 23 | 0 | 10 | 227 | 47 | ahead |
+| `phase/13-saas-payments` | 90 | 0 | 25 | 1548 | 137 | ahead |
+| `phase/14-security-quality` | 61 | 0 | 29 | 779 | 78 | ahead |
+| `phase/15-production-launch` | 10 | 0 | 5 | 318 | 1 | ahead |
 
-The Phase 12 branch has 20 commits ahead of `main`: documentation and implementation commits covering immutable model identity checks, fail-closed tests, and exclusion of the unapproved Modal runtime. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch has 23 commits ahead of `main` at this comparison snapshot: implementation commits cover immutable model identity checks, fail-closed tests, exclusion of the unapproved Modal runtime, and credit release when provider submission throws. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
