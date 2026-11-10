@@ -7,7 +7,7 @@ Plataforma para desarrollar y operar el modelo **AXYRON ATOMIC — Autonomous Ev
 - **Dominio oficial:** https://axyronatomic.com
 - **Repositorio GitHub (código de plataforma y motor nativo):** `korzadi/axyronatomic-platform` (privado; no contiene los pesos grandes del modelo).
 - **Organización Hugging Face:** `AxyronAtomic`
-- **Repositorio de modelo previsto:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` — https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine (destino canónico; no afirmar creado, cargado ni publicado hasta verificarlo).
+- **Repositorio de modelo creado por el propietario:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` — https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine. Su privacidad, permisos, configuración y contenido aún no se han verificado independientemente; no se afirma que contenga pesos ni una versión publicada.
 
 ## Estado
 
