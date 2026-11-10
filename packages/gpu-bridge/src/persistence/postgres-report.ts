@@ -89,18 +89,20 @@ export async function processPgWorkerReport(
         if (job.worker_session_id && job.worker_session_id !== env.workerSessionId) throw new Error("job_not_assigned_to_worker");
 
         if (env.type === "job.checkpoint") {
-          const p = env.payload as any;
-          if (p.step !== undefined && (!Number.isSafeInteger(p.step) || p.step < 0)) throw new Error("checkpoint_step_invalid");
-          if (p.uri !== undefined && (typeof p.uri !== "string" || p.uri.length < 1 || p.uri.length > 2048 || /[\\0\\r\\n]/.test(p.uri))) throw new Error("checkpoint_uri_invalid");
-          if (p.sha256 !== undefined && (typeof p.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(p.sha256))) throw new Error("checkpoint_hash_invalid");
-          if (p.bytes !== undefined && (!Number.isSafeInteger(p.bytes) || p.bytes < 1 || p.bytes > 1024*1024*1024*64)) throw new Error("checkpoint_size_invalid");
+          const p = env.payload;
+          if (!p || typeof p !== "object" || Array.isArray(p)) throw new Error("checkpoint_payload_invalid");
+          const checkpoint = p as Record<string, unknown>;
+          if (checkpoint.step !== undefined && (!Number.isSafeInteger(checkpoint.step) || Number(checkpoint.step) < 0)) throw new Error("checkpoint_step_invalid");
+          if (checkpoint.uri !== undefined && (typeof checkpoint.uri !== "string" || checkpoint.uri.length < 1 || checkpoint.uri.length > 2048 || /[\\0\\r\\n]/.test(checkpoint.uri))) throw new Error("checkpoint_uri_invalid");
+          if (checkpoint.sha256 !== undefined && (typeof checkpoint.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(checkpoint.sha256))) throw new Error("checkpoint_hash_invalid");
+          if (checkpoint.bytes !== undefined && (!Number.isSafeInteger(checkpoint.bytes) || Number(checkpoint.bytes) < 1 || Number(checkpoint.bytes) > 1024*1024*1024*64)) throw new Error("checkpoint_size_invalid");
           if (!transitions[job.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
           const checkpointId = randomUUID();
           await client.query(
             `INSERT INTO training_checkpoints(id,job_id,step,uri,sha256,bytes,verified,transferred,meta_json,created_at)
              VALUES($1,$2,$3,$4,$5,$6,false,false,$7::jsonb,$8)`,
-            [checkpointId, env.jobId, p.step ?? null, p.uri ?? null, p.sha256 ?? null, p.bytes ?? null,
-              p.meta === undefined ? null : JSON.stringify(p.meta), now],
+            [checkpointId, env.jobId, checkpoint.step ?? null, checkpoint.uri ?? null, checkpoint.sha256 ?? null, checkpoint.bytes ?? null,
+              checkpoint.meta === undefined ? null : JSON.stringify(checkpoint.meta), now],
           );
           const changed = await client.query(
             `UPDATE training_jobs SET status='checkpointing', last_checkpoint_id=$3, updated_at=$4
