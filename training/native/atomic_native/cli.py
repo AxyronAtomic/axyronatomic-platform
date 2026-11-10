@@ -15,7 +15,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="atomic-native")
     sub = p.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train-tokenizer"); t.add_argument("--text-file", required=True); t.add_argument("--out", required=True); t.add_argument("--vocab-size", type=int, default=300)
-    m = sub.add_parser("manifest"); m.add_argument("--text-file", required=True); m.add_argument("--out", required=True); m.add_argument("--license", default="authorized-internal"); m.add_argument("--provenance", default="local://source-record"); m.add_argument("--authorization", required=True, help="Explicit documented authorization basis")
+    m = sub.add_parser("manifest"); m.add_argument("--text-file", required=True); m.add_argument("--out", required=True); m.add_argument("--license", required=True); m.add_argument("--provenance", required=True); m.add_argument("--authorization", required=True, help="Explicit documented authorization basis")
     tt = sub.add_parser("train-tiny"); tt.add_argument("--text-file", required=True); tt.add_argument("--tokenizer", required=True); tt.add_argument("--out-dir", required=True); tt.add_argument("--steps", type=int, default=10); tt.add_argument("--seed", type=int, default=42)
     rs = sub.add_parser("resume"); rs.add_argument("--checkpoint", required=True)
     rt = sub.add_parser("resume-train"); rt.add_argument("--checkpoint", required=True); rt.add_argument("--tokenizer", required=True); rt.add_argument("--text-file", required=True); rt.add_argument("--out-dir", required=True); rt.add_argument("--steps", type=int, default=2)
