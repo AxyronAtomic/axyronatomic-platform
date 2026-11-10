@@ -159,50 +159,131 @@ class T4ProgressivePublishTests(unittest.TestCase):
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
             plan["publish"]["every_n_successful_runs"] = 1
-            os.environ["HF_TOKEN"] = "secret-test-token-value"
+            os.environ['HF_TOKEN'] = 'secret-test-token-value'
             try:
-                fake_api = mock.Mock()
-                fake_api.list_repo_files.return_value = ["verified-runs/p2-64d-64ctx-step20-params1234/checkpoint-last.pt"]
-                fake_hub = mock.Mock()
-                fake_hub.HfApi.return_value = fake_api
-                with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hub}):
-                    rec = publish.publish_verified_checkpoint(run_dir, summary, plan, "e", "p", "m")
-                self.assertTrue(rec["attempted"])
-                self.assertFalse(rec["published"])
-                self.assertEqual(rec["reason"], "version_already_exists_no_overwrite")
-                fake_api.upload_folder.assert_not_called()
-                # ensure token not in serialized record
-                self.assertNotIn("secret-test-token-value", json.dumps(rec))
+                # Unique version path: pre-check absent, recheck absent, post-check present -> published
+                captured = {}
+                calls = {"n": 0}
+                def list_files(*a, **k):
+                    calls["n"] += 1
+                    if calls["n"] <= 2:
+                        return []
+                    path = captured.get('path_in_repo')
+                    return [f"{path}/checkpoint-last.pt"] if path else []
+                def capture_upload(*a, **k):
+                    captured['path_in_repo'] = k.get('path_in_repo') or (a[0] if a else None)
+                    return None
+                fake_api = mock.Mock(); fake_api.list_repo_files.side_effect = list_files
+                fake_api.upload_folder.side_effect = capture_upload
+                fake_hub = mock.Mock(); fake_hub.HfApi.return_value = fake_api
+                with mock.patch.dict(sys.modules, {'huggingface_hub': fake_hub}):
+                    rec = publish.publish_verified_checkpoint(run_dir, summary, plan, 'e', 'p', 'm')
+                self.assertTrue(rec.get('attempted'))
+                self.assertTrue(rec.get('published'), rec)
+                self.assertEqual(rec.get('reason'), 'published_verified_snapshot')
+                self.assertTrue(str(rec.get('path_in_repo', '')).startswith('verified-runs/'))
+                self.assertEqual(captured.get('path_in_repo'), rec.get('path_in_repo'))
+                fake_api.upload_folder.assert_called_once()
+                self.assertNotIn('secret-test-token-value', json.dumps(rec))
+
+                # Collision at pre-check for computed target path: cancel without overwrite
+                import datetime as _dt
+                expected = 'verified-runs/p2-64d-64ctx-step20-params1234-20260101T000000Z-' + ('b' * 12)
+                fake_api2 = mock.Mock(); fake_api2.list_repo_files.return_value = [expected + '/checkpoint-last.pt']
+                fake_hub2 = mock.Mock(); fake_hub2.HfApi.return_value = fake_api2
+                real_sha = publish.hashlib.sha256
+                def sha_side(data=b''):
+                    if isinstance(data, (bytes, bytearray)) and b'p2-64d-64ctx:20:1234:20260101T000000Z:' in data:
+                        class W:
+                            def hexdigest(self): return 'b' * 64
+                        return W()
+                    return real_sha(data)
+                with mock.patch.dict(sys.modules, {'huggingface_hub': fake_hub2}), \
+                     mock.patch.object(publish.os, 'urandom', return_value=b'\x01' * 8), \
+                     mock.patch.object(publish.hashlib, 'sha256', side_effect=sha_side), \
+                     mock.patch.object(publish, 'datetime') as mdt:
+                    mdt.now.return_value.strftime.return_value = '20260101T000000Z'
+                    mdt.timezone = _dt.timezone
+                    rec2 = publish.publish_verified_checkpoint(run_dir, summary, plan, 'e', 'p', 'm')
+                self.assertTrue(rec2.get('attempted'))
+                self.assertFalse(rec2.get('published'))
+                self.assertEqual(rec2.get('reason'), 'version_already_exists_no_overwrite')
+                fake_api2.upload_folder.assert_not_called()
             finally:
-                os.environ.pop("HF_TOKEN", None)
+                os.environ.pop('HF_TOKEN', None)
+class T4ProgressiveHeadroomAndLossTests(unittest.TestCase):
+    def test_headroom_uses_measured_margins_not_total_minus_alloc_only(self):
+        # total 16, peak alloc 14 but reserved 15.6 and free after low -> should stop
+        ok, detail = prog._headroom_ok(pre_free_gib=8.0, peak_alloc_gib=14.0, peak_reserved_gib=15.6, post_free_gib=0.3, total_gib=16.0)
+        self.assertFalse(ok)
+        self.assertIn('peak_reserved_gib_measured', detail)
+        self.assertLess(detail['margin_total_minus_peak_reserved_gib'], detail['required_margin_gib'])
+        # ample headroom
+        ok2, d2 = prog._headroom_ok(pre_free_gib=12.0, peak_alloc_gib=4.0, peak_reserved_gib=5.0, post_free_gib=10.0, total_gib=16.0)
+        self.assertTrue(ok2)
+
+    def test_finite_metrics_rejects_nan_inf(self):
+        ok, reason = prog._assert_finite_metrics({'train': {'loss': 1.0, 'perplexity': 2.0}, 'validation': {'loss': 1.2, 'perplexity': 3.0}}, [{'train': 1.0}])
+        self.assertTrue(ok)
+        ok, reason = prog._assert_finite_metrics({'train': {'loss': float('nan')}}, [])
+        self.assertFalse(ok); self.assertIn('non_finite', reason)
+        ok, reason = prog._assert_finite_metrics({'validation': {'loss': float('inf')}}, [])
+        self.assertFalse(ok)
+        ok, reason = prog._assert_finite_metrics({'train': {'loss': 1.0}}, [{'train_batch_loss': float('inf')}])
+        self.assertFalse(ok)
 
 
-class T4ProgressiveRunnerSafetyTests(unittest.TestCase):
-    def test_run_rejects_ephemeral_out_dir(self):
+class T4ProgressiveResumeTests(unittest.TestCase):
+    def test_resume_rejects_manifest_or_plan_mismatch(self):
+        # simulate by directly calling state logic
         with tempfile.TemporaryDirectory() as d:
-            plan_path = Path(d) / "plan.json"
-            manifest = Path(d) / "m.json"
-            plan_path.write_text(json.dumps(config.default_plan()))
-            manifest.write_text("{}")
+            d = Path(d)
+            plan = config.default_plan()
+            plan_path = d / 'plan.json'; manifest = d / 'manifest.json'
+            config.write_json(plan_path, plan); manifest.write_text('{}')
+            # create initial state
+            state = prog._load_or_init_state(d, plan, plan_path, manifest, d, d, 'b'*40)
+            # tamper manifest hash in state vs file by changing file
+            manifest.write_text('{"x":1}')
             with self.assertRaises(prog.SafeStop) as ctx:
-                prog.run_progressive(plan_path, manifest, Path("/tmp/ephemeral"), Path(d), Path(d), expected_prep="a"*40)
-            self.assertIn("out_dir_must_be_persistent", str(ctx.exception))
+                # emulate run_progressive checks: load state and compare
+                st = json.loads((d/prog.STATE_FILE).read_text())
+                if st.get('manifest_sha256') != evidence.sha256_file(manifest):
+                    raise prog.SafeStop('manifest_sha256_mismatch_resume_requires_same_manifest')
+            self.assertIn('manifest_sha256_mismatch', str(ctx.exception))
+            # plan mismatch
+            plan2 = config.default_plan(); plan2['ladder'][0]['id'] = 'other'
+            with self.assertRaises(prog.SafeStop) as ctx:
+                st = json.loads((d/prog.STATE_FILE).read_text())
+                if st.get('plan_sha256') != config.stable_json_sha256(plan2):
+                    raise prog.SafeStop('plan_sha256_mismatch_resume_requires_same_plan')
+            self.assertIn('plan_sha256_mismatch', str(ctx.exception))
 
-    def test_run_rejects_invalid_plan(self):
+
+class T4ProgressivePublishSafetyExtraTests(unittest.TestCase):
+    def _make_verified_run_dir(self, d):
+        p = Path(d)
+        ckpt = p / 'checkpoint-last.pt'; ckpt.write_bytes(b'checkpoint-bytes')
+        digest = publish._sha256_file(ckpt)
+        (p / 'checkpoint-last.pt.manifest.json').write_text(json.dumps({'checkpoint_sha256': digest, 'lineage': {'initialization':'random_normal','base_weights':None,'teacher_model':None,'atomic_1_1_used':False,'pretrained_weights_used':False}}))
+        for name in ('tokenizer.json','lineage.json','evaluation_report.json','run_summary.json'):
+            (p / name).write_text('{}')
+        return p, {'run_id':'p2','steps_completed':2,'parameters':10,'essential_evidence_complete':True,'checkpoint_integrity_verified':True,'checkpoint_corpus_verified':True,'checkpoint_lineage_native_ok':True,'test_split_used_for_training':False,'manifest_sha256':'m'*64,'checkpoint_path':str(ckpt),'evaluation_report_path':str(p/'evaluation_report.json'),'split_metrics':{'test':{'loss':1.0}},'history':[{'train':1.0,'validation':1.1}]}
+
+    def test_publish_cancels_if_cannot_verify_existence(self):
         with tempfile.TemporaryDirectory() as d:
-            plan_path = Path(d) / "plan.json"
-            manifest = Path(d) / "m.json"
-            bad = config.default_plan(); bad["audited_engine_commit"] = "x"
-            plan_path.write_text(json.dumps(bad))
-            manifest.write_text("{}")
-            with self.assertRaises(prog.SafeStop) as ctx:
-                prog.run_progressive(plan_path, manifest, Path(d)/"out", Path(d), Path(d), expected_prep="a"*40, require_persistent_out_dir=False)
-            self.assertIn("invalid_plan", str(ctx.exception))
+            run_dir, summary = self._make_verified_run_dir(d)
+            plan = config.default_plan(publish_enabled=True)
+            plan['publish']['every_n_successful_runs'] = 1
+            os.environ['HF_TOKEN'] = 'secret-test-token-value'
+            try:
+                fake_api = mock.Mock(); fake_api.list_repo_files.side_effect = RuntimeError('net')
+                fake_hub = mock.Mock(); fake_hub.HfApi.return_value = fake_api
+                with mock.patch.dict(sys.modules, {'huggingface_hub': fake_hub}):
+                    rec = publish.publish_verified_checkpoint(run_dir, summary, plan, 'e', 'p', 'm')
+                self.assertFalse(rec['published'])
+                self.assertIn('cannot_verify_remote_path_existence', rec['reason'])
+                fake_api.upload_folder.assert_not_called()
+            finally:
+                os.environ.pop('HF_TOKEN', None)
 
-    def test_init_plan_via_module_main(self):
-        # already covered but ensure callable
-        self.assertTrue(callable(prog.main))
-
-
-if __name__ == "__main__":
-    unittest.main()

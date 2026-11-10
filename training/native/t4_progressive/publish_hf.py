@@ -126,7 +126,10 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
     run_id = run_summary.get("run_id") or "run"
     step = run_summary.get("steps_completed")
     params = run_summary.get("parameters")
-    version_id = f"{run_id}-step{step}-params{params}"
+    # include UTC timestamp + random suffix to guarantee unique version path (concurrency-safe, no overwrite)
+    ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    nonce = hashlib.sha256(f"{run_id}:{step}:{params}:{ts}:{os.urandom(8).hex()}".encode()).hexdigest()[:12]
+    version_id = f"{run_id}-step{step}-params{params}-{ts}-{nonce}"
     path_in_repo = f"verified-runs/{version_id}"
     api = HfApi(token=token)
     repo_id = record["repo_id"]
@@ -134,16 +137,16 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
     record["path_in_repo"] = path_in_repo
     record["attempted"] = True
     try:
-        # Do not overwrite: fail if path/version already exists.
+        # Must be able to verify non-existence before upload; otherwise cancel (no overwrite guarantee).
         try:
             existing = api.list_repo_files(repo_id=repo_id, repo_type="model")
-            prefix = path_in_repo.rstrip("/") + "/"
-            if any(f == path_in_repo or f.startswith(prefix) for f in existing):
-                record["reason"] = "version_already_exists_no_overwrite"
-                return record
-        except Exception:
-            # if repo/file listing fails, continue but still avoid overwrite by create_commit to new path
-            pass
+        except Exception as exc:
+            record["reason"] = f"cannot_verify_remote_path_existence:{type(exc).__name__}"
+            return record
+        prefix = path_in_repo.rstrip("/") + "/"
+        if any(f == path_in_repo or f.startswith(prefix) for f in existing):
+            record["reason"] = "version_already_exists_no_overwrite"
+            return record
 
         # Build metadata files (no secrets).
         meta = {
@@ -177,12 +180,22 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
         }
         (run_dir / "hf_publish_metadata.json").write_text(json.dumps(meta, indent=2, sort_keys=True, ensure_ascii=False), encoding="utf-8")
 
+        # Re-check immediately before upload to reduce race window; if cannot verify, cancel.
+        try:
+            existing2 = api.list_repo_files(repo_id=repo_id, repo_type="model")
+        except Exception as exc:
+            record["reason"] = f"cannot_verify_remote_path_existence_before_upload:{type(exc).__name__}"
+            return record
+        if any(f == path_in_repo or f.startswith(prefix) for f in existing2):
+            record["reason"] = "version_already_exists_no_overwrite"
+            return record
+
         allow_patterns = [
             "checkpoint-last.pt", "checkpoint-last.pt.manifest.json", "tokenizer.json", "lineage.json",
             "run_summary.json", "evaluation_report.json", "domain_suite_test_only.jsonl", "hf_publish_metadata.json",
             "experiment_config.json", "resource_estimate.json", "environment.json", "error_traceback.txt",
         ]
-        # upload_folder to a unique version path (no overwrite of existing path)
+        # upload to unique version path only after existence verified (no overwrite)
         api.upload_folder(
             folder_path=str(run_dir),
             repo_id=repo_id,
@@ -191,9 +204,19 @@ def publish_verified_checkpoint(run_dir: Path, run_summary: dict, plan: dict, en
             allow_patterns=allow_patterns,
             commit_message=f"Add verified native run {version_id} (no overwrite)",
         )
+        # Post-check: confirm path exists in repo (best-effort verification; cannot rewrite history here)
+        try:
+            existing3 = api.list_repo_files(repo_id=repo_id, repo_type="model")
+            if not any(f == path_in_repo or f.startswith(prefix) for f in existing3):
+                record["reason"] = "publish_post_verification_failed"
+                return record
+        except Exception as exc:
+            record["reason"] = f"publish_post_verification_unavailable:{type(exc).__name__}"
+            record["published"] = False
+            return record
+
         record["published"] = True
         record["reason"] = "published_verified_snapshot"
-        # never include token; do not return remote secrets
         return record
     except Exception as exc:
         record["reason"] = f"publish_failed:{type(exc).__name__}:{exc}"
