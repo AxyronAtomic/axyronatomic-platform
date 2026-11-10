@@ -75,3 +75,72 @@ test("PostgreSQL worker registration stores only a SHA-256 token hash and reject
   const missingPool = { async connect() { return { async query() { return { rowCount: 0, rows: [] }; }, release() {} }; } } as any;
   await assert.rejects(() => registerPgWorkerSession(missingPool, "missing", {}, hash), /worker_not_found_or_revoked/);
 });
+
+
+test("PostgreSQL worker revocation invalidates sessions and authorizations in one transaction", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id FROM worker_sessions")) return { rowCount: 1, rows: [{ id: "worker-1" }] };
+          if (normalized.startsWith("UPDATE worker_sessions") || normalized.startsWith("UPDATE job_authorizations") || normalized.startsWith("INSERT INTO audit_log")) return { rowCount: 1, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { revokePgWorkerSession } = await import("./persistence/postgres-admin.ts");
+  await revokePgWorkerSession(pool, "admin-1", "worker-1");
+  assert.equal(calls[0], "BEGIN");
+  assert.ok(calls.some((sql) => sql.startsWith("UPDATE worker_sessions SET status='revoked'")));
+  assert.ok(calls.some((sql) => sql.startsWith("UPDATE job_authorizations SET revoked_at=")));
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO audit_log")));
+  assert.equal(calls[calls.length - 2], "COMMIT");
+});
+
+test("PostgreSQL worker revocation rolls back when worker does not exist", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          calls.push(sql.trim());
+          if (sql.trim() === "BEGIN" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (sql.includes("SELECT id FROM worker_sessions")) return { rowCount: 0, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { revokePgWorkerSession } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => revokePgWorkerSession(pool, "admin-1", "missing"), /worker_not_found/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.some((sql) => sql.includes("UPDATE job_authorizations")));
+});
+
+test("PostgreSQL token rotation rolls back for revoked workers and never returns a stored hash", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          calls.push(sql.trim().replace(/\\s+/g, " "));
+          if (sql.trim() === "BEGIN" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (sql.includes("SELECT id, status, token_revoked_at")) return { rowCount: 1, rows: [{ id: "worker-1", status: "revoked", token_revoked_at: new Date() }] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { rotatePgWorkerSessionToken } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => rotatePgWorkerSessionToken(pool, "admin-1", "worker-1"), /worker_not_authorized/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.some((sql) => sql.startsWith("UPDATE worker_sessions")));
+});
