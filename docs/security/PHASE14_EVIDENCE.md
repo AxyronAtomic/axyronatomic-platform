@@ -18,8 +18,8 @@
 | Area | Result | Evidence |
 |---|---|---|
 | Threat model | DOCUMENTED | `THREAT_MODEL.md` maps assets, trust boundaries, STRIDE threats, abuse cases and invariants |
-| Secret scanning in CI | PASS ON CURRENT COMMIT | Gitleaks OSS workflow run `42854700200` passed on commit `1735dee3524e`; 4 historical findings were reviewed and fingerprint-allowlisted as documentation/test false positives (artifact reviewed; no raw values retained) |
-| Dependency audit in CI | PASS ON CURRENT COMMIT | Workflow run `42854700200` passed `npm audit --audit-level=high` and generated/uploaded CycloneDX SBOM |
+| Secret scanning in CI | PASS ON CURRENT COMMIT | Gitleaks OSS workflow runs `42854700200` and `42855053775` passed; the latest security run is on commit `8370dd1800725a37b7fb39355b6286dd1632370e`; 4 historical findings were reviewed and fingerprint-allowlisted as documentation/test false positives (artifact reviewed; no raw values retained) |
+| Dependency audit in CI | PASS ON CURRENT COMMIT | Latest workflow run `42855053775` passed `npm audit --audit-level=high` and generated/uploaded CycloneDX SBOM |
 | Dependency review on PR | CONFIGURED; PR REVIEW STILL REQUIRED | Dependency Review action is configured; branch push run does not substitute for PR-specific review evidence |
 | Authentication/session review | PARTIAL; UNVERIFIED IN DEPLOYMENT | `SECURITY.md` describes token hashing, expiry and revocation; cookie/MFA and exhaustive negative tests remain open |
 | Cookies/CSRF | NOT APPLICABLE TO CURRENT BEARER-ONLY FLOW; REASSESS BEFORE COOKIE AUTH | Current auth middleware reads Authorization Bearer; no cookie session flow evidenced in inspected files |
@@ -48,7 +48,7 @@
 | P14-008 | MEDIUM | Load, concurrency and failure-injection suites have not been run against isolated targets | Versioned workload scripts, bounded test profile, results and recovery evidence |
 | P14-009 | MEDIUM | CI third-party actions are not pinned to immutable commit SHAs and SBOM/provenance are not evidenced | SHA-pinned actions, generated SBOM, artifact attestation and dependency policy |
 
-No finding is marked fixed solely because documentation or workflow configuration was added. The current security workflow passed on `1735dee3524e`; the full CI workflow for that commit is still running at the time of this evidence update.
+No finding is marked fixed solely because documentation or workflow configuration was added. The current security workflow passed on `8370dd1800725a37b7fb39355b6286dd1632370e`; full CI for that commit is still running at the time of this evidence update.
 
 ## Safe reproducibility
 
