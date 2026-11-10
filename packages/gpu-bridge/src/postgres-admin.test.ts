@@ -144,3 +144,42 @@ test("PostgreSQL token rotation rolls back for revoked workers and never returns
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(!calls.some((sql) => sql.startsWith("UPDATE worker_sessions")));
 });
+
+
+test("PostgreSQL heartbeat only activates a non-revoked, unexpired worker", async () => {
+  let queryText = "";
+  let params: unknown[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values: unknown[] = []) {
+          queryText = sql;
+          params = values;
+          return { rowCount: 1, rows: [] };
+        },
+        release() {},
+      };
+    },
+  } as any;
+  const { heartbeatPgWorker } = await import("./persistence/postgres-admin.ts");
+  const result = await heartbeatPgWorker(pool, "worker-1", { utilization: 0.5 });
+  assert.deepEqual(result, { ok: true });
+  assert.match(queryText, /token_revoked_at IS NULL/);
+  assert.match(queryText, /token_expires_at IS NULL OR token_expires_at >/);
+  assert.match(queryText, /status IN \('registered','active','stale','disconnected'\)/);
+  assert.equal(params[0], "worker-1");
+  assert.equal(params[2], JSON.stringify({ utilization: 0.5 }));
+});
+
+test("PostgreSQL heartbeat rejects revoked or expired workers", async () => {
+  const pool = {
+    async connect() {
+      return {
+        async query() { return { rowCount: 0, rows: [] }; },
+        release() {},
+      };
+    },
+  } as any;
+  const { heartbeatPgWorker } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => heartbeatPgWorker(pool, "worker-1"), /worker_not_authorized/);
+});
