@@ -141,7 +141,7 @@ No iniciar GPU/Colab, no incurrir en gastos, no iniciar entrenamiento real y no 
 
 - Los checkpoints PyTorch y sus manifiestos JSON ahora se escriben primero en archivos temporales dentro del mismo directorio, se sincronizan (fsync) y se publican con os.replace.
 - Esto evita exponer archivos parcialmente escritos en cada artefacto y limpia el temporal cuando falla la escritura. El checkpoint y su manifiesto son dos reemplazos atómicos separados; si el proceso cae entre ambos, la verificación de hash falla de forma cerrada y el artefacto no se acepta como válido.
-- Se añadió una comprobación de prueba para asegurar que el flujo de entrenamiento no deja temporales .atomic-tmp-* después de guardar checkpoints.
+- Se añadió una comprobación de prueba para asegurar que el flujo de entrenamiento no deja temporales .atomic-tmp-* después de guardar checkpoints. También se prueba que una excepción durante la escritura conserva intacto el checkpoint anterior y elimina el temporal.
 - Implementación en training/native/atomic_native/torch_train.py; prueba en tests/model-native/test_phase11_torch.py. CI del nuevo HEAD todavía pendiente.
 
 ### Auditoría adicional de checkpoint (última revisión)
