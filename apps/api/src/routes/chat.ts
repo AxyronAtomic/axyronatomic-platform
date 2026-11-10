@@ -47,7 +47,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   const orchestrator = makeOrchestrator();
-  const req = { userId, modelRef: "Korzadi/AXYRON-ATOMIC-2", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? 512, temperature: parsed.data.temperature ?? 0.2 };
+  const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? 512, temperature: parsed.data.temperature ?? 0.2 };
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started" }, 400);
   const quote = await orchestrator.select(req);
