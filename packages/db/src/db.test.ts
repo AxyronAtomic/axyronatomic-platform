@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createDb } from "./client.ts";
-import { getAppliedSqliteMigrations, migrateSchema } from "./migrator.ts";
+import { getAppliedSqliteMigrations, migrateSchema, sqliteMigrations } from "./migrator.ts";
 import { creditLedger, gpuJobs, users } from "./schema.ts";
 import { addLedger, getBalance, markInferenceJobQueued, releaseInference, reserveCredits, settleInference } from "./ledger.ts";
 import { eq } from "drizzle-orm";
@@ -31,7 +31,40 @@ test("migrates schema", () => {
   const names = tables.map(t=>t.name);
   assert.ok(names.includes("credit_ledger"));
   assert.ok(names.includes("gpu_jobs"));
+  assert.ok(names.includes("protocol_replay_nonces"));
+  const replayIndexes = sqlite.prepare("select name from sqlite_master where type='index' and tbl_name='protocol_replay_nonces'").all() as {name:string}[];
+  assert.ok(replayIndexes.some(i => i.name === "protocol_replay_nonce_uniq"));
+  assert.ok(replayIndexes.some(i => i.name === "protocol_replay_nonce_expiry_idx"));
   sqlite.close();
+});
+
+test("upgrades an existing 0001-0006 database with replay nonce migration without losing object transfers", () => {
+  const p = path.join(os.tmpdir(), "axyron-upgrade-" + randomUUID() + ".sqlite");
+  try { fs.unlinkSync(p); } catch {}
+  const { sqlite } = createDb(p);
+  sqlite.exec("CREATE TABLE schema_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
+  const mark = sqlite.prepare("INSERT INTO schema_migrations(id, applied_at) VALUES (?, ?)");
+  for (const migration of sqliteMigrations.filter(m => m.id !== "0007_gpu_bridge_replay_nonces")) {
+    sqlite.transaction(() => { migration.up(sqlite); mark.run(migration.id, Date.now()); }).immediate();
+  }
+  const now = Date.now();
+  sqlite.prepare("INSERT INTO worker_sessions(id, provider, label, status, readiness, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run("worker-upgrade", "colab", "upgrade-test", "registered", "prepared", now, now);
+  sqlite.prepare("INSERT INTO gpu_transfer_sessions (id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts_json, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run("transfer-existing", "worker-upgrade", "job-existing", "checkpoints/a", "upload-existing", 10, "a".repeat(64), 5242880, "[]", "uploading", new Date(now).toISOString(), new Date(now).toISOString(), new Date(now + 3600000).toISOString());
+  migrateSchema(sqlite);
+  const migrations = getAppliedSqliteMigrations(sqlite);
+  assert.ok(migrations.includes("0006_object_storage_transfers"));
+  assert.ok(migrations.includes("0007_gpu_bridge_replay_nonces"));
+  const transfer = sqlite.prepare("SELECT count(*) AS n FROM gpu_transfer_sessions WHERE id = ?").get("transfer-existing") as {n:number};
+  assert.equal(transfer.n, 1);
+  assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='protocol_replay_nonces'").get());
+  sqlite.prepare("INSERT INTO protocol_replay_nonces(id, worker_session_id, nonce, request_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run("nonce-1", "worker-upgrade", "nonce-value", "request-1", now + 60000, now);
+  assert.throws(() => sqlite.prepare("INSERT INTO protocol_replay_nonces(id, worker_session_id, nonce, request_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .run("nonce-2", "worker-upgrade", "nonce-value", "request-2", now + 60000, now), /UNIQUE constraint failed/);
+  sqlite.close();
+  try { fs.unlinkSync(p); } catch {}
 });
 
 test("ledger grant/reserve/settle partial", () => {
@@ -155,7 +188,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity"]);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces"]);
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();
@@ -175,7 +208,7 @@ test("migrated data persists across a database reopen", () => {
   const second = createDb(p);
   migrateSchema(second.sqlite);
   assert.equal(getBalance(second.db, userId), 42);
-  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 5);
+  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 7);
   second.sqlite.close();
   try { fs.unlinkSync(p); } catch {}
 });
