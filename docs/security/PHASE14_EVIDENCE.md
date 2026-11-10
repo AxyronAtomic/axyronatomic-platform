@@ -20,7 +20,7 @@
 | Threat model | DOCUMENTED | `THREAT_MODEL.md` maps assets, trust boundaries, STRIDE threats, abuse cases and invariants |
 | Secret scanning in CI | PASS ON CURRENT COMMIT | Gitleaks OSS workflow runs `42854700200` and `42855053775` passed; the latest security run is on commit `8370dd1800725a37b7fb39355b6286dd1632370e`; 4 historical findings were reviewed and fingerprint-allowlisted as documentation/test false positives (artifact reviewed; no raw values retained) |
 | Dependency audit in CI | PASS ON CURRENT COMMIT | Latest workflow run `42855053775` passed `npm audit --audit-level=high` and generated/uploaded CycloneDX SBOM |
-| Dependency review on PR | CONFIGURED; PR REVIEW STILL REQUIRED | Dependency Review action is configured; branch push run does not substitute for PR-specific review evidence |
+| Dependency review on PR | NOT ENABLED; ENTITLEMENT UNVERIFIED | Repository is private; official Dependency Review action requires GitHub Advanced Security for private repositories. Do not add it until organization entitlement is confirmed; npm audit remains active |
 | Authentication/session review | PARTIAL; UNVERIFIED IN DEPLOYMENT | `SECURITY.md` describes token hashing, expiry and revocation; cookie/MFA and exhaustive negative tests remain open |
 | Cookies/CSRF | NOT APPLICABLE TO CURRENT BEARER-ONLY FLOW; REASSESS BEFORE COOKIE AUTH | Current auth middleware reads Authorization Bearer; no cookie session flow evidenced in inspected files |
 | RBAC/authorization | PARTIAL; UNVERIFIED | `requireAuth`/`requireAdmin` exist; exhaustive route/ownership matrix and negative tests not evidenced |
@@ -32,7 +32,7 @@
 | Observability/metrics/alerts | UNVERIFIED | No verified runtime dashboards, alert rules or telemetry export evidence |
 | Backups/restoration | NOT VERIFIED | No backup artifact, checksum, retention evidence or isolated restore log reviewed |
 | Incident response | TEMPLATE DOCUMENTED; EXERCISE PENDING | `INCIDENT_RESPONSE.md` supplies containment/recovery procedures; operator contacts, provider paths and tabletop evidence remain unverified |
-| Supply chain | PARTIAL | Gitleaks and npm audit passed on `1735dee3524e`; CycloneDX SBOM uploaded. Third-party GitHub Actions are still tag-pinned rather than immutable SHA-pinned; provenance/attestation remains open |
+| Supply chain | PARTIAL; ACTIONS NOW PINNED | Checkout, setup-node, setup-python and upload-artifact are pinned to verified commit SHAs; Gitleaks container is pinned by the observed image digest. CycloneDX SBOM is generated/uploaded. Provenance/attestation remains open; Dependency Review requires private-repo GHAS entitlement |
 
 ## Initial findings (provisional severity)
 
@@ -77,6 +77,6 @@ Phase 14 is **NOT READY TO MERGE** until:
 5. Load, concurrency and recovery drills complete against isolated disposable services.
 6. Backup restore is verified in an isolated environment with RPO/RTO recorded.
 7. Audit logs, metrics, alerts and incident response runbook are verified.
-8. Third-party Actions are pinned and supply-chain artifacts/provenance policy is complete.
+8. Third-party Actions are pinned (completed); supply-chain provenance/attestation policy is complete and Dependency Review entitlement is resolved.
 
 Until then, do not merge to `master`; do not touch `main`.
