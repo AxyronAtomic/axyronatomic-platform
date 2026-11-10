@@ -15,7 +15,7 @@
     "test_split_used_for_training": false,
     "manual_execution_only": true
   },
-  "release_gates": {
+  "release_gate": {
     "model_architecture_complete": false,
     "training_and_evaluation_complete": false,
     "operator_release_approved": false
