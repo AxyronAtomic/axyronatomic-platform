@@ -6,6 +6,7 @@ import { randomUUID, createHmac } from "node:crypto";
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.QVPAY_WEBHOOK_SECRET = "test-webhook-secret";
+process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
