@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { auditLog, getBalance, invoices, plans } from "@axyron/db";
+import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
@@ -82,4 +82,142 @@ billing.post("/credits/purchase-intent", async (c) => {
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "invoice.created", targetType: "invoice", targetId: localId, metaJson: JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), createdAt: now }).run();
   }
   return c.json({ ok: true, invoiceId: localId, provider: "qvapay", providerStatus, providerInvoiceId, paymentUrl, credits: parsed.data.credits, amountCents, currency: "USD", message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret." }, 202);
+});
+
+
+async function createSubscriptionInvoice(
+  userId: string,
+  plan: any,
+  renewalSubscriptionId?: string,
+) {
+  const localId = randomUUID();
+  const now = new Date();
+  const priceCents = Number(plan.price_cents ?? plan.priceCents);
+  const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
+  const periodDays = 30;
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0) {
+    throw new Error("invalid_plan_billing_values");
+  }
+  const meta = {
+    credits: includedCredits,
+    planId: String(plan.id),
+    periodDays,
+    subscriptionAction: renewalSubscriptionId ? "renewal" : "new",
+    ...(renewalSubscriptionId ? { subscriptionId: renewalSubscriptionId } : {}),
+  };
+  const metaJson = JSON.stringify(meta);
+
+  // Persist the local order before contacting QvaPay. remote_id always maps back
+  // to this immutable local invoice ID, so an orphaned provider invoice cannot
+  // accidentally credit a different customer/order.
+  if (isPg()) {
+    await tx(async (cx) => {
+      await cx.query(
+        `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
+         VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
+        [localId, userId, priceCents, `sub-intent:${renewalSubscriptionId || localId}`, metaJson, now],
+      );
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'subscription.invoice_created','invoice',$3,$4::jsonb,$5)`,
+        [randomUUID(), userId, localId, JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), now],
+      );
+    });
+  } else {
+    state.db.insert(invoices).values({
+      id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
+      status: "pending", provider: "qvapay", idempotencyKey: `sub-intent:${renewalSubscriptionId || localId}`,
+      metaJson, createdAt: now,
+    }).run();
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: userId, action: "subscription.invoice_created",
+      targetType: "invoice", targetId: localId,
+      metaJson: JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), createdAt: now,
+    }).run();
+  }
+
+  let providerInvoiceId: string | undefined;
+  let paymentUrl: string | undefined;
+  let providerStatus = "merchant_app_credentials_required";
+  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
+  if (canCreateMerchantInvoices(auth) && auth?.mode === "app") {
+    try {
+      const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
+      const result = await client.createInvoiceV2({
+        amount: priceCents / 100,
+        description: `AXYRON ATOMIC subscription ${String(plan.name).slice(0, 180)}`,
+        remote_id: localId,
+        webhook: process.env.QVPAY_WEBHOOK_CALLBACK_URL || undefined,
+      });
+      if (result.ok) {
+        providerInvoiceId = result.data?.transaction_uuid ? String(result.data.transaction_uuid) : undefined;
+        paymentUrl = result.data?.url ? String(result.data.url) : undefined;
+        providerStatus = providerInvoiceId ? "pending_payment" : "provider_response_missing_uuid";
+      } else providerStatus = `provider_error_${result.status}`;
+    } catch {
+      providerStatus = "provider_error";
+    }
+  }
+
+  const finalMeta = JSON.stringify({ ...meta, providerStatus });
+  if (isPg()) {
+    await pg().query(
+      `UPDATE invoices SET provider_invoice_id=$1,meta_json=$2::jsonb WHERE id=$3`,
+      [providerInvoiceId ?? null, finalMeta, localId],
+    );
+  } else {
+    state.db.update(invoices).set({ providerInvoiceId, metaJson: finalMeta }).where(eq(invoices.id, localId)).run();
+  }
+  return {
+    invoiceId: localId, providerInvoiceId, paymentUrl, providerStatus,
+    amountCents: priceCents, currency: "USD", planId: String(plan.id),
+  };
+}
+
+billing.post("/subscriptions/checkout", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = z.object({ planId: z.string().min(1).max(128) }).safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  let plan: any;
+  if (isPg()) {
+    plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 AND active=true LIMIT 1`, [parsed.data.planId])).rows[0];
+  } else {
+    plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
+    if (plan && !plan.active) plan = null;
+  }
+  if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  try {
+    const invoice = await createSubscriptionInvoice(c.get("user").id, plan);
+    return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation." }, 202);
+  } catch {
+    return c.json({ ok: false, error: "subscription_invoice_creation_failed" }, 500);
+  }
+});
+
+billing.post("/subscriptions/:id/renew-intent", async (c) => {
+  const subscriptionId = c.req.param("id");
+  const userId = c.get("user").id;
+  let plan: any;
+  if (isPg()) {
+    const row = (await pg().query(
+      `SELECT p.* FROM subscriptions s JOIN plans p ON p.id=s.plan_id
+       WHERE s.id=$1 AND s.user_id=$2 AND s.status IN ('active','past_due') LIMIT 1`,
+      [subscriptionId, userId],
+    )).rows[0];
+    plan = row;
+  } else {
+    const row = state.db.select({ plan: plans }).from(subscriptions)
+      .innerJoin(plans, eq(plans.id, subscriptions.planId))
+      .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId)))
+      .get();
+    const sub = state.db.select().from(subscriptions).where(eq(subscriptions.id, subscriptionId)).get();
+    plan = row?.plan && sub && ["active", "past_due"].includes(sub.status) ? row.plan : null;
+  }
+  if (!plan) return c.json({ ok: false, error: "subscription_not_renewable" }, 404);
+  try {
+    const invoice = await createSubscriptionInvoice(userId, plan, subscriptionId);
+    return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation." }, 202);
+  } catch {
+    return c.json({ ok: false, error: "subscription_renewal_invoice_failed" }, 500);
+  }
 });
