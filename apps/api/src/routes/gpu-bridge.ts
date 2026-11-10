@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
-import { getDb } from "../lib/state.ts";
+import { getDb, isPostgresRuntime } from "../lib/state.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
@@ -9,7 +9,12 @@ import {
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
-gpuBridge.use("*", requireAuth, requireAdmin);
+gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
+  // These administrative controllers are still synchronous SQLite implementations.
+  // Fail closed in PostgreSQL mode rather than touching the null SQLite handle.
+  if (isPostgresRuntime()) return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
+  await next();
+});
 
 gpuBridge.get("/summary", (c) => {
   const db = getDb();
