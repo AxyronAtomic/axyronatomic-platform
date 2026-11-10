@@ -41,7 +41,15 @@ async function requireWorker(c: any) {
     : getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
   if (!row || !row.tokenHash) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   if (row.status === "revoked" || row.tokenRevokedAt) return { ok: false as const, error: "worker_revoked" as WorkerError };
-  if (row.tokenExpiresAt && row.tokenExpiresAt < new Date()) return { ok: false as const, error: "worker_token_expired" as WorkerError };
+  if (row.tokenExpiresAt) {
+    const expiresAt = row.tokenExpiresAt instanceof Date
+      ? row.tokenExpiresAt.getTime()
+      : typeof row.tokenExpiresAt === "string" ? Date.parse(row.tokenExpiresAt) : Number.NaN;
+    // Fail closed for malformed timestamps; never let string-to-Date coercion bypass expiry.
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+      return { ok: false as const, error: "worker_token_expired" as WorkerError };
+    }
+  }
   if (!verifyWorkerToken(token, row.tokenHash)) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   return { ok: true as const, worker: row };
 }
