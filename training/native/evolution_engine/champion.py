@@ -236,7 +236,7 @@ class ChampionRegistry:
                     (model_id, revision, previous_experiment_id, promoted_experiment_id,
                      checkpoint_sha256, comparison_sha256, operator_approval, reason, created_at)
                     VALUES (?,?,?,?,?,?,?,?,?)""",
-                    (MODEL_ID, next_revision, previous_id, experiment_id, checkpoint_sha,
+                    (MODEL_ID, next_revision, previous_id, experiment_id, checkpoint_sha256,
                      comparison_sha, 1, reason.strip(), now),
                 )
                 db.commit()
