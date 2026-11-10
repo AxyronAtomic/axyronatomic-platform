@@ -68,7 +68,7 @@ export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
 }
 
 export function reserveCredits(db: AppDb, userId: string, amount: number, refId: string) {
-  if (!Number.isInteger(amount) || amount <= 0) throw new Error("invalid_amount");
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("invalid_amount");
   return asTx(db, () => {
     const idem = `reserve:${refId}`;
     const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, userId: creditLedger.userId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, idem)).get();
