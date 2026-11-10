@@ -1,0 +1,163 @@
+import { randomUUID, createHash } from "node:crypto";
+import type { ObjectStorageProvider } from "./contracts.ts";
+
+export type TransferStatus = "uploading" | "completed" | "aborted";
+export interface TransferPart { partNumber: number; sha256: string; bytes: number }
+export interface TransferSession {
+  id: string; workerId: string; jobId: string; objectKey: string; uploadId: string;
+  totalBytes: number; expectedSha256: string; partSizeBytes: number; parts: TransferPart[];
+  status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;
+}
+export interface TransferReceipt {
+  transferId: string; workerId: string; jobId: string; objectKey: string;
+  sha256: string; bytes: number; completedAt: string;
+}
+export interface TransferSessionRepository {
+  create(session: TransferSession): Promise<void>;
+  get(id: string): Promise<TransferSession | null>;
+  update(session: TransferSession): Promise<void>;
+  listExpired(before: string, workerId: string, jobId: string, limit: number): Promise<TransferSession[]>;
+}
+export type TransferAction = "upload" | "resume" | "complete" | "cleanup";
+export type TransferAuthorizer = (input: { workerId: string; jobId: string; action: TransferAction }) => Promise<boolean>;
+const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+const validHash = (value: string) => /^[a-f0-9]{64}$/.test(value);
+
+/** Portable orchestration; durable repository implementations must be transactional. */
+export class ResumableObjectTransfers {
+  constructor(
+    private readonly storage: ObjectStorageProvider,
+    private readonly sessions: TransferSessionRepository,
+    private readonly authorize: TransferAuthorizer,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+  private async assertAuthorized(workerId: string, jobId: string, action: TransferAction) {
+    if (!workerId || !jobId || !(await this.authorize({ workerId, jobId, action }))) throw new Error("transfer_forbidden");
+  }
+  private assertOwner(session: TransferSession, workerId: string, jobId: string) {
+    if (session.workerId !== workerId || session.jobId !== jobId) throw new Error("transfer_forbidden");
+    if (session.status !== "uploading") throw new Error("transfer_not_uploading");
+    if (Date.parse(session.expiresAt) <= this.now().getTime()) throw new Error("transfer_expired");
+  }
+  async start(input: {
+    workerId: string; jobId: string; objectKey: string; totalBytes: number;
+    expectedSha256: string; partSizeBytes: number; ttlMs?: number;
+  }): Promise<TransferSession> {
+    await this.assertAuthorized(input.workerId, input.jobId, "upload");
+    if (!input.objectKey || !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
+        !validHash(input.expectedSha256) || !Number.isSafeInteger(input.partSizeBytes) ||
+        input.partSizeBytes < 5 * 1024 * 1024 || input.partSizeBytes > 5 * 1024 * 1024 * 1024) {
+      throw new Error("transfer_input_invalid");
+    }
+    const ttl = input.ttlMs ?? 24 * 60 * 60 * 1000;
+    if (!Number.isSafeInteger(ttl) || ttl < 60_000 || ttl > 7 * 24 * 60 * 60 * 1000) throw new Error("transfer_ttl_invalid");
+    const createdAt = this.now();
+    const id = randomUUID();
+    const remote = await this.storage.initMultipart(input.objectKey, {
+      "transfer-id": id, "job-id": input.jobId, "worker-id": input.workerId,
+      "expected-sha256": input.expectedSha256,
+    });
+    const session: TransferSession = {
+      id, workerId: input.workerId, jobId: input.jobId, objectKey: input.objectKey,
+      uploadId: remote.uploadId, totalBytes: input.totalBytes, expectedSha256: input.expectedSha256,
+      partSizeBytes: input.partSizeBytes, parts: [], status: "uploading",
+      createdAt: createdAt.toISOString(), updatedAt: createdAt.toISOString(),
+      expiresAt: new Date(createdAt.getTime() + ttl).toISOString(),
+    };
+    try { await this.sessions.create(session); }
+    catch (error) {
+      if (this.storage.abortMultipart) {
+        try { await this.storage.abortMultipart({ uploadId: remote.uploadId, key: input.objectKey }); } catch { /* preserve original error */ }
+      }
+      throw error;
+    }
+    return session;
+  }
+  async resumePart(input: { transferId: string; workerId: string; jobId: string; partNumber: number; bytes: Uint8Array }): Promise<TransferSession> {
+    await this.assertAuthorized(input.workerId, input.jobId, "resume");
+    const session = await this.sessions.get(input.transferId);
+    if (!session) throw new Error("transfer_not_found");
+    this.assertOwner(session, input.workerId, input.jobId);
+    const count = Math.ceil(session.totalBytes / session.partSizeBytes);
+    if (!Number.isInteger(input.partNumber) || input.partNumber < 1 || input.partNumber > count || input.partNumber > 10_000) {
+      throw new Error("transfer_part_number_invalid");
+    }
+    const offset = (input.partNumber - 1) * session.partSizeBytes;
+    const expectedBytes = Math.min(session.partSizeBytes, session.totalBytes - offset);
+    if (input.bytes.byteLength !== expectedBytes) throw new Error("transfer_part_size_invalid");
+    const digest = sha256(input.bytes);
+    const result = await this.storage.putPart({
+      uploadId: session.uploadId, key: session.objectKey,
+      part: { partNumber: input.partNumber, offset, bytes: input.bytes, sha256: digest },
+    });
+    if (result.sha256 !== digest || result.bytes !== expectedBytes) throw new Error("transfer_part_verification_failed");
+    const index = session.parts.findIndex(part => part.partNumber === input.partNumber);
+    const part = { partNumber: input.partNumber, sha256: digest, bytes: expectedBytes };
+    if (index >= 0) session.parts[index] = part; else session.parts.push(part);
+    session.parts.sort((a, b) => a.partNumber - b.partNumber);
+    session.updatedAt = this.now().toISOString();
+    await this.sessions.update(session);
+    return session;
+  }
+  async complete(input: { transferId: string; workerId: string; jobId: string }): Promise<TransferReceipt> {
+    await this.assertAuthorized(input.workerId, input.jobId, "complete");
+    const session = await this.sessions.get(input.transferId);
+    if (!session) throw new Error("transfer_not_found");
+    this.assertOwner(session, input.workerId, input.jobId);
+    const expectedParts = Math.ceil(session.totalBytes / session.partSizeBytes);
+    if (session.parts.length !== expectedParts || session.parts.some((part, i) => part.partNumber !== i + 1)) {
+      throw new Error("transfer_parts_incomplete");
+    }
+    const completed = await this.storage.completeMultipart({
+      uploadId: session.uploadId, key: session.objectKey,
+      parts: session.parts.map(part => ({ partNumber: part.partNumber, sha256: part.sha256 })),
+    });
+    if (completed.bytes !== session.totalBytes || completed.sha256 !== session.expectedSha256) throw new Error("transfer_final_integrity_mismatch");
+    const receipt: TransferReceipt = {
+      transferId: session.id, workerId: session.workerId, jobId: session.jobId,
+      objectKey: session.objectKey, sha256: completed.sha256, bytes: completed.bytes,
+      completedAt: this.now().toISOString(),
+    };
+    const receiptKey = `${session.objectKey}.receipt.json`;
+    const receiptBytes = new TextEncoder().encode(JSON.stringify(receipt));
+    await this.storage.put({ key: receiptKey, bytes: receiptBytes, contentType: "application/json" });
+    const persisted = await this.storage.get(receiptKey);
+    if (!persisted || sha256(persisted) !== sha256(receiptBytes)) throw new Error("transfer_receipt_persistence_failed");
+    session.status = "completed"; session.updatedAt = receipt.completedAt;
+    await this.sessions.update(session);
+    return receipt;
+  }
+  async cleanupExpired(input: { workerId: string; jobId: string; limit?: number }): Promise<number> {
+    await this.assertAuthorized(input.workerId, input.jobId, "cleanup");
+    const limit = input.limit ?? 100;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("transfer_cleanup_limit_invalid");
+    const expired = await this.sessions.listExpired(this.now().toISOString(), input.workerId, input.jobId, limit);
+    let cleaned = 0;
+    for (const session of expired) {
+      if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
+          session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+      if (this.storage.abortMultipart) await this.storage.abortMultipart({ uploadId: session.uploadId, key: session.objectKey });
+      session.status = "aborted"; session.updatedAt = this.now().toISOString();
+      await this.sessions.update(session);
+      cleaned++;
+    }
+    return cleaned;
+  }
+}
+export async function verifyTransferReceipt(
+  storage: ObjectStorageProvider, receiptKey: string,
+): Promise<{ ok: true; receipt: TransferReceipt } | { ok: false; reason: string }> {
+  const raw = await storage.get(receiptKey);
+  if (!raw) return { ok: false, reason: "receipt_missing" };
+  let receipt: TransferReceipt;
+  try { receipt = JSON.parse(new TextDecoder().decode(raw)) as TransferReceipt; }
+  catch { return { ok: false, reason: "receipt_invalid_json" }; }
+  if (!receipt || typeof receipt !== "object" || !receipt.transferId || !receipt.workerId || !receipt.jobId ||
+      !receipt.objectKey || !validHash(receipt.sha256) || !Number.isSafeInteger(receipt.bytes) ||
+      receipt.bytes < 1 || !Number.isFinite(Date.parse(receipt.completedAt))) return { ok: false, reason: "receipt_invalid" };
+  const object = await storage.get(receipt.objectKey);
+  if (!object) return { ok: false, reason: "object_missing" };
+  if (object.byteLength !== receipt.bytes) return { ok: false, reason: "size_mismatch" };
+  if (sha256(object) !== receipt.sha256) return { ok: false, reason: "hash_mismatch" };
+  return { ok: true, receipt };
+}
