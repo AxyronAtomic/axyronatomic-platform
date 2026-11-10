@@ -1,6 +1,7 @@
 """Identity and controlled contracts for the AXYRON ATOMIC evolution system."""
 
 from .identity import EVOLUTION_ENGINE_NAME, MODEL_ID, MODEL_NAME
+from .core import CoreAction, CoreOrchestrator, CorePlan, CoreWorkItem
 from .experiment import (
     ExperimentRecord, ExperimentSpec, ExperimentState,
     experiment_record_to_dict, transition_experiment,
@@ -38,6 +39,7 @@ from .recovery import (
 
 __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
+    "CoreAction", "CoreOrchestrator", "CorePlan", "CoreWorkItem",
     "ExperimentRecord", "ExperimentSpec", "ExperimentState",
     "experiment_record_to_dict", "transition_experiment",
     "ExperimentRegistry", "ExperimentEvent", "ExperimentRegistryError",
