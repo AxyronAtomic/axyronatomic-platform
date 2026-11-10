@@ -1,0 +1,92 @@
+# Phase 13 — SaaS and payments progress
+
+**Date:** 2026-11-10  
+**Repository:** `AxyronAtomic/axyronatomic-platform`  
+**Branch:** `phase/13-saas-payments`  
+**Integration target:** `master` only. Never modify `main`.  
+**PR:** https://github.com/AxyronAtomic/axyronatomic-platform/pull/35 (DRAFT / WIP)
+
+## Progress measurement
+
+These are engineering estimates, not certification:
+
+- **Implemented:** code or documented contract exists in this branch or its dependencies.
+- **Test coverage written:** regression tests exist in source, whether or not they have run.
+- **Verified on this branch:** a successful test/build/CI run for the current branch head.
+- **Real service validation:** explicitly authorized external test transaction or deployed integration with evidence.
+
+### Current summary
+
+| Metric | Progress |
+|---|---:|
+| Implementation (weighted across 18 work packages) | **54%** |
+| Test coverage written | **35%** |
+| Current-branch tests/build/CI verified | **0%** |
+| External QvaPay test transaction validated | **0%** |
+| Production validated | **0%** |
+
+The API test file currently defines 17 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. GitHub Actions currently reports no workflow runs/checks for the draft PR head. Do not interpret test source as passing evidence.
+
+## Work-package breakdown
+
+| # | Work package | Implemented | Remaining / evidence |
+|---:|---|---:|---|
+| 1 | Registration and login | 85% | Core flows exist; full auth hardening and production validation remain |
+| 2 | Email verification | 70% | Hashed one-use token, optional Resend delivery adapter and frontend verification page added; provider delivery not tested |
+| 3 | Account recovery | 70% | Reset token, optional email delivery, reset page and session revocation added; end-to-end provider test pending |
+| 4 | Sessions and permissions | 75% | Session listing/logout/logout-all and reset revocation exist; expiry, suspension and rotation matrix incomplete |
+| 5 | Roles and RBAC | 55% | Default-deny permission matrix and granular admin mutation guards added; persisted roles remain only user/admin |
+| 6 | Profiles and accounts | 45% | Authenticated account summary exists; editable profile/preferences lifecycle incomplete |
+| 7 | Activity history | 75% | User-scoped activity endpoint and account UI added; retention policy and exhaustive audit coverage pending |
+| 8 | Plans and subscriptions | 40% | Plan listing/admin creation/manual assignment exist; customer checkout/state machine incomplete |
+| 9 | Credits and ledger | 60% | Reuse of Phase 7 ledger and invoice credit grant exists; commercial lifecycle invariants need dedicated tests |
+| 10 | Transactional reservation/consumption | 60% | Inference reservation/settlement exists; SaaS purchase/subscription cross-flow coverage pending |
+| 11 | Credit release | 65% | Inference release lifecycle exists; cross-flow recovery and refund interaction not verified |
+| 12 | Renewals | 10% | No complete manual renewal invoice lifecycle or scheduler/claim/idempotency workflow |
+| 13 | Refunds | 5% | Ledger supports refund entry type, but no safe operator workflow; provider refund contract unverified |
+| 14 | Reconciliation | 10% | Provider transaction lookup capability exists; paginated checkpoint/replay/mismatch queue not implemented |
+| 15 | QvaPay integration | 65% | Invoice client and documented merchant contract exist; no authenticated sandbox transaction run |
+| 16 | Webhooks and idempotency | 65% | Strict merchant signature header, raw-body HMAC, timestamp, transaction_uuid/remote_id correlation, atomic grant and duplicate handling; durable inbox and PG concurrency proof pending |
+| 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
+| 18 | Duplicate-payment prevention | 60% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
+
+**Weighted implementation estimate: 54%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
+
+## Implemented in the current branch
+
+1. `apps/api/src/lib/email.ts`: optional server-side Resend adapter. It is inert unless `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY`, `EMAIL_FROM` and `APP_BASE_URL` are configured. No email was sent during this work.
+2. `apps/web/src/pages/AuthActionPage.tsx` and `App.tsx`: verification and reset links now have frontend routes matching the email adapter.
+3. `apps/api/src/middleware/auth.ts`: default-deny permission matrix; unknown roles are denied.
+4. `apps/api/src/routes/admin.ts`: granular permission checks on recovery, plan creation, subscription assignment, credit adjustment and user-status changes.
+5. `apps/api/src/routes/auth.ts`: user-scoped activity API; sensitive audit metadata is omitted.
+6. `apps/web/src/pages/Account.tsx`: displays the user's activity history.
+7. `apps/api/src/routes/webhooks.ts`: only accepts the documented merchant invoice signature header; rejects TopUp payload shape; validates `transaction_uuid` and local `remote_id` correlation before any credit grant.
+8. `apps/api/src/app.test.ts`: regression cases added for merchant signature aliases, TopUp separation, wrong remote_id, activity privacy and default-deny RBAC.
+
+## Critical remaining work
+
+- Add persisted role/permission management without unsafe privilege escalation.
+- Complete profile/account settings and account lifecycle.
+- Implement customer subscription checkout and period state machine.
+- Implement manual renewal invoices with safe due-item claiming and idempotent period advancement. Automatic recurring charges remain disabled until the complete official QvaPay mandate/consent/charge/revocation contract is verified.
+- Implement safe refund approvals and immutable compensating ledger entries. Do not invent a QvaPay refund endpoint.
+- Implement durable webhook inbox/receipt, provider transaction pagination checkpoints, reconciliation mismatch queue and audited operator resolution.
+- Add PostgreSQL integration tests for duplicate/concurrent callbacks, rollback, amount/correlation mismatch and purchase/subscription grants.
+- Add tests for token delivery behavior, expiry, suspension, RBAC route coverage, renewal races, refund invariants and reconciliation replay.
+- Execute CI, typecheck, tests and builds on this branch; resolve every failure before marking a gate passed.
+- Validate QvaPay only in a non-production test environment with explicit authorization. No live payments or production credentials during development.
+
+## Branch/dependency snapshot
+
+- Phase 7 branch compares identical to `master` (0 commits ahead).
+- Phase 9 branch is 5 commits ahead of `master`; it has 12 changed files. Its cloud portability changes are not integrated into `master` yet. Review/apply only the relevant safe dependencies before any merge.
+- Phase 12 branch is 3 commits ahead of `master`, but its only current diff against `master` is `docs/PHASE12_EXECUTION_STATUS.md`; the code changes from the earlier Phase 12 PR are already represented in the base source. Confirm exact integration history before phase closure.
+- Phase 13 is isolated on its own branch and has an open draft PR #35 to `master`.
+- Phase 14 and other phase branches remain separate; do not merge unrelated work into Phase 13.
+
+## Safety / release decision
+
+- No real QvaPay payment/refund, credential use, email delivery, production database mutation, deployment, VPS change or DNS change was performed.
+- The owner's QvaPay approval is respected; it does not prove sandbox or production transaction success.
+- Phase 13 is **IN_PROGRESS** and PR #35 remains draft. Do not merge until tests, integration gates and independent review pass.
+- Never touch `main`.
