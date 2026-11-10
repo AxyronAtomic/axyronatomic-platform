@@ -16,7 +16,7 @@ class NativeTokenizerTests(unittest.TestCase):
   self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
   self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
  def test_manifest_requires_authorization_and_detects_tampering(self):
-  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "written permission") for i in range(10)]
+  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
   self.assertEqual(verify_manifest(manifest),manifest["manifest_sha256"])
   altered=dict(manifest); altered["train"]=list(manifest["train"]); altered["train"][0]=dict(altered["train"][0]); altered["train"][0]["text"] += " altered"

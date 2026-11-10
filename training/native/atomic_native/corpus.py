@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, os, random
+import json, os, random, re
 from dataclasses import dataclass
 from .config import sha256_text, stable_json
 
@@ -14,7 +14,15 @@ class CorpusDocument:
     authorization: str = ""
 
 
-GENERIC_AUTHORIZATION_VALUES = {"", "none", "public", "public-domain", "license", "licence", "mit", "apache", "cc-by", "cc-by-4.0", "open"}
+GENERIC_AUTHORIZATION_VALUES = {
+    "", "none", "public", "public-domain", "license", "licence", "mit", "apache",
+    "cc-by", "cc-by-4.0", "open", "authorization", "permission", "written permission",
+}
+AUTHORIZATION_SCHEMES = {
+    "record", "contract", "permission", "grant", "license-grant", "evidence",
+    "https", "http", "urn", "mailto", "doi",
+}
+AUTHORIZATION_REFERENCE = re.compile(r"^(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):(?P<reference>\S.*)$")
 
 
 def normalize_text(text: str) -> str:
@@ -24,12 +32,41 @@ def normalize_text(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.split("\n"))
 
 
-def validate_authorization(license_name: str, authorization: str) -> None:
+def validate_authorization(license_name: str, authorization: str, source: str | None = None,
+                           provenance: str | None = None) -> None:
+    """Validate the shape and separation of a permission reference.
+
+    This is not a legal sufficiency check. The operator must retain the referenced
+    permission, contract, or written authorization and verify its scope.
+    """
     if not authorization or not str(authorization).strip():
         raise ValueError("authorization_record_required")
-    normalized = str(authorization).strip().lower()
+    value = str(authorization).strip()
+    normalized = value.lower()
     if normalized in GENERIC_AUTHORIZATION_VALUES or normalized == str(license_name).strip().lower():
         raise ValueError("authorization_must_not_be_a_license_label")
+    match = AUTHORIZATION_REFERENCE.match(value)
+    if not match or match.group("scheme").lower() not in AUTHORIZATION_SCHEMES or len(match.group("reference").strip()) < 3:
+        raise ValueError("invalid_authorization_reference")
+    for field, other in (("license", license_name), ("source", source), ("provenance", provenance)):
+        if other and normalized == str(other).strip().lower():
+            raise ValueError(f"authorization_must_not_repeat_{field}")
+
+
+def validate_corpus_metadata(record: dict) -> None:
+    for field in ("id", "text", "source", "license", "provenance", "authorization"):
+        if not record.get(field):
+            raise ValueError(f"corpus_record_missing_{field}:{record.get('id', 'unknown')}")
+    license_name = str(record["license"]).strip().lower()
+    source = str(record["source"]).strip().lower()
+    provenance = str(record["provenance"]).strip().lower()
+    if license_name == source:
+        raise ValueError("license_and_source_must_be_distinct")
+    if license_name == provenance:
+        raise ValueError("license_and_provenance_must_be_distinct")
+    if source == provenance:
+        raise ValueError("source_and_provenance_must_be_distinct")
+    validate_authorization(record["license"], record["authorization"], record["source"], record["provenance"])
 
 
 def build_manifest(docs: list[CorpusDocument], seed=42, split=(0.8, 0.1, 0.1)):
@@ -41,9 +78,11 @@ def build_manifest(docs: list[CorpusDocument], seed=42, split=(0.8, 0.1, 0.1)):
     seen_hashes = set()
     seen_ids = set()
     for doc in docs:
-        if not doc.id or not doc.source or not doc.license or not doc.provenance or not doc.authorization:
-            raise ValueError(f"missing_id_source_license_provenance_or_authorization:{doc.id}")
-        validate_authorization(doc.license, doc.authorization)
+        validate_corpus_metadata({
+            "id": doc.id, "text": doc.text, "source": doc.source,
+            "license": doc.license, "provenance": doc.provenance,
+            "authorization": doc.authorization,
+        })
         if doc.id in seen_ids:
             raise ValueError(f"duplicate_corpus_document_id:{doc.id}")
         seen_ids.add(doc.id)
@@ -94,10 +133,9 @@ def verify_manifest(manifest):
             raise ValueError(f"invalid_corpus_split:{split}")
         all_rows.extend(rows)
         for row in rows:
-            for field in ("id", "text", "source", "license", "provenance", "authorization", "sha256"):
-                if not row.get(field):
-                    raise ValueError(f"corpus_record_missing_{field}:{row.get('id', 'unknown')}")
-            validate_authorization(row["license"], row["authorization"])
+            validate_corpus_metadata(row)
+            if not row.get("sha256"):
+                raise ValueError(f"corpus_record_missing_sha256:{row.get('id', 'unknown')}")
             if sha256_text(normalize_text(row["text"])) != row["sha256"]:
                 raise ValueError(f"corpus_record_hash_mismatch:{row['id']}")
     ids = [row["id"] for row in all_rows]

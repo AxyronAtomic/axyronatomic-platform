@@ -26,6 +26,8 @@ def load_inference_checkpoint(path, tokenizer, device="cpu"):
         "checkpoint_sha256": record["checkpoint_sha256"],
         "integrity_verified": record["integrity_verified"],
         "authenticity_verified": record["authenticity_verified"],
+        "corpus_verified": record.get("corpus_verified", False),
+        "training": record.get("training", {}),
         "step": int(payload["step"]),
         "config_hash": config.config_hash(),
         "tokenizer_hash": payload["tokenizer_hash"],

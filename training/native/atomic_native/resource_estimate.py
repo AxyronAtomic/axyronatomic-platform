@@ -1,4 +1,11 @@
-"""Transparent lower-bound resource estimates for native decoder training."""
+"""Transparent lower-bound resource estimates for native decoder training.
+
+The estimates describe the implementation in ``torch_train.py``: model parameters,
+gradients, and AdamW moments remain FP32. Autocast does not convert persistent
+parameter or optimizer storage, so mixed precision adds temporary cast-copy memory
+rather than shrinking the training floor. These are planning estimates, not measured
+peak memory.
+"""
 
 from __future__ import annotations
 
@@ -9,12 +16,16 @@ from dataclasses import dataclass
 class ResourceEstimate:
     parameters: int
     fp32_weights_gib: float
+    fp32_gradients_gib: float
+    adamw_optimizer_state_gib: float
     fp32_adamw_training_floor_gib: float
     activation_estimate_gib: float
     total_estimate_gib: float
     assumptions: tuple[str, ...]
+    precision: str = "fp32"
     fp16_weights_gib: float = 0.0
     bf16_weights_gib: float = 0.0
+    mixed_precision_overhead_gib: float = 0.0
     mixed_precision_training_floor_gib: float = 0.0
     inference_checkpoint_gib: float = 0.0
     training_checkpoint_gib: float = 0.0
@@ -30,6 +41,8 @@ TEN_B_PRESET = {
     "batch_size": 1,
 }
 
+BYTES_PER_GIB = 1024 ** 3
+
 
 def estimate_decoder_resources(*, vocab_size: int, context_length: int,
                                layers: int, width: int, ff_width: int,
@@ -44,20 +57,27 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
     per_block = (4 * width * width) + (2 * width * ff_width) + ff_width + (5 * width)
     parameters = (2 * vocab_size * width) + (context_length * width) + (2 * width) + (layers * per_block)
 
-    gib = 1024 ** 3
-    weights = parameters * 4 / gib
-    fp16_weights = parameters * 2 / gib
-    bf16_weights = parameters * 2 / gib
-    training_floor = parameters * 16 / gib
-    mixed_floor = parameters * 14 / gib
-    activations = batch_size * context_length * width * layers * 16 / gib
-    total = (mixed_floor if precision in ("fp16", "bf16") else training_floor) + activations
-    inference_checkpoint = weights
-    training_checkpoint = (parameters * (4 + 8 + 12)) / gib
+    fp32_weights = parameters * 4 / BYTES_PER_GIB
+    fp32_gradients = parameters * 4 / BYTES_PER_GIB
+    adamw_state = parameters * 8 / BYTES_PER_GIB
+    fp32_training_floor = parameters * 16 / BYTES_PER_GIB
+
+    # Autocast caches temporary fp16/bf16 casts of selected weights. Persistent
+    # parameters, gradients, and optimizer state stay FP32 in torch_train.py.
+    mixed_overhead = parameters * 2 / BYTES_PER_GIB
+    mixed_training_floor = fp32_training_floor + mixed_overhead
+
+    # Conservative FP32 activation proxy. No mixed-precision savings are assumed.
+    activations = batch_size * context_length * width * layers * 16 / BYTES_PER_GIB
+    total = (mixed_training_floor if precision in ("fp16", "bf16") else fp32_training_floor) + activations
+
+    # The checkpoint stores FP32 weights, two FP32 AdamW moments, and an int64 step.
+    inference_checkpoint = fp32_weights
+    training_checkpoint = parameters * (4 + 4 + 4 + 8) / BYTES_PER_GIB
 
     strategies = (
         "use fp32 only for small reference runs; measure peak memory before scaling",
-        "use bf16/fp16 autocast plus fp32 master weights for larger runs",
+        "do not assume autocast shrinks persistent weights, gradients, or AdamW state",
         "increase gradient accumulation instead of batch size when memory is tight",
         "shard parameters, gradients, and optimizer state across devices for multi-GPU runs",
         "offload optimizer state or use ZeRO-style partitioning only after measuring overhead",
@@ -65,20 +85,25 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
     )
     return ResourceEstimate(
         parameters=parameters,
-        fp32_weights_gib=weights,
-        fp32_adamw_training_floor_gib=training_floor,
+        fp32_weights_gib=fp32_weights,
+        fp32_gradients_gib=fp32_gradients,
+        adamw_optimizer_state_gib=adamw_state,
+        fp32_adamw_training_floor_gib=fp32_training_floor,
         activation_estimate_gib=activations,
         total_estimate_gib=total,
+        precision=precision,
         assumptions=(
             "parameter count follows torch_model.py's untied-embedding decoder",
-            "FP32 weights, gradients, and AdamW moments for the fp32 floor",
-            "mixed precision assumes fp32 master weights plus fp16/bf16 grads and fp32 moments",
+            "parameters, gradients, and AdamW moments remain FP32 during training",
+            "autocast adds a conservative 2-byte-per-parameter temporary cast-copy allowance",
             "activation estimate is a planning proxy, not a measured peak",
-            "no sharding, offload, optimizer compression, or checkpointing savings assumed",
+            "training checkpoint includes FP32 weights, two FP32 AdamW moments, and an int64 step",
+            "no sharding, offload, optimizer compression, or gradient-checkpointing savings assumed",
         ),
-        fp16_weights_gib=fp16_weights,
-        bf16_weights_gib=bf16_weights,
-        mixed_precision_training_floor_gib=mixed_floor,
+        fp16_weights_gib=parameters * 2 / BYTES_PER_GIB,
+        bf16_weights_gib=parameters * 2 / BYTES_PER_GIB,
+        mixed_precision_overhead_gib=mixed_overhead,
+        mixed_precision_training_floor_gib=mixed_training_floor,
         inference_checkpoint_gib=inference_checkpoint,
         training_checkpoint_gib=training_checkpoint,
         recommended_strategies=strategies,
@@ -98,13 +123,17 @@ def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32") ->
     )
 
 
+def required_memory_gib(estimate: ResourceEstimate, safety_margin: float = 0.1) -> float:
+    if not isinstance(safety_margin, (int, float)) or not 0.0 <= float(safety_margin) < 1.0:
+        raise ValueError("invalid_safety_margin")
+    return estimate.total_estimate_gib * (1.0 + float(safety_margin))
+
+
 def validate_hardware(estimate: ResourceEstimate, available_memory_gib: float,
                       safety_margin: float = 0.1, allow_override: bool = False) -> None:
-    if not isinstance(available_memory_gib, (int, float)) or available_memory_gib <= 0:
+    if not isinstance(available_memory_gib, (int, float)) or isinstance(available_memory_gib, bool) or available_memory_gib <= 0:
         raise ValueError("available_memory_gib_must_be_positive")
-    if not 0.0 <= safety_margin < 1.0:
-        raise ValueError("invalid_safety_margin")
-    required = estimate.total_estimate_gib * (1.0 + safety_margin)
+    required = required_memory_gib(estimate, safety_margin)
     if required > float(available_memory_gib) and not allow_override:
         raise ValueError(
             f"insufficient_memory_for_estimated_training:required_gib={required:.2f}:available_gib={float(available_memory_gib):.2f}"

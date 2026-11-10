@@ -2,53 +2,73 @@
 
 ## What this evidence proves
 
-It proves that the native engine code executes on CPU and that its tests pass. It does not prove that AXYRON ATOMIC 2 is trained, capable, benchmarked, or released.
+It proves that the corrected native engine code executes on CPU and that its tests pass. It does not prove that AXYRON ATOMIC 2 is trained, capable, benchmarked, or released.
 
-## Local CPU verification
+## Corrective implementation evidence
+
+### Domain evaluation
+
+- `evaluate.completion_loss` computes `metric: completion_token_cross_entropy` on completion tokens only. Prompt tokens are context and excluded from loss.
+- The function rejects prompts that exceed the model context limit, rejects completions that exceed the configured completion-token limit, rejects invalid contexts, and rejects samples with no evaluable completion tokens.
+- Tests prove prompt tokens are not counted: a stub model assigns low loss to prompt targets and high loss to completion targets, and completion-only loss is greater than full-sequence loss. Tests also assert `prompt_tokens_included_in_loss=false`.
+
+### Memory estimate
+
+- `resource_estimate.py` matches the current implementation: parameters, gradients, and AdamW moments remain FP32; autocast does not shrink persistent storage.
+- Estimates include FP32 weights, gradients, AdamW state, a mixed-precision temporary cast-copy allowance, activation proxy, inference checkpoint size, training checkpoint size, and safety margin.
+- Tests verify formulas for FP32 and mixed precision, verify mixed precision requires more total estimated memory than FP32, and verify hardware rejection with and without margin. The 10B preset remains a planned configuration, not a measured training run.
+
+### GradScaler recovery
+
+- Training checkpoints save `grad_scaler_state` when provided and restore it on resume when the checkpoint precision is FP16.
+- Checkpoints also store training configuration, tokenizer hash, corpus hash, and native lineage. Resume rejects mismatched training configuration and rejects missing GradScaler state when required.
+- CPU tests demonstrate serialization and restoration of an enabled `torch.amp.GradScaler('cpu')` state (scale and growth tracker), plus rejection of invalid recovery states. No CUDA FP16 training run was executed in this environment.
+
+### Authorization and provenance
+
+- Corpus records separate `license`, `source`, `provenance`, and `authorization`.
+- Authorization must be a permission reference with a recognized scheme (`record:`, `contract:`, `permission:`, `grant:`, `license-grant:`, `evidence:`, `https://`, `urn:`, `mailto:`, `doi:`). Generic values, license labels, repeated metadata, and invalid references are rejected.
+- The code validates format and separation only. Operators must retain the referenced permission or legal basis and assess legal sufficiency. No external corpus or unauthorized documents were added.
+
+### Train/validation/test separation
+
+- `train_from_manifest` and `torch_cli` are the protected official flow: manifest verification, contamination checks, tokenizer learned from train only, train/validation only passed to training, and `corpus_verified=true`.
+- The low-level `train_native` API remains for controlled experiments but is marked `corpus_verified=false` and cannot prove manifest provenance.
+- Tests cover tokenizer training on train only, official flow boundaries, low-level unverified marking, training batches using the train split only, and tampered-manifest rejection.
+
+## Local verification
 
 Environment: Python 3.12 with `torch 2.15.0+cpu` in an isolated virtual environment.
 
     PYTHONPATH=training/native python -m unittest discover -s tests/model-native -p 'test_*.py' -v
 
-Result: 51 tests, 0 failures, 0 skips. PyTorch tests import `torch` at module scope; they fail rather than silently skip when PyTorch is absent.
+Result: 60 tests, 0 failures, 0 skips. PyTorch tests import `torch` at module scope; they fail rather than silently skip when PyTorch is absent.
 
-Coverage includes:
-
-- config bounds and forbidden identity markers;
-- deterministic local initialization and global RNG preservation;
-- causal masking, parameter-count/resource-estimate agreement, input validation, top-k/top-p sampling;
-- authorized JSONL ingestion, split isolation, deduplication, and contamination rejection;
-- scheduler, warmup, gradient accumulation, checkpointing, resume, interruption, digest tampering, and forbidden lineage;
-- checkpoint loading, tokenizer mismatch rejection, context truncation, and deterministic generation;
-- split/domain evaluation, report writing, and invalid-suite rejection;
-- a source scan for pretrained loaders and foreign model imports;
-- a 10B resource estimate that rejects a 16 GB device without explicit override.
-
-## Real smoke pipeline
+### Smoke pipeline
 
     PYTHONPATH=training/native python tests/model-native/smoke_native_pipeline.py
 
-Observed output from the local run:
+Observed output:
 
-    {"authenticity_verified": false, "checkpoint": "checkpoint-last.pt", "generated_tokens": 4, "integrity_verified": true, "ok": true, "parameters": 11920, "report_written": "evaluation.json", "split_losses": {"test": 5.708625, "train": 5.683128, "validation": 5.631317}, "step": 2, "test_split_used_for_training": false}
+    {"authenticity_verified": false, "checkpoint": "checkpoint-last.pt", "corpus_verified": true, "domain_metric": "completion_token_cross_entropy", "generated_tokens": 4, "integrity_verified": true, "ok": true, "parameters": 11920, "prompt_tokens_included_in_loss": false, "report_written": "evaluation.json", "split_losses": {"test": 5.708625, "train": 5.683128, "validation": 5.631317}, "step": 2, "test_split_used_for_training": false}
 
-The smoke run ingests authorized fixture JSONL, learns a tokenizer from the training split, trains two CPU steps, verifies the checkpoint digest, generates tokens, evaluates train/validation/test, runs a three-domain suite, and writes a JSON report. Losses are those of a randomly initialized model after two steps; they are not capability results.
+The smoke run uses the protected manifest flow, trains two CPU steps, verifies checkpoint integrity, generates tokens, evaluates train/validation/test, runs a three-domain completion-only suite, and writes a JSON report. Losses are from a randomly initialized model after two steps; they are not capability results.
 
-## Repository regression checks
+### Repository regression checks
 
-The native work does not change the TypeScript workspaces. Local checks passed:
-
-- `npm run typecheck`
-- `npm test` (exit 0; database-dependent integration tests are skipped locally without `TEST_DATABASE_URL`)
-- `npm run build`
+- `npm run typecheck` — pass.
+- `npm test` — pass (exit 0; database-dependent integration tests are skipped locally without `TEST_DATABASE_URL`).
+- `npm run build` — pass.
 
 ## CI
 
-The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. For PR #16, both `native-torch` and `test` passed. No GPU, paid service, VPS, production database, or infrastructure change is involved.
+The `native-torch` job installs the CPU PyTorch wheel explicitly, verifies `import torch`, compiles the engine, runs every `tests/model-native/test_*.py` file, and executes the smoke pipeline. CI status for PR #16 is recorded below after push. No GPU, paid service, VPS, production database, or infrastructure change is involved.
 
 ## Explicit non-claims
 
 - No pretrained weights, adapters, teachers, distillation, external tokenizers, or ATOMIC 1.1 artifacts are used.
 - No large training run, GPU training run, benchmark, or model release has been performed.
 - Random initialization plus passing tests is not evidence of cybersecurity, software-engineering, or reasoning capability.
+- Resource estimates are planning proxies, not measured peak memory.
 - A checkpoint SHA-256 digest proves byte integrity, not authorship or trust.
+- CPU GradScaler serialization tests do not demonstrate a full CUDA FP16 training session.

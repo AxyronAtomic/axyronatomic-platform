@@ -10,12 +10,12 @@ This document describes the implemented native training and evaluation engine. I
 2. Model construction saves and restores the global PyTorch RNG state, so initialization is reproducible without perturbing unrelated sampling.
 3. The tokenizer is a byte-level BPE learned only from the authorized training split.
 4. No runtime module imports `transformers`, `safetensors`, `torch.hub`, `peft`, `vllm`, `timm`, or `from_pretrained` loaders.
-5. Checkpoints record `initialization=random_normal`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`. Resume rejects forbidden lineage.
-6. A license label is not authorization. Corpus ingestion requires a separate authorization record and rejects values that merely repeat a license identifier.
+5. Checkpoints record `initialization=random_normal`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`. Resume rejects forbidden lineage and mismatched training configuration.
+6. License, source, provenance, and permission reference are separate fields. The permission reference must use a recognized scheme (`record:`, `contract:`, `permission:`, `grant:`, `license-grant:`, `evidence:`, `https://`, `urn:`, `mailto:`, `doi:`). The code validates format and separation only; operators must retain the referenced evidence and assess legal sufficiency.
 
 ## Data path
 
-`dataset_cli ingest` reads authorized JSONL, normalizes text, rejects missing metadata, deduplicates by exact SHA-256, assigns deterministic train/validation/test splits, verifies every record hash, and rejects cross-split ID or text contamination. Training loads only `train` and `validation`; the test split is reserved for evaluation.
+`dataset_cli ingest` reads authorized JSONL, normalizes text, rejects missing/invalid metadata, deduplicates by exact SHA-256, assigns deterministic train/validation/test splits, verifies every record hash, and rejects cross-split ID or text contamination. `train_from_manifest` and `torch_cli` verify the manifest, learn the tokenizer from train only, pass only train/validation texts to training, and mark the run `corpus_verified=true`. The low-level `train_native` API remains for controlled experiments and is marked `corpus_verified=false`; it cannot prove manifest provenance. The test split is reserved for evaluation.
 
 ## Training path
 
@@ -28,12 +28,12 @@ This document describes the implemented native training and evaluation engine. I
 - gradient clipping and non-finite loss rejection;
 - periodic and final checkpoints;
 - interrupt checkpoints on `KeyboardInterrupt`;
-- resume with model, optimizer, scheduler, and RNG state restoration;
-- config, tokenizer, corpus, digest, and lineage verification.
+- resume with model, optimizer, scheduler, RNG state, and GradScaler state restoration when applicable;
+- config, tokenizer, corpus, digest, training configuration, and lineage verification.
 
 ## Evaluation path
 
-`evaluate.evaluate_splits` reports loss and perplexity per split. `run_domain_suite` reports completion perplexity for software engineering, defensive cybersecurity, and reasoning rows, with an explicit disclaimer that random or undertrained weights do not demonstrate specialization. `write_evaluation_report` writes JSON, and `compare_checkpoints` flags loss regressions.
+`evaluate.evaluate_splits` reports loss and perplexity per split. `run_domain_suite` reports completion-only token cross-entropy (`metric: completion_token_cross_entropy`) for software engineering, defensive cybersecurity, and reasoning rows: the prompt provides context but prompt targets are excluded from loss. It validates prompt/completion length, context limits, and missing evaluable tokens. `write_evaluation_report` writes JSON, and `compare_checkpoints` flags loss regressions.
 
 ## Checkpoint trust model
 
@@ -41,7 +41,7 @@ The `.manifest.json` digest detects byte changes. It does not prove who created 
 
 ## Resource envelope
 
-`resource_estimate.py` includes a 10B preset. It reports parameter count, FP16/BF16 weight size, FP32 AdamW training floor, checkpoint sizes, total estimate, and strategies. `validate_hardware` rejects a 16 GB device for the 10B preset unless the caller explicitly overrides with a documented reason.
+`resource_estimate.py` includes a 10B preset. It reports parameter count, FP32 weights/gradients/AdamW state, mixed-precision overhead (without assuming persistent storage shrinks), activation proxy, checkpoint sizes, total estimate, and strategies. `validate_hardware` rejects a 16 GB device for the 10B preset unless the caller explicitly overrides with a documented reason. Estimates are planning proxies, not measured peak memory.
 
 ## Verification
 

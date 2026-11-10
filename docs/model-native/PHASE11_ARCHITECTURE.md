@@ -9,13 +9,14 @@ The target specialization is cybersecurity engineering, software engineering, an
 - Native decoder-only Transformer in PyTorch with causal self-attention and next-token loss.
 - Trainable matrix weights initialized locally from a deterministic normal distribution; LayerNorm scales start at one and biases at zero. No pretrained model import, adapter, teacher, or distillation path.
 - Deterministic byte-level BPE tokenizer trained from the authorized training split only.
-- Corpus manifest with train/validation/test split, normalization, exact SHA-256 deduplication, per-document hashes, license, source, provenance, and explicit authorization metadata.
+- Corpus manifest with train/validation/test split, normalization, exact SHA-256 deduplication, per-document hashes, license, source, provenance, and permission-reference metadata.
 - Authorized JSONL ingestion with deterministic split assignment and cross-split contamination checks.
-- Manifest and document hashes verified before PyTorch training; the training path does not read the test split.
-- AdamW training loop with gradient clipping, warmup plus linear/cosine scheduling, gradient accumulation, optional mixed precision, validation loss, checkpoint save/resume, checkpoint digest verification, and strict native-lineage checks.
+- Protected manifest flow that verifies manifests, isolates splits, and marks low-level text training as unverified.
+- Manifest and document hashes verified before PyTorch training; the official training flow does not read the test split.
+- AdamW training loop with gradient clipping, warmup plus linear/cosine scheduling, gradient accumulation, optional autocast, validation loss, checkpoint save/resume, GradScaler recovery, checkpoint digest verification, and strict native-lineage checks.
 - Checkpoint lineage records `initialization=random_normal`, `base_weights=null`, `teacher_model=null`, `atomic_1_1_used=false`, and `pretrained_weights_used=false`.
 - Local inference with temperature, top-k, top-p, EOS, seed, and context truncation.
-- Split and domain evaluation with JSON reports and checkpoint regression comparison.
+- Split and domain evaluation with JSON reports; domain evaluation computes completion-only token cross-entropy.
 - Resource estimates for target configurations, including an explicit 10B preset and hardware fit checks.
 
 See [NATIVE_ENGINE.md](NATIVE_ENGINE.md) for the engine contract and [PHASE11_EVIDENCE.md](PHASE11_EVIDENCE.md) for verification evidence.
@@ -33,7 +34,7 @@ See [NATIVE_ENGINE.md](NATIVE_ENGINE.md) for the engine contract and [PHASE11_EV
 - Defaults are a small experimental configuration, not a 10B or 250B model.
 - No large-corpus training, GPU training, benchmark, or native model release has been performed or verified.
 - The pure-Python trainer remains reference-only and is not the production trainer.
-- Mixed precision, gradient accumulation, checkpoint recovery, local inference, and split/domain evaluation are implemented and CPU-tested, but no production-scale training has validated them.
+- Autocast, gradient accumulation, checkpoint recovery, GradScaler state serialization, local inference, and split/domain evaluation are implemented and CPU-tested, but no production-scale training has validated them. Mixed precision here does not convert persistent parameters, gradients, or AdamW state to FP16/BF16.
 - Distributed training, sharded optimizers, packed/streaming datasets, and production-grade evaluation remain future work.
 - CI runs only a tiny CPU smoke pipeline. No training job launches a GPU or invokes a paid external service.
 - Randomly initialized weights do not possess the target capabilities. Architecture and tests are not evidence of acquired specialization.

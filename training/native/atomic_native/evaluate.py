@@ -110,53 +110,131 @@ def load_eval_suite(path):
     return rows
 
 
+def completion_loss(model, tokenizer, prompt, completion, *, device="cpu",
+                    context_length=None, max_completion_tokens=4096):
+    """Cross-entropy on completion tokens only, using the prompt as context.
+
+    Each completion token is scored from the preceding up to ``context_length``
+    tokens. Prompt targets are never included in the loss. A prompt that does not
+    fit in the context window is rejected rather than silently truncated.
+    """
+    _require_torch()
+    if not isinstance(prompt, str) or not prompt:
+        raise ValueError("evaluation_prompt_must_be_nonempty_string")
+    if not isinstance(completion, str) or not completion:
+        raise ValueError("evaluation_completion_must_be_nonempty_string")
+    context_length = context_length or model.config.context_length
+    if not isinstance(context_length, int) or isinstance(context_length, bool) or context_length < 2:
+        raise ValueError("evaluation_context_length_must_be_at_least_two")
+    if context_length > model.config.context_length:
+        raise ValueError("evaluation_context_exceeds_model_context")
+    if not isinstance(max_completion_tokens, int) or isinstance(max_completion_tokens, bool) or max_completion_tokens < 1:
+        raise ValueError("evaluation_max_completion_tokens_must_be_positive_integer")
+
+    prompt_ids = tokenizer.encode(prompt)
+    completion_ids = tokenizer.encode(completion)
+    if not prompt_ids:
+        raise ValueError("evaluation_prompt_has_no_tokens")
+    if not completion_ids:
+        raise ValueError("evaluation_completion_has_no_tokens")
+    if len(prompt_ids) > context_length:
+        raise ValueError("evaluation_prompt_exceeds_context_limit")
+    if len(completion_ids) > max_completion_tokens:
+        raise ValueError("evaluation_completion_exceeds_limit")
+
+    sequence = prompt_ids + completion_ids
+    prompt_length = len(prompt_ids)
+    losses = []
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            for target_index in range(prompt_length, len(sequence)):
+                start = max(0, target_index - context_length)
+                x = torch.tensor([sequence[start:target_index]], dtype=torch.long, device=device)
+                logits, _ = model(x)
+                log_probabilities = torch.log_softmax(logits[0, -1], dim=-1)
+                losses.append(float(-log_probabilities[sequence[target_index]].item()))
+    finally:
+        model.train(was_training)
+    if not losses:
+        raise ValueError("evaluation_sample_has_no_evaluable_completion_tokens")
+    mean_loss = sum(losses) / len(losses)
+    return {
+        "metric": "completion_token_cross_entropy",
+        "loss": mean_loss,
+        "perplexity": math.exp(mean_loss),
+        "prompt_tokens": prompt_length,
+        "completion_tokens": len(completion_ids),
+        "evaluated_completion_tokens": len(losses),
+        "context_length": context_length,
+        "prompt_truncated": False,
+        "completion_truncated": False,
+    }
+
+
 @torch.no_grad() if torch is not None else (lambda fn: fn)
 def run_domain_suite(model, tokenizer, suite, *, device="cpu", max_new_tokens=16,
-                     temperature=1.0, top_k=None, top_p=None, seed=None):
+                     temperature=1.0, top_k=None, top_p=None, seed=None,
+                     context_length=None, max_completion_tokens=4096):
     _require_torch()
     from .inference import generate_text
 
-    aggregates = {domain: {"count": 0, "loss_sum": 0.0, "perplexity_sum": 0.0} for domain in DOMAINS}
+    aggregates = {domain: {"count": 0, "loss_sum": 0.0, "completion_tokens": 0,
+                           "prompt_tokens": 0, "sample_loss_sum": 0.0}
+                  for domain in DOMAINS}
     samples = []
     for row in suite:
-        prompt_ids = tokenizer.encode(row["prompt"])
-        completion_ids = tokenizer.encode(row["completion"])
-        ids = prompt_ids + completion_ids
-        if len(ids) < 2:
-            raise ValueError(f"evaluation_sample_too_small:{row['id']}")
-        if model.config.context_length < 2:
-            raise ValueError("evaluation_requires_context_length_at_least_two")
-        ids = ids[-model.config.context_length:]
-        x = torch.tensor([ids[:-1]], dtype=torch.long, device=device)
-        y = torch.tensor([ids[1:]], dtype=torch.long, device=device)
-        _, loss = model(x, y)
-        loss_value = float(loss.item())
+        try:
+            score = completion_loss(
+                model, tokenizer, row["prompt"], row["completion"], device=device,
+                context_length=context_length, max_completion_tokens=max_completion_tokens,
+            )
+        except ValueError as exc:
+            raise ValueError(f"evaluation_sample:{row['id']}:{exc}") from exc
         generation = generate_text(model, tokenizer, row["prompt"],
                                    max_new_tokens=max_new_tokens,
                                    temperature=temperature, top_k=top_k,
                                    top_p=top_p, device=device, seed=seed)
         domain = row["domain"]
+        evaluated = score["evaluated_completion_tokens"]
         aggregates[domain]["count"] += 1
-        aggregates[domain]["loss_sum"] += loss_value
-        aggregates[domain]["perplexity_sum"] += math.exp(loss_value)
+        aggregates[domain]["loss_sum"] += score["loss"] * evaluated
+        aggregates[domain]["completion_tokens"] += evaluated
+        aggregates[domain]["prompt_tokens"] += score["prompt_tokens"]
+        aggregates[domain]["sample_loss_sum"] += score["loss"]
         samples.append({
             "id": row["id"], "domain": domain, "prompt": row["prompt"],
             "reference_completion": row["completion"],
-            "loss": loss_value, "perplexity": math.exp(loss_value),
+            "metric": score["metric"],
+            "completion_loss": score["loss"],
+            "completion_perplexity": score["perplexity"],
+            "prompt_tokens": score["prompt_tokens"],
+            "completion_tokens": score["completion_tokens"],
+            "evaluated_completion_tokens": evaluated,
+            "context_length": score["context_length"],
             "generated_text": generation["text"],
         })
     domains = {}
     for domain, aggregate in aggregates.items():
         count = aggregate["count"]
+        evaluated = aggregate["completion_tokens"]
+        token_weighted_loss = (aggregate["loss_sum"] / evaluated) if evaluated else None
         domains[domain] = {
+            "metric": "completion_token_cross_entropy",
             "count": count,
-            "mean_loss": (aggregate["loss_sum"] / count) if count else None,
-            "mean_perplexity": (aggregate["perplexity_sum"] / count) if count else None,
+            "completion_tokens": evaluated,
+            "prompt_tokens": aggregate["prompt_tokens"],
+            "mean_loss": token_weighted_loss,
+            "mean_perplexity": math.exp(token_weighted_loss) if token_weighted_loss is not None else None,
+            "mean_sample_loss": (aggregate["sample_loss_sum"] / count) if count else None,
         }
     return {
+        "metric": "completion_token_cross_entropy",
         "domains": domains,
         "samples": samples,
-        "disclaimer": "Scores are descriptive measurements of an experimental checkpoint, not evidence of acquired specialization.",
+        "prompt_tokens_included_in_loss": False,
+        "disclaimer": "Completion-only scores are descriptive measurements of an experimental checkpoint, not evidence of acquired specialization.",
     }
 
 

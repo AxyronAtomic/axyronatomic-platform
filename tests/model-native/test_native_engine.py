@@ -15,6 +15,8 @@ from atomic_native.config import AtomicModelConfig
 from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.torch_model import AtomicTorchDecoder
 from atomic_native.torch_train import (
+    build_scheduler,
+    load_training_checkpoint,
     read_training_checkpoint,
     save_training_checkpoint,
     train_native,
@@ -23,6 +25,7 @@ from atomic_native.resource_estimate import (
     TEN_B_PRESET,
     estimate_decoder_resources,
     estimate_for_config,
+    required_memory_gib,
     validate_hardware,
 )
 
@@ -141,9 +144,12 @@ class NativeResourceTests(unittest.TestCase):
         self.assertGreater(estimate.parameters, 8_000_000_000)
         self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
         self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
+        self.assertGreater(estimate.mixed_precision_training_floor_gib, estimate.fp32_adamw_training_floor_gib)
+        self.assertGreater(estimate.mixed_precision_overhead_gib, 0.0)
         self.assertGreater(estimate.inference_checkpoint_gib, 0.0)
         self.assertGreater(estimate.training_checkpoint_gib, estimate.inference_checkpoint_gib)
         self.assertGreaterEqual(len(estimate.recommended_strategies), 4)
+        self.assertTrue(any("autocast" in assumption for assumption in estimate.assumptions))
         with self.assertRaisesRegex(ValueError, "insufficient_memory_for_estimated_training"):
             validate_hardware(estimate, 16.0)
         validate_hardware(estimate, 16.0, allow_override=True)
@@ -155,6 +161,32 @@ class NativeResourceTests(unittest.TestCase):
             estimate_decoder_resources(vocab_size=280, context_length=8, layers=1, width=16, ff_width=32, precision="int8")
         with self.assertRaisesRegex(ValueError, "invalid_safety_margin"):
             validate_hardware(estimate, 16.0, safety_margin=1.0)
+
+    def test_estimate_matches_fp32_training_and_mixed_precision_adds_memory(self):
+        gib = 1024 ** 3
+        config = tiny_config()
+        fp32 = estimate_for_config(config, batch_size=2, precision="fp32")
+        bf16 = estimate_for_config(config, batch_size=2, precision="bf16")
+        parameters = fp32.parameters
+        self.assertAlmostEqual(fp32.fp32_weights_gib, parameters * 4 / gib)
+        self.assertAlmostEqual(fp32.fp32_gradients_gib, parameters * 4 / gib)
+        self.assertAlmostEqual(fp32.adamw_optimizer_state_gib, parameters * 8 / gib)
+        self.assertAlmostEqual(fp32.fp32_adamw_training_floor_gib, parameters * 16 / gib)
+        self.assertAlmostEqual(bf16.mixed_precision_overhead_gib, parameters * 2 / gib)
+        self.assertAlmostEqual(bf16.mixed_precision_training_floor_gib, parameters * 18 / gib)
+        self.assertAlmostEqual(fp32.total_estimate_gib, fp32.fp32_adamw_training_floor_gib + fp32.activation_estimate_gib)
+        self.assertAlmostEqual(bf16.total_estimate_gib, bf16.mixed_precision_training_floor_gib + bf16.activation_estimate_gib)
+        self.assertGreater(bf16.total_estimate_gib, fp32.total_estimate_gib)
+        self.assertAlmostEqual(fp32.fp16_weights_gib, parameters * 2 / gib)
+        self.assertAlmostEqual(fp32.bf16_weights_gib, parameters * 2 / gib)
+        self.assertAlmostEqual(fp32.inference_checkpoint_gib, parameters * 4 / gib)
+        self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 20 / gib)
+        self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.total_estimate_gib * 1.1)
+        validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.0)
+        with self.assertRaisesRegex(ValueError, "insufficient_memory_for_estimated_training"):
+            validate_hardware(bf16, fp32.total_estimate_gib, safety_margin=0.0)
+        with self.assertRaisesRegex(ValueError, "insufficient_memory_for_estimated_training"):
+            validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.01)
 
 
 class NativeTrainingTests(unittest.TestCase):
@@ -226,6 +258,80 @@ class NativeTrainingTests(unittest.TestCase):
             self.assertTrue(result["interrupted"])
             self.assertTrue(os.path.exists(os.path.join(td, "checkpoint-interrupt.pt")))
             self.assertTrue(read_training_checkpoint(os.path.join(td, "checkpoint-interrupt.pt"))["integrity_verified"])
+
+    def test_fp16_checkpoint_round_trip_restores_grad_scaler(self):
+        config = tiny_config()
+        model = AtomicTorchDecoder(config)
+        optimizer = torch.optim.AdamW(model.parameters())
+        scheduler = build_scheduler(optimizer, total_steps=2, warmup_steps=0, scheduler_type="linear")
+        scaler = torch.amp.GradScaler("cpu", enabled=True)
+        scaler_state = scaler.state_dict()
+        scaler_state["scale"] = 1024.0
+        scaler_state["_growth_tracker"] = 5
+        scaler.load_state_dict(scaler_state)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "fp16.pt")
+            save_training_checkpoint(
+                path, model, optimizer, step=1, config=config,
+                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                metrics={"loss": 1.0}, scheduler=scheduler, scaler=scaler,
+                precision="fp16", scheduler_type="linear", corpus_verified=True,
+            )
+            record = read_training_checkpoint(path)
+            self.assertEqual(record["training"]["precision"], "fp16")
+            self.assertTrue(record["corpus_verified"])
+            self.assertEqual(record["payload"]["grad_scaler_state"]["scale"], 1024.0)
+
+            restored_model = AtomicTorchDecoder(config)
+            restored_optimizer = torch.optim.AdamW(restored_model.parameters())
+            restored_scheduler = build_scheduler(restored_optimizer, total_steps=2, warmup_steps=0, scheduler_type="linear")
+            restored_scaler = torch.amp.GradScaler("cpu", enabled=True)
+            load_training_checkpoint(
+                path, restored_model, restored_optimizer,
+                tokenizer_hash="tokenizer", corpus_hash="corpus", config=config,
+                device="cpu", scheduler=restored_scheduler, scaler=restored_scaler,
+                training_config={
+                    "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                    "scheduler_type": "linear", "max_grad_norm": 1.0,
+                    "min_lr_ratio": 0.1, "corpus_verified": True,
+                },
+            )
+            restored_state = restored_scaler.state_dict()
+            self.assertEqual(restored_state["scale"], 1024.0)
+            self.assertEqual(restored_state["_growth_tracker"], 5)
+
+            with self.assertRaisesRegex(ValueError, "resume_requires_grad_scaler"):
+                load_training_checkpoint(path, restored_model, restored_optimizer,
+                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         config=config, device="cpu", scheduler=restored_scheduler)
+            with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
+                load_training_checkpoint(path, restored_model, restored_optimizer,
+                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         config=config, device="cpu", scheduler=restored_scheduler,
+                                         scaler=restored_scaler,
+                                         training_config={"precision": "fp32"})
+
+            no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
+            save_training_checkpoint(
+                no_scaler_path, model, optimizer, step=1, config=config,
+                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                metrics={"loss": 1.0}, precision="fp16",
+            )
+            with self.assertRaisesRegex(ValueError, "resume_missing_grad_scaler_state"):
+                load_training_checkpoint(no_scaler_path, restored_model, restored_optimizer,
+                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         config=config, device="cpu", scaler=restored_scaler)
+
+            fp32_path = os.path.join(td, "fp32.pt")
+            save_training_checkpoint(
+                fp32_path, model, optimizer, step=1, config=config,
+                tokenizer_hash="tokenizer", corpus_hash="corpus",
+                metrics={"loss": 1.0}, precision="fp32",
+            )
+            with self.assertRaisesRegex(ValueError, "resume_grad_scaler_not_applicable"):
+                load_training_checkpoint(fp32_path, restored_model, restored_optimizer,
+                                         tokenizer_hash="tokenizer", corpus_hash="corpus",
+                                         config=config, device="cpu", scaler=restored_scaler)
 
     def test_checkpoint_digest_and_forbidden_lineage_are_rejected(self):
         texts = training_texts()

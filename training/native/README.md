@@ -16,14 +16,15 @@ See [ATOMIC 2 specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION.md)
 - Causal decoder-only Transformer with token and position embeddings, pre-LayerNorm blocks, GELU feed-forward layers, and next-token cross-entropy.
 - Deterministic, reproducible local initialization that does not consume the global PyTorch RNG state.
 - Byte-level BPE tokenizer learned from the authorized training split only.
-- Authorized JSONL ingestion with source, license, provenance, explicit authorization, normalization, exact-hash deduplication, deterministic split assignment, and train/validation/test contamination checks.
+- Authorized JSONL ingestion with separate license, source, provenance, and permission-reference fields, normalization, exact-hash deduplication, deterministic split assignment, and train/validation/test contamination checks.
+- Protected manifest flow (`train_from_manifest` and `torch_cli`) that learns the tokenizer from train only, updates gradients from train only, uses validation for evaluation, and reserves test for final evaluation.
 - AdamW training with warmup plus linear or cosine scheduling, gradient accumulation, gradient clipping, validation loss, and non-finite loss rejection.
-- Optional mixed precision: `bf16` on CPU/CUDA, `fp16` on CUDA with a gradient scaler.
-- Checkpoint save/resume with model, optimizer, scheduler, RNG state, tokenizer hash, corpus hash, config hash, and strict native-lineage checks.
+- Optional autocast (`bf16` on CPU/CUDA, `fp16` on CUDA with a gradient scaler). Persistent parameters, gradients, and AdamW state remain FP32 in this implementation.
+- Checkpoint save/resume with model, optimizer, scheduler, RNG state, GradScaler state when used, training configuration, tokenizer hash, corpus hash, config hash, and strict native-lineage checks.
 - Checkpoint SHA-256 manifests and interruption checkpoints.
 - Local inference with temperature, top-k, top-p, EOS, seed, and context truncation.
-- Split evaluation plus a domain evaluation suite and JSON report writer.
-- Resource estimates for target configurations, including an explicit 10B preset and hardware fit checks.
+- Split evaluation plus a domain suite that computes completion-only token cross-entropy while using the prompt as context.
+- Resource estimates for target configurations, including an explicit 10B preset and hardware fit checks. Estimates are planning proxies, not measured peak memory.
 
 ## Status boundary
 
@@ -44,7 +45,7 @@ The manifest CLI creates a corpus manifest from a text file with explicit metada
       --out ./authorized-corpus-manifest.json \
       --license 'documented-license' \
       --provenance 'source-record-or-uri' \
-      --authorization 'permission-record-reference'
+      --authorization 'record:permission-record-reference'
 
 For per-document JSONL ingestion with isolated splits:
 
@@ -67,7 +68,7 @@ Only use a real permission record or other documented legal basis. Do not put pr
       --steps 1000 --batch-size 16 --grad-accum-steps 4 \
       --scheduler cosine --warmup-steps 100 --precision bf16
 
-The CLI learns a byte-BPE tokenizer from the training split, saves it, and reads only the train and validation splits. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, and lineage mismatches are rejected.
+`train_from_manifest` and `torch_cli` are the protected official flow. They verify the manifest, reject split contamination, learn the byte-BPE tokenizer from the training split only, pass only train/validation texts to training, and record `corpus_verified=true`. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and is marked `corpus_verified=false`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
 
 ## Inference and evaluation
 
@@ -90,4 +91,4 @@ A checkpoint hash proves byte integrity, not authorship. The checkpoint inspecto
 
 ## Resource planning
 
-Defaults are experimental, not a 10B or 250B model. Use `atomic_native.resource_estimate.estimate_decoder_resources` before selecting a target size. The 10B preset reports an FP32 AdamW lower bound above 100 GiB before activations, so a 16 GB T4 cannot full-train that configuration. Mixed precision, sharding, optimizer offload, and other strategies still need separate validated measurements. Scale only after measuring GPU memory, tokens/second, validation loss, held-out test generalization, and checkpoint recovery. CI does not launch GPU jobs.
+Defaults are experimental, not a 10B or 250B model. Use `atomic_native.resource_estimate.estimate_decoder_resources` before selecting a target size. The estimate matches the current implementation: parameters, gradients, and AdamW moments remain FP32; autocast adds a conservative temporary cast-copy allowance but does not shrink persistent optimizer storage. The 10B preset remains a planned configuration with a high FP32 AdamW lower bound, so a 16 GB T4 cannot full-train that configuration. Estimates are planning proxies, not measured peak memory. Sharding, optimizer offload, and other strategies still need separate validated measurements. Scale only after measuring GPU memory, tokens/second, validation loss, held-out test generalization, and checkpoint recovery. CI does not launch GPU jobs.

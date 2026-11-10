@@ -12,7 +12,7 @@ from .corpus import (
     load_manifest,
     normalize_text,
     save_manifest,
-    validate_authorization,
+    validate_corpus_metadata,
     verify_manifest,
 )
 from .manifest_io import write_split_files
@@ -37,14 +37,14 @@ def load_jsonl_documents(path: str, defaults: dict | None = None) -> list[Corpus
             missing = [field for field in REQUIRED_FIELDS if not merged.get(field)]
             if missing:
                 raise ValueError(f"missing_corpus_fields:{line_number}:{','.join(missing)}")
-            validate_authorization(str(merged["license"]), str(merged["authorization"]))
+            for field in REQUIRED_FIELDS:
+                if not isinstance(merged[field], str):
+                    raise ValueError(f"corpus_field_must_be_string:{line_number}:{field}")
+            validate_corpus_metadata(merged)
             documents.append(CorpusDocument(
-                id=str(merged["id"]),
-                text=str(merged["text"]),
-                source=str(merged["source"]),
-                license=str(merged["license"]),
-                provenance=str(merged["provenance"]),
-                authorization=str(merged["authorization"]),
+                id=merged["id"], text=merged["text"], source=merged["source"],
+                license=merged["license"], provenance=merged["provenance"],
+                authorization=merged["authorization"],
             ))
     if not documents:
         raise ValueError("no_authorized_documents_found")

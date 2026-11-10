@@ -15,8 +15,7 @@ from atomic_native.config import AtomicModelConfig
 from atomic_native.dataset import ingest_jsonl, load_split_texts
 from atomic_native.evaluate import evaluate_splits, load_eval_suite, run_domain_suite, write_evaluation_report
 from atomic_native.inference import generate_text, load_inference_checkpoint
-from atomic_native.tokenizer import ByteBPETokenizer
-from atomic_native.torch_train import train_native
+from atomic_native.torch_train import train_from_manifest
 
 
 def main():
@@ -31,7 +30,7 @@ def main():
                     "source": "smoke-fixture",
                     "license": "CC-BY-4.0",
                     "provenance": "smoke://fixture",
-                    "authorization": "smoke fixture written authorization",
+                    "authorization": "record:smoke-fixture",
                 }
                 handle.write(json.dumps(row) + "\n")
         ingested = ingest_jsonl(corpus, os.path.join(td, "corpus"), seed=5)
@@ -39,14 +38,14 @@ def main():
         train_texts = load_split_texts(manifest_path, "train")
         validation_texts = load_split_texts(manifest_path, "validation")
         test_texts = load_split_texts(manifest_path, "test")
-        tokenizer = ByteBPETokenizer.train(train_texts, vocab_size=300)
-        config = AtomicModelConfig(vocab_size=len(tokenizer), context_length=8, n_layers=1,
-                                   d_model=16, n_heads=2, d_ff=32, seed=23)
-        result = train_native(
-            config, tokenizer, train_texts, validation_texts, output_dir=td,
+        result = train_from_manifest(
+            manifest_path, output_dir=td, vocab_size=300,
+            config_kwargs={"context_length": 8, "n_layers": 1, "d_model": 16,
+                           "n_heads": 2, "d_ff": 32, "seed": 23},
             steps=2, batch_size=2, eval_interval=1, eval_batches=1,
-            checkpoint_interval=1, device="cpu", corpus_manifest_hash=ingested["manifest"]["manifest_sha256"],
+            checkpoint_interval=1, device="cpu",
         )
+        tokenizer = result["tokenizer"]
         checkpoint = os.path.join(td, "checkpoint-last.pt")
         model, metadata = load_inference_checkpoint(checkpoint, tokenizer, device="cpu")
         generated = generate_text(model, tokenizer, "native smoke", max_new_tokens=4, top_k=8, seed=7)
@@ -56,7 +55,7 @@ def main():
         with open(suite_path, "w", encoding="utf-8") as handle:
             for index, domain in enumerate(domains):
                 handle.write(json.dumps({"id": f"eval-{index}", "domain": domain,
-                                         "prompt": "native smoke prompt", "completion": " native completion"}) + "\n")
+                                         "prompt": "smoke", "completion": " ok"}) + "\n")
         suite = load_eval_suite(suite_path)
         domains_report = run_domain_suite(model, tokenizer, suite, device="cpu", max_new_tokens=2, seed=3)
         report_path = write_evaluation_report(os.path.join(td, "evaluation.json"), {
@@ -72,8 +71,11 @@ def main():
             "checkpoint": os.path.basename(checkpoint),
             "integrity_verified": metadata["integrity_verified"],
             "authenticity_verified": metadata["authenticity_verified"],
+            "corpus_verified": metadata.get("corpus_verified", False),
             "generated_tokens": len(generated["generated_tokens"]),
             "split_losses": {key: round(value["loss"], 6) for key, value in splits.items()},
+            "domain_metric": domains_report["metric"],
+            "prompt_tokens_included_in_loss": domains_report["prompt_tokens_included_in_loss"],
             "report_written": os.path.basename(report_path),
             "test_split_used_for_training": False,
         }, sort_keys=True))

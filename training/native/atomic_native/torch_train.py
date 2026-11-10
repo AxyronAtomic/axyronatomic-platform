@@ -15,9 +15,12 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
 from .torch_model import AtomicTorchDecoder
-from .config import sha256_text
+from .config import AtomicModelConfig, sha256_text
+from .corpus import load_manifest, verify_manifest
+from .dataset import assert_no_contamination
 from .lineage import write_lineage
 from .resource_estimate import estimate_for_config, validate_hardware
+from .tokenizer import ByteBPETokenizer
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
@@ -122,8 +125,9 @@ def _authenticity_record():
 
 
 def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
-                             metrics, scheduler=None, precision="fp32", grad_accum_steps=1,
-                             warmup_steps=0, scheduler_type="cosine", max_grad_norm=1.0,
+                             metrics, scheduler=None, scaler=None, precision="fp32",
+                             grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
+                             max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
                              include_rng=True):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {
@@ -135,6 +139,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         "model_state": model.state_dict(),
         "optimizer_state": optimizer.state_dict(),
         "scheduler_state": scheduler.state_dict() if scheduler is not None else None,
+        "grad_scaler_state": scaler.state_dict() if scaler is not None else None,
         "tokenizer_hash": tokenizer_hash,
         "corpus_hash": corpus_hash,
         "metrics": metrics,
@@ -144,6 +149,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
             "warmup_steps": int(warmup_steps),
             "scheduler_type": scheduler_type,
             "max_grad_norm": float(max_grad_norm),
+            "min_lr_ratio": float(min_lr_ratio),
+            "corpus_verified": bool(corpus_verified),
         },
         "lineage": {
             "initialization": "random_normal",
@@ -151,6 +158,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
             "teacher_model": None,
             "atomic_1_1_used": False,
             "pretrained_weights_used": False,
+            "corpus_verified": bool(corpus_verified),
+            "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
         },
         "authenticity": _authenticity_record(),
     }
@@ -212,16 +221,32 @@ def read_training_checkpoint(path):
         "checkpoint_sha256": digest,
         "integrity_verified": True,
         "authenticity_verified": bool(checkpoint_manifest.get("authenticity", {}).get("verified")),
+        "corpus_verified": bool((payload.get("training") or {}).get("corpus_verified", False)),
+        "training": payload.get("training") or {},
     }
 
 
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config,
-                             device, scheduler=None):
+                             device, scheduler=None, scaler=None, training_config=None):
     payload, _, _ = _read_verified_payload(path)
     if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
         raise ValueError("resume_artifact_hash_mismatch")
     if asdict(config) != payload.get("config"):
         raise ValueError("resume_model_config_mismatch")
+    stored_training = payload.get("training") or {}
+    if training_config:
+        for key, value in training_config.items():
+            if key in stored_training and stored_training[key] != value:
+                raise ValueError(f"resume_training_config_mismatch:{key}")
+    stored_precision = stored_training.get("precision", "fp32")
+    if stored_precision == "fp16":
+        if scaler is None:
+            raise ValueError("resume_requires_grad_scaler")
+        if payload.get("grad_scaler_state") is None:
+            raise ValueError("resume_missing_grad_scaler_state")
+        scaler.load_state_dict(payload["grad_scaler_state"])
+    elif scaler is not None:
+        raise ValueError("resume_grad_scaler_not_applicable")
     model.load_state_dict(payload["model_state"])
     optimizer.load_state_dict(payload["optimizer_state"])
     if scheduler is not None and payload.get("scheduler_state") is not None:
@@ -236,10 +261,17 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
                  steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
                  eval_batches=10, checkpoint_interval=500, resume=None, device=None,
-                 corpus_manifest_hash=None, warmup_steps=0, scheduler_type="cosine",
-                 grad_accum_steps=1, precision="fp32", max_grad_norm=1.0,
-                 min_lr_ratio=0.1, enforce_memory_check=True, allow_memory_override=False,
-                 save_interrupt=True):
+                 corpus_manifest_hash=None, corpus_verified=False, warmup_steps=0,
+                 scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
+                 max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
+                 allow_memory_override=False, save_interrupt=True):
+    """Low-level text API.
+
+    This function accepts caller-supplied train/validation texts. It cannot prove
+    that those texts came from a verified manifest. Use ``train_from_manifest`` for
+    the protected official flow; low-level callers must pass ``corpus_verified=True``
+    only after performing equivalent manifest and contamination verification.
+    """
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("steps_batch_size_and_learning_rate_must_be_positive")
     if eval_interval < 1 or eval_batches < 1:
@@ -250,6 +282,8 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         raise ValueError("grad_accum_steps_must_be_positive")
     if max_grad_norm <= 0:
         raise ValueError("max_grad_norm_must_be_positive")
+    if corpus_verified and not corpus_manifest_hash:
+        raise ValueError("verified_corpus_requires_manifest_hash")
     config.validate()
     if not validation_texts:
         raise ValueError("validation_corpus_required")
@@ -276,11 +310,21 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         start_step = int(payload["step"])
     total_steps = start_step + steps
     scheduler = build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio)
+    use_scaler = precision == "fp16"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler) if use_scaler else None
+    training_config = {
+        "precision": precision,
+        "grad_accum_steps": int(grad_accum_steps),
+        "warmup_steps": int(warmup_steps),
+        "scheduler_type": scheduler_type,
+        "max_grad_norm": float(max_grad_norm),
+        "min_lr_ratio": float(min_lr_ratio),
+        "corpus_verified": bool(corpus_verified),
+    }
     if resume:
         load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
-            corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler)
-    use_scaler = precision == "fp16"
-    scaler = torch.cuda.amp.GradScaler(enabled=use_scaler) if use_scaler else None
+            corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
+            scaler=scaler, training_config=training_config)
     os.makedirs(output_dir, exist_ok=True)
     history = []
     interrupted = False
@@ -328,26 +372,80 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                 history.append(metrics)
                 save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                    metrics=metrics, scheduler=scheduler, precision=precision,
+                    metrics=metrics, scheduler=scheduler, scaler=scaler, precision=precision,
                     grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
-                    scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
+                    scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
+                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
             elif checkpoint_interval and step % checkpoint_interval == 0:
                 save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
                     metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0])},
-                    scheduler=scheduler, precision=precision, grad_accum_steps=grad_accum_steps,
-                    warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
+                    scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
+                    warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
+                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
     except KeyboardInterrupt:
         interrupted = True
         if save_interrupt:
             save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
                 step=max(start_step, last_step), config=config, tokenizer_hash=tokenizer_hash,
                 corpus_hash=corpus_hash, metrics={"interrupted": True},
-                scheduler=scheduler, precision=precision, grad_accum_steps=grad_accum_steps,
-                warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
+                scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
+                warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
+                min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
     write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
         tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
+        corpus_verified=corpus_verified,
+        corpus_api="verified_manifest" if corpus_verified else "caller_supplied_texts",
         notes=f"native PyTorch decoder; device={device}; precision={precision}; steps={start_step+steps}")
     return {"model": model, "history": history, "step": last_step if interrupted else total_steps,
             "device": device, "parameters": sum(p.numel() for p in model.parameters()),
-            "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted}
+            "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
+            "corpus_verified": corpus_verified,
+            "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
+            "training_config": training_config}
+
+
+def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs=None,
+                        tokenizer_out=None, vocab_size=2048, **train_kwargs):
+    """Protected official flow: verify a manifest, isolate splits, learn tokenizer on train only.
+
+    The test split is never passed to training. The tokenizer is learned exclusively
+    from the manifest's train split. The low-level ``train_native`` API remains
+    available for controlled experiments but is marked as caller-supplied text.
+    """
+    for key in ("corpus_manifest_hash", "corpus_verified"):
+        if key in train_kwargs:
+            raise ValueError(f"official_manifest_flow_controls_{key}")
+    manifest = load_manifest(manifest_path)
+    manifest_hash = verify_manifest(manifest)
+    assert_no_contamination(manifest)
+    train_texts = [row["text"] for row in manifest.get("train", [])]
+    validation_texts = [row["text"] for row in manifest.get("validation", [])]
+    if not train_texts:
+        raise ValueError("manifest_train_split_empty")
+    if not validation_texts:
+        raise ValueError("manifest_validation_split_empty")
+    tokenizer = ByteBPETokenizer.train(train_texts, vocab_size)
+    tokenizer_path = tokenizer_out or os.path.join(output_dir, "tokenizer.json")
+    tokenizer.save(tokenizer_path)
+    if config is not None and config_kwargs:
+        raise ValueError("config_and_config_kwargs_are_mutually_exclusive")
+    if config is None:
+        kwargs = dict(config_kwargs or {})
+        if "vocab_size" in kwargs:
+            raise ValueError("config_kwargs_must_not_include_vocab_size")
+        config = AtomicModelConfig(vocab_size=len(tokenizer), **kwargs)
+    elif config.vocab_size != len(tokenizer):
+        raise ValueError("manifest_tokenizer_vocab_size_mismatch")
+    result = train_native(
+        config, tokenizer, train_texts, validation_texts, output_dir=output_dir,
+        corpus_manifest_hash=manifest_hash, corpus_verified=True, **train_kwargs,
+    )
+    result.update({
+        "tokenizer": tokenizer,
+        "tokenizer_path": tokenizer_path,
+        "manifest_hash": manifest_hash,
+        "corpus_verified": True,
+        "test_split_used_for_training": False,
+    })
+    return result
