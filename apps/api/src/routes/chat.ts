@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
-import { makeOrchestrator } from "../lib/gpu.ts";
+import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 
 export const chat = new Hono<Authed>();
@@ -47,7 +47,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   const orchestrator = makeOrchestrator();
-  const req = { userId, modelRef: "Korzadi/AXYRON-ATOMIC-2", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? 512, temperature: parsed.data.temperature ?? 0.2 };
+  const req = { userId, modelRef: "Korzadi/AXYRON-ATOMIC-2", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started" }, 400);
   const quote = await orchestrator.select(req);
