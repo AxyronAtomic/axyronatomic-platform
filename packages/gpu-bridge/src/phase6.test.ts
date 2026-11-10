@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createDb, migrateSchema, users } from "@axyron/db";
 import { createExperiment, createTrainingJob, createWorker, registerWorkerSession, authorizeJobForWorker } from "./controller/jobs.ts";
-import { claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, canonicalPayloadHash } from "./communication/idempotency.ts";
+import { claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, canonicalPayloadHash, consumeProtocolNonce } from "./communication/idempotency.ts";
 import { canonicalize, CanonicalizationError } from "./communication/canonical.ts";
 
 const cfg = { architecture: "decoder", init: "random" as const, tokenizer: { strategy: "train_new" as const }, corpus: { id: "c" }, training: { objective: "causal_lm", maxSteps: 10 } };
@@ -85,3 +85,16 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
   const replay = await claimIdempotentRequest(db,env); assert.equal(replay.kind,"replay"); assert.equal((replay as any).body.owner,"new");
   sqlite.close();
 });
+
+test("Phase10: durable worker nonce is consumed once and rejects replay across connections", () => {
+  const { db, sqlite, adminId } = setup();
+  const w = createWorker(db, adminId, { provider:"colab", label:"nonce-test" });
+  registerWorkerSession(db, w.id, {}, "token-hash");
+  const nonce = `nonce-${randomUUID()}`;
+  const requestId = `request-${randomUUID()}`;
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), true);
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), false);
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, `request-${randomUUID()}`), false);
+  sqlite.close();
+});
+
