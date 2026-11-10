@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
-from typing import Iterable
 
 from .experiment import (
     ExperimentRecord,
@@ -97,7 +96,11 @@ class ExperimentRegistry:
 
     def __init__(self, database_path: str | Path, *, timeout_seconds: float = 10.0):
         self.database_path = str(database_path)
-        self.timeout_seconds = timeout_seconds
+        if self.database_path == ":memory:":
+            raise ValueError("persistent_registry_requires_file_backed_database")
+        if not isinstance(timeout_seconds, (int, float)) or timeout_seconds <= 0:
+            raise ValueError("registry_timeout_must_be_positive")
+        self.timeout_seconds = float(timeout_seconds)
         if self.database_path != ":memory:":
             Path(self.database_path).expanduser().resolve().parent.mkdir(
                 parents=True, exist_ok=True
@@ -155,6 +158,16 @@ class ExperimentRegistry:
                     ON experiments(state, updated_at);
                 CREATE INDEX IF NOT EXISTS idx_experiment_events_experiment
                     ON experiment_events(experiment_id, revision);
+                CREATE TRIGGER IF NOT EXISTS experiment_events_no_update
+                    BEFORE UPDATE ON experiment_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'experiment_event_log_is_append_only');
+                    END;
+                CREATE TRIGGER IF NOT EXISTS experiment_events_no_delete
+                    BEFORE DELETE ON experiment_events
+                    BEGIN
+                        SELECT RAISE(ABORT, 'experiment_event_log_is_append_only');
+                    END;
                 """
             )
             connection.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
