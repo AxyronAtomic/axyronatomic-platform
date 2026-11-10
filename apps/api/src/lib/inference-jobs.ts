@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { auditLog, conversations, getBalance, gpuJobs, markInferenceJobQueued, markInferenceJobRunning, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
+import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
 import type { AppDb } from "@axyron/db";
 
@@ -34,7 +34,7 @@ export async function createAndSubmitInference(ctx: Ctx, input: { userId: string
     ctx.db.insert(messages).values({ id: assistantId, conversationId: input.conversationId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
     return { ok: true as const, status: 202, body: { ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: getBalance(ctx.db, input.userId) } };
   }
-  markInferenceJobQueued(ctx.db, jobId, { providerJobId: run.providerJobId, providerStatus: "submitted" });
+  ctx.db.update(gpuJobs).set({ status: "queued", providerJobId: run.providerJobId, lastProviderStatus: "submitted", queuedAt: new Date(), updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
   ctx.db.update(gpuJobs).set({ provider: run.provider, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
   const assistantId = randomUUID();
   ctx.db.insert(messages).values({ id: assistantId, conversationId: input.conversationId, role: "assistant", content: `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real aún no confirmado; créditos reservados, no liquidados.`, gpuJobId: jobId, createdAt: new Date() }).run();
@@ -58,7 +58,7 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
   const adapter = ctx.orchestrator.getAdapter(job.provider as any);
   const normalized = await normalizeProviderStatus(adapter, job.providerJobId);
   ctx.db.update(gpuJobs).set({ lastProviderStatus: normalized.raw || normalized.lifecycle, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
-  if (normalized.lifecycle === "running") markInferenceJobRunning(ctx.db, jobId, { providerJobId: job.providerJobId, providerStatus: normalized.raw || "running" });
+  if (normalized.lifecycle === "running") ctx.db.update(gpuJobs).set({ status: "running", runningAt: new Date(), lastProviderStatus: normalized.raw || "running", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
   if (normalized.lifecycle === "succeeded") {
     const text = extractAssistantText(normalized.output);
     if (!text) return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), sync: "succeeded_no_extractable_result", lifecycle: normalized.lifecycle } };
