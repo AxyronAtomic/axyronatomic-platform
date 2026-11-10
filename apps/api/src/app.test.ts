@@ -276,3 +276,32 @@ test("verified subscription invoice activates once and renewal advances one peri
   assert.equal(renewalReplay.status, 200);
   assert.equal(getBalance(state.db, u.userId), 80);
 });
+
+
+test("subscription checkout and renewal intents are idempotent before payment", async () => {
+  const u = await regLogin("subintent");
+  const planId = randomUUID();
+  state.db.insert(plans).values({ id: planId, name: "Pro", priceCents: 2500, currency: "USD", interval: "month", includedCredits: 100, active: true, createdAt: new Date() }).run();
+  const checkoutBody = JSON.stringify({ planId });
+  const first = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: checkoutBody });
+  assert.equal(first.status, 202);
+  const firstBody = await first.json();
+  assert.equal(firstBody.amountCents, 2500);
+  const second = await app.request("/api/billing/subscriptions/checkout", { method: "POST", headers: u.h, body: checkoutBody });
+  assert.equal(second.status, 202);
+  const secondBody = await second.json();
+  assert.equal(secondBody.invoiceId, firstBody.invoiceId);
+  assert.equal(secondBody.idempotent, true);
+
+  const subscriptionId = randomUUID();
+  state.db.insert(subscriptions).values({ id: subscriptionId, userId: u.userId, planId, status: "active", currentPeriodEnd: new Date(Date.now() + 10 * 86400_000), createdAt: new Date() }).run();
+  const renewPath = `/api/billing/subscriptions/${subscriptionId}/renew-intent`;
+  const renewal1 = await app.request(renewPath, { method: "POST", headers: u.h });
+  assert.equal(renewal1.status, 202);
+  const renewalBody1 = await renewal1.json();
+  const renewal2 = await app.request(renewPath, { method: "POST", headers: u.h });
+  assert.equal(renewal2.status, 202);
+  const renewalBody2 = await renewal2.json();
+  assert.equal(renewalBody2.invoiceId, renewalBody1.invoiceId);
+  assert.equal(renewalBody2.idempotent, true);
+});
