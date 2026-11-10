@@ -42,7 +42,7 @@ The current default configuration (2 layers, width 32, context 64) is a tiny exp
 
 The historical 10B preset (vocabulary 50,000; context 4,096; 40 layers; width 5,120; FFN width 13,824) is an intermediate planning configuration, not the final target. The final target is 250B parameters, not a trained checkpoint. With FP32 parameters, gradients and AdamW moments, the current trainer's memory floor is far beyond a 16 GB T4. Autocast does not remove the persistent FP32 optimizer-state floor in this implementation. A different validated optimizer/sharding/offload strategy and measured hardware campaign are prerequisites; no 10B-on-T4 claim is justified.
 
-The current decoder uses learned absolute position embeddings. This is a valid experimental choice, but context extension is not equivalent to a modern long-context strategy. Positional encoding choice, attention implementation, normalization, initialization scaling, weight tying, and architecture scaling laws need explicit ADRs and comparative experiments before architecture freeze.
+The current decoder uses learned absolute position embeddings. The official design target is now 125,000 tokens of context alongside 250B parameters. The current position table and standard causal-attention implementation do not yet demonstrate practical 125K support. Positional encoding (e.g. validated RoPE/long-context variant), efficient attention, long-context data curriculum, retrieval/needle-in-haystack evaluations, position extrapolation, memory/throughput and quality degradation require explicit ADRs and comparative experiments before architecture freeze.
 
 ## AEE ten-engine inventory
 
