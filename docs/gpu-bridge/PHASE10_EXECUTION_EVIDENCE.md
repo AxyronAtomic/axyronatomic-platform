@@ -413,3 +413,23 @@ Correction committed to `phase/10-gpu-bridge`:
 Commit: `843cd06d1e756237803f8a22fc69030a94d19dc9`.
 
 This is a source-level correction only. No API test, typecheck, PostgreSQL integration test, or build was executed in this environment. The summary still needs an automated regression test asserting that credential fields are absent and that the response shape matches SQLite. This does not resolve the broader Phase 10/master divergence or establish production readiness.
+
+
+## 18. Initial PostgreSQL administrative worker operations — 2026-11-10
+
+A first narrow slice of the PostgreSQL administrative API has been implemented on `phase/10-gpu-bridge`:
+
+- Added `packages/gpu-bridge/src/persistence/postgres-admin.ts` with PostgreSQL worker creation and registration helpers.
+- Worker creation inserts the session and its audit event in one transaction; audit failure rolls the session insert back.
+- Worker registration stores only the supplied SHA-256 token hash, sets the bounded token expiry, updates hardware metadata, and rejects missing or revoked workers.
+- The admin router now permits only `POST /workers` and `POST /workers/:id/register` in PostgreSQL mode, in addition to the read-only `/summary`. All other administrative operations remain fail-closed with HTTP 503.
+- Added `postgres-admin.test.ts` for transaction ordering, audit rollback, token-hash persistence, and missing-worker rejection. The test file is authored but not executed.
+
+Commits in this slice:
+- `fa7f1e0` — PostgreSQL worker admin persistence.
+- `a6db7a0` — export persistence functions.
+- `6acc1c2` — route worker create/register through PostgreSQL when configured.
+- `27c137c` — allow only those implemented PostgreSQL routes through the admin guard.
+- `2246394` — add focused fake-pool tests.
+
+Limitations: worker registration currently does not create a separate audit event, matching the existing SQLite controller behavior. PostgreSQL heartbeat, revoke, token rotation, experiment/job creation, authorization, and checkpoint administration are still not ported. The tests have not been run; no typecheck, migration execution, native PostgreSQL integration test, API suite, or build is claimed. No live worker, GPU, provider, or training action occurred.
