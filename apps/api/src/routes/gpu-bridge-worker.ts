@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
-import { getDb } from "../lib/state.ts";
+import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
   verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
@@ -35,7 +35,9 @@ async function requireWorker(c: any) {
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
   const sessionId = c.req.header("x-worker-session-id") || "";
   if (!token || !sessionId) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
-  const row = getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
+  const row = isPostgresRuntime()
+    ? await (await import("@axyron/gpu-bridge")).getPgWorkerSession(getPg(), sessionId)
+    : getDb().select().from(workerSessions).where(eq(workerSessions.id, sessionId)).get();
   if (!row || !row.tokenHash) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   if (row.status === "revoked" || row.tokenRevokedAt) return { ok: false as const, error: "worker_revoked" as WorkerError };
   if (row.tokenExpiresAt && row.tokenExpiresAt < new Date()) return { ok: false as const, error: "worker_token_expired" as WorkerError };
@@ -45,6 +47,15 @@ async function requireWorker(c: any) {
 
 gpuBridgeWorker.post("/poll", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  if (isPostgresRuntime()) {
+    try {
+      const job = await (await import("@axyron/gpu-bridge")).pollPgAuthorizedJob(getPg(), r.worker.id);
+      return c.json({ ok: true, worker: { id: r.worker.id, readiness: r.worker.readiness, status: r.worker.status }, authorizedJob: job, protocol: "axyron.gpu-bridge.v1", realSessionValidated: false });
+    } catch (e) {
+      const msg = String(e instanceof Error ? e.message : e);
+      return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
+    }
+  }
   const job = pollAuthorizedJob(getDb(), r.worker.id);
   return c.json({ ok: true, worker: { id: r.worker.id, readiness: r.worker.readiness, status: r.worker.status }, authorizedJob: job, protocol: "axyron.gpu-bridge.v1", realSessionValidated: false });
 });
@@ -52,7 +63,11 @@ gpuBridgeWorker.post("/poll", async (c) => {
 gpuBridgeWorker.post("/heartbeat", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const body = await c.req.json().catch(() => ({}));
-  try { heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {}); return c.json({ ok: true }); }
+  try {
+    if (isPostgresRuntime()) await (await import("@axyron/gpu-bridge")).heartbeatPgWorker(getPg(), r.worker.id, body.metrics || body.hardware || {});
+    else heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {});
+    return c.json({ ok: true });
+  }
   catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }
 });
 
