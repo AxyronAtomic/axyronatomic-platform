@@ -62,15 +62,15 @@ All comparisons below are against `main` (the repository default branch). `maste
 | `phase/06-corrective-hardening` | 0 | 0 | 0 | identical |
 | `phase/07-postgresql` | 0 | 0 | 0 | identical |
 | `phase/08-object-storage` | 0 | 0 | 0 | identical |
-| `phase/09-cloud-portability` | 1 | 2 | 161 | ahead |
+| `phase/09-cloud-portability` | 2 | 9 | 237 | ahead |
 | `phase/10-gpu-bridge` | 1 | 1 | 75 | ahead |
-| `phase/11-native-model` | 16 | 16 | 205 | ahead |
-| `phase/12-commercial-inference` | 0 | 0 | 0 | identical |
-| `phase/13-saas-payments` | 3 | 3 | 250 | ahead |
+| `phase/11-native-model` | 19 | 19 | 215 | ahead |
+| `phase/12-commercial-inference` | 2 | 1 | 80 | ahead (this status report only) |
+| `phase/13-saas-payments` | 6 | 6 | 367 | ahead |
 | `phase/14-security-quality` | 6 | 5 | 372 | ahead |
 | `phase/15-production-launch` | 0 | 0 | 0 | identical |
 
-The Phase 12 branch has no phase-specific commits yet. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+The Phase 12 branch now has two documentation-only commits recording this audit and its corrected aggregate progress; no inference implementation code has been added yet. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
