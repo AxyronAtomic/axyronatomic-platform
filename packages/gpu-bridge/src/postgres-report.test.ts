@@ -94,3 +94,58 @@ test("PostgreSQL worker report commits the job effect with the idempotent respon
   assert.deepEqual(replay, first);
   assert.equal(jobEffects, 1, "a replay must not repeat the job write");
 });
+
+
+const pgUrl = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const pgEnabled = !!pgUrl && /^postgres(ql)?:\\/\\//i.test(pgUrl);
+
+test("PostgreSQL worker report persists a job transition once in an isolated database", { skip: !pgEnabled && "isolated PostgreSQL is not configured" }, async () => {
+  const { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } = await import("@axyron/db");
+  const pool = await createIsolatedPgPool(pgUrl);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const workerId = (await import("node:crypto")).randomUUID();
+    const experimentId = (await import("node:crypto")).randomUUID();
+    const jobId = (await import("node:crypto")).randomUUID();
+    const authId = (await import("node:crypto")).randomUUID();
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO worker_sessions(id,provider,label,status,readiness,token_hash,token_expires_at,created_at,updated_at)
+       VALUES($1,'local','report integration worker','active','connected','test-token-hash',$2,$3,$3)`,
+      [workerId, new Date(now.getTime()+60_000), now],
+    );
+    await pool.query(
+      `INSERT INTO training_experiments(id,name,status,model_config_json,created_at,updated_at)
+       VALUES($1,'report integration','active','{}'::jsonb,$2,$2)`,
+      [experimentId, now],
+    );
+    await pool.query(
+      `INSERT INTO training_jobs(id,experiment_id,worker_session_id,status,config_json,metrics_json,created_at,updated_at)
+       VALUES($1,$2,$3,'assigned','{}'::jsonb,'{}'::jsonb,$4,$4)`,
+      [jobId, experimentId, workerId, now],
+    );
+    await pool.query(
+      `INSERT INTO job_authorizations(id,job_id,worker_session_id,actions_json,expires_at,created_at)
+       VALUES($1,$2,$3,'["report"]'::jsonb,$4,$5)`,
+      [authId, jobId, workerId, new Date(now.getTime()+60_000), now],
+    );
+    const env = {
+      workerSessionId: workerId, requestId: (await import("node:crypto")).randomUUID(),
+      nonce: (await import("node:crypto")).randomUUID(), type: "job.report", jobId,
+      payload: { step: 42, metric: 0.91 },
+    };
+    const first = await processPgWorkerReport(pool, env, env.requestId);
+    assert.equal(first.kind, "response");
+    if (first.kind !== "response") throw new Error("expected PostgreSQL report response");
+    assert.equal(first.status, 200);
+    const afterFirst = await pool.query("SELECT status, updated_at FROM training_jobs WHERE id=$1", [jobId]);
+    assert.equal(afterFirst.rows[0].status, "running");
+    const replay = await processPgWorkerReport(pool, env, env.requestId);
+    assert.deepEqual(replay, first);
+    const afterReplay = await pool.query("SELECT status, updated_at FROM training_jobs WHERE id=$1", [jobId]);
+    assert.equal(afterReplay.rows[0].status, "running");
+    assert.equal(new Date(afterReplay.rows[0].updated_at).getTime(), new Date(afterFirst.rows[0].updated_at).getTime());
+  } finally {
+    await pool.end();
+  }
+});
