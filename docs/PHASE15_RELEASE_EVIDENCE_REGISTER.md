@@ -12,7 +12,7 @@
 | Candidate branch | `phase/15-production-launch` |
 | Candidate commit SHA | TBD — freeze only after upstream integration review |
 | Source branch ancestry reviewed | NO |
-| CI run URL and conclusion | TBD |
+| CI run URL and conclusion | No run returned by connected workflow lookup; trigger includes phase/* |
 | Release artifact digest / provenance | TBD |
 | Staging environment identifier | TBD — owner-approved provisioning required |
 | Production change window | NOT SCHEDULED |
@@ -25,7 +25,7 @@ Use only these statuses: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `PASS_LOCAL_ON
 | ID | Deliverable | Evidence required to close | Current status |
 |---|---|---|---|
 | P15-01 | Candidate freeze | Exact SHA, clean diff, branch ancestry and dependency review | BLOCKED — upstream branches diverge |
-| P15-02 | CI quality | Successful required workflows on exact SHA: typecheck, tests, builds, security scans | BLOCKED — no successful run verified for this candidate |
+| P15-02 | CI quality | Successful required workflows on exact SHA: typecheck, tests, builds, security scans | IN_PROGRESS — CI push trigger includes phase/*; no successful run verified for this SHA |
 | P15-03 | Upstream gates | G3–G11 evidence mapped to exact SHAs and test reports | BLOCKED — gates remain NOT_STARTED in master register |
 | P15-04 | Environment & secrets | Approved dev/staging/prod matrix; secret names, owners, scopes and rotation evidence (never values) | IN_PROGRESS — plan documented; provider/owners TBD |
 | P15-05 | Database recovery | Authorized isolated PostgreSQL migration, backup, restore, integrity and ledger-invariant report | BLOCKED — G3 |
@@ -86,5 +86,12 @@ Phase 15 can be proposed for closure only when:
 3. Restore, operational alerting, security acceptance and rollback/forward-recovery rehearsals pass in authorized non-production environments.
 4. The owner signs P15-12 for the exact candidate SHA and named release actions.
 5. The final decision and evidence index are committed without changing `main`/ `master` until a separately approved integration decision.
+
+## 8. Latest implementation note (2026-11-10)
+
+- The repository CI workflow push filter now includes `phase/*`, so pushes to the dedicated Phase 15 branch are eligible to trigger the existing validation workflow.
+- The workflow still requires Node 22, `npm ci`, workspace typecheck/tests/builds, isolated PostgreSQL integration tests and CPU PyTorch/native-model tests.
+- Workflow/status lookup for the latest Phase 15 commit returned no associated run/status record. Treat this as **unverified**, not as a pass or proof that GitHub did not schedule a run.
+- The workflow does not yet establish service-real gates G3–G13; it is CI evidence only.
 
 **Current decision: NO-GO.** Documentation readiness is not production readiness.
