@@ -6,7 +6,7 @@ class Phase11CliTests(unittest.TestCase):
             txt = os.path.join(td, "t.txt")
             with open(txt,"w",encoding="utf-8") as f: f.write("AXYRON ATOMIC 2 nativo\ntexto autorizado\n")
             env = dict(os.environ); env["PYTHONPATH"] = os.path.join(ROOT,"training","native")
-            r = subprocess.run([sys.executable, "-m", "atomic_native.cli", "manifest", "--text-file", txt, "--out", os.path.join(td,"m.json")], cwd=ROOT, env=env, capture_output=True, text=True)
+            r = subprocess.run([sys.executable, "-m", "atomic_native.cli", "manifest", "--text-file", txt, "--license", "MIT-test-fixture", "--provenance", "test://fixture", "--authorization", "synthetic test fixture", "--out", os.path.join(td,"m.json")], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr+r.stdout)
             r = subprocess.run([sys.executable, "-m", "atomic_native.cli", "train-tokenizer", "--text-file", txt, "--out", os.path.join(td,"tok.json"), "--vocab-size", "265"], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr+r.stdout)
