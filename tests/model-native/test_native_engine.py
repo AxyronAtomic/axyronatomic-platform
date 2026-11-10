@@ -411,6 +411,19 @@ class NativeTrainingTests(unittest.TestCase):
                 json.dump(manifest, handle)
             with self.assertRaisesRegex(ValueError, "checkpoint_contains_forbidden_model_lineage"):
                 read_training_checkpoint(good)
+            metadata_tamper = os.path.join(td, "checkpoint-metadata-tamper.pt")
+            save_training_checkpoint(
+                metadata_tamper, result["model"], optimizer, step=1, config=config,
+                tokenizer_hash=tokenizer.hash(), corpus_hash="corpus",
+                metrics={"loss": 1.0},
+            )
+            with open(metadata_tamper + ".manifest.json", encoding="utf-8") as handle:
+                metadata_manifest = json.load(handle)
+            metadata_manifest["training"]["corpus_verified"] = True
+            with open(metadata_tamper + ".manifest.json", "w", encoding="utf-8") as handle:
+                json.dump(metadata_manifest, handle)
+            with self.assertRaisesRegex(ValueError, "checkpoint_manifest_payload_mismatch:training"):
+                read_training_checkpoint(metadata_tamper)
 
 
 if __name__ == "__main__":
