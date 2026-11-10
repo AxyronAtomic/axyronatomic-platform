@@ -1,4 +1,10 @@
-# AXYRON ATOMIC 2 — Model artifacts and Hugging Face release policy
+# AXYRON ATOMIC — Autonomous Evolution Engine
+
+## Official model name and artifact repository
+
+**Official model name (display name):** `AXYRON ATOMIC — Autonomous Evolution Engine`  
+**Hugging Face organization:** `AxyronAtomic`  
+**Hugging Face artifact repository ID (technical destination, not the model's display name):** `AxyronAtomic/AXYRON-ATOMIC-2`
 
 **Hugging Face organization:** `AxyronAtomic`  
 **Exact model repository ID:** `AxyronAtomic/AXYRON-ATOMIC-2`  
@@ -19,9 +25,12 @@ GitHub remains the source of truth for code. Hugging Face becomes the canonical 
 
 ## 2. Canonical identity
 
-All code, manifests, notebooks, training plans, model cards and release metadata must use the exact, case-sensitive identifier:
+The model's official and permanent name is **`AXYRON ATOMIC — Autonomous Evolution Engine`**. Use this exact spelling, capitalization, and em dash in the model card, documentation, training reports, checkpoints' human-readable metadata, UI labels, and release notes. Do not call the model “AXYRON ATOMIC 2” as its official name. The string `AxyronAtomic/AXYRON-ATOMIC-2` is only the case-sensitive Hugging Face repository ID used to store and distribute its artifacts.
 
-`AxyronAtomic/AXYRON-ATOMIC-2`
+All code, manifests, notebooks, training plans, model cards and release metadata must distinguish the two canonical values:
+
+- Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
+- Hugging Face artifact repository ID: `AxyronAtomic/AXYRON-ATOMIC-2`
 
 The owning Hugging Face organization is `AxyronAtomic`. Do not create an alternate `korzadi` namespace, change capitalization, or publish a similarly named duplicate repository.
 
