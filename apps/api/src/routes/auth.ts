@@ -203,7 +203,7 @@ auth.post("/logout-all", requireAuth, async (c) => {
 
 auth.get("/me", requireAuth, async (c) => {
   const u = c.get("user") as any;
-  return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
+  return c.json({ ok: true, user: { id: u.id, email: u.email, displayName: u.displayName ?? u.display_name ?? null, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
 });
 
 
@@ -229,4 +229,30 @@ auth.get("/activity", requireAuth, async (c) => {
     .limit(100)
     .all();
   return c.json({ ok: true, activity: rows });
+});
+
+
+auth.patch("/profile", requireAuth, async (c) => {
+  const parsed = z.object({ displayName: z.string().trim().min(1).max(80) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_profile" }, 400);
+  const user = c.get("user") as any;
+  const now = new Date();
+  if (isPg()) {
+    const result = await pg().query(
+      `UPDATE users SET display_name=$1,updated_at=$2 WHERE id=$3 RETURNING id,email,display_name`,
+      [parsed.data.displayName, now, user.id],
+    );
+    if (!result.rowCount) return c.json({ ok: false, error: "user_not_found" }, 404);
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.profile_updated','user',$2,$3::jsonb,$4)`,
+      [randomUUID(), user.id, JSON.stringify({ fields: ["displayName"] }), now],
+    );
+    return c.json({ ok: true, user: result.rows[0] });
+  }
+  state.db.update(users).set({ displayName: parsed.data.displayName, updatedAt: now }).where(eq(users.id, user.id)).run();
+  state.db.insert(auditLog).values({
+    id: randomUUID(), actorUserId: user.id, action: "user.profile_updated", targetType: "user",
+    targetId: user.id, metaJson: JSON.stringify({ fields: ["displayName"] }), createdAt: now,
+  }).run();
+  return c.json({ ok: true, user: { id: user.id, email: user.email, displayName: parsed.data.displayName } });
 });
