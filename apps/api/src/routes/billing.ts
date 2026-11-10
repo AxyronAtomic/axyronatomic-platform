@@ -30,8 +30,14 @@ billing.get("/invoices", async (c) => {
 
 billing.post("/credits/purchase-intent", async (c) => {
   const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ credits: z.number().int().min(1).max(100000), amountCents: z.number().int().min(0).max(10000000), currency: z.string().default("USD"), description: z.string().max(255).optional() }).safeParse(body);
+  const parsed = z.object({ credits: z.number().int().min(1).max(100000), amountCents: z.number().int().min(0).max(10000000), currency: z.literal("USD").default("USD"), description: z.string().max(255).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
+  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
+  const expectedAmountCents = parsed.data.credits * unitPriceCents;
+  if (!Number.isSafeInteger(expectedAmountCents) || parsed.data.amountCents !== expectedAmountCents) {
+    return c.json({ ok: false, error: "amount_mismatch_local_pricing" }, 400);
+  }
   const userId = c.get("user").id;
   const localId = randomUUID();
   const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
