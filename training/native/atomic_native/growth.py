@@ -116,6 +116,64 @@ def grow_native_model(
     }
     return grown, manifest
 
+
+def _validate_growth_manifest(manifest: dict, parent_config: AtomicModelConfig,
+                              child_config: AtomicModelConfig, parent_parameters: int,
+                              child_parameters: int) -> None:
+    """Reject incomplete or internally inconsistent growth provenance."""
+    from .config import MODEL_NAME
+
+    if manifest.get("model_name") != MODEL_NAME:
+        raise ValueError("growth_model_name_mismatch")
+    try:
+        recorded_parent = AtomicModelConfig.from_dict(manifest["parent_config"])
+        recorded_child = AtomicModelConfig.from_dict(manifest["child_config"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("growth_manifest_config_invalid") from exc
+
+    if asdict(recorded_parent) != asdict(parent_config):
+        raise ValueError("growth_manifest_parent_config_mismatch")
+    if asdict(recorded_child) != asdict(child_config):
+        raise ValueError("growth_manifest_child_config_mismatch")
+    if manifest.get("parent_config_sha256") != _config_digest(parent_config):
+        raise ValueError("growth_parent_config_hash_mismatch")
+    if manifest.get("child_config_sha256") != _config_digest(child_config):
+        raise ValueError("growth_child_config_hash_mismatch")
+
+    expected_counts = {
+        "old_parameter_count": parent_parameters,
+        "new_parameter_count": child_parameters,
+        "added_parameters": child_parameters - parent_parameters,
+        "old_context_length": parent_config.context_length,
+        "new_context_length": child_config.context_length,
+        "old_layer_count": parent_config.n_layers,
+        "new_layer_count": child_config.n_layers,
+    }
+    for key, expected in expected_counts.items():
+        if manifest.get(key) != expected:
+            raise ValueError(f"growth_manifest_field_mismatch:{key}")
+    if child_parameters <= parent_parameters:
+        raise ValueError("growth_did_not_increase_parameter_count")
+    if child_config.context_length < parent_config.context_length or child_config.n_layers < parent_config.n_layers:
+        raise ValueError("growth_manifest_claims_shrink")
+    if child_config.d_model != parent_config.d_model or child_config.n_heads != parent_config.n_heads:
+        raise ValueError("unsupported_growth_width_or_head_change")
+    if child_config.d_ff != parent_config.d_ff or child_config.vocab_size != parent_config.vocab_size:
+        raise ValueError("unsupported_growth_ffn_or_vocabulary_change")
+    required_true = (
+        "preserved_existing_layer_weights",
+        "preserved_existing_position_embeddings",
+        "new_layers_zero_residual_initialized",
+        "existing_context_function_preserved_at_initialization",
+    )
+    for key in required_true:
+        if manifest.get(key) is not True:
+            raise ValueError(f"growth_manifest_claim_missing:{key}")
+    if manifest.get("optimizer_state_migrated") is not False:
+        raise ValueError("growth_optimizer_migration_claim_invalid")
+    if manifest.get("tokenizer_changed") is not False or manifest.get("vocabulary_changed") is not False:
+        raise ValueError("growth_tokenizer_or_vocabulary_claim_invalid")
+
 def save_growth_checkpoint(
     parent_checkpoint_path: str,
     output_checkpoint_path: str,
@@ -144,8 +202,6 @@ def save_growth_checkpoint(
     parent = read_training_checkpoint(parent_checkpoint_path)
     payload = parent["payload"]
     parent_config = AtomicModelConfig.from_dict(payload["config"])
-    if _config_digest(parent_config) != growth_manifest.get("parent_config_sha256"):
-        raise ValueError("growth_parent_config_hash_mismatch")
     parent_model = AtomicTorchDecoder(parent_config)
     parent_model.load_state_dict(payload["model_state"], strict=True)
     if parent_model.parameter_count() != growth_manifest.get("old_parameter_count"):
@@ -156,6 +212,10 @@ def save_growth_checkpoint(
         raise ValueError("growth_child_config_mismatch")
     if grown_model.parameter_count() != growth_manifest.get("new_parameter_count"):
         raise ValueError("growth_parameter_count_mismatch")
+    _validate_growth_manifest(
+        growth_manifest, parent_config, grown_model.config,
+        parent_model.parameter_count(), grown_model.parameter_count(),
+    )
 
     parent_state = payload["model_state"]
     grown_state = grown_model.state_dict()
