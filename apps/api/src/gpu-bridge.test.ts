@@ -28,8 +28,8 @@ test("privileged GPU bridge requests write start and completion audit records", 
   const res = await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } });
   assert.equal(res.status, 200);
   const records = state.db.select().from(auditLog).all().slice(before);
-  assert.ok(records.some((row) => row.action === "admin.request_started" && row.targetId === "/api/admin/gpu-bridge/summary"));
-  assert.ok(records.some((row) => row.action === "admin.request_completed" && row.targetId === "/api/admin/gpu-bridge/summary"));
+  assert.ok(records.some((row: { action: string; targetId: string | null }) => row.action === "admin.request_started" && row.targetId === "/api/admin/gpu-bridge/summary"));
+  assert.ok(records.some((row: { action: string; targetId: string | null }) => row.action === "admin.request_completed" && row.targetId === "/api/admin/gpu-bridge/summary"));
 });
 
 test("gpu bridge admin endpoints require admin and support mocked flow", async () => {
