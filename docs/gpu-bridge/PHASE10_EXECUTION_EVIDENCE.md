@@ -263,3 +263,19 @@ These are source and test additions only. They have **not** been executed in a l
 - The branch remains diverged from master. Do not merge either PR until all conflicting files have been reconciled and the final head has successful CI, DB migration tests, GPU Bridge tests, typecheck, and build.
 
 The live branch comparison immediately before this documentation commit reported Phase 10 at 29 commits ahead and 52 behind master. This documentation commit itself adds one further Phase 10-only commit; re-query GitHub for the authoritative post-commit count.
+
+
+## 13. Worker-report replay enforcement — 2026-11-10
+
+A follow-up route audit found that the durable nonce helper and table existed but the authenticated worker `POST /report` handler did not invoke them. This left the additional retention guarantee disconnected from the real API path once the shorter idempotency response record was removed or expired.
+
+The Phase 10 branch now:
+
+- Calls `consumeProtocolNonce` immediately after a fresh idempotency claim in the worker-report handler.
+- Rejects nonce reuse by a different request with HTTP 409 (`replay_detected`) and abandons only the current claim.
+- Allows the same request ID to reuse its nonce when reclaiming an expired processing lease; owner/lease fencing remains responsible for preventing stale owners from completing or failing the request.
+- Adds unit coverage for same-request lease recovery versus cross-request nonce reuse.
+- Adds an API regression test that sends a valid report, retries it idempotently, deletes the short-lived idempotency row, and verifies that a different request cannot reuse the retained nonce.
+- Clears the replay-nonce table in API test setup to keep tests isolated.
+
+**Verification remains pending.** These changes were committed to the Phase 10 branch, but no local execution or successful Actions run has yet been observed. This does not establish distributed PostgreSQL atomicity, real Colab/GPU execution, or production readiness.
