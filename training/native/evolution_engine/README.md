@@ -14,7 +14,7 @@ Implemented native growth APIs:
 
 The parent checkpoint is never overwritten. The next explicit training stage can resume from the child checkpoint through the existing `train_native(..., resume=...)` flow.
 
-This package does not yet implement the autonomous orchestrator, experiment search, checkpoint promotion, or unattended publishing. No GPU training is started by these APIs.
+The package now includes an initial deterministic Core coordination planner. It builds an operator work queue from persisted experiment states but does not execute jobs, mutate lifecycle state, promote checkpoints, or publish artifacts. Experiment search and unattended publishing remain unimplemented. No GPU training is started by these APIs.
 
 ## Model artifact destination
 
@@ -112,3 +112,18 @@ This is an initial evidence registry, not a complete research agent. Source
 discovery/fetching, citation extraction, claim verification, multi-source
 synthesis, access-control integration, rights review workflow, and a governed
 research-to-experiment proposal path remain future work.
+
+
+## Core Orchestrator — initial coordination kernel
+
+`core.py` adds a deterministic, read-only work planner over the persistent experiment registry:
+
+- proposed experiments are queued for explicit operator approval;
+- approved experiments are queued for a separate execution grant;
+- running experiments are flagged for execution-status review, never auto-resumed;
+- completed experiments are queued for evaluation review;
+- evaluated experiments are queued for promotion review;
+- terminal experiments are never reopened automatically;
+- output ordering and action counts are deterministic, and the planner does not mutate registry state.
+
+This is the first Core coordination kernel, not a complete autonomous supervisor. It does not launch workers, schedule GPU capacity, fetch research, ingest memory into training, execute evaluation, promote a champion, or perform recovery. Those actions remain separate, explicitly authorized workflows.
