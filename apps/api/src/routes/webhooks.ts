@@ -26,7 +26,7 @@ export function verifyQvaPayWebhookSignature(secret: string, raw: string, header
 }
 
 webhooks.post("/qvapay", async (c) => {
-  const secret = process.env.QVPAY_WEBHOOK_SECRET || process.env.QVPAY_APP_SECRET;
+  const secret = process.env.QVPAY_APP_SECRET;
   if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
   const raw = await c.req.text();
   if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
