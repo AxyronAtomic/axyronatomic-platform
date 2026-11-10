@@ -10,7 +10,7 @@ function addColumn(sqlite: Database.Database, table: string, col: string, ddl: s
 
 const CORE_DDL = `
 CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
+  id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT, password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active',
   email_verified_at INTEGER, terms_accepted_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
@@ -97,6 +97,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_idem_nonce_uniq ON protocol_idempoten
 `;
 
 function additiveColumns(sqlite: Database.Database) {
+  addColumn(sqlite, "users", "display_name", "display_name TEXT");
   addColumn(sqlite, "worker_sessions", "readiness", "readiness TEXT NOT NULL DEFAULT 'simulated'");
   addColumn(sqlite, "worker_sessions", "token_expires_at", "token_expires_at INTEGER");
   addColumn(sqlite, "worker_sessions", "token_revoked_at", "token_revoked_at INTEGER");
@@ -228,6 +229,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS protocol_replay_nonce_uniq
 CREATE INDEX IF NOT EXISTS protocol_replay_nonce_expiry_idx
   ON protocol_replay_nonces(expires_at);
 `) },
+  { id: "0008_invoice_provider_unique", up: sqlite => sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS invoices_provider_invoice_unique ON invoices(provider_invoice_id) WHERE provider_invoice_id IS NOT NULL") },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

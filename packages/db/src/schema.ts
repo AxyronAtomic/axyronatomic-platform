@@ -4,6 +4,7 @@ import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
+  displayName: text("display_name"),
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
   status: text("status", { enum: ["active", "suspended", "blocked"] }).notNull().default("active"),
@@ -91,7 +92,9 @@ export const invoices = sqliteTable("invoices", {
   metaJson: text("meta_json"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   paidAt: integer("paid_at", { mode: "timestamp_ms" }),
-});
+}, (t) => ({
+  providerInvoiceUnique: uniqueIndex("invoices_provider_invoice_unique").on(t.providerInvoiceId).where(sql`${t.providerInvoiceId} is not null`),
+}));
 
 export const gpuJobs = sqliteTable("gpu_jobs", {
   id: text("id").primaryKey(),

@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, eq, gt, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
+import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 
 export const auth = new Hono<Authed>();
@@ -57,13 +58,38 @@ auth.post("/register", async (c) => {
       await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
     });
-    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+    const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
+    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
   }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
   state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
   const token = createAuthTokenSqlite(id, "email_verify", 24 * 3600_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
-  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery: "pending_provider", ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+  const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
+  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+});
+
+
+auth.post("/email-verification/request", async (c) => {
+  const parsed = z.object({ email: emailSchema }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const exposeDevTokens = shouldExposeDevAuthTokens(process.env as Record<string, string | undefined>);
+  if (isPg()) {
+    const user = (await pg().query(`SELECT id,email,email_verified_at FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email])).rows[0];
+    if (user && !user.email_verified_at) {
+      const token = await createAuthTokenPg(user.id, "email_verify", 24 * 60 * 60_000);
+      await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+      return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
+    }
+    return c.json({ ok: true });
+  }
+  const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
+  if (user && !user.emailVerifiedAt) {
+    const token = createAuthTokenSqlite(user.id, "email_verify", 24 * 60 * 60_000);
+    await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+    return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
+  }
+  return c.json({ ok: true });
 });
 
 auth.post("/verify-email", async (c) => {
@@ -92,18 +118,20 @@ auth.post("/password-reset/request", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ email: emailSchema }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const response = { ok: true, delivery: "pending_provider" as const };
+  const response = { ok: true };
   if (isPg()) {
     const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
     if (!u.rowCount) return c.json(response);
     const token = await createAuthTokenPg(u.rows[0].id, "password_reset", 30 * 60_000);
     await pg().query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_requested','user',$2,$3)`, [randomUUID(), u.rows[0].id, new Date()]);
+    await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
     return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
   }
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   if (!user) return c.json(response);
   const token = createAuthTokenSqlite(user.id, "password_reset", 30 * 60_000);
   state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
+  await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
   return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
 
@@ -142,9 +170,11 @@ auth.post("/login", async (c) => {
     const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
     if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
     const u = (await pg().query(`SELECT * FROM users WHERE email=$1 LIMIT 1`, [email])).rows[0];
-    const ok = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    const credentialsOk = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    const ok = credentialsOk && !!u.email_verified_at;
     await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
-    if (!ok || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    if (!credentialsOk || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    if (!u.email_verified_at) return c.json({ ok: false, error: "email_not_verified" }, 403);
     const token = makeToken(); const sessionId = randomUUID();
     await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
     return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
@@ -152,9 +182,11 @@ auth.post("/login", async (c) => {
   const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();
   if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
   const user = state.db.select().from(users).where(eq(users.email, email)).get();
-  const ok = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
+  const credentialsOk = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
+  const ok = credentialsOk && !!user.emailVerifiedAt;
   state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
-  if (!ok || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (!credentialsOk || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (!user.emailVerifiedAt) return c.json({ ok: false, error: "email_not_verified" }, 403);
   const token = makeToken(); const sessionId = randomUUID();
   state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
@@ -198,5 +230,56 @@ auth.post("/logout-all", requireAuth, async (c) => {
 
 auth.get("/me", requireAuth, async (c) => {
   const u = c.get("user") as any;
-  return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
+  return c.json({ ok: true, user: { id: u.id, email: u.email, displayName: u.displayName ?? u.display_name ?? null, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
+});
+
+
+auth.get("/activity", requireAuth, async (c) => {
+  const user = c.get("user") as any;
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT action, target_type, target_id, created_at
+       FROM audit_log WHERE actor_user_id=$1
+       ORDER BY created_at DESC LIMIT 100`,
+      [user.id],
+    );
+    return c.json({ ok: true, activity: result.rows });
+  }
+  const rows = state.db.select({
+    action: auditLog.action,
+    targetType: auditLog.targetType,
+    targetId: auditLog.targetId,
+    createdAt: auditLog.createdAt,
+  }).from(auditLog)
+    .where(eq(auditLog.actorUserId, user.id))
+    .orderBy(desc(auditLog.createdAt))
+    .limit(100)
+    .all();
+  return c.json({ ok: true, activity: rows });
+});
+
+
+auth.patch("/profile", requireAuth, async (c) => {
+  const parsed = z.object({ displayName: z.string().trim().min(1).max(80) }).safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_profile" }, 400);
+  const user = c.get("user") as any;
+  const now = new Date();
+  if (isPg()) {
+    const result = await pg().query(
+      `UPDATE users SET display_name=$1,updated_at=$2 WHERE id=$3 RETURNING id,email,display_name`,
+      [parsed.data.displayName, now, user.id],
+    );
+    if (!result.rowCount) return c.json({ ok: false, error: "user_not_found" }, 404);
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.profile_updated','user',$2,$3::jsonb,$4)`,
+      [randomUUID(), user.id, JSON.stringify({ fields: ["displayName"] }), now],
+    );
+    return c.json({ ok: true, user: result.rows[0] });
+  }
+  state.db.update(users).set({ displayName: parsed.data.displayName, updatedAt: now }).where(eq(users.id, user.id)).run();
+  state.db.insert(auditLog).values({
+    id: randomUUID(), actorUserId: user.id, action: "user.profile_updated", targetType: "user",
+    targetId: user.id, metaJson: JSON.stringify({ fields: ["displayName"] }), createdAt: now,
+  }).run();
+  return c.json({ ok: true, user: { id: user.id, email: user.email, displayName: parsed.data.displayName } });
 });
