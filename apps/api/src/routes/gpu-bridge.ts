@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
-import { getDb, isPostgresRuntime } from "../lib/state.ts";
+import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
@@ -10,13 +10,31 @@ import {
 
 export const gpuBridge = new Hono<Authed>();
 gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
-  // These administrative controllers are still synchronous SQLite implementations.
-  // Fail closed in PostgreSQL mode rather than touching the null SQLite handle.
-  if (isPostgresRuntime()) return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
+  // Mutating admin controllers below remain SQLite-only. Read-only summary has
+  // an explicit PostgreSQL implementation and is safe to serve in either mode.
+  if (isPostgresRuntime() && !(c.req.method === "GET" && c.req.path.endsWith("/summary"))) {
+    return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
+  }
   await next();
 });
 
-gpuBridge.get("/summary", (c) => {
+gpuBridge.get("/summary", async (c) => {
+  if (isPostgresRuntime()) {
+    const pg = getPg();
+    const [workers, experiments, jobs] = await Promise.all([
+      pg.query("SELECT * FROM worker_sessions ORDER BY created_at DESC"),
+      pg.query("SELECT * FROM training_experiments ORDER BY created_at DESC"),
+      pg.query("SELECT * FROM training_jobs ORDER BY created_at DESC"),
+    ]);
+    return c.json({
+      ok: true,
+      workers: workers.rows,
+      experiments: experiments.rows,
+      jobs: jobs.rows,
+      status: "gpu_bridge_postgres_read_only_admin",
+      realColabValidated: false,
+    });
+  }
   const db = getDb();
   return c.json({ ok: true, workers: listWorkers(db), experiments: listExperiments(db), jobs: listJobs(db), status: "gpu_bridge_base_local_only", realColabValidated: false });
 });
