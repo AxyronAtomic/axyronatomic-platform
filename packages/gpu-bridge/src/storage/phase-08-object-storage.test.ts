@@ -63,3 +63,31 @@ test("resumes parts, enforces worker/job isolation and verifies receipt", async 
   const verified = await verifyTransferReceipt(storage, session.objectKey + ".receipt.json");
   assert.equal(verified.ok, true);
 });
+
+test("refuses to issue a receipt when committed object bytes differ from provider metadata", async () => {
+  const base = memoryMultipartStore();
+  const storage: ObjectStorageProvider = {
+    ...base,
+    async completeMultipart(input) {
+      const completed = await base.completeMultipart(input);
+      await base.put({ key: input.key, bytes: new TextEncoder().encode("tampered-after-commit") });
+      return completed;
+    },
+  };
+  const sessions = new MemorySessions();
+  const service = new ResumableObjectTransfers(storage, sessions, async () => true);
+  const data = new TextEncoder().encode("original-payload");
+  const session = await service.start({
+    workerId: "worker-verify", jobId: "job-verify", objectKey: "jobs/job-verify/file.bin",
+    totalBytes: data.byteLength, expectedSha256: hash(data), partSizeBytes: 5 * 1024 * 1024,
+  });
+  await service.resumePart({
+    transferId: session.id, workerId: "worker-verify", jobId: "job-verify",
+    partNumber: 1, bytes: data,
+  });
+  await assert.rejects(
+    service.complete({ transferId: session.id, workerId: "worker-verify", jobId: "job-verify" }),
+    /transfer_committed_object_integrity_mismatch/,
+  );
+  assert.equal(await storage.get(session.objectKey + ".receipt.json"), null);
+});
