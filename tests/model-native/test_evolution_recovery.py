@@ -21,10 +21,19 @@ class RecoveryPlannerTests(unittest.TestCase):
         plan = plan_recovery(
             self.make_record(ExperimentState.RUNNING),
             checkpoint_status=CheckpointStatus.VALID,
+            execution_is_confirmed_interrupted=True,
         )
         self.assertEqual(plan.action, RecoveryAction.RESUME_FROM_VERIFIED_CHECKPOINT)
         self.assertTrue(plan.requires_operator_approval)
         self.assertFalse(plan.execution_permitted)
+
+    def test_running_record_without_confirmed_interruption_never_resumes(self):
+        plan = plan_recovery(
+            self.make_record(ExperimentState.RUNNING),
+            checkpoint_status=CheckpointStatus.VALID,
+        )
+        self.assertEqual(plan.action, RecoveryAction.REQUIRE_MANUAL_RECOVERY_ASSESSMENT)
+        self.assertEqual(plan.reason_code, "execution_not_confirmed_interrupted")
 
     def test_missing_or_corrupt_checkpoint_is_quarantined(self):
         for status in (CheckpointStatus.MISSING, CheckpointStatus.CORRUPT):
