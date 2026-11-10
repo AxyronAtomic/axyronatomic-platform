@@ -529,3 +529,22 @@ No real object-store upload or checksum verification is performed by this admin 
 Updated the summary status label from `gpu_bridge_postgres_read_only_admin` to `gpu_bridge_postgres_admin_partial`, because the API now supports several PostgreSQL mutations while still intentionally blocking unported operations. This avoids describing the PostgreSQL admin surface as read-only when that is no longer accurate.
 
 Commit: `53ba320`.
+
+## 25. Reconciliation audit against current master — 2026-11-10
+
+- Current master inspected: 0d7f1302d6314291a41bb52103fcfff73bb0eeb2.
+- Merge base: d28e3bb188f585d468709d51e50c12595029a250.
+- Phase branch head at this audit: 28d78b528457ae698ec6e3483c4d09f2392a481c.
+- Git history remains divergent: Phase branch is 130 commits ahead and 121 behind current master. No merge commit has been created and no branch ref has been force-updated.
+- The Phase branch CI workflow was restored to the current master workflow, including the phase-branch push trigger, Edge import graph guard, API edge adapter tests, Cloudflare Workers dry run, PostgreSQL integration job, and native-torch exclusion on phase branches.
+- PostgreSQL migration loading was traced through packages/db/src/postgres.ts to loadCorePgMigrations() in packages/db/src/migrate-postgres.ts. The loader discovers numbered SQL files, so 0006_gpu_bridge_replay_nonces.sql is included by the existing migration mechanism. The SQLite counterpart is registered as 0007_gpu_bridge_replay_nonces in migrator.ts.
+- A static three-way comparison was performed for the PR changed paths using the merge base, current master, and Phase branch. Overlapping edits needing deliberate manual reconciliation were detected in:
+  - apps/api/src/routes/gpu-bridge-worker.ts
+  - packages/db/src/db.test.ts
+  - packages/db/src/migrator.ts
+  - packages/gpu-bridge/src/communication/idempotency.ts
+  - packages/gpu-bridge/src/index.ts
+  - packages/gpu-bridge/src/phase6.test.ts
+- Remaining Phase-only files and non-overlapping changes still require review as part of the final merge tree; this static comparison is not a substitute for a local Git merge or compiler/test run.
+- No TypeScript, unit, integration, build, or CI result is claimed. At the time of this record, GitHub reported no status checks or PR workflow runs for the branch head.
+- Acceptance remains blocked until the six overlapping files are reconciled, the complete merged tree is reviewed, and the restored CI suite passes. No GPU/Colab execution, deployment, production database operation, or paid resource was started.
