@@ -38,6 +38,20 @@ class ExperimentContractTests(unittest.TestCase):
         )
         self.assertNotEqual(self.spec.experiment_id(), changed.experiment_id())
 
+    def test_experiment_configuration_is_deeply_immutable(self):
+        nested = {"architecture": {"layers": [2, 4]}}
+        spec = ExperimentSpec(
+            source_commit="a" * 40, config=nested, seed=3,
+            corpus_sha256="b" * 64, tokenizer_sha256="c" * 64,
+        )
+        original_id = spec.experiment_id()
+        nested["architecture"]["layers"].append(8)
+        self.assertEqual(spec.experiment_id(), original_id)
+        with self.assertRaises(TypeError):
+            spec.config["new"] = "mutation"
+        with self.assertRaises(TypeError):
+            spec.config["architecture"]["layers"] = (1,)
+
     def test_training_and_selection_splits_are_strictly_separated(self):
         with self.assertRaisesRegex(ValueError, "training_must_use_train_split_only"):
             ExperimentSpec(
