@@ -35,7 +35,7 @@ jobs:
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/repo" \
             zricethezav/gitleaks:v8.24.2 \
-            detect --source=/repo --redact --no-banner --report-format json --report-path=/repo/gitleaks-report.json --exit-code 1
+            detect --source=/repo --gitleaks-ignore-path=/repo/.gitleaksignore --redact --no-banner --report-format json --report-path=/repo/gitleaks-report.json --exit-code 1
           code=$?
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
           exit 0
@@ -67,7 +67,7 @@ jobs:
       - name: Fail on high or critical npm advisories
         run: npm audit --audit-level=high
       - name: Generate CycloneDX SBOM
-        run: npm sbom --sbom-format cyclonedx --output-file sbom.cdx.json
+        run: npm sbom --sbom-format cyclonedx > sbom.cdx.json
       - name: Upload SBOM
         uses: actions/upload-artifact@v4
         with:
