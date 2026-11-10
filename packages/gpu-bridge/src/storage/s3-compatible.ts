@@ -25,8 +25,10 @@ type S3Request = {
 
 const sha256 = (value: Uint8Array | string) =>
   createHash("sha256").update(value).digest("hex");
-const hmac = (key: Buffer | string, value: string, encoding?: "hex" | "base64") =>
-  createHmac("sha256", key).update(value).digest(encoding ?? "hex");
+const hmac = (key: Buffer | string, value: string, encoding?: "hex" | "base64") => {
+  const digest = createHmac("sha256", key).update(value);
+  return encoding ? digest.digest(encoding) : digest.digest();
+};
 const encode = (value: string) =>
   encodeURIComponent(value).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const encodePath = (value: string) => value.split("/").map(encode).join("/");
@@ -157,7 +159,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const kRegion = hmac(kDate, this.region);
     const kService = hmac(kRegion, "s3");
     const kSigning = hmac(kService, "aws4_request");
-    const signature = hmac(kSigning, stringToSign, "hex");
+    const signature = hmac(kSigning, stringToSign, "hex") as string;
     headers.authorization = `AWS4-HMAC-SHA256 Credential=${this.accessKeyId}/${scope}, SignedHeaders=${signedNames.join(";")}, Signature=${signature}`;
 
     const controller = new AbortController();
@@ -166,7 +168,7 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
       const response = await fetch(url, {
         method: input.method,
         headers,
-        body: (typeof payload === "string" ? Buffer.byteLength(payload) : payload.byteLength) ? Buffer.from(payload) : undefined,
+        body: payload.length ? Buffer.from(payload) : undefined,
         signal: controller.signal,
         redirect: "error",
       });
