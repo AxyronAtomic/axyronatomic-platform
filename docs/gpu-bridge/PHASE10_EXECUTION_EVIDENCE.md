@@ -354,3 +354,10 @@ The service now owns the PostgreSQL report flow:
 Added a root-level `packages/gpu-bridge/src/postgres-report.test.ts` case using a fake PostgreSQL pool. It asserts that a first report commits its job write and terminal response, and an exact retry returns the stored response without repeating the job write. The package test command (`node --test --import tsx src/*.test.ts`) includes this root-level test file.
 
 **Verification status:** tests have been authored but not executed in this session. The fake-pool test checks transaction ordering and replay behavior at the service boundary; it is not a substitute for a real isolated-PostgreSQL integration run. Typecheck, API suite, database migrations, full build and CI remain unverified. PostgreSQL admin-route support and complete master/Phase 10 reconciliation remain open gates.
+
+
+### Additional native-PostgreSQL integration test authored
+
+The root-level `postgres-report.test.ts` now also contains an isolated-PostgreSQL integration case (enabled only when `TEST_DATABASE_URL` or `AXYRON_TEST_DATABASE_URL` points to a PostgreSQL test database). It provisions a worker, experiment, assigned job and report authorization; submits a report; then retries the identical request and checks that the job's status and `updated_at` do not change on replay. The test uses the package's isolated-pool/migration helpers and is included by the package's `src/*.test.ts` script.
+
+This integration case is **authored but not run**. No test database was connected in this session. Latest live GitHub check for the PR head: 78 commits ahead / 52 behind master; PR #41 remains open and draft with `mergeable=false`; the head has no associated Actions runs or commit status checks. This is not a CI pass.
