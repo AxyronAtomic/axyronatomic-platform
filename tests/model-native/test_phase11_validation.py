@@ -7,6 +7,9 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.config import AtomicModelConfig
 
+import torch
+from atomic_native.torch_model import AtomicTorchDecoder
+
 
 class NativeConfigValidationTests(unittest.TestCase):
     def test_zero_seed_is_valid_and_reproducible_config_input(self):
@@ -27,38 +30,33 @@ class NativeConfigValidationTests(unittest.TestCase):
                     AtomicModelConfig(dropout=value).validate()
 
 
-try:
-    import torch
-    from atomic_native.torch_model import AtomicTorchDecoder
+class NativeGenerationValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.model = AtomicTorchDecoder(
+            AtomicModelConfig(vocab_size=260, context_length=8, n_layers=1,
+                              d_model=16, n_heads=2, d_ff=32)
+        )
+        self.ids = torch.tensor([[1, 2, 3]], dtype=torch.long)
 
-    class NativeGenerationValidationTests(unittest.TestCase):
-        def setUp(self):
-            self.model = AtomicTorchDecoder(
-                AtomicModelConfig(vocab_size=260, context_length=8, n_layers=1,
-                                  d_model=16, n_heads=2, d_ff=32)
-            )
-            self.ids = torch.tensor([[1, 2, 3]], dtype=torch.long)
+    def test_rejects_invalid_sampling_arguments(self):
+        for kwargs, error in (
+            ({"top_k": -1}, "top_k_must_be_positive_integer"),
+            ({"top_k": 0}, "top_k_must_be_positive_integer"),
+            ({"temperature": 0}, "temperature_must_be_finite_and_positive"),
+            ({"temperature": float("nan")}, "temperature_must_be_finite_and_positive"),
+            ({"max_new_tokens": -1}, "max_new_tokens_must_be_nonnegative_integer"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(ValueError, error):
+                    self.model.generate(self.ids, **kwargs)
 
-        def test_rejects_invalid_sampling_arguments(self):
-            for kwargs, error in (
-                ({"top_k": -1}, "top_k_must_be_positive_integer"),
-                ({"top_k": 0}, "top_k_must_be_positive_integer"),
-                ({"temperature": 0}, "temperature_must_be_finite_and_positive"),
-                ({"temperature": float("nan")}, "temperature_must_be_finite_and_positive"),
-                ({"max_new_tokens": -1}, "max_new_tokens_must_be_nonnegative_integer"),
-            ):
-                with self.subTest(kwargs=kwargs):
-                    with self.assertRaisesRegex(ValueError, error):
-                        self.model.generate(self.ids, **kwargs)
+    def test_valid_top_k_generation(self):
+        output = self.model.generate(self.ids, max_new_tokens=2, top_k=5)
+        self.assertEqual(tuple(output.shape), (1, 5))
 
-        def test_valid_top_k_generation(self):
-            output = self.model.generate(self.ids, max_new_tokens=2, top_k=5)
-            self.assertEqual(tuple(output.shape), (1, 5))
-
-        def test_rejects_mismatched_targets(self):
-            with self.assertRaisesRegex(ValueError, "targets_shape_must_match_input_ids"):
-                self.model(self.ids, torch.ones((1, 2), dtype=torch.long))
-except ImportError:
+    def test_rejects_mismatched_targets(self):
+        with self.assertRaisesRegex(ValueError, "targets_shape_must_match_input_ids"):
+            self.model(self.ids, torch.ones((1, 2), dtype=torch.long))
     pass
 
 

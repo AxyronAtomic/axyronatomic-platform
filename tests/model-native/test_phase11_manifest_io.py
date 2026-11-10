@@ -5,7 +5,7 @@ from atomic_native.corpus import CorpusDocument, build_manifest
 from atomic_native.manifest_io import write_split_files
 class T(unittest.TestCase):
     def test_write_split_files(self):
-        docs=[CorpusDocument(str(i),f"texto autorizado {i}","s","MIT","prov", "written permission") for i in range(5)]
+        docs=[CorpusDocument(str(i),f"texto autorizado {i}","s","MIT","prov", "record:fixture-permission") for i in range(5)]
         m=build_manifest(docs,seed=1)
         with tempfile.TemporaryDirectory() as td:
             meta=write_split_files(m,td)

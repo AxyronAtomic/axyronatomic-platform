@@ -11,7 +11,8 @@ def write_split_files(manifest: dict, out_dir: str):
         with open(p, "w", encoding="utf-8") as f:
             for row in manifest.get(split, []):
                 f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-        paths[split] = {"path": p, "sha256": sha256_text(open(p,"rb").read().decode("utf-8","ignore"))}
+        with open(p, "rb") as handle:
+            paths[split] = {"path": p, "sha256": sha256_text(handle.read().decode("utf-8", "ignore"))}
     meta = {"manifest_sha256": manifest.get("manifest_sha256"), "counts": manifest.get("counts"), "splits": paths}
     with open(os.path.join(out_dir, "splits.meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, sort_keys=True)

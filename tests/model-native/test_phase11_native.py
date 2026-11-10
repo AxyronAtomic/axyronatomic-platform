@@ -37,15 +37,15 @@ class Phase11NativeTests(unittest.TestCase):
 
     def test_corpus_manifest_requires_provenance_and_dedupes(self):
         docs = [
-            CorpusDocument("1", "texto uno", "src", "CC-BY-4.0", "authorized://1", "written permission"),
-            CorpusDocument("2", "texto uno", "src", "CC-BY-4.0", "authorized://2", "written permission"),
-            CorpusDocument("3", "texto dos distinto", "src", "CC-BY-4.0", "authorized://3", "written permission"),
+            CorpusDocument("1", "texto uno", "src", "CC-BY-4.0", "authorized://1", "record:fixture-permission"),
+            CorpusDocument("2", "texto uno", "src", "CC-BY-4.0", "authorized://2", "record:fixture-permission"),
+            CorpusDocument("3", "texto dos distinto", "src", "CC-BY-4.0", "authorized://3", "record:fixture-permission"),
         ]
         m = build_manifest(docs, seed=7)
         self.assertEqual(m["counts"]["cleaned"], 2)
         self.assertTrue(m["manifest_sha256"])
         with self.assertRaises(Exception):
-            build_manifest([CorpusDocument("x", "abcde", "s", "", "p", "written permission")])
+            build_manifest([CorpusDocument("x", "abcde", "s", "", "p", "record:fixture-permission")])
 
     def test_checkpoint_save_load_and_lineage(self):
         cfg = AtomicModelConfig(seed=5, vocab_size=128, context_length=16, n_layers=1, d_model=8, n_heads=2, d_ff=16)

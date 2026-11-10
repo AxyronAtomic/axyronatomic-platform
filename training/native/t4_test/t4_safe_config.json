@@ -1,0 +1,54 @@
+{
+  "audited_engine_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
+  "description": "Small, T4-safe experimental configuration for manual native-engine validation. Not a 10B configuration.",
+  "corpus": {
+    "generator": "training/native/t4_test/generate_tiny_corpus.py",
+    "default_count": 24,
+    "split": [0.8, 0.1, 0.1],
+    "seed": 42,
+    "authorized_non_confidential_fixture": true
+  },
+  "tokenizer": {
+    "type": "byte_bpe_native",
+    "learned_from_split": "train",
+    "vocab_size": 300
+  },
+  "model_config_kwargs": {
+    "context_length": 64,
+    "n_layers": 2,
+    "d_model": 64,
+    "n_heads": 4,
+    "d_ff": 256,
+    "dropout": 0.0,
+    "seed": 42,
+    "init": "random_normal"
+  },
+  "training": {
+    "steps": 4,
+    "batch_size": 2,
+    "grad_accum_steps": 2,
+    "learning_rate": 0.0003,
+    "eval_interval": 2,
+    "eval_batches": 1,
+    "checkpoint_interval": 2,
+    "warmup_steps": 1,
+    "scheduler": "cosine",
+    "precision": "fp16",
+    "device": "cuda",
+    "enforce_memory_check": true,
+    "allow_memory_override": false
+  },
+  "evaluation": {
+    "max_new_tokens": 8,
+    "metric": "completion_token_cross_entropy"
+  },
+  "safety": {
+    "require_t4": true,
+    "stop_if_no_t4": true,
+    "no_pretrained_weights": true,
+    "no_external_tokenizers": true,
+    "no_atomic_1_1": true,
+    "test_split_used_for_training": false,
+    "manual_execution_only": true
+  }
+}

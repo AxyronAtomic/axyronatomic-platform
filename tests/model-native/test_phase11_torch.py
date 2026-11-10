@@ -5,6 +5,10 @@ from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.corpus import CorpusDocument, build_manifest, verify_manifest
 from atomic_native.resource_estimate import estimate_decoder_resources
 
+import torch
+from atomic_native.config import AtomicModelConfig
+from atomic_native.torch_model import AtomicTorchDecoder
+
 class NativeTokenizerTests(unittest.TestCase):
  def test_10b_fp32_adamw_memory_floor_is_not_t4_sized(self):
   estimate=estimate_decoder_resources(vocab_size=50000,context_length=4096,layers=40,width=5120,ff_width=13824,batch_size=1)
@@ -12,7 +16,7 @@ class NativeTokenizerTests(unittest.TestCase):
   self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
   self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
  def test_manifest_requires_authorization_and_detects_tampering(self):
-  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "written permission") for i in range(10)]
+  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
   self.assertEqual(verify_manifest(manifest),manifest["manifest_sha256"])
   altered=dict(manifest); altered["train"]=list(manifest["train"]); altered["train"][0]=dict(altered["train"][0]); altered["train"][0]["text"] += " altered"
@@ -30,43 +34,39 @@ class NativeTokenizerTests(unittest.TestCase):
    path=os.path.join(td,'tokenizer.json'); tok=ByteBPETokenizer.train(['texto autorizado'],vocab_size=280)
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
-try:
- import torch
- from atomic_native.config import AtomicModelConfig
- from atomic_native.torch_model import AtomicTorchDecoder
- class NativeTorchModelTests(unittest.TestCase):
-  def test_random_init_causal_decoder_and_loss(self):
-   cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64,seed=7)
-   model=AtomicTorchDecoder(cfg); ids=torch.randint(0,260,(2,8)); logits,loss=model(ids,ids)
-   self.assertEqual(tuple(logits.shape),(2,8,260)); self.assertTrue(torch.isfinite(loss).item()); self.assertTrue(model.native_random_init)
-   model.eval(); changed=ids.clone(); changed[:, -1]=(changed[:, -1]+1)%260
-   changed_logits,_=model(changed)
-   self.assertTrue(torch.allclose(logits[:, :-1],changed_logits[:, :-1],atol=1e-6))
-  def test_native_training_runs_and_writes_verified_checkpoint(self):
-   import tempfile
-   from atomic_native.torch_train import train_native, load_training_checkpoint
-   from atomic_native.config import sha256_text
-   texts=["AXYRON ATOMIC cybersecurity software engineering reasoning " * 8 for _ in range(4)]
-   validation=["validation document for native model " * 8 for _ in range(3)]
-   tokenizer=ByteBPETokenizer.train(texts,vocab_size=280)
-   cfg=AtomicModelConfig(vocab_size=len(tokenizer),context_length=8,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
-   with tempfile.TemporaryDirectory() as td:
-    result=train_native(cfg,tokenizer,texts,validation,output_dir=td,steps=2,batch_size=2,learning_rate=1e-3,eval_interval=1,eval_batches=1,checkpoint_interval=1,device="cpu",corpus_manifest_hash="test-manifest")
-    checkpoint=os.path.join(td,"checkpoint-last.pt")
-    self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
-    changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
-    changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
-    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
-    with self.assertRaisesRegex(ValueError,"resume_model_config_mismatch"):
-     load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu")
+class NativeTorchModelTests(unittest.TestCase):
+ def test_random_init_causal_decoder_and_loss(self):
+  cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64,seed=7)
+  model=AtomicTorchDecoder(cfg); ids=torch.randint(0,260,(2,8)); logits,loss=model(ids,ids)
+  self.assertEqual(tuple(logits.shape),(2,8,260)); self.assertTrue(torch.isfinite(loss).item()); self.assertTrue(model.native_random_init)
+  model.eval(); changed=ids.clone(); changed[:, -1]=(changed[:, -1]+1)%260
+  changed_logits,_=model(changed)
+  self.assertTrue(torch.allclose(logits[:, :-1],changed_logits[:, :-1],atol=1e-6))
+ def test_native_training_runs_and_writes_verified_checkpoint(self):
+  import tempfile
+  from atomic_native.torch_train import train_native, load_training_checkpoint
+  from atomic_native.config import sha256_text
+  texts=["AXYRON ATOMIC cybersecurity software engineering reasoning " * 8 for _ in range(4)]
+  validation=["validation document for native model " * 8 for _ in range(3)]
+  tokenizer=ByteBPETokenizer.train(texts,vocab_size=280)
+  cfg=AtomicModelConfig(vocab_size=len(tokenizer),context_length=8,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
+  with tempfile.TemporaryDirectory() as td:
+   result=train_native(cfg,tokenizer,texts,validation,output_dir=td,steps=2,batch_size=2,learning_rate=1e-3,eval_interval=1,eval_batches=1,checkpoint_interval=1,device="cpu",corpus_manifest_hash="test-manifest")
+   checkpoint=os.path.join(td,"checkpoint-last.pt")
+   self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
+   changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
+   changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
+   corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
+   with self.assertRaisesRegex(ValueError,"resume_model_config_mismatch"):
+    load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu")
  def test_training_rejects_validation_split_too_short_for_context(self):
-   import tempfile
-   from atomic_native.torch_train import train_native
-   texts=["native atomic training sample " * 8 for _ in range(4)]
-   tokenizer=ByteBPETokenizer.train(texts,vocab_size=280)
-   cfg=AtomicModelConfig(vocab_size=len(tokenizer),context_length=8,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
-   with tempfile.TemporaryDirectory() as td:
-    with self.assertRaisesRegex(ValueError,"validation_tokens_must_exceed_context_length"):
-     train_native(cfg,tokenizer,texts,["tiny"],output_dir=td,steps=1,batch_size=1,device="cpu")
-except ImportError: pass
-if __name__=='__main__': unittest.main()
+  import tempfile
+  from atomic_native.torch_train import train_native
+  texts=["native atomic training sample " * 8 for _ in range(4)]
+  tokenizer=ByteBPETokenizer.train(texts,vocab_size=280)
+  cfg=AtomicModelConfig(vocab_size=len(tokenizer),context_length=8,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
+  with tempfile.TemporaryDirectory() as td:
+   with self.assertRaisesRegex(ValueError,"validation_tokens_must_exceed_context_length"):
+    train_native(cfg,tokenizer,texts,["tiny"],output_dir=td,steps=1,batch_size=1,device="cpu")
+if __name__ == '__main__':
+    unittest.main()

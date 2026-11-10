@@ -3,7 +3,9 @@ import json, os
 from .config import stable_json, sha256_text
 
 
-def write_lineage(path: str, *, config_hash: str, tokenizer_hash: str, corpus_manifest_hash: str, checkpoint_hash: str | None = None, notes: str = ""):
+def write_lineage(path: str, *, config_hash: str, tokenizer_hash: str, corpus_manifest_hash: str,
+                  checkpoint_hash: str | None = None, corpus_verified: bool | None = None,
+                  corpus_api: str | None = None, notes: str = ""):
     payload = {
         "model_name": "AXYRON-ATOMIC-2",
         "lineage_version": "1",
@@ -14,6 +16,8 @@ def write_lineage(path: str, *, config_hash: str, tokenizer_hash: str, corpus_ma
         "config_hash": config_hash,
         "tokenizer_hash": tokenizer_hash,
         "corpus_manifest_hash": corpus_manifest_hash,
+        "corpus_verified": corpus_verified,
+        "corpus_api": corpus_api,
         "checkpoint_hash": checkpoint_hash,
         "notes": notes,
     }
