@@ -43,8 +43,10 @@ function recordExpiry(now: number, ttlMs: number) { return new Date(now + ttlMs)
 function getSqlite(db: AppDb): any { return (db as any)._sqlite ?? (db as any).sqlite ?? null; }
 function asImmediateTx<T>(db: AppDb, fn: () => T): T {
   const sqlite = getSqlite(db);
-  if (sqlite?.transaction) return sqlite.transaction(fn).immediate();
-  return fn();
+  if (!sqlite?.transaction) {
+    throw new Error("idempotency_atomic_transaction_unavailable");
+  }
+  return sqlite.transaction(fn).immediate();
 }
 
 export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { idempotencyKey?: string }, opts: IdempotencyPolicy = {}): Promise<IdemClaim> {
