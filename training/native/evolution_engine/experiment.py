@@ -142,6 +142,7 @@ class ExperimentRecord:
     state: ExperimentState = ExperimentState.PROPOSED
     revision: int = 0
     decision_log: tuple[str, ...] = ()
+    evidence_sha256: tuple[str, ...] = ()
 
     def validate(self) -> None:
         self.spec.validate()
@@ -151,6 +152,10 @@ class ExperimentRecord:
             raise ValueError("invalid_experiment_revision")
         if not isinstance(self.decision_log, tuple) or any(not isinstance(item, str) or not item.strip() for item in self.decision_log):
             raise ValueError("invalid_experiment_decision_log")
+        if not isinstance(self.evidence_sha256, tuple):
+            raise ValueError("invalid_experiment_evidence_log")
+        for digest in self.evidence_sha256:
+            _require_sha256(digest, "evidence_sha256")
 
     @property
     def experiment_id(self) -> str:
@@ -163,6 +168,7 @@ def transition_experiment(
     *,
     reason: str,
     operator_execution_grant: bool = False,
+    evidence_sha256: str | None = None,
 ) -> ExperimentRecord:
     """Return a new record after a legal, auditable lifecycle transition.
 
@@ -182,11 +188,17 @@ def transition_experiment(
         raise PermissionError("explicit_operator_execution_grant_required")
     if target != ExperimentState.RUNNING and operator_execution_grant:
         raise ValueError("execution_grant_only_valid_when_starting_run")
+    evidence_required_states = {ExperimentState.COMPLETED, ExperimentState.EVALUATED, ExperimentState.PROMOTED}
+    if target in evidence_required_states:
+        _require_sha256(evidence_sha256, "transition_evidence_sha256")
+    elif evidence_sha256 is not None:
+        _require_sha256(evidence_sha256, "transition_evidence_sha256")
     updated = replace(
         record,
         state=target,
         revision=record.revision + 1,
         decision_log=record.decision_log + (reason.strip(),),
+        evidence_sha256=record.evidence_sha256 + ((evidence_sha256,) if evidence_sha256 is not None else ()),
     )
     updated.validate()
     return updated
@@ -200,4 +212,5 @@ def experiment_record_to_dict(record: ExperimentRecord) -> dict[str, Any]:
         "state": record.state.value,
         "revision": record.revision,
         "decision_log": list(record.decision_log),
+        "evidence_sha256": list(record.evidence_sha256),
     }
