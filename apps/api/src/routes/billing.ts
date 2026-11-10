@@ -32,6 +32,12 @@ billing.post("/credits/purchase-intent", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ credits: z.number().int().min(1).max(100000), amountCents: z.number().int().min(0).max(10000000), currency: z.string().default("USD"), description: z.string().max(255).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const unitCents = Math.max(1, Number(process.env.CREDIT_UNIT_CENTS || "100"));
+  const expectedAmountCents = parsed.data.credits * unitCents;
+  if (parsed.data.amountCents > 0 && parsed.data.amountCents !== expectedAmountCents) {
+    return c.json({ ok: false, error: "amount_mismatch_local_pricing", expectedAmountCents }, 400);
+  }
+  const amountCents = parsed.data.amountCents > 0 ? parsed.data.amountCents : expectedAmountCents;
   const userId = c.get("user").id;
   const localId = randomUUID();
   const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
@@ -43,7 +49,7 @@ billing.post("/credits/purchase-intent", async (c) => {
     try {
       const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
       const res = await client.createInvoiceV2({
-        amount: parsed.data.amountCents / 100,
+        amount: amountCents / 100,
         description: (parsed.data.description || `AXYRON ATOMIC credits ${parsed.data.credits}`).slice(0, 255),
         remote_id: localId,
         webhook: process.env.QVPAY_WEBHOOK_CALLBACK_URL || undefined,
@@ -62,12 +68,12 @@ billing.post("/credits/purchase-intent", async (c) => {
   if (isPg()) {
     await tx(async (cx) => {
       await cx.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,provider_invoice_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'credits',$3,$4,'pending','qvapay',$5,$6,$7::jsonb,$8)`,
-        [localId, userId, parsed.data.amountCents, parsed.data.currency, providerInvoiceId ?? null, `intent:${localId}`, meta, now]);
+        [localId, userId, amountCents, parsed.data.currency, providerInvoiceId ?? null, `intent:${localId}`, meta, now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.created','invoice',$3,$4::jsonb,$5)`,
         [randomUUID(), userId, localId, JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), now]);
     });
   } else {
-    state.db.insert(invoices).values({ id: localId, userId, kind: "credits", amountCents: parsed.data.amountCents, currency: parsed.data.currency, status: "pending", provider: "qvapay", providerInvoiceId, idempotencyKey: `intent:${localId}`, metaJson: meta, createdAt: now }).run();
+    state.db.insert(invoices).values({ id: localId, userId, kind: "credits", amountCents, currency: parsed.data.currency, status: "pending", provider: "qvapay", providerInvoiceId, idempotencyKey: `intent:${localId}`, metaJson: meta, createdAt: now }).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "invoice.created", targetType: "invoice", targetId: localId, metaJson: JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), createdAt: now }).run();
   }
   return c.json({ ok: true, invoiceId: localId, provider: "qvapay", providerStatus, providerInvoiceId, paymentUrl, credits: parsed.data.credits, message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret." }, 202);

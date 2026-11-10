@@ -167,3 +167,20 @@ auth.get("/me", requireAuth, async (c) => {
   const u = c.get("user") as any;
   return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
 });
+
+auth.get("/sessions", requireAuth, async (c) => {
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const r = await pg().query(`SELECT id, created_at, expires_at, revoked_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50`, [userId]);
+    return c.json({ ok: true, sessions: r.rows });
+  }
+  const rows = state.db.select({ id: sessions.id, createdAt: sessions.createdAt, expiresAt: sessions.expiresAt, revokedAt: sessions.revokedAt }).from(sessions).where(eq(sessions.userId, userId)).all();
+  return c.json({ ok: true, sessions: rows });
+});
+
+auth.post("/logout-all", requireAuth, async (c) => {
+  const userId = c.get("user").id; const now = new Date();
+  if (isPg()) await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, userId]);
+  else state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt))).run();
+  return c.json({ ok: true });
+});
