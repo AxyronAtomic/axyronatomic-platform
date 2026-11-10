@@ -331,3 +331,8 @@ Validation status:
 - No TypeScript typecheck, unit test, PostgreSQL integration test or build was executed in this session. The package test script currently targets `src/*.test.ts`; nested persistence integration tests may not be included by that glob. Do not treat test files as passing evidence.
 - A live PostgreSQL database was not available for validating SQL behavior. This path remains subject to native test execution and review.
 - The admin GPU Bridge route family and full branch reconciliation against master remain outstanding. No merge, deployment, VPS operation, real GPU session or provider spend occurred.
+
+
+## 17. PostgreSQL admin-route safety boundary — 2026-11-10
+
+The administrative `/gpu-bridge` route family still uses synchronous SQLite controllers. Added an explicit PostgreSQL-mode guard returning HTTP 503 (`postgres_gpu_bridge_admin_not_integrated`) before any handler can call `getDb()`. This prevents the PostgreSQL runtime's intentionally-null SQLite handle from being accessed accidentally. Administrative worker/experiment/job operations are NOT yet implemented for PostgreSQL; the guard is a fail-closed boundary only.
