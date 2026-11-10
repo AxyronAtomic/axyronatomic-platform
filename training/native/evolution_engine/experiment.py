@@ -10,7 +10,8 @@ from enum import Enum
 import hashlib
 import json
 import re
-from typing import Any
+from typing import Any, Mapping
+from types import MappingProxyType
 
 from .identity import MODEL_NAME
 
@@ -49,6 +50,22 @@ def _canonical_json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
+def _freeze_json(value: Any) -> Any:
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
+def _thaw_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw_json(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json(item) for item in value]
+    return value
+
+
 def _require_sha256(value: str, field: str) -> None:
     if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
         raise ValueError(f"{field}_must_be_lowercase_sha256")
@@ -68,15 +85,24 @@ class ExperimentSpec:
     training_splits: tuple[str, ...] = ("train",)
     selection_splits: tuple[str, ...] = ("validation",)
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.config, dict):
+            raise ValueError("experiment_config_must_be_nonempty_object")
+        try:
+            normalized = json.loads(_canonical_json(self.config))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("experiment_config_must_be_finite_json") from exc
+        object.__setattr__(self, "config", _freeze_json(normalized))
+
     def validate(self) -> None:
         if self.model_name != MODEL_NAME:
             raise ValueError("invalid_experiment_model_name")
         if not isinstance(self.source_commit, str) or not _GIT_SHA_RE.fullmatch(self.source_commit):
             raise ValueError("source_commit_must_be_full_git_sha")
-        if not isinstance(self.config, dict) or not self.config:
+        if not isinstance(self.config, Mapping) or not self.config:
             raise ValueError("experiment_config_must_be_nonempty_object")
         try:
-            _canonical_json(self.config)
+            _canonical_json(_thaw_json(self.config))
         except (TypeError, ValueError) as exc:
             raise ValueError("experiment_config_must_be_finite_json") from exc
         if not isinstance(self.seed, int) or isinstance(self.seed, bool) or not 0 <= self.seed <= 2**32 - 1:
@@ -97,7 +123,7 @@ class ExperimentSpec:
         return {
             "model_name": self.model_name,
             "source_commit": self.source_commit,
-            "config": self.config,
+            "config": _thaw_json(self.config),
             "seed": self.seed,
             "corpus_sha256": self.corpus_sha256,
             "tokenizer_sha256": self.tokenizer_sha256,
