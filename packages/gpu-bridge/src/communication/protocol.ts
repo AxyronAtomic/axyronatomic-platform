@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v3";
 import type { BridgeProtocolEnvelope } from "../types.ts";
 import { canonicalize } from "./canonical.ts";
 import { sha256HexPortable } from "./hash.ts";
