@@ -166,10 +166,11 @@ def compare_validation_reports(
         elif delta < -rule.maximum_regression:
             passed, reason = False, "regression_limit_exceeded"
             failures.append(f"regression_limit_exceeded:{metric}")
+        elif metric == policy.primary_metric:
+            passed, reason = False, "primary_metric_improvement_not_met"
+            failures.append(f"primary_metric_improvement_not_met:{metric}")
         else:
-            passed, reason = False, "minimum_improvement_not_met"
-            if metric == policy.primary_metric:
-                failures.append(f"primary_metric_improvement_not_met:{metric}")
+            passed, reason = True, "within_secondary_metric_regression_tolerance"
         comparisons.append(MetricComparison(metric, old, new, delta, passed, reason))
     if not any(item.metric == policy.primary_metric for item in comparisons):
         failures.append(f"primary_metric_unavailable:{policy.primary_metric}")
