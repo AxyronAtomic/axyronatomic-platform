@@ -314,3 +314,20 @@ Validation limits:
 - Source and migration definitions were inspected against the current phase branch before implementation.
 - No repository checkout or test runner is available in this session. Typecheck, unit tests, integration tests and build have NOT been executed; no passing result is claimed.
 - PostgreSQL worker report/checkpoint/status atomic integration and the admin GPU Bridge routes remain outstanding. The worker API is therefore not yet fully PostgreSQL-compatible or production-ready.
+
+
+## 16. PostgreSQL worker report path — 2026-11-10
+
+Implemented on the Phase 10 branch:
+- Added `packages/gpu-bridge/src/persistence/postgres-report.ts` and exported it from the package entrypoint.
+- The PostgreSQL report path claims the request idempotency owner, checks the durable replay nonce, and executes worker/job authorization plus supported job/checkpoint writes through the same transaction client used to persist the terminal idempotency response.
+- Job status transitions are checked against the GPU Bridge transition table; worker ownership and active authorization/action are rechecked while database rows are locked.
+- Checkpoint payload shape, step, URI, SHA-256 and byte-count constraints are validated before insert. Checkpoints remain unverified/untransferred until the separate integrity/transfer workflow confirms them.
+- The API report route now dispatches to this PostgreSQL implementation in PostgreSQL mode. SQLite behavior remains on the SQLite controller path.
+- Added focused tests for missing/mismatched idempotency-key rejection before database access.
+- Corrected the first PostgreSQL response to match the persisted replay response body.
+
+Validation status:
+- No TypeScript typecheck, unit test, PostgreSQL integration test or build was executed in this session. The package test script currently targets `src/*.test.ts`; nested persistence integration tests may not be included by that glob. Do not treat test files as passing evidence.
+- A live PostgreSQL database was not available for validating SQL behavior. This path remains subject to native test execution and review.
+- The admin GPU Bridge route family and full branch reconciliation against master remain outstanding. No merge, deployment, VPS operation, real GPU session or provider spend occurred.
