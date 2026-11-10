@@ -105,6 +105,21 @@ async function createSubscriptionInvoice(
     subscriptionAction: renewalSubscriptionId ? "renewal" : "new",
     ...(renewalSubscriptionId ? { subscriptionId: renewalSubscriptionId } : {}),
   };
+  const periodEnd = plan.subscription_period_end ?? plan.subscriptionPeriodEnd;
+  const periodKey = renewalSubscriptionId ? String(new Date(periodEnd).getTime()) : new Date().toISOString().slice(0, 10);
+  const idempotencyKey = renewalSubscriptionId
+    ? "sub-intent:" + renewalSubscriptionId + ":" + periodKey
+    : "sub-intent:new:" + userId + ":" + String(plan.id) + ":" + periodKey;
+  let existing: any;
+  if (isPg()) existing = (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0];
+  else existing = state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
+  if (existing) {
+    const rawMeta = existing.meta_json ?? existing.metaJson;
+    const oldMeta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {};
+    return { invoiceId: String(existing.id), providerInvoiceId: existing.provider_invoice_id ?? existing.providerInvoiceId ?? undefined,
+      paymentUrl: oldMeta.paymentUrl, providerStatus: oldMeta.providerStatus ?? "pending_payment",
+      amountCents: Number(existing.amount_cents ?? existing.amountCents), currency: String(existing.currency), planId: String(plan.id), idempotent: true };
+  }
   const metaJson = JSON.stringify(meta);
 
   // Persist the local order before contacting QvaPay. remote_id always maps back
@@ -115,7 +130,7 @@ async function createSubscriptionInvoice(
       await cx.query(
         `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
          VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
-        [localId, userId, priceCents, `sub-intent:${renewalSubscriptionId || localId}`, metaJson, now],
+        [localId, userId, priceCents, idempotencyKey, metaJson, now],
       );
       await cx.query(
         `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
@@ -126,7 +141,7 @@ async function createSubscriptionInvoice(
   } else {
     state.db.insert(invoices).values({
       id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
-      status: "pending", provider: "qvapay", idempotencyKey: `sub-intent:${renewalSubscriptionId || localId}`,
+      status: "pending", provider: "qvapay", idempotencyKey,
       metaJson, createdAt: now,
     }).run();
     state.db.insert(auditLog).values({
