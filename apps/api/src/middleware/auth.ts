@@ -5,6 +5,24 @@ import { state } from "../lib/state.ts";
 import { hashToken } from "../lib/auth.ts";
 
 export type Authed = { Variables: { user: typeof users.$inferSelect; sessionId: string } };
+export type Permission =
+  | "admin:read"
+  | "admin:write"
+  | "billing:manage"
+  | "users:manage"
+  | "credits:adjust"
+  | "inference:recover"
+  | "audit:read";
+
+const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
+  user: [],
+  admin: ["admin:read", "admin:write", "billing:manage", "users:manage", "credits:adjust", "inference:recover", "audit:read"],
+};
+
+/** Unknown roles and permissions are denied by default. */
+export function hasPermission(role: string, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
+}
 
 function mode() { return state.mode as "sqlite" | "postgres"; }
 
@@ -37,9 +55,15 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   await next();
 });
 
-export const requireAdmin = createMiddleware<Authed>(async (c, next) => {
-  await requireAuth(c, async () => {});
-  if (c.res.status >= 400) return c.res;
-  if (c.get("user").role !== "admin") return c.json({ ok: false, error: "forbidden" }, 403);
-  await next();
-});
+/** Must be mounted after requireAuth so the authenticated principal is available. */
+export function requirePermission(permission: Permission) {
+  return createMiddleware<Authed>(async (c, next) => {
+    const user = c.get("user");
+    if (!user || !hasPermission(String(user.role), permission)) {
+      return c.json({ ok: false, error: "forbidden", requiredPermission: permission }, 403);
+    }
+    await next();
+  });
+}
+
+export const requireAdmin = requirePermission("admin:read");
