@@ -2,7 +2,7 @@ from __future__ import annotations
 from dataclasses import dataclass, asdict
 import hashlib, json, math, random
 
-MODEL_NAME = "AXYRON-ATOMIC-2"
+MODEL_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
 ARCH = "transformer-decoder-only"
 
 FORBIDDEN_VERSION_MARKERS = (
