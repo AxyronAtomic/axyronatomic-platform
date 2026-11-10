@@ -92,24 +92,40 @@ export async function claimIdempotentRequest(db: AppDb, env: IdempotencyEnv & { 
 
 function safeJson(s: string) { try { return JSON.parse(s); } catch { return { ok: false, error: "corrupt_idempotent_response" }; } }
 
-export function completeIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = DEFAULT_TTL_MS) {
-  const now = new Date();
-  db.update(protocolIdempotency).set({ status: "completed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: new Date(Date.now() + ttlMs), expiresAt: new Date(Date.now() + ttlMs) as any, updatedAt: now } as any)
-    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+function didChangeRows(result: unknown): boolean {
+  const outcome = result as { changes?: number; rowCount?: number } | null;
+  return (outcome?.changes ?? outcome?.rowCount ?? 0) > 0;
 }
 
-export function failIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = TERMINAL_ERROR_TTL_MS) {
+/**
+ * Returns true only when this owner successfully committed the terminal response.
+ * A false result means the lease expired, ownership changed, or the row was already terminal.
+ */
+export function completeIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = DEFAULT_TTL_MS): boolean {
   const now = new Date();
-  db.update(protocolIdempotency).set({ status: "failed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: new Date(Date.now() + ttlMs), expiresAt: new Date(Date.now() + ttlMs) as any, updatedAt: now, lastError: typeof body === "object" && body && "error" in (body as any) ? String((body as any).error).slice(0, 200) : null } as any)
+  const expiresAt = new Date(now.getTime() + ttlMs);
+  const result = db.update(protocolIdempotency).set({ status: "completed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: expiresAt, expiresAt: expiresAt as any, updatedAt: now } as any)
     .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+  return didChangeRows(result);
 }
 
-export function abandonIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string) {
-  // Used only when authorization fails before mutation and we want to avoid poisoning the key for a later legitimate caller.
-  // Safe only for owner; leaves no terminal response but releases processing row so same identity can be retried if appropriate by caller policy.
+/** Returns true only when the current, unexpired owner successfully records the failure. */
+export function failIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string, status: number, body: unknown, ttlMs = TERMINAL_ERROR_TTL_MS): boolean {
   const now = new Date();
-  db.delete(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any))).run();
-  void now;
+  const expiresAt = new Date(now.getTime() + ttlMs);
+  const result = db.update(protocolIdempotency).set({ status: "failed" as any, responseStatus: status, responseJson: JSON.stringify(body), ownerToken: null as any, leaseExpiresAt: null as any, recordExpiresAt: expiresAt, expiresAt: expiresAt as any, updatedAt: now, lastError: typeof body === "object" && body && "error" in (body as any) ? String((body as any).error).slice(0, 200) : null } as any)
+    .where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+  return didChangeRows(result);
+}
+
+/**
+ * Releases an idempotency claim only while its lease is still valid.
+ * An expired owner must not delete a claim that may be reclaimed by another worker.
+ */
+export function abandonIdempotentRequest(db: AppDb, workerSessionId: string, requestId: string, ownerTokenValue: string): boolean {
+  const now = new Date();
+  const result = db.delete(protocolIdempotency).where(and(eq(protocolIdempotency.workerSessionId, workerSessionId), eq(protocolIdempotency.requestId, requestId), eq(protocolIdempotency.ownerToken as any, ownerTokenValue), eq(protocolIdempotency.status, "processing" as any), gt(protocolIdempotency.leaseExpiresAt as any, now))).run();
+  return didChangeRows(result);
 }
 
 // Compatibility export name kept; prefer claimIdempotentRequest/complete/fail.
