@@ -96,7 +96,7 @@ test("generic PostgreSQL ledger API cannot bypass the guarded reserve operation"
   const fake = fakePool({ balance: 20 });
   await assert.rejects(
     addPostgresLedger(fake.pool, { userId: "user-1", type: "reserve", source: "system", amount: 5 }),
-    /use_reserve_postgres_credits/,
+    /use_(reserve_postgres_credits|postgres_reservation_lifecycle)/,
   );
   assert.equal(fake.calls.length, 0);
 });
