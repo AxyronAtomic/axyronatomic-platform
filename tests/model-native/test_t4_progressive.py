@@ -35,7 +35,7 @@ class T4ProgressiveConfigTests(unittest.TestCase):
         self.assertEqual(plan["merge_commit_pr16"], config.MERGE_COMMIT_PR16)
         self.assertEqual(config.validate_plan(plan), [])
         self.assertFalse(plan["publish"]["enabled"])
-        self.assertEqual(plan["release_gates"], {
+        self.assertEqual(plan["release_gate"], {
             "model_architecture_complete": False,
             "training_and_evaluation_complete": False,
             "operator_release_approved": False,
