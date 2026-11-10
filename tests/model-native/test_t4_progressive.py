@@ -143,10 +143,24 @@ class T4ProgressivePublishTests(unittest.TestCase):
             self.assertFalse(rec["published"])
             self.assertEqual(rec["reason"], "publish_disabled")
 
+    def test_publish_enabled_without_release_gate_does_not_attempt_upload(self):
+        with tempfile.TemporaryDirectory() as d:
+            run_dir, summary = self._make_verified_run_dir(d)
+            plan = config.default_plan(publish_enabled=True)
+            rec = publish.publish_verified_checkpoint(run_dir, summary, plan, "e", "p", "m")
+            self.assertFalse(rec["attempted"])
+            self.assertFalse(rec["published"])
+            self.assertEqual(rec["reason"], "release_gate_not_satisfied")
+
     def test_publish_enabled_without_token_does_not_attempt_upload(self):
         with tempfile.TemporaryDirectory() as d:
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
+            plan["release_gate"] = {
+                "model_architecture_complete": True,
+                "training_and_evaluation_complete": True,
+                "operator_release_approved": True,
+            }
             plan["publish"]["every_n_successful_runs"] = 1
             for k in ("HF_TOKEN", "HUGGINGFACE_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
                 os.environ.pop(k, None)
@@ -158,6 +172,11 @@ class T4ProgressivePublishTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
+            plan["release_gate"] = {
+                "model_architecture_complete": True,
+                "training_and_evaluation_complete": True,
+                "operator_release_approved": True,
+            }
             plan["publish"]["every_n_successful_runs"] = 1
             os.environ['HF_TOKEN'] = 'secret-test-token-value'
             try:
