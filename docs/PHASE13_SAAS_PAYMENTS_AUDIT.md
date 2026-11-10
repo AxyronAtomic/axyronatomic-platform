@@ -168,3 +168,12 @@ The successful CI run `42853831652` predates these latest account and migration 
 - No authenticated provider request or real payment was executed.
 
 **Remaining:** paginated `POST /v2/transactions` account reconciliation, checkpoints/watermarks, durable mismatch queue, retry/backoff and operator resolution. Per-invoice reconciliation is implemented but unverified against a live or sandbox QvaPay account.
+
+
+## 11. Paginated account reconciliation update — 2026-11-10
+
+- Added admin-only `POST /api/admin/qvapay/reconcile-page` using the documented `POST /v2/transactions` page/take contract (maximum 100).
+- It matches provider rows to local invoices by `remote_id`, validates provider UUID, status and amount, and reuses the same signed webhook processor for eligible paid/cancelled rows.
+- Unknown transactions and pending states are ignored; mismatches are audited; page totals and the operator-selected page are audited.
+- Admin UI can process the next page manually. Persistent page checkpoints/watermarks, automatic scheduler, retry policy and durable mismatch resolution remain outstanding.
+- No authenticated QvaPay API request was made during implementation.
