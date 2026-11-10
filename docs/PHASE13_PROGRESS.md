@@ -25,7 +25,7 @@ These are engineering estimates, not certification:
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 26 test cases, including a concurrent duplicate-callback regression test added in commit `a9f556f`. CI run `42855687999` passed on earlier code head `f895c15`: typecheck, all tests, workspace builds, isolated PostgreSQL integration and native-torch tests/smoke pipeline. That run covered 24 API test cases. The zero-price subscription guard and its regression test were followed by a concurrent duplicate-callback test. The latest code commit is `a9f556f`; a fresh CI run has not yet been returned by the commit-workflow lookup. The prior run `42856457701` passed both jobs (typecheck, tests, workspace builds, isolated PostgreSQL integration, native-torch tests and smoke pipeline), but it predates the concurrent callback test. Do not treat it as validation of the latest code commit.
+The API test file currently defines 26 test cases, including a concurrent duplicate-callback regression test added in commit `a9f556f`. CI run `42855687999` passed on earlier code head `f895c15`: typecheck, all tests, workspace builds, isolated PostgreSQL integration and native-torch tests/smoke pipeline. That run covered 24 API test cases. The zero-price subscription guard and its regression test were followed by a concurrent duplicate-callback test. The latest code commit is `a9f556f`; fresh CI run `42857364449` is now running on the PR head; its test and native-torch jobs have not completed yet. The prior run `42856457701` passed both jobs (typecheck, tests, workspace builds, isolated PostgreSQL integration, native-torch tests and smoke pipeline), but it predates the concurrent callback test. Do not treat it as validation of the latest code commit.
 
 ## Work-package breakdown
 
@@ -89,7 +89,7 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 | `phase/10-gpu-bridge` | 14 | 0 | 4 | 222 |
 | `phase/11-native-model` | 38 | 0 | 21 | 352 |
 | `phase/12-commercial-inference` | 20 | 0 | 10 | 239 |
-| `phase/13-saas-payments` | 87 | 0 | 25 | 1,685 |
+| `phase/13-saas-payments` | 88 | 0 | 25 | 1,685 |
 | `phase/14-security-quality` | 57 | 0 | 29 | 825 |
 | `phase/15-production-launch` | 7 | 0 | 5 | 312 |
 
@@ -97,7 +97,7 @@ Latest GitHub comparison against `master` (commit counts are unique commits ahea
 - Phase 9 now compares 8 commits ahead but **300 changed files / 21,497 line changes**, with a large number of repository files marked removed. Treat this branch as unsafe to merge until its history/tree is reconciled; do not merge it wholesale.
 - Phase 12 has 17 commits / 8 files not yet integrated into `master`; it modifies inference API, GPU orchestrator and chat integration. Phase 13 does not merge it implicitly.
 - Phase 14 has 50 commits / 26 files and overlaps Phase 13 in `apps/api/src/routes/auth.ts` and `apps/api/src/routes/billing.ts`; reconcile these changes before combining the branches.
-- Phase 13 remains isolated in draft PR #36 to `master`; it is 87 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
+- Phase 13 remains isolated in draft PR #36 to `master`; it is 88 commits ahead, 0 behind, 25 files changed. Do not merge before fresh CI and acceptance.
 - Phase 6, 8, 10, 11 and 15 remain separate branches; do not merge unrelated work into Phase 13.
 - Never modify `main`.
 
