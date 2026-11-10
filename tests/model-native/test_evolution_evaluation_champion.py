@@ -123,6 +123,17 @@ class EvaluationAndChampionTests(unittest.TestCase):
                 connection.execute("DELETE FROM champion_events")
         self.assertEqual(len(self.registry.history()), 1)
 
+    def test_promotion_rejects_checkpoint_hash_not_bound_to_validation_report(self):
+        result = compare_validation_reports(self.incumbent, self.candidate, self.policy)
+        with self.assertRaisesRegex(ChampionPromotionRejectedError, "checkpoint_evidence_mismatch"):
+            self.registry.promote(
+                experiment_id=self.candidate.experiment_id,
+                checkpoint_sha256="9" * 64,
+                validation_report_sha256=self.candidate.report_sha256,
+                comparison=result, expected_revision=None, reason="wrong checkpoint",
+                operator_promotion_approval=True,
+            )
+
     def test_empty_champion_registry_is_explicitly_empty(self):
         with self.assertRaises(ChampionNotFoundError):
             self.registry.current()
