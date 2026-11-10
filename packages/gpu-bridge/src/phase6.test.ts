@@ -93,10 +93,11 @@ test("Phase10: durable worker nonce is consumed once and rejects replay across c
   const nonce = `nonce-${randomUUID()}`;
   const requestId = `request-${randomUUID()}`;
   assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), true);
-  // A retry for the same request may reclaim an expired processing lease.
-  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), true);
+  // A duplicate is rejected unless the caller proves it reclaimed the same processing lease.
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId), false);
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, requestId, 10 * 60_000, true), true);
   // A different request cannot reuse the nonce during its retention window.
-  assert.equal(consumeProtocolNonce(db, w.id, nonce, `request-${randomUUID()}`), false);
+  assert.equal(consumeProtocolNonce(db, w.id, nonce, `request-${randomUUID()}`, 10 * 60_000, true), false);
   sqlite.close();
 });
 
