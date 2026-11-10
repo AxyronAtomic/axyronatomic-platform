@@ -21,3 +21,8 @@ This package does not yet implement the autonomous orchestrator, experiment sear
 The source and training system stay in GitHub. Final approved model weights and release artifacts belong in the Hugging Face organization `AxyronAtomic`, repository `AxyronAtomic/AXYRON-ATOMIC-2`. Do not publish intermediate checkpoints: architecture completion, the approved training/evaluation campaign, evidence verification and explicit operator release approval are all required first.
 
 See [the artifact and Hugging Face release policy](../../../docs/model-native/MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md).
+
+
+## Experiment lifecycle contract
+
+`experiment.py` provides deterministic experiment IDs, deeply immutable specifications, strict train/validation split boundaries, immutable lifecycle records, and approval-gated state transitions. It is deliberately a pure contract layer: no persistence, job scheduling, training launch, metric collection, champion promotion, or publication is implemented by this module.
