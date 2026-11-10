@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { NativeModelConfig } from "../types.ts";
 import { validateNativeModelConfig } from "../experiments/config.ts";
+import { validateAllowedActions } from "../communication/protocol.ts";
+import { validateTtlMinutes } from "../controller/portable.ts";
 
 type PgPoolLike = {
   connect(): Promise<{
@@ -15,7 +17,7 @@ export async function createPgWorker(
   actorUserId: string,
   input: { provider: string; label: string; capabilities?: string[] },
 ) {
-  if (typeof input.provider !== "string" || !input.provider.trim() || input.provider.length > 64) throw new Error("worker_provider_invalid");
+  if (typeof input.provider !== "string" || !["colab", "kaggle", "runpod_training", "local", "other"].includes(input.provider)) throw new Error("worker_provider_invalid");
   if (typeof input.label !== "string" || !input.label.trim() || input.label.length > 160) throw new Error("worker_label_invalid");
   if (input.capabilities !== undefined && (!Array.isArray(input.capabilities) || input.capabilities.length > 64 || input.capabilities.some((v) => typeof v !== "string" || v.length > 96))) {
     throw new Error("worker_capabilities_invalid");
@@ -165,57 +167,65 @@ export async function rotatePgWorkerSessionToken(
 }
 
 
-/** Updates administrative worker liveness only while its credential remains valid. */
-export async function heartbeatPgWorker(pool: PgPoolLike, workerSessionId: string, metrics?: unknown) {
-  const client = await pool.connect();
-  const now = new Date();
-  try {
-    const updated = await client.query(
-      `UPDATE worker_sessions
-       SET status='active', readiness='connected', last_heartbeat_at=$2,
-           last_metrics_json=CASE WHEN $3::jsonb IS NULL THEN last_metrics_json ELSE $3::jsonb END,
-           updated_at=$2
-       WHERE id=$1 AND token_hash IS NOT NULL AND token_revoked_at IS NULL
-         AND (token_expires_at IS NULL OR token_expires_at > $2)
-         AND status IN ('registered','active','stale','disconnected')`,
-      [workerSessionId, now, metrics === undefined ? null : JSON.stringify(metrics)],
-    );
-    if (updated.rowCount !== 1) throw new Error("worker_not_authorized");
-    return { ok: true };
-  } finally {
-    client.release();
-  }
-}
-
-
-/** Creates a validated experiment and audit event in one PostgreSQL transaction. */
-export async function createPgExperiment(
+/** Authorizes one worker for one non-terminal job, with a conditional assignment claim. */
+export async function authorizePgJobForWorker(
   pool: PgPoolLike,
   actorUserId: string,
-  input: { name: string; modelConfig: NativeModelConfig; notes?: string },
+  jobId: string,
+  workerSessionId: string,
+  ttlMinutes = 120,
+  actions = ["poll", "heartbeat", "report", "checkpoint", "complete", "fail", "cancel", "accept"],
 ) {
-  if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 160) throw new Error("experiment_name_invalid");
-  const issues = validateNativeModelConfig(input.modelConfig);
-  if (issues.length) throw new Error(`invalid_model_config:${issues.join(",")}`);
-  if (input.notes !== undefined && (typeof input.notes !== "string" || input.notes.length > 4000)) throw new Error("experiment_notes_invalid");
+  validateTtlMinutes(ttlMinutes);
+  const safeActions = validateAllowedActions(actions);
   const client = await pool.connect();
-  const id = randomUUID();
   const now = new Date();
+  const expiresAt = new Date(now.getTime() + ttlMinutes * 60_000);
+  const authorizationId = randomUUID();
   try {
     await client.query("BEGIN");
+    const worker = await client.query(
+      `SELECT id,status,token_hash,token_expires_at,token_revoked_at
+         FROM worker_sessions WHERE id=$1 FOR UPDATE`,
+      [workerSessionId],
+    );
+    const w = worker.rows[0];
+    if (!w || !["registered", "active"].includes(w.status) || !w.token_hash || w.token_revoked_at) throw new Error("worker_not_authorized");
+    if (w.token_expires_at && new Date(w.token_expires_at).getTime() <= now.getTime()) throw new Error("worker_token_expired");
+    const jobResult = await client.query(
+      "SELECT id,status,worker_session_id FROM training_jobs WHERE id=$1 FOR UPDATE",
+      [jobId],
+    );
+    const job = jobResult.rows[0];
+    if (!job) throw new Error("job_not_found");
+    if (["completed", "failed", "canceled"].includes(job.status)) throw new Error("job_not_authorizable");
+    if (job.worker_session_id && job.worker_session_id !== workerSessionId) throw new Error("job_already_assigned");
+    const nextStatus = job.status === "queued" ? "assigned" : job.status;
+    const claimed = await client.query(
+      `UPDATE training_jobs SET worker_session_id=$2,status=$3,updated_at=$4
+        WHERE id=$1 AND status=$5 AND (worker_session_id IS NULL OR worker_session_id=$2)`,
+      [jobId, workerSessionId, nextStatus, now, job.status],
+    );
+    if (claimed.rowCount !== 1) throw new Error("job_claim_conflict");
+    const existing = await client.query(
+      `SELECT id FROM job_authorizations
+        WHERE job_id=$1 AND worker_session_id=$2 AND revoked_at IS NULL AND expires_at > $3
+        LIMIT 1 FOR UPDATE`,
+      [jobId, workerSessionId, now],
+    );
+    if (existing.rowCount) throw new Error("job_authorization_already_active");
     await client.query(
-      `INSERT INTO training_experiments
-       (id,name,status,model_config_json,notes,created_by,created_at,updated_at)
-       VALUES ($1,$2,'draft',$3::jsonb,$4,$5,$6,$6)`,
-      [id, input.name.trim(), JSON.stringify(input.modelConfig), input.notes ?? null, actorUserId, now],
+      `INSERT INTO job_authorizations(id,job_id,worker_session_id,actions_json,expires_at,created_at)
+       VALUES($1,$2,$3,$4::jsonb,$5,$6)`,
+      [authorizationId, jobId, workerSessionId, JSON.stringify(safeActions), expiresAt, now],
     );
     await client.query(
-      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,created_at)
-       VALUES ($1,$2,'gpu_bridge.experiment_created','training_experiment',$3,$4)`,
-      [randomUUID(), actorUserId, id, now],
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES($1,$2,'gpu_bridge.job_authorized','training_job',$3,$4::jsonb,$5)`,
+      [randomUUID(), actorUserId, jobId, JSON.stringify({ workerSessionId }), now],
     );
     await client.query("COMMIT");
-    return { id };
+    return { id: authorizationId, expiresAt };
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch {}
     throw error;
@@ -224,32 +234,40 @@ export async function createPgExperiment(
   }
 }
 
-/** Queues a job from the persisted experiment configuration, atomically with its audit event. */
-export async function createPgTrainingJob(pool: PgPoolLike, actorUserId: string, experimentId: string) {
+const PG_JOB_TRANSITIONS: Record<string, readonly string[]> = {
+  queued: ["assigned", "canceled", "failed"],
+  assigned: ["assigned", "running", "checkpointing", "paused", "recoverable", "canceled", "failed"],
+  running: ["running", "checkpointing", "paused", "recoverable", "completed", "failed", "canceled"],
+  checkpointing: ["checkpointing", "running", "paused", "recoverable", "completed", "failed", "canceled"],
+  paused: ["paused", "assigned", "running", "canceled", "failed"],
+  recoverable: ["recoverable", "assigned", "running", "canceled", "failed"],
+  completed: ["completed"], failed: ["failed"], canceled: ["canceled"],
+};
+
+/** Admin status mutation with transition validation and compare-and-set semantics. */
+export async function updatePgJobStatus(
+  pool: PgPoolLike,
+  jobId: string,
+  status: string,
+  patch: { metrics?: unknown; error?: string } = {},
+) {
   const client = await pool.connect();
-  const id = randomUUID();
   const now = new Date();
   try {
     await client.query("BEGIN");
-    const experiment = await client.query(
-      "SELECT id, model_config_json FROM training_experiments WHERE id=$1 FOR SHARE",
-      [experimentId],
+    const current = await client.query("SELECT id,status FROM training_jobs WHERE id=$1 FOR UPDATE", [jobId]);
+    const job = current.rows[0];
+    if (!job) throw new Error("job_not_found");
+    if (!PG_JOB_TRANSITIONS[job.status]?.includes(status)) throw new Error("invalid_job_transition");
+    const updated = await client.query(
+      `UPDATE training_jobs SET status=$3,
+         metrics_json=CASE WHEN $4::jsonb IS NULL THEN metrics_json ELSE $4::jsonb END,
+         error=$5,updated_at=$6 WHERE id=$1 AND status=$2`,
+      [jobId, job.status, status, patch.metrics === undefined ? null : JSON.stringify(patch.metrics), patch.error ?? null, now],
     );
-    if (experiment.rowCount !== 1) throw new Error("experiment_not_found");
-    const config = experiment.rows[0].model_config_json;
-    await client.query(
-      `INSERT INTO training_jobs
-       (id,experiment_id,status,config_json,metrics_json,created_by,created_at,updated_at)
-       VALUES ($1,$2,'queued',$3::jsonb,'{}'::jsonb,$4,$5,$5)`,
-      [id, experimentId, JSON.stringify(config), actorUserId, now],
-    );
-    await client.query(
-      `INSERT INTO audit_log (id,actor_user_id,action,target_type,target_id,created_at)
-       VALUES ($1,$2,'gpu_bridge.job_queued','training_job',$3,$4)`,
-      [randomUUID(), actorUserId, id, now],
-    );
+    if (updated.rowCount !== 1) throw new Error("job_status_conflict");
     await client.query("COMMIT");
-    return { id };
+    return { ok: true, status };
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch {}
     throw error;
