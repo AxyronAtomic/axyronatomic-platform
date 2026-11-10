@@ -1,7 +1,9 @@
 import { GpuOrchestrator, ModalAdapter, RunpodAdapter, DryRunAdapter, type ProviderAdapter } from "@axyron/gpu-orchestrator";
 
 function envBool(v: string | undefined, d = false) { if (v == null) return d; return /^(1|true|yes)$/i.test(v); }
-function envInt(v: string | undefined, d: number) { const n = Number(v); return Number.isFinite(n) ? Math.trunc(n) : d; }
+function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
+
+export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 2048); }
 
 export function makeOrchestrator() {
   const adapters: ProviderAdapter[] = [
@@ -23,7 +25,7 @@ export function makeOrchestrator() {
     operationalCreditBudget: envInt(process.env.GPU_OPERATIONAL_CREDIT_BUDGET, 100),
     allowPaidExecution: envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
     maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 24000),
-    maxTokens: envInt(process.env.MAX_TOKENS_HARD, 2048),
+    maxTokens: maxTokensHard(),
   });
 }
 
