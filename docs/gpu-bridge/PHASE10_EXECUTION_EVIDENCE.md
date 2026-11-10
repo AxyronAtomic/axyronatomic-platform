@@ -120,3 +120,35 @@ These are source changes only. They have not been typechecked or executed agains
 ### Latest observed Git comparison
 
 At the latest GitHub comparison, `phase/10-gpu-bridge` was **13 commits ahead, 0 behind** `master`, with 4 changed files and 222 diff lines. Current changed files: `apps/api/src/routes/gpu-bridge.ts`, `packages/gpu-bridge/src/controller/jobs.ts`, `packages/gpu-bridge/src/controller/portable.ts`, and this evidence document. Worker action authorization now also rejects stale/disconnected sessions until they heartbeat back to active. Branch counters for other phases are volatile while those branches are being updated; use the latest live comparison table in the execution report rather than treating prior snapshots as permanent.
+
+
+## 9. Durable replay protection — 2026-11-10
+
+Additional Phase 10 changes:
+
+- Added `protocol_replay_nonces` to the Drizzle SQLite schema and a PostgreSQL migration at `packages/db/migrations/sql/0003_gpu_bridge_replay_nonces.sql`.
+- The nonce registry uses a unique `(worker_session_id, nonce)` constraint and bounded retention (default 10 minutes, configurable up to 24 hours).
+- Both the compatibility nonce consumer and protocol-envelope validation now consume a durable nonce record; duplicate nonce and storage failures fail closed. The nonce registry is separate from request/response idempotency so the two lifecycles do not collide.
+- `pollAuthorizedJob` now rejects missing, revoked, expired, or non-active worker sessions before returning a job.
+
+### Verification state
+
+The latest source commit was checked for GitHub Actions workflow runs and combined commit status. The integration returned **no associated workflow runs and no status checks** for the commit; therefore this is **not a passing CI result**. No local typecheck, unit tests, database migration execution, race test, or provider/Colab run has been performed in this session. These changes remain unverified source changes.
+
+### Latest live branch comparison against master
+
+| Branch | Ahead | Behind | Files | Diff lines |
+|---|---:|---:|---:|---:|
+| phase/06-corrective-hardening | 12 | 0 | 5 | 144 |
+| phase/07-postgresql | 1 | 0 | 1 | 48 |
+| phase/08-object-storage | 15 | 0 | 10 | 695 |
+| phase/09-cloud-portability | 8 | 0 | 14 | 379 |
+| phase/10-gpu-bridge | 20 | 0 | 7 | 280 |
+| phase/11-native-model | 40 | 0 | 21 | 377 |
+| phase/12-commercial-inference | 21 | 0 | 10 | 239 |
+| phase/13-saas-payments | 90 | 0 | 25 | 1685 |
+| phase/14-security-quality | 60 | 0 | 29 | 841 |
+| phase/15-production-launch | 10 | 0 | 5 | 319 |
+| main | 0 | 0 | 0 | 0 |
+
+Counts are a point-in-time GitHub comparison, not quality or completion measures. Branches 6–15 contain unmerged commits relative to `master`; `main` matches `master`. This Phase 10 work has not merged anything into `master` or `main`.
