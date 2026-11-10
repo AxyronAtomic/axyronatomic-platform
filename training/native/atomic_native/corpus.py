@@ -14,9 +14,22 @@ class CorpusDocument:
     authorization: str = ""
 
 
+GENERIC_AUTHORIZATION_VALUES = {"", "none", "public", "public-domain", "license", "licence", "mit", "apache", "cc-by", "cc-by-4.0", "open"}
+
+
 def normalize_text(text: str) -> str:
+    if not isinstance(text, str):
+        raise ValueError("corpus_text_must_be_string")
     text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
     return "\n".join(line.rstrip() for line in text.split("\n"))
+
+
+def validate_authorization(license_name: str, authorization: str) -> None:
+    if not authorization or not str(authorization).strip():
+        raise ValueError("authorization_record_required")
+    normalized = str(authorization).strip().lower()
+    if normalized in GENERIC_AUTHORIZATION_VALUES or normalized == str(license_name).strip().lower():
+        raise ValueError("authorization_must_not_be_a_license_label")
 
 
 def build_manifest(docs: list[CorpusDocument], seed=42, split=(0.8, 0.1, 0.1)):
@@ -30,6 +43,7 @@ def build_manifest(docs: list[CorpusDocument], seed=42, split=(0.8, 0.1, 0.1)):
     for doc in docs:
         if not doc.id or not doc.source or not doc.license or not doc.provenance or not doc.authorization:
             raise ValueError(f"missing_id_source_license_provenance_or_authorization:{doc.id}")
+        validate_authorization(doc.license, doc.authorization)
         if doc.id in seen_ids:
             raise ValueError(f"duplicate_corpus_document_id:{doc.id}")
         seen_ids.add(doc.id)
@@ -83,6 +97,7 @@ def verify_manifest(manifest):
             for field in ("id", "text", "source", "license", "provenance", "authorization", "sha256"):
                 if not row.get(field):
                     raise ValueError(f"corpus_record_missing_{field}:{row.get('id', 'unknown')}")
+            validate_authorization(row["license"], row["authorization"])
             if sha256_text(normalize_text(row["text"])) != row["sha256"]:
                 raise ValueError(f"corpus_record_hash_mismatch:{row['id']}")
     ids = [row["id"] for row in all_rows]

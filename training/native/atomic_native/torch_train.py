@@ -1,10 +1,12 @@
 """Reproducible native PyTorch training with resumable, lineage-checked checkpoints."""
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 import os
 import random
-import hashlib
+import time
 from dataclasses import asdict
 
 try:
@@ -15,6 +17,9 @@ except ImportError as exc:  # pragma: no cover
 from .torch_model import AtomicTorchDecoder
 from .config import sha256_text
 from .lineage import write_lineage
+from .resource_estimate import estimate_for_config, validate_hardware
+
+CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
 
 def seed_everything(seed):
@@ -22,6 +27,30 @@ def seed_everything(seed):
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
+
+
+def resolve_device(device):
+    requested = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    parsed = torch.device(requested)
+    if parsed.type == "cuda" and not torch.cuda.is_available():
+        raise ValueError("cuda_device_requested_but_unavailable")
+    if parsed.type == "mps" and not (getattr(torch.backends, "mps", None) and torch.backends.mps.is_available()):
+        raise ValueError("mps_device_requested_but_unavailable")
+    if parsed.type not in ("cpu", "cuda", "mps"):
+        raise ValueError(f"unsupported_device:{parsed.type}")
+    return str(parsed)
+
+
+def precision_dtype(precision, device):
+    if precision == "fp32":
+        return None
+    if precision == "bf16":
+        return torch.bfloat16
+    if precision == "fp16":
+        if torch.device(device).type != "cuda":
+            raise ValueError("fp16_precision_requires_cuda")
+        return torch.float16
+    raise ValueError("unsupported_precision")
 
 
 def encode_texts(tokenizer, texts):
@@ -62,19 +91,60 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
     return result
 
 
-def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash, metrics):
+def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio=0.1):
+    if warmup_steps < 0:
+        raise ValueError("warmup_steps_must_not_be_negative")
+    if scheduler_type not in ("cosine", "linear", "constant"):
+        raise ValueError("unsupported_scheduler_type")
+    if not 0.0 <= min_lr_ratio <= 1.0:
+        raise ValueError("invalid_min_lr_ratio")
+
+    def lr_lambda(step):
+        if warmup_steps and step < warmup_steps:
+            return max(1e-8, float(step + 1) / float(warmup_steps))
+        progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+        progress = min(1.0, max(0.0, progress))
+        if scheduler_type == "cosine":
+            return min_lr_ratio + (1.0 - min_lr_ratio) * 0.5 * (1.0 + math.cos(math.pi * progress))
+        if scheduler_type == "linear":
+            return min_lr_ratio + (1.0 - min_lr_ratio) * (1.0 - progress)
+        return 1.0
+
+    return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+
+
+def _authenticity_record():
+    return {
+        "verified": False,
+        "reason": "no_signing_key_configured",
+        "note": "A SHA-256 digest proves integrity of the bytes, not who created the checkpoint.",
+    }
+
+
+def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
+                             metrics, scheduler=None, precision="fp32", grad_accum_steps=1,
+                             warmup_steps=0, scheduler_type="cosine", max_grad_norm=1.0,
+                             include_rng=True):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     payload = {
-        "format": "axyron-atomic2-torch-checkpoint-v1",
+        "format": CHECKPOINT_FORMAT,
         "model_name": "AXYRON-ATOMIC-2",
         "architecture": "transformer-decoder-only",
         "step": int(step),
         "config": asdict(config),
         "model_state": model.state_dict(),
         "optimizer_state": optimizer.state_dict(),
+        "scheduler_state": scheduler.state_dict() if scheduler is not None else None,
         "tokenizer_hash": tokenizer_hash,
         "corpus_hash": corpus_hash,
         "metrics": metrics,
+        "training": {
+            "precision": precision,
+            "grad_accum_steps": int(grad_accum_steps),
+            "warmup_steps": int(warmup_steps),
+            "scheduler_type": scheduler_type,
+            "max_grad_norm": float(max_grad_norm),
+        },
         "lineage": {
             "initialization": "random_normal",
             "base_weights": None,
@@ -82,7 +152,12 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
             "atomic_1_1_used": False,
             "pretrained_weights_used": False,
         },
+        "authenticity": _authenticity_record(),
     }
+    if include_rng:
+        payload["rng_state"] = torch.random.get_rng_state()
+        if torch.cuda.is_available():
+            payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
     torch.save(payload, path)
     with open(path, "rb") as checkpoint_file:
         digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
@@ -90,13 +165,14 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         "format": payload["format"], "model_name": payload["model_name"],
         "step": step, "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
+        "training": payload["training"], "authenticity": payload["authenticity"],
     }
     with open(path + ".manifest.json", "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, sort_keys=True)
     return digest
 
 
-def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config, device):
+def _read_verified_payload(path):
     manifest_path = path + ".manifest.json"
     if not os.path.exists(manifest_path):
         raise ValueError("checkpoint_manifest_missing")
@@ -106,18 +182,14 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         checkpoint_manifest = json.load(manifest_file)
     if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:
         raise ValueError("checkpoint_digest_mismatch")
-    payload = torch.load(path, map_location=device, weights_only=True)
-    if payload.get("format") != "axyron-atomic2-torch-checkpoint-v1":
+    payload = torch.load(path, map_location="cpu", weights_only=True)
+    if payload.get("format") != CHECKPOINT_FORMAT:
         raise ValueError("unsupported_checkpoint_format")
     lineage = payload.get("lineage") or {}
     if lineage.get("initialization") != "random_normal" or lineage.get("base_weights") is not None:
         raise ValueError("checkpoint_lineage_not_native")
     if lineage.get("teacher_model") is not None or lineage.get("atomic_1_1_used") is not False or lineage.get("pretrained_weights_used") is not False:
         raise ValueError("checkpoint_contains_forbidden_model_lineage")
-    if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
-        raise ValueError("resume_artifact_hash_mismatch")
-    if asdict(config) != payload.get("config"):
-        raise ValueError("resume_model_config_mismatch")
     expected_manifest = {
         "format": payload.get("format"),
         "model_name": payload.get("model_name"),
@@ -129,20 +201,55 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     for key, value in expected_manifest.items():
         if checkpoint_manifest.get(key) != value:
             raise ValueError(f"checkpoint_manifest_payload_mismatch:{key}")
+    return payload, checkpoint_manifest, actual_digest
+
+
+def read_training_checkpoint(path):
+    payload, checkpoint_manifest, digest = _read_verified_payload(path)
+    return {
+        "payload": payload,
+        "manifest": checkpoint_manifest,
+        "checkpoint_sha256": digest,
+        "integrity_verified": True,
+        "authenticity_verified": bool(checkpoint_manifest.get("authenticity", {}).get("verified")),
+    }
+
+
+def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config,
+                             device, scheduler=None):
+    payload, _, _ = _read_verified_payload(path)
+    if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
+        raise ValueError("resume_artifact_hash_mismatch")
+    if asdict(config) != payload.get("config"):
+        raise ValueError("resume_model_config_mismatch")
     model.load_state_dict(payload["model_state"])
     optimizer.load_state_dict(payload["optimizer_state"])
+    if scheduler is not None and payload.get("scheduler_state") is not None:
+        scheduler.load_state_dict(payload["scheduler_state"])
+    if payload.get("rng_state") is not None:
+        torch.random.set_rng_state(payload["rng_state"])
+    if payload.get("cuda_rng_state") is not None and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(payload["cuda_rng_state"])
     return int(payload["step"]), payload.get("metrics") or {}
 
 
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
                  steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
-                 eval_batches=10, checkpoint_interval=500, resume=None, device=None, corpus_manifest_hash=None):
+                 eval_batches=10, checkpoint_interval=500, resume=None, device=None,
+                 corpus_manifest_hash=None, warmup_steps=0, scheduler_type="cosine",
+                 grad_accum_steps=1, precision="fp32", max_grad_norm=1.0,
+                 min_lr_ratio=0.1, enforce_memory_check=True, allow_memory_override=False,
+                 save_interrupt=True):
     if steps < 1 or batch_size < 1 or learning_rate <= 0:
         raise ValueError("steps_batch_size_and_learning_rate_must_be_positive")
     if eval_interval < 1 or eval_batches < 1:
         raise ValueError("evaluation_intervals_must_be_positive")
     if checkpoint_interval < 0:
         raise ValueError("checkpoint_interval_must_not_be_negative")
+    if grad_accum_steps < 1:
+        raise ValueError("grad_accum_steps_must_be_positive")
+    if max_grad_norm <= 0:
+        raise ValueError("max_grad_norm_must_be_positive")
     config.validate()
     if not validation_texts:
         raise ValueError("validation_corpus_required")
@@ -153,38 +260,94 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
     if val_data.numel() <= config.context_length:
         raise ValueError("validation_tokens_must_exceed_context_length")
     seed_everything(config.seed)
-    device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    device = resolve_device(device)
+    dtype = precision_dtype(precision, device)
+    if enforce_memory_check and torch.device(device).type == "cuda":
+        estimate = estimate_for_config(config, batch_size=batch_size, precision=precision)
+        total_gib = torch.cuda.get_device_properties(torch.device(device)).total_memory / (1024 ** 3)
+        validate_hardware(estimate, total_gib, allow_override=allow_memory_override)
     model = AtomicTorchDecoder(config).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
     start_step = 0
     if resume:
-        start_step, _ = load_training_checkpoint(resume, model, optimizer,
-            tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash, config=config, device=device)
+        payload = read_training_checkpoint(resume)["payload"]
+        start_step = int(payload["step"])
+    total_steps = start_step + steps
+    scheduler = build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio)
+    if resume:
+        load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
+            corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler)
+    use_scaler = precision == "fp16"
+    scaler = torch.cuda.amp.GradScaler(enabled=use_scaler) if use_scaler else None
     os.makedirs(output_dir, exist_ok=True)
     history = []
-    for step in range(start_step + 1, start_step + steps + 1):
-        model.train()
-        x, y = sample_batch(train_data, batch_size, config.context_length, device)
-        _, loss = model(x, y)
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        optimizer.step()
-        if step % eval_interval == 0 or step == start_step + steps:
-            metrics = evaluate_loss(model, train_data, val_data, config.context_length,
-                                    batch_size, eval_batches, device)
-            metrics.update({"step": step, "train_batch_loss": float(loss.item())})
-            history.append(metrics)
-            save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
-                step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash, metrics=metrics)
-        elif checkpoint_interval and step % checkpoint_interval == 0:
-            save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
-                step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                metrics={"train_batch_loss": float(loss.item())})
+    interrupted = False
+    last_step = start_step
+    try:
+        for step in range(start_step + 1, start_step + steps + 1):
+            model.train()
+            optimizer.zero_grad(set_to_none=True)
+            accumulated_loss = 0.0
+            grad_norm = 0.0
+            step_started = time.time()
+            for _ in range(grad_accum_steps):
+                x, y = sample_batch(train_data, batch_size, config.context_length, device)
+                with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
+                    _, loss = model(x, y)
+                if not torch.isfinite(loss).item():
+                    raise ValueError("non_finite_training_loss")
+                scaled_loss = loss / grad_accum_steps
+                if scaler is not None:
+                    scaler.scale(scaled_loss).backward()
+                else:
+                    scaled_loss.backward()
+                accumulated_loss += float(loss.item())
+            if scaler is not None:
+                scaler.unscale_(optimizer)
+            grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
+            if scaler is not None:
+                scaler.step(optimizer)
+                scaler.update()
+            else:
+                optimizer.step()
+            scheduler.step()
+            last_step = step
+            mean_loss = accumulated_loss / grad_accum_steps
+            if step % eval_interval == 0 or step == total_steps:
+                metrics = evaluate_loss(model, train_data, val_data, config.context_length,
+                                        batch_size, eval_batches, device)
+                metrics.update({
+                    "step": step,
+                    "train_batch_loss": mean_loss,
+                    "learning_rate": float(scheduler.get_last_lr()[0]),
+                    "grad_norm": grad_norm,
+                    "seconds": time.time() - step_started,
+                })
+                history.append(metrics)
+                save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
+                    step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
+                    metrics=metrics, scheduler=scheduler, precision=precision,
+                    grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
+                    scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
+            elif checkpoint_interval and step % checkpoint_interval == 0:
+                save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
+                    step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
+                    metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0])},
+                    scheduler=scheduler, precision=precision, grad_accum_steps=grad_accum_steps,
+                    warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
+    except KeyboardInterrupt:
+        interrupted = True
+        if save_interrupt:
+            save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
+                step=max(start_step, last_step), config=config, tokenizer_hash=tokenizer_hash,
+                corpus_hash=corpus_hash, metrics={"interrupted": True},
+                scheduler=scheduler, precision=precision, grad_accum_steps=grad_accum_steps,
+                warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm)
     write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
         tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
-        notes=f"native PyTorch decoder; device={device}; steps={start_step+steps}")
-    return {"model": model, "history": history, "step": start_step + steps, "device": device,
-            "parameters": sum(p.numel() for p in model.parameters())}
+        notes=f"native PyTorch decoder; device={device}; precision={precision}; steps={start_step+steps}")
+    return {"model": model, "history": history, "step": last_step if interrupted else total_steps,
+            "device": device, "parameters": sum(p.numel() for p in model.parameters()),
+            "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted}

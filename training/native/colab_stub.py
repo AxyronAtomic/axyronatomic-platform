@@ -21,7 +21,8 @@ def device_name():
 
 def main():
     texts = ["AXYRON ATOMIC 2 desde cero","tokenizer propio","corpus autorizado con procedencia"]
-    docs = [CorpusDocument(str(i), t, "colab-stub", "authorized", "authorized://stub") for i,t in enumerate(texts)]
+    docs = [CorpusDocument(str(i), t, "colab-stub", "CC-BY-4.0", "authorized://stub",
+                           "colab stub written authorization record") for i,t in enumerate(texts)]
     manifest = build_manifest(docs)
     tok = ByteBPETokenizer.train(texts, vocab_size=270)
     cfg = AtomicModelConfig(seed=42, vocab_size=max(256,len(tok.vocab)), context_length=32, n_layers=1, d_model=16, n_heads=2, d_ff=32)

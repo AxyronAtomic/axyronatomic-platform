@@ -1,4 +1,4 @@
-# Optional for accelerated/large-scale runs (not required for phase-11 unit tests)
+# Optional CPU/GPU runtime for the native PyTorch engine.
+# CI installs torch from the CPU wheel index explicitly.
 numpy
 torch
-tokenizers

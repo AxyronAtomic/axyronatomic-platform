@@ -1,6 +1,7 @@
-"""Optional PyTorch decoder-only Transformer for native AXYRON ATOMIC 2 training.
+"""Native PyTorch decoder-only Transformer for AXYRON ATOMIC 2.
 
-This module never loads pretrained weights. Every parameter is initialized locally.
+Every parameter is initialized locally from a deterministic normal distribution.
+This module never loads pretrained weights, adapters, teachers, or external tokenizers.
 """
 from __future__ import annotations
 import math
@@ -9,7 +10,7 @@ try:
     import torch
     from torch import nn
     from torch.nn import functional as F
-except ImportError as exc:  # pragma: no cover - depends on optional extra
+except ImportError as exc:  # pragma: no cover - CI installs the CPU wheel explicitly
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
 
@@ -51,22 +52,28 @@ class TransformerBlock(nn.Module):
 
 class AtomicTorchDecoder(nn.Module):
     """GPT-style causal decoder initialized from random normal weights."""
+
     def __init__(self, config):
         super().__init__()
         config.validate()
         self.config = config
-        self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)
-        self.position_embedding = nn.Embedding(config.context_length, config.d_model)
-        self.blocks = nn.ModuleList([
-            TransformerBlock(config.d_model, config.n_heads, config.d_ff, config.dropout)
-            for _ in range(config.n_layers)
-        ])
-        self.final_norm = nn.LayerNorm(config.d_model)
-        self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
-        self.apply(self._init_weights)
-        nn.init.normal_(self.token_embedding.weight, mean=0.0, std=0.02)
-        nn.init.normal_(self.position_embedding.weight, mean=0.0, std=0.02)
-        nn.init.normal_(self.lm_head.weight, mean=0.0, std=0.02)
+        rng_state = torch.random.get_rng_state()
+        try:
+            self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)
+            self.position_embedding = nn.Embedding(config.context_length, config.d_model)
+            self.blocks = nn.ModuleList([
+                TransformerBlock(config.d_model, config.n_heads, config.d_ff, config.dropout)
+                for _ in range(config.n_layers)
+            ])
+            self.final_norm = nn.LayerNorm(config.d_model)
+            self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
+            torch.manual_seed(config.seed)
+            self.apply(self._init_weights)
+            nn.init.normal_(self.token_embedding.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.position_embedding.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.lm_head.weight, mean=0.0, std=0.02)
+        finally:
+            torch.random.set_rng_state(rng_state)
         self.native_random_init = True
 
     @staticmethod
@@ -78,11 +85,18 @@ class AtomicTorchDecoder(nn.Module):
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
+    def parameter_count(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
+
     def forward(self, input_ids, targets=None):
         if input_ids.ndim != 2 or input_ids.shape[1] < 1:
             raise ValueError("input_ids_must_be_nonempty_2d")
         if input_ids.shape[1] > self.config.context_length:
             raise ValueError("sequence_exceeds_context_length")
+        if input_ids.dtype not in (torch.int64, torch.int32):
+            raise ValueError("input_ids_must_be_integer_tensor")
+        if input_ids.numel() and (int(input_ids.min()) < 0 or int(input_ids.max()) >= self.config.vocab_size):
+            raise ValueError("input_ids_out_of_vocab_range")
         if targets is not None and targets.shape != input_ids.shape:
             raise ValueError("targets_shape_must_match_input_ids")
         positions = torch.arange(input_ids.shape[1], device=input_ids.device)
@@ -96,23 +110,47 @@ class AtomicTorchDecoder(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, input_ids, max_new_tokens=64, temperature=1.0, top_k=None):
-        if not isinstance(max_new_tokens, int) or max_new_tokens < 0:
+    def generate(self, input_ids, max_new_tokens=64, temperature=1.0, top_k=None,
+                 top_p=None, eos_token_id=None):
+        if not isinstance(max_new_tokens, int) or isinstance(max_new_tokens, bool) or not 0 <= max_new_tokens <= 4096:
             raise ValueError("max_new_tokens_must_be_nonnegative_integer")
-        if not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+        if not isinstance(temperature, (int, float)) or not math.isfinite(float(temperature)) or float(temperature) <= 0:
             raise ValueError("temperature_must_be_finite_and_positive")
-        if top_k is not None and (not isinstance(top_k, int) or top_k < 1):
+        if top_k is not None and (not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1):
             raise ValueError("top_k_must_be_positive_integer")
+        if top_p is not None and (not isinstance(top_p, (int, float)) or not math.isfinite(float(top_p)) or not 0.0 < float(top_p) <= 1.0):
+            raise ValueError("top_p_must_be_in_open_closed_unit_interval")
+        if eos_token_id is not None and (not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size):
+            raise ValueError("invalid_eos_token_id")
         if input_ids.ndim != 2 or input_ids.shape[1] < 1:
             raise ValueError("input_ids_must_be_nonempty_2d")
+        if input_ids.dtype not in (torch.int64, torch.int32):
+            raise ValueError("input_ids_must_be_integer_tensor")
+        if input_ids.numel() and (int(input_ids.min()) < 0 or int(input_ids.max()) >= self.config.vocab_size):
+            raise ValueError("input_ids_out_of_vocab_range")
+        was_training = self.training
         self.eval()
+        try:
+            return self._generate_loop(input_ids, max_new_tokens, temperature, top_k, top_p, eos_token_id)
+        finally:
+            self.train(was_training)
+
+    def _generate_loop(self, input_ids, max_new_tokens, temperature, top_k, top_p, eos_token_id):
         for _ in range(max_new_tokens):
             context = input_ids[:, -self.config.context_length:]
             logits, _ = self(context)
-            logits = logits[:, -1, :] / temperature
+            logits = logits[:, -1, :] / float(temperature)
             if top_k is not None:
                 values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
                 logits[logits < values[:, [-1]]] = -float("inf")
+            if top_p is not None:
+                sorted_logits, sorted_indices = torch.sort(logits, descending=True, dim=-1)
+                cumulative = torch.cumsum(torch.softmax(sorted_logits, dim=-1), dim=-1)
+                remove = cumulative - torch.softmax(sorted_logits, dim=-1) > float(top_p)
+                sorted_logits[remove] = -float("inf")
+                logits = torch.full_like(logits, -float("inf")).scatter(1, sorted_indices, sorted_logits)
             next_id = torch.multinomial(torch.softmax(logits, dim=-1), num_samples=1)
             input_ids = torch.cat((input_ids, next_id), dim=1)
+            if eos_token_id is not None and torch.all(next_id == eos_token_id):
+                break
         return input_ids
