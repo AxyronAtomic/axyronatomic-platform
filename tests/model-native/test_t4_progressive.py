@@ -50,9 +50,15 @@ class T4ProgressiveConfigTests(unittest.TestCase):
         self.assertEqual(ladder[1]["model_config_kwargs"]["n_layers"], 2)
         self.assertEqual(ladder[1]["model_config_kwargs"]["d_model"], 64)
 
-    def test_default_plan_publish_enabled_still_safe(self):
+    def test_default_plan_publish_enabled_requires_release_approval(self):
         plan = config.default_plan(publish_enabled=True)
         self.assertTrue(plan["publish"]["enabled"])
+        self.assertIn("hf_release_gate_not_satisfied", config.validate_plan(plan))
+        plan["release_gate"] = {
+            "model_architecture_complete": True,
+            "training_and_evaluation_complete": True,
+            "operator_release_approved": True,
+        }
         self.assertEqual(config.validate_plan(plan), [])
 
     def test_validate_plan_rejects_bad_cases(self):
