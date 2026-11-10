@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Manual T4 experiment runner for the audited native AXYRON ATOMIC 2 engine.
 
-This script is intended for manual execution on a Colab NVIDIA T4 after
-pre-flight checks pass. It does not run automatically and must not be used for
-large-scale training.
+Intended for manual execution on a Colab NVIDIA T4 after pre-flight checks pass.
+Does not run automatically and must not be used for large-scale training.
+
+Commit coherence is explicit:
+- engine repo must be at expected audited engine commit (7046540...),
+- prep repo/commit may differ (contains T4 scripts) and must be recorded.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import math
 import platform
 import subprocess
 import sys
@@ -18,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-AUDITED_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
+AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 AUDITED_BRANCH = "feat/phase11-native-completion"
 
 
@@ -37,6 +39,15 @@ def load_json(path: Path):
 def write_json(path: Path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=False), encoding="utf-8")
+
+
+def is_persistent_out_dir(path: Path) -> bool:
+    text = str(path.resolve())
+    if text.startswith("/content") and not text.startswith("/content/drive"):
+        return False
+    if text.startswith("/tmp") or text.startswith("/var/tmp"):
+        return False
+    return True
 
 
 def make_domain_suite(test_texts, path: Path, context_length: int):
@@ -65,24 +76,37 @@ def make_domain_suite(test_texts, path: Path, context_length: int):
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="run_t4_experiment")
-    parser.add_argument("--repo-root", default=".")
+    parser.add_argument("--engine-repo-root", default=".", help="Audited native engine checkout")
+    parser.add_argument("--repo-root", dest="engine_repo_root_alias")
+    parser.add_argument("--prep-repo-root", default=None, help="T4 prep scripts checkout")
     parser.add_argument("--config", required=True, help="JSON config (t4_safe_config.json)")
     parser.add_argument("--manifest", required=True, help="Verified corpus manifest JSON")
     parser.add_argument("--out-dir", required=True)
-    parser.add_argument("--expected-commit", default=AUDITED_COMMIT)
+    parser.add_argument("--expected-engine-commit", default=AUDITED_ENGINE_COMMIT)
+    parser.add_argument("--expected-commit", dest="expected_engine_commit_alias")
+    parser.add_argument("--expected-prep-commit", default=None)
     parser.add_argument("--require-t4", action="store_true", default=True)
     parser.add_argument("--no-require-t4", dest="require_t4", action="store_false")
+    parser.add_argument("--require-persistent-out-dir", action="store_true", default=True)
+    parser.add_argument("--allow-ephemeral-out-dir", dest="require_persistent_out_dir", action="store_false")
     args = parser.parse_args(argv)
 
-    repo = Path(args.repo_root).resolve()
-    sys.path.insert(0, str(repo / "training" / "native"))
+    engine_repo = Path(args.engine_repo_root_alias or args.engine_repo_root).resolve()
+    prep_repo = Path(args.prep_repo_root or engine_repo).resolve()
+    expected_engine = args.expected_engine_commit_alias or args.expected_engine_commit
+    sys.path.insert(0, str(engine_repo / "training" / "native"))
     config = load_json(Path(args.config))
     out_dir = Path(args.out_dir)
+    if args.require_persistent_out_dir and not is_persistent_out_dir(out_dir):
+        raise SystemExit(f"out_dir_must_be_persistent_not_tmp_or_content:{out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    head = git_head(repo)
-    if args.expected_commit and head != args.expected_commit:
-        raise SystemExit(f"commit_mismatch:expected={args.expected_commit}:actual={head}")
+    engine_head = git_head(engine_repo)
+    prep_head = git_head(prep_repo)
+    if expected_engine and engine_head != expected_engine:
+        raise SystemExit(f"engine_commit_mismatch:expected={expected_engine}:actual={engine_head}")
+    if args.expected_prep_commit and prep_head != args.expected_prep_commit:
+        raise SystemExit(f"prep_commit_mismatch:expected={args.expected_prep_commit}:actual={prep_head}")
 
     try:
         import torch
@@ -110,9 +134,13 @@ def main(argv=None) -> int:
     free_before, total_before = torch.cuda.mem_get_info(0)
     env = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "audited_commit": AUDITED_COMMIT,
-        "expected_commit": args.expected_commit,
-        "git_head": head,
+        "audited_engine_commit": AUDITED_ENGINE_COMMIT,
+        "expected_engine_commit": expected_engine,
+        "engine_git_head": engine_head,
+        "expected_prep_commit": args.expected_prep_commit,
+        "prep_git_head": prep_head,
+        "engine_repo_root": str(engine_repo),
+        "prep_repo_root": str(prep_repo),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
         "torch_version": torch.__version__,
@@ -124,8 +152,9 @@ def main(argv=None) -> int:
         "fp16_supported": torch.cuda.get_device_capability(0)[0] >= 5,
         "bf16_supported": bool(getattr(torch.cuda, "is_bf16_supported", lambda: False)()),
         "cuda_op_check": None,
+        "out_dir": str(out_dir.resolve()),
+        "out_dir_persistent": is_persistent_out_dir(out_dir),
     }
-    # CUDA op check
     a = torch.randn((64, 64), device="cuda", dtype=torch.float16)
     b = torch.randn((64, 64), device="cuda", dtype=torch.float16)
     c = torch.matmul(a, b)
@@ -143,7 +172,6 @@ def main(argv=None) -> int:
 
     tok_cfg = config.get("tokenizer", {})
     vocab_size = int(tok_cfg.get("vocab_size", 300))
-    # Learn tokenizer from train only for accurate vocab/estimate; train_from_manifest will learn again deterministically.
     tokenizer_preview = ByteBPETokenizer.train(train_texts, vocab_size=vocab_size)
 
     mcfg = dict(config.get("model_config_kwargs", {}))
@@ -172,7 +200,6 @@ def main(argv=None) -> int:
     write_json(out_dir / "resource_estimate.json", estimate_report)
     print(json.dumps({"stage": "preflight", "environment": env, "resource_estimate": estimate_report}, indent=2, sort_keys=True))
 
-    # Training (manual script execution). Engine enforces CUDA memory check and official verified flow.
     train_cfg = {
         "steps": int(tcfg.get("steps", 4)),
         "batch_size": int(tcfg.get("batch_size", 2)),
@@ -205,7 +232,6 @@ def main(argv=None) -> int:
     peak_alloc_gib = torch.cuda.max_memory_allocated(0) / (1024 ** 3)
     peak_reserved_gib = torch.cuda.max_memory_reserved(0) / (1024 ** 3)
 
-    # Final evaluation: test split reserved (not used by training). Domain suite from test texts only.
     tokenizer = result["tokenizer"]
     checkpoint = out_dir / "checkpoint-last.pt"
     model, checkpoint_meta = load_inference_checkpoint(str(checkpoint), tokenizer, device=train_cfg["device"])
@@ -226,8 +252,11 @@ def main(argv=None) -> int:
 
     summary = {
         "ok": True,
-        "audited_commit": AUDITED_COMMIT,
-        "git_head": head,
+        "audited_engine_commit": AUDITED_ENGINE_COMMIT,
+        "engine_git_head": engine_head,
+        "expected_engine_commit": expected_engine,
+        "prep_git_head": prep_head,
+        "expected_prep_commit": args.expected_prep_commit,
         "manifest_sha256": manifest_hash,
         "manifest_path": manifest_path,
         "config": config,
@@ -254,6 +283,8 @@ def main(argv=None) -> int:
         "domain_suite_path": str(suite_path),
         "evaluation_report_path": str(eval_report_path),
         "sample_generation": sample_generation,
+        "out_dir": str(out_dir.resolve()),
+        "out_dir_persistent": is_persistent_out_dir(out_dir),
         "notes": [
             "Randomly initialized native model; no capabilities demonstrated.",
             "Small experimental run only; not a 10B model and not large-scale training.",

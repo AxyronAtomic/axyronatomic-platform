@@ -1,6 +1,5 @@
 {
-  "audited_branch": "feat/phase11-native-completion",
-  "audited_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
+  "audited_engine_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
   "description": "Small, T4-safe experimental configuration for manual native-engine validation. Not a 10B configuration.",
   "corpus": {
     "generator": "training/native/t4_test/generate_tiny_corpus.py",
