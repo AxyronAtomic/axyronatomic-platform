@@ -31,3 +31,8 @@ Ninguna fase se marca como terminada sin cumplir **todos** sus criterios. Estado
 **Destino canónico:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
 
 La existencia del repositorio no satisface G13. No subir pesos, checkpoints experimentales ni datos sensibles antes de que el gate esté aprobado. El estado del repositorio (privado/público), los permisos y la licencia aplicada deben comprobarse directamente antes de publicar.
+
+
+## Gate de preparación del modelo nativo — Fase 11
+
+Estado actual: **IN_PROGRESS / PASS_LOCAL_ONLY parcial**. El código y los contratos pueden probarse localmente; no existe corpus productivo autorizado, medición GPU, entrenamiento real, evaluación independiente ni release. La viabilidad 10B no está demostrada: el preset 10,39B requiere estimaciones de 154,84 GiB de suelo FP32 AdamW y 174,20 GiB mixed precision antes de overhead adicional; T4 16 GB queda descartada para entrenamiento completo con el trainer actual. Para avanzar a entrenamiento se requieren corpus con derechos verificados, CI limpio, hardware y almacenamiento autorizados, runbook de recuperación, métricas medidas y aprobación explícita. La publicación HF requiere además G13 y aprobación de release independiente. Ver `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`.
