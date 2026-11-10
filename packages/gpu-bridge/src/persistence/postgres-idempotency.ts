@@ -133,6 +133,60 @@ export async function claimPgIdempotentRequest(
   }
 }
 
+/**
+ * Runs the database side effect and records the idempotent response in one PostgreSQL
+ * transaction. The callback MUST perform database work through the supplied transaction
+ * client only; external network/GPU calls cannot be made exactly-once by a DB transaction.
+ * Holding the idempotency row lock prevents lease reclamation while the effect is running.
+ */
+export async function executePgIdempotentEffect<T>(
+  pool: PgPool,
+  workerSessionId: string,
+  requestId: string,
+  ownerToken: string,
+  operation: (client: any) => Promise<T>,
+  responseFor: (value: T) => { status: number; body: unknown },
+  ttlMs = DEFAULT_TTL_MS,
+): Promise<{ committed: true; value: T } | { committed: false }> {
+  if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000) throw new Error("idempotency_policy_invalid");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const now = new Date();
+    const selected = await client.query(
+      "SELECT status, owner_token, lease_expires_at FROM protocol_idempotency WHERE worker_session_id=$1 AND request_id=$2 FOR UPDATE",
+      [workerSessionId, requestId],
+    );
+    const row = selected.rows[0];
+    if (!row || row.status !== "processing" || row.owner_token !== ownerToken ||
+        !row.lease_expires_at || new Date(row.lease_expires_at).getTime() <= now.getTime()) {
+      await client.query("ROLLBACK");
+      return { committed: false };
+    }
+    const value = await operation(client);
+    const response = responseFor(value);
+    const completedAt = new Date();
+    const updated = await client.query(
+      `UPDATE protocol_idempotency
+         SET status='completed', response_status=$5, response_json=$6::jsonb,
+             owner_token=NULL, lease_expires_at=NULL, record_expires_at=$7,
+             expires_at=$7, updated_at=$4
+       WHERE worker_session_id=$1 AND request_id=$2 AND owner_token=$3
+         AND status='processing' AND lease_expires_at > $4`,
+      [workerSessionId, requestId, ownerToken, completedAt, response.status,
+        JSON.stringify(response.body), new Date(completedAt.getTime() + ttlMs)],
+    );
+    if (updated.rowCount !== 1) throw new Error("idempotency_lease_lost");
+    await client.query("COMMIT");
+    return { committed: true, value };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function completePgIdempotentRequest(
   pool: PgPool, workerSessionId: string, requestId: string, ownerToken: string,
   status: number, body: unknown, ttlMs = DEFAULT_TTL_MS,
