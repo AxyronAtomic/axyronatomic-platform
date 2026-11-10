@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
@@ -10,7 +11,7 @@ import {
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
-gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
+gpuBridge.use("*", requireAuth, requireAdmin, auditAdminAccess, async (c, next) => {
   // PostgreSQL access is allowlisted per route; unported admin operations fail closed.
   const pgReadOnlySummary = c.req.method === "GET" && c.req.path.endsWith("/summary");
   const pgCreateWorker = c.req.method === "POST" && c.req.path.endsWith("/workers");
