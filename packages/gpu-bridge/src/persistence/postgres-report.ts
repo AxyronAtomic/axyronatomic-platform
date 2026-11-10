@@ -126,7 +126,7 @@ export async function processPgWorkerReport(
       () => ({ status: 200, body: { ok: true, accepted: true, requestId: env.requestId, idempotent: true } }),
     );
     if (!committed.committed) return { kind: "processing" };
-    return { kind: "response", status: 200, body: { ok: true, accepted: true, requestId: env.requestId, idempotent: false } };
+    return { kind: "response", status: 200, body: { ok: true, accepted: true, requestId: env.requestId, idempotent: true } };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const status = /not_found/.test(message) ? 404
