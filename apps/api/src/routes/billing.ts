@@ -201,6 +201,7 @@ billing.post("/subscriptions/checkout", async (c) => {
     if (plan && !plan.active) plan = null;
   }
   if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  if (Number(plan.price_cents ?? plan.priceCents) <= 0) return c.json({ ok: false, error: "plan_not_billable" }, 409);
   const activeSubscription = isPg()
     ? (await pg().query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [c.get("user").id])).rows[0]
     : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => sub.status === "active" || sub.status === "past_due");
