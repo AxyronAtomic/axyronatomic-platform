@@ -6,7 +6,7 @@ import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
   generateWorkerToken, hashWorkerToken, rotateWorkerSessionToken,
-  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker,
+  createPgWorker, registerPgWorkerSession, revokePgWorkerSession, rotatePgWorkerSessionToken, heartbeatPgWorker, createPgExperiment, createPgTrainingJob,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridge = new Hono<Authed>();
@@ -18,7 +18,9 @@ gpuBridge.use("*", requireAuth, requireAdmin, async (c, next) => {
   const pgRotateWorker = c.req.method === "POST" && /\/workers\/[^/]+\/rotate-token$/.test(c.req.path);
   const pgRevokeWorker = c.req.method === "POST" && /\/workers\/[^/]+\/revoke$/.test(c.req.path);
   const pgHeartbeatWorker = c.req.method === "POST" && /\/workers\/[^/]+\/heartbeat$/.test(c.req.path);
-  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker)) {
+  const pgCreateExperiment = c.req.method === "POST" && c.req.path.endsWith("/experiments");
+  const pgCreateJob = c.req.method === "POST" && c.req.path.endsWith("/jobs");
+  if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob)) {
     return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
   }
   await next();
@@ -91,14 +93,14 @@ gpuBridge.post("/workers/:id/heartbeat", async (c) => {
 gpuBridge.post("/experiments", async (c) => {
   const user = c.get("user");
   const body = await c.req.json<{ name: string; modelConfig: any; notes?: string }>();
-  try { return c.json({ ok: true, ...createExperiment(getDb(), user.id, body) }); }
+  try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgExperiment(getPg(), user.id, body) : createExperiment(getDb(), user.id, body)) }); }
   catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
 });
 
 gpuBridge.post("/jobs", async (c) => {
   const user = c.get("user");
   const body = await c.req.json<{ experimentId: string }>();
-  try { return c.json({ ok: true, ...createTrainingJob(getDb(), user.id, body.experimentId) }); }
+  try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgTrainingJob(getPg(), user.id, body.experimentId) : createTrainingJob(getDb(), user.id, body.experimentId)) }); }
   catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
 });
 
