@@ -14,7 +14,7 @@ Implemented native growth APIs:
 
 The parent checkpoint is never overwritten. The next explicit training stage can resume from the child checkpoint through the existing `train_native(..., resume=...)` flow.
 
-The package now includes an initial deterministic Core coordination planner. It builds an operator work queue from persisted experiment states but does not execute jobs, mutate lifecycle state, promote checkpoints, or publish artifacts. Experiment search and unattended publishing remain unimplemented. No GPU training is started by these APIs.
+The package includes an initial deterministic Core coordination planner and a Learning Engine proposal workflow. Both remain approval-gated and non-executing: neither launches jobs, mutates model weights, ingests training data, promotes checkpoints, nor publishes artifacts. No GPU training is started by these APIs.
 
 ## Model artifact destination
 
@@ -52,7 +52,7 @@ The registry stores experiment specifications and audit metadata only. It does n
 
 ## Ten-engine implementation status
 
-See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for the evidence-based status of all ten planned engines, verified local controls, critical gaps and the next implementation sequence. The Autonomous Evolution Engine is not yet a complete autonomous system: Core, Learning, Optimization, Training, Experiment, Evaluation and Evolution are partial; Memory, Research and Recovery are not implemented as dedicated engines. Do not claim full autonomy or production readiness.
+See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for the evidence-based status of all ten planned engines, verified local controls, critical gaps and the next implementation sequence. The Autonomous Evolution Engine is not yet a complete autonomous system: Core, Learning, Memory and Research have initial controlled primitives; Optimization, Training, Experiment, Evaluation, Evolution and Recovery remain partial. None of the ten engines is complete. Do not claim full autonomy or production readiness.
 
 
 ## Signed evidence envelopes (initial security primitive)
@@ -127,3 +127,18 @@ research-to-experiment proposal path remain future work.
 - output ordering and action counts are deterministic, and the planner does not mutate registry state.
 
 This is the first Core coordination kernel, not a complete autonomous supervisor. It does not launch workers, schedule GPU capacity, fetch research, ingest memory into training, execute evaluation, promote a champion, or perform recovery. Those actions remain separate, explicitly authorized workflows.
+
+
+## Learning Engine — controlled proposal workflow
+
+`learning.py` creates immutable, content-addressed learning proposals from explicitly selected source records:
+
+- only approved, unexpired Memory entries can be referenced;
+- Research records must be approved, authorized, and have an accepted rights status (`open_license`, `public_domain`, or `permission_granted`);
+- excerpt integrity is checked against the recorded SHA-256;
+- proposals start pending and require explicit operator approval;
+- all sources are revalidated when a proposal is approved, preventing stale approval after source revocation or expiry;
+- review transitions use optimistic revision checks and append-only evidence history;
+- approved proposals are records for a separately governed learning workflow, **not** training examples and are never automatically injected into a corpus.
+
+This is an initial Learning Engine governance primitive. It does not generate lessons, infer gradients, update model weights, alter datasets, or launch training. A future, separately reviewed adapter must transform approved proposals into versioned dataset candidates with license/provenance manifests and independent evaluation.
