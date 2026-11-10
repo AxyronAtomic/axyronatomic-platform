@@ -163,6 +163,36 @@ auth.post("/logout", requireAuth, async (c) => {
   return c.json({ ok: true });
 });
 
+auth.get("/sessions", requireAuth, async (c) => {
+  const user = c.get("user") as any;
+  if (isPg()) {
+    const result = await pg().query(
+      `SELECT id, created_at, expires_at, revoked_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC`,
+      [user.id],
+    );
+    return c.json({ ok: true, sessions: result.rows });
+  }
+  const rows = state.db.select({
+    id: sessions.id,
+    createdAt: sessions.createdAt,
+    expiresAt: sessions.expiresAt,
+    revokedAt: sessions.revokedAt,
+  }).from(sessions).where(eq(sessions.userId, user.id)).all();
+  return c.json({ ok: true, sessions: rows });
+});
+
+auth.post("/logout-all", requireAuth, async (c) => {
+  const user = c.get("user") as any;
+  const now = new Date();
+  if (isPg()) {
+    await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, user.id]);
+  } else {
+    state.db.update(sessions).set({ revokedAt: now })
+      .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt))).run();
+  }
+  return c.json({ ok: true });
+});
+
 auth.get("/me", requireAuth, async (c) => {
   const u = c.get("user") as any;
   return c.json({ ok: true, user: { id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt ?? u.email_verified_at, createdAt: u.createdAt ?? u.created_at } });
