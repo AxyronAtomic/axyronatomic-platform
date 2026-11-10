@@ -1,24 +1,24 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
-**Official model ID:** [`AxyronAtomic/AXYRON-ATOMIC-2`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2)  
+**Official model name:** **AXYRON ATOMIC — Autonomous Evolution Engine**  
+**Hugging Face artifact repository ID:** [`AxyronAtomic/AXYRON-ATOMIC-2`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2)  
 **Platform repository:** `korzadi/axyronatomic-platform`  
 **Model repository:** `AxyronAtomic/AXYRON-ATOMIC-2`
 
 ## Purpose
 
-The Autonomous Evolution Engine is the controlled research and operations system responsible for coordinating reproducible experiments that may improve AXYRON ATOMIC 2. It is not itself the language model and it does not make an experiment successful merely because a process exits with code zero.
+**AXYRON ATOMIC — Autonomous Evolution Engine** is the official name of the native model. Its evolution engine coordinates reproducible experiments intended to improve the model. It is not itself the language model and it does not make an experiment successful merely because a process exits with code zero.
 
 Its responsibilities are to plan experiments, enforce lineage and data boundaries, measure resources, evaluate results, preserve verified checkpoints, compare candidate generations, and prepare releases only when explicit gates pass.
 
 ## System identity
 
-- Product/model family: **AXYRON ATOMIC**
-- Exact model/repository identifier: **`AxyronAtomic/AXYRON-ATOMIC-2`**
-- Evolution system: **AXYRON ATOMIC — Autonomous Evolution Engine**
+- Official model name: **`AXYRON ATOMIC — Autonomous Evolution Engine`**
+- Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AXYRON-ATOMIC-2`**
 - Training implementation: native PyTorch engine under `training/native/`
 - Progressive T4 execution flow: `training/native/t4_progressive/`
 
-The Hugging Face identifier is case-sensitive in project documentation and configuration. Do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
+The model name and Hugging Face repository ID are separate values. Always use the exact official model name in user-facing labels. The Hugging Face repository ID is case-sensitive; do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
 
 ## Logical components
 
