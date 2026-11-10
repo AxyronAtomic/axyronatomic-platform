@@ -114,3 +114,105 @@ def grow_native_model(
         "seed": growth_seed,
     }
     return grown, manifest
+
+def save_growth_checkpoint(
+    parent_checkpoint_path: str,
+    output_checkpoint_path: str,
+    grown_model: AtomicTorchDecoder,
+    growth_manifest: dict,
+    *,
+    learning_rate: float = 3e-4,
+) -> dict:
+    """Persist a grown model as a normal resumable native training checkpoint.
+
+    The parent checkpoint is integrity/lineage-verified. All parent model tensors
+    must be present unchanged in the grown model (the position table may only
+    gain rows). A fresh optimizer is created because growth replaces Parameters.
+    The parent file is never overwritten.
+    """
+    import os
+    from .torch_train import read_training_checkpoint, _save_training_checkpoint
+
+    if os.path.realpath(parent_checkpoint_path) == os.path.realpath(output_checkpoint_path):
+        raise ValueError("growth_checkpoint_must_not_overwrite_parent")
+    if not isinstance(growth_manifest, dict) or growth_manifest.get("format") != "axyron-native-growth-v1":
+        raise ValueError("invalid_growth_manifest")
+    if not isinstance(learning_rate, (int, float)) or isinstance(learning_rate, bool) or not 0 < float(learning_rate) < float("inf"):
+        raise ValueError("learning_rate_must_be_finite_and_positive")
+
+    parent = read_training_checkpoint(parent_checkpoint_path)
+    payload = parent["payload"]
+    parent_config = AtomicModelConfig.from_dict(payload["config"])
+    if _config_digest(parent_config) != growth_manifest.get("parent_config_sha256"):
+        raise ValueError("growth_parent_config_hash_mismatch")
+    if asdict(grown_model.config) != growth_manifest.get("child_config"):
+        raise ValueError("growth_child_config_mismatch")
+    if grown_model.parameter_count() != growth_manifest.get("new_parameter_count"):
+        raise ValueError("growth_parameter_count_mismatch")
+
+    parent_state = payload["model_state"]
+    grown_state = grown_model.state_dict()
+    for name, tensor in parent_state.items():
+        if name not in grown_state:
+            raise ValueError(f"growth_missing_parent_tensor:{name}")
+        candidate = grown_state[name]
+        if name == "position_embedding.weight":
+            candidate = candidate[: parent_config.context_length]
+        if candidate.shape != tensor.shape or not torch.equal(candidate.detach().cpu(), tensor.detach().cpu()):
+            raise ValueError(f"growth_parent_tensor_changed:{name}")
+
+    # A fresh optimizer intentionally starts with no stale moments for the new
+    # Parameter objects. The next train_native(..., resume=...) stage restores it.
+    optimizer = torch.optim.AdamW(
+        grown_model.parameters(), lr=float(learning_rate), betas=(0.9, 0.95), weight_decay=0.1
+    )
+    metadata = {
+        "format": "axyron-native-growth-checkpoint-v1",
+        "parent_checkpoint_sha256": parent["checkpoint_sha256"],
+        "parent_step": int(payload["step"]),
+        "growth_manifest": growth_manifest,
+        "optimizer_state_reset": True,
+        "scheduler_state_reset": True,
+        "requires_new_training_stage": True,
+    }
+    metrics = dict(payload.get("metrics") or {})
+    metrics["architecture_growth"] = {
+        "old_parameters": growth_manifest["old_parameter_count"],
+        "new_parameters": growth_manifest["new_parameter_count"],
+        "old_context_length": growth_manifest["old_context_length"],
+        "new_context_length": growth_manifest["new_context_length"],
+        "old_layers": growth_manifest["old_layer_count"],
+        "new_layers": growth_manifest["new_layer_count"],
+    }
+    digest = _save_training_checkpoint(
+        output_checkpoint_path,
+        grown_model,
+        optimizer,
+        step=int(payload["step"]),
+        config=grown_model.config,
+        tokenizer_hash=payload["tokenizer_hash"],
+        corpus_hash=payload["corpus_hash"],
+        metrics=metrics,
+        precision=(payload.get("training") or {}).get("precision", "fp32"),
+        grad_accum_steps=(payload.get("training") or {}).get("grad_accum_steps", 1),
+        warmup_steps=(payload.get("training") or {}).get("warmup_steps", 0),
+        scheduler_type=(payload.get("training") or {}).get("scheduler_type", "cosine"),
+        max_grad_norm=(payload.get("training") or {}).get("max_grad_norm", 1.0),
+        min_lr_ratio=(payload.get("training") or {}).get("min_lr_ratio", 0.1),
+        corpus_verified=parent["corpus_verified"],
+        include_rng=True,
+        growth_metadata=metadata,
+    )
+    verified = read_training_checkpoint(output_checkpoint_path)
+    if verified["checkpoint_sha256"] != digest:
+        raise RuntimeError("growth_checkpoint_post_save_verification_failed")
+    return {
+        "checkpoint_path": output_checkpoint_path,
+        "checkpoint_sha256": digest,
+        "parent_checkpoint_sha256": parent["checkpoint_sha256"],
+        "step": int(payload["step"]),
+        "integrity_verified": True,
+        "optimizer_state_reset": True,
+        "scheduler_state_reset": True,
+        "corpus_verified": verified["corpus_verified"],
+    }
