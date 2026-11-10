@@ -301,6 +301,11 @@ class T4ProgressivePublishSafetyExtraTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             run_dir, summary = self._make_verified_run_dir(d)
             plan = config.default_plan(publish_enabled=True)
+            plan['release_gate'] = {
+                'model_architecture_complete': True,
+                'training_and_evaluation_complete': True,
+                'operator_release_approved': True,
+            }
             plan['publish']['every_n_successful_runs'] = 1
             os.environ['HF_TOKEN'] = 'secret-test-token-value'
             try:
