@@ -163,7 +163,7 @@ class T4ProgressivePublishTests(unittest.TestCase):
             rec = publish.publish_verified_checkpoint(run_dir, summary, plan, "e", "p", "m")
             self.assertFalse(rec["attempted"])
             self.assertFalse(rec["published"])
-            self.assertEqual(rec["reason"], "release_gate_not_satisfied")
+            self.assertTrue(rec["reason"].startswith("release_gates_not_satisfied:"), rec["reason"])
 
     def test_publish_enabled_without_token_does_not_attempt_upload(self):
         with tempfile.TemporaryDirectory() as d:
