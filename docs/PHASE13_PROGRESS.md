@@ -19,13 +19,13 @@ These are engineering estimates, not certification:
 
 | Metric | Progress |
 |---|---:|
-| Implementation (weighted across 18 work packages) | **54%** |
-| Test coverage written | **35%** |
+| Implementation (weighted across 18 work packages) | **58%** |
+| Test coverage written | **45%** |
 | Current-branch tests/build/CI verified | **0%** |
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
 
-The API test file currently defines 17 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. GitHub Actions currently reports no workflow runs/checks for the draft PR head. Do not interpret test source as passing evidence.
+The API test file currently defines 20 test cases, including new webhook-contract, RBAC and activity-history regression cases. They have **not** been executed on this branch. GitHub Actions currently reports no workflow runs/checks for the draft PR head. Do not interpret test source as passing evidence.
 
 ## Work-package breakdown
 
@@ -38,19 +38,19 @@ The API test file currently defines 17 test cases, including new webhook-contrac
 | 5 | Roles and RBAC | 55% | Default-deny permission matrix and granular admin mutation guards added; persisted roles remain only user/admin |
 | 6 | Profiles and accounts | 45% | Authenticated account summary exists; editable profile/preferences lifecycle incomplete |
 | 7 | Activity history | 75% | User-scoped activity endpoint and account UI added; retention policy and exhaustive audit coverage pending |
-| 8 | Plans and subscriptions | 40% | Plan listing/admin creation/manual assignment exist; customer checkout/state machine incomplete |
+| 8 | Plans and subscriptions | 65% | Customer checkout, manual renewal invoices, listing/cancellation and invoice idempotency added; period state machine and production billing still need tests |
 | 9 | Credits and ledger | 60% | Reuse of Phase 7 ledger and invoice credit grant exists; commercial lifecycle invariants need dedicated tests |
 | 10 | Transactional reservation/consumption | 60% | Inference reservation/settlement exists; SaaS purchase/subscription cross-flow coverage pending |
 | 11 | Credit release | 65% | Inference release lifecycle exists; cross-flow recovery and refund interaction not verified |
-| 12 | Renewals | 10% | No complete manual renewal invoice lifecycle or scheduler/claim/idempotency workflow |
+| 12 | Renewals | 55% | Manual renewal invoices and idempotent period advancement on verified payment implemented; scheduler/grace policy and PostgreSQL race evidence pending |
 | 13 | Refunds | 5% | Ledger supports refund entry type, but no safe operator workflow; provider refund contract unverified |
 | 14 | Reconciliation | 10% | Provider transaction lookup capability exists; paginated checkpoint/replay/mismatch queue not implemented |
 | 15 | QvaPay integration | 65% | Invoice client and documented merchant contract exist; no authenticated sandbox transaction run |
-| 16 | Webhooks and idempotency | 65% | Strict merchant signature header, raw-body HMAC, timestamp, transaction_uuid/remote_id correlation, atomic grant and duplicate handling; durable inbox and PG concurrency proof pending |
+| 16 | Webhooks and idempotency | 70% | Strict merchant signature, raw-body HMAC, timestamp, remote_id correlation, atomic credit/subscription activation and duplicate handling; durable inbox and PG concurrency proof pending |
 | 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
 | 18 | Duplicate-payment prevention | 60% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
 
-**Weighted implementation estimate: 54%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
+**Weighted implementation estimate: 58%.** The remaining 46% is not a single coding task; it includes major subscription, refund, reconciliation and verification work.
 
 ## Implemented in the current branch
 
