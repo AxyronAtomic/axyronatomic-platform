@@ -433,3 +433,20 @@ Commits in this slice:
 - `2246394` — add focused fake-pool tests.
 
 Limitations: worker registration currently does not create a separate audit event, matching the existing SQLite controller behavior. PostgreSQL heartbeat, revoke, token rotation, experiment/job creation, authorization, and checkpoint administration are still not ported. The tests have not been run; no typecheck, migration execution, native PostgreSQL integration test, API suite, or build is claimed. No live worker, GPU, provider, or training action occurred.
+
+
+## 19. PostgreSQL worker revocation and credential rotation — 2026-11-10
+
+Extended the PostgreSQL administrative worker slice:
+
+- `revokePgWorkerSession()` locks the worker row, marks the session revoked, invalidates all non-revoked job authorizations, and writes an audit event in one transaction. Missing workers fail without mutation.
+- `rotatePgWorkerSessionToken()` locks and validates the worker, generates a new random token, persists only its hash, sets a bounded expiry, invalidates all outstanding job authorizations, and records the audit event in one transaction. The raw token is returned once to the API caller and is never stored in PostgreSQL.
+- The API routes `/workers/:id/revoke` and `/workers/:id/rotate-token` now use these PostgreSQL implementations when PostgreSQL is active. The PostgreSQL route guard permits only these specifically implemented operations.
+- Added fake-pool tests for revocation transaction behavior, missing-worker rollback, and rejection of rotation for revoked workers. Tests are authored but not executed.
+
+Commits:
+- `c44a523` — PostgreSQL worker revoke and token rotation persistence.
+- `ee00b32` — route PostgreSQL revoke and rotation.
+- `d32893e` — add focused tests.
+
+Remaining limitations: PostgreSQL heartbeat, experiment/job creation, job authorization, and checkpoint administration are not yet ported. No typecheck, test run, PostgreSQL integration test, migration execution, or build was performed. No live worker or GPU activity occurred.
