@@ -314,3 +314,62 @@ test("PostgreSQL admin job status enforces transition rules", async () => {
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(!calls.some((sql) => sql.startsWith("UPDATE training_jobs")));
 });
+
+
+test("PostgreSQL checkpoint requires active worker authorization and atomically updates the job", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values: unknown[] = []) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          if (normalized === "BEGIN" || normalized === "COMMIT" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
+          if (normalized.startsWith("SELECT id,status,worker_session_id")) return { rowCount: 1, rows: [{ id: "job-123", status: "running", worker_session_id: "worker-123" }] };
+          if (normalized.startsWith("SELECT actions_json FROM job_authorizations")) return { rowCount: 1, rows: [{ actions_json: ["checkpoint"] }] };
+          if (normalized.startsWith("INSERT INTO training_checkpoints")) {
+            assert.equal(values[1], "job-123");
+            assert.equal(values[2], 100);
+            return { rowCount: 1, rows: [] };
+          }
+          if (normalized.startsWith("UPDATE training_jobs")) return { rowCount: 1, rows: [] };
+          if (normalized.startsWith("INSERT INTO audit_log")) return { rowCount: 1, rows: [] };
+          throw new Error("unexpected_sql");
+        },
+        release() { calls.push("RELEASE"); },
+      };
+    },
+  } as any;
+  const { recordPgCheckpoint } = await import("./persistence/postgres-admin.ts");
+  const result = await recordPgCheckpoint(pool, "admin-123", { jobId: "job-123", workerSessionId: "worker-123", step: 100, sha256: "a".repeat(64), bytes: 4096 });
+  assert.match(result.id, /^[0-9a-f-]{36}$/i);
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO training_checkpoints")));
+  assert.ok(calls.some((sql) => sql.startsWith("UPDATE training_jobs SET status='checkpointing'")));
+  assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO audit_log")));
+  assert.ok(calls.includes("COMMIT"));
+});
+
+test("PostgreSQL checkpoint rolls back when checkpoint action is not authorized", async () => {
+  const calls: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          const normalized = sql.trim().replace(/\\s+/g, " ");
+          calls.push(normalized);
+          if (normalized === "BEGIN" || normalized === "ROLLBACK") return { rowCount: null, rows: [] };
+          if (normalized.startsWith("SELECT id,status,token_hash")) return { rowCount: 1, rows: [{ id: "worker-123", status: "active", token_hash: "hash", token_expires_at: null, token_revoked_at: null }] };
+          if (normalized.startsWith("SELECT id,status,worker_session_id")) return { rowCount: 1, rows: [{ id: "job-123", status: "running", worker_session_id: "worker-123" }] };
+          if (normalized.startsWith("SELECT actions_json FROM job_authorizations")) return { rowCount: 1, rows: [{ actions_json: ["poll"] }] };
+          throw new Error("unexpected_sql");
+        },
+        release() {},
+      };
+    },
+  } as any;
+  const { recordPgCheckpoint } = await import("./persistence/postgres-admin.ts");
+  await assert.rejects(() => recordPgCheckpoint(pool, "admin-123", { jobId: "job-123", workerSessionId: "worker-123" }), /action_not_authorized/);
+  assert.ok(calls.includes("ROLLBACK"));
+  assert.ok(!calls.some((sql) => sql.startsWith("INSERT INTO training_checkpoints")));
+});
