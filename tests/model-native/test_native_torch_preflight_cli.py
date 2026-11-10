@@ -45,7 +45,7 @@ class NativeTorchPreflightCliTests(unittest.TestCase):
                     "--batch-size", "1",
                 ])
             printed = json.loads(output.getvalue())
-            self.assertEqual(result, printed)
+            self.assertEqual(json.loads(json.dumps(result)), printed)
             self.assertTrue(printed["ok"])
             self.assertEqual(printed["mode"], "preflight_only_no_training")
             self.assertFalse(printed["training_started"])
