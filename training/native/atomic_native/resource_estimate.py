@@ -71,9 +71,11 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
     activations = batch_size * context_length * width * layers * 16 / BYTES_PER_GIB
     total = (mixed_training_floor if precision in ("fp16", "bf16") else fp32_training_floor) + activations
 
-    # The checkpoint stores FP32 weights, two FP32 AdamW moments, and an int64 step.
+    # The checkpoint stores FP32 weights and two FP32 AdamW moments. PyTorch
+    # AdamW step counters are scalar state per parameter tensor, not per scalar
+    # model parameter; tensor metadata and serialization overhead are excluded.
     inference_checkpoint = fp32_weights
-    training_checkpoint = parameters * (4 + 4 + 4 + 8) / BYTES_PER_GIB
+    training_checkpoint = parameters * (4 + 4 + 4) / BYTES_PER_GIB
 
     strategies = (
         "use fp32 only for small reference runs; measure peak memory before scaling",
@@ -97,7 +99,7 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
             "parameters, gradients, and AdamW moments remain FP32 during training",
             "autocast adds a conservative 2-byte-per-parameter temporary cast-copy allowance",
             "activation estimate is a planning proxy, not measured peak memory",
-            "training checkpoint includes FP32 weights, two FP32 AdamW moments, and an int64 step",
+            "training checkpoint includes FP32 weights and two FP32 AdamW moments; per-tensor step metadata is excluded",
             "no sharding, offload, optimizer compression, or gradient-checkpointing savings assumed",
             "free CUDA memory checks use mem_get_info before model creation when available; they are not measured training peaks",
         ),

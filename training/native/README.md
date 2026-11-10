@@ -10,11 +10,11 @@ This directory contains two distinct paths:
 - The pure-Python reference model (`model.py`, `train.py`) is a contract test, not a useful language-model trainer.
 - The optional PyTorch path (`torch_model.py`, `torch_train.py`) is the native decoder-only training engine.
 
-Both paths are native-only. Trainable matrix weights are initialized locally from a deterministic normal distribution; no pretrained weights, adapters, teachers, distillation sources, external tokenizers, or ATOMIC 1.1 artifacts are loaded. A license label alone is not authorization.
+Both paths are native-only. Trainable matrix weights are initialized locally from a deterministic normal distribution under the explicit `init=random` contract; no pretrained weights, adapters, teachers, distillation sources, external tokenizers, or ATOMIC 1.1 artifacts are loaded. A license label alone is not authorization.
 
 ## Model specialization
 
-See [ATOMIC 2 specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION.md): cybersecurity engineering, software engineering, and advanced reasoning. These are target capabilities, not verified model skills.
+See [native model specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION.md): cybersecurity engineering, software engineering, and advanced reasoning. These are target capabilities, not verified model skills.
 
 ## What is implemented
 
@@ -68,7 +68,7 @@ Only use a real permission record or other documented legal basis. Do not put pr
 
     PYTHONPATH=training/native python -m atomic_native.torch_cli \
       --manifest /path/to/authorized-corpus-manifest.json \
-      --out-dir ./out-atomic2 --vocab-size 2048 --context-length 512 \
+      --out-dir ./out-axyron-atomic --vocab-size 2048 --context-length 512 \
       --layers 6 --width 256 --heads 8 --ff-width 1024 \
       --steps 1000 --batch-size 16 --grad-accum-steps 4 \
       --scheduler cosine --warmup-steps 100 --precision bf16

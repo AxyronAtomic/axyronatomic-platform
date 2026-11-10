@@ -142,12 +142,26 @@ def verify_manifest(manifest):
     hashes = [row["sha256"] for row in all_rows]
     if len(ids) != len(set(ids)) or len(hashes) != len(set(hashes)):
         raise ValueError("duplicate_corpus_id_or_document_across_splits")
-    counts = manifest.get("counts", {})
+    counts = manifest.get("counts")
+    if not isinstance(counts, dict):
+        raise ValueError("corpus_counts_required")
+    for field in ("input", "cleaned", "train", "validation", "test"):
+        value = counts.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ValueError(f"invalid_corpus_count:{field}")
+    if counts["input"] < counts["cleaned"]:
+        raise ValueError("corpus_input_count_below_cleaned")
     for split in ("train", "validation", "test"):
-        if counts.get(split) != len(manifest.get(split, [])):
+        if counts[split] != len(manifest.get(split, [])):
             raise ValueError(f"corpus_split_count_mismatch:{split}")
-    if counts.get("cleaned") != len(all_rows):
+    if counts["cleaned"] != len(all_rows):
         raise ValueError("corpus_cleaned_count_mismatch")
+    if counts["train"] + counts["validation"] + counts["test"] != counts["cleaned"]:
+        raise ValueError("corpus_split_counts_do_not_sum_to_cleaned")
+    if counts["train"] < 1 or counts["validation"] < 1:
+        raise ValueError("corpus_train_and_validation_must_be_non_empty")
+    if not isinstance(manifest.get("seed"), int) or isinstance(manifest.get("seed"), bool):
+        raise ValueError("corpus_seed_must_be_integer")
     return expected
 
 

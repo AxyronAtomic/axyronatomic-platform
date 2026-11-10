@@ -15,6 +15,24 @@ class NativeTokenizerTests(unittest.TestCase):
   self.assertGreater(estimate.parameters, 8_000_000_000)
   self.assertGreater(estimate.fp32_adamw_training_floor_gib, 100.0)
   self.assertGreater(estimate.total_estimate_gib, estimate.fp32_adamw_training_floor_gib)
+  expected_checkpoint_gib=estimate.parameters*12/(1024**3)
+  self.assertAlmostEqual(estimate.training_checkpoint_gib,expected_checkpoint_gib,places=6)
+ def test_manifest_rejects_forged_counts_and_empty_required_splits(self):
+  docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
+  manifest=build_manifest(docs,seed=4)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["train"] += 1
+  from atomic_native.config import sha256_text, stable_json
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"corpus_split_count_mismatch:train"):
+   verify_manifest(forged)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["cleaned"] += 1; forged["counts"]["input"] += 1
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"corpus_cleaned_count_mismatch"):
+   verify_manifest(forged)
+  forged=dict(manifest); forged["counts"]=dict(manifest["counts"]); forged["counts"]["test"]=True
+  forged["manifest_sha256"]=sha256_text(stable_json({key:value for key,value in forged.items() if key!="manifest_sha256"}))
+  with self.assertRaisesRegex(ValueError,"invalid_corpus_count:test"):
+   verify_manifest(forged)
  def test_manifest_requires_authorization_and_detects_tampering(self):
   docs=[CorpusDocument(str(i),f"documento autorizado {i}","owner-source","CC-BY-4.0","owner-record", "record:fixture-permission") for i in range(10)]
   manifest=build_manifest(docs,seed=4)
@@ -34,7 +52,43 @@ class NativeTokenizerTests(unittest.TestCase):
    path=os.path.join(td,'tokenizer.json'); tok=ByteBPETokenizer.train(['texto autorizado'],vocab_size=280)
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
+class NativeCheckpointPersistenceTests(unittest.TestCase):
+ def test_checkpoint_rejects_invalid_step_and_artifact_hashes(self):
+  import tempfile
+  from atomic_native.torch_train import save_training_checkpoint, read_training_checkpoint
+  cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32)
+  model=AtomicTorchDecoder(cfg); optimizer=torch.optim.AdamW(model.parameters())
+  with tempfile.TemporaryDirectory() as td:
+   bad_step=os.path.join(td,"bad-step.pt")
+   save_training_checkpoint(bad_step,model,optimizer,step=-1,config=cfg,tokenizer_hash="a"*64,corpus_hash="b"*64,metrics={})
+   with self.assertRaisesRegex(ValueError,"invalid_checkpoint_step"):
+    read_training_checkpoint(bad_step)
+   bad_hash=os.path.join(td,"bad-hash.pt")
+   save_training_checkpoint(bad_hash,model,optimizer,step=0,config=cfg,tokenizer_hash="not-a-sha",corpus_hash="b"*64,metrics={})
+   with self.assertRaisesRegex(ValueError,"invalid_checkpoint_tokenizer_hash"):
+    read_training_checkpoint(bad_hash)
+ def test_atomic_replace_preserves_previous_file_when_writer_fails(self):
+  import tempfile
+  from atomic_native.torch_train import _atomic_replace
+  with tempfile.TemporaryDirectory() as td:
+   path=os.path.join(td,"checkpoint.bin")
+   with open(path,"wb") as handle: handle.write(b"previous-valid-checkpoint")
+   def fail_writer(handle):
+    handle.write(b"partial-new-checkpoint")
+    raise RuntimeError("simulated_write_failure")
+   with self.assertRaisesRegex(RuntimeError,"simulated_write_failure"):
+    _atomic_replace(path,fail_writer)
+   with open(path,"rb") as handle: self.assertEqual(handle.read(),b"previous-valid-checkpoint")
+   self.assertEqual(os.listdir(td),["checkpoint.bin"])
+
 class NativeTorchModelTests(unittest.TestCase):
+ def test_native_config_uses_explicit_random_initialization_contract(self):
+  cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64)
+  self.assertEqual(cfg.init,"random")
+  cfg.validate()
+  with self.assertRaisesRegex(ValueError,"init_must_be_random_for_native_model"):
+   AtomicModelConfig(init="random_normal").validate()
+
  def test_random_init_causal_decoder_and_loss(self):
   cfg=AtomicModelConfig(vocab_size=260,context_length=16,n_layers=2,d_model=32,n_heads=4,d_ff=64,seed=7)
   model=AtomicTorchDecoder(cfg); ids=torch.randint(0,260,(2,8)); logits,loss=model(ids,ids)
@@ -54,6 +108,7 @@ class NativeTorchModelTests(unittest.TestCase):
    result=train_native(cfg,tokenizer,texts,validation,output_dir=td,steps=2,batch_size=2,learning_rate=1e-3,eval_interval=1,eval_batches=1,checkpoint_interval=1,device="cpu",corpus_manifest_hash="test-manifest")
    checkpoint=os.path.join(td,"checkpoint-last.pt")
    self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
+   self.assertFalse(any(name.startswith(".atomic-tmp-") for name in os.listdir(td)))
    changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
    changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
