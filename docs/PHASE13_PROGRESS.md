@@ -19,8 +19,8 @@ These are engineering estimates, not certification:
 
 | Metric | Progress |
 |---|---:|
-| Implementation (weighted across 18 work packages) | **64%** |
-| Test coverage written | **60%** |
+| Implementation (weighted across 18 work packages) | **65%** |
+| Test coverage written | **65%** |
 | Current-branch tests/build/CI verified | **0%** |
 | External QvaPay test transaction validated | **0%** |
 | Production validated | **0%** |
@@ -44,8 +44,8 @@ The API test file currently defines 24 test cases, including new webhook-contrac
 | 11 | Credit release | 65% | Inference release lifecycle exists; cross-flow recovery and refund interaction not verified |
 | 12 | Renewals | 55% | Manual renewal invoices and idempotent period advancement on verified payment implemented; scheduler/grace policy and PostgreSQL race evidence pending |
 | 13 | Refunds | 5% | Ledger supports refund entry type, but no safe operator workflow; provider refund contract unverified |
-| 14 | Reconciliation | 45% | Admin-only per-invoice lookup via official POST /v2/transactions/:uuid, validates UUID/remote_id/amount and reuses signed webhook processor; paginated checkpoints and mismatch queue pending |
-| 15 | QvaPay integration | 70% | Invoice creation and server-side transaction detail lookup integrated; no authenticated sandbox transaction run |
+| 14 | Reconciliation | 60% | Admin-only per-invoice and paginated POST /v2/transactions lookup, validates UUID/remote_id/amount and reuses signed webhook processor; persistent checkpoints and mismatch queue pending |
+| 15 | QvaPay integration | 75% | Invoice creation, server-side detail lookup and paginated merchant reconciliation integrated; no authenticated sandbox transaction run |
 | 16 | Webhooks and idempotency | 75% | Strict merchant signature, raw-body HMAC, timestamp, remote_id correlation, atomic credit/subscription activation and duplicate handling; durable inbox and PG concurrency proof pending |
 | 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
 | 18 | Duplicate-payment prevention | 70% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
