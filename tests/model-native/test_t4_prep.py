@@ -143,7 +143,9 @@ class T4PrepCoherenceTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 make_mod.main([
                     "--engine-repo-root", str(self.engine_wt),
+                    "--prep-repo-root", str(REPO_ROOT),
                     "--expected-engine-commit", "0" * 40,
+                    "--expected-prep-commit", self.prep_head,
                     "--corpus-jsonl", "/tmp/nope.jsonl",
                     "--out-dir", d,
                 ])
@@ -156,7 +158,9 @@ class T4PrepCoherenceTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 run_mod.main([
                     "--engine-repo-root", str(self.engine_wt),
+                    "--prep-repo-root", str(REPO_ROOT),
                     "--expected-engine-commit", ENGINE_COMMIT,
+                    "--expected-prep-commit", self.prep_head,
                     "--config", str(cfg),
                     "--manifest", str(cfg),
                     "--out-dir", "/tmp/ephemeral-evidence",
