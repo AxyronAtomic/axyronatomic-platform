@@ -402,3 +402,30 @@ test("subscription checkout rejects non-billable zero-price plans", async () => 
   assert.equal(res.status, 409);
   assert.equal((await res.json()).error, "plan_not_billable");
 });
+
+
+test("concurrent duplicate QvaPay callbacks grant credits exactly once", async () => {
+  const u = await regLogin("concurrentwebhook");
+  const invoiceId = randomUUID();
+  const providerId = `concurrent-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "credits", amountCents: 500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: providerId,
+    idempotencyKey: `concurrent:${invoiceId}`, metaJson: JSON.stringify({ credits: 17 }), createdAt: new Date(),
+  }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invoiceId, status: "paid", amount: 5 });
+  const signature = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const headers = {
+    "content-type": "application/json",
+    "x-qvapay-signature": signature,
+    "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)),
+  };
+  const responses = await Promise.all([
+    app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw }),
+    app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw }),
+  ]);
+  for (const response of responses) assert.equal(response.status, 200);
+  assert.equal(getBalance(state.db, u.userId), 17);
+  const invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
+  assert.equal(invoice?.status, "paid");
+});
