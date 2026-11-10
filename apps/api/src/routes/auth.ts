@@ -145,6 +145,7 @@ auth.post("/login", async (c) => {
     const ok = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
     await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
     if (!ok || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+    if (!u.email_verified_at) return c.json({ ok: false, error: "email_not_verified" }, 403);
     const token = makeToken(); const sessionId = randomUUID();
     await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
     return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
@@ -155,6 +156,7 @@ auth.post("/login", async (c) => {
   const ok = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
   state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
   if (!ok || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (!user.emailVerifiedAt) return c.json({ ok: false, error: "email_not_verified" }, 403);
   const token = makeToken(); const sessionId = randomUUID();
   state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
