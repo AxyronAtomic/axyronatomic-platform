@@ -36,6 +36,20 @@ The Hugging Face identifier is case-sensitive in project documentation and confi
 
 These are logical boundaries. They do not imply that all components are implemented or autonomous today.
 
+## Artifact locations and Hugging Face release order
+
+The source repository and the model repository are separate by design:
+
+- GitHub `korzadi/axyronatomic-platform`: native architecture and model code, training/evaluation engine, tokenizer implementation, tests, notebooks, reproducible configurations, CI and release tooling.
+- Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AXYRON-ATOMIC-2`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
+- Colab T4 with persistent Google Drive: manually launched, authorized training execution and recovery storage.
+
+Large model weights and training checkpoints do not belong in the platform Git repository. The Hugging Face repository is the canonical destination for released model artifacts, not a replacement for the GitHub source repository.
+
+**Release order:** complete and audit the native model and evolution/training system first; freeze a reviewed source commit; then perform the separately authorized training and evaluation campaign; verify the final checkpoint and evidence; package the complete release; and only then request approval to publish under `AxyronAtomic/AXYRON-ATOMIC-2`.
+
+The release gate defaults to false for architecture completion, training/evaluation completion and operator release approval. Enabling the publisher alone cannot bypass these conditions. Intermediate probes or unfinished model checkpoints must not be uploaded as the final model. See [MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md](./MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md) for the full artifact contract and checklist.
+
 ## Native architecture growth — first implementation
 
 The native engine now includes `atomic_native.growth.grow_native_model`.
