@@ -1,9 +1,9 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
 **Official model name:** **AXYRON ATOMIC — Autonomous Evolution Engine**  
-**Hugging Face artifact repository ID:** [`AxyronAtomic/AXYRON-ATOMIC-2`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-2)  
+**Hugging Face artifact repository ID:** [`AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine)  
 **Platform repository:** `korzadi/axyronatomic-platform`  
-**Model repository:** `AxyronAtomic/AXYRON-ATOMIC-2`
+**Model repository:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
 
 ## Purpose
 
@@ -14,7 +14,7 @@ The separate evolution system is intended to plan reproducible experiments, enfo
 ## System identity
 
 - Official model name: **`AXYRON ATOMIC — Autonomous Evolution Engine`**
-- Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AXYRON-ATOMIC-2`**
+- Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`**
 - Training implementation: native PyTorch engine under `training/native/`
 - Progressive T4 execution flow: `training/native/t4_progressive/`
 
@@ -41,12 +41,12 @@ These are logical boundaries. They do not imply that all components are implemen
 The source repository and the model repository are separate by design:
 
 - GitHub `korzadi/axyronatomic-platform`: native architecture and model code, training/evaluation engine, tokenizer implementation, tests, notebooks, reproducible configurations, CI and release tooling.
-- Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AXYRON-ATOMIC-2`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
+- Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
 - Colab T4 with persistent Google Drive: manually launched, authorized training execution and recovery storage.
 
 Large model weights and training checkpoints do not belong in the platform Git repository. The Hugging Face repository is the canonical destination for released model artifacts, not a replacement for the GitHub source repository.
 
-**Release order:** complete and audit the native model and evolution/training system first; freeze a reviewed source commit; then perform the separately authorized training and evaluation campaign; verify the final checkpoint and evidence; package the complete release; and only then request approval to publish under `AxyronAtomic/AXYRON-ATOMIC-2`.
+**Release order:** complete and audit the native model and evolution/training system first; freeze a reviewed source commit; then perform the separately authorized training and evaluation campaign; verify the final checkpoint and evidence; package the complete release; and only then request approval to publish under `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`.
 
 The release gate defaults to false for architecture completion, training/evaluation completion and operator release approval. Enabling the publisher alone cannot bypass these conditions. Intermediate probes or unfinished model checkpoints must not be uploaded as the final model. See [MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md](./MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md) for the full artifact contract and checklist.
 
