@@ -63,6 +63,7 @@ class NativeTorchModelTests(unittest.TestCase):
    result=train_native(cfg,tokenizer,texts,validation,output_dir=td,steps=2,batch_size=2,learning_rate=1e-3,eval_interval=1,eval_batches=1,checkpoint_interval=1,device="cpu",corpus_manifest_hash="test-manifest")
    checkpoint=os.path.join(td,"checkpoint-last.pt")
    self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
+   self.assertFalse(any(name.startswith(".atomic-tmp-") for name in os.listdir(td)))
    changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
    changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
