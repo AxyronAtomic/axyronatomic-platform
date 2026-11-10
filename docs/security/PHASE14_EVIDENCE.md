@@ -18,37 +18,37 @@
 | Area | Result | Evidence |
 |---|---|---|
 | Threat model | DOCUMENTED | `THREAT_MODEL.md` maps assets, trust boundaries, STRIDE threats, abuse cases and invariants |
-| Secret scanning in CI | CONFIGURED; RUN PENDING | `.github/workflows/security.yml` runs Gitleaks on pushes/PRs |
-| Dependency audit in CI | CONFIGURED; RUN PENDING | `.github/workflows/security.yml` runs `npm audit --audit-level=high` |
-| Dependency review on PR | CONFIGURED; RUN PENDING | Dependency Review action in security workflow |
+| Secret scanning in CI | PASS ON CURRENT COMMIT | Gitleaks OSS workflow run `42854700200` passed on commit `1735dee3524e`; 4 historical findings were reviewed and fingerprint-allowlisted as documentation/test false positives (artifact reviewed; no raw values retained) |
+| Dependency audit in CI | PASS ON CURRENT COMMIT | Workflow run `42854700200` passed `npm audit --audit-level=high` and generated/uploaded CycloneDX SBOM |
+| Dependency review on PR | CONFIGURED; PR REVIEW STILL REQUIRED | Dependency Review action is configured; branch push run does not substitute for PR-specific review evidence |
 | Authentication/session review | PARTIAL; UNVERIFIED IN DEPLOYMENT | `SECURITY.md` describes token hashing, expiry and revocation; cookie/MFA and exhaustive negative tests remain open |
 | Cookies/CSRF | NOT APPLICABLE TO CURRENT BEARER-ONLY FLOW; REASSESS BEFORE COOKIE AUTH | Current auth middleware reads Authorization Bearer; no cookie session flow evidenced in inspected files |
 | RBAC/authorization | PARTIAL; UNVERIFIED | `requireAuth`/`requireAdmin` exist; exhaustive route/ownership matrix and negative tests not evidenced |
-| Distributed rate limiting | BLOCKED / NOT IMPLEMENTED | Existing documentation only records local login throttling; no shared Redis/Postgres limiter verified |
-| Admin operations/audit trail | UNVERIFIED | Components are documented as locally implemented; completeness, append-only protection and production retention not demonstrated |
+| Distributed rate limiting | IMPLEMENTED; CI VERIFICATION PENDING | New PostgreSQL atomic UPSERT bucket table/middleware, production fail-closed behavior, route limits and cross-instance integration test added; current full CI run must pass before this is marked verified. Trusted-proxy source identity remains deployment-gated |
+| Admin operations/audit trail | PARTIAL; UNVERIFIED | Existing privileged actions write audit events; attempted generic middleware was removed after CI exposed failure behavior. Append-only protection, complete route coverage and production retention remain open |
 | Load testing | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines bounded synthetic k6 profile; no isolated target/results supplied |
 | Concurrency testing | PLAN DOCUMENTED; PARTIAL LOCAL ONLY | `SAFE_VALIDATION_PLAN.md` defines PostgreSQL multi-process cases; existing local idempotency tests are not distributed evidence |
 | Failure/recovery tests | PLAN DOCUMENTED; NOT RUN | `SAFE_VALIDATION_PLAN.md` defines isolated, bounded drills; no drill results are available |
 | Observability/metrics/alerts | UNVERIFIED | No verified runtime dashboards, alert rules or telemetry export evidence |
 | Backups/restoration | NOT VERIFIED | No backup artifact, checksum, retention evidence or isolated restore log reviewed |
 | Incident response | TEMPLATE DOCUMENTED; EXERCISE PENDING | `INCIDENT_RESPONSE.md` supplies containment/recovery procedures; operator contacts, provider paths and tabletop evidence remain unverified |
-| Supply chain | CONFIGURED; RUN PENDING | Gitleaks, npm audit and PR dependency review configured; action pinning/SBOM/provenance remain open |
+| Supply chain | PARTIAL | Gitleaks and npm audit passed on `1735dee3524e`; CycloneDX SBOM uploaded. Third-party GitHub Actions are still tag-pinned rather than immutable SHA-pinned; provenance/attestation remains open |
 
 ## Initial findings (provisional severity)
 
 | ID | Severity | Finding | Required closure evidence |
 |---|---|---|---|
-| P14-001 | HIGH | Distributed rate limiting is not evidenced; per-process/local throttling does not protect a horizontally scaled service | Shared atomic limiter test across >=2 API instances, fail-safe policy, key/route coverage and abuse tests |
+| P14-001 | HIGH | Distributed rate limiting has been implemented but not yet independently verified; proxy identity configuration and production rollout remain risks | Passing PostgreSQL integration test across >=2 API instances, fail-safe behavior, trusted-proxy/network policy and route abuse tests |
 | P14-002 | HIGH | Full authentication/session lifecycle is not verified (email verification, reset, MFA, token rotation and deployment cookie policy) | End-to-end tests, negative/replay tests and deployment configuration review |
 | P14-003 | HIGH | RBAC/ownership coverage across all routes is not proven | Route inventory plus user/admin/worker negative authorization matrix with passing tests |
 | P14-004 | HIGH | Payment and credit integrity has no verified real PostgreSQL multi-instance/concurrency evidence | Isolated PostgreSQL race/replay tests and official provider signature contract verification |
 | P14-005 | HIGH | Backup restore and recovery have no reproducible isolated restore evidence | Timestamped restore drill, checksum/integrity checks, measured RPO/RTO and no production writes |
-| P14-006 | MEDIUM | Secret/dependency scanning was not previously evidenced as mandatory CI gates | Successful security workflow runs and documented triage of findings |
+| P14-006 | MEDIUM | Initial scan found four historical generic-api-key matches in docs/test fixtures; each was reviewed as non-secret and fingerprint-allowlisted; security workflow now passes | Keep future scans green and review any new finding; do not allowlist without manual verification |
 | P14-007 | MEDIUM | Observability, security alerts and audit-trail completeness are not verified | Dashboard/alert test evidence, redaction review and audit event coverage tests |
 | P14-008 | MEDIUM | Load, concurrency and failure-injection suites have not been run against isolated targets | Versioned workload scripts, bounded test profile, results and recovery evidence |
 | P14-009 | MEDIUM | CI third-party actions are not pinned to immutable commit SHAs and SBOM/provenance are not evidenced | SHA-pinned actions, generated SBOM, artifact attestation and dependency policy |
 
-No finding is marked fixed solely because documentation or workflow configuration was added.
+No finding is marked fixed solely because documentation or workflow configuration was added. The current security workflow passed on `1735dee3524e`; the full CI workflow for that commit is still running at the time of this evidence update.
 
 ## Safe reproducibility
 
@@ -70,7 +70,7 @@ Do not run load, failure-injection, payment, GPU-spend or restore-overwrite test
 ## Release gate / blockers
 
 Phase 14 is **NOT READY TO MERGE** until:
-1. Security workflow has passed and all high/critical findings are resolved or formally accepted.
+1. Security workflow passes (achieved on `1735dee3524e`) and all high/critical findings are resolved or formally accepted.
 2. Distributed rate limiting and complete route-level authorization tests exist.
 3. Auth/session lifecycle and email verification/reset behavior are verified.
 4. PostgreSQL payment/ledger concurrency and webhook replay tests pass in an isolated database.
