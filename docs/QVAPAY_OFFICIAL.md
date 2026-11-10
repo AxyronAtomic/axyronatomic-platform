@@ -76,3 +76,11 @@ No se verificó un endpoint oficial merchant de reembolso en las páginas consul
 - Transacciones test-mode: **no ejecutadas**.
 - Pagos/reembolsos productivos: **no ejecutados**.
 - Integración de producción: **no validada**.
+
+
+## Reconciliación merchant
+
+- Detalle de transacción: `POST /v2/transactions/:uuid` con credenciales App; la respuesta documentada contiene `transaction.uuid`, `transaction.remote_id`, `transaction.status` y `transaction.amount`.
+- Listado paginado: `POST /v2/transactions`, body `page` y `take` (máximo 100), con `transactions[]`.
+- La plataforma incorpora reconciliación administrativa por factura usando el detalle de transacción. Valida UUID, remote_id, estado y monto, y luego reutiliza el mismo procesador de webhook firmado e idempotente.
+- Aún falta reconciliación paginada de toda la cuenta, checkpoints, cola de discrepancias y resolución operativa.
