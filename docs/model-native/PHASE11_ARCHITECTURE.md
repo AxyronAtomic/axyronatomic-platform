@@ -1,4 +1,4 @@
-# Phase 11 — AXYRON ATOMIC 2 native model
+# Phase 11 — AXYRON ATOMIC — Autonomous Evolution Engine (native model)
 
 ## Intended model specialization
 
