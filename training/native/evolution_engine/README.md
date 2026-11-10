@@ -63,3 +63,30 @@ See [the ten-engine implementation audit](../../../docs/model-native/AXYRON_AEE_
 ## Recovery planning (non-executing)
 
 The initial `recovery.py` module provides deterministic recovery recommendations from experiment state and an externally supplied checkpoint-integrity observation. It does not inspect or repair checkpoints, restart jobs, change registry state, roll back champions or authorize execution. Every recommendation remains subject to operator approval. See the [AEE implementation audit](../../../docs/model-native/AXYRON_AEE_IMPLEMENTATION_AUDIT.md) for remaining recovery-engine work.
+
+
+## Memory Engine — initial controlled implementation
+
+`memory.py` adds a local SQLite-backed memory store for experiment observations,
+lessons and decisions. It is deliberately **not** model-weight learning and does
+not silently inject entries into training data.
+
+- Entries are created as `pending`; only an explicit operator-approved transition
+  makes them eligible for retrieval.
+- Every entry binds its content to a source type/reference, experiment ID and
+  SHA-256 evidence digest.
+- Payload fields are immutable; status changes use revision checks and an
+  append-only event history.
+- Retrieval is deterministic lexical token overlap and returns only approved,
+  unexpired entries. This is not semantic/vector retrieval.
+- Revocation removes an entry from retrieval.
+- Expiry is enforced at retrieval time. Physical expiry purge requires a
+  separate explicit operator approval and retains a digest-only tombstone plus
+  status history.
+- This component does not access the network, launch experiments, alter model
+  weights, modify corpus manifests, or change safety policy.
+
+This is the first local memory primitive, not a complete Memory Engine service.
+Authentication/authorization integration, encrypted-at-rest deployment,
+multi-process operational controls, backup/restore, semantic retrieval evaluation,
+and a governed memory-to-learning proposal workflow remain future work.
