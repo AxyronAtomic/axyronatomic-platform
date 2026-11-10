@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { workerSessions } from "@axyron/db";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
@@ -84,6 +85,7 @@ gpuBridgeWorker.post("/report", async (c) => {
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
 
   let env: any;
+  let ownerToken: string | null = null;
   try {
     env = parseEnvelope(parsedEnv.data);
     validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
@@ -151,7 +153,7 @@ gpuBridgeWorker.post("/report", async (c) => {
               verified: z.boolean().default(false), transferred: z.boolean().default(false), meta: z.unknown().optional(),
             }).parse(env.payload);
             if (!transitions[auth.status]?.includes("checkpointing")) throw new Error("invalid_job_transition");
-            const checkpointId = crypto.randomUUID();
+            const checkpointId = randomUUID();
             await client.query(
               `INSERT INTO training_checkpoints(id,job_id,step,uri,sha256,bytes,verified,transferred,meta_json,created_at)
                VALUES($1,$2,$3,$4,$5,$6,false,false,$7::jsonb,$8)`,
