@@ -8,7 +8,7 @@ export interface TransferSession {
   totalBytes: number; expectedSha256: string; partSizeBytes: number; parts: TransferPart[];
   status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;
 }
-export interface TransferReceipt {
+export interface ResumableTransferReceipt {
   transferId: string; workerId: string; jobId: string; objectKey: string;
   sha256: string; bytes: number; completedAt: string;
 }
@@ -113,7 +113,7 @@ export class ResumableObjectTransfers {
     await this.sessions.update(session);
     return session;
   }
-  async complete(input: { transferId: string; workerId: string; jobId: string }): Promise<TransferReceipt> {
+  async complete(input: { transferId: string; workerId: string; jobId: string }): Promise<ResumableTransferReceipt> {
     await this.assertAuthorized(input.workerId, input.jobId, "complete");
     const session = await this.sessions.get(input.transferId);
     if (!session) throw new Error("transfer_not_found");
@@ -149,7 +149,7 @@ export class ResumableObjectTransfers {
         sha256(committedObject) !== session.expectedSha256) {
       throw new Error("transfer_committed_object_integrity_mismatch");
     }
-    const receipt: TransferReceipt = {
+    const receipt: ResumableTransferReceipt = {
       transferId: session.id, workerId: session.workerId, jobId: session.jobId,
       objectKey: session.objectKey, sha256: completed.sha256, bytes: completed.bytes,
       completedAt: this.now().toISOString(),
@@ -183,11 +183,11 @@ export class ResumableObjectTransfers {
 }
 export async function verifyTransferReceipt(
   storage: ObjectStorageProvider, receiptKey: string,
-): Promise<{ ok: true; receipt: TransferReceipt } | { ok: false; reason: string }> {
+): Promise<{ ok: true; receipt: ResumableTransferReceipt } | { ok: false; reason: string }> {
   const raw = await storage.get(receiptKey);
   if (!raw) return { ok: false, reason: "receipt_missing" };
-  let receipt: TransferReceipt;
-  try { receipt = JSON.parse(new TextDecoder().decode(raw)) as TransferReceipt; }
+  let receipt: ResumableTransferReceipt;
+  try { receipt = JSON.parse(new TextDecoder().decode(raw)) as ResumableTransferReceipt; }
   catch { return { ok: false, reason: "receipt_invalid_json" }; }
   if (!receipt || typeof receipt !== "object" || !receipt.transferId || !receipt.workerId || !receipt.jobId ||
       !receipt.objectKey || !validHash(receipt.sha256) || !Number.isSafeInteger(receipt.bytes) ||
