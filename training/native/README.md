@@ -14,7 +14,7 @@ The PyTorch CLI requires an `atomic-corpus-manifest-v1` JSON. Every document mus
 
 ## Build a manifest
 
-Use the existing corpus manifest builder to produce a manifest with all required authorization metadata. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
+Use the existing manifest CLI with explicit metadata (example values below are test placeholders, not authorization):\n\n    PYTHONPATH=training/native python -m atomic_native.cli manifest --text-file /path/to/approved-documents.txt --out ./authorized-corpus-manifest.json --license 'documented-license' --provenance 'source-record-or-uri' --authorization 'permission-record-reference'\n\nOnly use a real permission record or other documented legal basis. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
 
 ## Run a small experiment
 
