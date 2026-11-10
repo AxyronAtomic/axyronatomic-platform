@@ -7,6 +7,7 @@ import unittest
 
 from atomic_native.corpus import CorpusDocument, build_manifest, save_manifest
 from atomic_native.preflight import preflight_manifest
+from atomic_native.config import AtomicModelConfig
 
 
 class NativePreflightTests(unittest.TestCase):
@@ -63,6 +64,11 @@ class NativePreflightTests(unittest.TestCase):
         )
         self.assertTrue(result["memory_check"]["sufficient"])
         self.assertFalse(result["memory_check"]["activation_is_measured_peak"])
+
+    def test_target_context_length_125k_is_accepted_by_config(self):
+        config = AtomicModelConfig(context_length=125_000)
+        config.validate()
+        self.assertEqual(config.context_length, 125_000)
 
     def test_memory_values_must_be_supplied_as_a_pair(self):
         with self.assertRaisesRegex(ValueError, "total_and_free_memory_must_be_provided_together"):
