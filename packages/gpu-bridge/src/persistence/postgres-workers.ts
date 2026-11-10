@@ -12,7 +12,7 @@ export interface PgWorkerSession {
 /** Read a worker session from the authoritative PostgreSQL runtime. */
 export async function getPgWorkerSession(pool: PgPool, id: string): Promise<PgWorkerSession | null> {
   const result = await pool.query(
-    "SELECT id, status, readiness, token_hash AS "tokenHash", token_expires_at AS "tokenExpiresAt", token_revoked_at AS "tokenRevokedAt" FROM worker_sessions WHERE id=$1",
+    'SELECT id, status, readiness, token_hash AS "tokenHash", token_expires_at AS "tokenExpiresAt", token_revoked_at AS "tokenRevokedAt" FROM worker_sessions WHERE id=$1',
     [id],
   );
   return (result.rows[0] as PgWorkerSession | undefined) ?? null;
