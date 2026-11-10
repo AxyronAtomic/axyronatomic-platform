@@ -31,10 +31,23 @@ class T4PrepCoherenceTests(unittest.TestCase):
     def setUpClass(cls):
         cls._tmp = tempfile.TemporaryDirectory()
         cls.engine_wt = Path(cls._tmp.name) / "engine-7046540"
-        subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "worktree", "add", "--detach", str(cls.engine_wt), ENGINE_COMMIT],
-            check=True, capture_output=True, text=True,
+        have = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "cat-file", "-e", f"{ENGINE_COMMIT}^{{commit}}"],
+            capture_output=True, text=True,
         )
+        if have.returncode != 0:
+            fetch = subprocess.run(
+                ["git", "-C", str(REPO_ROOT), "fetch", "--no-tags", "--depth=1", "origin", ENGINE_COMMIT],
+                capture_output=True, text=True,
+            )
+            if fetch.returncode != 0:
+                raise unittest.SkipTest(f"audited_engine_commit_unavailable:{fetch.stderr.strip() or fetch.stdout.strip()}")
+        add = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "worktree", "add", "--detach", str(cls.engine_wt), ENGINE_COMMIT],
+            capture_output=True, text=True,
+        )
+        if add.returncode != 0:
+            raise unittest.SkipTest(f"engine_worktree_unavailable:{add.stderr.strip() or add.stdout.strip()}")
         cls.prep_head = subprocess.check_output(
             ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"], text=True
         ).strip()
