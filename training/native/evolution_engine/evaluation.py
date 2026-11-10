@@ -134,6 +134,8 @@ class ComparisonResult:
     candidate_experiment_id: str
     incumbent_report_sha256: str
     candidate_report_sha256: str
+    incumbent_checkpoint_sha256: str
+    candidate_checkpoint_sha256: str
     eligible: bool
     comparisons: tuple[MetricComparison, ...]
     reasons: tuple[str, ...]
@@ -178,6 +180,8 @@ def compare_validation_reports(
         candidate_experiment_id=candidate.experiment_id,
         incumbent_report_sha256=incumbent.report_sha256,
         candidate_report_sha256=candidate.report_sha256,
+        incumbent_checkpoint_sha256=incumbent.checkpoint_sha256,
+        candidate_checkpoint_sha256=candidate.checkpoint_sha256,
         eligible=not failures,
         comparisons=tuple(comparisons),
         reasons=tuple(failures),
