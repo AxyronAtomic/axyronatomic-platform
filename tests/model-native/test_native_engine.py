@@ -16,6 +16,8 @@ from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.torch_model import AtomicTorchDecoder
 from atomic_native.torch_train import (
     build_scheduler,
+    evaluate_loss,
+    evaluate_stream_loss,
     load_training_checkpoint,
     read_training_checkpoint,
     save_training_checkpoint,
@@ -46,6 +48,51 @@ def validation_texts():
 
 def make_tokenizer(texts=None):
     return ByteBPETokenizer.train(texts or training_texts(), vocab_size=280)
+
+
+
+class EvaluationMetricTests(unittest.TestCase):
+    class ModelWithRouterAuxiliaryLoss:
+        def __init__(self):
+            self.last_aux_loss = torch.tensor(100.0)
+            self.training = True
+
+        def eval(self):
+            self.training = False
+
+        def train(self):
+            self.training = True
+
+        def __call__(self, inputs, targets):
+            return None, torch.tensor(2.5)
+
+    def test_evaluation_loss_excludes_moe_router_auxiliary_loss(self):
+        model = self.ModelWithRouterAuxiliaryLoss()
+        data = torch.arange(16, dtype=torch.long)
+        result = evaluate_loss(
+            model, data, data, context_length=2, batch_size=1,
+            batches=1, device="cpu",
+        )
+        self.assertEqual(result["train"], 2.5)
+        self.assertEqual(result["validation"], 2.5)
+        self.assertTrue(model.training)
+
+    def test_stream_evaluation_loss_excludes_moe_router_auxiliary_loss(self):
+        model = self.ModelWithRouterAuxiliaryLoss()
+
+        class FakeIterator:
+            def next_batch(self, allow_partial=True):
+                batch = torch.ones((2, 2), dtype=torch.long)
+                return batch, batch
+
+        with mock.patch("atomic_native.torch_train.StreamingTokenWindows"), \\
+             mock.patch("atomic_native.torch_train.StreamBatchIterator", return_value=FakeIterator()):
+            result = evaluate_stream_loss(
+                model, spec=object(), tokenizer=object(), context_length=2,
+                batch_size=2, batches=1, device="cpu",
+            )
+        self.assertEqual(result, 2.5)
+        self.assertTrue(model.training)
 
 
 class NativeConfigTests(unittest.TestCase):
