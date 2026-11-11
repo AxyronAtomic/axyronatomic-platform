@@ -9,6 +9,7 @@ import resource
 import subprocess
 import sys
 import tempfile
+import shutil
 import threading
 import time
 import tracemalloc
@@ -117,8 +118,18 @@ def main():
         for implementation in ("v2", "v4_1", "v4_2"):
             command = [sys.executable, __file__, "--worker", implementation, str(size), args.profile,
                        "--vocab-size", str(args.vocab_size)]
-            run = subprocess.run(command, check=True, capture_output=True, text=True)
-            results[implementation] = json.loads(run.stdout.strip().splitlines()[-1])
+            # Give each worker a private TMPDIR. This prevents parallel CI runs
+            # from contaminating sampled scratch-disk measurements.
+            scratch_root = tempfile.mkdtemp(prefix="axyron-bench-scratch-")
+            worker_env = os.environ.copy()
+            worker_env["TMPDIR"] = scratch_root
+            try:
+                run = subprocess.run(
+                    command, check=True, capture_output=True, text=True, env=worker_env
+                )
+                results[implementation] = json.loads(run.stdout.strip().splitlines()[-1])
+            finally:
+                shutil.rmtree(scratch_root, ignore_errors=True)
         if len({x["tokenizer_hash"] for x in results.values()}) != 1:
             raise SystemExit(f"semantic mismatch at {size} documents")
         if len({x["merge_count"] for x in results.values()}) != 1:
