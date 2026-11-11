@@ -20,7 +20,6 @@ from .compact_manifest import (
     verify_compact_manifest,
 )
 from .config import AtomicModelConfig, MODEL_NAME
-from .data_pipeline import resolve_stream_source
 from .tokenizer import ByteBPETokenizer
 
 
@@ -167,6 +166,7 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         raise ValueError("device_must_be_cpu_or_cuda")
 
     try:
+        from .data_pipeline import resolve_stream_source
         from .torch_train import evaluate_stream_loss, train_from_manifest
     except ImportError as exc:
         raise RuntimeError("pytorch_required_for_first_training_execution") from exc
