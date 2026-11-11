@@ -219,6 +219,10 @@ def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_st
         )
     train_eval_batches = min(int(eval_batches), math.ceil(minimum_train / int(batch_size)))
     validation_eval_batches = min(int(eval_batches), math.ceil(minimum_validation / int(batch_size)))
+    train_eval_windows = min(minimum_train, train_eval_batches * int(batch_size))
+    validation_eval_windows = min(
+        minimum_validation, validation_eval_batches * int(batch_size),
+    )
     if train_eval_batches < 1 or validation_eval_batches < 1:
         prefix = "distributed_stream" if world_size > 1 else "stream"
         raise ValueError(
@@ -239,12 +243,12 @@ def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_st
             "source_fingerprint": validation_spec.fingerprint(),
             "per_rank": [item["validation"] for item in gathered],
             "minimum_windows": minimum_validation,
-            "balanced_evaluation_windows": minimum_validation,
+            "balanced_evaluation_windows": validation_eval_windows,
             "policy": "truncate-evaluation-to-global-minimum-windows",
         },
         "evaluation": {
-            "train_windows": minimum_train,
-            "validation_windows": minimum_validation,
+            "train_windows": train_eval_windows,
+            "validation_windows": validation_eval_windows,
             "policy": "equal-window-count-per-rank",
         },
     }
@@ -268,8 +272,8 @@ def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_st
         "evaluation": {
             "train_batches": int(train_eval_batches),
             "validation_batches": int(validation_eval_batches),
-            "train_windows": minimum_train,
-            "validation_windows": minimum_validation,
+            "train_windows": train_eval_windows,
+            "validation_windows": validation_eval_windows,
             "requested_batches": int(eval_batches),
             "partial_final_batch_allowed": True,
         },
