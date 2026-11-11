@@ -114,12 +114,9 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
         losses = []
         for _ in range(batches):
             x, y = sample_batch(data, batch_size, context_length, device, generator=generator)
+            # Evaluation reports language-model loss only. The router auxiliary
+            # objective is a training regularizer and must not affect perplexity.
             _, loss = model(x, y)
-            aux = getattr(model, "last_aux_loss", None)
-            if aux is None:
-                aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
-            if aux is not None:
-                loss = loss + aux
             if not torch.isfinite(loss).item():
                 raise ValueError("non_finite_evaluation_loss")
             losses.append(float(loss.item()))
@@ -157,12 +154,9 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
             if str(exc) != "streaming_dataset_exhausted" or require_full_batches:
                 raise
             break
+        # Keep validation/test loss comparable across models: report the
+        # token-prediction objective, not the MoE router training regularizer.
         _, loss = model(x, y)
-        aux = getattr(model, "last_aux_loss", None)
-        if aux is None:
-            aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
-        if aux is not None:
-            loss = loss + aux
         if not torch.isfinite(loss).item():
             raise ValueError("non_finite_evaluation_loss")
         examples = int(x.shape[0])
