@@ -371,6 +371,18 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
         with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
         return path, model, opt, sched, cfg
 
+    def test_strict_resume_rejects_changed_scheduler_horizon(self):
+        with tempfile.TemporaryDirectory() as td:
+            path, model, opt, sched, cfg = self._make_checkpoint(td)
+            current = self._base_training_config()
+            current["total_steps"] = 2
+            with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:total_steps"):
+                load_training_checkpoint(
+                    path, model, opt, tokenizer_hash="a"*64, corpus_hash="b"*64,
+                    config=cfg, device="cpu", scheduler=sched,
+                    training_config=current, strict_resume=True,
+                )
+
     def test_strict_resume_fails_on_missing_python_rng(self):
         with tempfile.TemporaryDirectory() as td:
             path, model, opt, sched, cfg = self._make_checkpoint(td, missing_python=True)
