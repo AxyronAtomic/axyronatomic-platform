@@ -49,6 +49,7 @@ def main(argv=None):
     parser.add_argument("--min-lr-ratio", type=float, default=0.1)
     parser.add_argument("--device")
     parser.add_argument("--no-memory-check", action="store_true")
+    parser.add_argument("--grad-checkpointing", action="store_true")
     parser.add_argument("--allow-memory-override", action="store_true")
     parser.add_argument("--resume")
     parser.add_argument("--preflight-only", action="store_true",
@@ -99,6 +100,7 @@ def main(argv=None):
         device=args.device,
         enforce_memory_check=not args.no_memory_check,
         allow_memory_override=args.allow_memory_override,
+        grad_checkpointing=args.grad_checkpointing,
     )
     printable = {key: value for key, value in result.items() if key not in ("model", "tokenizer")}
     print(json.dumps(printable, ensure_ascii=False))

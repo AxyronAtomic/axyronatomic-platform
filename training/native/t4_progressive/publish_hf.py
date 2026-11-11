@@ -75,7 +75,7 @@ def verify_checkpoint_for_publish(run_dir: Path, run_summary: dict) -> dict:
             meta = json.loads(ckpt_manifest.read_text(encoding="utf-8"))
             if meta.get("checkpoint_sha256") != actual:
                 checks["errors"].append("checkpoint_sha256_mismatch")
-            if meta.get("lineage", {}).get("initialization") != "random_normal":
+            if meta.get("lineage", {}).get("initialization") not in ("random", "random_normal"):
                 checks["errors"].append("checkpoint_manifest_lineage_not_native")
         except Exception as exc:
             checks["errors"].append(f"checkpoint_manifest_verification_error:{exc}")

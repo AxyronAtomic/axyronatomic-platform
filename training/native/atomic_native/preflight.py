@@ -22,6 +22,7 @@ def preflight_manifest(
     config_kwargs: dict | None = None,
     batch_size: int = 1,
     precision: str = "fp32",
+    grad_checkpointing: bool = False,
     total_memory_gib: float | None = None,
     free_memory_gib: float | None = None,
     safety_margin: float = 0.1,
@@ -58,6 +59,7 @@ def preflight_manifest(
     return {
         "ok": True,
         "mode": "preflight_only_no_training",
+        "grad_checkpointing": bool(grad_checkpointing),
         "manifest_sha256": manifest_hash,
         "corpus_counts": dict(manifest["counts"]),
         "test_split_used": False,

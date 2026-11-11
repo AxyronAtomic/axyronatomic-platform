@@ -21,7 +21,7 @@
     "d_ff": 256,
     "dropout": 0.0,
     "seed": 42,
-    "init": "random_normal"
+    "init": "random"
   },
   "training": {
     "steps": 4,

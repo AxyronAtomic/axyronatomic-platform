@@ -23,6 +23,7 @@ def main(argv=None):
     parser.add_argument("--total-memory-gib", type=float)
     parser.add_argument("--free-memory-gib", type=float)
     parser.add_argument("--safety-margin", type=float, default=0.1)
+    parser.add_argument("--grad-checkpointing", action="store_true")
     args = parser.parse_args(argv)
 
     result = preflight_manifest(
@@ -36,10 +37,11 @@ def main(argv=None):
             "d_ff": args.ff_width,
             "dropout": args.dropout,
             "seed": args.seed,
-            "init": "random_normal",
+            "init": "random",
         },
         batch_size=args.batch_size,
         precision=args.precision,
+        grad_checkpointing=args.grad_checkpointing,
         total_memory_gib=args.total_memory_gib,
         free_memory_gib=args.free_memory_gib,
         safety_margin=args.safety_margin,

@@ -1,0 +1,9 @@
+provider: lambda
+status: template_unvalidated
+instance:
+  gpu_type: "A10/A100/H100-as-validated"
+  gpu_count: 1
+storage:
+  persistent_filesystem: required
+safety:
+  shutdown_after_run: true

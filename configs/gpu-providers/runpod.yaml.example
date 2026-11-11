@@ -1,0 +1,21 @@
+provider: runpod
+status: template_unvalidated
+notes:
+  - Select GPU type/VRAM based on preflight and measured peak memory.
+  - Mount persistent network volume for OUT_DIR and corpus manifests.
+  - Enable auto-shutdown/TTL to control cost.
+instance:
+  gpu_type: "A100-80GB-or-as-needed"
+  gpu_count: 1
+  container_disk_gb: 50
+  volume_gb: 200
+  image: "pytorch-cuda-compatible-image"
+runtime:
+  pythonpath: "training/native"
+  preflight_cmd: "python -m atomic_native.preflight_cli --manifest $AXYRON_MANIFEST_PATH"
+  train_cmd: "python -m atomic_native.torch_cli --manifest $AXYRON_MANIFEST_PATH --out-dir $AXYRON_OUT_DIR --device cuda --precision bf16 --grad-checkpointing"
+  resume_cmd_suffix: " --resume $AXYRON_OUT_DIR/checkpoint-last.pt"
+safety:
+  require_persistent_storage: true
+  require_cost_cap: true
+  shutdown_after_run: true

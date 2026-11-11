@@ -57,6 +57,7 @@ class AtomicTorchDecoder(nn.Module):
         super().__init__()
         config.validate()
         self.config = config
+        self.gradient_checkpointing = False
         rng_state = torch.random.get_rng_state()
         try:
             self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)
@@ -102,7 +103,10 @@ class AtomicTorchDecoder(nn.Module):
         positions = torch.arange(input_ids.shape[1], device=input_ids.device)
         x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
         for block in self.blocks:
-            x = block(x)
+            if self.gradient_checkpointing and self.training:
+                x = torch.utils.checkpoint.checkpoint(block, x, use_reentrant=False)
+            else:
+                x = block(x)
         logits = self.lm_head(self.final_norm(x))
         loss = None
         if targets is not None:

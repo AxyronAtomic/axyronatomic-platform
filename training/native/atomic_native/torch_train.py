@@ -328,7 +328,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        corpus_manifest_hash=None, warmup_steps=0,
                        scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                        max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                       allow_memory_override=False, save_interrupt=True, _corpus_verified=False):
+                       allow_memory_override=False, save_interrupt=True, grad_checkpointing=False, _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -375,6 +375,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             allow_override=allow_memory_override,
         )
     model = AtomicTorchDecoder(config).to(device)
+    model.gradient_checkpointing = bool(grad_checkpointing)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
@@ -393,6 +394,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "scheduler_type": scheduler_type,
         "max_grad_norm": float(max_grad_norm),
         "min_lr_ratio": float(min_lr_ratio),
+        "grad_checkpointing": bool(grad_checkpointing),
         "corpus_verified": bool(corpus_verified),
     }
     if resume:
@@ -485,7 +487,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                  corpus_manifest_hash=None, warmup_steps=0,
                  scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                  max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                 allow_memory_override=False, save_interrupt=True, **kwargs):
+                 allow_memory_override=False, save_interrupt=True, grad_checkpointing=False, **kwargs):
     """Low-level public text API.
 
     Accepts caller-supplied train/validation texts and cannot prove manifest
@@ -506,6 +508,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         precision=precision, max_grad_norm=max_grad_norm, min_lr_ratio=min_lr_ratio,
         enforce_memory_check=enforce_memory_check,
         allow_memory_override=allow_memory_override, save_interrupt=save_interrupt,
+        grad_checkpointing=grad_checkpointing,
         _corpus_verified=False,
     )
 

@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "cleaned": 18,
+    "input": 18,
+    "test": 3,
+    "train": 14,
+    "validation": 1
+  },
+  "manifest_sha256": "7048bd5cd5994c72394fddc5e08bb8ae592207e887e48b088ead70473f3d28aa",
+  "splits": {
+    "test": {
+      "path": "evidence/gpu-training-prep/cpu-smoke-run/corpus/test.jsonl",
+      "sha256": "4a7fd4504d33e09c8ee9126422e3a20e89a3bf9ee62157f096f37e3c6c2ef4a9"
+    },
+    "train": {
+      "path": "evidence/gpu-training-prep/cpu-smoke-run/corpus/train.jsonl",
+      "sha256": "5da035047598c44184f61b1ed3cc3e058a4a3b7a4fe5e0babc23e454d0e35031"
+    },
+    "validation": {
+      "path": "evidence/gpu-training-prep/cpu-smoke-run/corpus/validation.jsonl",
+      "sha256": "eeefeeae5af689f129d7e065fc504c3e5a5edd61390d2e43b2ec41c525d4f66c"
+    }
+  }
+}
