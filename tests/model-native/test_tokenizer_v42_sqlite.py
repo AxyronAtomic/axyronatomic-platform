@@ -87,6 +87,10 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
             learn_merges_sqlite(["x"], vocab_size=255)
         with self.assertRaises(ValueError):
             learn_merges_sqlite(["x"], max_tokens=0)
+        with self.assertRaisesRegex(ValueError, "cache_kib_must_be_positive_integer"):
+            learn_merges_sqlite(["x"], cache_kib=0)
+        with self.assertRaisesRegex(ValueError, "cache_kib_must_be_positive_integer"):
+            learn_merges_sqlite(["x"], cache_kib=True)
 
 
 if __name__ == "__main__":

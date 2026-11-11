@@ -26,6 +26,8 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
         not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens < 1
     ):
         raise ValueError("max_tokens_must_be_positive_integer_or_none")
+    if not isinstance(cache_kib, int) or isinstance(cache_kib, bool) or cache_kib < 1:
+        raise ValueError("cache_kib_must_be_positive_integer")
     if isinstance(texts, (str, bytes)):
         raise ValueError("texts_must_be_a_sequence_of_strings")
     try:
@@ -143,23 +145,25 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
 
         merge_budget = vocab_size - 256 - len(special_tokens)
         while len(merges) < merge_budget:
-            counts = connection.execute(
+            # Stream grouped rows and retain only the winning pair.
+            # Python memory no longer grows with the number of distinct pairs.
+            best = None
+            best_key = None
+            for left, right, frequency in connection.execute(
                 "SELECT left_id,right_id,COUNT(*) FROM postings "
-                "GROUP BY left_id,right_id"
-            ).fetchall()
-            candidates = [
-                (int(count), int(left), int(right))
-                for left, right, count in counts if int(count) >= 2
-            ]
-            if not candidates:
+                "GROUP BY left_id,right_id HAVING COUNT(*)>=2"
+            ):
+                candidate = (int(frequency), int(left), int(right))
+                candidate_key = (
+                    -candidate[0], token_bytes[candidate[1]],
+                    token_bytes[candidate[2]], candidate[1], candidate[2]
+                )
+                if best_key is None or candidate_key < best_key:
+                    best = candidate
+                    best_key = candidate_key
+            if best is None:
                 break
-            count, left_id, right_id = min(
-                candidates,
-                key=lambda item: (
-                    -item[0], token_bytes[item[1]], token_bytes[item[2]],
-                    item[1], item[2]
-                ),
-            )
+            count, left_id, right_id = best
             merged_bytes = token_bytes[left_id] + token_bytes[right_id]
             new_id = token_ids.get(merged_bytes)
             if new_id is None:
