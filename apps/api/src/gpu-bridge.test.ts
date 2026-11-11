@@ -4,7 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { app } from "./app.ts";
 import { state } from "./lib/state.ts";
 import { hashPassword, makeToken } from "./lib/auth.ts";
-import { auditLog, sessions, users, workerSessions } from "@axyron/db";
+import { auditLog, protocolIdempotency, sessions, trainingCheckpoints, users, workerSessions } from "@axyron/db";
 
 function setup() {
   state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM protocol_replay_nonces; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
@@ -93,4 +93,51 @@ test("gpu bridge rejects forbidden base-weight init", async () => {
   setup(); const admin = createUser("admin");
   const res = await app.request("/api/admin/gpu-bridge/experiments", { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "bad", modelConfig: { ...modelConfig, forbiddenBaseWeights: ["Qwen/Qwen2.5-7B-Instruct"] } }) });
   assert.equal(res.status, 400);
+});
+
+
+test("SQLite worker report rolls back checkpoint effects when idempotency completion cannot commit", async () => {
+  setup();
+  const admin = createUser("admin");
+  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "atomicity" });
+  const reg = await jpost(`/api/admin/gpu-bridge/workers/${w.json.id}/register`, admin.token, {});
+  const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "atomicity", modelConfig });
+  const job = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
+  await jpost(`/api/admin/gpu-bridge/jobs/${job.json.id}/authorize`, admin.token, { workerSessionId: w.json.id });
+
+  const requestId = "req-checkpoint-atomic-0001";
+  const nonce = "nonce-checkpoint-atomic-0001";
+  state.sqlite.exec(`
+    CREATE TRIGGER fail_idempotency_completion
+    BEFORE UPDATE OF status ON protocol_idempotency
+    WHEN NEW.status = 'completed'
+    BEGIN
+      SELECT RAISE(ABORT, 'injected_idempotency_completion_failure');
+    END;
+  `);
+  const response = await app.request("/api/gpu-bridge/worker/report", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${reg.json.workerTokenOnce}`,
+      "x-worker-session-id": w.json.id,
+      "content-type": "application/json",
+      "idempotency-key": requestId,
+    },
+    body: JSON.stringify({
+      protocol: "axyron.gpu-bridge.v1",
+      type: "job.checkpoint",
+      requestId,
+      nonce,
+      ts: new Date().toISOString(),
+      workerSessionId: w.json.id,
+      jobId: job.json.id,
+      payload: { step: 7, uri: "s3://test/checkpoint-7", sha256: "a".repeat(64), bytes: 128 },
+    }),
+  });
+  assert.notEqual(response.status, 200);
+  const checkpoints = state.db.select().from(trainingCheckpoints).all();
+  assert.equal(checkpoints.length, 0, "checkpoint insert must roll back with failed idempotency completion");
+  const idem = state.db.select().from(protocolIdempotency).where((await import("drizzle-orm")).eq(protocolIdempotency.requestId, requestId)).get();
+  assert.equal(idem?.status, "failed", "the failed request should be recorded as terminal after rollback");
+  state.sqlite.exec("DROP TRIGGER fail_idempotency_completion;");
 });
