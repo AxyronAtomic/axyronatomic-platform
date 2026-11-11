@@ -130,3 +130,10 @@ Corpus sintético determinista (benchmark controlado). Métricas: tiempo total, 
 - No se realizaron entrenamientos de modelos, procesos GPU, instalaciones con coste, contrataciones, despliegues, reinicios, cambios de infraestructura, borrado de datos/checkpoints/pesos, publicación de pesos/datasets, ni modificaciones de secretos/`.env`/credenciales.
 - No se modificaron `main`/`master`, no se hizo merge ni PR.
 - Objetivos 250B/125K/12–20B activos, autoaprendizaje, especializaciones y migración futura permanecen como **objetivos/planificados o no validados** según corresponda, no como capacidades conseguidas.
+
+
+## Addendum de auditoría posterior — V4 no aprobada por equivalencia semántica
+
+La auditoría posterior comparó el código V4 con el tokenizer V2 recuperado del commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7`. V2 cerraba `following` en cada documento; V4 enlazaba globalmente el último byte de un documento con el primero del siguiente y no tenía una marca que impidiera contar/aplicar ese par. Por ello, V4 podía aprender merges entre documentos. Las tablas de hash/merges iguales de este informe solo describen los corpus medidos y **no prueban equivalencia general**. No usar la conclusión de equivalencia de V4 como criterio de aceptación.
+
+La corrección se registra en `TOKENIZER_SCALABILITY_V4_1_REPORT.md`: añade un bitmap mmap de fin de documento y pruebas contrastivas. A fecha de esta actualización, esas pruebas y la suite completa V4.1 todavía no están ejecutadas/reproducidas por esta auditoría; V4.1 permanece **pendiente de validación**. Las cifras 1000/2000 de este informe y las tablas históricas discordantes deben tratarse como evidencia de rendimiento de la versión V4 defectuosa, no como validación de V4.1.
