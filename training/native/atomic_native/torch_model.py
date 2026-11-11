@@ -277,6 +277,14 @@ class TransformerBlock(nn.Module):
         return x, present
 
 
+class KVCache(list):
+    """Layer KV tensors plus the fixed RoPE context used to encode their keys."""
+
+    def __init__(self, rope_context_length: int | None = None):
+        super().__init__()
+        self.rope_context_length = rope_context_length
+
+
 class AtomicTorchDecoder(nn.Module):
     """Native causal decoder initialized from random normal weights."""
 
@@ -370,16 +378,27 @@ class AtomicTorchDecoder(nn.Module):
         total_length = past_len + input_ids.shape[1]
         if total_length > self.config.effective_max_context_length:
             raise ValueError("sequence_exceeds_context_length")
+
+        dynamic_rope = self.config.rope_scaling_type in ("ntk", "dynamic")
+        cached_rope_context = getattr(past_key_values, "rope_context_length", None)
+        if dynamic_rope and past_len > 0:
+            if cached_rope_context is None:
+                raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+            if rope_context_length is None:
+                rope_context_length = cached_rope_context
+            elif rope_context_length != cached_rope_context:
+                raise ValueError("cached_dynamic_rope_context_length_mismatch")
+        elif dynamic_rope and use_cache and rope_context_length is None:
+            raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+
         if rope_context_length is not None:
             if (not isinstance(rope_context_length, int) or isinstance(rope_context_length, bool) or
                     rope_context_length < total_length or
                     rope_context_length > self.config.effective_max_context_length):
                 raise ValueError("invalid_rope_context_length")
-        elif (use_cache or past_len > 0) and self.config.rope_scaling_type in ("ntk", "dynamic"):
-            raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
         x, cos, sin = self._embed(input_ids, past_len=past_len,
                                   rope_context_length=rope_context_length)
-        present = [] if use_cache else None
+        present = KVCache(rope_context_length) if use_cache else None
         for index, block in enumerate(self.blocks):
             past = past_key_values[index] if past_key_values is not None else None
             if self.gradient_checkpointing and self.training and past is None and not use_cache:
