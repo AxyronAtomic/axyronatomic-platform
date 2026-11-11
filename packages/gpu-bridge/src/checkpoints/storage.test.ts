@@ -9,7 +9,7 @@ test("uploads and restores a small checkpoint with SHA-256 verification", async 
   const manifest = await uploadTrainingCheckpoint(storage, {
     jobId: "job-123",
     checkpointId: "checkpoint-123",
-    objectKey: "jobs/job-123/checkpoints/step-10.bin",
+    objectKey: "jobs/job-xyz/checkpoints/index.bin",
     step: 10,
     bytes,
     now: new Date("2026-11-09T12:00:00.000Z"),
@@ -231,7 +231,8 @@ test("rejects unsafe checkpoint object keys before touching storage", async () =
     "/absolute/checkpoint.bin",
     "jobs//checkpoint.bin",
     "jobs\\checkpoint.bin",
-    "jobs/checkpoint\\u0000.bin",
+    "jobs/checkpoint\u0000.bin",
+    "jobs/checkpoint\u007f.bin",
   ]) {
     await assert.rejects(uploadTrainingCheckpoint(storage, {
       jobId: "job-unsafe-key",
