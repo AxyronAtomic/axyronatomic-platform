@@ -161,8 +161,10 @@ function hasValidCheckpointParts(parts: TrainingCheckpointManifest["parts"], tot
         indices.has(part.index) || !/^[a-f0-9]{64}$/.test(part.sha256) ||
         !Number.isSafeInteger(part.bytes) || part.bytes < 1) return false;
     if (position === 0) expectedPartSize = part.bytes;
-    // Multipart uploads use fixed-size chunks; only the final chunk may be shorter.
-    if (position < parts.length - 1 && part.bytes !== expectedPartSize) return false;
+    // S3-compatible multipart providers require every non-final part to be at
+    // least 5 MiB and all non-final chunks to have the same size.
+    if (position < parts.length - 1 &&
+        (part.bytes < 5 * 1024 * 1024 || part.bytes !== expectedPartSize)) return false;
     if (position === parts.length - 1 && part.bytes > expectedPartSize) return false;
     indices.add(part.index);
     total += part.bytes;
