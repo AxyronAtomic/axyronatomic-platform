@@ -222,3 +222,75 @@ test("SQLite AEE adapter persists append-only research and integer evaluations",
     await env.close();
   }
 });
+
+
+test("SQLite AEE factories resolve symlink aliases to one database identity", async () => {
+  const env = setup();
+  const aliasPath = `${env.dbPath}.alias`;
+  let aliasSource: ReturnType<typeof createDb> | null = null;
+  let aliasFactory: ReturnType<typeof createSqliteAeeUnitOfWorkFactory> | null = null;
+  try {
+    fs.symlinkSync(env.dbPath, aliasPath);
+    aliasSource = createDb(aliasPath);
+    aliasFactory = createSqliteAeeUnitOfWorkFactory(aliasSource.sqlite);
+
+    await Promise.all([
+      env.factory.withTransaction((uow) => uow.events.append({
+        id: "alias-primary", kind: "alias.test", severity: "info", actor: null,
+        entityType: null, entityId: null, payload: { via: "primary" }, createdAt: new Date(),
+      })),
+      aliasFactory.withTransaction((uow) => uow.events.append({
+        id: "alias-secondary", kind: "alias.test", severity: "info", actor: null,
+        entityType: null, entityId: null, payload: { via: "symlink" }, createdAt: new Date(),
+      })),
+    ]);
+
+    const rows = env.sqlite.prepare(
+      "SELECT id FROM aee_events WHERE id IN (?, ?) ORDER BY id",
+    ).all("alias-primary", "alias-secondary") as Array<{ id: string }>;
+    assert.deepEqual(rows.map((row) => row.id), ["alias-primary", "alias-secondary"]);
+  } finally {
+    if (aliasFactory) await aliasFactory.close();
+    aliasSource?.sqlite.close();
+    try { fs.unlinkSync(aliasPath); } catch {}
+    await env.close();
+  }
+});
+
+test("SQLite AEE close rejects new work and drains an active transaction", async () => {
+  const env = setup();
+  let releaseWork!: () => void;
+  const workGate = new Promise<void>((resolve) => { releaseWork = resolve; });
+  let signalStarted!: () => void;
+  const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+
+  try {
+    const pending = env.factory.withTransaction(async (uow) => {
+      await uow.events.append({
+        id: "close-drain", kind: "close.test", severity: "info", actor: null,
+        entityType: null, entityId: null, payload: null, createdAt: new Date(),
+      });
+      signalStarted();
+      await workGate;
+    });
+
+    await started;
+    const closing = env.factory.close();
+    await assert.rejects(
+      env.factory.withTransaction(async () => undefined),
+      (error: unknown) => {
+        assert.equal((error as { code?: string }).code, "unavailable");
+        return true;
+      },
+    );
+
+    releaseWork();
+    await pending;
+    await closing;
+    assert.equal(env.sqlite.prepare("SELECT count(*) AS n FROM aee_events WHERE id = ?")
+      .get("close-drain")?.n, 1);
+  } finally {
+    releaseWork();
+    await env.close();
+  }
+});
