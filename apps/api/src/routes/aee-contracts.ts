@@ -3,11 +3,7 @@ import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, isPostgresRuntime } from "../lib/state.ts";
-import {
-  coordinateAction,
-  getSummary,
-  setCoreMode,
-} from "@axyron/aee-contracts-service";
+import { contractBackedCore } from "@axyron/aee";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
