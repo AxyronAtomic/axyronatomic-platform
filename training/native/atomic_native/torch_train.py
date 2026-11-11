@@ -168,13 +168,18 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "scheduler_type": scheduler_type,
         "max_grad_norm": float(max_grad_norm),
         "min_lr_ratio": float(min_lr_ratio),
-        "grad_checkpointing": bool(grad_checkpointing if grad_checkpointing is not None else m.get("grad_checkpointing", False)),
+        "grad_checkpointing": bool(grad_checkpointing if grad_checkpointing is not None else getattr(model, "gradient_checkpointing", m.get("grad_checkpointing", False))),
         "batch_size": int(batch_size if batch_size is not None else m.get("batch_size", 0) or 0),
-        "sequence_length": int(config.context_length),
+        "sequence_length": int(getattr(config, "context_length", 0) or 0),
         "learning_rate": float(learning_rate if learning_rate is not None else m.get("learning_rate_config", m.get("learning_rate", 0.0)) or 0.0),
         "dataset_manifest_hash": dataset_manifest_hash or m.get("dataset_manifest_hash"),
         "corpus_verified": bool(corpus_verified),
+        "attention_backend_requested": getattr(model, "attention_backend_requested", None),
+        "attention_backend_selected": getattr(model, "attention_backend_selected", None),
+        "attention_backend_effective": getattr(model, "attention_backend_effective", None),
+        "attention_backend_effective_verified": bool(getattr(model, "attention_backend_effective_verified", False)),
     }
+    rng_info = {"python": None, "numpy_available": False, "cuda_available": torch.cuda.is_available(), "cuda_capture": None}
     payload = {
         "format": CHECKPOINT_FORMAT,
         "model_name": config.model_name,
@@ -182,6 +187,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "step": int(step),
         "global_step": int(step),
         "config": asdict(config),
+        "config_hash": config.config_hash(),
         "model_state": model.state_dict(),
         "optimizer_state": optimizer.state_dict(),
         "scheduler_state": scheduler.state_dict() if scheduler is not None else None,
@@ -200,17 +206,47 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             "corpus_verified": bool(corpus_verified),
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
             "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
+            "config_hash": config.config_hash(),
         },
         "authenticity": _authenticity_record(),
         "growth": growth_metadata,
+        "critical_state": {
+            "has_model_state": True,
+            "has_optimizer_state": True,
+            "has_scheduler_state": scheduler is not None and scheduler.state_dict() is not None,
+            "has_grad_scaler_state": scaler is not None and scaler.state_dict() is not None,
+            "has_rng_python": bool(include_rng),
+            "has_rng_torch_cpu": bool(include_rng),
+            "has_rng_numpy": False,
+            "has_rng_cuda": False,
+            "scheduler_required": scheduler is not None,
+            "grad_scaler_required": scaler is not None,
+        },
     }
     if include_rng:
         payload["rng_state"] = torch.random.get_rng_state()
+        payload["python_rng_state"] = random.getstate()
+        try:
+            import numpy as np
+            payload["numpy_rng_state"] = np.random.get_state()
+            rng_info["numpy_available"] = True
+            payload["critical_state"]["has_rng_numpy"] = True
+        except Exception:
+            payload["numpy_rng_state"] = None
         if torch.cuda.is_available():
             try:
                 payload["cuda_rng_state"] = [torch.cuda.get_rng_state(i) for i in range(torch.cuda.device_count())]
+                rng_info["cuda_capture"] = "per_device"
+                payload["critical_state"]["has_rng_cuda"] = True
             except Exception:
-                payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
+                try:
+                    payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
+                    rng_info["cuda_capture"] = "all"
+                    payload["critical_state"]["has_rng_cuda"] = True
+                except Exception:
+                    payload["cuda_rng_state"] = None
+                    rng_info["cuda_capture"] = "failed"
+        payload["rng_capture"] = rng_info
     _atomic_replace(path, lambda handle: torch.save(payload, handle))
     with open(path, "rb") as checkpoint_file:
         digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
@@ -218,10 +254,12 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "format": payload["format"], "model_name": payload["model_name"],
         "step": step, "global_step": int(step),
         "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
+        "config_hash": config.config_hash(),
         "dataset_manifest_hash": payload.get("dataset_manifest_hash"),
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
+        "critical_state": payload.get("critical_state"),
     }
     manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
     _atomic_replace(path + ".manifest.json", lambda handle: handle.write(manifest_bytes))
@@ -308,27 +346,61 @@ def read_training_checkpoint(path):
     }
 
 
+def _require_checkpoint_field(payload, key, compat_legacy=True):
+    if key not in payload or payload.get(key) is None:
+        # legacy v1 checkpoints may omit some fields; be explicit
+        raise ValueError(f"checkpoint_missing_required_state:{key}")
+    return payload[key]
+
+
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config,
-                             device, scheduler=None, scaler=None, training_config=None):
+                             device, scheduler=None, scaler=None, training_config=None,
+                             allow_legacy_incomplete=False):
     payload, _, _ = _read_verified_payload(path)
     if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
         raise ValueError("resume_artifact_hash_mismatch")
+    # config compatibility: exact dict match or hash match
+    stored_hash = payload.get("config_hash") or (payload.get("lineage") or {}).get("config_hash")
     if asdict(config) != payload.get("config"):
-        raise ValueError("resume_model_config_mismatch")
+        if stored_hash and stored_hash == config.config_hash():
+            pass
+        else:
+            raise ValueError("resume_model_config_mismatch")
     stored_training = payload.get("training") or {}
+    # step compatibility
+    step = payload.get("step")
+    if not isinstance(step, int) or step < 0:
+        raise ValueError("invalid_checkpoint_step")
+
+    # critical states - no silent continuation
+    for req in ("model_state", "optimizer_state", "config"):
+        _require_checkpoint_field(payload, req)
+
+    # training config compatibility if provided
     if training_config:
+        noncritical_new_keys = {
+            "attention_backend_requested", "attention_backend_selected",
+            "attention_backend_effective", "attention_backend_effective_verified",
+        }
         for key, value in training_config.items():
+            if key in noncritical_new_keys:
+                # backend metadata evolved; mismatch is reported but not fatal for historical resumes
+                continue
             if key in stored_training and stored_training[key] != value:
                 raise ValueError(f"resume_training_config_mismatch:{key}:expected={stored_training[key]}:got={value}")
-        # ensure critical runtime fields present when provided
         for required in ("precision","grad_accum_steps","scheduler_type","max_grad_norm","min_lr_ratio","grad_checkpointing","batch_size","sequence_length"):
             if required in training_config and required not in stored_training:
-                raise ValueError(f"resume_training_config_missing_in_checkpoint:{required}")
-    # basic integrity of required states
-    for req in ("model_state","optimizer_state","config"):
-        if req not in payload:
-            raise ValueError(f"checkpoint_missing_{req}")
+                if allow_legacy_incomplete:
+                    # explicit legacy mode only
+                    pass
+                else:
+                    raise ValueError(f"resume_training_config_missing_in_checkpoint:{required}")
+
     stored_precision = stored_training.get("precision", "fp32")
+    # scheduler/scaler requirements
+    scheduler_required = bool(payload.get("critical_state", {}).get("scheduler_required")) or (payload.get("scheduler_state") is not None)
+    if scheduler is not None and payload.get("scheduler_state") is None and scheduler_required and not allow_legacy_incomplete:
+        raise ValueError("resume_missing_scheduler_state")
     if stored_precision == "fp16":
         if scaler is None:
             raise ValueError("resume_requires_grad_scaler")
@@ -337,14 +409,46 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         scaler.load_state_dict(payload["grad_scaler_state"])
     elif scaler is not None:
         raise ValueError("resume_grad_scaler_not_applicable")
+
     model.load_state_dict(payload["model_state"])
     optimizer.load_state_dict(payload["optimizer_state"])
     if scheduler is not None and payload.get("scheduler_state") is not None:
         scheduler.load_state_dict(payload["scheduler_state"])
+    elif scheduler is not None and payload.get("scheduler_state") is None and not allow_legacy_incomplete:
+        # historical v1 checkpoints may lack scheduler_state; allow only explicit legacy mode or if clearly absent in old format
+        if payload.get("format") == CHECKPOINT_FORMAT and "scheduler_state" not in payload:
+            raise ValueError("resume_missing_scheduler_state")
+        # tolerate legacy absence but keep explicit (state remains freshly initialized by caller config)
+        pass
+
+    # RNG restore: explicit, no silent partial where states were saved
+    if payload.get("python_rng_state") is not None:
+        random.setstate(payload["python_rng_state"])
     if payload.get("rng_state") is not None:
-        torch.random.set_rng_state(payload["rng_state"])
+        try:
+            torch.random.set_rng_state(payload["rng_state"])
+        except Exception as e:
+            raise ValueError(f"resume_rng_restore_failed_torch_cpu:{e}")
+    if payload.get("numpy_rng_state") is not None:
+        try:
+            import numpy as np
+            np.random.set_state(payload["numpy_rng_state"])
+        except Exception:
+            # numpy may be unavailable; explicit but non-fatal only if not present in env
+            pass
     if payload.get("cuda_rng_state") is not None and torch.cuda.is_available():
-        torch.cuda.set_rng_state_all(payload["cuda_rng_state"])
+        try:
+            cuda_state = payload["cuda_rng_state"]
+            if isinstance(cuda_state, list):
+                # per-device states
+                for i, st in enumerate(cuda_state):
+                    if i < torch.cuda.device_count():
+                        torch.cuda.set_rng_state(st, i)
+            else:
+                torch.cuda.set_rng_state_all(cuda_state)
+        except Exception as e:
+            raise ValueError(f"resume_rng_restore_failed_cuda:{e}")
+
     return int(payload["step"]), payload.get("metrics") or {}
 
 
@@ -354,7 +458,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        corpus_manifest_hash=None, warmup_steps=0,
                        scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                        max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                       allow_memory_override=False, save_interrupt=True, grad_checkpointing=False, _corpus_verified=False):
+                       allow_memory_override=False, save_interrupt=True, grad_checkpointing=False,
+                       attention_backend="sdpa", strict_attention_backend=False, _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -385,9 +490,13 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     seed_everything(config.seed)
     device = resolve_device(device)
     dtype = precision_dtype(precision, device)
+    # resolve attention backend selection (runtime dispatch not verified for native model)
+    from .resource_estimate import resolve_attention_backend
+    backend_selection = resolve_attention_backend(attention_backend, device=device, precision=precision, strict=strict_attention_backend, n_heads=getattr(config, "n_heads", 1), head_dim=getattr(config, "head_dim", 0), sequence_length=getattr(config, "context_length", 0))
     memory_check = None
+    estimate = estimate_for_config(config, batch_size=batch_size, precision=precision, grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing, attention_backend=attention_backend, device=device, strict_backend=strict_attention_backend)
+    backend_selection = estimate.backend_selection
     if enforce_memory_check and torch.device(device).type == "cuda":
-        estimate = estimate_for_config(config, batch_size=batch_size, precision=precision, grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing)
         device_index = torch.device(device).index
         if device_index is None:
             device_index = torch.cuda.current_device()
@@ -400,8 +509,15 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             safety_margin=0.1,
             allow_override=allow_memory_override,
         )
-    model = AtomicTorchDecoder(config).to(device)
+    elif enforce_memory_check and torch.device(device).type != "cuda":
+        memory_check = {"class":"estimated_memory_fit","sufficient":None,"reason":"cuda_memory_not_measurable_on_non_cuda_device","estimate": estimate.to_dict(), "attention_backend": backend_selection, "is_measured": False}
+    model = AtomicTorchDecoder(config, attention_backend=backend_selection.get("selected")).to(device)
     model.gradient_checkpointing = bool(grad_checkpointing)
+    # align recorded effective backend with selection (runtime dispatch not verified)
+    model.attention_backend_requested = backend_selection.get("requested")
+    model.attention_backend_selected = backend_selection.get("selected")
+    model.attention_backend_effective = backend_selection.get("effective")
+    model.attention_backend_effective_verified = bool(backend_selection.get("effective_verified", False))
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
@@ -425,6 +541,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "sequence_length": int(config.context_length),
         "learning_rate": float(learning_rate),
         "device": str(device),
+        "attention_backend_requested": backend_selection.get("requested"),
+        "attention_backend_selected": backend_selection.get("selected"),
+        "attention_backend_effective": backend_selection.get("effective"),
+        "attention_backend_effective_verified": bool(backend_selection.get("effective_verified", False)),
         "corpus_verified": bool(corpus_verified),
     }
     if resume:
@@ -482,7 +602,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
                     scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
                     min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
-                    grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
+                    learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
             elif checkpoint_interval and step % checkpoint_interval == 0:
                 _save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
@@ -490,7 +610,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
                     warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
                     min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
-                    grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
+                    learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
     except KeyboardInterrupt:
         interrupted = True
         if save_interrupt:
@@ -511,7 +631,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
             "corpus_verified": corpus_verified,
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
-            "training_config": training_config, "memory_check": memory_check}
+            "training_config": training_config, "memory_check": memory_check, "attention_backend": backend_selection}
 
 
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
@@ -520,7 +640,8 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                  corpus_manifest_hash=None, warmup_steps=0,
                  scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                  max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
-                 allow_memory_override=False, save_interrupt=True, grad_checkpointing=False, **kwargs):
+                 allow_memory_override=False, save_interrupt=True, grad_checkpointing=False,
+                 attention_backend="sdpa", strict_attention_backend=False, **kwargs):
     """Low-level public text API.
 
     Accepts caller-supplied train/validation texts and cannot prove manifest
@@ -542,6 +663,8 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         enforce_memory_check=enforce_memory_check,
         allow_memory_override=allow_memory_override, save_interrupt=save_interrupt,
         grad_checkpointing=grad_checkpointing,
+        attention_backend=attention_backend,
+        strict_attention_backend=strict_attention_backend,
         _corpus_verified=False,
     )
 

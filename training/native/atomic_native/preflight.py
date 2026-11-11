@@ -25,6 +25,7 @@ def preflight_manifest(
     grad_checkpointing: bool = False,
     grad_accum_steps: int = 1,
     attention_backend: str = "sdpa",
+    strict_attention_backend: bool = False,
     total_memory_gib: float | None = None,
     free_memory_gib: float | None = None,
     safety_margin: float = 0.1,
@@ -53,7 +54,7 @@ def preflight_manifest(
     estimate = estimate_for_config(
         config, batch_size=batch_size, precision=precision,
         grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing,
-        attention_backend=attention_backend,
+        attention_backend=attention_backend, device="cpu", strict_backend=strict_attention_backend,
     )
 
     memory = None
@@ -77,11 +78,14 @@ def preflight_manifest(
                 "free_memory_gib": float(free_memory_gib),
                 "required_with_margin_gib": estimate.estimated_total_gib * (1.0 + float(safety_margin)),
                 "is_measured": False,
+                "attention_backend": estimate.backend_selection,
             }
             if reject_if_insufficient:
                 raise
         if isinstance(memory, dict) and memory.get("sufficient") is False and memory_error is None:
             memory_error = "estimated_insufficient_memory"
+            if reject_if_insufficient:
+                raise ValueError("estimated_insufficient_memory")
 
     effective_training_config = {
         "precision": precision,
@@ -89,10 +93,13 @@ def preflight_manifest(
         "sequence_length": int(config.context_length),
         "grad_accum_steps": int(grad_accum_steps),
         "grad_checkpointing": bool(grad_checkpointing),
-        "attention_backend": attention_backend,
+        "attention_backend_requested": estimate.attention_backend_requested,
+        "attention_backend_selected": estimate.attention_backend_selected,
+        "attention_backend_effective": estimate.attention_backend_effective,
+        "attention_backend_effective_verified": estimate.attention_backend_effective_verified,
         "safety_margin": float(safety_margin),
     }
-    return {
+    result = {
         "ok": memory_error is None,
         "mode": "preflight_only_no_training",
         "effective_training_config": effective_training_config,
@@ -105,6 +112,10 @@ def preflight_manifest(
         "model_config_sha256": config.config_hash(),
         "resource_estimate": estimate.to_dict() if hasattr(estimate, "to_dict") else asdict(estimate),
         "memory_check": memory,
+        "attention_backend": estimate.backend_selection,
         "training_started": False,
         "weights_modified": False,
     }
+    if memory_error:
+        result["error"] = memory_error
+    return result

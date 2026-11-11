@@ -23,10 +23,11 @@ def main(argv=None):
     parser.add_argument("--total-memory-gib", type=float)
     parser.add_argument("--free-memory-gib", type=float)
     parser.add_argument("--grad-accum-steps", type=int, default=1)
-    parser.add_argument("--attention-backend", default="sdpa", choices=("sdpa","math","flash","xformers","efficient","unknown"))
+    parser.add_argument("--attention-backend", default="sdpa", choices=("sdpa","math","flash","xformers","efficient","conventional","unknown"))
     parser.add_argument("--safety-margin", type=float, default=0.1)
     parser.add_argument("--grad-checkpointing", action="store_true")
     parser.add_argument("--reject-if-insufficient", action="store_true")
+    parser.add_argument("--strict-attention-backend", action="store_true")
     args = parser.parse_args(argv)
 
     result = preflight_manifest(
@@ -47,6 +48,7 @@ def main(argv=None):
         grad_checkpointing=args.grad_checkpointing,
         grad_accum_steps=args.grad_accum_steps,
         attention_backend=args.attention_backend,
+        strict_attention_backend=args.strict_attention_backend,
         total_memory_gib=args.total_memory_gib,
         free_memory_gib=args.free_memory_gib,
         safety_margin=args.safety_margin,

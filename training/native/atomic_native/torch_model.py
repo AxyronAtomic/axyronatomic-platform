@@ -41,6 +41,7 @@ class TransformerBlock(nn.Module):
         super().__init__()
         self.norm1 = nn.LayerNorm(d_model)
         self.attn = CausalSelfAttention(d_model, n_heads, dropout)
+        self.attention_backend_effective = "scaled_dot_product_attention_dispatch_not_verified"
         self.norm2 = nn.LayerNorm(d_model)
         self.ff = nn.Sequential(nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model))
         self.dropout = nn.Dropout(dropout)
@@ -53,11 +54,15 @@ class TransformerBlock(nn.Module):
 class AtomicTorchDecoder(nn.Module):
     """Native causal decoder initialized from random normal weights."""
 
-    def __init__(self, config):
+    def __init__(self, config, attention_backend="sdpa"):
         super().__init__()
         config.validate()
         self.config = config
         self.gradient_checkpointing = False
+        self.attention_backend_requested = attention_backend
+        self.attention_backend_selected = attention_backend
+        self.attention_backend_effective = "sdpa_internal_not_verified"
+        self.attention_backend_effective_verified = False
         rng_state = torch.random.get_rng_state()
         try:
             self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)

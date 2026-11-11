@@ -1,16 +1,39 @@
-"""Transparent lower-bound resource estimates for native decoder training.
+"""Resource estimates for native decoder training.
 
-Separates theoretical model memory, estimated runtime memory, and (optionally)
-measured execution memory reported elsewhere. Estimates are planning proxies,
-not measured peak memory.
+Separates theoretical, estimated, and (optionally measured elsewhere) memory.
+All values here are THEORETICAL or ESTIMATED proxies unless explicitly marked
+as measured by callers. They are not measured peak memory.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import Any
 
 BYTES_PER_GIB = 1024 ** 3
+
+ATTENTION_BACKENDS = ("sdpa", "math", "flash", "efficient", "xformers", "conventional", "unknown")
+
+
+@dataclass(frozen=True)
+class BackendSelection:
+    requested: str
+    available: tuple[str, ...]
+    selected: str
+    effective: str
+    effective_verified: bool
+    reason: str = ""
+
+    def to_dict(self) -> dict:
+        return {
+            "requested": self.requested,
+            "available": list(self.available),
+            "selected": self.selected,
+            "effective": self.effective,
+            "effective_verified": self.effective_verified,
+            "verification_status": "VERIFIED" if self.effective_verified else "NOT_VERIFIED",
+            "reason": self.reason,
+        }
 
 
 @dataclass(frozen=True)
@@ -21,27 +44,36 @@ class ResourceEstimate:
     sequence_length: int
     grad_accum_steps: int
     grad_checkpointing: bool
-    attention_backend: str
+    attention_backend_requested: str
+    attention_backend_selected: str
+    attention_backend_effective: str
+    attention_backend_effective_verified: bool
+    n_heads: int
+    head_dim: int
 
-    # Theoretical/static components (bytes per element follow implementation)
+    # Theoretical/static components
     parameter_bytes: int
     gradient_bytes: int
     optimizer_state_bytes: int
     master_weight_bytes: int
     autocast_cast_bytes: int
-    attention_workspace_bytes: int
-    cuda_runtime_overhead_bytes: int
+    grad_scaler_bytes: int
 
     # Estimated runtime components
     activation_bytes_estimated: int
     activation_bytes_without_checkpointing_estimated: int
+    attention_score_bytes_theoretical: int
+    attention_temp_workspace_bytes_estimated: int
+    backend_workspace_bytes_estimated: int
+    cuda_runtime_overhead_bytes_estimated: int
+    reserved_memory_overhead_bytes_estimated: int
 
     # Totals (estimated)
     static_training_floor_gib: float
     estimated_runtime_gib: float
     estimated_total_gib: float
 
-    # Convenience legacy-compatible fields
+    # Legacy-compatible fields
     fp32_weights_gib: float
     fp32_gradients_gib: float
     adamw_optimizer_state_gib: float
@@ -57,12 +89,12 @@ class ResourceEstimate:
     recommended_strategies: tuple[str, ...]
     assumptions: tuple[str, ...]
     warnings: tuple[str, ...] = ()
+    backend_selection: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        d["recommended_strategies"] = list(self.recommended_strategies)
-        d["assumptions"] = list(self.assumptions)
-        d["warnings"] = list(self.warnings)
+        for k in ("recommended_strategies", "assumptions", "warnings"):
+            d[k] = list(getattr(self, k))
         return d
 
 
@@ -73,6 +105,7 @@ TEN_B_PRESET = {
     "width": 5_120,
     "ff_width": 13_824,
     "batch_size": 1,
+    "n_heads": 40,
 }
 
 
@@ -80,14 +113,142 @@ def _gib(nbytes: int | float) -> float:
     return float(nbytes) / BYTES_PER_GIB
 
 
+def detect_available_attention_backends(device: str = "cpu", precision: str = "fp32") -> tuple[str, ...]:
+    available = ["conventional", "math"]
+    try:
+        import torch
+        if hasattr(torch.nn.functional, "scaled_dot_product_attention"):
+            available.append("sdpa")
+        # Flash/mem-efficient availability is context+hardware dependent; report as potentially available only.
+        if torch.cuda.is_available() and device.startswith("cuda"):
+            try:
+                from torch.backends.cuda import sdp_kernel
+                # API presence means we can attempt preference; actual kernel dispatch not guaranteed.
+                available.extend(["flash", "efficient"])
+            except Exception:
+                pass
+            # xformers is external; treat unavailable unless importable.
+            try:
+                import xformers  # noqa: F401
+                available.append("xformers")
+            except Exception:
+                pass
+    except Exception:
+        pass
+    # stable unique order
+    out = []
+    for b in ("conventional", "math", "sdpa", "flash", "efficient", "xformers"):
+        if b in available and b not in out:
+            out.append(b)
+    return tuple(out)
+
+
+def resolve_attention_backend(requested: str, *, device: str = "cpu", precision: str = "fp32",
+                              strict: bool = False, n_heads: int = 1, head_dim: int = 1,
+                              sequence_length: int = 1) -> BackendSelection:
+    if requested not in ATTENTION_BACKENDS:
+        raise ValueError("unsupported_attention_backend")
+    available = detect_available_attention_backends(device=device, precision=precision)
+    reasons = []
+    selected = requested
+    effective = requested
+    effective_verified = False
+
+    def _flash_compatible() -> bool:
+        # Conservative compatibility checks; does NOT prove runtime dispatch.
+        try:
+            import torch
+            if not (torch.cuda.is_available() and device.startswith("cuda")):
+                return False
+            if precision not in ("fp16", "bf16"):
+                return False
+            if head_dim > 256 or head_dim % 8 != 0:
+                return False
+            return True
+        except Exception:
+            return False
+
+    if requested == "unknown":
+        selected = "sdpa" if "sdpa" in available else "conventional"
+        effective = selected
+        reasons.append("requested_unknown_backend")
+    elif requested == "flash":
+        if "flash" not in available or not _flash_compatible():
+            if strict:
+                raise ValueError(f"attention_backend_unavailable_or_incompatible:flash:available={list(available)}")
+            selected = "sdpa" if "sdpa" in available else "conventional"
+            effective = selected
+            reasons.append("flash_not_available_or_not_compatible_fallback_applied")
+        else:
+            selected = "flash"
+            effective = "flash_or_sdpa_fallback"
+            reasons.append("flash_requested_but_runtime_dispatch_not_verifiable")
+    elif requested == "efficient":
+        if "efficient" not in available:
+            if strict:
+                raise ValueError(f"attention_backend_unavailable:efficient:available={list(available)}")
+            selected = "sdpa" if "sdpa" in available else "conventional"
+            effective = selected
+            reasons.append("efficient_backend_unavailable_fallback_applied")
+        else:
+            selected = "efficient"
+            effective = "efficient_or_sdpa_fallback"
+            reasons.append("efficient_requested_but_runtime_dispatch_not_verifiable")
+    elif requested == "xformers":
+        if "xformers" not in available:
+            if strict:
+                raise ValueError(f"attention_backend_unavailable:xformers:available={list(available)}")
+            selected = "sdpa" if "sdpa" in available else "conventional"
+            effective = selected
+            reasons.append("xformers_unavailable_fallback_applied")
+        else:
+            selected = "xformers"
+            effective = "xformers"  # if explicitly wired by caller/library, but not wired in this model
+            reasons.append("xformers_not_wired_in_native_model_runtime_not_verified")
+    elif requested in ("sdpa", "math", "conventional"):
+        if requested == "sdpa" and "sdpa" not in available:
+            if strict:
+                raise ValueError(f"attention_backend_unavailable:sdpa:available={list(available)}")
+            selected = "conventional"
+            effective = "conventional"
+            reasons.append("sdpa_unavailable_fallback_to_conventional")
+        else:
+            selected = requested
+            effective = requested
+            # SDPA may dispatch flash/mem-efficient/math internally; without hooks we cannot prove.
+            if requested == "sdpa":
+                reasons.append("sdpa_internal_kernel_dispatch_not_verified")
+            else:
+                effective_verified = True
+                reasons.append("explicit_math_or_conventional_path_assumed")
+
+    # Current native model implementation uses torch.nn.functional.scaled_dot_product_attention only.
+    # Therefore even if flash/xformers requested, effective execution is not verifiably flash.
+    if selected in ("flash", "efficient", "xformers"):
+        reasons.append("native_model_does_not_force_requested_kernel_effective_not_verified")
+        effective_verified = False
+
+    return BackendSelection(
+        requested=requested,
+        available=available,
+        selected=selected,
+        effective=effective,
+        effective_verified=effective_verified,
+        reason=";".join(reasons) if reasons else "ok",
+    )
+
+
 def estimate_decoder_resources(*, vocab_size: int, context_length: int,
                                layers: int, width: int, ff_width: int,
+                               n_heads: int | None = None,
                                batch_size: int = 1,
                                precision: str = "fp32",
                                grad_accum_steps: int = 1,
                                grad_checkpointing: bool = False,
                                attention_backend: str = "sdpa",
-                               safety_margin: float = 0.1) -> ResourceEstimate:
+                               safety_margin: float = 0.1,
+                               device: str = "cpu",
+                               strict_backend: bool = False) -> ResourceEstimate:
     values = {
         "vocab_size": vocab_size, "context_length": context_length, "layers": layers,
         "width": width, "ff_width": ff_width, "batch_size": batch_size,
@@ -100,73 +261,103 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
         raise ValueError("unsupported_precision")
     if not isinstance(grad_checkpointing, bool):
         raise ValueError("invalid_grad_checkpointing")
-    if attention_backend not in ("sdpa", "math", "flash", "xformers", "efficient", "unknown"):
+    if attention_backend not in ATTENTION_BACKENDS:
         raise ValueError("unsupported_attention_backend")
     if not isinstance(safety_margin, (int, float)) or isinstance(safety_margin, bool) or not 0.0 <= float(safety_margin) < 1.0:
         raise ValueError("invalid_safety_margin")
+    if n_heads is None:
+        # best-effort legacy inference not possible; caller/config path should pass real heads.
+        n_heads = 1
+    if not isinstance(n_heads, int) or isinstance(n_heads, bool) or n_heads <= 0:
+        raise ValueError("invalid_n_heads")
+    if width % n_heads != 0:
+        raise ValueError("d_model_must_be_divisible_by_n_heads")
+    head_dim = width // n_heads
+
+    backend = resolve_attention_backend(attention_backend, device=device, precision=precision,
+                                        strict=strict_backend, n_heads=n_heads, head_dim=head_dim,
+                                        sequence_length=context_length)
 
     per_block = (4 * width * width) + (2 * width * ff_width) + ff_width + (5 * width)
     parameters = (2 * vocab_size * width) + (context_length * width) + (2 * width) + (layers * per_block)
 
-    # Theoretical/static memory for current trainer implementation:
-    # model params, grads, AdamW (exp_avg, exp_avg_sq) remain FP32; fp16 uses GradScaler state.
     parameter_bytes = parameters * 4
     gradient_bytes = parameters * 4
     optimizer_state_bytes = parameters * 8
-    master_weight_bytes = 0  # no separate master copy implemented beyond FP32 params
-    mixed_precision_overhead_bytes = parameters * 2  # temp autocast cast copies when mixed precision used
+    master_weight_bytes = 0
+    mixed_precision_overhead_bytes = parameters * 2
     autocast_cast_bytes = mixed_precision_overhead_bytes if precision in ("fp16", "bf16") else 0
-    scaler_bytes = 0  # GradScaler state negligible
-    # Conservative attention/backend workspace estimate (temporary tensors/scores/projections)
-    backend_factor = {
-        "sdpa": 1.0, "flash": 0.5, "xformers": 0.6, "efficient": 0.7, "math": 1.3, "unknown": 1.2,
-    }[attention_backend]
-    bytes_per_act = 2 if precision in ("fp16", "bf16") else 4
-    # Estimated activations (proxy): per-token per-layer hidden/residual/attn/mlp intermediates.
-    # Gradient accumulation keeps microbatch activations per backward; accumulation itself is handled by step logic.
-    act_no_ckpt = int(batch_size * context_length * width * layers * 16 * bytes_per_act / 4 * backend_factor)
+    grad_scaler_bytes = 8 if precision == "fp16" else 0
+
+    act_elem_bytes = 2 if precision in ("fp16", "bf16") else 4
+    score_elem_bytes = 4  # softmax/scores often fp32; conservative estimate
+
+    # Quadratic attention score memory for conventional/materialized attention:
+    # attention probabilities/scores per layer ~ batch * heads * seq * seq.
+    quadratic_scores = batch_size * n_heads * context_length * context_length * score_elem_bytes * layers
+    # Flash/efficient backends aim to avoid materializing full SxS scores; estimate much lower temp memory.
+    backend_selected = backend.selected
+    if backend_selected in ("flash", "efficient", "xformers"):
+        attention_score_bytes_theoretical = 0
+        attention_temp_workspace_bytes_estimated = int(batch_size * n_heads * context_length * head_dim * act_elem_bytes * layers)
+        attention_note_factor = 0.15
+    elif backend_selected in ("sdpa", "unknown"):
+        # SDPA may use flash kernel but dispatch is not verified; keep conservative quadratic estimate.
+        attention_score_bytes_theoretical = quadratic_scores
+        attention_temp_workspace_bytes_estimated = int(quadratic_scores * 0.25)
+        attention_note_factor = 1.0
+    else:  # conventional/math
+        attention_score_bytes_theoretical = quadratic_scores
+        attention_temp_workspace_bytes_estimated = int(quadratic_scores * 0.35)
+        attention_note_factor = 1.2
+
+    # Base activations (linear/qkv/proj/mlp/residual/norm), proxy.
+    base_act_no_ckpt = int(batch_size * context_length * width * layers * 12 * act_elem_bytes)
+    # Include quadratic attention contribution when materialized.
+    materialized_attn = attention_score_bytes_theoretical if backend_selected in ("conventional", "math", "sdpa", "unknown") else int(attention_score_bytes_theoretical * 0.1)
+    act_no_ckpt = base_act_no_ckpt + materialized_attn + attention_temp_workspace_bytes_estimated
     if grad_checkpointing:
-        boundary = int(batch_size * context_length * width * 4 * bytes_per_act)
+        boundary = int(batch_size * context_length * width * 4 * act_elem_bytes)
         recompute_factor = max(1.0, min(float(layers), float(layers) ** 0.5))
-        activation_bytes = min(act_no_ckpt, max(boundary, int(act_no_ckpt / recompute_factor)))
+        activation_bytes = min(act_no_ckpt, max(boundary, int(base_act_no_ckpt / recompute_factor) + int(materialized_attn / recompute_factor) + attention_temp_workspace_bytes_estimated))
     else:
         activation_bytes = act_no_ckpt
-    attention_workspace_bytes = int(batch_size * context_length * width * bytes_per_act * backend_factor)
-    # CUDA/PyTorch runtime overhead proxy (allocator fragmentation, kernels, cuBLAS/cuDNN workspaces).
-    static_floor = parameter_bytes + gradient_bytes + optimizer_state_bytes + master_weight_bytes + autocast_cast_bytes + scaler_bytes
-    cuda_runtime_overhead_bytes = max(256 * 1024 * 1024, int(0.08 * (static_floor + activation_bytes + attention_workspace_bytes)))
 
+    backend_workspace_bytes_estimated = int(batch_size * context_length * width * act_elem_bytes * attention_note_factor)
+    static_floor = parameter_bytes + gradient_bytes + optimizer_state_bytes + master_weight_bytes + autocast_cast_bytes + grad_scaler_bytes
+    cuda_runtime_overhead_bytes_estimated = max(256 * 1024 * 1024, int(0.10 * (static_floor + activation_bytes + backend_workspace_bytes_estimated)))
+    reserved_memory_overhead_bytes_estimated = max(128 * 1024 * 1024, int(0.05 * (static_floor + activation_bytes)))
+
+    estimated_runtime_gib = _gib(activation_bytes + attention_temp_workspace_bytes_estimated + backend_workspace_bytes_estimated + cuda_runtime_overhead_bytes_estimated + reserved_memory_overhead_bytes_estimated)
     static_training_floor_gib = _gib(static_floor)
-    fp32_adamw_floor_gib = _gib(parameter_bytes + gradient_bytes + optimizer_state_bytes)
-    mixed_precision_training_floor_gib = _gib(parameter_bytes + gradient_bytes + optimizer_state_bytes + mixed_precision_overhead_bytes)
-    estimated_runtime_gib = _gib(activation_bytes + attention_workspace_bytes + cuda_runtime_overhead_bytes)
-    estimated_total_gib = _gib(static_floor + activation_bytes + attention_workspace_bytes + cuda_runtime_overhead_bytes)
-    # Legacy-compatible total: static floor for selected precision + activation proxy (no runtime overhead/workspace).
+    estimated_total_gib = _gib(static_floor + activation_bytes + attention_temp_workspace_bytes_estimated + backend_workspace_bytes_estimated + cuda_runtime_overhead_bytes_estimated + reserved_memory_overhead_bytes_estimated)
     legacy_total_gib = _gib(static_floor + activation_bytes)
 
     warnings = []
-    if context_length >= 8192:
-        warnings.append("long_context_estimate_high_uncertainty_standard_attention_memory_may_grow_quadratically")
+    if context_length >= 8192 and backend_selected in ("conventional", "math", "sdpa", "unknown"):
+        warnings.append("attention_memory_scales_quadratically_with_sequence_length_for_materialized_attention")
+    if backend_selected in ("sdpa", "flash", "efficient", "xformers") and not backend.effective_verified:
+        warnings.append("attention_backend_runtime_dispatch_not_verified_estimate_may_be_conservative")
     if context_length >= 32000:
         warnings.append("context_length_not_validated_for_current_architecture")
-    if batch_size * context_length * layers * width >= 10**11:
-        warnings.append("configuration_likely_exceeds_single_gpu_memory")
+    if batch_size * n_heads * context_length * context_length >= 10**12:
+        warnings.append("configuration_likely_exceeds_single_gpu_memory_due_to_attention_scores")
 
-    strategies = (
-        "reduce batch_size or sequence_length first when memory is tight",
-        "use gradient_accumulation to preserve effective batch without increasing microbatch activations",
-        "enable gradient_checkpointing to trade compute for activation memory (measure impact)",
-        "prefer bf16/fp16 on supported CUDA GPUs but do not assume optimizer/param state shrinks in current trainer",
-        "use FSDP/ZeRO/offload only after distributed implementation and multi-GPU validation",
-        "measure allocated/reserved/peak CUDA memory during a short real run; estimates are proxies",
-    )
     assumptions = (
-        "theoretical: parameter count follows AtomicTorchDecoder untied-embedding architecture",
-        "estimated: params/grads/AdamW states remain FP32 in current trainer; autocast adds temporary cast copies only",
-        "estimated: activation and attention workspace are conservative proxies, not measured peaks",
-        "estimated: CUDA/PyTorch runtime overhead includes allocator/kernels/workspace proxy (8% floor, min 256 MiB)",
-        "estimated: gradient checkpointing reduces activation proxy but adds recomputation cost",
-        "no sharding, offload, optimizer compression, fused kernels, or validated long-context kernels assumed",
+        "THEORETICAL: parameter count from AtomicTorchDecoder untied-embedding architecture and exact tensor dimensions.",
+        "THEORETICAL: conventional/materialized attention score tensors scale as batch*n_heads*seq^2 per layer when stored.",
+        "ESTIMATED: params/grads/AdamW states remain FP32 in current trainer; autocast/mixed precision adds temporary cast copies and negligible scaler state.",
+        "ESTIMATED: activation, attention temp/workspace, CUDA runtime and reserved-memory overheads are proxies, not measured peaks.",
+        "ESTIMATED: SDPA/flash/efficient/xformers runtime kernel dispatch is not verified here; conservative estimates used unless mathematically forced by implementation.",
+        "NOT_MEASURED: no allocated/reserved/peak CUDA memory sampled by this estimator.",
+    )
+    strategies = (
+        "reduce batch_size or sequence_length to cut quadratic attention memory",
+        "use verified efficient attention backend (flash/xformers) only when runtime dispatch is proven",
+        "enable gradient_checkpointing to trade compute for activation memory",
+        "increase gradient_accumulation instead of microbatch size",
+        "use distributed sharding/offload only after real multi-GPU validation",
+        "run a short instrumented CUDA job to collect measured peak memory",
     )
 
     return ResourceEstimate(
@@ -176,40 +367,51 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
         sequence_length=context_length,
         grad_accum_steps=grad_accum_steps,
         grad_checkpointing=bool(grad_checkpointing),
-        attention_backend=attention_backend,
+        attention_backend_requested=backend.requested,
+        attention_backend_selected=backend.selected,
+        attention_backend_effective=backend.effective,
+        attention_backend_effective_verified=backend.effective_verified,
+        n_heads=n_heads,
+        head_dim=head_dim,
         parameter_bytes=parameter_bytes,
         gradient_bytes=gradient_bytes,
         optimizer_state_bytes=optimizer_state_bytes,
         master_weight_bytes=master_weight_bytes,
         autocast_cast_bytes=autocast_cast_bytes,
-        attention_workspace_bytes=attention_workspace_bytes,
-        cuda_runtime_overhead_bytes=cuda_runtime_overhead_bytes,
+        grad_scaler_bytes=grad_scaler_bytes,
         activation_bytes_estimated=activation_bytes,
         activation_bytes_without_checkpointing_estimated=act_no_ckpt,
+        attention_score_bytes_theoretical=attention_score_bytes_theoretical,
+        attention_temp_workspace_bytes_estimated=attention_temp_workspace_bytes_estimated,
+        backend_workspace_bytes_estimated=backend_workspace_bytes_estimated,
+        cuda_runtime_overhead_bytes_estimated=cuda_runtime_overhead_bytes_estimated,
+        reserved_memory_overhead_bytes_estimated=reserved_memory_overhead_bytes_estimated,
         static_training_floor_gib=static_training_floor_gib,
         estimated_runtime_gib=estimated_runtime_gib,
         estimated_total_gib=estimated_total_gib,
         fp32_weights_gib=_gib(parameter_bytes),
         fp32_gradients_gib=_gib(gradient_bytes),
         adamw_optimizer_state_gib=_gib(optimizer_state_bytes),
-        fp32_adamw_training_floor_gib=fp32_adamw_floor_gib,
+        fp32_adamw_training_floor_gib=_gib(parameter_bytes + gradient_bytes + optimizer_state_bytes),
         activation_estimate_gib=_gib(activation_bytes),
         total_estimate_gib=legacy_total_gib,
         fp16_weights_gib=_gib(parameters * 2),
         bf16_weights_gib=_gib(parameters * 2),
         mixed_precision_overhead_gib=_gib(mixed_precision_overhead_bytes),
-        mixed_precision_training_floor_gib=mixed_precision_training_floor_gib,
+        mixed_precision_training_floor_gib=_gib(parameter_bytes + gradient_bytes + optimizer_state_bytes + mixed_precision_overhead_bytes),
         inference_checkpoint_gib=_gib(parameter_bytes),
         training_checkpoint_gib=_gib(parameter_bytes + optimizer_state_bytes),
         recommended_strategies=strategies,
         assumptions=assumptions,
         warnings=tuple(warnings),
+        backend_selection=backend.to_dict(),
     )
 
 
 def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32",
                         grad_accum_steps: int = 1, grad_checkpointing: bool = False,
-                        attention_backend: str = "sdpa") -> ResourceEstimate:
+                        attention_backend: str = "sdpa", device: str = "cpu",
+                        strict_backend: bool = False) -> ResourceEstimate:
     config.validate()
     return estimate_decoder_resources(
         vocab_size=config.vocab_size,
@@ -217,11 +419,14 @@ def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32",
         layers=config.n_layers,
         width=config.d_model,
         ff_width=config.d_ff,
+        n_heads=config.n_heads,
         batch_size=batch_size,
         precision=precision,
         grad_accum_steps=grad_accum_steps,
         grad_checkpointing=grad_checkpointing,
         attention_backend=attention_backend,
+        device=device,
+        strict_backend=strict_backend,
     )
 
 
@@ -261,6 +466,7 @@ def evaluate_memory_fit(estimate: ResourceEstimate, *, total_memory_gib: float, 
         "activation_is_measured_peak": False,
         "is_measured": False,
         "warnings": list(estimate.warnings),
+        "attention_backend": estimate.backend_selection,
     }
     if not sufficient and not allow_override:
         raise ValueError(

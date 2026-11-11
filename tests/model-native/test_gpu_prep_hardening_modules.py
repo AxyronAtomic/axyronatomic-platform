@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(ROOT, 'training', 'native'))
 
 from atomic_native.hardware import detect_hardware
 from atomic_native.distributed import detect_distributed_env, distributed_sampler_indices, allreduce_sum_values, validate_process_consistency
-from atomic_native.evidence import create_evidence_record, write_evidence_record, verify_checkpoint_artifact_available
+from atomic_native.evidence import create_evidence_record, write_evidence_record, verify_checkpoint_artifact, verify_checkpoint_artifact_available
 from atomic_native.corpus import CorpusDocument, build_manifest, save_manifest
 from atomic_native.preflight import preflight_manifest
 
@@ -77,15 +77,19 @@ class EvidenceModuleTests(unittest.TestCase):
             path = write_evidence_record(os.path.join(td,'evidence.json'), rec)
             with open(path,encoding='utf-8') as f:
                 data = json.load(f)
-            self.assertEqual(data['schema'],'axyron-gpu-prep-evidence-v1')
+            self.assertEqual(data['schema'],'axyron-gpu-prep-evidence-v2')
             self.assertIn('execution_id', data)
             self.assertIn('commit', data)
+            self.assertIn('timestamp_utc', data)
+            self.assertIn('versions', data)
+            self.assertIn('attention_backend', data)
             self.assertEqual(data['result'],'ok')
 
     def test_checkpoint_artifact_unavailable_not_verified(self):
         with tempfile.TemporaryDirectory() as td:
-            status = verify_checkpoint_artifact_available(os.path.join(td,'missing.pt'))
+            status = verify_checkpoint_artifact(os.path.join(td,'missing.pt'))
             self.assertFalse(status['verified'])
+            self.assertIn(status['verification_state'], ('NOT_VERIFIABLE','MANIFEST_ONLY'))
 
     def test_preflight_rejects_insufficient_memory_when_requested(self):
         with tempfile.TemporaryDirectory() as td:
@@ -97,6 +101,7 @@ class EvidenceModuleTests(unittest.TestCase):
                                    total_memory_gib=0.0001, free_memory_gib=0.0001, reject_if_insufficient=False)
             self.assertFalse(r['ok'])
             self.assertFalse(r['memory_check']['sufficient'])
+            self.assertEqual(r.get('error'), 'estimated_insufficient_memory')
 
     def test_preflight_grad_checkpointing_affects_estimate(self):
         with tempfile.TemporaryDirectory() as td:
