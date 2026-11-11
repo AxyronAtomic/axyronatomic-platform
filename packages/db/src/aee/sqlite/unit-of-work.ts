@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import type {
   AeePage,
   AeePageQuery,
+  AuditLogRecord,
   AeeUnitOfWork,
   AeeUnitOfWorkFactory,
   AeeUnitOfWorkOptions,
@@ -409,6 +410,14 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
     },
   };
 
+  const audit = {
+    append: async (r: AuditLogRecord) => append(sqlite,
+      "INSERT INTO audit_log (id, actor_user_id, action, target_type, target_id, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [r.id, r.actorUserId, r.action, r.targetType, r.targetId,
+        r.meta === null ? null : json(r.meta, "append_audit_log"), dateMs(r.createdAt, "append_audit_log")],
+      "append_audit_log", "audit_log"),
+  };
+
   const memory = {
     createNextVersion: async (input: Omit<MemoryRecord, "version"> & { expectedPreviousVersion?: number | null }) => {
       if (!hasMemoryVersionUniqueIndex(sqlite)) {
@@ -558,7 +567,7 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
     },
   };
 
-  return { coreState, runs, events, policyDecisions, memory, research, evaluations, evolution, recovery };
+  return { coreState, runs, events, policyDecisions, audit, memory, research, evaluations, evolution, recovery };
 }
 
 /**
