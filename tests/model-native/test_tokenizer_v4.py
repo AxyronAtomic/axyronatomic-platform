@@ -39,7 +39,7 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
     def test_empty_duplicate_and_unicode_document_boundaries(self):
         docs = ["", "ñ", "", "✓", "ñ", "✓", ""]
         tok = ByteBPETokenizer.train(iter(docs), vocab_size=280)
-        self.assertNotIn((b"\\xb1", b"\\xe2"), tok.merges)
+        self.assertNotIn((b"\xb1", b"\xe2"), tok.merges)
         for value in ("ñ", "✓"):
             self.assertEqual(tok.decode(tok.encode(value)), value)
 
