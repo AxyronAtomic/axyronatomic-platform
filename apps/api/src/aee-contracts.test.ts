@@ -1,0 +1,91 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+
+const dbPath = `/tmp/axyron-aee-contract-api-${randomUUID()}.sqlite`;
+process.env.DATABASE_PATH = dbPath;
+process.env.APP_ENV = "test";
+process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
+
+const { app } = await import("./app.ts");
+const { state, closeState } = await import("./lib/state.ts");
+const { users } = await import("@axyron/db");
+const { eq } = await import("drizzle-orm");
+
+async function registerAndLogin() {
+  const email = `aee-contract-${randomUUID()}@test.local`;
+  const registrationResponse = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+  });
+  assert.equal(registrationResponse.status, 201);
+  const registration = await registrationResponse.json();
+  const verificationToken = registration.emailVerification?.devToken;
+  assert.ok(verificationToken, "test environment should expose an email verification token");
+
+  const verification = await app.request("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: verificationToken }),
+  });
+  assert.equal(verification.status, 200);
+
+  const loginResponse = await app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123" }),
+  });
+  assert.equal(loginResponse.status, 200);
+  const login = await loginResponse.json();
+  return {
+    userId: login.user.id as string,
+    headers: { authorization: `Bearer ${login.token}`, "content-type": "application/json" },
+  };
+}
+
+test("AEE contract API enforces authentication, admin access, safe JSON parsing and write access", async () => {
+  const unauthenticated = await app.request("/api/aee/summary");
+  assert.equal(unauthenticated.status, 401);
+
+  const user = await registerAndLogin();
+  const userSummary = await app.request("/api/aee/summary", { headers: user.headers });
+  assert.equal(userSummary.status, 403, "ordinary users must not read admin AEE contract data");
+
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, user.userId)).run();
+
+  const summary = await app.request("/api/aee/summary", { headers: user.headers });
+  assert.equal(summary.status, 200);
+  const summaryBody = await summary.json();
+  assert.ok(summaryBody.core, "summary should expose the persisted core state");
+  assert.equal(summaryBody.realSideEffects, false);
+
+  const malformed = await app.request("/api/aee/core/state", {
+    method: "POST",
+    headers: user.headers,
+    body: "{malformed-json",
+  });
+  assert.equal(malformed.status, 400, "malformed JSON must be rejected as a client error");
+
+  const update = await app.request("/api/aee/core/state", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ mode: "advisory", policyProfile: "test-profile" }),
+  });
+  assert.equal(update.status, 200);
+  const updateBody = await update.json();
+  assert.equal(updateBody.ok, true);
+  assert.equal(updateBody.core.mode, "advisory");
+
+  const persistence = await app.request("/api/aee/persistence", { headers: user.headers });
+  assert.equal(persistence.status, 200);
+  const persistenceBody = await persistence.json();
+  assert.equal(persistenceBody.adapter, "sqlite");
+  assert.equal(persistenceBody.available, true);
+});
+
+after(async () => {
+  await closeState();
+  try { fs.unlinkSync(dbPath); } catch {}
+});
