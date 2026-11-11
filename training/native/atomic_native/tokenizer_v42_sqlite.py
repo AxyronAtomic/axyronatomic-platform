@@ -171,10 +171,15 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                         "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
                         (left_id, right_id, node),
                     )
-                    connection.execute(
-                        "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
-                        (right_id, after_value if after >= 0 else -1, right),
-                    )
+                    after_value = None
+                    if after >= 0:
+                        after_value = connection.execute(
+                            "SELECT value FROM nodes WHERE node=?", (after,)
+                        ).fetchone()[0]
+                        connection.execute(
+                            "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
+                            (right_id, after_value, right),
+                        )
                     connection.execute(
                         "UPDATE nodes SET value=?,following=? WHERE node=?",
                         (new_id, after, node),
