@@ -168,20 +168,20 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
         return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
     def runtime_device_for(backend_name: str) -> str:
-        if backend_name.lower() == "nccl":
+        requested = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if backend_name.lower() == "nccl" and requested.type != "cuda":
+            raise DistributedSetupError("nccl_requires_cuda")
+        if requested.type == "cuda":
             if not torch.cuda.is_available():
-                raise DistributedSetupError("nccl_requires_cuda")
+                raise DistributedSetupError("cuda_device_requested_but_unavailable")
             if local_rank >= torch.cuda.device_count():
                 raise DistributedSetupError("local_rank_exceeds_visible_cuda_devices")
-            if device is not None:
-                requested = torch.device(device)
-                if requested.type != "cuda" or requested.index not in (None, local_rank):
-                    raise DistributedSetupError("nccl_device_must_match_local_rank")
-            # Set the device before process-group initialization so NCCL does not
-            # bind every worker to the process default GPU.
+            if requested.index not in (None, local_rank):
+                raise DistributedSetupError("distributed_device_must_match_local_rank")
+            # Bind every CUDA worker to its own local device before collectives.
             torch.cuda.set_device(local_rank)
             return f"cuda:{local_rank}"
-        return device or ("cuda" if torch.cuda.is_available() else "cpu")
+        return str(requested)
 
     if dist.is_initialized():
         actual_world_size = int(dist.get_world_size())
