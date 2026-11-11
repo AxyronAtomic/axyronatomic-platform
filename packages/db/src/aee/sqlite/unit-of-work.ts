@@ -297,9 +297,15 @@ function mapRecovery(row: SqlRow): RecoveryRecord {
 
 function append(sqlite: Database.Database, sql: string, values: unknown[], operation: string, entity: string): void {
   try {
-    sqlite.prepare(sql).run(...values);
+    sqlite.prepare(sql).run(...(values as any[]));
   } catch (error) {
-    fail("conflict", operation, entity, error);
+    const sqliteCode = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+    const code: AeePersistenceErrorCode = sqliteCode.startsWith("SQLITE_CONSTRAINT")
+      ? "conflict"
+      : "unavailable";
+    fail(code, operation, entity, error);
   }
 }
 
@@ -325,7 +331,7 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
         (id, mode, status, version, policy_profile, last_decision_at, meta_json, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [record.id, record.mode, record.status, record.version, record.policyProfile,
-        nullableDateMs(record.lastDecisionAt, "initialize_core_state"), json(record.meta, "initialize_core_state"),
+        nullableDateMs(record.lastDecisionAt, "initialize_core_state"), record.meta === null ? null : json(record.meta, "initialize_core_state"),
         dateMs(record.createdAt, "initialize_core_state"), dateMs(record.updatedAt, "initialize_core_state")],
       "initialize_core_state", "aee_core_state");
       const row = sqlite.prepare("SELECT * FROM aee_core_state WHERE id = ?").get(record.id) as SqlRow | undefined;
@@ -335,7 +341,7 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
     updateGuarded: async (input: Parameters<AeeUnitOfWork["coreState"]["updateGuarded"]>[0]) => {
       const patch = input.patch;
       const values: unknown[] = [patch.mode, patch.status, patch.policyProfile,
-        nullableDateMs(patch.lastDecisionAt, "update_core_state"), json(patch.meta, "update_core_state"),
+        nullableDateMs(patch.lastDecisionAt, "update_core_state"), patch.meta === null ? null : json(patch.meta, "update_core_state"),
         dateMs(patch.updatedAt, "update_core_state"), input.id];
       let where = "id = ?";
       if (input.expectedUpdatedAt !== undefined) {
