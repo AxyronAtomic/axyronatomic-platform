@@ -343,12 +343,13 @@ class LongContextTest(unittest.TestCase):
         model = _tiny_model(max_context=256).eval()
         ids = torch.randint(0, 128, (1, 12))
         with torch.no_grad():
-            _, cache = model.forward_with_cache(ids[:, :-1], use_cache=True)
             with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
-                model.forward_with_cache(ids[:, -1:], past_key_values=cache, use_cache=True)
+                model.forward_with_cache(ids[:, :-1], use_cache=True)
             _, fixed_cache = model.forward_with_cache(
                 ids[:, :-1], use_cache=True, rope_context_length=ids.shape[1],
             )
+            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
+                model.forward_with_cache(ids[:, -1:], past_key_values=fixed_cache, use_cache=True)
             logits, _ = model.forward_with_cache(
                 ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
                 rope_context_length=ids.shape[1],
