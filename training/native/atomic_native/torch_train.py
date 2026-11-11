@@ -118,8 +118,6 @@ def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr
         raise ValueError("total_steps_must_be_positive_integer")
     if not isinstance(warmup_steps, int) or isinstance(warmup_steps, bool) or warmup_steps < 0:
         raise ValueError("warmup_steps_must_be_nonnegative_integer")
-    if warmup_steps > total_steps:
-        raise ValueError("warmup_steps_cannot_exceed_total_steps")
     if scheduler_type not in ("cosine", "linear", "constant"):
         raise ValueError("unsupported_scheduler_type")
     if not 0.0 <= min_lr_ratio <= 1.0:
