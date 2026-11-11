@@ -23,6 +23,7 @@ class ByteBPETokenizer:
     training corpus bytes. Special tokens are opt-in; old artifacts without
     them keep their original hash and token ids.
     """
+    _INGEST_CHUNK_BYTES = 65536
     FORMAT = "atomic-byte-bpe-v1"
     SPECIAL_TOKEN_CONTRACT = {
         "bos": "<|bos|>",
@@ -96,7 +97,7 @@ class ByteBPETokenizer:
         try:
             remaining = max_tokens
             total = 0
-            chunk = 65536
+            chunk = cls._INGEST_CHUNK_BYTES
             for key in ("values", "previous", "following", "alive", "document_end"):
                 files[key] = open(paths[key], "w+b")
             buf_v = array("i")

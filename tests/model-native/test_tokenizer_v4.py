@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 import sys
 import importlib.util
 
@@ -99,10 +100,11 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
                         self.assertEqual(loaded_v41.encode("roundtrip ñ"), loaded_v2.encode("roundtrip ñ"))
 
     def test_v4_1_matches_v2_when_document_ends_at_chunk_boundary(self):
-        # 65,536 bytes fills the tokenizer's ingestion chunk exactly.
-        docs = [("x" * 65535) + "a", "b"] * 4
+        # Shrink the internal chunk to exercise the exact flush-boundary path cheaply.
+        docs = [("x" * 63) + "a", "b"] * 4
         v2 = V2ByteBPETokenizer.train(iter(docs), vocab_size=300)
-        v41 = ByteBPETokenizer.train(iter(docs), vocab_size=300)
+        with patch.object(ByteBPETokenizer, "_INGEST_CHUNK_BYTES", 64):
+            v41 = ByteBPETokenizer.train(iter(docs), vocab_size=300)
         self.assertEqual(v41.merges, v2.merges)
         self.assertEqual(v41.hash(), v2.hash())
         self.assertEqual(v41.vocab, v2.vocab)

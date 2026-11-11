@@ -27,7 +27,7 @@ Se conservó una copia de referencia del tokenizer V2 en `tests/fixtures/tokeniz
 - IDs de tokens especiales;
 - save/load y roundtrip tras recarga.
 
-La suite diferencial de 337 tests pasó en CI. Se añadió después una regresión específica que termina un documento exactamente en el límite de chunk de 65.536 bytes, además de corpus que ejercitan fusiones sucesivas en el sufijo de un documento. **La nueva suite de 338 tests queda pendiente de la siguiente CI**; no se atribuye ese resultado antes de su ejecución.
+La suite nativa completa de 337 tests pasó en CI e incluye la comparación diferencial. Se añadió después una regresión específica que reduce el tamaño interno de chunk a 64 bytes durante la prueba para terminar un documento exactamente en el límite de flush; se ejercita la misma rama de escritura mmap que usa el valor de producción de 65.536 bytes, sin procesar cientos de miles de bytes de relleno. También se añadieron corpus que ejercitan fusiones sucesivas en el sufijo de un documento. **La nueva suite de 338 tests queda pendiente de la siguiente CI**.
 
 ## 3. Benchmark reproducible V2 vs V4.1
 
@@ -68,7 +68,7 @@ GitHub Actions:
 - Job general: success.
 - Warning no bloqueante de PyTorch por NumPy ausente en el runner; el smoke terminó correctamente.
 
-La siguiente CI debe validar el test adicional de chunk boundary (338 tests) y los cambios documentales. El benchmark queda como script reproducible manual; no se ejecuta en cada push porque tarda varios minutos.
+La siguiente CI debe validar el test adicional de chunk boundary (338 tests) y los cambios documentales. El test usa un chunk reducido mediante patch interno; el valor normal del tokenizer permanece en 65.536 bytes. El benchmark queda como script reproducible manual; no se ejecuta en cada push porque tarda varios minutos.
 
 ## 6. Pendiente
 
