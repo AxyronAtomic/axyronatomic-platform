@@ -79,6 +79,38 @@ test("rejects a checkpoint whose stored bytes were modified after manifest creat
   await assert.rejects(restoreTrainingCheckpoint(storage, manifest), /checkpoint_restore_verification_failed/);
 });
 
+test("rejects unsafe keys when reading or restoring checkpoint manifests", async () => {
+  class TrackingStorage extends MockCloudObjectStorage {
+    touched = false;
+    override async get(key: string) {
+      this.touched = true;
+      return await super.get(key);
+    }
+    override async head(key: string) {
+      this.touched = true;
+      return await super.head(key);
+    }
+  }
+  const storage = new TrackingStorage();
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, "../escape.bin"),
+    /checkpoint_object_key_invalid/,
+  );
+  await assert.rejects(
+    restoreTrainingCheckpoint(storage, {
+      checkpointId: "checkpoint-unsafe",
+      jobId: "job-unsafe",
+      objectKey: "../escape.bin",
+      sha256: "0".repeat(64),
+      bytes: 1,
+      createdAt: new Date().toISOString(),
+      resumable: true,
+    }),
+    /checkpoint_restore_input_invalid/,
+  );
+  assert.equal(storage.touched, false);
+});
+
 test("rejects malformed persisted checkpoint manifests", async () => {
   const storage = new MockCloudObjectStorage();
   await storage.put({
