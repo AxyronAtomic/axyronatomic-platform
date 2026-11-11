@@ -15,8 +15,8 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                         cache_kib=8192, fault_hook=None, verify_each_merge=False):
     """Return V2-compatible merges using a temporary SQLite node/posting index.
 
-    The iterable is consumed once. Candidate pairs are materialized only as
-    distinct pairs; occurrence postings remain on disk. This is not a claim
+    The iterable is consumed once. Candidate pairs are streamed from SQLite;
+    occurrence postings remain in the temporary database. This is not a claim
     of constant total memory or production readiness.
     """
     if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
