@@ -1,8 +1,9 @@
-ARG CUDA_BASE_IMAGE=nvidia/cuda:12.9.1-cudnn-devel-ubuntu24.04
+ARG CUDA_BASE_IMAGE=nvidia/cuda:12.6.3-cudnn-devel-ubuntu24.04
 FROM ${CUDA_BASE_IMAGE}
 
 ARG GIT_SHA=unknown
-ARG TORCH_VERSION=2.15.0
+ARG TORCH_VERSION=2.14.1
+ARG TORCH_CUDA_VERSION=12.6
 
 LABEL org.opencontainers.image.title="axyron-atomic-native-training"
 LABEL org.opencontainers.image.revision="${GIT_SHA}"
@@ -20,9 +21,10 @@ RUN apt-get update \
 
 WORKDIR /opt/atomic
 
+RUN python3 -m pip install --break-system-packages numpy==2.2.6
 COPY training/native/requirements-gpu.txt /opt/atomic/requirements-gpu.txt
 RUN python3 -m pip install --break-system-packages -r /opt/atomic/requirements-gpu.txt \
-    && python3 -c "import torch; assert torch.__version__.startswith('${TORCH_VERSION}')"
+    && python3 -c "import torch; assert torch.__version__.startswith('${TORCH_VERSION}'), torch.__version__; assert torch.version.cuda == '${TORCH_CUDA_VERSION}', torch.version.cuda"
 
 COPY training/native/README.md /opt/atomic/README.md
 COPY training/native/atomic_native /opt/atomic/atomic_native
