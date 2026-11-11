@@ -266,7 +266,7 @@ class TransformerBlock(nn.Module):
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x, cos=None, sin=None, past_kv=None, use_cache=False):
-        attn_out, present = self.attn(x, cos=cos, sin=sin, past_kv=past_kv, use_cache=use_cache)
+        attn_out, present = self.attn(self.norm1(x), cos=cos, sin=sin, past_kv=past_kv, use_cache=use_cache)
         x = x + self.dropout(attn_out)
         x = x + self.dropout(self.ff(self.norm2(x)))
         return x, present

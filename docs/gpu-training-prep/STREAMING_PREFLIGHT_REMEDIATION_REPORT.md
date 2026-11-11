@@ -11,7 +11,7 @@ Estados usados: `IMPLEMENTADO`, `PROBADO_EN_CPU`, `PROBADO_EN_GPU`, `PROBADO_MUL
 - **Manifiesto compacto:** IMPLEMENTADO y PROBADO_EN_CPU. `atomic-compact-corpus-manifest-v2` no contiene textos; guarda rutas de split, bytes, conteos, SHA-256 por archivo, metadatos del dataset, procedencia y configuración de tokenizer.
 - **Streaming de extremo a extremo:** IMPLEMENTADO y PROBADO_EN_CPU. El preflight verifica el manifiesto de forma progresiva y el trainer compacto no llama a `load_manifest`, no construye `all_rows` y no materializa el corpus. Exige un tokenizer preentrenado para no volver a cargar todo el split train.
 - **Compatibilidad legacy:** el manifiesto v1 con textos sigue disponible para fixtures pequeños y pruebas antiguas, pero se identifica como `legacy-inline-v1` y no se presenta como el flujo streaming de producción.
-- **Distribución por rank:** IMPLEMENTADO y PROBADO_EN_CPU con Gloo de 2 procesos. El process group se inicializa antes de resolver las fuentes; cada `StreamSourceSpec` recibe el `rank`/`world_size` reales. DDP y el resume distribuido se ejecutaron en CPU/Gloo.
+- **Distribución por rank:** IMPLEMENTADO y PROBADO_EN_CPU con Gloo de 2 y 3 procesos. El process group se inicializa antes de resolver las fuentes; cada `StreamSourceSpec` recibe el `rank`/`world_size` reales. El plan balanceado fija el mínimo global de ventanas, trunca solo la cola sobrante y garantiza el mismo número de microbatches por rank; un shard insuficiente falla de forma coordinada antes de DDP. DDP y el resume distribuido se ejecutaron en CPU/Gloo.
 - **Tokenizador:** IMPLEMENTADO y PROBADO_EN_CPU. BPE incremental con estructuras compactas (`array`/`bytearray`) y límite explícito `max_tokens`. Sin límite, la memoria sigue creciendo con los tokens del corpus; con límite, se mantiene acotada al límite elegido.
 - **Scheduler/resume:** IMPLEMENTADO y PROBADO_EN_CPU. El horizonte se expone por CLI, se persiste en el checkpoint y un horizonte distinto en resume se rechaza.
 - **GPU real, VRAM, BF16/FP16, NCCL, multi-GPU físico, 125K y 250B:** siguen **NOT_VERIFIABLE** en este host sin CUDA.
@@ -24,12 +24,15 @@ Estados usados: `IMPLEMENTADO`, `PROBADO_EN_CPU`, `PROBADO_EN_GPU`, `PROBADO_MUL
 | Trainer oficial | Cargaba el manifiesto completo y podía construir `train_texts`/`validation_texts` | Detecta compacto, verifica progresivamente y resuelve solo rutas de split; compacto exige tokenizer preentrenado | test que prohíbe `load_manifest` y `encode_texts` |
 | Splits | `splits.meta.json` opcional + fallback inline | El manifiesto compacto enlaza directamente `train.jsonl`/`validation.jsonl`/`test.jsonl` con SHA-256 y conteos propios | `resolve_stream_source` |
 | Rank distribuido | Las fuentes se creaban con `rank=0`, `world_size=1` por defecto | `init_process_group` antes de resolver; `rank`/`world_size` reales en cada fuente y en cada ventana | `test_distributed_streaming.py` (Gloo, 2 procesos) |
+| Agotamiento desigual | Un rank podía quedarse sin ventanas mientras otros seguían hacia `all_reduce`/backward | Plan previo: mínimo global de ventanas, truncado explícito de cola y fallo coordinado antes de DDP | `plan_balanced_streams`, `test_gloo_balanced_plan_equalizes_unequal_shard_work`, `test_gloo_insufficient_rank_shard_fails_all_ranks_coordinately` |
+| Evaluación distribuida | Cada rank podía evaluar un número distinto de batches o quedarse sin pérdidas antes del `all_reduce` | Mismo número de llamadas por rank, derivado del mínimo global; batch final parcial permitido | `evaluate_stream_loss`; tests Gloo de 2 procesos |
+| Resume del plan | El checkpoint no identificaba el presupuesto balanceado de ventanas | `dataset_state` guarda `stream_plan_sha256`, `balanced_windows` y `required_windows`; resume valida el plan | resume DDP CPU/Gloo |
 | Fingerprint de fuente | Incluía rank/world, impidiendo reanudar entre ranks | Identidad independiente del rank; el checkpoint conserva rank/world y valida el `world_size` actual | resume DDP CPU/Gloo |
 | Resume DDP | Cargaba el `state_dict` en el wrapper DDP | Carga en el modelo sin envolver (`unwrap_model`) y reanuda optimizer/scheduler/RNG/dataset state | segundo arranque Gloo de 2 procesos |
 | Tokenizer | Listas Python por token; sin cota de corpus | `array('i')`/`bytearray`, conteos incrementales y `max_tokens` explícito | mediciones de memoria y tests de determinismo |
 | Scheduler | `scheduler_total_steps` solo por API | `--scheduler-total-steps`, persistido en checkpoint, obligatorio si cambia el horizonte | `test_streaming_training.py`, `test_native_engine.py` |
 | Preflight | Solo manifiesto v1 | Detecta compacto y verifica todos los splits sin retener textos | check `dataset_manifest` |
-| Gitleaks | 3 falsos positivos históricos | Se conservan exactamente los 3 fingerprints; detección completa activa | `.gitleaksignore` |
+| Gitleaks | 3 falsos positivos históricos | Se conservan exactamente los 3 fingerprints; detección completa activa en CI | `.gitleaksignore` |
 | Docker/CUDA | Pin 2.15.0 y base CUDA 12.9.1 sin validar build | Sin cambios: build, wheel CUDA efectiva y ejecución GPU siguen no verificados | `test_gpu_dependency_validation.py` |
 
 ## 3. Contrato del manifiesto compacto
@@ -53,8 +56,11 @@ Estados usados: `IMPLEMENTADO`, `PROBADO_EN_CPU`, `PROBADO_EN_GPU`, `PROBADO_MUL
 - `dataset_state.format = atomic-stream-dataset-state-v1` registra fingerprint de fuente, split, ventanas consumidas, longitud de secuencia, tokenizer/manifest hash, rank y world size.
 - El fingerprint de fuente **no** incluye rank/world; de ese modo todos los ranks comparten identidad de datos y el checkpoint de rank 0 es legible por los demás.
 - El resume valida el fingerprint, la longitud de secuencia, el tokenizer, el manifiesto y el `world_size`; un checkpoint single-process no se reutiliza silenciosamente en un run distribuido.
-- La partición de documentos es `index % world_size == rank`. La unión de todos los ranks cubre el split completo y no hay solapamiento. Si el total no es divisible, los primeros `total % world_size` ranks reciben un documento adicional. Si un rank agota ventanas antes del objetivo, el entrenamiento falla con `streaming_dataset_exhausted`; no se descartan registros en silencio.
-- **Limitación:** el reparto anterior está probado con un dataset no divisible de 11 documentos y 2 procesos Gloo. NCCL, nodos múltiples, FSDP y el escalado físico siguen sin verificar.
+- La partición de documentos es `index % world_size == rank`. La unión de shards cubre el split completo y no hay solapamiento. Si el total no es divisible, los primeros `total % world_size` ranks reciben un documento adicional.
+- Antes de entrenar, `plan_balanced_streams` tokeniza cada shard sin materializarlo y reúne por rank documentos seleccionados, tokens y ventanas. El presupuesto común es el mínimo global de ventanas. Los ranks con más ventanas descartan **solo la cola sobrante**; no hay duplicación, padding ni reciclado silencioso.
+- Si el mínimo no cubre `ventanas_iniciales + steps × batch_size × grad_accum_steps`, todos los ranks fallan con `distributed_stream_insufficient_train_windows` antes de cualquier secuencia DDP incompatible. Para evaluación, el número de llamadas también se fija desde el mínimo global y es idéntico en todos los ranks; si no alcanza ni un batch, falla con `distributed_stream_insufficient_evaluation_windows`.
+- Cada rank escribe el mismo `stream-plan.json` en su `out-dir` y su SHA-256, junto con `balanced_windows`/`required_windows`, se guarda en `dataset_state`. El resume valida el hash del plan, no solo las ventanas consumidas.
+- **Limitación:** el plan balanceado está probado con datasets desiguales y no divisibles, 2 y 3 procesos Gloo, escenario insuficiente coordinado, DDP real de 2 pasos y resume. NCCL, nodos múltiples, FSDP y el escalado físico siguen sin verificar.
 
 ## 5. Memoria del tokenizer
 
@@ -69,6 +75,17 @@ Mediciones con `tracemalloc` en este host (fixtures sintéticos, no corpus de pr
 | Verificación compacta | 1.000 / 10.000 / 50.000 registros | 36.705 / 36.768 / 36.781 bytes |
 | Tokenizer con `max_tokens=20.000` | corpus 20.000 / 80.000 / 320.000 tokens | 12.245.888 bytes en los tres |
 | Tokenizer sin límite | corpus 5.000 / 10.000 / 20.000 tokens | 3.035.619 / 6.112.513 / 12.246.424 bytes |
+
+Mediciones RSS en subprocesos independientes (`/proc/self/status` `VmHWM`; no se mezcla el pico de `tracemalloc` con RSS). Cada valor es el aumento de RSS durante la fase, medido tras importar el proceso:
+
+| Fase | Registros | RSS inicial | RSS máximo | Aumento RSS | Índice SQLite |
+|---|---:|---:|---:|---:|---:|
+| Verificación compacta | 2.000 | 19.632.128 B | 20.488.192 B | 856.064 B | 417.792 B |
+| Verificación compacta | 12.000 | 19.607.552 B | 22.413.312 B | 2.805.760 B | 2.482.176 B |
+| Entrenamiento streaming 1 paso | 2.000 | 223.936.512 B | 320.536.576 B | 96.600.064 B | — |
+| Entrenamiento streaming 1 paso | 12.000 | 223.813.632 B | 320.368.640 B | 96.555.008 B | — |
+
+El aumento de entrenamiento es prácticamente constante entre 2.000 y 12.000 registros (~92 MiB, dominado por imports de PyTorch/modelo/optimizador), mientras el índice SQLite crece de ~0,4 a ~2,4 MiB. La memoria Python (`tracemalloc`) y el RSS son métricas distintas; el índice de duplicados es disco, no RAM retenida.
 
 El objetivo de 65.536 merges sigue **sin validar**: el test comprueba que el parámetro es aceptado y que el roundtrip funciona, pero un fixture pequeño no alcanza ese número de merges ni demuestra calidad. Alcanzarlo requiere corpus autorizado y una cota de memoria elegida y documentada por el operador.
 
@@ -95,10 +112,11 @@ mods=$(ls tests/model-native/test_*.py | sed 's#/#.#g; s#\.py$##' | tr '\n' ' ')
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest $mods
 ```
 
-Resultado local: **303 tests, OK** (Python 3.12.3, `torch 2.15.0+cpu`, `cuda_available=false`), incluyendo:
+Resultado local: **308 tests, OK** (Python 3.12.3, `torch 2.15.0+cpu`, `cuda_available=false`), incluyendo:
 
 - `test_compact_streaming.py`: manifiesto sin textos, verificación progresiva, memoria casi constante de 1k a 50k registros, detección de archivo alterado/duplicado/hash de registro, entrenamiento compacto sin `load_manifest`/`encode_texts`, preflight compacto.
-- `test_distributed_streaming.py`: Gloo real de 2 procesos; shards disjuntos, unión completa, caso no divisible 11→5/6, rank/world reales, fingerprint compartido, DDP CPU de un paso, checkpoint y resume distribuido con `windows_consumed` 2→4.
+- `test_compact_rss_memory.py`: verificación y entrenamiento en subprocesos con RSS inicial/máximo, índice SQLite y comparación 2.000 vs 12.000 registros.
+- `test_distributed_streaming.py`: Gloo real de 2 y 3 procesos; shards disjuntos, unión completa, caso no divisible 11→5/6, rank/world reales, fingerprint compartido, plan balanceado con documentos de longitud desigual, conteo exacto de ventanas, mismo número de microbatches, insuficiencia coordinada sin deadlock, DDP CPU de 2 pasos, checkpoint y resume con `windows_consumed` 2→4 y hash de plan estable, y plan balanceado de 3 procesos Gloo.
 - `test_streaming_training.py`: memoria acotada, determinismo, resume exacto, estado ausente/huella corrupta/archivo alterado, horizonte de scheduler persistido y rechazo de horizonte distinto, flag CLI.
 - `test_production_bpe.py`: determinismo, roundtrip multilingüe/código, especiales, 65.536 aceptado, `max_tokens` y memoria acotada por el límite.
 - `test_preflight_gates.py`: sin bypass, FAIL/BLOCKED, CUDA no verificable, lock 250B, streaming on/off.
@@ -109,7 +127,7 @@ Comandos de seguridad/CI y resultados finales se registran en el reporte de entr
 ## 9. Límites que permanecen abiertos
 
 1. Sin GPU: kernels, VRAM pico, BF16/FP16 reales, NCCL/multi-GPU físico, recuperación multi-nodo y 125K no están verificados.
-2. DDP/FSDP están implementados, pero solo DDP de 2 procesos CPU/Gloo está probado; FSDP sigue sin ejecución multi-GPU y su resume continúa bloqueado.
+2. DDP/FSDP están implementados; solo DDP de 2 y 3 procesos CPU/Gloo está probado, incluyendo el plan balanceado y el fallo coordinado. FSDP sigue sin ejecución multi-GPU y su resume continúa bloqueado.
 3. Sin corpus autorizado: no se entrenó ni validó el tokenizer de 65.536 ni un modelo representativo. El límite `max_tokens` debe elegirse y documentarse para producción.
 4. `torch==2.15.0` resuelve desde PyPI, pero el índice `cu128` consultado no ofrece 2.15.0 (máximo observado 2.11.0+cu128). El build Docker y la rueda CUDA efectiva no están verificados.
 5. TP no está integrado; PP no implementado; FSDP resume lanza `fsdp_resume_not_verified`.

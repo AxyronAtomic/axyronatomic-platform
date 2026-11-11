@@ -16,7 +16,7 @@ except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
 from .torch_model import AtomicTorchDecoder
-from .config import AtomicModelConfig, sha256_text
+from .config import AtomicModelConfig, sha256_text, stable_json
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
 from .compact_manifest import (
@@ -41,6 +41,7 @@ from .distributed_train import (
     gather_full_state_dict,
     gather_full_optimizer_state_dict,
     all_reduce_mean_value,
+    all_gather_objects,
     cleanup_process_group,
 )
 from .health import TrainingHealthMonitor
@@ -125,32 +126,148 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
 
 @torch.no_grad()
 def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, batches, device,
-                         *, separator_text="\n\n", reduce_distributed=False):
-    """Evaluate on a fresh deterministic stream without materializing the split."""
+                         *, separator_text="\n\n", reduce_distributed=False,
+                         max_windows=None, require_full_batches=False):
+    """Evaluate on a fresh deterministic stream without materializing the split.
+
+    Distributed callers must pass the same ``batches`` on every rank. The
+    balanced stream plan guarantees that each rank can produce those calls;
+    ``require_full_batches`` additionally rejects a short final batch.
+    """
     model.eval()
     stream = StreamingTokenWindows(spec, tokenizer, separator_text=separator_text)
     iterator = StreamBatchIterator(
         stream, batch_size=batch_size, context_length=context_length, device=device,
+        max_windows=max_windows,
     )
     losses = []
     for _ in range(batches):
         try:
-            x, y = iterator.next_batch(allow_partial=True)
+            x, y = iterator.next_batch(allow_partial=not require_full_batches)
         except ValueError as exc:
-            if str(exc) != "streaming_dataset_exhausted":
+            if str(exc) != "streaming_dataset_exhausted" or require_full_batches:
                 raise
             break
         _, loss = model(x, y)
         if not torch.isfinite(loss).item():
             raise ValueError("non_finite_evaluation_loss")
         losses.append(float(loss.item()))
-    if not losses:
-        raise ValueError("validation_stream_too_small")
+    if len(losses) != batches:
+        raise ValueError("streaming_evaluation_batch_count_mismatch")
     mean = sum(losses) / len(losses)
     if reduce_distributed:
         mean = all_reduce_mean_value(mean)
     model.train()
     return mean
+
+
+def _stream_stats_or_error(spec, tokenizer):
+    try:
+        return StreamingTokenWindows(spec, tokenizer).window_stats()
+    except Exception as exc:  # pragma: no cover - surfaced through a collective
+        return {
+            "rank": int(spec.rank),
+            "world_size": int(spec.world_size),
+            "error": f"{type(exc).__name__}:{exc}",
+        }
+
+
+def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_state, *,
+                          steps, batch_size, grad_accum_steps, initial_train_windows,
+                          eval_batches, output_dir, separator_text="\n\n"):
+    """Agree on one full-window budget and one evaluation-call count per rank.
+
+    Every rank counts its own deterministic shard, then a collective exposes
+    all counts. Training truncates each shard to the global minimum window
+    count, so every rank executes exactly the same optimizer microbatches.
+    Evaluation uses the same number of forward calls on every rank, with an
+    optional partial final batch.
+    """
+    local = {
+        "rank": int(distributed_state.rank),
+        "world_size": int(distributed_state.world_size),
+        "train": _stream_stats_or_error(train_spec, tokenizer),
+        "validation": _stream_stats_or_error(validation_spec, tokenizer),
+    }
+    gathered = all_gather_objects(local) if distributed_state.is_distributed else [local]
+    gathered = sorted(gathered, key=lambda item: int(item.get("rank", -1)))
+    world_size = int(distributed_state.world_size)
+    if len(gathered) != world_size or [int(item.get("rank", -1)) for item in gathered] != list(range(world_size)):
+        raise ValueError("distributed_stream_plan_rank_mismatch")
+    for item in gathered:
+        for split in ("train", "validation"):
+            if item[split].get("error"):
+                raise ValueError(
+                    f"distributed_stream_plan_failure:{split}:rank={item['rank']}:{item[split]['error']}"
+                )
+    train_counts = [int(item["train"]["windows"]) for item in gathered]
+    validation_counts = [int(item["validation"]["windows"]) for item in gathered]
+    minimum_train = min(train_counts)
+    minimum_validation = min(validation_counts)
+    balanced_windows = minimum_train
+    required_train = int(initial_train_windows) + int(steps) * int(batch_size) * int(grad_accum_steps)
+    if minimum_train < required_train:
+        prefix = "distributed_stream" if world_size > 1 else "stream"
+        raise ValueError(
+            f"{prefix}_insufficient_train_windows:"
+            f"required={required_train}:minimum={minimum_train}:per_rank={train_counts}"
+        )
+    train_eval_batches = min(int(eval_batches), math.ceil(minimum_train / int(batch_size)))
+    validation_eval_batches = min(int(eval_batches), math.ceil(minimum_validation / int(batch_size)))
+    if train_eval_batches < 1 or validation_eval_batches < 1:
+        prefix = "distributed_stream" if world_size > 1 else "stream"
+        raise ValueError(
+            f"{prefix}_insufficient_evaluation_windows:"
+            f"train={minimum_train}:validation={minimum_validation}:batch_size={batch_size}"
+        )
+    partition = {
+        "format": "atomic-balanced-stream-partition-v1",
+        "world_size": world_size,
+        "train": {
+            "source_fingerprint": train_spec.fingerprint(),
+            "per_rank": [item["train"] for item in gathered],
+            "minimum_windows": minimum_train,
+            "balanced_windows": balanced_windows,
+            "policy": "truncate-tail-to-global-minimum-windows",
+        },
+        "validation": {
+            "source_fingerprint": validation_spec.fingerprint(),
+            "per_rank": [item["validation"] for item in gathered],
+            "minimum_windows": minimum_validation,
+            "policy": "same-evaluation-call-count-per-rank",
+        },
+    }
+    plan_fingerprint = sha256_text(stable_json(partition))
+    plan = {
+        "format": "atomic-balanced-stream-plan-v1",
+        "plan_sha256": plan_fingerprint,
+        "partition": partition,
+        "training": {
+            "initial_windows_consumed": int(initial_train_windows),
+            "required_windows": required_train,
+            "balanced_windows": balanced_windows,
+            "steps": int(steps),
+            "batch_size": int(batch_size),
+            "grad_accum_steps": int(grad_accum_steps),
+            "microbatches": int(steps) * int(grad_accum_steps),
+            "discarded_windows_per_rank": [
+                count - balanced_windows for count in train_counts
+            ],
+        },
+        "evaluation": {
+            "train_batches": int(train_eval_batches),
+            "validation_batches": int(validation_eval_batches),
+            "requested_batches": int(eval_batches),
+            "partial_final_batch_allowed": True,
+        },
+    }
+    os.makedirs(output_dir, exist_ok=True)
+    temporary = os.path.join(output_dir, f".stream-plan-{os.getpid()}.tmp")
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(plan, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(temporary, os.path.join(output_dir, "stream-plan.json"))
+    return plan
 
 
 def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio=0.1):
@@ -917,6 +1034,23 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         else:
             start_step = int(resume_result[0])
     os.makedirs(output_dir, exist_ok=True)
+    stream_plan = None
+    if streaming:
+        stream_plan = plan_balanced_streams(
+            train_stream_spec, validation_stream_spec, tokenizer, distributed_state,
+            steps=steps, batch_size=batch_size, grad_accum_steps=grad_accum_steps,
+            initial_train_windows=initial_windows_consumed, eval_batches=eval_batches,
+            output_dir=output_dir,
+        )
+        if resume_dataset_state is not None:
+            stored_plan = resume_dataset_state.get("stream_plan_sha256")
+            if stored_plan is not None and stored_plan != stream_plan["plan_sha256"]:
+                raise ValueError("resume_stream_plan_mismatch")
+            stored_balanced = resume_dataset_state.get("balanced_windows")
+            if stored_balanced is not None and int(stored_balanced) != int(stream_plan["training"]["balanced_windows"]):
+                raise ValueError("resume_stream_balanced_windows_mismatch")
+            if int(initial_windows_consumed) > int(stream_plan["training"]["balanced_windows"]):
+                raise ValueError("resume_windows_exceed_balanced_stream")
     history = []
     interrupted = False
     last_step = start_step
@@ -925,9 +1059,12 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
 
     if streaming:
         train_stream = StreamingTokenWindows(train_stream_spec, tokenizer)
+        balanced_windows = int(stream_plan["training"]["balanced_windows"])
+        remaining_windows = balanced_windows - int(initial_windows_consumed)
         train_batcher = StreamBatchIterator(
             train_stream, batch_size=batch_size, context_length=config.context_length,
             device=device, skip_windows=initial_windows_consumed,
+            max_windows=remaining_windows,
         )
         windows_consumed = train_batcher.windows_consumed
         committed_windows_consumed = windows_consumed
@@ -949,6 +1086,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "manifest_hash": corpus_manifest_hash,
             "rank": int(distributed_state.rank),
             "world_size": int(distributed_state.world_size),
+            "stream_plan_sha256": stream_plan["plan_sha256"] if stream_plan else None,
+            "balanced_windows": int(stream_plan["training"]["balanced_windows"]) if stream_plan else None,
+            "required_windows": int(stream_plan["training"]["required_windows"]) if stream_plan else None,
         }
 
     def save_checkpoint(path, step, metrics):
@@ -1050,6 +1190,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 "tokens_processed": tokens_per_step * (step - start_step),
                 "tokens_per_second": tokens_per_step / step_seconds,
                 "world_size": distributed_state.world_size,
+                "rank": int(distributed_state.rank),
+                "rank_windows_consumed": int(windows_consumed),
             }
             if max_wall_clock_seconds is not None:
                 metrics_common["eta_seconds"] = max(0.0, float(max_wall_clock_seconds) - elapsed)
@@ -1063,12 +1205,12 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     metrics = {
                         "train": evaluate_stream_loss(
                             model, train_stream_spec, tokenizer, config.context_length,
-                            batch_size, eval_batches, device,
+                            batch_size, int(stream_plan["evaluation"]["train_batches"]), device,
                             reduce_distributed=distributed_state.is_distributed,
                         ),
                         "validation": evaluate_stream_loss(
                             model, validation_stream_spec, tokenizer, config.context_length,
-                            batch_size, eval_batches, device,
+                            batch_size, int(stream_plan["evaluation"]["validation_batches"]), device,
                             reduce_distributed=distributed_state.is_distributed,
                         ),
                     }
@@ -1122,6 +1264,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 "world_size": int(distributed_state.world_size),
                 "source_fingerprint": train_stream_spec.fingerprint(),
                 "windows_consumed": int(committed_windows_consumed),
+                "balanced_windows": int(stream_plan["training"]["balanced_windows"]) if stream_plan else None,
+                "plan_sha256": stream_plan["plan_sha256"] if stream_plan else None,
+                "plan_path": os.path.join(output_dir, "stream-plan.json") if stream_plan else None,
+                "plan": stream_plan,
             } if streaming else None),
             "dataset_state": current_dataset_state()}
     return result

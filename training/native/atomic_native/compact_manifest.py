@@ -348,6 +348,9 @@ def verify_compact_manifest(manifest_path: str) -> dict:
         reports = {}
         for split in SPLITS:
             reports[split] = _scan_split(manifest, split, base_dir, connection)
+        page_count = int(connection.execute("PRAGMA page_count").fetchone()[0])
+        page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
+        sqlite_index_bytes = page_count * page_size
     finally:
         connection.close()
         for name in ("dedup.sqlite3", "dedup.sqlite3-journal", "dedup.sqlite3-wal", "dedup.sqlite3-shm"):
@@ -370,6 +373,9 @@ def verify_compact_manifest(manifest_path: str) -> dict:
             "memory": "one-record-plus-bounded-sqlite-index",
             "duplicate_detection": "sqlite-disk-index",
             "peak_retained_documents": 1,
+            "sqlite_index_bytes": int(sqlite_index_bytes),
+            "sqlite_page_count": int(page_count),
+            "sqlite_page_size": int(page_size),
         },
     }
 

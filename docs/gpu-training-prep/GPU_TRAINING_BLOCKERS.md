@@ -57,10 +57,11 @@ Estado a la fecha de la evidencia. Un bloqueador solo se cierra con evidencia, n
 | S2 | Resume sin posición de datos | CERRADO_EN_CPU | `dataset_state` obligatorio, horizonte de scheduler persistido y resume DDP/Gloo probado |
 | S3 | Tokenizer O(vocab × corpus) | CERRADO_EN_CPU | BPE incremental; objetivo 65.536 soportado por algoritmo |
 | S4 | Bypass de preflight | CERRADO_EN_CPU | Flag eliminado; FAIL/BLOCKED detienen |
-| S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 781 commits |
+| S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 783 commits previos; CI audita el commit correctivo |
 | S6 | Docker/GPU sin validar | ABIERTO | Imagen no construida; rueda CUDA efectiva no verificada |
+| S7 | Agotamiento desigual de streams por rank | CERRADO_EN_CPU | Plan previo con mínimo global, truncado de cola explícito, mismo número de microbatches y fallo coordinado antes de DDP; probado con Gloo de 2 procesos |
 
-Cerrar S1–S4 no cierra ningún bloqueador de GPU/datos de las secciones anteriores.
+Cerrar S1–S5 y S7 no cierra ningún bloqueador de GPU/datos de las secciones anteriores.
 
 ## 7. Regla de desbloqueo
 

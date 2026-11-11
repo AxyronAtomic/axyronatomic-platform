@@ -470,14 +470,18 @@ class StreamingTokenWindows:
             if index % self.spec.world_size == self.spec.rank:
                 yield document
 
-    def _window_stream(self):
-        pending: list[int] = []
+    def _selected_documents(self):
         deduper = DeduplicationIndex(self.config) if self.spec.deduplicate else None
         for document in self.iter_sharded_documents():
             if quality_reason(document.text, self.config) is not None:
                 continue
             if deduper is not None and deduper.check(document.text) is not None:
                 continue
+            yield document
+
+    def _window_stream(self):
+        pending: list[int] = []
+        for document in self._selected_documents():
             ids = self.tokenizer.encode(document.text)
             if self.separator_token_id is not None:
                 ids = ids + [int(self.separator_token_id)]
@@ -494,12 +498,44 @@ class StreamingTokenWindows:
             del pending[:self.spec.sequence_length]
             yield x, y
 
-    def iter_from(self, skip_windows: int = 0):
+    def window_stats(self) -> dict:
+        """Count selected documents, tokens and full windows without tensors.
+
+        The calculation mirrors ``_window_stream`` exactly: windows use a stride
+        of ``sequence_length`` with one token of overlap, so a stream with ``n``
+        tokens yields ``max(0, (n - 1) // sequence_length)`` windows.
+        """
+        documents = 0
+        tokens = 0
+        for document in self._selected_documents():
+            documents += 1
+            ids = self.tokenizer.encode(document.text)
+            if self.separator_token_id is not None:
+                tokens += 1
+            tokens += len(ids) + len(self.separator_ids)
+        return {
+            "rank": int(self.spec.rank),
+            "world_size": int(self.spec.world_size),
+            "selected_documents": documents,
+            "tokens": tokens,
+            "windows": max(0, (tokens - 1) // self.spec.sequence_length) if tokens else 0,
+        }
+
+    def iter_from(self, skip_windows: int = 0, max_windows: int | None = None):
         if not isinstance(skip_windows, int) or isinstance(skip_windows, bool) or skip_windows < 0:
             raise ValueError("invalid_skip_windows")
+        if max_windows is not None and (
+            not isinstance(max_windows, int) or isinstance(max_windows, bool) or max_windows < 0
+        ):
+            raise ValueError("invalid_max_windows")
+        emitted = 0
         for position, window in enumerate(self._window_stream()):
-            if position >= skip_windows:
-                yield window
+            if position < skip_windows:
+                continue
+            if max_windows is not None and emitted >= max_windows:
+                break
+            yield window
+            emitted += 1
 
     def __iter__(self):
         return self.iter_from(0)
@@ -509,17 +545,23 @@ class StreamBatchIterator:
     """Turns a window stream into device batches and tracks exact position."""
 
     def __init__(self, stream: StreamingTokenWindows, *, batch_size: int,
-                 context_length: int, device: str, skip_windows: int = 0):
+                 context_length: int, device: str, skip_windows: int = 0,
+                 max_windows: int | None = None):
         if batch_size < 1:
             raise ValueError("batch_size_must_be_positive")
         if context_length != stream.spec.sequence_length:
             raise ValueError("stream_context_length_mismatch")
+        if max_windows is not None and (
+            not isinstance(max_windows, int) or isinstance(max_windows, bool) or max_windows < 0
+        ):
+            raise ValueError("invalid_max_windows")
         self.stream = stream
         self.batch_size = batch_size
         self.context_length = context_length
         self.device = device
         self.windows_consumed = int(skip_windows)
-        self._iterator = stream.iter_from(skip_windows)
+        self.max_windows = max_windows
+        self._iterator = stream.iter_from(skip_windows, max_windows=max_windows)
 
     def next_batch(self, *, allow_partial=False):
         items = []
