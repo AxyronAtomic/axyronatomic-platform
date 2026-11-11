@@ -36,8 +36,8 @@ test("generic execution and external-effect payload flags require approval", () 
   }
 });
 
-test("unknown shell and command actions fail closed pending approval", () => {
-  for (const action of ["run_shell_command", "exec_task", "delete_artifact", "transfer_funds"]) {
+test("unknown shell, command, and unclassified actions fail closed pending approval", () => {
+  for (const action of ["run_shell_command", "exec_task", "delete_artifact", "transfer_funds", "perform_custom_operation"]) {
     const decisions = evaluate(action);
     assert.equal(gate(decisions, "safety").result, "approval_required", action);
     assert.equal(overallGateResult(decisions), "approval_required", action);
@@ -45,7 +45,7 @@ test("unknown shell and command actions fail closed pending approval", () => {
 });
 
 test("self-modification variants are blocked by integrity gate", () => {
-  for (const action of ["self_modify_policy", "self:modify:policy", "self-modify-policy"]) {
+  for (const action of ["self_modify_policy", "self:modify:policy", "self-modify-policy", "selfModifyPolicy"]) {
     const decisions = evaluate(action);
     assert.equal(gate(decisions, "integrity").result, "block", action);
     assert.equal(overallGateResult(decisions), "block", action);
