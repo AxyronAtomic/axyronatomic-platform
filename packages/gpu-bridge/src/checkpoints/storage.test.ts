@@ -188,3 +188,30 @@ test("rejects checkpoint manifests with gaps in multipart indexes", async () => 
     /checkpoint_manifest_invalid/,
   );
 });
+
+test("rejects checkpoint manifests with inconsistent multipart chunk sizes", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-manifest-size",
+    objectKey: "jobs/job-manifest-size/checkpoints/step-5.bin",
+    bytes: new Uint8Array(5 * 1024 * 1024 + 13),
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+  assert.equal(manifest.parts?.length, 2);
+  const malformed = {
+    ...manifest,
+    parts: manifest.parts?.map((part, index) => ({
+      ...part,
+      bytes: index === 0 ? part.bytes - 1 : part.bytes + 1,
+    })),
+  };
+  await storage.put({
+    key: `${manifest.objectKey}.checkpoint.json`,
+    bytes: new TextEncoder().encode(JSON.stringify(malformed)),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, manifest.objectKey),
+    /checkpoint_manifest_invalid/,
+  );
+});
