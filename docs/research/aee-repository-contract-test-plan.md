@@ -108,7 +108,7 @@ No migration is authored or run as part of this plan.
 - PostgreSQL selected but unavailable: explicit error; SQLite is not silently selected.
 - Unknown database driver/runtime mode: startup or dependency construction fails clearly.
 - Repository operation without required actor/scope: reject.
-- Duplicate memory version: database constraint or atomic allocation prevents it.
+- Duplicate memory version: database unique index plus atomic allocation prevents it; the SQLite adapter must fail closed when that index is absent.
 - Invalid state transition: reject without mutation.
 - Transaction failure: all writes in the unit roll back.
 - Expired, revoked, or incorrectly scoped grant: deny any future side-effecting operation.
@@ -150,8 +150,9 @@ A passing contract suite proves adapter behavior for the tested contract. It doe
 
 ## 11. Current execution status
 
-- Repository and existing test files inspected statically on 2026-11-11.
-- No test command was run.
-- No database was opened or modified.
-- No migration, application code, package dependency, or CI workflow was changed.
-- This plan is documentation only and remains subject to maintainer review.
+- Repository and existing test files were inspected statically on 2026-11-11.
+- The SQLite adapter implementation and adapter-specific test file have now been added on the research branch. The tests cover commit/rollback, audit atomicity, keyset pagination, memory-index fail-closed behavior, serialized version allocation when the unique index exists, research persistence, and integer score validation.
+- No test command or typecheck was run; these tests are authored, not passing evidence.
+- No database was opened by the assistant, no persistent database was modified, and no schema migration was authored or run. The adapter tests create disposable temporary SQLite files only when later executed.
+- No CI workflow was changed; research branch push CI remains a separate task.
+- The contract test plan remains the acceptance matrix for future SQLite/PostgreSQL parity.
