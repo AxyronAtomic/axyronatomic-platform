@@ -16,7 +16,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 
 **Clasificación de estado (documental):**
 - **Capacidades implementadas (parcial/experimental):** componentes nativos del pipeline (MoE reducida, tokenizer BPE propio, ingesta/manifiesto compacto y streaming, trainer/eval/checkpoint/resume, estimación/growth), integrados para experimento CPU reducido.
-- **Capacidades probadas (evidencia CPU limitada):** suite nativa **319 tests OK (V1)**, **322 tests OK (V2)** y **333 tests OK (V4, incluye tokenizer V4)**, correcciones V2/V4 verificadas y E2E `axyron_first_training_v1` reproducido en CPU con corpus sintético de prueba; sin evidencia de calidad de dominio ni producción.
+- **Capacidades probadas (evidencia CPU limitada):** suite nativa histórica **319 tests OK (V1)**, **322 tests OK (V2)** y **333 tests OK (V4)**; la suite V4 no cubría límites entre documentos y no valida V4.1. La corrección V4.1 y sus pruebas contrastivas están incorporadas, pero pendientes de ejecución y equivalencia; E2E CPU histórico con corpus sintético, sin evidencia de calidad de dominio ni producción.
 - **Capacidades planificadas:** ampliación de datos/evaluaciones de dominio, tokenizer/corpus de producción autorizados, endurecimiento distribuido y runbooks operativos.
 - **Objetivos futuros (no implementados ni validados):** modelo nativo propio entrenado desde cero sin modelos externos como base/profesor/fuente de pesos/destilación; arquitectura MoE 250B parámetros totales; objetivo exploratorio de 12–20B parámetros activos por token; contexto 125K; autoaprendizaje y evolución continua con controles de calidad y seguridad; migración futura fuera del VPS actual (sin nuevas dependencias permanentes en esta misión). Se conserva la separación respecto a ATOMIC 1.1.
 
@@ -59,7 +59,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 | Criterio | Estado |
 |---|---|
 | Arquitectura MoE reducida funciona | **CUMPLIDO (CPU, escala reducida)** |
-| Tokenizer propio funciona | **CUMPLIDO (CPU, vocab reducido 300, train-split-only)** |
+| Tokenizer propio funciona | **PARCIAL: V4.1 pendiente de ejecución y equivalencia** |
 | Flujo de corpus y streaming funciona | **CUMPLIDO (compacto, verificado, streaming E2E)** |
 | Trainer completa ejecución real en CPU | **CUMPLIDO** |
 | Evaluación inicial y final existe | **CUMPLIDO** (history/eval por intervalos en corrida) |
