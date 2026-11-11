@@ -114,8 +114,12 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
 
 
 def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio=0.1):
-    if warmup_steps < 0:
-        raise ValueError("warmup_steps_must_not_be_negative")
+    if not isinstance(total_steps, int) or isinstance(total_steps, bool) or total_steps < 1:
+        raise ValueError("total_steps_must_be_positive_integer")
+    if not isinstance(warmup_steps, int) or isinstance(warmup_steps, bool) or warmup_steps < 0:
+        raise ValueError("warmup_steps_must_be_nonnegative_integer")
+    if warmup_steps > total_steps:
+        raise ValueError("warmup_steps_cannot_exceed_total_steps")
     if scheduler_type not in ("cosine", "linear", "constant"):
         raise ValueError("unsupported_scheduler_type")
     if not 0.0 <= min_lr_ratio <= 1.0:
@@ -132,7 +136,9 @@ def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr
             return min_lr_ratio + (1.0 - min_lr_ratio) * (1.0 - progress)
         return 1.0
 
-    return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+    scheduler._axyron_total_steps = int(total_steps)
+    return scheduler
 
 
 def _authenticity_record():
@@ -200,11 +206,17 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
                               include_rng=True, growth_metadata=None, grad_checkpointing=None,
-                              batch_size=None, learning_rate=None, dataset_manifest_hash=None):
+                              batch_size=None, learning_rate=None, dataset_manifest_hash=None, total_steps=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     m = metrics if isinstance(metrics, dict) else {}
+    stored_total_steps = total_steps if total_steps is not None else getattr(scheduler, "_axyron_total_steps", None)
+    if stored_total_steps is None:
+        stored_total_steps = int(step)
+    if not isinstance(stored_total_steps, int) or isinstance(stored_total_steps, bool) or stored_total_steps < 1:
+        raise ValueError("checkpoint_total_steps_invalid")
     training_meta = {
         "precision": precision,
+        "total_steps": int(stored_total_steps),
         "grad_accum_steps": int(grad_accum_steps),
         "warmup_steps": int(warmup_steps),
         "scheduler_type": scheduler_type,
@@ -328,7 +340,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
                              metrics, scheduler=None, scaler=None, precision="fp32",
                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                              max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True,
-                             grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None, **kwargs):
+                             grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None,
+                             total_steps=None, **kwargs):
     """Public low-level checkpoint save. It cannot mark a corpus as verified."""
     if "corpus_verified" in kwargs:
         raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
@@ -340,7 +353,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         precision=precision, grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
         scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
         min_lr_ratio=min_lr_ratio, corpus_verified=False, include_rng=include_rng,
-        grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=dataset_manifest_hash,
+        grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate,
+        dataset_manifest_hash=dataset_manifest_hash, total_steps=total_steps,
     )
 
 
@@ -461,8 +475,10 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     critical_keys = {
         "precision", "grad_accum_steps", "warmup_steps", "scheduler_type", "max_grad_norm",
         "min_lr_ratio", "grad_checkpointing", "batch_size", "sequence_length",
-        "learning_rate", "corpus_verified",
+        "learning_rate", "total_steps", "corpus_verified",
     }
+    if scheduler is None:
+        critical_keys.discard("total_steps")
     if strict_resume:
         missing_current = sorted(critical_keys.difference(training_config or {}))
         if missing_current:
@@ -783,6 +799,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "batch_size": int(batch_size),
             "sequence_length": int(config.context_length),
             "learning_rate": float(learning_rate),
+            "total_steps": int(total_steps),
             "device": str(device),
             "attention_backend_requested": backend_selection.get("requested"),
             "attention_backend_selected": backend_selection.get("selected"),
@@ -828,7 +845,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 scheduler_type=scheduler_type, max_grad_norm=max_grad_norm, min_lr_ratio=min_lr_ratio,
                 corpus_verified=corpus_verified, grad_checkpointing=grad_checkpointing,
                 batch_size=batch_size, learning_rate=learning_rate,
-                dataset_manifest_hash=corpus_manifest_hash,
+                dataset_manifest_hash=corpus_manifest_hash, total_steps=total_steps,
             )
 
         try:
