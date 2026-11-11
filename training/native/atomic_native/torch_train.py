@@ -24,6 +24,7 @@ from .compact_manifest import (
     is_compact_manifest,
     load_compact_manifest,
     verify_compact_manifest,
+    iter_compact_split,
 )
 from .data_pipeline import (
     StreamBatchIterator,
@@ -113,6 +114,11 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
         for _ in range(batches):
             x, y = sample_batch(data, batch_size, context_length, device, generator=generator)
             _, loss = model(x, y)
+            aux = getattr(model, "last_aux_loss", None)
+            if aux is None:
+                aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
+            if aux is not None:
+                loss = loss + aux
             if not torch.isfinite(loss).item():
                 raise ValueError("non_finite_evaluation_loss")
             losses.append(float(loss.item()))
@@ -151,6 +157,11 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
                 raise
             break
         _, loss = model(x, y)
+        aux = getattr(model, "last_aux_loss", None)
+        if aux is None:
+            aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
+        if aux is not None:
+            loss = loss + aux
         if not torch.isfinite(loss).item():
             raise ValueError("non_finite_evaluation_loss")
         examples = int(x.shape[0])
@@ -687,7 +698,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         raise ValueError("resume_grad_scaler_not_applicable")
 
     unwrap_model(model).load_state_dict(payload["model_state"])
-    optimizer.load_state_dict(payload["optimizer_state"])
+    if optimizer is not None:
+        optimizer.load_state_dict(payload["optimizer_state"])
     if scheduler is not None and payload.get("scheduler_state") is not None:
         scheduler.load_state_dict(payload["scheduler_state"])
 
@@ -1157,6 +1169,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         x, y = sample_batch(train_data, batch_size, config.context_length, device)
                     with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
                         _, loss = model(x, y)
+                        aux = getattr(model, "last_aux_loss", None)
+                        if aux is None:
+                            aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
+                        if aux is not None:
+                            loss = loss + aux
                     if not torch.isfinite(loss).item():
                         raise ValueError("non_finite_training_loss")
                     scaled_loss = loss / grad_accum_steps
@@ -1268,7 +1285,17 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             corpus_verified=corpus_verified,
             corpus_api="verified_manifest" if corpus_verified else "caller_supplied_texts",
             notes=f"native PyTorch decoder; device={device}; precision={precision}; steps={start_step+steps}")
+    initial_eval = history[0] if history else None
+    final_eval = history[-1] if history else None
+    final_loss = (final_eval.get("train_batch_loss") if isinstance(final_eval, dict) else None)
     result = {"model": model, "history": history, "step": last_step if interrupted else requested_end_step,
+            "initial_eval": initial_eval, "final_eval": final_eval, "final_loss": final_loss,
+            "corpus_hash": corpus_hash, "corpus_manifest_hash": corpus_manifest_hash,
+            "tokenizer_hash": tokenizer_hash, "config": config.to_dict(),
+            "checkpoint": os.path.join(output_dir, "checkpoint-last.pt") if last_step >= 0 else None,
+            "run_started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(run_started)),
+            "run_finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "resumed_from_step": (start_step if resume else None),
             "device": device, "parameters": base_model.parameter_count(),
             "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
             "corpus_verified": corpus_verified,
@@ -1357,10 +1384,6 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
     if compact:
         if not streaming:
             raise ValueError("compact_manifest_requires_streaming")
-        if tokenizer_path is None:
-            raise ValueError("compact_manifest_requires_pretrained_tokenizer")
-        if tokenizer_out is not None:
-            raise ValueError("compact_manifest_tokenizer_out_not_allowed")
         compact_verification = verify_compact_manifest(manifest_path)
         manifest = load_compact_manifest(manifest_path)
         manifest_hash = manifest["manifest_sha256"]
@@ -1368,7 +1391,10 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
             raise ValueError("manifest_train_split_empty")
         if not manifest["counts"]["validation"]:
             raise ValueError("manifest_validation_split_empty")
-        train_texts = []
+        if tokenizer_path is None:
+            train_texts = (row["text"] for row in iter_compact_split(manifest_path, "train"))
+        else:
+            train_texts = []
         validation_texts = []
     else:
         manifest = load_manifest(manifest_path)

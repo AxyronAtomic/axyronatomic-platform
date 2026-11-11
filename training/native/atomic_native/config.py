@@ -28,10 +28,10 @@ def sha256_text(s: str) -> str:
 class AtomicModelConfig:
     """Native decoder configuration.
 
-    The defaults reproduce the original v1 architecture exactly (learned absolute
-    positions, LayerNorm, GELU MLP, multi-head attention, untied head). New
-    architecture options (RoPE, RMSNorm, SwiGLU, grouped-query attention, tied
-    embeddings) are opt-in so existing checkpoints/configs remain compatible.
+    Defaults preserve the original dense v1 behavior (learned absolute positions,
+    LayerNorm, GELU MLP, multi-head attention, untied head, no MoE). New options
+    (RoPE, RMSNorm, SwiGLU, GQA, tied embeddings, Mixture-of-Experts) are opt-in
+    so existing dense checkpoints/configs remain compatible.
     """
 
     model_name: str = MODEL_NAME
@@ -46,7 +46,7 @@ class AtomicModelConfig:
     dropout: float = 0.0
     seed: int = 42
     init: str = "random"
-    # --- Architecture v2 (opt-in, defaults = v1 behavior) ---
+    # --- Architecture v2/v3 (opt-in, defaults = dense v1 behavior) ---
     position_encoding: str = "learned"
     max_context_length: int = 0
     rope_theta: float = 10000.0
@@ -57,6 +57,16 @@ class AtomicModelConfig:
     n_kv_heads: int = 0
     tie_embeddings: bool = False
     init_std: float = 0.02
+    # --- MoE (opt-in; 0 routed experts keeps dense FFN behavior) ---
+    n_routed_experts: int = 0
+    n_shared_experts: int = 0
+    n_activated_experts: int = 0
+    moe_router_aux_loss_coef: float = 0.01
+    moe_router_z_loss_coef: float = 0.0
+    moe_jitter_noise: float = 0.0
+    moe_expert_capacity_factor: float = 0.0
+    moe_normalize_expert_weights: bool = True
+    moe_router_bias: bool = False
 
     # -- derived properties -------------------------------------------------
     @property
@@ -70,6 +80,25 @@ class AtomicModelConfig:
     @property
     def effective_max_context_length(self) -> int:
         return self.max_context_length or self.context_length
+
+    @property
+    def uses_moe(self) -> bool:
+        return int(getattr(self, "n_routed_experts", 0) or 0) > 0
+
+    @property
+    def total_experts_per_moe_layer(self) -> int:
+        if not self.uses_moe:
+            return 0
+        return int(self.n_routed_experts) + int(getattr(self, "n_shared_experts", 0) or 0)
+
+    @property
+    def active_experts_per_token(self) -> int:
+        if not self.uses_moe:
+            return 0
+        return int(self.n_activated_experts) + int(getattr(self, "n_shared_experts", 0) or 0)
+
+    def moe_layer_count(self) -> int:
+        return int(self.n_layers) if self.uses_moe else 0
 
     def validate(self) -> None:
         if self.model_name != MODEL_NAME:
@@ -106,7 +135,7 @@ class AtomicModelConfig:
         if self.d_ff < self.d_model:
             raise ValueError("d_ff_must_be_at_least_d_model")
 
-        # --- v2 architecture validation ---
+        # --- v2/v3 architecture validation ---
         if self.position_encoding not in POSITION_ENCODINGS:
             raise ValueError("invalid_position_encoding")
         if self.norm_type not in NORM_TYPES:
@@ -146,6 +175,31 @@ class AtomicModelConfig:
         if self.position_encoding == "rope" and self.head_dim % 2 != 0:
             raise ValueError("rope_requires_even_head_dim")
 
+        # --- MoE validation ---
+        for name in ("n_routed_experts", "n_shared_experts", "n_activated_experts"):
+            value = getattr(self, name, 0)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0 or value > 4096:
+                raise ValueError(f"invalid_{name}")
+        for name in ("moe_router_aux_loss_coef", "moe_router_z_loss_coef", "moe_jitter_noise"):
+            value = getattr(self, name, 0.0)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)) or float(value) < 0.0:
+                raise ValueError(f"invalid_{name}")
+        value = getattr(self, "moe_expert_capacity_factor", 0.0)
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)) or float(value) < 0.0:
+            raise ValueError("invalid_moe_expert_capacity_factor")
+        if not isinstance(getattr(self, "moe_normalize_expert_weights", True), bool):
+            raise ValueError("invalid_moe_normalize_expert_weights")
+        if not isinstance(getattr(self, "moe_router_bias", False), bool):
+            raise ValueError("invalid_moe_router_bias")
+        if self.n_routed_experts < 1:
+            if self.n_activated_experts != 0 or self.n_shared_experts != 0:
+                raise ValueError("dense_ffn_must_not_configure_moe_experts")
+        else:
+            if self.n_activated_experts < 1:
+                raise ValueError("moe_requires_at_least_one_activated_expert")
+            if self.n_activated_experts > self.n_routed_experts:
+                raise ValueError("n_activated_experts_must_not_exceed_n_routed_experts")
+
     def config_hash(self) -> str:
         self.validate()
         return sha256_text(stable_json(asdict(self)))
@@ -163,9 +217,36 @@ class AtomicModelConfig:
     def set_seed(self) -> None:
         random.seed(self.seed)
 
+    def _ffn_parameter_count(self) -> int:
+        if self.mlp_type == "gelu":
+            # Linear(d->f) + bias + GELU + Linear(f->d) + bias
+            return (2 * self.d_model * self.d_ff) + self.d_ff + self.d_model
+        # SwiGLU: gate(d->f) + up(d->f) + down(f->d), bias-free
+        return 3 * self.d_model * self.d_ff
+
+    def _block_parameter_count(self, *, active_only: bool = False) -> int:
+        d = self.d_model
+        k = self.effective_n_kv_heads
+        head_dim = self.head_dim
+        qkv = d * (self.n_heads * head_dim + 2 * k * head_dim)
+        proj = d * d
+        norm_cost = (2 * d) if self.norm_type == "layernorm" else d
+        ffn = self._ffn_parameter_count()
+        if not self.uses_moe:
+            return qkv + proj + (2 * norm_cost) + ffn
+        router = self.n_routed_experts * d
+        if getattr(self, "moe_router_bias", False):
+            router += self.n_routed_experts
+        expert_count = (
+            int(self.n_activated_experts) + int(self.n_shared_experts)
+            if active_only else
+            int(self.n_routed_experts) + int(self.n_shared_experts)
+        )
+        return qkv + proj + (2 * norm_cost) + router + (expert_count * ffn)
+
     # -- exact parameter accounting ----------------------------------------
     def parameter_count(self) -> int:
-        """Exact parameter count for the implemented architecture (no instantiation).
+        """Exact total parameter count for the implemented architecture.
 
         Matches ``AtomicTorchDecoder.parameter_count()`` for every supported
         option combination; verified by unit tests against real modules.
@@ -173,22 +254,42 @@ class AtomicModelConfig:
         self.validate()
         d = self.d_model
         v = self.vocab_size
-        layers = self.n_layers
-        k = self.effective_n_kv_heads
-        head_dim = self.head_dim
-
-        qkv = d * (self.n_heads * head_dim + 2 * k * head_dim)
-        proj = d * d
-        norm_cost = (2 * d) if self.norm_type == "layernorm" else d
-        if self.mlp_type == "gelu":
-            # Linear(d->f) + bias + GELU + Linear(f->d) + bias
-            mlp = (2 * d * self.d_ff) + self.d_ff + d
-        else:
-            # SwiGLU: gate(d->f) + up(d->f) + down(f->d), bias-free
-            mlp = 3 * d * self.d_ff
-        per_block = qkv + proj + (2 * norm_cost) + mlp
-
         positions = 0 if self.position_encoding == "rope" else self.effective_max_context_length * d
         token_embedding = v * d
+        final_norm = (2 * d) if self.norm_type == "layernorm" else d
         lm_head = 0 if self.tie_embeddings else v * d
-        return token_embedding + positions + norm_cost + (layers * per_block) + lm_head
+        return token_embedding + positions + final_norm + (self.n_layers * self._block_parameter_count()) + lm_head
+
+    def active_parameter_count(self) -> int:
+        """Exact parameters touched by one token forward pass.
+
+        For dense models this equals ``parameter_count()``. For MoE, routed
+        experts not selected by the router are excluded; shared experts and the
+        router are included. Embeddings, attention, norms and LM head are
+        counted as active.
+        """
+        self.validate()
+        d = self.d_model
+        v = self.vocab_size
+        positions = 0 if self.position_encoding == "rope" else self.effective_max_context_length * d
+        token_embedding = v * d
+        final_norm = (2 * d) if self.norm_type == "layernorm" else d
+        lm_head = 0 if self.tie_embeddings else v * d
+        return token_embedding + positions + final_norm + (self.n_layers * self._block_parameter_count(active_only=True)) + lm_head
+
+    def parameter_accounting(self) -> dict:
+        """Return total and active parameter counts with MoE details."""
+        self.validate()
+        total = self.parameter_count()
+        active = self.active_parameter_count()
+        return {
+            "total_parameters": int(total),
+            "active_parameters_per_token": int(active),
+            "uses_moe": bool(self.uses_moe),
+            "moe_layers": int(self.moe_layer_count()),
+            "n_routed_experts": int(getattr(self, "n_routed_experts", 0) or 0),
+            "n_shared_experts": int(getattr(self, "n_shared_experts", 0) or 0),
+            "n_activated_experts": int(getattr(self, "n_activated_experts", 0) or 0),
+            "total_experts_per_moe_layer": int(self.total_experts_per_moe_layer),
+            "active_experts_per_token": int(self.active_experts_per_token),
+        }

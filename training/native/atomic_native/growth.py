@@ -78,9 +78,19 @@ def grow_native_model(
         # weights remain native random initialization and become trainable.
         for block in grown.blocks[old.n_layers:]:
             nn.init.zeros_(block.attn.proj.weight)
-            nn.init.zeros_(block.ff[2].weight)
-            if block.ff[2].bias is not None:
-                nn.init.zeros_(block.ff[2].bias)
+            ff = block.ff
+            if hasattr(ff, "experts"):
+                # MoE: zero residual contributions from routed and shared expert outputs.
+                for expert in ff.experts:
+                    nn.init.zeros_(expert.down_proj.weight)
+                for expert in getattr(ff, "shared_experts", []):
+                    nn.init.zeros_(expert.down_proj.weight)
+            elif isinstance(ff, nn.Sequential) and len(ff) >= 3 and hasattr(ff[2], "weight"):
+                nn.init.zeros_(ff[2].weight)
+                if ff[2].bias is not None:
+                    nn.init.zeros_(ff[2].bias)
+            else:
+                raise RuntimeError("unsupported_ffn_type_for_zero_residual_growth")
 
     grown.train(model.training)
     old_parameters = model.parameter_count()

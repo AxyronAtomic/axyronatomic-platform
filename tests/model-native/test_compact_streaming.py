@@ -157,15 +157,24 @@ class CompactManifestTests(unittest.TestCase):
         evaluation = next(item for item in report["checks"] if item["id"] == "evaluation")
         self.assertEqual(evaluation["status"], "PASS")
 
-    def test_compact_requires_streaming_and_external_tokenizer(self):
+    def test_compact_requires_streaming_and_supports_train_only_tokenizer_training(self):
         with self.assertRaisesRegex(ValueError, "compact_manifest_requires_streaming"):
             train_from_manifest(self.manifest_path, output_dir=os.path.join(self.td.name, "x"),
                                 streaming=False, steps=1, device="cpu")
         config = AtomicModelConfig(vocab_size=280, context_length=8, n_layers=1,
                                    d_model=16, n_heads=2, d_ff=32, seed=7)
-        with self.assertRaisesRegex(ValueError, "compact_manifest_requires_pretrained_tokenizer"):
-            train_from_manifest(self.manifest_path, output_dir=os.path.join(self.td.name, "y"),
-                                config=config, streaming=True, steps=1, device="cpu")
+        tokenizer_out = os.path.join(self.td.name, "trained-from-compact.json")
+        with mock.patch("atomic_native.torch_train.encode_texts", side_effect=AssertionError("full-corpus-encoded")):
+            result = train_from_manifest(
+                self.manifest_path, output_dir=os.path.join(self.td.name, "y"),
+                config=config, streaming=True, steps=1, batch_size=2, eval_interval=1,
+                eval_batches=1, checkpoint_interval=1, device="cpu",
+                vocab_size=config.vocab_size, tokenizer_out=tokenizer_out,
+            )
+        self.assertTrue(result["streaming"])
+        self.assertTrue(result["end_to_end_streaming"])
+        self.assertTrue(os.path.exists(tokenizer_out))
+        self.assertFalse(result["test_split_used_for_training"])
 
 
 class CompactManifestPathSecurityTests(unittest.TestCase):

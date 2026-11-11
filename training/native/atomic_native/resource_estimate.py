@@ -254,7 +254,11 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
                                mlp_type: str = "gelu",
                                position_encoding: str = "learned",
                                tie_embeddings: bool = False,
-                               max_context_length: int | None = None) -> ResourceEstimate:
+                               max_context_length: int | None = None,
+                               n_routed_experts: int = 0,
+                               n_shared_experts: int = 0,
+                               n_activated_experts: int = 0,
+                               moe_router_bias: bool = False) -> ResourceEstimate:
     values = {
         "vocab_size": vocab_size, "context_length": context_length, "layers": layers,
         "width": width, "ff_width": ff_width, "batch_size": batch_size,
@@ -299,17 +303,18 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
                                         strict=strict_backend, n_heads=n_heads, head_dim=head_dim,
                                         sequence_length=context_length)
 
-    qkv = width * (n_heads * head_dim + 2 * kv_heads * head_dim)
-    proj = width * width
-    norm_cost = (2 * width) if norm_type == "layernorm" else width
-    if mlp_type == "gelu":
-        mlp = (2 * width * ff_width) + ff_width + width
-    else:
-        mlp = 3 * width * ff_width
-    per_block = qkv + proj + (2 * norm_cost) + mlp
-    position_parameters = 0 if position_encoding == "rope" else (max_context_length * width)
-    lm_head_parameters = 0 if tie_embeddings else (vocab_size * width)
-    parameters = (vocab_size * width) + position_parameters + norm_cost + (layers * per_block) + lm_head_parameters
+    from .config import AtomicModelConfig
+    _cfg = AtomicModelConfig(
+        vocab_size=vocab_size, context_length=context_length, max_context_length=max_context_length,
+        n_layers=layers, d_model=width, n_heads=n_heads, d_ff=ff_width,
+        n_kv_heads=0 if kv_heads == n_heads else kv_heads,
+        norm_type=norm_type, mlp_type=mlp_type, position_encoding=position_encoding,
+        tie_embeddings=tie_embeddings,
+        n_routed_experts=int(n_routed_experts or 0), n_shared_experts=int(n_shared_experts or 0),
+        n_activated_experts=int(n_activated_experts or 0), moe_router_bias=bool(moe_router_bias),
+    )
+    parameters = _cfg.parameter_count()
+    active_parameters = _cfg.active_parameter_count()
 
     parameter_bytes = parameters * 4
     gradient_bytes = parameters * 4
@@ -470,8 +475,11 @@ def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32",
         position_encoding=config.position_encoding,
         tie_embeddings=config.tie_embeddings,
         max_context_length=config.effective_max_context_length,
+        n_routed_experts=getattr(config, "n_routed_experts", 0),
+        n_shared_experts=getattr(config, "n_shared_experts", 0),
+        n_activated_experts=getattr(config, "n_activated_experts", 0),
+        moe_router_bias=getattr(config, "moe_router_bias", False),
     )
-
 
 def required_memory_gib(estimate: ResourceEstimate, safety_margin: float = 0.1, comprehensive: bool = True) -> float:
     if not isinstance(safety_margin, (int, float)) or isinstance(safety_margin, bool) or not 0.0 <= float(safety_margin) < 1.0:
