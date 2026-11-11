@@ -1146,11 +1146,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
 
     try:
         for step in range(start_step + 1, start_step + steps + 1):
-            wall_clock_expired = (
-                max_wall_clock_seconds is not None
-                and (time.time() - run_started) >= max_wall_clock_seconds
-            )
-            if any_rank_true(wall_clock_expired):
+            if max_wall_clock_seconds is not None and any_rank_true(
+                (time.time() - run_started) >= max_wall_clock_seconds
+            ):
                 interrupted = True
                 if save_interrupt:
                     save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"),
