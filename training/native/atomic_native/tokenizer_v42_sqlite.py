@@ -124,6 +124,23 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
             if dict(rebuilt) != indexed:
                 raise RuntimeError("sqlite_postings_reconstruction_mismatch")
 
+            broken_forward = connection.execute(
+                "SELECT COUNT(*) FROM nodes AS left_node "
+                "LEFT JOIN nodes AS right_node ON right_node.node=left_node.following "
+                "WHERE left_node.alive=1 AND left_node.following>=0 "
+                "AND (right_node.node IS NULL OR right_node.alive!=1 "
+                "OR right_node.previous!=left_node.node)"
+            ).fetchone()[0]
+            broken_backward = connection.execute(
+                "SELECT COUNT(*) FROM nodes AS right_node "
+                "LEFT JOIN nodes AS left_node ON left_node.node=right_node.previous "
+                "WHERE right_node.alive=1 AND right_node.previous>=0 "
+                "AND (left_node.node IS NULL OR left_node.alive!=1 "
+                "OR left_node.following!=right_node.node)"
+            ).fetchone()[0]
+            if broken_forward or broken_backward:
+                raise RuntimeError("sqlite_node_links_reconstruction_mismatch")
+
         merge_budget = vocab_size - 256 - len(special_tokens)
         while len(merges) < merge_budget:
             counts = connection.execute(
