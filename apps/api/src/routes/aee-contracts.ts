@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
-import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, isPostgresRuntime } from "../lib/state.ts";
 import { contractBackedCore } from "@axyron/aee";
 
@@ -19,20 +19,15 @@ function unavailableResponse(c: any, error: unknown) {
   return c.json({ ok: false, error: "aee_contract_operation_failed" }, 503);
 }
 
-aeeContracts.get("/summary", async (c) => {
-  try {
-    return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
-  } catch (error) {
-    return unavailableResponse(c, error);
-  }
-});
-
-aeeContracts.post("/core/state", async (c) => {
+// Mutating core configuration and coordinating actions require write permission,
+// not merely the admin:read permission applied to the route group.
+aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
+  const body = await c.req.json().catch(() => null);
   const parsed = z.object({
     mode: z.enum(["disabled", "advisory", "guarded"]),
     policyProfile: z.string().min(3).max(80).optional(),
-  }).safeParse(await c.req.json());
+  }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
@@ -48,13 +43,14 @@ aeeContracts.post("/core/state", async (c) => {
   }
 });
 
-aeeContracts.post("/core/actions", async (c) => {
+aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
+  const body = await c.req.json().catch(() => null);
   const parsed = z.object({
     engine: z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]),
     action: z.string().min(2).max(80).regex(/^[a-zA-Z0-9._:-]+$/),
     payload: z.record(z.unknown()).optional(),
-  }).safeParse(await c.req.json());
+  }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
@@ -64,6 +60,14 @@ aeeContracts.post("/core/actions", async (c) => {
       dryRun: true,
     });
     return c.json(result);
+  } catch (error) {
+    return unavailableResponse(c, error);
+  }
+});
+
+aeeContracts.get("/summary", async (c) => {
+  try {
+    return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
   } catch (error) {
     return unavailableResponse(c, error);
   }
