@@ -1039,10 +1039,12 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
             raise ValueError("supplied_tokenizer_requires_explicit_config")
         if len(tokenizer) != config.vocab_size:
             raise ValueError("supplied_tokenizer_vocab_size_mismatch")
+        # A caller-supplied tokenizer is an input artifact; never overwrite it.
+        resolved_tokenizer_path = tokenizer_path
     else:
         tokenizer = ByteBPETokenizer.train(train_texts, vocab_size)
-    tokenizer_path = tokenizer_out or tokenizer_path or os.path.join(output_dir, "tokenizer.json")
-    tokenizer.save(tokenizer_path)
+        resolved_tokenizer_path = tokenizer_out or os.path.join(output_dir, "tokenizer.json")
+        tokenizer.save(resolved_tokenizer_path)
     if config is not None and config_kwargs:
         raise ValueError("config_and_config_kwargs_are_mutually_exclusive")
     if config is None:
@@ -1058,7 +1060,7 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
     )
     result.update({
         "tokenizer": tokenizer,
-        "tokenizer_path": tokenizer_path,
+        "tokenizer_path": resolved_tokenizer_path,
         "manifest_hash": manifest_hash,
         "corpus_verified": True,
         "test_split_used_for_training": False,
