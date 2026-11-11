@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import fs from "node:fs";
 import type {
   AeePage,
   AeePageQuery,
@@ -653,11 +654,20 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
     fail("validation", "create_sqlite_aee_unit_of_work", "file_backed_database_required");
   }
 
+  // Resolve symlinks and relative paths once so factories opened through
+  // different aliases of the same file share one in-process transaction queue.
+  let databasePath: string;
+  try {
+    databasePath = fs.realpathSync(source.name);
+  } catch (error) {
+    fail("unavailable", "resolve_sqlite_database_path", "database_file_unavailable", error);
+  }
+
   // Use a dedicated connection so unrelated legacy queries on the caller's
   // connection can never accidentally participate in an awaited AEE transaction.
   let sqlite: Database.Database;
   try {
-    sqlite = new Database(source.name, { fileMustExist: true });
+    sqlite = new Database(databasePath, { fileMustExist: true });
   } catch (error) {
     fail("unavailable", "create_sqlite_aee_unit_of_work", "database_file_unavailable", error);
   }
@@ -686,7 +696,7 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
       const previous = tail;
       tail = new Promise<void>((resolve) => { release = resolve; });
       await previous;
-      const releaseDatabase = await acquireDatabaseTransaction(source.name);
+      const releaseDatabase = await acquireDatabaseTransaction(databasePath);
 
       try {
         try {
