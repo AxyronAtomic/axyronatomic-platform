@@ -76,6 +76,9 @@ export async function closeState(): Promise<void> {
   aeeUnitOfWorkFactory = null;
   sqliteState = null;
   runtime = null;
-  if (currentAeeFactory) await currentAeeFactory.close();
-  if (currentRuntime) await currentRuntime.close();
+  try {
+    if (currentAeeFactory) await currentAeeFactory.close();
+  } finally {
+    if (currentRuntime) await currentRuntime.close();
+  }
 }
