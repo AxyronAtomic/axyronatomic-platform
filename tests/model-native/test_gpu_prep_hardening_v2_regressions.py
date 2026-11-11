@@ -277,7 +277,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, 'ckpt.pt')
-            save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2)
+            save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2, total_steps=1)
             payload = torch.load(path, weights_only=True)
             payload['scheduler_state'] = {'bad': 'state'}
             torch.save(payload, path)
@@ -345,7 +345,7 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
         path = os.path.join(td, 'rng.pt')
         # save via real API to get valid structure and matching training metadata
-        save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2, learning_rate=1e-3)
+        save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2, learning_rate=1e-3, total_steps=1)
         payload = torch.load(path, weights_only=True)
         if not include_numpy:
             payload['numpy_rng_state'] = None
