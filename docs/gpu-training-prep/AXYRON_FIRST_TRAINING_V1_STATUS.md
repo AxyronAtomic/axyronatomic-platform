@@ -208,3 +208,20 @@ Los benchmarks aislados de esa ejecución mantuvieron hash idéntico, 44 merges 
 Interpretación: V4.2 conserva equivalencia semántica en estos perfiles y reduce fuertemente el pico de asignaciones Python frente a V2. En 100 documentos fue más rápida que V4.1 en ambos perfiles, pero más lenta que V2. Su disco temporal muestreado fue mayor que V4.1 en estos casos. RSS es memoria máxima del proceso y no equivale a memoria Python; el muestreo de disco cada 10 ms puede omitir picos. Corpus sintéticos y vocabulario 300: **no demuestran escalabilidad con corpus real ni memoria total constante**.
 
 El workflow manual de escala se mantiene pendiente de ejecución para 500/1.000/2.000 documentos. No promover V4.2 a ruta estable hasta completar esa evaluación y revisar el crecimiento de disco.
+
+
+## Actualización — primera implementación ejecutable (2026-11-11)
+
+Se añadió el runner dedicado `training/native/atomic_native/first_training.py` y la guía `AXYRON_FIRST_TRAINING_V1_IMPLEMENTATION.md`.
+
+- **IMPLEMENTADO:** punto de entrada dedicado que consume `configs/training_axyron_first_training_v1.json`.
+- **IMPLEMENTADO:** ingestión compacta con splits train/validation/test no vacíos (ratios deterministas 60/25/15 para el fixture actual).
+- **IMPLEMENTADO:** tokenizer propio entrenado únicamente con train, con tokens especiales declarados.
+- **IMPLEMENTADO:** el tamaño real del vocabulario aprendido se aplica al modelo; 1.024 es el máximo solicitado, no un tamaño garantizado con este corpus reducido.
+- **IMPLEMENTADO:** creación desde pesos aleatorios del decoder MoE nativo, entrenamiento streaming, evaluación de validación, checkpoints y evaluación separada del test.
+- **IMPLEMENTADO:** reporte con hashes, configuración, parámetros totales/activos, pérdidas, evaluación test y estado de artefactos.
+- **SEGURIDAD:** modo predeterminado de solo vista previa; entrenamiento exige `--execute`. CPU es el dispositivo predeterminado. CUDA requiere que el operador confirme que la GPU es gratuita o ya está aprobada. No se aprovisiona hardware ni se realizan pagos.
+- **NO EJECUTADO:** no se inició entrenamiento con esta nueva entrada; no se generaron pesos ni checkpoints nuevos mediante este runner.
+- **NO REPETIDO:** no se lanzaron nuevas pruebas ni GitHub Actions para estos commits. Se añadió `[skip ci]` a los mensajes de commit para evitar consumir el presupuesto de Actions.
+
+La configuración de primera corrida usa 4 capas, ancho 256, MoE 4 routed + 1 shared, top-2, contexto 32, cinco pasos FP32 y un fixture sintético pequeño. Es una primera ejecución experimental del pipeline, no el entrenamiento de producción, no prueba calidad ni especialización y no valida 250B/125K.
