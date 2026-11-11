@@ -219,11 +219,14 @@ class DataPipelineTest(unittest.TestCase):
         tokenizer = ByteBPETokenizer()
         documents = _authorized_docs(4)
         packed = pack_documents(documents, tokenizer, 32, separator_token_id=0)
-        self.assertEqual(packed.num_tokens % 32, 0)
+        self.assertEqual(packed.num_tokens % 32, 1)
         dataset = PackedTokenDataset(packed)
         x, y = dataset[0]
         self.assertEqual(tuple(x.shape), (32,))
         self.assertEqual(tuple(y.shape), (32,))
+        last_x, last_y = dataset[len(dataset) - 1]
+        self.assertEqual(tuple(last_x.shape), (32,))
+        self.assertEqual(tuple(last_y.shape), (32,))
         loader = build_dataloader(dataset, batch_size=2)
         xb, yb = next(iter(loader))
         self.assertEqual(tuple(xb.shape), (2, 32))
