@@ -3,6 +3,7 @@ import {
   migrateSchema,
   initDbRuntime,
   resolveDbMode,
+  closeDbRuntime,
   createSqliteAeeUnitOfWorkFactory,
   type DbRuntime,
   type SqliteAeeUnitOfWorkFactory,
@@ -11,10 +12,14 @@ import {
 let runtime: DbRuntime | null = null;
 let sqliteState: ReturnType<typeof createDb> | null = null;
 let aeeUnitOfWorkFactory: SqliteAeeUnitOfWorkFactory | null = null;
+let runtimeManagedByDbRuntime = false;
+let closePromise: Promise<void> | null = null;
 
 export async function initState(): Promise<DbRuntime> {
+  if (closePromise) await closePromise;
   if (runtime) return runtime;
   runtime = await initDbRuntime(process.env as any);
+  runtimeManagedByDbRuntime = true;
   if (runtime.mode === "sqlite" && runtime.sqlite) {
     sqliteState = { db: runtime.db, sqlite: runtime.sqlite, dbPath: runtime.dbPath || "" };
   }
@@ -22,6 +27,7 @@ export async function initState(): Promise<DbRuntime> {
 }
 
 export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory {
+  if (closePromise) throw new Error("database_runtime_closing");
   if (!runtime) {
     const mode = resolveDbMode(process.env as any);
     if (mode === "postgres") throw new Error("aee_postgres_adapter_not_implemented");
@@ -36,18 +42,21 @@ export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory {
 }
 
 function getSqliteState() {
+  if (closePromise) throw new Error("database_runtime_closing");
   if (sqliteState) return sqliteState;
   const mode = resolveDbMode(process.env as any);
   if (mode === "postgres") throw new Error("postgres_runtime_requires_initState_before_use");
-  sqliteState = createDb(process.env.DATABASE_URL?.replace(/^file:/, "") || process.env.DATABASE_PATH || "./data/dev.sqlite");
-  migrateSchema(sqliteState.sqlite);
+  const localState = createDb(process.env.DATABASE_URL?.replace(/^file:/, "") || process.env.DATABASE_PATH || "./data/dev.sqlite");
+  sqliteState = localState;
+  migrateSchema(localState.sqlite);
+  runtimeManagedByDbRuntime = false;
   runtime = {
     mode: "sqlite",
-    db: sqliteState.db,
-    sqlite: sqliteState.sqlite,
+    db: localState.db,
+    sqlite: localState.sqlite,
     pg: null,
-    dbPath: sqliteState.dbPath,
-    close: async () => { try { sqliteState?.sqlite.close(); } catch {} },
+    dbPath: localState.dbPath,
+    close: async () => { try { localState.sqlite.close(); } catch {} },
   };
   return sqliteState;
 }
@@ -71,14 +80,33 @@ export function getRuntime() { return runtime; }
 export function isPostgresRuntime() { return (runtime?.mode ?? resolveDbMode(process.env as any)) === "postgres"; }
 
 export async function closeState(): Promise<void> {
+  if (closePromise) return closePromise;
+
   const currentRuntime = runtime;
   const currentAeeFactory = aeeUnitOfWorkFactory;
-  aeeUnitOfWorkFactory = null;
-  sqliteState = null;
-  runtime = null;
+  const managedByDbRuntime = runtimeManagedByDbRuntime;
+
+  closePromise = (async () => {
+    try {
+      if (currentAeeFactory) await currentAeeFactory.close();
+    } finally {
+      try {
+        if (managedByDbRuntime) await closeDbRuntime();
+        else if (currentRuntime) await currentRuntime.close();
+      } finally {
+        if (runtime === currentRuntime) {
+          aeeUnitOfWorkFactory = null;
+          sqliteState = null;
+          runtime = null;
+          runtimeManagedByDbRuntime = false;
+        }
+      }
+    }
+  })();
+
   try {
-    if (currentAeeFactory) await currentAeeFactory.close();
+    await closePromise;
   } finally {
-    if (currentRuntime) await currentRuntime.close();
+    closePromise = null;
   }
 }
