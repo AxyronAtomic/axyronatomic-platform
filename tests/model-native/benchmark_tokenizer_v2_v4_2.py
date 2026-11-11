@@ -26,7 +26,9 @@ def load_v2():
     spec.loader.exec_module(module)
     return module.ByteBPETokenizer
 
-def corpus(size):
+def corpus(size, profile):
+    if profile == "diverse":
+        return ["".join(chr(0x4E00 + ((i * 193 + j * 71) % 0x4FFF)) for j in range(160)) for i in range(size)]
     base = ("AXYRON ATOMIC — Autonomous Evolution Engine. Ingeniería de software, "
             "ciberseguridad defensiva y razonamiento avanzado basado en evidencia. ")
     return [f"doc-{i} {base}" + ("datos " * (i % 5 + 1)) for i in range(size)]
@@ -53,8 +55,8 @@ def temporary_disk_bytes():
                 pass
     return total
 
-def worker(implementation, size, vocab_size):
-    docs = corpus(size)
+def worker(implementation, size, vocab_size, profile):
+    docs = corpus(size, profile)
     tokenizer_class = load_v2() if implementation == "v2" else ByteBPETokenizer
     stop = threading.Event()
     disk_peak = [0]
@@ -82,6 +84,7 @@ def worker(implementation, size, vocab_size):
     sample = docs[0] + " ñ ✓"
     return {
         "implementation": implementation,
+        "profile": profile,
         "documents": size,
         "input_utf8_bytes": sum(len(x.encode("utf-8")) for x in docs),
         "vocab_size": len(tokenizer),
@@ -96,12 +99,13 @@ def worker(implementation, size, vocab_size):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--worker", nargs=2, metavar=("IMPLEMENTATION", "DOCS"))
+    parser.add_argument("--worker", nargs=3, metavar=("IMPLEMENTATION", "DOCS", "PROFILE"))
     parser.add_argument("--sizes", default="20,100,500,1000,2000")
     parser.add_argument("--vocab-size", type=int, default=300)
+    parser.add_argument("--profile", choices=("standard", "diverse"), default="standard")
     args = parser.parse_args()
     if args.worker:
-        print(json.dumps(worker(args.worker[0], int(args.worker[1]), args.vocab_size), sort_keys=True))
+        print(json.dumps(worker(args.worker[0], int(args.worker[1]), args.vocab_size, args.worker[2]), sort_keys=True))
         return 0
     sizes = [int(x) for x in args.sizes.split(",") if x]
     if not sizes or any(x < 1 for x in sizes):
@@ -109,7 +113,7 @@ def main():
     for size in sizes:
         results = {}
         for implementation in ("v2", "v4_1", "v4_2"):
-            command = [sys.executable, __file__, "--worker", implementation, str(size),
+            command = [sys.executable, __file__, "--worker", implementation, str(size), args.profile,
                        "--vocab-size", str(args.vocab_size)]
             run = subprocess.run(command, check=True, capture_output=True, text=True)
             results[implementation] = json.loads(run.stdout.strip().splitlines()[-1])
@@ -119,8 +123,8 @@ def main():
             raise SystemExit(f"merge count mismatch at {size} documents")
         if not all(x["sample_roundtrip"] for x in results.values()):
             raise SystemExit(f"roundtrip failure at {size} documents")
-        print(json.dumps({"documents": size, "equivalent_hash": True, "results": results}, sort_keys=True), flush=True)
-    print(json.dumps({"benchmark": "complete", "sizes": sizes}, sort_keys=True))
+        print(json.dumps({"documents": size, "profile": args.profile, "equivalent_hash": True, "results": results}, sort_keys=True), flush=True)
+    print(json.dumps({"benchmark": "complete", "profile": args.profile, "sizes": sizes}, sort_keys=True))
     return 0
 
 if __name__ == "__main__":
