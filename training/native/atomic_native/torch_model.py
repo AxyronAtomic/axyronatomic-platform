@@ -347,7 +347,10 @@ class MoeFeedForward(nn.Module):
             combined.index_add_(0, token_positions, expert_output * expert_weight)
 
         importance = probs.mean(dim=0)
-        load = expert_counts / max(1.0, float(token_count))
+        # Normalize assignment frequency over all top-k routing slots. Without
+        # the top-k divisor, the auxiliary balancing objective is inflated by k.
+        assignment_slots = token_count * self.n_activated_experts
+        load = expert_counts / max(1.0, float(assignment_slots))
         aux_loss = (float(self.n_routed_experts) * (importance * load).sum()).to(dtype)
         z_loss = torch.logsumexp(logits, dim=-1).pow(2).mean().to(dtype)
         total_aux = aux_loss * self.aux_loss_coef + z_loss * self.z_loss_coef
