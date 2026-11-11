@@ -348,11 +348,13 @@ class LongContextTest(unittest.TestCase):
             _, fixed_cache = model.forward_with_cache(
                 ids[:, :-1], use_cache=True, rope_context_length=ids.shape[1],
             )
-            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
-                model.forward_with_cache(ids[:, -1:], past_key_values=fixed_cache, use_cache=True)
+            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_context_length_mismatch"):
+                model.forward_with_cache(
+                    ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
+                    rope_context_length=ids.shape[1] + 1,
+                )
             logits, _ = model.forward_with_cache(
                 ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
-                rope_context_length=ids.shape[1],
             )
         self.assertEqual(tuple(logits.shape), (1, 1, model.config.vocab_size))
 
