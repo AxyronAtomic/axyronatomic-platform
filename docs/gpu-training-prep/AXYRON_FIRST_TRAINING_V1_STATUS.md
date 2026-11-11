@@ -182,3 +182,29 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - Se creó `.github/workflows/tokenizer-scale-benchmark.yml`, un workflow **manual** (`workflow_dispatch`) para comparar V2/V4.1/V4.2 en 500, 1.000 y 2.000 documentos, con perfil estándar o diverso. Genera un artefacto JSONL de medidas. No se ejecuta automáticamente en cada push y no usa GPU.
 - Este workflow evita consumir minutos de CI en cada cambio; requiere lanzamiento manual desde GitHub Actions. No se han inventado resultados de escala: siguen pendientes hasta ejecutar el workflow.
 - Los benchmarks reducidos 20/100 siguen siendo la evidencia V4.2 disponible. El muestreo temporal cada 10 ms continúa siendo aproximado; comparar tiempo, tracemalloc, RSS y disco sin afirmar memoria total constante.
+
+
+## Addendum — CI completo de limpieza y benchmark V2/V4.1/V4.2 — 2026-11-11
+
+La ejecución `43102157521` terminó correctamente en ambos jobs. El job nativo ejecutó **345 tests en 72.197 s: OK**, incluido `test_input_iterator_failure_cleans_temporary_directory`; el smoke pipeline devolvió `ok=true`, `corpus_verified=true`, `integrity_verified=true`, `test_split_used_for_training=false`. El aviso de PyTorch por NumPy ausente no bloqueó el smoke.
+
+Los benchmarks aislados de esa ejecución mantuvieron hash idéntico, 44 merges y roundtrip correcto entre V2, V4.1 y V4.2:
+
+| Perfil | Docs | Implementación | Tiempo s | tracemalloc pico bytes | RSS máximo KiB | Disco temporal muestreado bytes |
+|---|---:|---|---:|---:|---:|---:|
+| estándar | 20 | V2 | 0.058595 | 1,087,678 | 25,064 | 0 |
+| estándar | 20 | V4.1 | 1.066892 | 150,075 | 22,708 | 46,620 |
+| estándar | 20 | V4.2 | 0.398264 | 98,663 | 23,956 | 320,264 |
+| estándar | 100 | V2 | 0.292929 | 5,083,029 | 36,224 | 0 |
+| estándar | 100 | V4.1 | 5.434385 | 356,994 | 23,112 | 233,660 |
+| estándar | 100 | V4.2 | 1.840977 | 100,085 | 24,696 | 1,504,976 |
+| diverso | 20 | V2 | 0.116727 | 2,627,075 | 27,680 | 0 |
+| diverso | 20 | V4.1 | 4.198716 | 640,116 | 24,144 | 134,400 |
+| diverso | 20 | V4.2 | 0.532049 | 187,026 | 24,620 | 779,248 |
+| diverso | 100 | V2 | 0.511473 | 8,903,077 | 41,536 | 0 |
+| diverso | 100 | V4.1 | 21.427597 | 1,747,845 | 26,584 | 672,000 |
+| diverso | 100 | V4.2 | 1.942060 | 187,303 | 28,136 | 3,504,368 |
+
+Interpretación: V4.2 conserva equivalencia semántica en estos perfiles y reduce fuertemente el pico de asignaciones Python frente a V2. En 100 documentos fue más rápida que V4.1 en ambos perfiles, pero más lenta que V2. Su disco temporal muestreado fue mayor que V4.1 en estos casos. RSS es memoria máxima del proceso y no equivale a memoria Python; el muestreo de disco cada 10 ms puede omitir picos. Corpus sintéticos y vocabulario 300: **no demuestran escalabilidad con corpus real ni memoria total constante**.
+
+El workflow manual de escala se mantiene pendiente de ejecución para 500/1.000/2.000 documentos. No promover V4.2 a ruta estable hasta completar esa evaluación y revisar el crecimiento de disco.
