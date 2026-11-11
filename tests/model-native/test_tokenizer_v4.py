@@ -20,6 +20,29 @@ def _texts(n, prefix="doc"):
 
 
 class TokenizerV4BoundedMemoryTests(unittest.TestCase):
+    def test_documents_never_form_cross_boundary_pairs(self):
+        # Each document is a single byte: concatenating the inputs would create
+        # repeated "ab" pairs, but independent documents must not.
+        split = ByteBPETokenizer.train((item for item in ["a", "b"] * 4), vocab_size=257)
+        joined = ByteBPETokenizer.train(["ab"] * 4, vocab_size=257)
+        self.assertEqual(split.merges, [])
+        self.assertEqual(joined.merges, [(b"a", b"b")])
+
+    def test_document_suffix_prefix_pair_is_not_learned(self):
+        docs = ["ab", "cd"] * 5
+        tok = ByteBPETokenizer.train(docs, vocab_size=270)
+        self.assertNotIn(b"bc", tok.vocab)
+        self.assertNotIn((b"b", b"c"), tok.merges)
+        self.assertIn((b"a", b"b"), tok.merges)
+        self.assertIn((b"c", b"d"), tok.merges)
+
+    def test_empty_duplicate_and_unicode_document_boundaries(self):
+        docs = ["", "ñ", "", "✓", "ñ", "✓", ""]
+        tok = ByteBPETokenizer.train(iter(docs), vocab_size=280)
+        self.assertNotIn((b"\\xb1", b"\\xe2"), tok.merges)
+        for value in ("ñ", "✓"):
+            self.assertEqual(tok.decode(tok.encode(value)), value)
+
     def test_small_medium_large_corpus_train_encode_decode(self):
         for texts in (_texts(3), _texts(80), _texts(400, "big")):
             tok = ByteBPETokenizer.train(texts, vocab_size=300)
