@@ -310,7 +310,8 @@ class AtomicTorchDecoder(nn.Module):
                 self.lm_head = None
             else:
                 self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
-            torch.manual_seed(config.seed)
+            # Parameters are initialized on CPU; avoid mutating CUDA RNG state.
+            torch.random.default_generator.manual_seed(config.seed)
             self.apply(self._init_weights)
             nn.init.normal_(self.token_embedding.weight, mean=0.0, std=config.init_std)
             if self.position_embedding is not None:
