@@ -78,6 +78,34 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
         leaked = [name for name in after - before if name.startswith("atomic-bpe-v42-")]
         self.assertEqual(leaked, [])
 
+    def test_one_shot_generator_matches_v2_without_reiteration(self):
+        class OneShot:
+            def __init__(self, values):
+                self.values = values
+                self.iterations = 0
+
+            def __iter__(self):
+                self.iterations += 1
+                if self.iterations > 1:
+                    raise AssertionError("document_iterated_more_than_once")
+                yield from self.values
+
+        values = ["ab" * 40, "", "cd" * 35, "ñ✓" * 12]
+        expected_input = OneShot(values)
+        expected = V2ByteBPETokenizer.train(expected_input, vocab_size=300)
+        self.assertEqual(expected_input.iterations, 1)
+
+        actual_input = OneShot(values)
+        merges = learn_merges_sqlite(
+            actual_input, vocab_size=300, verify_each_merge=True,
+        )
+        self.assertEqual(actual_input.iterations, 1)
+        self.assertEqual(merges, expected.merges)
+        actual = ByteBPETokenizer(merges)
+        self.assertEqual(actual.hash(), expected.hash())
+        for sample in values + ["", "ab cd ñ✓"]:
+            self.assertEqual(actual.decode(actual.encode(sample)), sample)
+
     def test_invalid_documents_and_options(self):
         with self.assertRaisesRegex(ValueError, "texts_must_be_a_sequence_of_strings"):
             learn_merges_sqlite("not-documents")
