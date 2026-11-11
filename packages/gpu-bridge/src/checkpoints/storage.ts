@@ -6,7 +6,7 @@ import { verifyStoredCheckpoint } from "./integrity.ts";
 function isSafeCheckpointObjectKey(value: string): boolean {
   return value.length > 0 && value.length <= 1024 &&
     !value.startsWith("/") && !value.includes("\\") &&
-    !/[\\x00-\\x1f\\x7f]/.test(value) &&
+    !/[\x00-\x1f\x7f]/.test(value) &&
     value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
 }
 
