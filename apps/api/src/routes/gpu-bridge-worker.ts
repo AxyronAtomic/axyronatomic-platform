@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
-  verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
+  verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, assertWorkerActive,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
   claimIdempotentRequest, executeSqliteIdempotentEffect, failIdempotentRequest, consumeProtocolNonce, actionForMessageType,
 } from "@axyron/gpu-bridge";
@@ -119,6 +119,12 @@ gpuBridgeWorker.post("/report", async (c) => {
     const committed = executeSqliteIdempotentEffect(
       getDb(), r.worker.id, env.requestId, ownerToken,
       () => {
+        // Re-check worker lifecycle under the same write transaction. The
+        // preflight token check alone can race with an administrator revoking
+        // a worker between authentication and report execution.
+        const currentWorker = getDb().select().from(workerSessions).where(eq(workerSessions.id, r.worker.id)).get();
+        if (!currentWorker?.tokenHash) throw new Error("worker_not_authorized");
+        assertWorkerActive(currentWorker);
         // Nonce consumption, authorization, job/checkpoint mutation and the
         // terminal idempotency response share one SQLite transaction.
         if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId, 10 * 60_000, claim.recovered === true)) {
