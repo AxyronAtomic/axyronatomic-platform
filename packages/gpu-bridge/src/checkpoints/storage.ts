@@ -133,13 +133,19 @@ export async function uploadTrainingCheckpoint(
 function hasValidCheckpointParts(parts: TrainingCheckpointManifest["parts"], totalBytes: number): boolean {
   if (parts === undefined) return true;
   if (!Array.isArray(parts) || parts.length === 0) return false;
+  if (parts.length > 10_000) return false;
   const indices = new Set<number>();
   let total = 0;
+  let expectedPartSize = 0;
   for (let position = 0; position < parts.length; position++) {
     const part = parts[position];
     if (!part || !Number.isSafeInteger(part.index) || part.index !== position ||
         indices.has(part.index) || !/^[a-f0-9]{64}$/.test(part.sha256) ||
         !Number.isSafeInteger(part.bytes) || part.bytes < 1) return false;
+    if (position === 0) expectedPartSize = part.bytes;
+    // Multipart uploads use fixed-size chunks; only the final chunk may be shorter.
+    if (position < parts.length - 1 && part.bytes !== expectedPartSize) return false;
+    if (position === parts.length - 1 && part.bytes > expectedPartSize) return false;
     indices.add(part.index);
     total += part.bytes;
     if (!Number.isSafeInteger(total) || total > totalBytes) return false;
