@@ -10,6 +10,7 @@ import {
 } from "@axyron/db";
 
 let runtime: DbRuntime | null = null;
+let initPromise: Promise<DbRuntime> | null = null;
 let sqliteState: ReturnType<typeof createDb> | null = null;
 let aeeUnitOfWorkFactory: SqliteAeeUnitOfWorkFactory | null = null;
 let runtimeManagedByDbRuntime = false;
@@ -18,12 +19,23 @@ let closePromise: Promise<void> | null = null;
 export async function initState(): Promise<DbRuntime> {
   if (closePromise) await closePromise;
   if (runtime) return runtime;
-  runtime = await initDbRuntime(process.env as any);
-  runtimeManagedByDbRuntime = true;
-  if (runtime.mode === "sqlite" && runtime.sqlite) {
-    sqliteState = { db: runtime.db, sqlite: runtime.sqlite, dbPath: runtime.dbPath || "" };
+  if (initPromise) return initPromise;
+
+  const pending = (async () => {
+    const initialized = await initDbRuntime(process.env as any);
+    runtime = initialized;
+    runtimeManagedByDbRuntime = true;
+    if (initialized.mode === "sqlite" && initialized.sqlite) {
+      sqliteState = { db: initialized.db, sqlite: initialized.sqlite, dbPath: initialized.dbPath || "" };
+    }
+    return initialized;
+  })();
+  initPromise = pending;
+  try {
+    return await pending;
+  } finally {
+    if (initPromise === pending) initPromise = null;
   }
-  return runtime;
 }
 
 export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory {
@@ -43,6 +55,7 @@ export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory {
 
 function getSqliteState() {
   if (closePromise) throw new Error("database_runtime_closing");
+  if (initPromise && !runtime) throw new Error("database_runtime_initializing");
   if (sqliteState) return sqliteState;
   const mode = resolveDbMode(process.env as any);
   if (mode === "postgres") throw new Error("postgres_runtime_requires_initState_before_use");
@@ -82,11 +95,22 @@ export function isPostgresRuntime() { return (runtime?.mode ?? resolveDbMode(pro
 export async function closeState(): Promise<void> {
   if (closePromise) return closePromise;
 
-  const currentRuntime = runtime;
-  const currentAeeFactory = aeeUnitOfWorkFactory;
-  const managedByDbRuntime = runtimeManagedByDbRuntime;
+  const pendingInit = initPromise;
+  const closing = (async () => {
+    // If shutdown races startup, wait for the in-flight initializer so the
+    // newly-created pool/SQLite handle cannot escape cleanup.
+    if (pendingInit) {
+      try {
+        await pendingInit;
+      } catch {
+        // Initialization already failed; there is no runtime to close.
+      }
+    }
 
-  closePromise = (async () => {
+    const currentRuntime = runtime;
+    const currentAeeFactory = aeeUnitOfWorkFactory;
+    const managedByDbRuntime = runtimeManagedByDbRuntime;
+
     try {
       if (currentAeeFactory) await currentAeeFactory.close();
     } finally {
@@ -104,9 +128,10 @@ export async function closeState(): Promise<void> {
     }
   })();
 
+  closePromise = closing;
   try {
-    await closePromise;
+    await closing;
   } finally {
-    closePromise = null;
+    if (closePromise === closing) closePromise = null;
   }
 }
