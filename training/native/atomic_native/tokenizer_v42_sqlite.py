@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
-from collections import Counter
 
 
 def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=None,
@@ -66,6 +65,10 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                 node INTEGER NOT NULL, PRIMARY KEY(left_id,right_id,node)
             );
             CREATE TEMP TABLE merge_work(node INTEGER PRIMARY KEY);
+            CREATE TEMP TABLE rebuilt_postings(
+                left_id INTEGER NOT NULL, right_id INTEGER NOT NULL,
+                frequency INTEGER NOT NULL, PRIMARY KEY(left_id,right_id)
+            );
         """)
         remaining = max_tokens
         next_node = 0
@@ -108,22 +111,33 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                     break
 
         def assert_index_consistent():
-            rebuilt = Counter()
-            # One indexed join avoids an N+1 SQLite query per live node.
-            for value, right_value in connection.execute(
-                "SELECT left_node.value,right_node.value "
+            # Reconstruct and compare inside SQLite; avoid Python Counter/dict
+            # allocations proportional to distinct live pairs.
+            connection.execute("DELETE FROM rebuilt_postings")
+            connection.execute(
+                "INSERT INTO rebuilt_postings(left_id,right_id,frequency) "
+                "SELECT left_node.value,right_node.value,COUNT(*) "
                 "FROM nodes AS left_node "
                 "JOIN nodes AS right_node ON right_node.node=left_node.following "
                 "WHERE left_node.alive=1 AND right_node.alive=1 "
-                "AND left_node.following>=0"
-            ):
-                rebuilt[(value, right_value)] += 1
-            indexed = {
-                (left, right): count for left, right, count in connection.execute(
-                    "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"
-                )
-            }
-            if dict(rebuilt) != indexed:
+                "AND left_node.following>=0 "
+                "GROUP BY left_node.value,right_node.value"
+            )
+            missing = connection.execute(
+                "SELECT 1 FROM ("
+                "SELECT left_id,right_id,frequency FROM rebuilt_postings "
+                "EXCEPT "
+                "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"
+                ") LIMIT 1"
+            ).fetchone()
+            unexpected = connection.execute(
+                "SELECT 1 FROM ("
+                "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id "
+                "EXCEPT "
+                "SELECT left_id,right_id,frequency FROM rebuilt_postings"
+                ") LIMIT 1"
+            ).fetchone()
+            if missing or unexpected:
                 raise RuntimeError("sqlite_postings_reconstruction_mismatch")
 
             broken_forward = connection.execute(
