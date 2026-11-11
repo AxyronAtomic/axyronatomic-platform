@@ -13,7 +13,7 @@ import torch
 
 from atomic_native.config import AtomicModelConfig
 from atomic_native.tokenizer import ByteBPETokenizer
-from atomic_native.torch_model import AtomicTorchDecoder
+from atomic_native.torch_model import AtomicTorchDecoder, MoeFeedForward
 from atomic_native.torch_train import (
     build_scheduler,
     evaluate_loss,
@@ -93,6 +93,30 @@ class EvaluationMetricTests(unittest.TestCase):
                 )
         self.assertEqual(result, 2.5)
         self.assertTrue(model.training)
+
+
+class MoeArchitectureTests(unittest.TestCase):
+    def test_router_auxiliary_loss_normalizes_top_k_assignment_frequency(self):
+        config = tiny_config()
+        config.n_routed_experts = 4
+        config.n_shared_experts = 1
+        config.n_activated_experts = 2
+        config.moe_router_aux_loss_coef = 1.0
+        config.moe_router_z_loss_coef = 0.0
+        config.validate()
+
+        moe = MoeFeedForward(config)
+        moe.eval()
+        inputs = torch.randn(2, 3, config.d_model)
+        moe(inputs)
+
+        metrics = moe.last_router_metrics
+        token_count = inputs.shape[0] * inputs.shape[1]
+        importance = metrics["routed_expert_prob_mass"] / token_count
+        load = metrics["routed_expert_counts"] / (token_count * config.n_activated_experts)
+        expected = config.n_routed_experts * torch.sum(importance * load)
+        self.assertTrue(torch.allclose(metrics["router_aux_loss"], expected, atol=1e-6))
+        self.assertTrue(torch.allclose(moe.last_aux_loss, expected, atol=1e-6))
 
 
 class NativeConfigTests(unittest.TestCase):
