@@ -376,49 +376,55 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     for req in ("model_state", "optimizer_state", "config"):
         _require_checkpoint_field(payload, req)
 
-    # training config compatibility if provided
+    # training config compatibility if provided - do not continue silently on mismatch
     if training_config:
-        noncritical_new_keys = {
-            "attention_backend_requested", "attention_backend_selected",
-            "attention_backend_effective", "attention_backend_effective_verified",
+        # keys that must match when present in both (runtime-critical)
+        critical_keys = {
+            "precision", "grad_accum_steps", "scheduler_type", "max_grad_norm", "min_lr_ratio",
+            "grad_checkpointing", "batch_size", "sequence_length", "corpus_verified",
         }
         for key, value in training_config.items():
-            if key in noncritical_new_keys:
-                # backend metadata evolved; mismatch is reported but not fatal for historical resumes
-                continue
             if key in stored_training and stored_training[key] != value:
+                # allow legacy evolution only when explicitly requested and key is non-critical metadata
+                if allow_legacy_incomplete and key not in critical_keys:
+                    continue
                 raise ValueError(f"resume_training_config_mismatch:{key}:expected={stored_training[key]}:got={value}")
-        for required in ("precision","grad_accum_steps","scheduler_type","max_grad_norm","min_lr_ratio","grad_checkpointing","batch_size","sequence_length"):
+        for required in critical_keys:
             if required in training_config and required not in stored_training:
                 if allow_legacy_incomplete:
-                    # explicit legacy mode only
                     pass
                 else:
                     raise ValueError(f"resume_training_config_missing_in_checkpoint:{required}")
 
     stored_precision = stored_training.get("precision", "fp32")
-    # scheduler/scaler requirements
-    scheduler_required = bool(payload.get("critical_state", {}).get("scheduler_required")) or (payload.get("scheduler_state") is not None)
-    if scheduler is not None and payload.get("scheduler_state") is None and scheduler_required and not allow_legacy_incomplete:
-        raise ValueError("resume_missing_scheduler_state")
-    if stored_precision == "fp16":
+    # Required states by training configuration: optimizer always required (validated above).
+    # Scheduler is part of this trainer's configuration; if a scheduler instance is provided for resume,
+    # its state must be present and restorable unless explicit legacy mode is requested.
+    if scheduler is not None:
+        if payload.get("scheduler_state") is None:
+            if allow_legacy_incomplete:
+                # explicit legacy/historical mode: caller accepts restarting scheduler state
+                pass
+            else:
+                raise ValueError("resume_missing_scheduler_state")
+    # Scaler required when precision/config requires fp16 grad scaling.
+    scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16")
+    if scaler_required:
         if scaler is None:
             raise ValueError("resume_requires_grad_scaler")
         if payload.get("grad_scaler_state") is None:
             raise ValueError("resume_missing_grad_scaler_state")
         scaler.load_state_dict(payload["grad_scaler_state"])
     elif scaler is not None:
+        # caller supplied scaler but checkpoint/config does not require it
         raise ValueError("resume_grad_scaler_not_applicable")
 
     model.load_state_dict(payload["model_state"])
     optimizer.load_state_dict(payload["optimizer_state"])
     if scheduler is not None and payload.get("scheduler_state") is not None:
         scheduler.load_state_dict(payload["scheduler_state"])
-    elif scheduler is not None and payload.get("scheduler_state") is None and not allow_legacy_incomplete:
-        # historical v1 checkpoints may lack scheduler_state; allow only explicit legacy mode or if clearly absent in old format
-        if payload.get("format") == CHECKPOINT_FORMAT and "scheduler_state" not in payload:
-            raise ValueError("resume_missing_scheduler_state")
-        # tolerate legacy absence but keep explicit (state remains freshly initialized by caller config)
+    elif scheduler is not None and payload.get("scheduler_state") is None and allow_legacy_incomplete:
+        # explicit legacy mode: scheduler remains as initialized by caller
         pass
 
     # RNG restore: explicit, no silent partial where states were saved

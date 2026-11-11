@@ -26,8 +26,10 @@ def preflight_manifest(
     grad_accum_steps: int = 1,
     attention_backend: str = "sdpa",
     strict_attention_backend: bool = False,
+    device: str = "cpu",
     total_memory_gib: float | None = None,
     free_memory_gib: float | None = None,
+    memory_measured: bool | None = None,
     safety_margin: float = 0.1,
     reject_if_insufficient: bool = False,
 ) -> dict:
@@ -54,11 +56,12 @@ def preflight_manifest(
     estimate = estimate_for_config(
         config, batch_size=batch_size, precision=precision,
         grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing,
-        attention_backend=attention_backend, device="cpu", strict_backend=strict_attention_backend,
+        attention_backend=attention_backend, device=device, strict_backend=strict_attention_backend,
     )
 
     memory = None
     memory_error = None
+    is_measured = bool(memory_measured) if memory_measured is not None else False
     if total_memory_gib is not None:
         try:
             memory = evaluate_memory_fit(
@@ -71,21 +74,29 @@ def preflight_manifest(
         except ValueError as exc:
             memory_error = str(exc)
             memory = {
-                "class": "estimated_memory_fit",
+                "class": "measured_memory_fit" if is_measured else "provided_memory_fit_estimate",
                 "sufficient": False,
                 "error": memory_error,
                 "total_memory_gib": float(total_memory_gib),
                 "free_memory_gib": float(free_memory_gib),
                 "required_with_margin_gib": estimate.estimated_total_gib * (1.0 + float(safety_margin)),
-                "is_measured": False,
+                "is_measured": is_measured,
+                "memory_source": "measured_runtime" if is_measured else "caller_provided_not_measured",
+                "target_device": device,
                 "attention_backend": estimate.backend_selection,
             }
             if reject_if_insufficient:
                 raise
-        if isinstance(memory, dict) and memory.get("sufficient") is False and memory_error is None:
-            memory_error = "estimated_insufficient_memory"
-            if reject_if_insufficient:
-                raise ValueError("estimated_insufficient_memory")
+        if isinstance(memory, dict):
+            memory["is_measured"] = is_measured
+            memory["memory_source"] = "measured_runtime" if is_measured else "caller_provided_not_measured"
+            memory["target_device"] = device
+            if memory.get("class") == "estimated_memory_fit":
+                memory["class"] = "measured_memory_fit" if is_measured else "provided_memory_fit_estimate"
+            if memory.get("sufficient") is False and memory_error is None:
+                memory_error = "estimated_insufficient_memory"
+                if reject_if_insufficient:
+                    raise ValueError("estimated_insufficient_memory")
 
     effective_training_config = {
         "precision": precision,
@@ -97,11 +108,14 @@ def preflight_manifest(
         "attention_backend_selected": estimate.attention_backend_selected,
         "attention_backend_effective": estimate.attention_backend_effective,
         "attention_backend_effective_verified": estimate.attention_backend_effective_verified,
+        "target_device": device,
         "safety_margin": float(safety_margin),
     }
     result = {
         "ok": memory_error is None,
         "mode": "preflight_only_no_training",
+        "target_device": device,
+        "estimate_scope": "gpu_estimate" if str(device).startswith("cuda") else ("cpu_estimate" if str(device).startswith("cpu") else "device_estimate"),
         "effective_training_config": effective_training_config,
         "grad_checkpointing": bool(grad_checkpointing),
         "manifest_sha256": manifest_hash,
@@ -112,6 +126,7 @@ def preflight_manifest(
         "model_config_sha256": config.config_hash(),
         "resource_estimate": estimate.to_dict() if hasattr(estimate, "to_dict") else asdict(estimate),
         "memory_check": memory,
+        "memory_input_measured": is_measured if total_memory_gib is not None else None,
         "attention_backend": estimate.backend_selection,
         "training_started": False,
         "weights_modified": False,

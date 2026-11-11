@@ -20,8 +20,10 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--precision", choices=("fp32", "fp16", "bf16"), default="fp32")
+    parser.add_argument("--device", default="cpu", help="Target device for estimation context (e.g. cpu, cuda, cuda:0)")
     parser.add_argument("--total-memory-gib", type=float)
     parser.add_argument("--free-memory-gib", type=float)
+    parser.add_argument("--memory-measured", action="store_true", help="Mark provided memory values as actually measured (not an estimate)")
     parser.add_argument("--grad-accum-steps", type=int, default=1)
     parser.add_argument("--attention-backend", default="sdpa", choices=("sdpa","math","flash","xformers","efficient","conventional","unknown"))
     parser.add_argument("--safety-margin", type=float, default=0.1)
@@ -49,8 +51,10 @@ def main(argv=None):
         grad_accum_steps=args.grad_accum_steps,
         attention_backend=args.attention_backend,
         strict_attention_backend=args.strict_attention_backend,
+        device=args.device,
         total_memory_gib=args.total_memory_gib,
         free_memory_gib=args.free_memory_gib,
+        memory_measured=args.memory_measured,
         safety_margin=args.safety_margin,
         reject_if_insufficient=args.reject_if_insufficient,
     )

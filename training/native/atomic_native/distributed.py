@@ -1,7 +1,8 @@
 """Distributed training preparation and CPU-testable distributed logic.
 
-Provides environment inspection and pure helpers for sharding/consistency checks.
-Actual multi-GPU DDP/FSDP execution is not validated in this environment.
+States are explicitly separated: detection, preparation, initialization,
+implementation, execution, and verification. The current native trainer does NOT
+integrate DDP/FSDP/ZeRO execution; multi-GPU/NCCL behavior is not verified here.
 """
 from __future__ import annotations
 
@@ -43,22 +44,82 @@ def detect_distributed_env() -> dict:
         cuda_count = 0
     world_size = int(env.get("WORLD_SIZE", "1") or "1")
     status = "single_process" if world_size <= 1 else "distributed_env_detected"
+
+    detection = {
+        "status": "detected",
+        "mode": status,
+        "env": env,
+        "torch_distributed_available": available,
+        "torch_distributed_initialized": initialized,
+        "backends": backends,
+        "cuda_device_count": cuda_count,
+        "world_size": world_size,
+    }
+    preparation = {
+        "status": "PARCIAL_CPU_TESTABLE" if available else "PENDIENTE",
+        "cpu_testable_helpers": True,
+        "helpers": ["distributed_sampler_indices", "allreduce_sum_values", "validate_process_consistency"],
+        "launcher_guidance": "torchrun --nproc_per_node=<gpus> -m atomic_native.torch_cli ...",
+        "notes": "Pure helper logic testable on CPU; no distributed training loop/wrapping prepared in trainer.",
+    }
+    initialization = {
+        "status": "AVAILABLE_BUT_NOT_EXECUTED",
+        "helper": "init_distributed_if_requested",
+        "process_group_initialized": initialized,
+        "can_attempt_env_init": bool(available and world_size > 1),
+        "notes": "Initialization helper exists; real multi-process init/sync not executed or verified in this environment.",
+    }
+    implementation = {
+        "status": "NO_INTEGRADO_EN_TRAINER",
+        "ddp_integrated_in_trainer": False,
+        "fsdp_integrated_in_trainer": False,
+        "zero_integrated_in_trainer": False,
+        "distributed_sampler_integrated_in_trainer": False,
+        "checkpoint_sharding_integrated": False,
+        "notes": "torch_train.py does not wrap model with DDP/FSDP/ZeRO or run distributed data loading/checkpoint sharding.",
+    }
+    execution = {
+        "status": "NO_EJECUTADO",
+        "ddp_trainer_integrated": False,
+        "single_process_cpu_execution": True,
+        "multi_gpu_execution": False,
+        "multi_node_execution": False,
+        "notes": "No multi-GPU/multi-node execution performed.",
+    }
+    verification = {
+        "state": "NOT_VERIFIED",
+        "ddp_multi_gpu_execution": "NOT_VERIFIED",
+        "nccl_sync": "NOT_VERIFIED",
+        "gradient_sync": "NOT_VERIFIED",
+        "distributed_checkpoint_resume": "NOT_VERIFIED",
+        "fsdp_zero": "NOT_VERIFIED",
+        "reason": "No multi-GPU/NCCL environment available for runtime validation.",
+    }
     return {
+        # backward-compatible flat keys
         "status": status,
         "env": env,
         "torch_distributed_available": available,
         "torch_distributed_initialized": initialized,
         "backends": backends,
         "cuda_device_count": cuda_count,
-        "recommended_launcher": "torchrun --nproc_per_node=<gpus> -m atomic_native.torch_cli ...",
-        "ddp_readiness": "PARCIAL_LOGICA_CPU" if available else "PENDIENTE",
+        "recommended_launcher": preparation["launcher_guidance"],
+        "ddp_readiness": "PARCIAL_LOGICA_CPU_NO_INTEGRADO" if available else "PENDIENTE",
         "fsdp_readiness": "PENDIENTE_VALIDACION_MULTI_GPU",
         "zero_readiness": "PENDIENTE_VALIDACION_MULTI_GPU",
         "notes": [
             "Pure helper logic (sampler partitioning/consistency/allreduce math) is testable on CPU.",
+            "DDP/FSDP/ZeRO are NOT integrated in torch_train.py; no distributed execution claimed.",
             "Real DDP/FSDP/ZeRO execution, NCCL sync, multi-node recovery and checkpoint sharding require multi-GPU validation (BLOCKED here).",
             "Use NCCL for multi-GPU CUDA nodes when available; Gloo for CPU/debug only.",
         ],
+        # explicit state separation
+        "detection": detection,
+        "preparation": preparation,
+        "initialization": initialization,
+        "implementation": implementation,
+        "execution": execution,
+        "verification": verification,
     }
 
 

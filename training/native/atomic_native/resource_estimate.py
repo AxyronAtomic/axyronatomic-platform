@@ -295,26 +295,31 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
     # Quadratic attention score memory for conventional/materialized attention:
     # attention probabilities/scores per layer ~ batch * heads * seq * seq.
     quadratic_scores = batch_size * n_heads * context_length * context_length * score_elem_bytes * layers
-    # Flash/efficient backends aim to avoid materializing full SxS scores; estimate much lower temp memory.
+    # Memory must reflect real implementation unless effective backend is VERIFIED.
+    # Native model uses torch SDPA dispatch internally and does not force flash/xformers kernels,
+    # so reduced-memory kernels are NOT assumed unless proven effective.
     backend_selected = backend.selected
-    if backend_selected in ("flash", "efficient", "xformers"):
-        attention_score_bytes_theoretical = 0
-        attention_temp_workspace_bytes_estimated = int(batch_size * n_heads * context_length * head_dim * act_elem_bytes * layers)
-        attention_note_factor = 0.15
-    elif backend_selected in ("sdpa", "unknown"):
-        # SDPA may use flash kernel but dispatch is not verified; keep conservative quadratic estimate.
-        attention_score_bytes_theoretical = quadratic_scores
-        attention_temp_workspace_bytes_estimated = int(quadratic_scores * 0.25)
-        attention_note_factor = 1.0
-    else:  # conventional/math
+    if backend_selected in ("conventional", "math"):
         attention_score_bytes_theoretical = quadratic_scores
         attention_temp_workspace_bytes_estimated = int(quadratic_scores * 0.35)
         attention_note_factor = 1.2
+        materialized_attn = attention_score_bytes_theoretical
+    elif backend.effective_verified and backend.effective in ("flash", "efficient", "xformers"):
+        # Only when explicitly verified effective (not the case for current native trainer/model).
+        attention_score_bytes_theoretical = 0
+        attention_temp_workspace_bytes_estimated = int(batch_size * n_heads * context_length * head_dim * act_elem_bytes * layers)
+        attention_note_factor = 0.15
+        materialized_attn = 0
+    else:
+        # sdpa/unknown or any unverified flash/efficient/xformers request: conservative quadratic estimate
+        # compatible with materialized attention in the real implementation.
+        attention_score_bytes_theoretical = quadratic_scores
+        attention_temp_workspace_bytes_estimated = int(quadratic_scores * 0.25)
+        attention_note_factor = 1.0
+        materialized_attn = attention_score_bytes_theoretical
 
     # Base activations (linear/qkv/proj/mlp/residual/norm), proxy.
     base_act_no_ckpt = int(batch_size * context_length * width * layers * 12 * act_elem_bytes)
-    # Include quadratic attention contribution when materialized.
-    materialized_attn = attention_score_bytes_theoretical if backend_selected in ("conventional", "math", "sdpa", "unknown") else int(attention_score_bytes_theoretical * 0.1)
     act_no_ckpt = base_act_no_ckpt + materialized_attn + attention_temp_workspace_bytes_estimated
     if grad_checkpointing:
         boundary = int(batch_size * context_length * width * 4 * act_elem_bytes)
@@ -337,7 +342,9 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
     if context_length >= 8192 and backend_selected in ("conventional", "math", "sdpa", "unknown"):
         warnings.append("attention_memory_scales_quadratically_with_sequence_length_for_materialized_attention")
     if backend_selected in ("sdpa", "flash", "efficient", "xformers") and not backend.effective_verified:
-        warnings.append("attention_backend_runtime_dispatch_not_verified_estimate_may_be_conservative")
+        warnings.append("attention_backend_runtime_dispatch_not_verified_conservative_materialized_estimate_used")
+    if backend.requested in ("flash", "efficient", "xformers") and not backend.effective_verified:
+        warnings.append("requested_efficient_attention_not_verified_no_memory_reduction_assumed")
     if context_length >= 32000:
         warnings.append("context_length_not_validated_for_current_architecture")
     if batch_size * n_heads * context_length * context_length >= 10**12:
@@ -348,7 +355,7 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
         "THEORETICAL: conventional/materialized attention score tensors scale as batch*n_heads*seq^2 per layer when stored.",
         "ESTIMATED: params/grads/AdamW states remain FP32 in current trainer; autocast/mixed precision adds temporary cast copies and negligible scaler state.",
         "ESTIMATED: activation, attention temp/workspace, CUDA runtime and reserved-memory overheads are proxies, not measured peaks.",
-        "ESTIMATED: SDPA/flash/efficient/xformers runtime kernel dispatch is not verified here; conservative estimates used unless mathematically forced by implementation.",
+        "ESTIMATED: flash/efficient/xformers reduced memory is NEVER assumed unless effective backend execution is verified; native model uses SDPA dispatch not forced to those kernels.",
         "NOT_MEASURED: no allocated/reserved/peak CUDA memory sampled by this estimator.",
     )
     strategies = (

@@ -57,9 +57,11 @@ def main(argv=None):
     parser.add_argument("--preflight-only", action="store_true",
                         help="Verify corpus and estimate resources without starting training")
     parser.add_argument("--total-memory-gib", type=float,
-                        help="Optional measured device total memory for preflight")
+                        help="Optional device total memory for preflight (estimated/provided unless --memory-measured)")
     parser.add_argument("--free-memory-gib", type=float,
-                        help="Optional measured free device memory for preflight")
+                        help="Optional device free memory for preflight (estimated/provided unless --memory-measured)")
+    parser.add_argument("--memory-measured", action="store_true",
+                        help="Preflight only: mark provided memory values as actually measured runtime values")
     parser.add_argument("--safety-margin", type=float, default=0.1)
     args = parser.parse_args(argv)
 
@@ -73,8 +75,11 @@ def main(argv=None):
             grad_checkpointing=args.grad_checkpointing,
             grad_accum_steps=args.grad_accum_steps,
             attention_backend=args.attention_backend,
+            strict_attention_backend=args.strict_attention_backend,
+            device=args.device or "cpu",
             total_memory_gib=args.total_memory_gib,
             free_memory_gib=args.free_memory_gib,
+            memory_measured=args.memory_measured,
             safety_margin=args.safety_margin,
             reject_if_insufficient=not args.allow_memory_override,
         )
