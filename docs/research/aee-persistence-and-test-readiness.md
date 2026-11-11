@@ -112,3 +112,20 @@ Crear ADR-00X: **AEE Persistence and Execution Boundary** con estas decisiones e
 - Este informe no certifica PostgreSQL ni aislamiento de ejecución.
 
 **Veredicto:** reutilizar las tablas AEE existentes, pero resolver primero el límite de persistencia SQLite/PostgreSQL, la concurrencia de memoria y el CI de ramas research. El sandbox es una capacidad nueva real y debe diseñarse/validarse como frontera de seguridad independiente.
+
+
+## 7. Actual implementation update (2026-11-11)
+
+The earlier sections record the static audit findings at the time of review. Since then, the research branch has added:
+
+- A dependency-neutral `@axyron/aee-contracts` workspace package.
+- A SQLite AEE unit-of-work adapter in `@axyron/db`, using a dedicated file-backed connection and `BEGIN IMMEDIATE`.
+- An append-only audit port participating in the same transaction as AEE repository writes.
+- Stable keyset pagination by `(createdAt,id)`.
+- Adapter-specific tests for transaction rollback, audit atomicity, pagination, memory version concurrency, research records, and integer evaluation scores.
+
+The adapter does not yet change existing AEE services or API routes. PostgreSQL parity is not implemented or verified.
+
+**Memory safety gate:** the current SQLite schema has no unique index on `(namespace, kind, key, version)`. To avoid claiming a guarantee the database does not enforce, the adapter's `createNextVersion` operation refuses writes until that full unique index exists. A duplicate-data preflight and separate maintainer approval are required before authoring or applying the migration.
+
+**Verification boundary:** adapter and package tests are present in GitHub, but no npm install, typecheck, test command, database query, or migration was run during this implementation. Treat the adapter as code-authored, not yet runtime-verified. The original audit conclusions about PostgreSQL AEE parity, sandbox isolation, CI research branch triggers, and production readiness remain valid.
