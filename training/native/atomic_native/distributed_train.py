@@ -304,6 +304,17 @@ def all_reduce_sum_(tensor):
     return tensor
 
 
+def any_rank_true(value: bool) -> bool:
+    """Synchronize a boolean stop condition across all distributed ranks."""
+    if not (dist.is_available() and dist.is_initialized()):
+        return bool(value)
+    backend = str(dist.get_backend()).lower()
+    device = torch.device("cuda", torch.cuda.current_device()) if backend == "nccl" else torch.device("cpu")
+    flag = torch.tensor([1 if value else 0], dtype=torch.int32, device=device)
+    dist.all_reduce(flag, op=dist.ReduceOp.MAX)
+    return bool(flag.item())
+
+
 def all_reduce_mean_value(value: float) -> float:
     if not (dist.is_available() and dist.is_initialized()):
         return float(value)
