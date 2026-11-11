@@ -330,15 +330,20 @@ class StreamingPackedDataset(IterableDataset):
                  separator_token_id: int | None = None,
                  shuffle_buffer: int = 1000,
                  rank: int = 0, world_size: int = 1,
-                 seed: int = 42, with_metadata: bool = False):
-        if sequence_length < 2:
+                 seed: int = 42):
+        if not isinstance(sequence_length, int) or isinstance(sequence_length, bool) or sequence_length < 2:
             raise ValueError("sequence_length_must_be_at_least_two")
-        if shuffle_buffer < 0:
+        if not isinstance(shuffle_buffer, int) or isinstance(shuffle_buffer, bool) or shuffle_buffer < 0:
             raise ValueError("invalid_shuffle_buffer")
+        if not isinstance(world_size, int) or isinstance(world_size, bool) or world_size < 1:
+            raise ValueError("invalid_streaming_world_size")
+        if not isinstance(rank, int) or isinstance(rank, bool) or rank < 0 or rank >= world_size:
+            raise ValueError("invalid_streaming_rank")
         self.path = path
         self.tokenizer = tokenizer
         self.sequence_length = sequence_length
         self.config = config or DataPipelineConfig(seed=seed)
+        self.config.validate()
         self.defaults = defaults or {}
         self.separator_token_id = separator_token_id
         self.shuffle_buffer = shuffle_buffer
