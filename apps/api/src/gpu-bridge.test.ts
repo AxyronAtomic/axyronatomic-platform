@@ -77,6 +77,11 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
   const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2('poll-revoked-12345'), body: JSON.stringify({}) });
   assert.ok([401,403].includes(revoked.status));
+  const revokedReport = await app.request("/api/gpu-bridge/worker/report", {
+    method: "POST", headers: h2('report-revoked-12345'),
+    body: JSON.stringify({ protocol: "axyron.gpu-bridge.v1", type: "worker.heartbeat", requestId: "req-report-revoked-12345", nonce: "nonce-report-revoked-12345", ts: new Date().toISOString(), workerSessionId: w2.json.id, payload: {} }),
+  });
+  assert.equal(revokedReport.status, 403);
   // A revoked identity must not be reactivated by the registration endpoint.
   const reRegister = await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/register`, admin.token, {});
   assert.ok(reRegister.res.status >= 400);
