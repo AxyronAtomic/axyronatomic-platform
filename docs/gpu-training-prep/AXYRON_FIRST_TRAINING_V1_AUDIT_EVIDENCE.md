@@ -222,3 +222,28 @@ Comandos ejecutados desde la raíz del repositorio:
 - **Capacidades planificadas:** datos/evaluaciones de dominio representativas, tokenizer/corpus autorizados de producción, endurecimiento operativo/distribuido.
 - **Objetivos futuros (no implementados ni validados):** modelo nativo desde cero sin modelos externos como base/profesor/fuente de pesos/destilación; arquitectura MoE 250B parámetros totales; 12–20B parámetros activos por token (exploratorio); contexto 125K; autoaprendizaje/evolución continua con controles de calidad y seguridad; especialización en ingeniería de software, ciberseguridad defensiva y razonamiento avanzado basado en evidencia.
 - **Preparación para producción:** **No**. Solo preparación experimental de pipeline en CPU con evidencia acotada.
+
+
+## Misión V4 — Tokenizer escalable y memoria controlada (auditoría, CPU, documental+código+pruebas)
+
+- **Rama:** `mission/axyron-first-training-v1-prep`
+- **Commit base:** `e1e21654636e0a815c18fb580b29b3f7bbb9b305`
+- **Objetivo:** corregir crecimiento de RAM en `ByteBPETokenizer.train` mediante estado disk-backed/mmapeado y recomputación determinista de pares (sin `pair_nodes` persistente), con compatibilidad/determinismo medidos.
+- **Implementación:** `training/native/atomic_native/tokenizer.py` — ingestión por bloques a archivos temporales mmap (`values/previous/following/alive`), escaneo determinista por merge para conteo de pares, limpieza en `finally`; formato/hash/API preservados (`atomic-byte-bpe-v1`).
+- **Pruebas nuevas:** `tests/model-native/test_tokenizer_v4.py` (11): corpus pequeño/mediano/grande, vacío, duplicados, Unicode, inválidos, persistencia/recarga, determinismo, especiales, `max_tokens`, limpieza temporales éxito/error, integración manifiesto compacto train-only.
+- **Suite nativa completa (CPU, `/tmp/ax-venv`, torch 2.15.0+cpu, Python 3.12.3):** **333 tests OK** (~98s). Historial conservado: V1 319, V2 322, V4 333.
+- **Benchmark controlado old vs v4 (mismos datos/condiciones, vocab 300, 20→2000 docs):**
+
+| Docs | UTF-8 | old tracemalloc MB | v4 tracemalloc MB | old s | v4 s | v4 tmp disk B | merges/hash | roundtrip |
+|---:|---:|---:|---:|---:|---:|---:|:---:|:---:|
+| 20 | 4280 | 1.536 | 0.138 | 0.109 | 2.030 | 55,640 | sí | sí |
+| 100 | 20600 | 7.159 | 0.372 | 0.550 | 7.015 | 267,800 | sí | sí |
+| 500 | 103000 | 35.763 | 1.108 | 2.338 | 41.000 | 1,339,000 | sí | sí |
+| 1000 | 206000 | 71.568 | 1.107 | 5.293 | 88.237 | 2,678,000 | sí | sí |
+| 2000 | 432000 | 145.023 | 1.107 | 9.211 | 184.463 | 5,616,000 | sí | sí |
+
+- **Clasificación memoria:** tracemalloc/objetos Python de entrenamiento **acotados**; estado secuencial **disk-backed/mmapeado dependiente del corpus** (tmp proporcional, ~13 B/token); RSS/uso de RAM total **no garantizado constante** (caché mmap/SO). **No se declara memoria constante.**
+- **Compatibilidad:** formato `atomic-byte-bpe-v1`, hash/save/load, API, separación train-only y `train_from_manifest`/streaming compacto preservados en pruebas; sin cambios de checkpoints/pesos/datos existentes.
+- **Limitaciones:** mayor tiempo por escaneo de pares; tmp disk proporcional; encode por texto sigue en memoria por documento; tokenizer producción 65.536/corpus autorizado grande no validado.
+- **Restricciones respetadas:** sin entrenamientos de modelos, sin GPU, sin gastos/instalaciones de coste, sin despliegues/reinicios/cambios infra, sin borrado/publicación de datos-pesos-checkpoints, sin tocar secretos/`.env`, sin cambios en `main/master`, sin merge/PR/force-push.
+- **Informe detallado:** `docs/gpu-training-prep/TOKENIZER_SCALABILITY_V4_REPORT.md`.

@@ -4,17 +4,23 @@ from array import array
 
 import heapq
 import json
+import mmap
 import os
-from collections import Counter, defaultdict
+import struct
+import tempfile
+from collections import Counter
 from .config import stable_json, sha256_text
 
 
 class ByteBPETokenizer:
     """Deterministic byte-level BPE trained only on supplied text.
 
-    The merge learner is incremental: pair counts and pair positions are
-    maintained as tokens are merged, so training does not rescan the whole
-    corpus for every merge. Special tokens are opt-in; old artifacts without
+    Training stores per-position corpus state (values/previous/following/alive)
+    in memory-mapped temporary files and recomputes pair counts by deterministic
+    scans per merge. This avoids retaining per-token Python objects and pair
+    occurrence postings in process RAM; RAM is bounded by fixed working buffers
+    and OS page cache behavior, while temporary disk usage grows with ingested
+    training corpus bytes. Special tokens are opt-in; old artifacts without
     them keep their original hash and token ids.
     """
     FORMAT = "atomic-byte-bpe-v1"
@@ -76,107 +82,168 @@ class ByteBPETokenizer:
 
         token_bytes = [bytes([i]) for i in range(256)]
         token_ids = {token: index for index, token in enumerate(token_bytes)}
-        values = array("i")
-        previous = array("i")
-        following = array("i")
-        alive = bytearray()
-        pair_counts: Counter = Counter()
-        pair_nodes: dict[tuple[int, int], set[int]] = defaultdict(set)
-        remaining = max_tokens
+        tmpdir = tempfile.mkdtemp(prefix="atomic-bpe-train-")
+        paths = {
+            "values": os.path.join(tmpdir, "values.i32"),
+            "previous": os.path.join(tmpdir, "previous.i32"),
+            "following": os.path.join(tmpdir, "following.i32"),
+            "alive": os.path.join(tmpdir, "alive.u8"),
+        }
+        files = {}
+        mmaps = {}
+        values_mv = previous_mv = following_mv = alive_mv = None
+        try:
+            remaining = max_tokens
+            total = 0
+            chunk = 65536
+            for key in ("values", "previous", "following", "alive"):
+                files[key] = open(paths[key], "w+b")
+            buf_v = array("i")
+            buf_p = array("i")
+            buf_f = array("i")
+            buf_a = bytearray()
+            def flush_bufs():
+                if not buf_v:
+                    return
+                files["values"].write(buf_v.tobytes())
+                files["previous"].write(buf_p.tobytes())
+                files["following"].write(buf_f.tobytes())
+                files["alive"].write(buf_a)
+                buf_v[:] = array("i")
+                buf_p[:] = array("i")
+                buf_f[:] = array("i")
+                del buf_a[:]
+            while remaining is None or remaining > 0:
+                try:
+                    text = next(text_iterator)
+                except StopIteration:
+                    break
+                if not isinstance(text, str):
+                    raise ValueError("tokenizer_training_texts_must_be_strings")
+                if not text:
+                    continue
+                raw = text.encode("utf-8")
+                if remaining is not None:
+                    raw = raw[:remaining]
+                    remaining -= len(raw)
+                for byte in raw:
+                    node = total
+                    buf_v.append(byte)
+                    buf_p.append(node - 1)
+                    buf_f.append(node + 1)
+                    buf_a.append(1)
+                    total += 1
+                    if len(buf_v) >= chunk:
+                        files["values"].write(buf_v.tobytes())
+                        files["previous"].write(buf_p.tobytes())
+                        files["following"].write(buf_f.tobytes())
+                        files["alive"].write(buf_a)
+                        buf_v = array("i"); buf_p = array("i"); buf_f = array("i"); buf_a = bytearray()
+            if buf_v:
+                files["values"].write(buf_v.tobytes())
+                files["previous"].write(buf_p.tobytes())
+                files["following"].write(buf_f.tobytes())
+                files["alive"].write(buf_a)
+            if total > 0:
+                files["following"].flush()
+                files["following"].seek((total - 1) * 4)
+                files["following"].write(struct.pack("<i", -1))
+            for key in files:
+                files[key].flush()
 
-        while remaining is None or remaining > 0:
+            if total == 0:
+                return cls([], special_tokens=special_tokens)
+
+            for key, itemsize in (("values", 4), ("previous", 4), ("following", 4), ("alive", 1)):
+                mmaps[key] = mmap.mmap(files[key].fileno(), total * itemsize, access=mmap.ACCESS_WRITE)
+            values_mv = memoryview(mmaps["values"]).cast("i")
+            previous_mv = memoryview(mmaps["previous"]).cast("i")
+            following_mv = memoryview(mmaps["following"]).cast("i")
+            alive_mv = memoryview(mmaps["alive"]).cast("B")
+
+            merges = []
+            for _ in range(merge_budget):
+                pair_counts = Counter()
+                node = 0
+                while node != -1 and not alive_mv[node]:
+                    node = following_mv[node]
+                head = node
+                while node != -1:
+                    nxt = following_mv[node]
+                    if nxt != -1 and alive_mv[nxt]:
+                        pair_counts[(values_mv[node], values_mv[nxt])] += 1
+                        node = nxt
+                    else:
+                        node = nxt
+                if not pair_counts:
+                    break
+                best_key = None
+                best_pair = None
+                for pair, count in pair_counts.items():
+                    if count < 2:
+                        continue
+                    li, ri = pair
+                    key = (-count, token_bytes[li], token_bytes[ri], li, ri)
+                    if best_key is None or key < best_key:
+                        best_key = key
+                        best_pair = pair
+                if best_pair is None:
+                    break
+                left_id, right_id = best_pair
+                merged_bytes = token_bytes[left_id] + token_bytes[right_id]
+                if merged_bytes in token_ids:
+                    new_id = token_ids[merged_bytes]
+                else:
+                    new_id = len(token_bytes)
+                    token_bytes.append(merged_bytes)
+                    token_ids[merged_bytes] = new_id
+                merges.append((token_bytes[left_id], token_bytes[right_id]))
+                node = head
+                while node != -1:
+                    if not alive_mv[node]:
+                        node = following_mv[node]
+                        continue
+                    right = following_mv[node]
+                    if right == -1 or not alive_mv[right]:
+                        node = right
+                        continue
+                    if values_mv[node] == left_id and values_mv[right] == right_id:
+                        after = following_mv[right]
+                        values_mv[node] = new_id
+                        following_mv[node] = after
+                        if after != -1:
+                            previous_mv[after] = node
+                        alive_mv[right] = 0
+                        node = after
+                    else:
+                        node = right
+            return cls(merges, special_tokens=special_tokens)
+        finally:
+            for mv in (values_mv, previous_mv, following_mv, alive_mv):
+                try:
+                    if mv is not None:
+                        mv.release()
+                except Exception:
+                    pass
+            for mm in mmaps.values():
+                try:
+                    mm.close()
+                except Exception:
+                    pass
+            for fh in files.values():
+                try:
+                    fh.close()
+                except Exception:
+                    pass
+            for path in paths.values():
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
             try:
-                text = next(text_iterator)
-            except StopIteration:
-                break
-            if not isinstance(text, str):
-                raise ValueError("tokenizer_training_texts_must_be_strings")
-            if not text:
-                continue
-            ids = list(text.encode("utf-8"))
-            if remaining is not None:
-                ids = ids[:remaining]
-                remaining -= len(ids)
-            start = len(values)
-            for offset, byte in enumerate(ids):
-                node = len(values)
-                values.append(byte)
-                previous.append(node - 1 if offset else -1)
-                following.append(node + 1 if offset + 1 < len(ids) else -1)
-                alive.append(1)
-            for node in range(start, len(values) - 1):
-                pair = (values[node], values[node + 1])
-                pair_counts[pair] += 1
-                pair_nodes[pair].add(node)
-
-        heap: list[tuple] = []
-
-        def push(pair: tuple[int, int]) -> None:
-            count = pair_counts.get(pair, 0)
-            if count:
-                heapq.heappush(
-                    heap,
-                    (-count, token_bytes[pair[0]], token_bytes[pair[1]], pair[0], pair[1]),
-                )
-
-        for pair in list(pair_counts):
-            push(pair)
-
-        def decrement(pair: tuple[int, int], node: int) -> None:
-            count = pair_counts.get(pair, 0) - 1
-            if count <= 0:
-                pair_counts.pop(pair, None)
-            else:
-                pair_counts[pair] = count
-                push(pair)
-            nodes = pair_nodes.get(pair)
-            if nodes is not None:
-                nodes.discard(node)
-                if not nodes:
-                    pair_nodes.pop(pair, None)
-
-        def increment(pair: tuple[int, int], node: int) -> None:
-            pair_counts[pair] += 1
-            pair_nodes[pair].add(node)
-            push(pair)
-
-        merges: list[tuple[bytes, bytes]] = []
-        while heap and len(merges) < merge_budget:
-            negative_count, left_bytes, right_bytes, left_id, right_id = heapq.heappop(heap)
-            pair = (left_id, right_id)
-            if pair_counts.get(pair, 0) != -negative_count or -negative_count < 2:
-                continue
-            merged_bytes = left_bytes + right_bytes
-            if merged_bytes in token_ids:
-                new_id = token_ids[merged_bytes]
-            else:
-                new_id = len(token_bytes)
-                token_bytes.append(merged_bytes)
-                token_ids[merged_bytes] = new_id
-            merges.append((left_bytes, right_bytes))
-            for node in sorted(list(pair_nodes.get(pair, ()))):
-                if not alive[node] or values[node] != left_id:
-                    continue
-                right = following[node]
-                if right == -1 or not alive[right] or values[right] != right_id:
-                    continue
-                before = previous[node]
-                after = following[right]
-                if before != -1:
-                    decrement((values[before], left_id), before)
-                decrement((left_id, right_id), node)
-                if after != -1:
-                    decrement((right_id, values[after]), right)
-                values[node] = new_id
-                following[node] = after
-                if after != -1:
-                    previous[after] = node
-                alive[right] = 0
-                if before != -1:
-                    increment((values[before], new_id), before)
-                if after != -1:
-                    increment((new_id, values[after]), node)
-        return cls(merges, special_tokens=special_tokens)
+                os.rmdir(tmpdir)
+            except OSError:
+                pass
 
     def encode(self, text):
         if not isinstance(text, str):

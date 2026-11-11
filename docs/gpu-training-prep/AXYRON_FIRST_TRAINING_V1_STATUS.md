@@ -16,7 +16,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 
 **Clasificación de estado (documental):**
 - **Capacidades implementadas (parcial/experimental):** componentes nativos del pipeline (MoE reducida, tokenizer BPE propio, ingesta/manifiesto compacto y streaming, trainer/eval/checkpoint/resume, estimación/growth), integrados para experimento CPU reducido.
-- **Capacidades probadas (evidencia CPU limitada):** suite nativa **319 tests OK (V1)** y **322 tests OK (V2)**, correcciones V2 verificadas y E2E `axyron_first_training_v1` reproducido en CPU con corpus sintético de prueba; sin evidencia de calidad de dominio ni producción.
+- **Capacidades probadas (evidencia CPU limitada):** suite nativa **319 tests OK (V1)**, **322 tests OK (V2)** y **333 tests OK (V4, incluye tokenizer V4)**, correcciones V2/V4 verificadas y E2E `axyron_first_training_v1` reproducido en CPU con corpus sintético de prueba; sin evidencia de calidad de dominio ni producción.
 - **Capacidades planificadas:** ampliación de datos/evaluaciones de dominio, tokenizer/corpus de producción autorizados, endurecimiento distribuido y runbooks operativos.
 - **Objetivos futuros (no implementados ni validados):** modelo nativo propio entrenado desde cero sin modelos externos como base/profesor/fuente de pesos/destilación; arquitectura MoE 250B parámetros totales; objetivo exploratorio de 12–20B parámetros activos por token; contexto 125K; autoaprendizaje y evolución continua con controles de calidad y seguridad; migración futura fuera del VPS actual (sin nuevas dependencias permanentes en esta misión). Se conserva la separación respecto a ATOMIC 1.1.
 
@@ -26,8 +26,8 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 |---|---|---|
 | Mitigación TOCTOU manifiesto compacto (PR60) | IMPLEMENTADO / PROBADO en CPU | `CompactManifestPathSecurityTests`, suite nativa, gitleaks 0; residual en plataformas sin introspección de descriptor de `/proc/self/fd` documentado previamente. |
 | Arquitectura MoE nativa (router top-k, expertos enrutados/compartidos, aux load-balance + z-loss, métricas router, contabilidad total/activa) | IMPLEMENTADO / PROBADO en CPU (config pequeña) | `AtomicModelConfig`/`MoeFeedForward`/`AtomicTorchDecoder`, forward con aux loss, contabilidad total/activa, E2E (290368/192064, 4 routed+1 shared, top-2). V2: `growth.py` corregido para MoE (`routed_experts`/`shared_experts`, RoPE/tied-head compatibles) con zero-residual preservado y pruebas de crecimiento denso/MoE (routed+shared, fwd/bwd, pesos previos intactos). |
-| Compatibilidad densa existente | PROBADO (histórico V1 y vigente) | Suite nativa completa **319 tests OK (V1)**; compatibilidad preservada y confirmada en **322 tests OK (V2)**. |
-| Tokenizer propio (byte-level BPE nativo) entrenado desde split train, guardado y recarga | PROBADO en CPU (con límite de memoria documentado) | Entrenamiento desde split train en streaming de entrada (`train_from_manifest`/compacto), recarga idéntica, separación train/val/test. V2: mediciones progresivas muestran crecimiento de RAM ~lineal con bytes del corpus (tracemalloc 1.48→140.98 MB para 4.1→417 KB, 20→2000 docs, hash estable `d1c996...`); **no memoria constante**. |
+| Compatibilidad densa existente | PROBADO (histórico V1/V2 y vigente) | Suite nativa completa **319 tests OK (V1)**, **322 tests OK (V2)** y **333 tests OK (V4)**. |
+| Tokenizer propio (byte-level BPE nativo) entrenado desde split train, guardado y recarga | PROBADO en CPU (V4: memoria Python acotada, estado disk-backed/mmapeado; no RAM total constante) | Entrenamiento desde split train en streaming de entrada (`train_from_manifest`/compacto), recarga idéntica, separación train/val/test. V2: crecimiento ~lineal de tracemalloc (1.49→140.98 MB). V4: tracemalloc acotado ~0.14→1.11 MB en 4.3→432 KB con merges/hash equivalentes (20→2000 docs) y tmp disk proporcional; RSS puede reflejar caché mmap/SO. |
 | Flujo corpus/manifiesto compacto + streaming + `train_from_manifest` | PROBADO en CPU | Ingesta compacta determinista (hash-id threshold) `7/2/3` train/val/test; `streaming=True`, `end_to_end_streaming=True`, `corpus_verified=True`, `test_split_used_for_training=False`. |
 | Entrenador (autoregresivo next-token CE, aux MoE, AdamW, scheduler/warmup, grad accum, clipping, evaluación, métricas, checkpoints periódicos) | PROBADO en CPU (fp32, grad ckpt no ejercitado en esta corrida) | Corrida E2E 8 pasos, history con train/val por intervalos, checkpoints `checkpoint-4.pt`/`checkpoint-last.pt` y manifiestos. Mixed precision/grad checkpointing: rutas existentes en código, **no verificadas en GPU** en esta misión. |
 | Reanudación completa (modelo/optimizer/scheduler/step/estado dataset streaming/RNG según contrato estricto del checkpoint) | PROBADO en CPU | Reanudación desde paso 8 con `scheduler_total_steps=12` hasta paso 12 (`resumed_from_step=8`), checkpoint recargable, inferencia posterior válida. |
@@ -47,6 +47,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - **Secret scanning:** `gitleaks detect --source . --redact --no-banner --exit-code 1` → **791 commits scanned, 524ms, no leaks found**.
 - **E2E V1 (experimental, CPU, `/tmp/axyron_first_training_v1_e2e`, histórico):** ingesta compacta, tokenizer train-only, streaming, init aleatoria MoE (290368/192064), 8 pasos + eval, checkpoint, resume +4 (scheduler 12), pesos cambiados 42/42, inferencia finita. Resultado observado (corpus sintético pequeño, no generalizable): train 5.473058700561523→5.355496883392334, val 5.769231796264648→5.768762111663818, final batch loss 5.740609169006348.
 - **E2E V2 (experimental, CPU, `/tmp/axyron_first_training_v1_e2e_v2`, sin sobrescribir evidencia anterior):** repetición con correcciones V2; métricas/pasos funcionales reproducidos (mismos valores observados) y run/resume SHA `b0ff3147...`/`ba5f1c27...` distintos a V1 por metadatos de ejecución. **No se declara mejora de calidad.**
+- **V4 (tokenizer, CPU, Misión V4):** suite **333/333 OK** (`/tmp/ax-venv`, torch 2.15.0+cpu). Benchmark controlado old vs v4 (20→2000 docs, vocab 300): tracemalloc 1.536→145.023 MB (old) vs **0.138→1.107 MB (v4)**, hashes/merges idénticos, roundtrip OK; tmp disk pico v4 55 KB→5.62 MB proporcional al corpus; tiempo v4 mayor por escaneo (2.03→184.46 s vs 0.11→9.21 s). No se declara RAM total constante; ver `TOKENIZER_SCALABILITY_V4_REPORT.md`.
 
 ## Archivos modificados/creados en esta misión (no commiteados)
 
@@ -64,7 +65,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 | Evaluación inicial y final existe | **CUMPLIDO** (history/eval por intervalos en corrida) |
 | Checkpoints se guardan correctamente | **CUMPLIDO** |
 | Reanudación funciona | **CUMPLIDO** (con horizonte scheduler coherente) |
-| Pruebas correspondientes pasan | **CUMPLIDO** (V1 histórico: 319/319; V2 actual: 322/322 suite nativa, CPU) |
+| Pruebas correspondientes pasan | **CUMPLIDO** (V1 histórico: 319/319; V2: 322/322; **V4: 333/333** suite nativa, CPU) |
 | Documentación reproducible | **PARCIAL** (este estado + config existente; faltan guías detalladas de hardware/GPU/deploy/migración ampliadas y docs AEE/250B/125K completas) |
 | Resultados y limitaciones documentados | **CUMPLIDO** |
 
@@ -72,8 +73,8 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 
 ## Porcentajes finales (separados, estimación honesta basada en evidencia disponible)
 
-1. **Implementación del sistema:** 68% — incluye correcciones V2 de crecimiento MoE y evidencia adicional de pruebas/memoria tokenizer; sin cambio sustancial de alcance (faltan distribuido real, reimpl. tokenizer con memoria acotada, expert parallel, presets MoE escalables validados, AEE autónoma completa, 250B/125K).
-2. **Funcionalidad verificada:** V1: 42% (319 tests, E2E v1). V2: 44% (322 tests, crecimiento MoE/denso y E2E v2 reproducido; tokenizer medido pero no escalable en RAM). Sin verificación GPU real, BF16/FP16, NCCL, multi-GPU/nodo, FSDP real, 125K medido, corpus/tokenizer producción, calidad de modelo entrenado.
+1. **Implementación del sistema:** 69% — incluye correcciones V2 y V4 (tokenizer con estado secuencial disk-backed/mmapeado y tracemalloc acotada en entrenamiento, con coste temporal mayor); sin cambio sustancial de alcance global (faltan distribuido real, optimización adicional de rendimiento tokenizer/producción 65.536, expert parallel, presets MoE escalables validados, AEE autónoma completa, 250B/125K).
+2. **Funcionalidad verificada:** V1: 42% (319 tests, E2E v1). V2: 44% (322 tests, crecimiento MoE/denso y E2E v2). **V4: 46%** (333 tests, tokenizer V4 con equivalencia determinista y memoria Python acotada medida 20→2000 docs; integración compacta/pipeline preservada). Sin verificación GPU real, BF16/FP16, NCCL, multi-GPU/nodo, FSDP real, 125K medido, corpus/tokenizer producción 65.536, calidad de modelo entrenado.
 3. **Preparación para el primer entrenamiento experimental:** 82% — pipeline reproducible CPU demostrado con corpus sintético autorizado de prueba; pendiente: corpus autorizado real representativo, ajuste de hiperparámetros, corrida experimental más larga/monitoreada y documentación operativa ampliada.
 4. **Preparación para el entrenamiento definitivo de 250B:** 12% — diseño/contabilidad/interfaces parciales y preset 250B bloqueado; faltan arquitectura MoE 250B concreta validada, paralelismo real, datos/tokenizer producción, infraestructura multi-nodo, mediciones de memoria/throughput/coste y gates de aceptación.
 
@@ -88,25 +89,31 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 | Nombre de rama incorrecto en documentación | Corregido a `mission/axyron-first-training-v1-prep` en `AXYRON_FIRST_TRAINING_V1_STATUS.md`; evidencia V2 añadida. | `git diff --check` OK. |
 
 ### Mediciones de memoria del tokenizer (ByteBPETokenizer.train, CPU, corpus sintético progresivo, vocab 300)
-Generador/iterable de entrada (sin lista de corpus en el llamante), textos ~200 bytes/doc, misma familia de datos (`hash` estable por escalado proporcional en esta prueba: `d1c99617102a`).
 
-| Docs | UTF-8 bytes | tracemalloc pico (MB) | RSS máx (kB, `ru_maxrss`) | Tiempo (s) |
-|---:|---:|---:|---:|---:|
-| 20 | 4170 | 1.489 | 21356 | 0.148 |
-| 100 | 20890 | 7.170 | 36840 | 0.739 |
-| 500 | 104890 | 35.200 | 122892 | 3.677 |
-| 1000 | 209890 | 70.727 | 237792 | 6.653 |
-| 2000 | 420890 | 140.982 | 440172 | 13.355 |
+**Histórico V2 (pre-V4, implementación in-memory, evidencia conservada):** entrada iterable pero estado global en heap Python (`values/previous/following` arrays, `alive`, `pair_counts`, `pair_nodes`), crecimiento ~lineal. Muestra representativa V2: 20→2000 docs (4170→420890 UTF-8 bytes), tracemalloc pico 1.489→140.982 MB, RSS máx 21356→440172 kB, hash estable `d1c99617102a`.
 
-**Estructuras dominantes (según implementación):** `values` (`array('i')`), `previous`/`following` (`array('i')`), `alive` (`bytearray`), `pair_counts` (`Counter`) y `pair_nodes` (`dict[pair,set[node]]`) más heap de merges; todas crecen con el número de símbolos/nodos procesados.
-**Conclusión:** la entrada es iterable/streaming, pero el aprendizaje BPE mantiene estado global en memoria; **memoria no constante** y aproximadamente lineal con el tamaño del corpus en este régimen. No apto sin límites para corpus de producción grande.
-**Propuesta técnica (no implementada en V2 por riesgo):** (1) entrenamiento por bloques con vocabulario/merges parciales y re-codificación persistente en disco, o (2) backend BPE externo/memory-mapped con índices en disco y conteo por chunks, preservando hash/determinismo vía orden estable de merges y semillas; (3) fijar límites operativos (`max_tokens`, muestreo estratificado de train) y telemetría obligatoria de RAM antes de escalar.
+**V4 (corrección Misión V4, `e1e2165`→commit V4):** estado secuencial del corpus en archivos temporales mmapeados (`values/previous/following/alive`, ~13 B/token ingerido) y recomputación determinista de `pair_counts` por escaneo en cada merge (sin `pair_nodes` persistente en RAM). Comparación controlada mismo proceso/datos/condiciones (old=in-memory V2 vs v4):
+
+| Docs | UTF-8 bytes | Impl. | Tiempo (s) | tracemalloc pico (MB) | RSS máx (kB) | Disco tmp pico (B) | Hash/merges iguales | Roundtrip |
+|---:|---:|---|---:|---:|---:|---:|:---:|:---:|
+| 20 | 4,280 | old | 0.109 | 1.536 | 22,808 | n/a | — | — |
+| 20 | 4,280 | **v4** | 2.030 | **0.138** | 22,808 | 55,640 | **sí** | **sí** |
+| 100 | 20,600 | old | 0.550 | 7.159 | 38,620 | n/a | — | — |
+| 100 | 20,600 | **v4** | 7.015 | **0.372** | 38,620 | 267,800 | **sí** | **sí** |
+| 500 | 103,000 | old | 2.338 | 35.763 | 126,956 | n/a | — | — |
+| 500 | 103,000 | **v4** | 41.000 | **1.108** | 126,956 | 1,339,000 | **sí** | **sí** |
+| 1000 | 206,000 | old | 5.293 | 71.568 | 241,156 | n/a | — | — |
+| 1000 | 206,000 | **v4** | 88.237 | **1.107** | 241,156 | 2,678,000 | **sí** | **sí** |
+| 2000 | 432,000 | old | 9.211 | 145.023 | 455,372 | n/a | — | — |
+| 2000 | 432,000 | **v4** | 184.463 | **1.107** | 455,372 | 5,616,000 | **sí** | **sí** |
+
+**Conclusión V4:** la memoria Python (`tracemalloc`) queda **acotada/baja** (~0.14→1.11 MB) frente al crecimiento lineal anterior (1.54→145.02 MB), con merges/hash deterministas equivalentes y roundtrip correcto en los casos medidos. El estado de corpus pasa a **disco temporal mmapeado** (proporcional al corpus durante `train()`); la RAM total/RSS puede verse afectada por caché de página del SO y **no se declara memoria RAM estrictamente constante**. Coste: mayor tiempo de entrenamiento por recomputación de pares. Detalle completo en `docs/gpu-training-prep/TOKENIZER_SCALABILITY_V4_REPORT.md`.
 
 ## Riesgos y pendientes principales
 
 - No ejecutar en GPU pagada/real sin preflight, presupuesto y corpus autorizado.
 - Métricas de mejora en E2E son mínimas y sobre corpus sintético diminuto; no extrapolar (validación casi plana). **No se declara mejora de calidad.**
 - `scheduler_total_steps` debe ser coherente al reanudar (contrato estricto del checkpoint).
-- Tokenizer: memoria no constante para corpus grandes; requiere reimplementación/limites antes de producción.
+- Tokenizer V4: memoria Python/tracemalloc acotada en entrenamiento y estado disk-backed/mmapeado, pero con mayor coste temporal, tmp disk proporcional y RSS no garantizada constante; para producción 65.536/corpus grande autorizado siguen pendientes optimización de rendimiento, límites operativos y validación a mayor escala.
 - 250B/125K siguen bloqueados por diseño y ausencia de evidencia física/distribuida; sin validación multi-GPU/nodo, FSDP/NCCL, expert parallel, tokenizer 65.536 ni corpus autorizado.
 - No hay pesos ni datasets publicados; no fusionar/desplegar sin autorización.
