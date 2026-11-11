@@ -272,7 +272,8 @@ def pack_documents(documents: Sequence[CorpusDocument], tokenizer, sequence_leng
         tokens.extend(ids)
     if len(tokens) <= sequence_length:
         raise ValueError("packed_corpus_too_small")
-    usable = (len(tokens) // sequence_length) * sequence_length
+    # Keep one look-ahead token so the final next-token target has full length.
+    usable = ((len(tokens) - 1) // sequence_length) * sequence_length + 1
     tensor = torch.tensor(tokens[:usable], dtype=torch.long)
     return PackedCorpus(
         input_ids=tensor,
