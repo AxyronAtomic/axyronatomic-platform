@@ -598,6 +598,7 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
 
   let tail: Promise<void> = Promise.resolve();
   let closed = false;
+  let closePromise: Promise<void> | null = null;
 
   return {
     async withTransaction<T>(
@@ -629,13 +630,14 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
       }
     },
     close() {
-      if (closed) return Promise.resolve();
+      if (closePromise) return closePromise;
       closed = true;
       const pending = tail;
-      return pending.then(() => {
+      closePromise = pending.then(() => {
         if (sqlite.inTransaction) fail("conflict", "close_sqlite_aee_unit_of_work", "transaction_active");
         sqlite.close();
       });
+      return closePromise;
     },
   };
 }
