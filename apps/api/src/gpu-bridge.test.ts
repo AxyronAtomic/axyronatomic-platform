@@ -88,6 +88,12 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   const revokedRow = state.db.select().from(workerSessions).where((await import("drizzle-orm")).eq(workerSessions.id, w2.json.id)).get();
   assert.equal(revokedRow?.status, "revoked");
   assert.ok(revokedRow?.tokenRevokedAt);
+  // Token rotation must never resurrect a revoked worker identity.
+  const rotateRevoked = await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/rotate-token`, admin.token, {});
+  assert.ok(rotateRevoked.res.status >= 400);
+  const stillRevoked = state.db.select().from(workerSessions).where((await import("drizzle-orm")).eq(workerSessions.id, w2.json.id)).get();
+  assert.equal(stillRevoked?.status, "revoked");
+  assert.ok(stillRevoked?.tokenRevokedAt);
   // expire auth for w1
   state.sqlite.prepare("UPDATE job_authorizations SET expires_at=? WHERE worker_session_id=?").run(Date.now() - 60_000, w1.json.id);
   const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-exp-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
