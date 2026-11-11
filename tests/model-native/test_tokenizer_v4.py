@@ -3,12 +3,23 @@ import os
 import tempfile
 import unittest
 import sys
+import importlib.util
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.compact_manifest import ingest_jsonl_compact
+
+# Frozen implementation from commit 1eb7a3a5: differential oracle for V4.1.
+_REFERENCE_PATH = os.path.join(ROOT, "tests", "fixtures", "tokenizer_v2_reference.py")
+_REFERENCE_SPEC = importlib.util.spec_from_file_location(
+    "atomic_native._tokenizer_v2_reference", _REFERENCE_PATH
+)
+_V2_MODULE = importlib.util.module_from_spec(_REFERENCE_SPEC)
+sys.modules[_REFERENCE_SPEC.name] = _V2_MODULE
+_REFERENCE_SPEC.loader.exec_module(_V2_MODULE)
+V2ByteBPETokenizer = _V2_MODULE.ByteBPETokenizer
 
 
 def _texts(n, prefix="doc"):
@@ -42,6 +53,49 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
         self.assertNotIn((b"\xb1", b"\xe2"), tok.merges)
         for value in ("ñ", "✓"):
             self.assertEqual(tok.decode(tok.encode(value)), value)
+
+    def test_v4_1_matches_v2_reference_on_independent_document_corpora(self):
+        corpora = [
+            ["a", "b"] * 8,
+            ["ab", "cd"] * 8,
+            ["", "ñ", "", "✓", "ñ", "✓", ""],
+            ["aaaa", "aaa", "aa", "a"] * 4,
+            ["AXYRON", "ATOMIC", "AXYRON ATOMIC", ""] * 3,
+            ["日本語テスト", "emoji 😀🚀", "кириллица", "العربية"] * 2,
+            _texts(17, "diff"),
+        ]
+        samples = ["", "a", "ab", "abc", "ñ ✓", "日本語 😀", "AXYRON ATOMIC", "prefix-suffix", "aaaaabbbbbcccc"]
+        for corpus_index, docs in enumerate(corpora):
+            for vocab_size, max_tokens, special in (
+                (256, None, ()), (264, None, ()), (280, None, ()),
+                (300, None, ()), (280, 37, ()), (300, 91, ("bos", "eos", "pad")),
+            ):
+                with self.subTest(corpus=corpus_index, vocab=vocab_size, max_tokens=max_tokens, special=special):
+                    v2 = V2ByteBPETokenizer.train(iter(docs), vocab_size=vocab_size, max_tokens=max_tokens, special_tokens=special)
+                    v41 = ByteBPETokenizer.train(iter(docs), vocab_size=vocab_size, max_tokens=max_tokens, special_tokens=special)
+                    self.assertEqual(v41.merges, v2.merges)
+                    self.assertEqual(v41.hash(), v2.hash())
+                    self.assertEqual(v41.vocab, v2.vocab)
+                    self.assertEqual(len(v41), len(v2))
+                    for token_id in range(256 + len(v41.merges)):
+                        self.assertEqual(v41.token_bytes(token_id), v2.token_bytes(token_id))
+                    for sample in samples + docs:
+                        self.assertEqual(v41.encode(sample), v2.encode(sample))
+                        self.assertEqual(v41.decode(v41.encode(sample)), sample)
+                    if special:
+                        self.assertEqual(v41.bos_id, v2.bos_id)
+                        self.assertEqual(v41.eos_id, v2.eos_id)
+                        self.assertEqual(v41.pad_id, v2.pad_id)
+                    with tempfile.TemporaryDirectory() as td:
+                        v2_path = os.path.join(td, "v2.json")
+                        v41_path = os.path.join(td, "v41.json")
+                        v2.save(v2_path)
+                        v41.save(v41_path)
+                        loaded_v2 = V2ByteBPETokenizer.load(v2_path)
+                        loaded_v41 = ByteBPETokenizer.load(v41_path)
+                        self.assertEqual(loaded_v41.hash(), loaded_v2.hash())
+                        self.assertEqual(loaded_v41.merges, loaded_v2.merges)
+                        self.assertEqual(loaded_v41.encode("roundtrip ñ"), loaded_v2.encode("roundtrip ñ"))
 
     def test_small_medium_large_corpus_train_encode_decode(self):
         for texts in (_texts(3), _texts(80), _texts(400, "big")):
