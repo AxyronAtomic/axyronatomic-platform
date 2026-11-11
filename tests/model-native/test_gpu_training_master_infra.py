@@ -37,6 +37,8 @@ from atomic_native.distributed_train import (
     RowParallelLinear,
     build_deepspeed_config,
     environment_summary,
+    init_process_group,
+    all_reduce_mean_value,
     partition_indices,
     tensor_parallel_plan,
 )
@@ -357,6 +359,16 @@ class DistributedTest(unittest.TestCase):
             DistributedConfig(enabled=True).validate()
         with self.assertRaisesRegex(ValueError, "deepspeed_zero_trainer_integration_not_implemented"):
             DistributedConfig(enabled=True, strategy="zero").validate()
+
+    def test_disabled_distributed_mode_ignores_stale_torchrun_environment(self):
+        with unittest.mock.patch.dict(os.environ, {
+            "WORLD_SIZE": "8", "RANK": "3", "LOCAL_RANK": "3",
+        }):
+            state = init_process_group(DistributedConfig(enabled=False), device="cpu")
+        self.assertEqual(state.world_size, 1)
+        self.assertEqual(state.rank, 0)
+        self.assertFalse(state.initialized)
+        self.assertEqual(all_reduce_mean_value(3.5), 3.5)
 
     def test_pipeline_parallel_size_is_rejected_by_default(self):
         with self.assertRaises(ValueError):
