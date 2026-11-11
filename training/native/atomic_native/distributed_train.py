@@ -53,8 +53,14 @@ class DistributedConfig:
     data_parallel_size: int = 1
 
     def validate(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("invalid_distributed_enabled")
         if self.strategy not in STRATEGIES:
             raise ValueError("invalid_distributed_strategy")
+        if self.enabled and self.strategy == "none":
+            raise ValueError("enabled_distributed_requires_strategy")
+        if self.enabled and self.strategy == "zero":
+            raise ValueError("deepspeed_zero_trainer_integration_not_implemented")
         if self.backend is not None and self.backend not in BACKENDS:
             raise ValueError("invalid_distributed_backend")
         if self.timeout_seconds < 1:
