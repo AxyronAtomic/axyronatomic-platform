@@ -215,3 +215,29 @@ test("rejects checkpoint manifests with inconsistent multipart chunk sizes", asy
     /checkpoint_manifest_invalid/,
   );
 });
+
+test("rejects unsafe checkpoint object keys before touching storage", async () => {
+  class TrackingStorage extends MockCloudObjectStorage {
+    touched = false;
+    override async put(input: Parameters<MockCloudObjectStorage["put"]>[0]): Promise<void> {
+      this.touched = true;
+      await super.put(input);
+    }
+  }
+  const storage = new TrackingStorage();
+  for (const objectKey of [
+    "../escape.bin",
+    "jobs/../escape.bin",
+    "/absolute/checkpoint.bin",
+    "jobs//checkpoint.bin",
+    "jobs\\checkpoint.bin",
+    "jobs/checkpoint\\u0000.bin",
+  ]) {
+    await assert.rejects(uploadTrainingCheckpoint(storage, {
+      jobId: "job-unsafe-key",
+      objectKey,
+      bytes: new Uint8Array([1]),
+    }), /checkpoint_upload_input_invalid/);
+  }
+  assert.equal(storage.touched, false);
+});
