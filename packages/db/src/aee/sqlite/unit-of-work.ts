@@ -614,9 +614,14 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
   } catch (error) {
     fail("unavailable", "create_sqlite_aee_unit_of_work", "database_file_unavailable", error);
   }
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.pragma("busy_timeout = 5000");
+  try {
+    sqlite.pragma("journal_mode = WAL");
+    sqlite.pragma("foreign_keys = ON");
+    sqlite.pragma("busy_timeout = 5000");
+  } catch (error) {
+    try { sqlite.close(); } catch { /* preserve the setup failure */ }
+    fail("unavailable", "configure_sqlite_aee_connection", undefined, error);
+  }
 
   let tail: Promise<void> = Promise.resolve();
   let closed = false;
