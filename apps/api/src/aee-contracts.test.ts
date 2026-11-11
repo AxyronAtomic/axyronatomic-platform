@@ -78,6 +78,41 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(updateBody.ok, true);
   assert.equal(updateBody.core.mode, "advisory");
 
+  const blockedAction = await app.request("/api/aee/core/actions", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ engine: "training", action: "real_training", payload: { real: true } }),
+  });
+  assert.equal(blockedAction.status, 200);
+  const blockedBody = await blockedAction.json();
+  assert.equal(blockedBody.status, "blocked");
+  assert.equal(blockedBody.overall, "block");
+  assert.equal(blockedBody.integration, "not_attached_to_contract_service");
+
+  const localAction = await app.request("/api/aee/core/actions", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ engine: "research", action: "inspect_sources", payload: { sample: true } }),
+  });
+  assert.equal(localAction.status, 200);
+  const localBody = await localAction.json();
+  assert.equal(localBody.status, "simulated_local");
+  assert.equal(localBody.overall, "allow");
+
+  const disable = await app.request("/api/aee/core/state", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ mode: "disabled" }),
+  });
+  assert.equal(disable.status, 200);
+  const disabledAction = await app.request("/api/aee/core/actions", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ engine: "research", action: "inspect_sources" }),
+  });
+  assert.equal(disabledAction.status, 409);
+  assert.equal((await disabledAction.json()).error, "aee_core_disabled");
+
   const persistence = await app.request("/api/aee/persistence", { headers: user.headers });
   assert.equal(persistence.status, 200);
   const persistenceBody = await persistence.json();
