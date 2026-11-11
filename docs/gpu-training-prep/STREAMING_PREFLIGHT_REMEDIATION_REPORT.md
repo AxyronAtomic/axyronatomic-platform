@@ -22,7 +22,7 @@
 | Tokenizer | Recalcular pares en cada merge, O(vocab × corpus) | Conteos/posiciones incrementales y heap; `encode` con heap y ranks | 40 corpus aleatorios comparados contra el algoritmo previo; roundtrip UTF-8 |
 | Tokens especiales | No existía contrato | BOS/EOS/PAD opcionales, persistidos y hasheados; sin especiales se conserva el hash histórico | `test_production_bpe.py` |
 | Preflight | `--allow-preflight-blockers` podía continuar tras FAIL/BLOCKED | FAIL/BLOCKED siempre detienen; `cuda` exige `real_gpu_execution` verificable | `test_preflight_gates.py` |
-| Gitleaks | 3 falsos positivos históricos | 3 fingerprints exactos añadidos; escaneo completo sin hallazgos | 780 commits, 0 findings |
+| Gitleaks | 3 falsos positivos históricos | 3 fingerprints exactos añadidos; escaneo completo sin hallazgos | 781 commits, 0 findings |
 | Docker | Pin 2.15.0 y base CUDA 12.9.1 sin validar build | Validación estática de base, Python y pin; build/GPU siguen no verificados | `test_gpu_dependency_validation.py` |
 
 ## 3. Contrato de streaming
@@ -74,7 +74,7 @@ gitleaks detect --source . --redact --no-banner \
   --report-format json --report-path /tmp/gitleaks-after.json --exit-code 0
 ```
 
-Resultado: **780 commits escaneados, 0 hallazgos**, tras añadir solo los 3 fingerprints históricos del SHA-256 del tokenizer.
+Resultado: **781 commits escaneados, 0 hallazgos**, tras añadir solo los 3 fingerprints históricos del SHA-256 del tokenizer.
 
 ## 7. Límites que permanecen abiertos
 

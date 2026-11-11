@@ -57,7 +57,7 @@ Estado a la fecha de la evidencia. Un bloqueador solo se cierra con evidencia, n
 | S2 | Resume sin posición de datos | CERRADO_EN_CPU | `dataset_state` obligatorio en streaming |
 | S3 | Tokenizer O(vocab × corpus) | CERRADO_EN_CPU | BPE incremental; objetivo 65.536 soportado por algoritmo |
 | S4 | Bypass de preflight | CERRADO_EN_CPU | Flag eliminado; FAIL/BLOCKED detienen |
-| S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 780 commits |
+| S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 781 commits |
 | S6 | Docker/GPU sin validar | ABIERTO | Imagen no construida; rueda CUDA efectiva no verificada |
 
 Cerrar S1–S4 no cierra ningún bloqueador de GPU/datos de las secciones anteriores.
