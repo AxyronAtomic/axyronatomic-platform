@@ -127,6 +127,39 @@ class NativeArchitectureTests(unittest.TestCase):
         ids = torch.tensor([[1, 2, 3]], dtype=torch.long)
         output = model.generate(ids, max_new_tokens=2, temperature=0.8, top_k=10, top_p=0.9)
         self.assertEqual(tuple(output.shape), (1, 5))
+
+    def test_dynamic_rope_cache_uses_one_fixed_context(self):
+        config = AtomicModelConfig(
+            vocab_size=280, context_length=4, max_context_length=12,
+            n_layers=1, d_model=16, n_heads=2, d_ff=32, seed=11,
+            position_encoding="rope", rope_scaling_type="dynamic",
+        )
+        model = AtomicTorchDecoder(config)
+        prompt = torch.tensor([[1, 2, 3]], dtype=torch.long)
+
+        with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
+            model.forward_with_cache(prompt, use_cache=True)
+
+        _, cache = model.forward_with_cache(
+            prompt, use_cache=True, rope_context_length=8
+        )
+        self.assertEqual(cache.rope_context_length, 8)
+        next_token = torch.tensor([[4]], dtype=torch.long)
+        logits, next_cache = model.forward_with_cache(
+            next_token, past_key_values=cache, use_cache=True,
+            rope_context_length=8,
+        )
+        self.assertEqual(tuple(logits.shape), (1, 1, config.vocab_size))
+        self.assertEqual(next_cache.rope_context_length, 8)
+
+        with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_context_length_mismatch"):
+            model.forward_with_cache(
+                next_token, past_key_values=cache, use_cache=True,
+                rope_context_length=9,
+            )
+
+        generated = model.generate(prompt, max_new_tokens=3)
+        self.assertEqual(tuple(generated.shape), (1, 6))
         for kwargs, error in (
             ({"top_p": 0}, "top_p_must_be_in_open_closed_unit_interval"),
             ({"top_p": 1.5}, "top_p_must_be_in_open_closed_unit_interval"),
