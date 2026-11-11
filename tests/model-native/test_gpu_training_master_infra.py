@@ -352,6 +352,12 @@ class DistributedTest(unittest.TestCase):
         dconfig = DistributedConfig(enabled=False)
         dconfig.validate()
 
+    def test_enabled_distributed_mode_requires_an_implemented_strategy(self):
+        with self.assertRaisesRegex(ValueError, "enabled_distributed_requires_strategy"):
+            DistributedConfig(enabled=True).validate()
+        with self.assertRaisesRegex(ValueError, "deepspeed_zero_trainer_integration_not_implemented"):
+            DistributedConfig(enabled=True, strategy="zero").validate()
+
     def test_pipeline_parallel_size_is_rejected_by_default(self):
         with self.assertRaises(ValueError):
             DistributedConfig(pipeline_parallel_size=0).validate()
