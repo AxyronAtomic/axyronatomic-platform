@@ -61,7 +61,13 @@ The manifest CLI creates a corpus manifest from a text file with explicit metada
 For per-document JSONL ingestion with isolated splits:
 
     PYTHONPATH=training/native python -m atomic_native.dataset_cli ingest \
-      --jsonl /path/to/authorized.jsonl --out-dir ./corpus --seed 42
+      --jsonl /path/to/authorized.jsonl --out-dir ./corpus --seed 42 \
+      --manifest-format compact
+
+The compact format writes a text-free `manifest.json` with per-split paths,
+SHA-256 digests, byte/record counts and provenance. `verify` processes JSONL
+progressively and detects duplicates without retaining corpus text in memory.
+`--manifest-format legacy` remains available for small audited fixtures.
 
 Each row must contain `id`, `text`, `source`, `license`, `provenance`, and `authorization`. Verify and read split texts with:
 
@@ -79,7 +85,7 @@ Only use a real permission record or other documented legal basis. Do not put pr
       --steps 1000 --batch-size 16 --grad-accum-steps 4 \
       --scheduler cosine --warmup-steps 100 --precision bf16
 
-`train_from_manifest` and `torch_cli` are the protected official flow. They verify the manifest, reject split contamination, learn the byte-BPE tokenizer from the training split only, pass only train/validation texts to training, and record `corpus_verified=true`. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers through public arguments; it records `corpus_verified=false`. Public checkpoint saving (`save_training_checkpoint`) likewise cannot declare `corpus_verified=true`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
+`train_from_manifest` and `torch_cli` are the protected official flow. With a compact manifest they verify it progressively, stream only the hash-verified train/validation JSONL files, require a prebuilt tokenizer (`--tokenizer`) and record `corpus_verified=true`. With a legacy manifest they learn the tokenizer from the training split only. The test split is never passed to training. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers through public arguments; it records `corpus_verified=false`. Public checkpoint saving (`save_training_checkpoint`) likewise cannot declare `corpus_verified=true`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
 
 ## Inference and evaluation
 

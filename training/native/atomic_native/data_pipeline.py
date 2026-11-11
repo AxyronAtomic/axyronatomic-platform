@@ -428,8 +428,6 @@ class StreamSourceSpec:
             "path_sha256": self.path_sha256,
             "document_count": None if self.documents is None else len(self.documents),
             "seed": self.seed,
-            "rank": self.rank,
-            "world_size": self.world_size,
             "deduplicate": self.deduplicate,
         }
         return sha256_text(stable_json(body))
@@ -461,15 +459,21 @@ class StreamingTokenWindows:
         self.separator_token_id = separator_token_id
         self.separator_ids = list(tokenizer.encode(separator_text)) if separator_text else []
 
+    def iter_sharded_documents(self):
+        """Yield the disjoint document shard owned by this rank.
+
+        Records are assigned by global JSONL position: rank r owns indices where
+        ``index % world_size == r``. The union over all ranks is the full split;
+        the first ``records % world_size`` ranks receive one extra record.
+        """
+        for index, document in enumerate(self.spec.document_factory()):
+            if index % self.spec.world_size == self.spec.rank:
+                yield document
+
     def _window_stream(self):
         pending: list[int] = []
-        index = 0
         deduper = DeduplicationIndex(self.config) if self.spec.deduplicate else None
-        for document in self.spec.document_factory():
-            if index % self.spec.world_size != self.spec.rank:
-                index += 1
-                continue
-            index += 1
+        for document in self.iter_sharded_documents():
             if quality_reason(document.text, self.config) is not None:
                 continue
             if deduper is not None and deduper.check(document.text) is not None:
@@ -557,6 +561,28 @@ def resolve_stream_source(manifest_path: str, manifest: dict, split: str, tokeni
     meta_path = os.path.join(base_dir, "splits.meta.json")
     tokenizer_hash = tokenizer.hash()
     manifest_hash = manifest.get("manifest_sha256") or sha256_text(stable_json(manifest))
+    from .compact_manifest import COMPACT_MANIFEST_FORMAT
+    if manifest.get("format") == COMPACT_MANIFEST_FORMAT:
+        entry = (manifest.get("splits") or {}).get(split)
+        if not entry or not entry.get("path"):
+            raise ValueError(f"compact_manifest_missing_split:{split}")
+        path = entry["path"]
+        if not isinstance(path, str) or not path or os.path.isabs(path):
+            raise ValueError("compact_split_path_must_be_relative")
+        normalized = os.path.normpath(path)
+        if normalized.startswith("..") or os.path.isabs(normalized):
+            raise ValueError("compact_split_path_must_not_escape_manifest_directory")
+        path = os.path.join(base_dir, normalized)
+        if not os.path.exists(path):
+            raise ValueError(f"split_file_missing:{split}")
+        digest = _sha256_file(path)
+        if entry.get("sha256") != digest:
+            raise ValueError(f"split_file_digest_mismatch:{split}")
+        return StreamSourceSpec(
+            split=split, sequence_length=sequence_length, tokenizer_hash=tokenizer_hash,
+            manifest_hash=manifest_hash, path=path, path_sha256=digest,
+            seed=seed, rank=rank, world_size=world_size, deduplicate=deduplicate,
+        )
     if os.path.exists(meta_path):
         with open(meta_path, "r", encoding="utf-8") as handle:
             meta = json.load(handle)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from array import array
+
 import heapq
 import json
 import os
@@ -50,9 +52,13 @@ class ByteBPETokenizer:
         self._id_to_special = {value: name for name, value in self._special_ids.items()}
 
     @classmethod
-    def train(cls, texts, vocab_size=512, special_tokens=()):
+    def train(cls, texts, vocab_size=512, special_tokens=(), max_tokens=None):
         if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
             raise ValueError("vocab_size_must_be_between_256_and_1000000")
+        if max_tokens is not None and (
+            not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens < 1
+        ):
+            raise ValueError("max_tokens_must_be_positive_integer_or_none")
         if isinstance(texts, (str, bytes)):
             raise ValueError("texts_must_be_a_sequence_of_strings")
         try:
@@ -70,26 +76,34 @@ class ByteBPETokenizer:
 
         token_bytes = [bytes([i]) for i in range(256)]
         token_ids = {token: index for index, token in enumerate(token_bytes)}
-        values: list[int] = []
-        previous: list[int] = []
-        following: list[int] = []
-        alive: list[bool] = []
+        values = array("i")
+        previous = array("i")
+        following = array("i")
+        alive = bytearray()
         pair_counts: Counter = Counter()
         pair_nodes: dict[tuple[int, int], set[int]] = defaultdict(set)
+        remaining = max_tokens
 
-        for text in text_iterator:
+        while remaining is None or remaining > 0:
+            try:
+                text = next(text_iterator)
+            except StopIteration:
+                break
             if not isinstance(text, str):
                 raise ValueError("tokenizer_training_texts_must_be_strings")
             if not text:
                 continue
             ids = list(text.encode("utf-8"))
+            if remaining is not None:
+                ids = ids[:remaining]
+                remaining -= len(ids)
             start = len(values)
             for offset, byte in enumerate(ids):
                 node = len(values)
                 values.append(byte)
                 previous.append(node - 1 if offset else -1)
                 following.append(node + 1 if offset + 1 < len(ids) else -1)
-                alive.append(True)
+                alive.append(1)
             for node in range(start, len(values) - 1):
                 pair = (values[node], values[node + 1])
                 pair_counts[pair] += 1
@@ -157,7 +171,7 @@ class ByteBPETokenizer:
                 following[node] = after
                 if after != -1:
                     previous[after] = node
-                alive[right] = False
+                alive[right] = 0
                 if before != -1:
                     increment((values[before], new_id), before)
                 if after != -1:

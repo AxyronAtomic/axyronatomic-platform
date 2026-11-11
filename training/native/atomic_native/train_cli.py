@@ -28,12 +28,16 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--profile", required=True, choices=SCALE_ORDER)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--tokenizer", default=None)
+    parser.add_argument("--tokenizer-max-tokens", type=int, default=None,
+                        help="Explicit token cap when learning a tokenizer from the train split")
     parser.add_argument("--out-dir", default="./out-atomic-profile")
     parser.add_argument("--steps", type=int)
     parser.add_argument("--batch-size", type=int)
     parser.add_argument("--grad-accum-steps", type=int)
     parser.add_argument("--learning-rate", type=float)
     parser.add_argument("--warmup-steps", type=int)
+    parser.add_argument("--scheduler-total-steps", type=int, default=None,
+                        help="Original scheduler horizon; must match the value stored in a resumed checkpoint")
     parser.add_argument("--eval-interval", type=int)
     parser.add_argument("--eval-batches", type=int)
     parser.add_argument("--checkpoint-interval", type=int)
@@ -125,6 +129,7 @@ def main(argv=None):
     result = train_from_manifest(
         args.manifest, output_dir=args.out_dir, config=profile.config,
         tokenizer_path=args.tokenizer, streaming=args.streaming,
+        tokenizer_max_tokens=args.tokenizer_max_tokens,
         steps=profile.steps, batch_size=profile.batch_size,
         learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
         eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,
@@ -136,6 +141,7 @@ def main(argv=None):
         enable_health_checks=not args.no_health_checks,
         max_wall_clock_seconds=args.max_wall_clock_seconds,
         gpu_hourly_cost=args.gpu_hourly_cost,
+        scheduler_total_steps=args.scheduler_total_steps,
     )
     printable = {key: value for key, value in result.items() if key not in ("model", "tokenizer")}
     printable["environment"] = environment_summary()

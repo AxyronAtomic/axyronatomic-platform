@@ -103,6 +103,27 @@ class StreamingTrainingTests(unittest.TestCase):
             state = json.load(handle)["dataset_state"]
         self.assertEqual(state["windows_consumed"], 6)
 
+    def test_scheduler_horizon_is_persisted_and_resume_mismatch_is_rejected(self):
+        _, partial_dir = self._train("scheduler", steps=2, scheduler_total_steps=4)
+        checkpoint = os.path.join(partial_dir, "checkpoint-last.pt")
+        with open(checkpoint + ".manifest.json", "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        self.assertEqual(manifest["training"]["scheduler_total_steps"], 4)
+        resumed, _ = self._train("scheduler-resumed", steps=1, resume=checkpoint)
+        self.assertEqual(resumed["history"][-1]["step"], 3)
+        with self.assertRaisesRegex(ValueError, "resume_scheduler_horizon_mismatch"):
+            self._train("scheduler-wrong", steps=1, scheduler_total_steps=5, resume=checkpoint)
+        with self.assertRaisesRegex(ValueError, "invalid_scheduler_total_steps|resume_scheduler_horizon_mismatch"):
+            self._train("scheduler-short", steps=1, scheduler_total_steps=2, resume=checkpoint)
+
+    def test_train_cli_exposes_scheduler_horizon(self):
+        from atomic_native.train_cli import _parser
+        args = _parser().parse_args([
+            "--profile", "smoke_test", "--manifest", "manifest.json",
+            "--scheduler-total-steps", "9",
+        ])
+        self.assertEqual(args.scheduler_total_steps, 9)
+
     def test_streaming_uses_hash_verified_split_files_without_contamination(self):
         manifest = self.ingested["manifest"]
         tokenizer = ByteBPETokenizer.train([row["text"] for row in manifest["train"]], vocab_size=280)

@@ -1,0 +1,170 @@
+import json
+import os
+import sys
+import tempfile
+import tracemalloc
+import unittest
+from unittest import mock
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "training", "native"))
+
+from atomic_native.config import AtomicModelConfig
+from atomic_native.compact_manifest import (
+    COMPACT_MANIFEST_FORMAT,
+    ingest_jsonl_compact,
+    iter_compact_split,
+    load_compact_manifest,
+    verify_compact_manifest,
+)
+from atomic_native.launch import build_profile, run_preflight
+from atomic_native.tokenizer import ByteBPETokenizer
+from atomic_native.torch_train import train_from_manifest
+
+
+def _row(index):
+    return {
+        "id": f"compact-{index}",
+        "text": f"Compact manifest document {index} has distinct words for streaming verification. " * 2,
+        "source": "fixture-source",
+        "license": "CC-BY-4.0",
+        "provenance": "fixture://compact",
+        "authorization": "record:fixture-permission",
+    }
+
+
+def _write_jsonl(path, count):
+    with open(path, "w", encoding="utf-8") as handle:
+        for index in range(count):
+            handle.write(json.dumps(_row(index), ensure_ascii=False) + "\n")
+
+
+class CompactManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.input_path = os.path.join(self.td.name, "docs.jsonl")
+        _write_jsonl(self.input_path, 80)
+        self.out_dir = os.path.join(self.td.name, "corpus")
+        self.ingested = ingest_jsonl_compact(self.input_path, self.out_dir, seed=5)
+        self.manifest_path = self.ingested["manifest_path"]
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def test_manifest_has_no_corpus_text_and_verifies_progressively(self):
+        with open(self.manifest_path, "r", encoding="utf-8") as handle:
+            raw = handle.read()
+        manifest = load_compact_manifest(self.manifest_path)
+        self.assertEqual(manifest["format"], COMPACT_MANIFEST_FORMAT)
+        self.assertNotIn("Compact manifest document", raw)
+        self.assertNotIn('"text"', raw)
+        self.assertLess(os.path.getsize(self.manifest_path), 4096)
+        report = verify_compact_manifest(self.manifest_path)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["verification"]["mode"], "progressive-jsonl")
+        self.assertEqual(report["counts"]["train"] + report["counts"]["validation"] + report["counts"]["test"],
+                         report["counts"]["cleaned"])
+        records = list(iter_compact_split(self.manifest_path, "train"))
+        self.assertEqual(len(records), manifest["counts"]["train"])
+        self.assertIn("sha256", records[0])
+
+    def test_digest_detects_untracked_jsonl_modification(self):
+        train_path = os.path.join(self.out_dir, "train.jsonl")
+        with open(train_path, "ab") as handle:
+            handle.write(b"\n")
+        with self.assertRaisesRegex(ValueError, "compact_split_record_count_mismatch|compact_split_digest_mismatch|blank_jsonl_line"):
+            verify_compact_manifest(self.manifest_path)
+
+    def test_duplicate_records_across_splits_are_rejected(self):
+        train_path = os.path.join(self.out_dir, "train.jsonl")
+        validation_path = os.path.join(self.out_dir, "validation.jsonl")
+        with open(train_path, "r", encoding="utf-8") as handle:
+            first = handle.readline()
+        with open(validation_path, "ab") as handle:
+            handle.write(first.encode("utf-8"))
+        with self.assertRaisesRegex(ValueError, "duplicate_corpus_document_id"):
+            verify_compact_manifest(self.manifest_path)
+
+    def test_record_hash_detects_tampered_text(self):
+        train_path = os.path.join(self.out_dir, "train.jsonl")
+        with open(train_path, "r", encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle]
+        rows[0]["text"] = rows[0]["text"] + " tampered"
+        with open(train_path, "w", encoding="utf-8") as handle:
+            for row in rows:
+                handle.write(json.dumps(row, sort_keys=True) + "\n")
+        with self.assertRaisesRegex(ValueError, "corpus_record_hash_mismatch|compact_split_digest_mismatch"):
+            verify_compact_manifest(self.manifest_path)
+
+    def test_verification_memory_does_not_scale_with_corpus(self):
+        peaks = {}
+        for count in (200, 5000):
+            directory = os.path.join(self.td.name, f"memory-{count}")
+            os.makedirs(directory)
+            source = os.path.join(directory, "docs.jsonl")
+            _write_jsonl(source, count)
+            out = os.path.join(directory, "corpus")
+            ingest_jsonl_compact(source, out, seed=5)
+            tracemalloc.start()
+            verify_compact_manifest(os.path.join(out, "manifest.json"))
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            peaks[count] = peak
+        self.assertLess(peaks[5000], peaks[200] * 1.5 + 1_000_000)
+        self.assertLess(peaks[5000], 2_000_000)
+
+    def test_compact_training_never_materializes_legacy_manifest_or_texts(self):
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in iter_compact_split(self.manifest_path, "train")],
+            vocab_size=300,
+        )
+        tokenizer_path = os.path.join(self.td.name, "tokenizer.json")
+        tokenizer.save(tokenizer_path)
+        config = AtomicModelConfig(vocab_size=len(tokenizer), context_length=8, n_layers=1,
+                                   d_model=16, n_heads=2, d_ff=32, seed=7)
+        with mock.patch("atomic_native.torch_train.load_manifest", side_effect=AssertionError("legacy-manifest-loaded")), \
+             mock.patch("atomic_native.torch_train.encode_texts", side_effect=AssertionError("full-corpus-encoded")):
+            result = train_from_manifest(
+                self.manifest_path, output_dir=os.path.join(self.td.name, "train"),
+                config=config, tokenizer_path=tokenizer_path, streaming=True,
+                steps=2, batch_size=2, eval_interval=1, eval_batches=1,
+                checkpoint_interval=1, device="cpu",
+            )
+        self.assertTrue(result["streaming"])
+        self.assertTrue(result["end_to_end_streaming"])
+        self.assertEqual(result["manifest_format"], COMPACT_MANIFEST_FORMAT)
+        self.assertEqual(result["stream_partition"]["rank"], 0)
+        self.assertEqual(result["stream_partition"]["world_size"], 1)
+        self.assertEqual(result["compact_verification"]["verification"]["peak_retained_documents"], 1)
+
+    def test_preflight_verifies_compact_manifest_progressively(self):
+        profile = build_profile("smoke_test")
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in iter_compact_split(self.manifest_path, "train")],
+            vocab_size=profile.config.vocab_size,
+        )
+        tokenizer_path = os.path.join(self.td.name, "preflight-tokenizer.json")
+        tokenizer.save(tokenizer_path)
+        report = run_preflight(
+            profile, manifest_path=self.manifest_path, tokenizer_path=tokenizer_path,
+            cuda_available=False, gpu_count=0,
+        )
+        check = next(item for item in report["checks"] if item["id"] == "dataset_manifest")
+        self.assertEqual(check["status"], "PASS")
+        self.assertIn("compact manifest verified progressively", check["detail"])
+        evaluation = next(item for item in report["checks"] if item["id"] == "evaluation")
+        self.assertEqual(evaluation["status"], "PASS")
+
+    def test_compact_requires_streaming_and_external_tokenizer(self):
+        with self.assertRaisesRegex(ValueError, "compact_manifest_requires_streaming"):
+            train_from_manifest(self.manifest_path, output_dir=os.path.join(self.td.name, "x"),
+                                streaming=False, steps=1, device="cpu")
+        config = AtomicModelConfig(vocab_size=280, context_length=8, n_layers=1,
+                                   d_model=16, n_heads=2, d_ff=32, seed=7)
+        with self.assertRaisesRegex(ValueError, "compact_manifest_requires_pretrained_tokenizer"):
+            train_from_manifest(self.manifest_path, output_dir=os.path.join(self.td.name, "y"),
+                                config=config, streaming=True, steps=1, device="cpu")
+
+
+if __name__ == "__main__":
+    unittest.main()

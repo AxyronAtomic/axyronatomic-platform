@@ -234,7 +234,7 @@ class NativeTrainingTests(unittest.TestCase):
                 batch_size=2, learning_rate=1e-3, eval_interval=1, eval_batches=1,
                 checkpoint_interval=1, device="cpu", warmup_steps=2,
                 scheduler_type="linear", grad_accum_steps=2, precision="fp32",
-                corpus_manifest_hash="test-manifest",
+                corpus_manifest_hash="test-manifest", scheduler_total_steps=4,
             )
             self.assertEqual(result["step"], 3)
             self.assertFalse(result["interrupted"])
@@ -252,6 +252,7 @@ class NativeTrainingTests(unittest.TestCase):
                 checkpoint_interval=1, device="cpu", warmup_steps=2,
                 scheduler_type="linear", grad_accum_steps=2, precision="fp32",
                 corpus_manifest_hash="test-manifest", resume=checkpoint,
+                scheduler_total_steps=4,
             )
             self.assertEqual(resumed["step"], 4)
 

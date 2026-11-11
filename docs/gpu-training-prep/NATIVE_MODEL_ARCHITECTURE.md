@@ -78,7 +78,7 @@ Generados en `scaling.py`. Usan RoPE dinámico, RMSNorm, SwiGLU, GQA con 8 KV he
 
 ## 5. Datos y tokenizer en el trainer
 
-- `train_from_manifest` usa streaming por defecto: `splits.meta.json` + `train.jsonl`/`validation.jsonl` verificados con SHA-256. El test split no se pasa al trainer.
+- `train_from_manifest` usa streaming por defecto. Con `atomic-compact-corpus-manifest-v2` verifica progresivamente el manifiesto sin textos y consume `train.jsonl`/`validation.jsonl` verificados con SHA-256; exige tokenizer preentrenado. El formato v1 con textos queda como compatibilidad legacy para fixtures pequeños. El test split no se pasa al trainer.
 - Cada ventana es `(x, y)` de longitud `context_length`; no se construye un tensor con todo el corpus.
 - El checkpoint incluye `dataset_state` (`source_fingerprint`, `windows_consumed`, rank/mundo); el resume exige coincidencia exacta.
 - `ByteBPETokenizer` aprende merges de forma incremental y soporta `special_tokens=("bos","eos","pad")` opcionales. Sin especiales, hash/ids históricos no cambian.

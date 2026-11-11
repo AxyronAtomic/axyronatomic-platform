@@ -35,7 +35,7 @@ PYTHONPATH=training/native python3 -m atomic_native.train_cli \
 
 Corregir antes de continuar. **No existe flag para omitir bloqueadores**: FAIL/BLOCKED detienen el proceso. `250B` permanece bloqueado incluso con un reporte PASS.
 
-El entrenamiento usa streaming por defecto desde `splits.meta.json` y `train.jsonl`/`validation.jsonl` (hashes verificados). `--no-streaming` queda reservado para fixtures pequeños auditados. Para reanudar un run interrumpido con el mismo horizonte de scheduler, usar el mismo `scheduler_total_steps` que el run original.
+El entrenamiento usa streaming por defecto. El flujo recomendado es generar el corpus con `dataset_cli ingest --manifest-format compact`, que produce `manifest.json` v2 sin textos y JSONL con SHA-256/conteos. `train_from_manifest` exige tokenizer preentrenado en este flujo y no vuelve a cargar el manifiesto legacy. `--no-streaming` queda reservado para fixtures pequeños auditados. Para reanudar un run interrumpido, usar el mismo `--scheduler-total-steps` que el run original; un horizonte distinto se rechaza.
 
 ## 3. Smoke obligatorio
 

@@ -1,6 +1,7 @@
 import os
 import sys
 import tempfile
+import tracemalloc
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -71,6 +72,30 @@ class ProductionTokenizerTests(unittest.TestCase):
         self.assertLessEqual(len(tokenizer), 65_536)
         self.assertGreaterEqual(len(tokenizer), 256)
         self.assertTrue(tokenizer.stats(TEXTS)["roundtrip_exact"])
+
+    def test_max_tokens_caps_corpus_and_bounds_memory(self):
+        consumed = []
+
+        def documents():
+            for index in range(10):
+                consumed.append(index)
+                yield "abcdefghijklmnopqrstuvwxyz" * 100
+
+        tokenizer = ByteBPETokenizer.train(documents(), vocab_size=400, max_tokens=50)
+        self.assertEqual(consumed, [0])
+        self.assertTrue(tokenizer.stats(["hola mundo"])["roundtrip_exact"])
+
+        peaks = {}
+        for size in (20_000, 80_000):
+            text = ("abcdefghijklmnopqrstuvwxyz" * ((size // 26) + 1))[:size]
+            tracemalloc.start()
+            ByteBPETokenizer.train([text], vocab_size=600, max_tokens=20_000)
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            peaks[size] = peak
+        self.assertLess(peaks[80_000], peaks[20_000] * 1.5)
+        with self.assertRaisesRegex(ValueError, "max_tokens_must_be_positive_integer_or_none"):
+            ByteBPETokenizer.train(TEXTS, max_tokens=0)
 
     def test_invalid_special_configuration_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "vocab_size_too_small_for_special_tokens"):

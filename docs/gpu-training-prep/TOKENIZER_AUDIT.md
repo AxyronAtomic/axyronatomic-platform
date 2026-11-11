@@ -41,3 +41,10 @@ Los presets de producción declaran `vocab_size=65.536`. El entrenador solo alca
 ## 5. Conclusión
 
 El tokenizer es determinista, verificable por hash y adecuado para el flujo nativo. **No existe tokenizer de producción**; afirmar lo contrario sería incorrecto. Los tests actuales cubren entrenamiento, roundtrip, hash y rechazo de desajustes, no calidad lingüística.
+
+## Memoria de entrenamiento BPE (actualización 2026-11-11)
+
+- El algoritmo incremental mantiene tokens en `array('i')`/`bytearray`, pero conserva un índice de posiciones por par; **sin límite la memoria es O(tokens del corpus)**.
+- `ByteBPETokenizer.train(..., max_tokens=N)` limita explícitamente el corpus y acota la memoria al límite elegido, no al tamaño total del archivo.
+- Mediciones CPU con `tracemalloc`: con `max_tokens=20.000`, corpus de 20k/80k/320k tokens dieron el mismo pico (~12,25 MB); sin límite, 5k/10k/20k tokens dieron ~3,04/6,11/12,25 MB (crecimiento lineal).
+- El objetivo de 65.536 merges sigue sin validar con corpus real. Aceptar el parámetro no equivale a haberlo alcanzado ni a demostrar calidad o fertilidad.

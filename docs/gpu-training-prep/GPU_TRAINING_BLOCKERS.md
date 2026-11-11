@@ -53,8 +53,8 @@ Estado a la fecha de la evidencia. Un bloqueador solo se cierra con evidencia, n
 
 | ID | Bloqueador | Estado tras el ciclo | Nota |
 |---|---|---|---|
-| S1 | Corpus completo en memoria/tensor | CERRADO_EN_CPU | Streaming de splits verificados; una ventana por vez |
-| S2 | Resume sin posición de datos | CERRADO_EN_CPU | `dataset_state` obligatorio en streaming |
+| S1 | Corpus completo en memoria/tensor | CERRADO_EN_CPU | Manifiesto compacto sin textos + verificación JSONL progresiva; una ventana por vez |
+| S2 | Resume sin posición de datos | CERRADO_EN_CPU | `dataset_state` obligatorio, horizonte de scheduler persistido y resume DDP/Gloo probado |
 | S3 | Tokenizer O(vocab × corpus) | CERRADO_EN_CPU | BPE incremental; objetivo 65.536 soportado por algoritmo |
 | S4 | Bypass de preflight | CERRADO_EN_CPU | Flag eliminado; FAIL/BLOCKED detienen |
 | S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 781 commits |

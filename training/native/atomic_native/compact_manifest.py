@@ -1,0 +1,399 @@
+"""Compact, text-free corpus manifests with progressive verification.
+
+The compact format stores only split file paths, sizes, record counts and
+cryptographic hashes. Corpus text is read one JSONL record at a time; duplicate
+detection uses a temporary on-disk SQLite index so memory does not grow with the
+corpus. This module must never build a list of all records or all texts.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+from typing import Iterator
+
+from .config import sha256_text, stable_json
+from .corpus import normalize_text, validate_corpus_metadata
+
+COMPACT_MANIFEST_FORMAT = "atomic-compact-corpus-manifest-v2"
+COMPACT_FORMAT_VERSION = 2
+SPLITS = ("train", "validation", "test")
+REQUIRED_FIELDS = ("id", "text", "source", "license", "provenance", "authorization")
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _validate_split_config(split) -> tuple[float, float, float]:
+    if len(split) != 3 or any(value < 0 for value in split) or round(sum(split), 6) != 1.0:
+        raise ValueError("split_must_contain_three_non_negative_values_summing_to_1")
+    if split[0] <= 0 or split[1] <= 0:
+        raise ValueError("compact_manifest_requires_non_empty_train_and_validation")
+    return tuple(float(value) for value in split)  # type: ignore[return-value]
+
+
+def _safe_split_path(base_dir: str, relative: str) -> str:
+    if not isinstance(relative, str) or not relative or os.path.isabs(relative):
+        raise ValueError("compact_split_path_must_be_relative")
+    normalized = os.path.normpath(relative)
+    if normalized.startswith("..") or os.path.isabs(normalized):
+        raise ValueError("compact_split_path_must_not_escape_manifest_directory")
+    return os.path.join(base_dir, normalized)
+
+
+def _manifest_digest(body: dict) -> str:
+    return sha256_text(stable_json(body))
+
+
+def load_compact_manifest(path: str) -> dict:
+    """Load and structurally validate a compact manifest without corpus text."""
+    with open(path, "r", encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    if not isinstance(manifest, dict) or manifest.get("format") != COMPACT_MANIFEST_FORMAT:
+        raise ValueError("not_a_compact_corpus_manifest")
+    _validate_compact_structure(manifest)
+    expected = _manifest_digest({key: value for key, value in manifest.items() if key != "manifest_sha256"})
+    if manifest.get("manifest_sha256") != expected:
+        raise ValueError("compact_manifest_hash_mismatch")
+    return manifest
+
+
+def _validate_compact_structure(manifest: dict) -> None:
+    if manifest.get("format") != COMPACT_MANIFEST_FORMAT:
+        raise ValueError("unsupported_compact_manifest")
+    if manifest.get("format_version") != COMPACT_FORMAT_VERSION:
+        raise ValueError("unsupported_compact_manifest_version")
+    if not isinstance(manifest.get("dataset"), dict):
+        raise ValueError("compact_dataset_metadata_required")
+    if not isinstance(manifest.get("provenance"), dict):
+        raise ValueError("compact_provenance_required")
+    if manifest.get("tokenizer") is not None and not isinstance(manifest.get("tokenizer"), dict):
+        raise ValueError("compact_tokenizer_config_must_be_object_or_null")
+    if not isinstance(manifest.get("seed"), int) or isinstance(manifest.get("seed"), bool):
+        raise ValueError("compact_seed_must_be_integer")
+    splits = manifest.get("splits")
+    if not isinstance(splits, dict) or set(splits) != set(SPLITS):
+        raise ValueError("compact_splits_must_contain_train_validation_test")
+    total_records = 0
+    total_bytes = 0
+    for split in SPLITS:
+        entry = splits[split]
+        if not isinstance(entry, dict):
+            raise ValueError(f"compact_split_metadata_required:{split}")
+        if not isinstance(entry.get("path"), str) or not entry["path"]:
+            raise ValueError(f"compact_split_path_required:{split}")
+        if not isinstance(entry.get("sha256"), str) or len(entry["sha256"]) != 64:
+            raise ValueError(f"compact_split_sha256_required:{split}")
+        for field in ("records", "bytes"):
+            value = entry.get(field)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"compact_split_{field}_invalid:{split}")
+        total_records += entry["records"]
+        total_bytes += entry["bytes"]
+    counts = manifest.get("counts")
+    if not isinstance(counts, dict):
+        raise ValueError("compact_counts_required")
+    for field in ("input", "cleaned", "train", "validation", "test"):
+        value = counts.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ValueError(f"invalid_compact_count:{field}")
+    if counts["cleaned"] != total_records:
+        raise ValueError("compact_cleaned_count_mismatch")
+    for split in SPLITS:
+        if counts[split] != splits[split]["records"]:
+            raise ValueError(f"compact_split_count_mismatch:{split}")
+    if counts["train"] + counts["validation"] + counts["test"] != counts["cleaned"]:
+        raise ValueError("compact_split_counts_do_not_sum_to_cleaned")
+    if counts["input"] < counts["cleaned"]:
+        raise ValueError("compact_input_count_below_cleaned")
+    if counts["train"] < 1 or counts["validation"] < 1:
+        raise ValueError("compact_train_and_validation_must_be_non_empty")
+    if not isinstance(manifest.get("manifest_sha256"), str) or len(manifest["manifest_sha256"]) != 64:
+        raise ValueError("compact_manifest_sha256_required")
+
+
+def save_compact_manifest(manifest: dict, path: str) -> str:
+    body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    manifest["manifest_sha256"] = _manifest_digest(body)
+    _validate_compact_structure(manifest)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    temporary = f"{path}.tmp-{os.getpid()}"
+    with open(temporary, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    return manifest["manifest_sha256"]
+
+
+def _assign_split(key: str, split: tuple[float, float, float]) -> str:
+    position = int(sha256_text(key)[:16], 16) / float(0xFFFFFFFFFFFFFFFF)
+    if position < split[0]:
+        return "train"
+    if position < split[0] + split[1]:
+        return "validation"
+    return "test"
+
+
+def _record_from_line(raw: bytes, line_number: int, defaults: dict) -> dict:
+    try:
+        line = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"invalid_jsonl_utf8:{line_number}") from exc
+    if not line.strip():
+        raise ValueError(f"blank_jsonl_line:{line_number}")
+    try:
+        row = json.loads(line)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid_jsonl_line:{line_number}") from exc
+    if not isinstance(row, dict):
+        raise ValueError(f"jsonl_line_must_be_object:{line_number}")
+    merged = {**defaults, **row}
+    missing = [field for field in REQUIRED_FIELDS if not merged.get(field)]
+    if missing:
+        raise ValueError(f"missing_corpus_fields:{line_number}:{','.join(missing)}")
+    for field in REQUIRED_FIELDS:
+        if not isinstance(merged[field], str):
+            raise ValueError(f"corpus_field_must_be_string:{line_number}:{field}")
+    validate_corpus_metadata(merged)
+    text = normalize_text(merged["text"])
+    if len(text) < 4:
+        return {}
+    return {
+        "id": merged["id"], "text": text, "source": merged["source"],
+        "license": merged["license"], "provenance": merged["provenance"],
+        "authorization": merged["authorization"], "sha256": sha256_text(text),
+        "_declared_sha256": merged.get("sha256"),
+    }
+
+
+def _dedup_database(path: str) -> sqlite3.Connection:
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA journal_mode=OFF")
+    connection.execute("PRAGMA synchronous=OFF")
+    connection.execute("PRAGMA temp_store=FILE")
+    connection.execute("PRAGMA cache_size=-2048")
+    connection.execute("CREATE TABLE seen (kind TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (kind, value))")
+    return connection
+
+
+def _remember(connection: sqlite3.Connection, kind: str, value: str, line_number: int) -> None:
+    try:
+        connection.execute("INSERT INTO seen (kind, value) VALUES (?, ?)", (kind, value))
+    except sqlite3.IntegrityError as exc:
+        if kind == "id":
+            raise ValueError(f"duplicate_corpus_document_id:{value}") from exc
+        raise ValueError(f"duplicate_corpus_document_text:{value}") from exc
+
+
+def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
+                         split: tuple[float, float, float] = (0.8, 0.1, 0.1),
+                         defaults: dict | None = None,
+                         tokenizer_config: dict | None = None,
+                         dataset_name: str | None = None) -> dict:
+    """Stream an authorized JSONL into compact split files and a text-free manifest."""
+    split = _validate_split_config(split)
+    defaults = defaults or {}
+    os.makedirs(out_dir, exist_ok=True)
+    temporary_paths = {name: os.path.join(out_dir, f".{name}.jsonl.tmp-{os.getpid()}") for name in SPLITS}
+    handles = {name: open(path_, "wb") for name, path_ in temporary_paths.items()}
+    hashes = {name: hashlib.sha256() for name in SPLITS}
+    counts = {name: 0 for name in SPLITS}
+    byte_counts = {name: 0 for name in SPLITS}
+    input_records = 0
+    cleaned_records = 0
+    dedup_path = os.path.join(out_dir, f".compact-dedup-{os.getpid()}.sqlite3")
+    connection = _dedup_database(dedup_path)
+    try:
+        with open(path, "rb") as source:
+            for line_number, raw in enumerate(source, start=1):
+                if not raw.strip():
+                    continue
+                input_records += 1
+                row = _record_from_line(raw, line_number, defaults)
+                if not row:
+                    continue
+                row.pop("_declared_sha256", None)
+                _remember(connection, "id", row["id"], line_number)
+                _remember(connection, "text", row["sha256"], line_number)
+                target = _assign_split(row["id"], split)
+                payload = (json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+                handles[target].write(payload)
+                hashes[target].update(payload)
+                counts[target] += 1
+                byte_counts[target] += len(payload)
+                cleaned_records += 1
+        for handle in handles.values():
+            handle.flush()
+            os.fsync(handle.fileno())
+    finally:
+        for handle in handles.values():
+            handle.close()
+        connection.close()
+        try:
+            os.unlink(dedup_path)
+        except FileNotFoundError:
+            pass
+    try:
+        if counts["train"] < 1 or counts["validation"] < 1:
+            raise ValueError("compact_split_empty_after_hash_assignment")
+        entries = {}
+        for name in SPLITS:
+            final_path = os.path.join(out_dir, f"{name}.jsonl")
+            os.replace(temporary_paths[name], final_path)
+            entries[name] = {
+                "path": os.path.basename(final_path),
+                "sha256": hashes[name].hexdigest(),
+                "records": counts[name],
+                "bytes": byte_counts[name],
+            }
+        manifest = {
+            "format": COMPACT_MANIFEST_FORMAT,
+            "format_version": COMPACT_FORMAT_VERSION,
+            "seed": seed,
+            "split_ratios": list(split),
+            "dataset": {
+                "name": dataset_name or os.path.basename(path),
+                "input_sha256": _sha256_file(path),
+            },
+            "provenance": {
+                "input_path": os.path.basename(path),
+                "ingest_tool": "atomic-native-dataset",
+                "split_policy": "sha256-id-threshold",
+                "duplicate_policy": "reject-exact-id-and-text",
+                "defaults_keys": sorted(defaults),
+            },
+            "tokenizer": tokenizer_config,
+            "splits": entries,
+            "counts": {
+                "input": input_records,
+                "cleaned": cleaned_records,
+                "train": counts["train"],
+                "validation": counts["validation"],
+                "test": counts["test"],
+            },
+        }
+        manifest_path = os.path.join(out_dir, "manifest.json")
+        digest = save_compact_manifest(manifest, manifest_path)
+        return {
+            "manifest": manifest,
+            "manifest_path": manifest_path,
+            "counts": manifest["counts"],
+            "manifest_sha256": digest,
+            "manifest_format": COMPACT_MANIFEST_FORMAT,
+        }
+    finally:
+        for temporary in temporary_paths.values():
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+
+
+def _scan_split(manifest: dict, split: str, base_dir: str,
+                connection: sqlite3.Connection) -> dict:
+    entry = manifest["splits"][split]
+    path = _safe_split_path(base_dir, entry["path"])
+    if not os.path.exists(path):
+        raise ValueError(f"compact_split_file_missing:{split}")
+    digest = hashlib.sha256()
+    records = 0
+    byte_count = 0
+    with open(path, "rb") as handle:
+        for line_number, raw in enumerate(handle, start=1):
+            if not raw.strip():
+                raise ValueError(f"blank_jsonl_line:{split}:{line_number}")
+            digest.update(raw)
+            byte_count += len(raw)
+            row = _record_from_line(raw, line_number, {})
+            if not row:
+                raise ValueError(f"compact_record_too_short:{split}:{line_number}")
+            record_id = row["id"]
+            declared = row.pop("_declared_sha256", None)
+            if not declared or declared != row["sha256"]:
+                raise ValueError(f"corpus_record_hash_mismatch:{record_id}")
+            _remember(connection, "id", record_id, line_number)
+            _remember(connection, "text", row["sha256"], line_number)
+            records += 1
+    if digest.hexdigest() != entry["sha256"]:
+        raise ValueError(f"compact_split_digest_mismatch:{split}")
+    if records != entry["records"]:
+        raise ValueError(f"compact_split_record_count_mismatch:{split}")
+    if byte_count != entry["bytes"]:
+        raise ValueError(f"compact_split_byte_count_mismatch:{split}")
+    return {"path": path, "sha256": digest.hexdigest(), "records": records, "bytes": byte_count}
+
+
+def verify_compact_manifest(manifest_path: str) -> dict:
+    """Progressively verify every split without retaining corpus text in memory.
+
+    Duplicate IDs and exact document hashes are checked within and across all
+    splits through a temporary SQLite index. Only one JSONL line is held at a
+    time in Python memory; the SQLite cache is bounded to 2 MiB and spilled to
+    disk.
+    """
+    manifest = load_compact_manifest(manifest_path)
+    base_dir = os.path.dirname(os.path.abspath(manifest_path))
+    work_dir = tempfile.mkdtemp(prefix="atomic-compact-verify-")
+    dedup_path = os.path.join(work_dir, "dedup.sqlite3")
+    connection = _dedup_database(dedup_path)
+    try:
+        reports = {}
+        for split in SPLITS:
+            reports[split] = _scan_split(manifest, split, base_dir, connection)
+    finally:
+        connection.close()
+        for name in ("dedup.sqlite3", "dedup.sqlite3-journal", "dedup.sqlite3-wal", "dedup.sqlite3-shm"):
+            try:
+                os.unlink(os.path.join(work_dir, name))
+            except FileNotFoundError:
+                pass
+        try:
+            os.rmdir(work_dir)
+        except OSError:
+            pass
+    return {
+        "ok": True,
+        "format": COMPACT_MANIFEST_FORMAT,
+        "manifest_sha256": manifest["manifest_sha256"],
+        "counts": dict(manifest["counts"]),
+        "splits": reports,
+        "verification": {
+            "mode": "progressive-jsonl",
+            "memory": "one-record-plus-bounded-sqlite-index",
+            "duplicate_detection": "sqlite-disk-index",
+            "peak_retained_documents": 1,
+        },
+    }
+
+
+def iter_compact_split(manifest_path: str, split: str) -> Iterator[dict]:
+    """Yield one verified-in-memory record at a time from a compact split."""
+    if split not in SPLITS:
+        raise ValueError("invalid_split")
+    manifest = load_compact_manifest(manifest_path)
+    base_dir = os.path.dirname(os.path.abspath(manifest_path))
+    path = _safe_split_path(base_dir, manifest["splits"][split]["path"])
+    with open(path, "rb") as handle:
+        for line_number, raw in enumerate(handle, start=1):
+            row = _record_from_line(raw, line_number, {})
+            if not row:
+                raise ValueError(f"compact_record_too_short:{split}:{line_number}")
+            row.pop("_declared_sha256", None)
+            yield row
+
+
+def is_compact_manifest(path: str) -> bool:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            head = handle.read(65536)
+        return head.startswith("{") and COMPACT_MANIFEST_FORMAT in head
+    except (OSError, UnicodeDecodeError):
+        return False

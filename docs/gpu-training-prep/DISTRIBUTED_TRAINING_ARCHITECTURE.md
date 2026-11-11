@@ -17,16 +17,16 @@ Implementación en `training/native/atomic_native/distributed_train.py`, integra
 | Pipeline parallelism | **NOT_IMPLEMENTED** | `DistributedConfig(pipeline_parallel_size>1)` falla |
 | DeepSpeed ZeRO | Config generada; trainer **no** integrado | `build_deepspeed_config`; `strategy="zero"` rechazado por CLI |
 | Multi-nodo | **NOT_VERIFIED** | Sin hardware ni NCCL |
-| Recuperación distribuida | **NOT_VERIFIED** | Solo DDP single-node con checkpoint completo es plausible; falta prueba |
+| Recuperación distribuida | **PROBADO_EN_CPU (DDP/Gloo, 2 procesos)** | `test_distributed_streaming.py`: checkpoint completo, `dataset_state` 2→4 ventanas y resume por ambos ranks; NCCL/multi-nodo siguen NOT_VERIFIED |
 
 ## 2. Flujo en entrenamiento
 
 1. `train_cli` construye `DistributedConfig(enabled=world_size>1, strategy=ddp|fsdp)`.
 2. `init_process_group` usa `env://` con `MASTER_ADDR`/`MASTER_PORT`; `torchrun` los aporta.
 3. El modelo se crea y se envuelve antes del optimizador (`wrap_model`).
-4. Cada rank usa un `torch.Generator` sembrado de forma distinta para batches.
+4. El process group se inicializa **antes** de resolver las fuentes de streaming; cada `StreamSourceSpec` recibe el `rank`/`world_size` reales y divide por posición de documento (`index % world_size == rank`). El fingerprint de fuente excluye rank/world. Cada rank usa un `torch.Generator` sembrado de forma distinta para batches.
 5. Evaluación reduce pérdida media con `all_reduce`.
-6. Al guardar: cada rank aporta estado completo; solo rank 0 escribe `.pt` y manifiesto; los demás esperan `barrier`.
+6. Al guardar: cada rank aporta estado completo; solo rank 0 escribe `.pt` y manifiesto; los demás esperan `barrier`. El `dataset_state` guarda rank/world y el resume valida el `world_size` actual; la carga usa el modelo sin envolver DDP.
 7. Al terminar u ocurrir OOM/interrupción: checkpoint de recuperación y limpieza de process group.
 
 ## 3. Comandos reproducibles
