@@ -77,7 +77,7 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
                     self.assertEqual(v41.hash(), v2.hash())
                     self.assertEqual(v41.vocab, v2.vocab)
                     self.assertEqual(len(v41), len(v2))
-                    for token_id in range(256 + len(v41.merges)):
+                    for token_id in range(len(v41.vocab)):
                         self.assertEqual(v41.token_bytes(token_id), v2.token_bytes(token_id))
                     for sample in samples + docs:
                         self.assertEqual(v41.encode(sample), v2.encode(sample))
