@@ -42,3 +42,12 @@ test("contracts source does not import persistence drivers or domain packages", 
     }
   }
 });
+
+test("@axyron/db depends on contracts without depending back on the AEE domain", async () => {
+  const dbManifest = JSON.parse(
+    await readFile(resolve(packageRoot, "../db/package.json"), "utf8"),
+  ) as { dependencies?: Record<string, string> };
+
+  assert.equal(dbManifest.dependencies?.["@axyron/aee-contracts"], "0.1.0");
+  assert.equal(dbManifest.dependencies?.["@axyron/aee"], undefined);
+});
