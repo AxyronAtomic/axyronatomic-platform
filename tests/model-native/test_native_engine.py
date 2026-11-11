@@ -85,12 +85,12 @@ class EvaluationMetricTests(unittest.TestCase):
                 batch = torch.ones((2, 2), dtype=torch.long)
                 return batch, batch
 
-        with mock.patch("atomic_native.torch_train.StreamingTokenWindows"), \\
-             mock.patch("atomic_native.torch_train.StreamBatchIterator", return_value=FakeIterator()):
-            result = evaluate_stream_loss(
-                model, spec=object(), tokenizer=object(), context_length=2,
-                batch_size=2, batches=1, device="cpu",
-            )
+        with mock.patch("atomic_native.torch_train.StreamingTokenWindows"):
+            with mock.patch("atomic_native.torch_train.StreamBatchIterator", return_value=FakeIterator()):
+                result = evaluate_stream_loss(
+                    model, spec=object(), tokenizer=object(), context_length=2,
+                    batch_size=2, batches=1, device="cpu",
+                )
         self.assertEqual(result, 2.5)
         self.assertTrue(model.training)
 
