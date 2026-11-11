@@ -1,6 +1,6 @@
 # Tokenizer V4.2 — diseño del prototipo incremental disk-backed
 
-**Estado:** PROTOTIPO AISLADO IMPLEMENTADO; CI y benchmark comparativo pendientes. No aprobado para sustituir V4.1.  
+**Estado:** PROTOTIPO AISLADO IMPLEMENTADO; CI y benchmark reducido superados en CPU. No aprobado para sustituir V4.1.  
 **Rama objetivo:** `mission/axyron-first-training-v1-prep`  
 **Referencia semántica:** tokenizer V2 (`tests/fixtures/tokenizer_v2_reference.py`).  
 **Referencia de memoria:** V4.1 (`training/native/atomic_native/tokenizer.py`).
@@ -30,11 +30,11 @@ Usar una base SQLite temporal por entrenamiento, sin activar todavía este camin
 
 Tablas implementadas:
 
-- `nodes(node INTEGER PRIMARY KEY, value INTEGER, previous INTEGER, following INTEGER, alive INTEGER, document_end INTEGER)`.
+- `nodes(node INTEGER PRIMARY KEY, value INTEGER, previous INTEGER, following INTEGER, alive INTEGER)`.
 - `postings(left_id INTEGER, right_id INTEGER, node INTEGER, PRIMARY KEY(left_id,right_id,node))`.
-- Índice de acceso por par y posición: `CREATE INDEX postings_pair_node ON postings(left_id,right_id,node)`.
+- `merge_work(node INTEGER PRIMARY KEY)` y `rebuilt_postings(left_id,right_id,frequency)` como tablas temporales de trabajo/verificación.
 
-Cada posting representa un par adyacente válido cuyo nodo izquierdo es `node`. No se inserta posting cuando el nodo izquierdo tiene `document_end=1`. La tabla `nodes` conserva los enlaces y la marca de frontera; no debe inferirse la frontera solo de índices globales.
+La clave primaria compuesta de `postings` proporciona el acceso ordenado por par y nodo; no se crea un índice secundario duplicado. Cada posting representa una adyacencia válida dentro de un documento. Los enlaces `previous/following` se reinician en cada frontera: primer nodo `previous=-1`, último `following=-1`; así no se crea posting entre documentos.
 
 Configuración implementada: `journal_mode=DELETE`, `synchronous=OFF`, `temp_store=FILE` y `cache_size` negativo en KiB. `synchronous=OFF` se acepta únicamente porque la base es temporal, se elimina al terminar y no es un checkpoint recuperable; las transacciones siguen permitiendo rollback ante excepciones dentro del proceso. No usar esta configuración para datos persistentes. Registrar versión SQLite y valores efectivos en el benchmark. No afirmar RAM total constante: SQLite y page cache también consumen memoria del proceso/sistema.
 
@@ -44,16 +44,16 @@ Configuración implementada: `journal_mode=DELETE`, `synchronous=OFF`, `temp_sto
 2. Insertar los nodos de cada documento con enlaces locales: el primer nodo tiene `previous=-1`, el último `following=-1`.
 3. Marcar el último nodo de cada documento no vacío con `document_end=1`.
 4. Insertar postings solo para adyacencias dentro del mismo documento.
-5. Crear índices después de la carga inicial si el benchmark demuestra que reduce tiempo sin un pico de disco/RAM inaceptable.
+5. La clave primaria de `postings` es el único índice necesario en el prototipo actual; no añadir un B-tree redundante sin evidencia.
 6. Confirmar que la cantidad de postings inicial coincide con la suma de `max(0, bytes_documento - 1)`.
 
 ## 5. Selección determinista del merge
 
-Obtener los conteos desde SQLite agrupando por `(left_id,right_id)`. Para el prototipo inicial se permite traer la lista de pares distintos y ordenarla en Python por la clave exacta de V2:
+Obtener los conteos desde SQLite agrupando por `(left_id,right_id)` y recorrer el cursor sin `fetchall()`. Python conserva únicamente el mejor candidato según la clave exacta de V2:
 
 `(-count, token_bytes[left_id], token_bytes[right_id], left_id, right_id)`.
 
-Esto limita la memoria a pares distintos, no a todas las posiciones, pero no equivale a memoria constante. Medir ese coste por separado. Solo se fusiona un par si su frecuencia es al menos 2, igual que V2.
+Esto evita una lista Python proporcional a pares distintos, pero SQLite puede necesitar memoria o disco temporal para `GROUP BY`, y `token_bytes` crece con el vocabulario. No equivale a memoria total constante. Solo se fusiona un par si su frecuencia es al menos 2, igual que V2.
 
 No usar `ORDER BY left_id,right_id` como sustituto del desempate por bytes. Si se propone ordenar en SQL, demostrar que la representación binaria y el orden de collation coinciden con bytes Python para todos los tokens.
 
@@ -140,4 +140,4 @@ Cambios de rendimiento aplicados:
 - Se añadió benchmark manual de tres vías: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Ejecuta cada medición en un proceso separado y compara V2, V4.1 y V4.2 por hash, merges, roundtrip, tiempo, tracemalloc, RSS y disco temporal. Admite corpus sintético estándar y de alta diversidad (`--profile standard|diverse`).
 - La prueba diferencial principal verifica el índice tras cada merge; también hay prueba de fallo inyectado tras varias fusiones y limpieza de temporales.
 
-**Estado de evidencia:** la implementación y los cambios están versionados, pero todavía no se declara que los tests o el benchmark hayan pasado. La CI del commit actual debe terminar antes de certificar V4.2; se añadieron dos pasos automáticos de benchmark reducido (20 y 100 documentos) para ambos perfiles. V4.1 continúa siendo la ruta estable.
+**Estado de evidencia (2026-11-11):** CI del HEAD `469fe14f2a8d6ac6ed59bb08d63c95388e4b52be`, run `43100247637`, completada con éxito: jobs `native-torch` y `test`; suite nativa, smoke pipeline y benchmarks reducidos estándar/diverso pasaron. Los resultados y límites están en `AXYRON_FIRST_TRAINING_V1_STATUS.md`. Esto valida el prototipo en CI CPU pequeña, no la escalabilidad ni la preparación para producción. V4.1 continúa siendo la ruta estable.
