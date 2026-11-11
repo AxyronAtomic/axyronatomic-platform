@@ -128,3 +128,15 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - Tokenizer: V4 fue rechazada por mezclar potencialmente fronteras. V4.1 pasó comparación diferencial y benchmark sintético CPU de cinco tamaños; queda fuera de producción por la penalización de tiempo ~19–20×, dependencia de `Counter` respecto a pares distintos, disco temporal proporcional y ausencia de corpus real autorizado. Se añadió una regresión de frontera exacta usando chunk de 64 bytes mediante patch interno; el valor normal permanece en 65.536 bytes. La CI de 338 tests del commit `218117ceaae0e05c90bae5319c9ec61003aaaabd` (run `43095399661`) estaba en estado `queued` al último chequeo, por lo que no se declara aprobada.
 - 250B/125K siguen bloqueados por diseño y ausencia de evidencia física/distribuida; sin validación multi-GPU/nodo, FSDP/NCCL, expert parallel, tokenizer 65.536 ni corpus autorizado.
 - No hay pesos ni datasets publicados; no fusionar/desplegar sin autorización.
+
+
+## Addendum de trabajo — V4.2 SQLite — 2026-11-11
+
+- Rama: `mission/axyron-first-training-v1-prep`.
+- Commit actual de código: `0eb9887b659d5b2c658076474c1a188ad34b53aa`.
+- V4.2 dejó de ser solo diseño: existe un prototipo aislado SQLite con postings en disco, enlaces locales por documento, transacción por merge, reconstrucción de coherencia y limpieza temporal.
+- Optimizaciones aplicadas: eliminación de índice B-tree duplicado, `synchronous=OFF` solo para base temporal desechable y reconstrucción de pares mediante JOIN para eliminar consultas N+1.
+- Pruebas añadidas/ampliadas: comparación V2/V4.2 en corpus adversariales con verificación tras cada merge, ingesta en varios lotes, fronteras, truncamiento, special tokens, Unicode y fallo inyectado tras varias fusiones.
+- Nuevo benchmark manual V2/V4.1/V4.2: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Aún no se ha ejecutado; no hay métricas V4.2 publicadas.
+- CI del commit `0eb9887b659d5b2c658076474c1a188ad34b53aa`: run `43099127280`, estado `queued` al actualizar este documento; todavía no hay resultado de tests.
+- Decisión provisional: V4.2 es experimental y no se conecta al tokenizer predeterminado. V4.1 sigue siendo la ruta estable. No se modifican porcentajes de preparación por añadir código sin validación.

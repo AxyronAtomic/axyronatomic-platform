@@ -1,6 +1,6 @@
 # Tokenizer V4.2 — diseño del prototipo incremental disk-backed
 
-**Estado:** DISEÑO TÉCNICO; no implementado ni aprobado para sustituir V4.1.  
+**Estado:** PROTOTIPO AISLADO IMPLEMENTADO; CI y benchmark comparativo pendientes. No aprobado para sustituir V4.1.  
 **Rama objetivo:** `mission/axyron-first-training-v1-prep`  
 **Referencia semántica:** tokenizer V2 (`tests/fixtures/tokenizer_v2_reference.py`).  
 **Referencia de memoria:** V4.1 (`training/native/atomic_native/tokenizer.py`).
@@ -24,7 +24,7 @@ Para un mismo iterable de documentos, `vocab_size`, `special_tokens` y `max_toke
 
 El criterio de desempate debe seguir siendo el de V2: frecuencia descendente; después bytes del token izquierdo, bytes del derecho, ID izquierdo e ID derecho. No se permite cambiar a un desempate basado en orden de inserción SQL.
 
-## 3. Modelo de datos del prototipo
+## 3. Modelo de datos del prototipo implementado
 
 Usar una base SQLite temporal por entrenamiento, sin activar todavía este camino en `ByteBPETokenizer.train`.
 
@@ -36,7 +36,7 @@ Tablas propuestas:
 
 Cada posting representa un par adyacente válido cuyo nodo izquierdo es `node`. No se inserta posting cuando el nodo izquierdo tiene `document_end=1`. La tabla `nodes` conserva los enlaces y la marca de frontera; no debe inferirse la frontera solo de índices globales.
 
-Configurar explícitamente `PRAGMA journal_mode=WAL` o justificar otro modo mediante mediciones; `PRAGMA synchronous=FULL` durante las pruebas de consistencia; `PRAGMA temp_store=FILE`; y un `cache_size` negativo acotado en KiB. Registrar versión SQLite y valores efectivos. No afirmar RAM total constante: SQLite, mmap y page cache también consumen memoria del proceso/sistema.
+Configuración implementada: `journal_mode=DELETE`, `synchronous=OFF`, `temp_store=FILE` y `cache_size` negativo en KiB. `synchronous=OFF` se acepta únicamente porque la base es temporal, se elimina al terminar y no es un checkpoint recuperable; las transacciones siguen permitiendo rollback ante excepciones dentro del proceso. No usar esta configuración para datos persistentes. Registrar versión SQLite y valores efectivos en el benchmark. No afirmar RAM total constante: SQLite y page cache también consumen memoria del proceso/sistema.
 
 ## 4. Inicialización
 
@@ -127,3 +127,17 @@ Gates:
 - Los cambios en el orden de postings o en la validación de solapamientos pueden alterar el orden de merges.
 
 **Decisión:** autorizar únicamente un prototipo aislado y medible. No cambiar el tokenizer predeterminado, no borrar V2/V4.1, no usar corpus de producción ni iniciar entrenamiento GPU hasta completar las puertas anteriores.
+
+
+## 11. Implementación y optimizaciones recientes — 2026-11-11
+
+El prototipo aislado está implementado en `training/native/atomic_native/tokenizer_v42_sqlite.py`; las pruebas están en `tests/model-native/test_tokenizer_v42_sqlite.py`.
+
+Cambios de rendimiento aplicados:
+- Se eliminó el índice secundario redundante de `postings`: la clave primaria compuesta ya cubre búsquedas por `(left_id,right_id)` ordenadas por `node`.
+- La base temporal usa `synchronous=OFF` porque no contiene estado persistente ni recuperable; se mantiene una transacción por merge y limpieza al salir. No copiar esta configuración a bases de datos persistentes.
+- La comprobación de coherencia reconstruye pares con un único JOIN, no con una consulta por nodo.
+- Se añadió benchmark manual de tres vías: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Ejecuta cada medición en un proceso separado y compara V2, V4.1 y V4.2 por hash, merges, roundtrip, tiempo, tracemalloc, RSS y disco temporal.
+- La prueba diferencial principal verifica el índice tras cada merge; también hay prueba de fallo inyectado tras varias fusiones y limpieza de temporales.
+
+**Estado de evidencia:** la implementación y los cambios están versionados, pero todavía no se declara que los tests o el benchmark hayan pasado. La CI del commit actual debe terminar antes de certificar V4.2. V4.1 continúa siendo la ruta estable.
