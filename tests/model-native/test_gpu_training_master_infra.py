@@ -20,6 +20,7 @@ from atomic_native.data_pipeline import (
     DataPipelineConfig,
     DataRegistry,
     DeduplicationIndex,
+    PackedCorpus,
     PackedTokenDataset,
     StreamingPackedDataset,
     build_dataloader,
@@ -265,6 +266,18 @@ class DataPipelineTest(unittest.TestCase):
         xb, yb = next(iter(loader))
         self.assertEqual(tuple(xb.shape), (2, 32))
         self.assertEqual(tuple(yb.shape), (2, 32))
+
+        # Exact-multiple token counts still need one look-ahead target token.
+        exact_multiple = PackedCorpus(
+            input_ids=torch.arange(64, dtype=torch.long),
+            sequence_length=32,
+            tokenizer_hash="fixture",
+            document_count=1,
+        )
+        exact_dataset = PackedTokenDataset(exact_multiple)
+        self.assertEqual(len(exact_dataset), 1)
+        self.assertEqual(tuple(exact_dataset[0][0].shape), (32,))
+        self.assertEqual(tuple(exact_dataset[0][1].shape), (32,))
 
     def test_streaming_dataset_yields_windows(self):
         tokenizer = ByteBPETokenizer()
