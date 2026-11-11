@@ -1,0 +1,181 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { createDb } from "../client.ts";
+import { migrateSchema } from "../migrator.ts";
+import { createSqliteAeeUnitOfWorkFactory } from "./aee/sqlite/unit-of-work.ts";
+
+function setup() {
+  const dbPath = path.join(os.tmpdir(), `axyron-aee-${randomUUID()}.sqlite`);
+  const { sqlite } = createDb(dbPath);
+  migrateSchema(sqlite);
+  return {
+    sqlite,
+    factory: createSqliteAeeUnitOfWorkFactory(sqlite),
+    close() {
+      sqlite.close();
+      try { fs.unlinkSync(dbPath); } catch {}
+    },
+  };
+}
+
+test("SQLite AEE unit of work commits repositories on one connection", async () => {
+  const env = setup();
+  try {
+    const now = new Date();
+    await env.factory.withTransaction(async (uow) => {
+      const state = await uow.coreState.initializeIfAbsent({
+        id: "core", mode: "guarded", status: "idle", version: "1",
+        policyProfile: "default", lastDecisionAt: null, meta: { source: "test" },
+        createdAt: now, updatedAt: now,
+      });
+      assert.equal(state.id, "core");
+      await uow.events.append({
+        id: "event-1", kind: "test.committed", severity: "info", actor: null,
+        entityType: "test", entityId: "one", payload: { ok: true }, createdAt: now,
+      });
+      const listed = await uow.events.list({ entityType: "test" });
+      assert.equal(listed.items.length, 1);
+      assert.deepEqual(listed.items[0].payload, { ok: true });
+    });
+
+    await env.factory.withTransaction(async (uow) => {
+      assert.equal((await uow.coreState.get("core"))?.version, "1");
+      assert.equal((await uow.events.list()).items.length, 1);
+    });
+  } finally {
+    env.close();
+  }
+});
+
+test("SQLite AEE unit of work rolls back every repository write on rejection", async () => {
+  const env = setup();
+  try {
+    await assert.rejects(env.factory.withTransaction(async (uow) => {
+      await uow.events.append({
+        id: "event-rollback", kind: "test.rollback", severity: "warn", actor: null,
+        entityType: null, entityId: null, payload: null, createdAt: new Date(),
+      });
+      throw new Error("abort transaction");
+    }), /abort transaction/);
+
+    await env.factory.withTransaction(async (uow) => {
+      assert.equal((await uow.events.list()).items.length, 0);
+    });
+  } finally {
+    env.close();
+  }
+});
+
+test("SQLite AEE keyset pagination is stable for equal timestamps", async () => {
+  const env = setup();
+  try {
+    const now = new Date("2026-01-01T00:00:00.000Z");
+    await env.factory.withTransaction(async (uow) => {
+      for (const id of ["a", "b", "c"]) {
+        await uow.events.append({
+          id, kind: "page.test", severity: "info", actor: null,
+          entityType: null, entityId: null, payload: null, createdAt: now,
+        });
+      }
+    });
+
+    await env.factory.withTransaction(async (uow) => {
+      const first = await uow.events.list({ limit: 2 });
+      assert.deepEqual(first.items.map((item) => item.id), ["c", "b"]);
+      assert.ok(first.nextCursor);
+      const second = await uow.events.list({ limit: 2, cursor: first.nextCursor! });
+      assert.deepEqual(second.items.map((item) => item.id), ["a"]);
+      assert.equal(second.nextCursor, null);
+    });
+  } finally {
+    env.close();
+  }
+});
+
+test("SQLite AEE memory version writes fail closed until the unique index exists", async () => {
+  const env = setup();
+  try {
+    await assert.rejects(env.factory.withTransaction(async (uow) => {
+      await uow.memory.createNextVersion({
+        id: "memory-1", namespace: "test", kind: "note", key: "one",
+        parentId: null, contentHash: "a".repeat(64), payload: { value: 1 },
+        tags: [], source: "test", createdBy: null, createdAt: new Date(),
+      });
+    }), (error: unknown) => {
+      assert.equal((error as { code?: string }).code, "unavailable");
+      return true;
+    });
+  } finally {
+    env.close();
+  }
+});
+
+test("SQLite AEE memory version allocation is serialized and checks expected versions", async () => {
+  const env = setup();
+  try {
+    env.sqlite.exec(`CREATE UNIQUE INDEX aee_memory_version_unique
+      ON aee_memory_items(namespace, kind, key, version)`);
+
+    const write = (id: string) => env.factory.withTransaction((uow) =>
+      uow.memory.createNextVersion({
+        id, namespace: "test", kind: "note", key: "shared",
+        parentId: null, contentHash: id.padEnd(64, "0"), payload: { id },
+        tags: [], source: "test", createdBy: null, createdAt: new Date(),
+      }),
+    );
+    const records = await Promise.all([write("memory-a"), write("memory-b")]);
+    assert.deepEqual(records.map((record) => record.version).sort(), [1, 2]);
+
+    await assert.rejects(env.factory.withTransaction((uow) =>
+      uow.memory.createNextVersion({
+        id: "memory-stale", namespace: "test", kind: "note", key: "shared",
+        parentId: null, contentHash: "b".repeat(64), payload: { stale: true },
+        tags: [], source: "test", createdBy: null, createdAt: new Date(),
+        expectedPreviousVersion: 0,
+      }),
+    ), (error: unknown) => {
+      assert.equal((error as { code?: string }).code, "conflict");
+      return true;
+    });
+  } finally {
+    env.close();
+  }
+});
+
+test("SQLite AEE adapter persists append-only research and integer evaluations", async () => {
+  const env = setup();
+  try {
+    const now = new Date();
+    await env.factory.withTransaction(async (uow) => {
+      await uow.research.append({
+        id: "research-1", sourceType: "paper", title: "Test paper", uri: null,
+        status: "captured", summary: null, payload: { source: "unit-test" },
+        governance: null, createdBy: null, createdAt: now,
+      });
+      await uow.evaluations.append({
+        id: "evaluation-1", subjectType: "model", subjectId: "model-1",
+        suite: "smoke", status: "completed", score: 95, verdict: "pass",
+        metrics: { accuracy: 0.95 }, evidence: null, createdBy: null, createdAt: now,
+      });
+      assert.equal((await uow.research.get("research-1"))?.title, "Test paper");
+      assert.equal((await uow.evaluations.get("evaluation-1"))?.score, 95);
+    });
+
+    await assert.rejects(env.factory.withTransaction((uow) =>
+      uow.evaluations.append({
+        id: "evaluation-fractional", subjectType: "model", subjectId: "model-1",
+        suite: "smoke", status: "completed", score: 95.5, verdict: "pass",
+        metrics: null, evidence: null, createdBy: null, createdAt: now,
+      }),
+    ), (error: unknown) => {
+      assert.equal((error as { code?: string }).code, "validation");
+      return true;
+    });
+  } finally {
+    env.close();
+  }
+});
