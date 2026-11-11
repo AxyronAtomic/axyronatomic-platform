@@ -193,7 +193,8 @@ def _timedelta(seconds: int):
 def cleanup_process_group() -> None:
     try:
         if dist.is_available() and dist.is_initialized():
-            dist.barrier()
+            # Do not barrier during teardown: a failed rank must not hang forever
+            # waiting for peers that may already have exited.
             dist.destroy_process_group()
     except Exception:
         pass
