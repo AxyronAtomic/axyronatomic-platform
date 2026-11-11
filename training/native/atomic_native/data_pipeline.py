@@ -603,18 +603,12 @@ def resolve_stream_source(manifest_path: str, manifest: dict, split: str, tokeni
     meta_path = os.path.join(base_dir, "splits.meta.json")
     tokenizer_hash = tokenizer.hash()
     manifest_hash = manifest.get("manifest_sha256") or sha256_text(stable_json(manifest))
-    from .compact_manifest import COMPACT_MANIFEST_FORMAT
+    from .compact_manifest import COMPACT_MANIFEST_FORMAT, _safe_split_path
     if manifest.get("format") == COMPACT_MANIFEST_FORMAT:
         entry = (manifest.get("splits") or {}).get(split)
         if not entry or not entry.get("path"):
             raise ValueError(f"compact_manifest_missing_split:{split}")
-        path = entry["path"]
-        if not isinstance(path, str) or not path or os.path.isabs(path):
-            raise ValueError("compact_split_path_must_be_relative")
-        normalized = os.path.normpath(path)
-        if normalized.startswith("..") or os.path.isabs(normalized):
-            raise ValueError("compact_split_path_must_not_escape_manifest_directory")
-        path = os.path.join(base_dir, normalized)
+        path = _safe_split_path(base_dir, entry["path"])
         if not os.path.exists(path):
             raise ValueError(f"split_file_missing:{split}")
         digest = _sha256_file(path)

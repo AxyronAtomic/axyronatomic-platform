@@ -40,12 +40,32 @@ def _validate_split_config(split) -> tuple[float, float, float]:
 
 
 def _safe_split_path(base_dir: str, relative: str) -> str:
+    """Resolve a manifest split path and return its canonical in-base target.
+
+    Lexical checks reject absolute and parent-traversing paths. The resolved
+    path must still exist, follow no broken links, and remain inside the real
+    manifest directory after all symlinks are resolved. Callers must open the
+    returned canonical path instead of the manifest-provided string.
+    """
     if not isinstance(relative, str) or not relative or os.path.isabs(relative):
         raise ValueError("compact_split_path_must_be_relative")
     normalized = os.path.normpath(relative)
     if normalized.startswith("..") or os.path.isabs(normalized):
         raise ValueError("compact_split_path_must_not_escape_manifest_directory")
-    return os.path.join(base_dir, normalized)
+    try:
+        base_real = os.path.realpath(base_dir, strict=True)
+        target_real = os.path.realpath(os.path.join(base_real, normalized), strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("compact_split_path_unresolvable") from exc
+    try:
+        inside = os.path.commonpath((base_real, target_real)) == base_real
+    except ValueError as exc:
+        raise ValueError("compact_split_path_must_not_escape_manifest_directory") from exc
+    if not inside:
+        raise ValueError("compact_split_path_must_not_escape_manifest_directory")
+    if not os.path.isfile(target_real):
+        raise ValueError("compact_split_path_must_reference_file")
+    return target_real
 
 
 def _manifest_digest(body: dict) -> str:

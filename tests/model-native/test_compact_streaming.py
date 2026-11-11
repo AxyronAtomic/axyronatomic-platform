@@ -15,8 +15,10 @@ from atomic_native.compact_manifest import (
     ingest_jsonl_compact,
     iter_compact_split,
     load_compact_manifest,
+    save_compact_manifest,
     verify_compact_manifest,
 )
+from atomic_native.data_pipeline import resolve_stream_source
 from atomic_native.launch import build_profile, run_preflight
 from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.torch_train import train_from_manifest
@@ -164,6 +166,103 @@ class CompactManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "compact_manifest_requires_pretrained_tokenizer"):
             train_from_manifest(self.manifest_path, output_dir=os.path.join(self.td.name, "y"),
                                 config=config, streaming=True, steps=1, device="cpu")
+
+
+class CompactManifestPathSecurityTests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.base = os.path.join(self.td.name, "corpus")
+        source = os.path.join(self.td.name, "docs.jsonl")
+        _write_jsonl(source, 80)
+        self.ingested = ingest_jsonl_compact(source, self.base, seed=5)
+        self.manifest_path = self.ingested["manifest_path"]
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def _set_split_path(self, split, value):
+        manifest = load_compact_manifest(self.manifest_path)
+        manifest["splits"][split]["path"] = value
+        save_compact_manifest(manifest, self.manifest_path)
+
+    def _symlink(self, target, link):
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError) as exc:
+            self.skipTest(f"symlink unsupported: {exc}")
+
+    def test_normal_split_file_is_accepted(self):
+        report = verify_compact_manifest(self.manifest_path)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(list(iter_compact_split(self.manifest_path, "train"))),
+                         self.ingested["counts"]["train"])
+
+    def test_internal_symlink_is_accepted(self):
+        link = os.path.join(self.base, "train-link.jsonl")
+        self._symlink("train.jsonl", link)
+        self._set_split_path("train", "train-link.jsonl")
+        report = verify_compact_manifest(self.manifest_path)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(list(iter_compact_split(self.manifest_path, "train"))),
+                         self.ingested["counts"]["train"])
+
+    def test_external_symlink_is_rejected_without_reading_target(self):
+        outside = os.path.join(self.td.name, "outside.jsonl")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("external file must never be read\n")
+        link = os.path.join(self.base, "train-link.jsonl")
+        self._symlink(outside, link)
+        self._set_split_path("train", "train-link.jsonl")
+        outside_real = os.path.realpath(outside)
+        with mock.patch("builtins.open", wraps=open) as tracked:
+            with self.assertRaisesRegex(ValueError, "compact_split_path_must_not_escape_manifest_directory"):
+                verify_compact_manifest(self.manifest_path)
+            with self.assertRaisesRegex(ValueError, "compact_split_path_must_not_escape_manifest_directory"):
+                list(iter_compact_split(self.manifest_path, "train"))
+        opened = {
+            os.path.realpath(os.fspath(call.args[0]))
+            for call in tracked.call_args_list if call.args
+        }
+        self.assertNotIn(outside_real, opened)
+
+    def test_broken_symlink_is_rejected(self):
+        link = os.path.join(self.base, "train-link.jsonl")
+        self._symlink("missing-target.jsonl", link)
+        self._set_split_path("train", "train-link.jsonl")
+        with self.assertRaisesRegex(ValueError, "compact_split_path_unresolvable"):
+            verify_compact_manifest(self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_split_path_unresolvable"):
+            list(iter_compact_split(self.manifest_path, "train"))
+
+    def test_parent_traversal_and_absolute_paths_are_rejected(self):
+        outside = os.path.join(self.td.name, "outside.jsonl")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("external file must never be read\n")
+        for value, expected in (
+            ("../outside.jsonl", "compact_split_path_must_not_escape_manifest_directory"),
+            (outside, "compact_split_path_must_be_relative"),
+        ):
+            with self.subTest(path=value):
+                self._set_split_path("train", value)
+                with self.assertRaisesRegex(ValueError, expected):
+                    verify_compact_manifest(self.manifest_path)
+                with self.assertRaisesRegex(ValueError, expected):
+                    list(iter_compact_split(self.manifest_path, "train"))
+
+    def test_resolve_stream_source_rejects_external_symlink(self):
+        outside = os.path.join(self.td.name, "outside.jsonl")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("external file must never be read\n")
+        link = os.path.join(self.base, "train-link.jsonl")
+        self._symlink(outside, link)
+        self._set_split_path("train", "train-link.jsonl")
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in iter_compact_split(self.manifest_path, "validation")],
+            vocab_size=300,
+        )
+        manifest = load_compact_manifest(self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_split_path_must_not_escape_manifest_directory"):
+            resolve_stream_source(self.manifest_path, manifest, "train", tokenizer, 8)
 
 
 if __name__ == "__main__":
