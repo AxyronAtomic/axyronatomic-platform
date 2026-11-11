@@ -370,3 +370,45 @@ test("SQLite AEE factories serialize transactions across symlink aliases", async
     await env.close();
   }
 });
+
+
+test("SQLite AEE close drains a transaction queued behind another factory", async () => {
+  const env = setup();
+  const secondSource = createDb(env.dbPath);
+  const secondFactory = createSqliteAeeUnitOfWorkFactory(secondSource.sqlite);
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let signalFirstStarted!: () => void;
+  const firstStarted = new Promise<void>((resolve) => { signalFirstStarted = resolve; });
+  let secondRan = false;
+
+  try {
+    const first = env.factory.withTransaction(async () => {
+      signalFirstStarted();
+      await firstGate;
+    });
+    await firstStarted;
+
+    const second = secondFactory.withTransaction(async (uow) => {
+      secondRan = true;
+      await uow.events.append({
+        id: "queued-close-drain", kind: "close.queue", severity: "info", actor: null,
+        entityType: null, entityId: null, payload: null, createdAt: new Date(),
+      });
+    });
+    const closing = secondFactory.close();
+
+    releaseFirst();
+    await Promise.all([first, second, closing]);
+    assert.equal(secondRan, true);
+    const row = env.sqlite.prepare(
+      "SELECT count(*) AS n FROM aee_events WHERE id = ?",
+    ).get("queued-close-drain") as { n: number };
+    assert.equal(row.n, 1);
+  } finally {
+    releaseFirst();
+    await secondFactory.close();
+    secondSource.sqlite.close();
+    await env.close();
+  }
+});
