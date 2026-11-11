@@ -70,7 +70,38 @@ GitHub Actions:
 
 La siguiente CI debe validar el test adicional de chunk boundary (338 tests) y los cambios documentales. El test usa un chunk reducido mediante patch interno; el valor normal del tokenizer permanece en 65.536 bytes. El benchmark queda como script reproducible manual; no se ejecuta en cada push porque tarda varios minutos.
 
-## 6. Pendiente
+## 6. Diseño propuesto V4.2 — índice incremental disk-backed (NO IMPLEMENTADO)
+
+El cuello de botella V4.1 es reconstruir el `Counter` recorriendo toda la lista enlazada mmapped en cada merge. V4.2 debe evitar esos escaneos completos sin reintroducir una lista Python ilimitada de posiciones por par.
+
+### Hipótesis de arquitectura
+
+- Mantener `values/previous/following/alive/document_end` en archivos mmap como V4.1; las fronteras de documento siguen siendo una condición inviolable.
+- Probar un índice persistente SQLite temporal con dos tablas: conteos por par de IDs y postings ordenados por `(left_id,right_id,node)`. Configurar caché limitada, journal/temp en disco y transacciones explícitas; medir RSS real y disco, no solo tracemalloc.
+- En cada merge, seleccionar el par con la misma regla determinista V2: frecuencia descendente y desempate lexicográfico por bytes de token, seguido de IDs.
+- Consultar solo los postings del par ganador, ordenados por posición. Antes de fusionar cada posting, revalidar que ambos nodos siguen vivos, adyacentes y dentro del mismo documento; así se descartan ocurrencias solapadas que dejaron de ser válidas tras una fusión anterior.
+- Por cada fusión efectiva, retirar del índice únicamente los pares locales afectados y registrar los nuevos pares a izquierda/derecha. Actualizar conteos en la misma transacción que los postings y los enlaces mmap, o diseñar un journal de recuperación para evitar divergencias ante fallo.
+- Conservar una ruta de auditoría que reconstruya los conteos completos y compare el índice incremental después de cada merge en corpus pequeños.
+
+### Riesgos y puertas obligatorias
+
+1. **Equivalencia:** postings solapados, merges repetidos, desempates, fronteras, vacíos, Unicode y truncamiento `max_tokens` pueden cambiar el orden de merges. Comparación exacta con el oráculo V2 es obligatoria.
+2. **Atomicidad:** un fallo entre la actualización SQLite y mmap podría corromper el estado. Prototipo debe tener estrategia transaccional/reconstrucción comprobable y pruebas de fallo inducido.
+3. **Memoria:** limitar explícitamente caché SQLite y medir RSS; no afirmar RAM constante por usar mmap/SQLite.
+4. **Coste:** comparar tiempo, RSS, tracemalloc, disco temporal y operaciones SQLite frente a V4.1 y V2 en procesos separados; ampliar corpus y tamaños gradualmente.
+5. **No regresión:** mantener V4.1 como referencia estable hasta que V4.2 supere todos los gates. No reemplazarla por una hipótesis o benchmark parcial.
+
+### Secuencia de implementación
+
+A. Crear prototipo aislado y pruebas unitarias del índice, sin tocar el tokenizer activo.
+B. Validar conteos incrementales contra reconstrucción completa tras cada merge.
+C. Validar merges/hash/encode/decode/save/load exactamente contra V2 y V4.1 en corpus adversariales.
+D. Ejecutar benchmark progresivo; detener si el disco o tiempo empeoran sin beneficio de memoria medible.
+E. Integrar en tokenizer solo tras gates verdes y conservar opción de fallback.
+
+**Estado:** propuesta técnica para investigación; no implementada, no medida y no aprobada para corpus de producción.
+
+## 7. Pendiente
 
 - Optimizar el tiempo de V4.1 sin perder equivalencia exacta ni determinismo.
 - Repetir mediciones con corpus autorizados y representativos antes de producción.
