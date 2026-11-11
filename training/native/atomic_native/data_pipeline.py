@@ -430,6 +430,8 @@ def build_dataloader(dataset, *, batch_size: int, num_workers: int = 0,
         raise ValueError("num_workers_must_not_be_negative")
     if persistent_workers and num_workers == 0:
         raise ValueError("persistent_workers_requires_workers")
+    if isinstance(dataset, IterableDataset) and shuffle:
+        raise ValueError("iterable_dataset_uses_internal_shuffle_buffer")
     return DataLoader(
         dataset, batch_size=batch_size, shuffle=shuffle, num_workers=num_workers,
         pin_memory=pin_memory, persistent_workers=persistent_workers,
