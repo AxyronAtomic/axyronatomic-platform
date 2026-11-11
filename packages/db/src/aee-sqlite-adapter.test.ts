@@ -40,7 +40,13 @@ test("SQLite AEE unit of work commits repositories on one connection", async () 
       const listed = await uow.events.list({ entityType: "test" });
       assert.equal(listed.items.length, 1);
       assert.deepEqual(listed.items[0].payload, { ok: true });
+      await uow.audit.append({
+        id: "audit-1", actorUserId: null, action: "test.commit",
+        targetType: "test", targetId: "one", meta: { ok: true }, createdAt: now,
+      });
     });
+    const committedAudit = env.sqlite.prepare("SELECT count(*) AS n FROM audit_log WHERE id = ?").get("audit-1") as { n: number };
+    assert.equal(committedAudit.n, 1);
 
     await env.factory.withTransaction(async (uow) => {
       assert.equal((await uow.coreState.get("core"))?.version, "1");
@@ -59,12 +65,18 @@ test("SQLite AEE unit of work rolls back every repository write on rejection", a
         id: "event-rollback", kind: "test.rollback", severity: "warn", actor: null,
         entityType: null, entityId: null, payload: null, createdAt: new Date(),
       });
+      await uow.audit.append({
+        id: "audit-rollback", actorUserId: null, action: "test.rollback",
+        targetType: null, targetId: null, meta: null, createdAt: new Date(),
+      });
       throw new Error("abort transaction");
     }), /abort transaction/);
 
     await env.factory.withTransaction(async (uow) => {
       assert.equal((await uow.events.list()).items.length, 0);
     });
+    const rolledBackAudit = env.sqlite.prepare("SELECT count(*) AS n FROM audit_log WHERE id = ?").get("audit-rollback") as { n: number };
+    assert.equal(rolledBackAudit.n, 0);
   } finally {
     env.close();
   }
