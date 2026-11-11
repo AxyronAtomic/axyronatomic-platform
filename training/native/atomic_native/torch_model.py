@@ -535,15 +535,44 @@ class AtomicTorchDecoder(nn.Module):
         self.last_router_metrics = self.router_metrics()
         return aux
 
-    def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False):
+    def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False,
+                           rope_context_length: int | None = None):
         self._validate_input_ids(input_ids)
         past_len = 0
         if past_key_values:
             past_len = past_key_values[0][0].size(2)
-        if past_len + input_ids.shape[1] > self.config.effective_max_context_length:
+        total_length = past_len + input_ids.shape[1]
+        if total_length > self.config.effective_max_context_length:
             raise ValueError("sequence_exceeds_context_length")
-        x, cos, sin = self._embed(input_ids, past_len=past_len)
-        present = [] if use_cache else None
+
+        # Dynamic/NTK RoPE must use one scale for every key stored in a cache.
+        # Changing the scale mid-generation would make cached keys inconsistent
+        # with newly encoded queries/keys.
+        dynamic_rope = (
+            self.position_embedding is None
+            and self.config.rope_scaling_type in ("ntk", "dynamic")
+        )
+        cached_rope_context = getattr(past_key_values, "rope_context_length", None)
+        if dynamic_rope and past_len > 0:
+            if cached_rope_context is None:
+                raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+            if rope_context_length is None:
+                rope_context_length = cached_rope_context
+            elif rope_context_length != cached_rope_context:
+                raise ValueError("cached_dynamic_rope_context_length_mismatch")
+        elif dynamic_rope and use_cache and rope_context_length is None:
+            raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+
+        if rope_context_length is not None:
+            if (not isinstance(rope_context_length, int) or isinstance(rope_context_length, bool)
+                    or rope_context_length < total_length
+                    or rope_context_length > self.config.effective_max_context_length):
+                raise ValueError("invalid_rope_context_length")
+
+        x, cos, sin = self._embed(
+            input_ids, past_len=past_len, rope_context_length=rope_context_length
+        )
+        present = KVCache(rope_context_length) if use_cache else None
         aux = None
         for index, block in enumerate(self.blocks):
             past = past_key_values[index] if past_key_values is not None else None
@@ -611,10 +640,17 @@ class AtomicTorchDecoder(nn.Module):
     def _generate_loop(self, input_ids, max_new_tokens, temperature, top_k, top_p, eos_token_id):
         past = None
         next_input = input_ids
+        rope_context_length = min(
+            self.config.effective_max_context_length,
+            input_ids.shape[1] + max_new_tokens,
+        )
         for _ in range(max_new_tokens):
             if next_input.shape[1] + (0 if past is None else past[0][0].size(2)) > self.config.effective_max_context_length:
                 break
-            logits, past = self.forward_with_cache(next_input, past_key_values=past, use_cache=True)
+            logits, past = self.forward_with_cache(
+                next_input, past_key_values=past, use_cache=True,
+                rope_context_length=rope_context_length,
+            )
             logits = logits[:, -1, :] / float(temperature)
             if top_k is not None:
                 values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
