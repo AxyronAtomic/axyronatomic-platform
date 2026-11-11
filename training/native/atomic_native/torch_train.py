@@ -19,6 +19,11 @@ from .torch_model import AtomicTorchDecoder
 from .config import AtomicModelConfig, sha256_text
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
+from .data_pipeline import (
+    StreamBatchIterator,
+    StreamingTokenWindows,
+    resolve_stream_source,
+)
 from .lineage import write_lineage
 from .resource_estimate import evaluate_memory_fit, estimate_for_config, validate_hardware
 from .tokenizer import ByteBPETokenizer
@@ -112,6 +117,36 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
     return result
 
 
+@torch.no_grad()
+def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, batches, device,
+                         *, separator_text="\n\n", reduce_distributed=False):
+    """Evaluate on a fresh deterministic stream without materializing the split."""
+    model.eval()
+    stream = StreamingTokenWindows(spec, tokenizer, separator_text=separator_text)
+    iterator = StreamBatchIterator(
+        stream, batch_size=batch_size, context_length=context_length, device=device,
+    )
+    losses = []
+    for _ in range(batches):
+        try:
+            x, y = iterator.next_batch(allow_partial=True)
+        except ValueError as exc:
+            if str(exc) != "streaming_dataset_exhausted":
+                raise
+            break
+        _, loss = model(x, y)
+        if not torch.isfinite(loss).item():
+            raise ValueError("non_finite_evaluation_loss")
+        losses.append(float(loss.item()))
+    if not losses:
+        raise ValueError("validation_stream_too_small")
+    mean = sum(losses) / len(losses)
+    if reduce_distributed:
+        mean = all_reduce_mean_value(mean)
+    model.train()
+    return mean
+
+
 def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio=0.1):
     if warmup_steps < 0:
         raise ValueError("warmup_steps_must_not_be_negative")
@@ -199,7 +234,8 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
                               include_rng=True, growth_metadata=None, grad_checkpointing=None,
-                              batch_size=None, learning_rate=None, dataset_manifest_hash=None):
+                              batch_size=None, learning_rate=None, dataset_manifest_hash=None,
+                              dataset_state=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     m = metrics if isinstance(metrics, dict) else {}
     training_meta = {
@@ -245,6 +281,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "tokenizer_hash": tokenizer_hash,
         "corpus_hash": corpus_hash,
         "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
+        "dataset_state": dataset_state,
         "metrics": metrics,
         "training": training_meta,
         "lineage": {
@@ -313,6 +350,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
         "config_hash": config.config_hash(),
         "dataset_manifest_hash": payload.get("dataset_manifest_hash"),
+        "dataset_state": payload.get("dataset_state"),
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
@@ -327,7 +365,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
                              metrics, scheduler=None, scaler=None, precision="fp32",
                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                              max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True,
-                             grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None, **kwargs):
+                             grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None,
+                             dataset_state=None, **kwargs):
     """Public low-level checkpoint save. It cannot mark a corpus as verified."""
     if "corpus_verified" in kwargs:
         raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
@@ -340,6 +379,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
         min_lr_ratio=min_lr_ratio, corpus_verified=False, include_rng=include_rng,
         grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=dataset_manifest_hash,
+        dataset_state=dataset_state,
     )
 
 
@@ -379,6 +419,7 @@ def _read_verified_payload(path):
         "tokenizer_hash": payload.get("tokenizer_hash"),
         "corpus_hash": payload.get("corpus_hash"),
         "lineage": payload.get("lineage"),
+        "dataset_state": payload.get("dataset_state"),
         "training": payload.get("training"),
         "metrics": payload.get("metrics"),
         "authenticity": payload.get("authenticity"),
@@ -681,7 +722,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        distributed_config=None, health_monitor=None,
                        enable_health_checks=True, max_wall_clock_seconds=None,
                        gpu_hourly_cost=None, save_interrupt_on_oom=True,
-                       _corpus_verified=False):
+                       train_stream_spec=None, validation_stream_spec=None,
+                       scheduler_total_steps=None, _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -709,14 +751,24 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     dconfig.validate()
     if dconfig.pipeline_parallel_size != 1:
         raise NotImplementedError("pipeline_parallel_not_implemented")
-    if not validation_texts:
-        raise ValueError("validation_corpus_required")
-    train_data = encode_texts(tokenizer, train_texts)
-    val_data = encode_texts(tokenizer, validation_texts)
-    if train_data.numel() <= config.context_length:
-        raise ValueError("training_tokens_must_exceed_context_length")
-    if val_data.numel() <= config.context_length:
-        raise ValueError("validation_tokens_must_exceed_context_length")
+    streaming = train_stream_spec is not None or validation_stream_spec is not None
+    if streaming:
+        if train_stream_spec is None or validation_stream_spec is None:
+            raise ValueError("streaming_requires_train_and_validation_sources")
+        if train_stream_spec.split != "train" or validation_stream_spec.split != "validation":
+            raise ValueError("stream_source_split_mismatch")
+        if train_stream_spec.sequence_length != config.context_length or validation_stream_spec.sequence_length != config.context_length:
+            raise ValueError("stream_sequence_length_must_match_context_length")
+        train_data = val_data = None
+    else:
+        if not validation_texts:
+            raise ValueError("validation_corpus_required")
+        train_data = encode_texts(tokenizer, train_texts)
+        val_data = encode_texts(tokenizer, validation_texts)
+        if train_data.numel() <= config.context_length:
+            raise ValueError("training_tokens_must_exceed_context_length")
+        if val_data.numel() <= config.context_length:
+            raise ValueError("validation_tokens_must_exceed_context_length")
     device = resolve_device(device)
     distributed_state = init_process_group(dconfig, device=device)
     if distributed_state.is_distributed and distributed_state.device.startswith("cuda"):
@@ -758,14 +810,45 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     health = health_monitor
     if health is None and enable_health_checks:
         health = TrainingHealthMonitor()
-    corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
+    if streaming:
+        corpus_hash = sha256_text(
+            "atomic-stream-corpus-v1\n"
+            + (corpus_manifest_hash or "unmanifested")
+            + "\n" + train_stream_spec.fingerprint()
+            + "\n" + validation_stream_spec.fingerprint()
+        )
+    else:
+        corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
+    resume_dataset_state = None
     if resume:
         resume_payload = read_training_checkpoint(resume)["payload"]
         start_step = int(resume_payload.get("step", 0))
+        resume_dataset_state = resume_payload.get("dataset_state")
     else:
+        resume_payload = None
         start_step = 0
+    initial_windows_consumed = 0
+    if streaming and resume_dataset_state is not None:
+        if not isinstance(resume_dataset_state, dict):
+            raise ValueError("invalid_resume_dataset_state")
+        if resume_dataset_state.get("format") != "atomic-stream-dataset-state-v1":
+            raise ValueError("unsupported_resume_dataset_state_format")
+        if resume_dataset_state.get("source_fingerprint") != train_stream_spec.fingerprint():
+            raise ValueError("resume_stream_source_fingerprint_mismatch")
+        initial_windows_consumed = resume_dataset_state.get("windows_consumed")
+        if not isinstance(initial_windows_consumed, int) or isinstance(initial_windows_consumed, bool) or initial_windows_consumed < 0:
+            raise ValueError("invalid_resume_windows_consumed")
+    elif streaming and resume and resume_dataset_state is None:
+        raise ValueError("resume_missing_dataset_state_for_streaming")
+    elif not streaming and resume_dataset_state is not None:
+        raise ValueError("resume_dataset_state_requires_streaming_mode")
     total_steps = start_step + steps
+    if scheduler_total_steps is not None:
+        if (not isinstance(scheduler_total_steps, int) or isinstance(scheduler_total_steps, bool)
+                or scheduler_total_steps < total_steps):
+            raise ValueError("invalid_scheduler_total_steps")
+        total_steps = scheduler_total_steps
     scheduler = build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr_ratio)
     use_scaler = precision == "fp16"
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler) if use_scaler else None
@@ -807,6 +890,34 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     run_started = time.time()
     tokens_per_step = batch_size * config.context_length * grad_accum_steps * max(1, distributed_state.world_size)
 
+    if streaming:
+        train_stream = StreamingTokenWindows(train_stream_spec, tokenizer)
+        train_batcher = StreamBatchIterator(
+            train_stream, batch_size=batch_size, context_length=config.context_length,
+            device=device, skip_windows=initial_windows_consumed,
+        )
+        windows_consumed = train_batcher.windows_consumed
+        committed_windows_consumed = windows_consumed
+    else:
+        train_batcher = None
+        windows_consumed = 0
+        committed_windows_consumed = 0
+
+    def current_dataset_state():
+        if not streaming:
+            return None
+        return {
+            "format": "atomic-stream-dataset-state-v1",
+            "source_fingerprint": train_stream_spec.fingerprint(),
+            "split": "train",
+            "windows_consumed": int(committed_windows_consumed),
+            "sequence_length": int(config.context_length),
+            "tokenizer_hash": tokenizer_hash,
+            "manifest_hash": corpus_manifest_hash,
+            "rank": int(distributed_state.rank),
+            "world_size": int(distributed_state.world_size),
+        }
+
     def save_checkpoint(path, step, metrics):
         if distributed_state.is_distributed:
             state = gather_full_state_dict(model)
@@ -826,6 +937,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             corpus_verified=corpus_verified, grad_checkpointing=grad_checkpointing,
             batch_size=batch_size, learning_rate=learning_rate,
             dataset_manifest_hash=corpus_manifest_hash,
+            dataset_state=current_dataset_state(),
         )
 
     try:
@@ -844,7 +956,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             step_started = time.time()
             try:
                 for _ in range(grad_accum_steps):
-                    if distributed_state.is_distributed:
+                    if streaming:
+                        x, y = train_batcher.next_batch()
+                        windows_consumed = train_batcher.windows_consumed
+                    elif distributed_state.is_distributed:
                         x, y = sample_batch(train_data, batch_size, config.context_length, device,
                                             generator=data_generator)
                     else:
@@ -883,6 +998,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 ) from oom
             scheduler.step()
             last_step = step
+            if streaming:
+                committed_windows_consumed = windows_consumed
             raw_mean = accumulated_loss / grad_accum_steps
             mean_loss = all_reduce_mean_value(raw_mean) if distributed_state.is_distributed else raw_mean
             if health is not None:
@@ -908,7 +1025,20 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 ) * float(gpu_hourly_cost) * max(1, distributed_state.world_size)
                 metrics_common["cost_basis"] = "user_supplied_gpu_hourly_cost"
             if step % eval_interval == 0 or step == total_steps:
-                if distributed_state.is_distributed:
+                if streaming:
+                    metrics = {
+                        "train": evaluate_stream_loss(
+                            model, train_stream_spec, tokenizer, config.context_length,
+                            batch_size, eval_batches, device,
+                            reduce_distributed=distributed_state.is_distributed,
+                        ),
+                        "validation": evaluate_stream_loss(
+                            model, validation_stream_spec, tokenizer, config.context_length,
+                            batch_size, eval_batches, device,
+                            reduce_distributed=distributed_state.is_distributed,
+                        ),
+                    }
+                elif distributed_state.is_distributed:
                     metrics = evaluate_loss(model, train_data, val_data, config.context_length,
                                             batch_size, eval_batches, device, generator=data_generator,
                                             reduce_distributed=True)
@@ -1001,7 +1131,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
 
 def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs=None,
                         tokenizer_out=None, vocab_size=2048, tokenizer_path=None,
-                        **train_kwargs):
+                        streaming=True, **train_kwargs):
     """Protected official flow: verify a manifest, isolate splits, learn tokenizer on train only.
 
     The test split is never passed to training. The tokenizer is learned exclusively
@@ -1017,12 +1147,17 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
     manifest = load_manifest(manifest_path)
     manifest_hash = verify_manifest(manifest)
     assert_no_contamination(manifest)
-    train_texts = [row["text"] for row in manifest.get("train", [])]
-    validation_texts = [row["text"] for row in manifest.get("validation", [])]
-    if not train_texts:
+    train_rows = manifest.get("train", [])
+    validation_rows = manifest.get("validation", [])
+    if not train_rows:
         raise ValueError("manifest_train_split_empty")
-    if not validation_texts:
+    if not validation_rows:
         raise ValueError("manifest_validation_split_empty")
+    if tokenizer_path is not None and streaming:
+        train_texts = []
+    else:
+        train_texts = [row["text"] for row in train_rows]
+    validation_texts = [] if streaming else [row["text"] for row in validation_rows]
     if tokenizer_path is not None and tokenizer_out is not None:
         raise ValueError("tokenizer_path_and_tokenizer_out_are_mutually_exclusive")
     if tokenizer_path is not None:
@@ -1044,9 +1179,21 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         config = AtomicModelConfig(vocab_size=len(tokenizer), **kwargs)
     elif config.vocab_size != len(tokenizer):
         raise ValueError("manifest_tokenizer_vocab_size_mismatch")
+    train_spec = validation_spec = None
+    if streaming:
+        train_spec = resolve_stream_source(
+            manifest_path, manifest, "train", tokenizer, config.context_length,
+            seed=config.seed,
+        )
+        validation_spec = resolve_stream_source(
+            manifest_path, manifest, "validation", tokenizer, config.context_length,
+            seed=config.seed + 1,
+        )
     result = _train_native_impl(
         config, tokenizer, train_texts, validation_texts, output_dir=output_dir,
-        corpus_manifest_hash=manifest_hash, _corpus_verified=True, **train_kwargs,
+        corpus_manifest_hash=manifest_hash, _corpus_verified=True,
+        train_stream_spec=train_spec, validation_stream_spec=validation_spec,
+        **train_kwargs,
     )
     result.update({
         "tokenizer": tokenizer,
@@ -1054,5 +1201,6 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         "manifest_hash": manifest_hash,
         "corpus_verified": True,
         "test_split_used_for_training": False,
+        "streaming": bool(streaming),
     })
     return result

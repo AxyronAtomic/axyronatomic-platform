@@ -76,7 +76,11 @@ class NativeManifestFlowTests(unittest.TestCase):
         self.assertEqual(result["manifest_hash"], self.ingested["manifest"]["manifest_sha256"])
         _, _, passed_train, passed_validation = mocked_train.call_args.args[:4]
         self.assertEqual(passed_train, train_texts)
-        self.assertEqual(passed_validation, [row["text"] for row in self.ingested["manifest"]["validation"]])
+        self.assertEqual(passed_validation, [])
+        stream_train = mocked_train.call_args.kwargs.get("train_stream_spec")
+        stream_validation = mocked_train.call_args.kwargs.get("validation_stream_spec")
+        self.assertTrue(stream_train.path.endswith("train.jsonl"))
+        self.assertTrue(stream_validation.path.endswith("validation.jsonl"))
         self.assertTrue(mocked_train.call_args.kwargs.get("_corpus_verified"))
         self.assertNotIn("corpus_verified", mocked_train.call_args.kwargs)
         self.assertNotIn("test", str(mocked_train.call_args))

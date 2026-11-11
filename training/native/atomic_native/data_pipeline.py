@@ -389,6 +389,212 @@ class StreamingPackedDataset(IterableDataset):
         yield from self._window_stream()
 
 
+@dataclass(frozen=True)
+class StreamSourceSpec:
+    """Resolvable, hash-bound description of one streaming data split."""
+
+    split: str
+    sequence_length: int
+    tokenizer_hash: str
+    manifest_hash: str
+    path: str | None = None
+    path_sha256: str | None = None
+    documents: tuple[CorpusDocument, ...] | None = None
+    seed: int = 42
+    rank: int = 0
+    world_size: int = 1
+    deduplicate: bool = False
+
+    def validate(self) -> None:
+        if self.split not in ("train", "validation", "test"):
+            raise ValueError("invalid_split")
+        if self.sequence_length < 2:
+            raise ValueError("sequence_length_must_be_at_least_two")
+        if self.world_size < 1 or not 0 <= self.rank < self.world_size:
+            raise ValueError("invalid_rank_or_world_size")
+        if self.path is None and self.documents is None:
+            raise ValueError("stream_source_requires_path_or_documents")
+        if self.path is not None and self.documents is not None:
+            raise ValueError("stream_source_must_not_have_path_and_documents")
+
+    def fingerprint(self) -> str:
+        self.validate()
+        body = {
+            "format": "atomic-stream-source-v1",
+            "split": self.split,
+            "sequence_length": self.sequence_length,
+            "tokenizer_hash": self.tokenizer_hash,
+            "manifest_hash": self.manifest_hash,
+            "path_sha256": self.path_sha256,
+            "document_count": None if self.documents is None else len(self.documents),
+            "seed": self.seed,
+            "rank": self.rank,
+            "world_size": self.world_size,
+            "deduplicate": self.deduplicate,
+        }
+        return sha256_text(stable_json(body))
+
+    def document_factory(self):
+        if self.path is not None:
+            return iter_jsonl_documents(self.path)
+        return iter(self.documents or ())
+
+
+class StreamingTokenWindows:
+    """Deterministic, bounded-memory token windows from a split source.
+
+    Documents are sharded by document index for rank/worker isolation. Windows
+    are yielded in file order (no shuffle) so a resume can skip exactly the
+    windows already consumed. Only one window is materialized at a time.
+    """
+
+    def __init__(self, spec: StreamSourceSpec, tokenizer, *,
+                 config: DataPipelineConfig | None = None,
+                 separator_token_id: int | None = None,
+                 separator_text: str | None = "\n\n"):
+        spec.validate()
+        if spec.tokenizer_hash != tokenizer.hash():
+            raise ValueError("stream_tokenizer_hash_mismatch")
+        self.spec = spec
+        self.tokenizer = tokenizer
+        self.config = config or DataPipelineConfig(seed=spec.seed)
+        self.separator_token_id = separator_token_id
+        self.separator_ids = list(tokenizer.encode(separator_text)) if separator_text else []
+
+    def _window_stream(self):
+        pending: list[int] = []
+        index = 0
+        deduper = DeduplicationIndex(self.config) if self.spec.deduplicate else None
+        for document in self.spec.document_factory():
+            if index % self.spec.world_size != self.spec.rank:
+                index += 1
+                continue
+            index += 1
+            if quality_reason(document.text, self.config) is not None:
+                continue
+            if deduper is not None and deduper.check(document.text) is not None:
+                continue
+            ids = self.tokenizer.encode(document.text)
+            if self.separator_token_id is not None:
+                ids = ids + [int(self.separator_token_id)]
+            ids = ids + self.separator_ids
+            pending.extend(ids)
+            while len(pending) >= self.spec.sequence_length + 1:
+                x = torch.tensor(pending[:self.spec.sequence_length], dtype=torch.long)
+                y = torch.tensor(pending[1:self.spec.sequence_length + 1], dtype=torch.long)
+                del pending[:self.spec.sequence_length]
+                yield x, y
+        while len(pending) >= self.spec.sequence_length + 1:
+            x = torch.tensor(pending[:self.spec.sequence_length], dtype=torch.long)
+            y = torch.tensor(pending[1:self.spec.sequence_length + 1], dtype=torch.long)
+            del pending[:self.spec.sequence_length]
+            yield x, y
+
+    def iter_from(self, skip_windows: int = 0):
+        if not isinstance(skip_windows, int) or isinstance(skip_windows, bool) or skip_windows < 0:
+            raise ValueError("invalid_skip_windows")
+        for position, window in enumerate(self._window_stream()):
+            if position >= skip_windows:
+                yield window
+
+    def __iter__(self):
+        return self.iter_from(0)
+
+
+class StreamBatchIterator:
+    """Turns a window stream into device batches and tracks exact position."""
+
+    def __init__(self, stream: StreamingTokenWindows, *, batch_size: int,
+                 context_length: int, device: str, skip_windows: int = 0):
+        if batch_size < 1:
+            raise ValueError("batch_size_must_be_positive")
+        if context_length != stream.spec.sequence_length:
+            raise ValueError("stream_context_length_mismatch")
+        self.stream = stream
+        self.batch_size = batch_size
+        self.context_length = context_length
+        self.device = device
+        self.windows_consumed = int(skip_windows)
+        self._iterator = stream.iter_from(skip_windows)
+
+    def next_batch(self, *, allow_partial=False):
+        items = []
+        for _ in range(self.batch_size):
+            try:
+                items.append(next(self._iterator))
+            except StopIteration as exc:
+                if not allow_partial:
+                    raise ValueError("streaming_dataset_exhausted") from exc
+                break
+        if not items:
+            raise ValueError("streaming_dataset_exhausted")
+        self.windows_consumed += len(items)
+        xs = torch.stack([item[0] for item in items]).to(self.device)
+        ys = torch.stack([item[1] for item in items]).to(self.device)
+        return xs, ys
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolve_stream_source(manifest_path: str, manifest: dict, split: str, tokenizer,
+                          sequence_length: int, *, seed: int = 42,
+                          rank: int = 0, world_size: int = 1,
+                          deduplicate: bool = False) -> StreamSourceSpec:
+    """Prefer hash-verified split JSONL; fall back to manifest rows.
+
+    Split files avoid materializing the corpus text in the trainer. The inline
+    fallback exists for small audited fixtures and is still window-streamed.
+    """
+    if split not in ("train", "validation", "test"):
+        raise ValueError("invalid_split")
+    base_dir = os.path.dirname(os.path.abspath(manifest_path))
+    meta_path = os.path.join(base_dir, "splits.meta.json")
+    tokenizer_hash = tokenizer.hash()
+    manifest_hash = manifest.get("manifest_sha256") or sha256_text(stable_json(manifest))
+    if os.path.exists(meta_path):
+        with open(meta_path, "r", encoding="utf-8") as handle:
+            meta = json.load(handle)
+        if meta.get("manifest_sha256") != manifest_hash:
+            raise ValueError("splits_meta_manifest_hash_mismatch")
+        entry = (meta.get("splits") or {}).get(split)
+        if not entry or not entry.get("path"):
+            raise ValueError(f"splits_meta_missing_split:{split}")
+        path = entry["path"]
+        if not os.path.isabs(path):
+            path = os.path.join(base_dir, path)
+        if not os.path.exists(path):
+            raise ValueError(f"split_file_missing:{split}")
+        digest = _sha256_file(path)
+        if entry.get("sha256") != digest:
+            raise ValueError(f"split_file_digest_mismatch:{split}")
+        return StreamSourceSpec(
+            split=split, sequence_length=sequence_length, tokenizer_hash=tokenizer_hash,
+            manifest_hash=manifest_hash, path=path, path_sha256=digest,
+            seed=seed, rank=rank, world_size=world_size, deduplicate=deduplicate,
+        )
+    rows = manifest.get(split) or []
+    if not rows:
+        raise ValueError(f"corpus_split_empty:{split}")
+    documents = tuple(
+        CorpusDocument(
+            id=row["id"], text=row["text"], source=row["source"], license=row["license"],
+            provenance=row["provenance"], authorization=row["authorization"],
+        )
+        for row in rows
+    )
+    return StreamSourceSpec(
+        split=split, sequence_length=sequence_length, tokenizer_hash=tokenizer_hash,
+        manifest_hash=manifest_hash, documents=documents, seed=seed,
+        rank=rank, world_size=world_size, deduplicate=deduplicate,
+    )
+
+
 def collate_batch(batch):
     xs = torch.stack([item[0] for item in batch])
     ys = torch.stack([item[1] for item in batch])

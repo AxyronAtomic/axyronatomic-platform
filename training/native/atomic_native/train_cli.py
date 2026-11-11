@@ -53,8 +53,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--allow-preflight-blockers", action="store_true",
-                        help="Operator override for a dry run only; never bypasses the 250B lock")
+    parser.add_argument("--streaming", dest="streaming", action="store_true", default=True,
+                        help="Stream hash-verified split files instead of materializing the corpus tensor")
+    parser.add_argument("--no-streaming", dest="streaming", action="store_false",
+                        help="Use the legacy in-memory tensor path (small audited fixtures only)")
     return parser
 
 
@@ -108,11 +110,10 @@ def main(argv=None):
         return report
     if profile.locked:
         raise SystemExit("locked_250b: 250B cannot be launched; dry-run/preflight only")
-    if report["status"] != "PASS" and not args.allow_preflight_blockers:
-        raise SystemExit(
-            "preflight_failed:" + ",".join(report["blockers"]) +
-            " (use --allow-preflight-blockers only for an explicitly authorized run)"
-        )
+    if report["status"] != "PASS":
+        raise SystemExit("preflight_failed:" + ",".join(report["blockers"]))
+    if (args.device or "").startswith("cuda") and "real_gpu_execution" in report["not_verifiable"]:
+        raise SystemExit("preflight_failed:real_gpu_execution_not_verifiable_for_cuda_device")
     if not args.tokenizer:
         raise SystemExit("tokenizer_required_for_profile_training")
 
@@ -123,7 +124,7 @@ def main(argv=None):
     )
     result = train_from_manifest(
         args.manifest, output_dir=args.out_dir, config=profile.config,
-        tokenizer_path=args.tokenizer,
+        tokenizer_path=args.tokenizer, streaming=args.streaming,
         steps=profile.steps, batch_size=profile.batch_size,
         learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
         eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,

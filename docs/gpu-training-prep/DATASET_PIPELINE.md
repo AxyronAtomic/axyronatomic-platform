@@ -2,6 +2,8 @@
 
 Código: `training/native/atomic_native/data_pipeline.py`, `corpus.py`, `dataset.py`. Estado: **PROBADO_EN_CPU**; sin corpus de producción cargado.
 
+> **Entrenamiento conectado (2026-11-11):** `train_from_manifest` resuelve `splits.meta.json` y entrena con `StreamingTokenWindows`/`StreamBatchIterator`: ventanas deterministas, una por vez, sharding por rank, sin tensor de corpus completo, con `dataset_state` en el checkpoint y rechazo de splits alterados por SHA-256.
+
 ## 1. Requisitos por documento
 
 Cada línea JSONL debe contener `id`, `text`, `source`, `license`, `provenance`, `authorization`. `authorization` debe ser una referencia verificable con esquema (`contract:`, `record:`, `permission:`, `grant:`, `https:`, `urn:`, `mailto:`, `doi:`), no una etiqueta genérica. La validación de forma **no** equivale a suficiencia legal.
@@ -58,15 +60,18 @@ manifest = build_pipeline_manifest(packed, split="train", code_sha=git_sha,
 Training con streaming:
 
 ```python
-from atomic_native.data_pipeline import StreamingPackedDataset
-dataset = StreamingPackedDataset("authorized.jsonl", tokenizer, 8192,
-                                 shuffle_buffer=10000, rank=rank, world_size=world_size)
+from atomic_native.data_pipeline import resolve_stream_source, StreamingTokenWindows
+
+train_spec = resolve_stream_source(manifest_path, manifest, "train", tokenizer, 8192)
+stream = StreamingTokenWindows(train_spec, tokenizer)  # una ventana materializada por vez
 ```
+
+`StreamingPackedDataset` sigue disponible para ingestas independientes con shuffle. El trainer oficial usa orden de archivo para que el resume sea exacto.
 
 ## 5. Límites
 
 - No se descarga ningún dataset; el operador aporta archivos locales autorizados.
 - El tokenizer de producción (65.536) debe entrenarse sobre el corpus aprobado; un corpus pequeño no alcanza ese vocabulario.
-- La deduplicación near-dup es heurística y acotada; para corpus masivos se recomienda MinHash/LSH externo verificable.
+- La deduplicación near-dup es heurística y acotada; para corpus masivos se recomienda MinHash/LSH externo verificable. En streaming está desactivada por defecto para mantener memoria acotada y orden determinista; debe hacerse en la etapa de preparación.
 - El registro es local; para producción se debe respaldar junto con los checkpoints.
 - Cualquier cambio de datos exige nueva versión de manifiesto; nunca se sobrescribe una versión histórica.

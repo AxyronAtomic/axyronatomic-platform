@@ -2,11 +2,12 @@
 
 **Fecha de generación:** evidencia en `evidence/gpu-training-prep/master-infra-cpu/evidence.json`.
 **Host de validación:** Linux, 4 vCPU AMD EPYC 9354P, ~15 GiB RAM, Python 3.12.3, `torch 2.15.0+cpu`, `cuda_available=false`.
-**Rama de trabajo:** `feat/gpu-training-master-infra` (sin tocar `main`/`master`).
+**Rama de trabajo:** `fix/gpu-preflight-streaming-remediation` (desde `master`; sin merge).
+**Actualización:** streaming de corpus, tokenizer incremental, preflight obligatorio sin bypass y `dataset_state` en checkpoints. Ver `STREAMING_PREFLIGHT_REMEDIATION_REPORT.md`.
 
 ## 1. Veredicto
 
-- **Infraestructura CPU:** lista y probada.
+- **Infraestructura CPU:** lista y probada (290 tests OK; streaming y recuperación incluidos).
 - **Ejecución GPU:** preparada pero **no verificada**. No hay CUDA, ni multi-GPU, ni NCCL, ni presupuesto autorizado.
 - **Entrenamiento real:** **no iniciado**. No existe modelo entrenado ni checkpoint representativo.
 - **250B / 125K:** objetivos bloqueados hasta cumplir `TRAINING_ACCEPTANCE_CRITERIA.md`.
@@ -25,7 +26,9 @@
 - Monitor de salud, checkpoints por OOM/interrupción, límite de tiempo de pared, coste opcional.
 
 ### PROBADO_EN_CPU
-- Suite nativa completa: **266 tests OK** (`tests/model-native/test_*.py`).
+- Suite nativa completa: **290 tests OK** (`tests/model-native/test_*.py`).
+- Streaming de train/validation desde JSONL con hashes, resume exacto y rechazo de estado manipulado.
+- Tokenizer BPE incremental, roundtrip multilingüe/código y tokens especiales opcionales.
 - Equivalencia KV cache: delta máximo < `1e-4`.
 - Forward real a 128, 512, 1024 y 2048 tokens con modelo smoke.
 - Pre-flight: PASS con manifiesto/tokenizer válidos, BLOCKED sin ellos, FAIL ante desajustes.
@@ -41,7 +44,7 @@
 - Integración TP en modelo y PP (no implementada).
 - Ejecución real a 125K y calidad de recuperación/coherencia.
 - Viabilidad, duración y coste de 250B.
-- Tokenizer de producción de 65.536 tokens (requiere corpus autorizado).
+- Entrenamiento/validación del tokenizer de producción de 65.536 tokens (requiere corpus autorizado; el algoritmo ya lo soporta).
 
 ### PENDIENTE
 - Corpus autorizado de producción y tokenizer.
@@ -57,7 +60,7 @@
 | Sin tokenizer de producción | BLOCKED | Entrenar tokenizer sobre el corpus aprobado |
 | HF sin autenticación | BLOCKED | Token con permisos, fuera de logs |
 | 250B bloqueado | BLOCKED | Evidencia multi-nodo, memoria, contexto, datos y presupuesto |
-| Docker no construido | NOT_VERIFIED | Build en host con Docker y GPU; validar tag CUDA |
+| Docker no construido | NOT_VERIFIED | Build en host con Docker/GPU; validar rueda CUDA efectiva (el índice `cu128` no ofrece 2.15.0) |
 
 ## 4. Cómo reproducir
 
@@ -66,7 +69,7 @@ mods=$(ls tests/model-native/test_*.py | sed 's#/#.#g; s#\.py$##' | tr '\n' ' ')
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest $mods
 
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m atomic_native.evidence \
-  --out /tmp/evidence.json --tests-total 266 --tests-passed 266 \
+  --out /tmp/evidence.json --tests-total 290 --tests-passed 290 \
   --test-command "python -m unittest tests.model-native.test_*"
 ```
 
