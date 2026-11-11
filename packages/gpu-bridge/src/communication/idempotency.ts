@@ -105,6 +105,57 @@ function didChangeRows(result: unknown): boolean {
 }
 
 /**
+ * Executes SQLite report effects and stores the terminal idempotent response
+ * under one BEGIN IMMEDIATE transaction. The callback must be synchronous and
+ * must perform only database work on this SQLite connection.
+ *
+ * Nested controller/nonce transactions use SQLite savepoints; if the lease
+ * check or terminal response update fails, the entire outer transaction rolls
+ * back, including checkpoint/job mutations and nonce consumption.
+ */
+export function executeSqliteIdempotentEffect<T>(
+  db: AppDb,
+  workerSessionId: string,
+  requestId: string,
+  ownerTokenValue: string,
+  operation: () => { status: number; body: unknown; value: T },
+  ttlMs = DEFAULT_TTL_MS,
+): { committed: true; status: number; body: unknown; value: T } | { committed: false } {
+  if (!Number.isSafeInteger(ttlMs) || ttlMs < 60_000) throw new Error("idempotency_policy_invalid");
+  return asImmediateTx(db, () => {
+    const now = new Date();
+    const row = db.select().from(protocolIdempotency).where(and(
+      eq(protocolIdempotency.workerSessionId, workerSessionId),
+      eq(protocolIdempotency.requestId, requestId),
+    )).get();
+    if (!row || row.status !== "processing" || row.ownerToken !== ownerTokenValue ||
+        !row.leaseExpiresAt || row.leaseExpiresAt <= now) return { committed: false } as const;
+
+    const outcome = operation();
+    const completedAt = new Date();
+    const expiresAt = new Date(completedAt.getTime() + ttlMs);
+    const updated = db.update(protocolIdempotency).set({
+      status: "completed" as any,
+      responseStatus: outcome.status,
+      responseJson: JSON.stringify(outcome.body),
+      ownerToken: null as any,
+      leaseExpiresAt: null as any,
+      recordExpiresAt: expiresAt,
+      expiresAt: expiresAt as any,
+      updatedAt: completedAt,
+    } as any).where(and(
+      eq(protocolIdempotency.workerSessionId, workerSessionId),
+      eq(protocolIdempotency.requestId, requestId),
+      eq(protocolIdempotency.ownerToken as any, ownerTokenValue),
+      eq(protocolIdempotency.status, "processing" as any),
+      gt(protocolIdempotency.leaseExpiresAt as any, completedAt),
+    )).run();
+    if (!didChangeRows(updated)) throw new Error("idempotency_lease_lost");
+    return { committed: true, ...outcome } as const;
+  });
+}
+
+/**
  * Returns true only when this owner successfully committed the terminal response.
  * A false result means the lease expired, ownership changed, or the row was already terminal.
  */

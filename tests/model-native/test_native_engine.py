@@ -13,9 +13,11 @@ import torch
 
 from atomic_native.config import AtomicModelConfig
 from atomic_native.tokenizer import ByteBPETokenizer
-from atomic_native.torch_model import AtomicTorchDecoder
+from atomic_native.torch_model import AtomicTorchDecoder, MoeFeedForward
 from atomic_native.torch_train import (
     build_scheduler,
+    evaluate_loss,
+    evaluate_stream_loss,
     load_training_checkpoint,
     read_training_checkpoint,
     save_training_checkpoint,
@@ -46,6 +48,75 @@ def validation_texts():
 
 def make_tokenizer(texts=None):
     return ByteBPETokenizer.train(texts or training_texts(), vocab_size=280)
+
+
+
+class EvaluationMetricTests(unittest.TestCase):
+    class ModelWithRouterAuxiliaryLoss:
+        def __init__(self):
+            self.last_aux_loss = torch.tensor(100.0)
+            self.training = True
+
+        def eval(self):
+            self.training = False
+
+        def train(self):
+            self.training = True
+
+        def __call__(self, inputs, targets):
+            return None, torch.tensor(2.5)
+
+    def test_evaluation_loss_excludes_moe_router_auxiliary_loss(self):
+        model = self.ModelWithRouterAuxiliaryLoss()
+        data = torch.arange(16, dtype=torch.long)
+        result = evaluate_loss(
+            model, data, data, context_length=2, batch_size=1,
+            batches=1, device="cpu",
+        )
+        self.assertEqual(result["train"], 2.5)
+        self.assertEqual(result["validation"], 2.5)
+        self.assertTrue(model.training)
+
+    def test_stream_evaluation_loss_excludes_moe_router_auxiliary_loss(self):
+        model = self.ModelWithRouterAuxiliaryLoss()
+
+        class FakeIterator:
+            def next_batch(self, allow_partial=True):
+                batch = torch.ones((2, 2), dtype=torch.long)
+                return batch, batch
+
+        with mock.patch("atomic_native.torch_train.StreamingTokenWindows"):
+            with mock.patch("atomic_native.torch_train.StreamBatchIterator", return_value=FakeIterator()):
+                result = evaluate_stream_loss(
+                    model, spec=object(), tokenizer=object(), context_length=2,
+                    batch_size=2, batches=1, device="cpu",
+                )
+        self.assertEqual(result, 2.5)
+        self.assertTrue(model.training)
+
+
+class MoeArchitectureTests(unittest.TestCase):
+    def test_router_auxiliary_loss_normalizes_top_k_assignment_frequency(self):
+        config = tiny_config()
+        config.n_routed_experts = 4
+        config.n_shared_experts = 1
+        config.n_activated_experts = 2
+        config.moe_router_aux_loss_coef = 1.0
+        config.moe_router_z_loss_coef = 0.0
+        config.validate()
+
+        moe = MoeFeedForward(config)
+        moe.eval()
+        inputs = torch.randn(2, 3, config.d_model)
+        moe(inputs)
+
+        metrics = moe.last_router_metrics
+        token_count = inputs.shape[0] * inputs.shape[1]
+        importance = metrics["routed_expert_prob_mass"] / token_count
+        load = metrics["routed_expert_counts"] / (token_count * config.n_activated_experts)
+        expected = config.n_routed_experts * torch.sum(importance * load)
+        self.assertTrue(torch.allclose(metrics["router_aux_loss"], expected, atol=1e-6))
+        self.assertTrue(torch.allclose(moe.last_aux_loss, expected, atol=1e-6))
 
 
 class NativeConfigTests(unittest.TestCase):
@@ -127,6 +198,39 @@ class NativeArchitectureTests(unittest.TestCase):
         ids = torch.tensor([[1, 2, 3]], dtype=torch.long)
         output = model.generate(ids, max_new_tokens=2, temperature=0.8, top_k=10, top_p=0.9)
         self.assertEqual(tuple(output.shape), (1, 5))
+
+    def test_dynamic_rope_cache_uses_one_fixed_context(self):
+        config = AtomicModelConfig(
+            vocab_size=280, context_length=4, max_context_length=12,
+            n_layers=1, d_model=16, n_heads=2, d_ff=32, seed=11,
+            position_encoding="rope", rope_scaling_type="dynamic",
+        )
+        model = AtomicTorchDecoder(config)
+        prompt = torch.tensor([[1, 2, 3]], dtype=torch.long)
+
+        with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
+            model.forward_with_cache(prompt, use_cache=True)
+
+        _, cache = model.forward_with_cache(
+            prompt, use_cache=True, rope_context_length=8
+        )
+        self.assertEqual(cache.rope_context_length, 8)
+        next_token = torch.tensor([[4]], dtype=torch.long)
+        logits, next_cache = model.forward_with_cache(
+            next_token, past_key_values=cache, use_cache=True,
+            rope_context_length=8,
+        )
+        self.assertEqual(tuple(logits.shape), (1, 1, config.vocab_size))
+        self.assertEqual(next_cache.rope_context_length, 8)
+
+        with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_context_length_mismatch"):
+            model.forward_with_cache(
+                next_token, past_key_values=cache, use_cache=True,
+                rope_context_length=9,
+            )
+
+        generated = model.generate(prompt, max_new_tokens=3)
+        self.assertEqual(tuple(generated.shape), (1, 6))
         for kwargs, error in (
             ({"top_p": 0}, "top_p_must_be_in_open_closed_unit_interval"),
             ({"top_p": 1.5}, "top_p_must_be_in_open_closed_unit_interval"),
@@ -330,7 +434,7 @@ class NativeTrainingTests(unittest.TestCase):
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
                     "min_lr_ratio": 0.1, "grad_checkpointing": False,
                     "batch_size": 0, "sequence_length": config.context_length,
-                    "learning_rate": 0.0, "corpus_verified": False,
+                    "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                 },
             )
             restored_state = restored_scaler.state_dict()
@@ -346,7 +450,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
             with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
@@ -358,7 +462,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
             no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
@@ -376,7 +480,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
             fp32_path = os.path.join(td, "fp32.pt")
@@ -394,7 +498,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
     def test_public_save_cannot_mark_corpus_verified(self):

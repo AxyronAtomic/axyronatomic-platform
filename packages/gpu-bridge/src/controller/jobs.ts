@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { auditLog, jobAuthorizations, protocolIdempotency, trainingCheckpoints, trainingExperiments, trainingJobs, workerSessions } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 import type { NativeModelConfig } from "../types.ts";
@@ -22,7 +22,12 @@ export function createWorker(db: AppDb, actorUserId: string, input: { provider: 
 export function registerWorkerSession(db: AppDb, id: string, hardware: unknown, tokenHash?: string, tokenTtlHours = 24) {
   if (!Number.isInteger(tokenTtlHours) || tokenTtlHours < 1 || tokenTtlHours > 168) throw new Error("invalid_token_ttl");
   const now = new Date(); const tokenExpiresAt = new Date(now.getTime() + tokenTtlHours * 3600_000);
-  db.update(workerSessions).set({ status: "registered", readiness: "prepared", hardwareJson: JSON.stringify(hardware || {}), tokenHash, tokenExpiresAt, tokenRevokedAt: null as any, lastHeartbeatAt: now, updatedAt: now }).where(eq(workerSessions.id, id)).run();
+  // Revocation is terminal for this worker identity. Re-enrollment must create a new session.
+  const changed = db.update(workerSessions).set({
+    status: "registered", readiness: "prepared", hardwareJson: JSON.stringify(hardware || {}),
+    tokenHash, tokenExpiresAt, tokenRevokedAt: null as any, lastHeartbeatAt: now, updatedAt: now,
+  }).where(and(eq(workerSessions.id, id), ne(workerSessions.status, "revoked"))).run();
+  if (Number((changed as any)?.changes ?? 0) !== 1) throw new Error("worker_not_found_or_revoked");
 }
 
 export function revokeWorkerSession(db: AppDb, actorUserId: string, id: string) {
@@ -129,7 +134,15 @@ export function rotateWorkerSessionToken(db: AppDb, actorUserId: string, workerS
   db.transaction((tx) => {
     const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
     if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
-    tx.update(workerSessions).set({ tokenHash: hashWorkerToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null as any, tokenRotatedAt: now, updatedAt: now }).where(eq(workerSessions.id, workerSessionId)).run();
+    // Revoke and rotate are competing lifecycle transitions. Fence the write so
+    // a stale rotation cannot clear a revocation committed after the initial read.
+    const changed = tx.update(workerSessions).set({ tokenHash: hashWorkerToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null as any, tokenRotatedAt: now, updatedAt: now })
+      .where(and(
+        eq(workerSessions.id, workerSessionId),
+        ne(workerSessions.status, "revoked"),
+        isNull(workerSessions.tokenRevokedAt),
+      )).run();
+    if (Number((changed as any)?.changes ?? 0) !== 1) throw new Error("worker_not_authorized");
     tx.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).run();
     tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.worker_token_rotated", targetType: "worker_session", targetId: workerSessionId, createdAt: now }).run();
   });

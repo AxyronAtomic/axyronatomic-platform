@@ -8,10 +8,12 @@ export function inspectGpuBridgeBoundary(db: AppDb) {
   const experiments = db.select().from(trainingExperiments).orderBy(desc(trainingExperiments.createdAt)).limit(20).all();
   const jobs = db.select().from(trainingJobs).orderBy(desc(trainingJobs.createdAt)).limit(20).all();
   const checkpoints = db.select().from(trainingCheckpoints).orderBy(desc(trainingCheckpoints.createdAt)).limit(20).all();
+  // The AEE inspection boundary is read-only, but must not expose worker credentials.
+  const safeWorkers = workers.map(({ tokenHash: _tokenHash, ...worker }) => worker);
   return {
     ok: true, boundary: "read_only_integration", executesTraining: false, realSessionValidated: false,
     counts: { workers: workers.length, experiments: experiments.length, jobs: jobs.length, checkpoints: checkpoints.length },
-    workers, experiments, jobs, checkpoints,
+    workers: safeWorkers, experiments, jobs, checkpoints,
     note: "AEE inspecciona estado GPU Bridge existente sin duplicar control ni ejecutar entrenamiento real.",
   };
 }

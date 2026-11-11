@@ -42,6 +42,7 @@ from .distributed_train import (
     gather_full_state_dict,
     gather_full_optimizer_state_dict,
     all_reduce_mean_value,
+    any_rank_true,
     all_gather_objects,
     cleanup_process_group,
 )
@@ -113,12 +114,9 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
         losses = []
         for _ in range(batches):
             x, y = sample_batch(data, batch_size, context_length, device, generator=generator)
+            # Evaluation reports language-model loss only. The router auxiliary
+            # objective is a training regularizer and must not affect perplexity.
             _, loss = model(x, y)
-            aux = getattr(model, "last_aux_loss", None)
-            if aux is None:
-                aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
-            if aux is not None:
-                loss = loss + aux
             if not torch.isfinite(loss).item():
                 raise ValueError("non_finite_evaluation_loss")
             losses.append(float(loss.item()))
@@ -156,12 +154,9 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
             if str(exc) != "streaming_dataset_exhausted" or require_full_batches:
                 raise
             break
+        # Keep validation/test loss comparable across models: report the
+        # token-prediction objective, not the MoE router training regularizer.
         _, loss = model(x, y)
-        aux = getattr(model, "last_aux_loss", None)
-        if aux is None:
-            aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
-        if aux is not None:
-            loss = loss + aux
         if not torch.isfinite(loss).item():
             raise ValueError("non_finite_evaluation_loss")
         examples = int(x.shape[0])
@@ -1145,7 +1140,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
 
     try:
         for step in range(start_step + 1, start_step + steps + 1):
-            if max_wall_clock_seconds is not None and (time.time() - run_started) >= max_wall_clock_seconds:
+            if max_wall_clock_seconds is not None and any_rank_true(
+                (time.time() - run_started) >= max_wall_clock_seconds
+            ):
                 interrupted = True
                 if save_interrupt:
                     save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"),
@@ -1184,7 +1181,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     accumulated_loss += float(loss.item())
                 if scaler is not None:
                     scaler.unscale_(optimizer)
-                grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
+                if distributed_state.is_distributed and dconfig.strategy == "fsdp":
+                    grad_norm = float(model.clip_grad_norm_(max_grad_norm))
+                else:
+                    grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
                 if health is not None:
                     health.observe_grad_norm(step, grad_norm)
                 if scaler is not None:
@@ -1193,7 +1193,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 else:
                     optimizer.step()
             except torch.cuda.OutOfMemoryError as oom:
-                if save_interrupt and save_interrupt_on_oom:
+                # Checkpoint gathering is collective under DDP/FSDP. A rank-local
+                # OOM must never enter those collectives while peers may be stuck
+                # in forward/backward; fail closed for distributed jobs.
+                if not distributed_state.is_distributed and save_interrupt and save_interrupt_on_oom:
                     try:
                         save_checkpoint(os.path.join(output_dir, "checkpoint-oom.pt"),
                                         max(start_step, last_step),
@@ -1274,7 +1277,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 })
     except KeyboardInterrupt:
         interrupted = True
-        if save_interrupt:
+        # In distributed mode this save performs state-dict collectives. A
+        # rank-local interrupt cannot safely assume every peer reached them.
+        if save_interrupt and not distributed_state.is_distributed:
             save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), max(start_step, last_step),
                             {"interrupted": True, "grad_checkpointing": grad_checkpointing,
                              "batch_size": batch_size, "sequence_length": config.context_length,

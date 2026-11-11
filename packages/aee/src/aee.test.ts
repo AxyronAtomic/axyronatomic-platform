@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { createDb, migrateSchema, users } from "@axyron/db";
+import { createDb, migrateSchema, users, workerSessions } from "@axyron/db";
 import { coordinateAction, ensureCoreState, getSummary, setCoreMode } from "./core/atomic-core.ts";
 import { listMemory, putMemory } from "./memory/memory.ts";
+import { inspectGpuBridgeBoundary } from "./integration/gpu-bridge-boundary.ts";
 
 function setup() {
   const p = `/tmp/opencode/axyron-aee-${randomUUID()}.sqlite`;
@@ -60,5 +61,28 @@ test("AEE GPU Bridge boundary is read-only and does not execute training", () =>
   assert.equal(r.ok, true);
   assert.equal((r.integration as any).boundary, "read_only_integration");
   assert.equal((r.integration as any).executesTraining, false);
+  sqlite.close();
+});
+
+test("AEE GPU Bridge inspection redacts worker token hashes", () => {
+  const { db, sqlite } = setup();
+  const now = new Date();
+  const tokenHash = "sensitive-worker-token-hash";
+  db.insert(workerSessions).values({
+    id: randomUUID(),
+    provider: "colab",
+    label: "boundary-test-worker",
+    status: "registered",
+    readiness: "prepared",
+    tokenHash,
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+
+  const result = inspectGpuBridgeBoundary(db);
+  assert.equal(result.workers.length, 1);
+  assert.equal(result.workers[0].label, "boundary-test-worker");
+  assert.equal("tokenHash" in result.workers[0], false);
+  assert.doesNotMatch(JSON.stringify(result), new RegExp(tokenHash));
   sqlite.close();
 });

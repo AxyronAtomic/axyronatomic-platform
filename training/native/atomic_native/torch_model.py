@@ -92,9 +92,9 @@ class RotaryEmbedding(nn.Module):
             )
         return self._base_inv_freq.to(device)
 
-    def forward(self, seq_len: int, offset: int = 0, device=None, dtype=None):
+    def forward(self, seq_len: int, offset: int = 0, device=None, dtype=None, scale_seq_len: int | None = None):
         device = device or self.inv_freq.device
-        inv_freq = self._inv_freq_for(offset + seq_len, device)
+        inv_freq = self._inv_freq_for(scale_seq_len or (offset + seq_len), device)
         positions = torch.arange(offset, offset + seq_len, device=device, dtype=torch.float32)
         if self.scaling_type == "linear" and self.scaling_factor != 1.0:
             positions = positions / self.scaling_factor
@@ -214,7 +214,10 @@ class CausalSelfAttention(nn.Module):
 
         if self.attention_backend in ("math", "conventional"):
             self.last_kernel = "manual_math"
-            y = _manual_attention(q, k, v, attn_mask, self.dropout if self.training else 0.0)
+            manual_mask = attn_mask
+            if is_causal:
+                manual_mask = torch.ones(length, k.size(2), dtype=torch.bool, device=x.device).tril()
+            y = _manual_attention(q, k, v, manual_mask, self.dropout if self.training else 0.0)
         else:
             self.last_kernel = "sdpa_dispatch"
             k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
@@ -344,7 +347,10 @@ class MoeFeedForward(nn.Module):
             combined.index_add_(0, token_positions, expert_output * expert_weight)
 
         importance = probs.mean(dim=0)
-        load = expert_counts / max(1.0, float(token_count))
+        # Normalize assignment frequency over all top-k routing slots. Without
+        # the top-k divisor, the auxiliary balancing objective is inflated by k.
+        assignment_slots = token_count * self.n_activated_experts
+        load = expert_counts / max(1.0, float(assignment_slots))
         aux_loss = (float(self.n_routed_experts) * (importance * load).sum()).to(dtype)
         z_loss = torch.logsumexp(logits, dim=-1).pow(2).mean().to(dtype)
         total_aux = aux_loss * self.aux_loss_coef + z_loss * self.z_loss_coef
@@ -388,6 +394,14 @@ class TransformerBlock(nn.Module):
         return x, present
 
 
+class KVCache(list):
+    """Layer KV tensors plus the fixed RoPE context used to encode their keys."""
+
+    def __init__(self, rope_context_length: int | None = None):
+        super().__init__()
+        self.rope_context_length = rope_context_length
+
+
 class AtomicTorchDecoder(nn.Module):
     """Native causal decoder initialized from random normal weights."""
 
@@ -421,7 +435,8 @@ class AtomicTorchDecoder(nn.Module):
                 self.lm_head = None
             else:
                 self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
-            torch.manual_seed(config.seed)
+            # Parameters are initialized on CPU; avoid mutating CUDA RNG state.
+            torch.random.default_generator.manual_seed(config.seed)
             self.apply(self._init_weights)
             nn.init.normal_(self.token_embedding.weight, mean=0.0, std=config.init_std)
             if self.position_embedding is not None:
@@ -483,7 +498,7 @@ class AtomicTorchDecoder(nn.Module):
             return self.lm_head(hidden)
         return F.linear(hidden, self.token_embedding.weight)
 
-    def _embed(self, input_ids, past_len=0):
+    def _embed(self, input_ids, past_len=0, rope_context_length=None):
         length = input_ids.shape[1]
         x = self.token_embedding(input_ids)
         cos = sin = None
@@ -493,7 +508,8 @@ class AtomicTorchDecoder(nn.Module):
                 raise ValueError("sequence_exceeds_context_length")
             x = x + self.position_embedding(positions)[None, :, :]
         else:
-            cos, sin = self.rotary(length, offset=past_len, device=input_ids.device, dtype=x.dtype)
+            cos, sin = self.rotary(length, offset=past_len, device=input_ids.device, dtype=x.dtype,
+                                  scale_seq_len=rope_context_length)
         return x, cos, sin
 
     def _validate_input_ids(self, input_ids):
@@ -522,15 +538,44 @@ class AtomicTorchDecoder(nn.Module):
         self.last_router_metrics = self.router_metrics()
         return aux
 
-    def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False):
+    def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False,
+                           rope_context_length: int | None = None):
         self._validate_input_ids(input_ids)
         past_len = 0
         if past_key_values:
             past_len = past_key_values[0][0].size(2)
-        if past_len + input_ids.shape[1] > self.config.effective_max_context_length:
+        total_length = past_len + input_ids.shape[1]
+        if total_length > self.config.effective_max_context_length:
             raise ValueError("sequence_exceeds_context_length")
-        x, cos, sin = self._embed(input_ids, past_len=past_len)
-        present = [] if use_cache else None
+
+        # Dynamic/NTK RoPE must use one scale for every key stored in a cache.
+        # Changing the scale mid-generation would make cached keys inconsistent
+        # with newly encoded queries/keys.
+        dynamic_rope = (
+            self.position_embedding is None
+            and self.config.rope_scaling_type in ("ntk", "dynamic")
+        )
+        cached_rope_context = getattr(past_key_values, "rope_context_length", None)
+        if dynamic_rope and past_len > 0:
+            if cached_rope_context is None:
+                raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+            if rope_context_length is None:
+                rope_context_length = cached_rope_context
+            elif rope_context_length != cached_rope_context:
+                raise ValueError("cached_dynamic_rope_context_length_mismatch")
+        elif dynamic_rope and use_cache and rope_context_length is None:
+            raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
+
+        if rope_context_length is not None:
+            if (not isinstance(rope_context_length, int) or isinstance(rope_context_length, bool)
+                    or rope_context_length < total_length
+                    or rope_context_length > self.config.effective_max_context_length):
+                raise ValueError("invalid_rope_context_length")
+
+        x, cos, sin = self._embed(
+            input_ids, past_len=past_len, rope_context_length=rope_context_length
+        )
+        present = KVCache(rope_context_length) if use_cache else None
         aux = None
         for index, block in enumerate(self.blocks):
             past = past_key_values[index] if past_key_values is not None else None
@@ -598,10 +643,17 @@ class AtomicTorchDecoder(nn.Module):
     def _generate_loop(self, input_ids, max_new_tokens, temperature, top_k, top_p, eos_token_id):
         past = None
         next_input = input_ids
+        rope_context_length = min(
+            self.config.effective_max_context_length,
+            input_ids.shape[1] + max_new_tokens,
+        )
         for _ in range(max_new_tokens):
             if next_input.shape[1] + (0 if past is None else past[0][0].size(2)) > self.config.effective_max_context_length:
                 break
-            logits, past = self.forward_with_cache(next_input, past_key_values=past, use_cache=True)
+            logits, past = self.forward_with_cache(
+                next_input, past_key_values=past, use_cache=True,
+                rope_context_length=rope_context_length,
+            )
             logits = logits[:, -1, :] / float(temperature)
             if top_k is not None:
                 values, _ = torch.topk(logits, min(top_k, logits.size(-1)))

@@ -60,15 +60,15 @@
 - Sin ejecución de pruebas dependientes de CUDA/GPU física, NCCL, multi-GPU, entrenamiento real, o hardware específico (no disponible / fuera de alcance CPU-only).
 
 ## 8. Errores encontrados y correcciones realizadas
-1. **`test_gpu_prep_hardening_v2_regressions.RNGRestoreStrictnessTests` (6 tests) — mismatch `learning_rate` antes de aserción RNG**  
-   - **Causa:** `_make_checkpoint` guardaba con `save_training_checkpoint` (default `learning_rate=0.0`) pero `_base_training_config()` exige `learning_rate=1e-3`; la validación estricta de config (H2, reforzada en HEAD) rechazaba correctamente con `resume_training_config_mismatch:learning_rate:expected=0.0:got=0.001`, impidiendo alcanzar los escenarios RNG (missing/corrupt python/torch, numpy restore, CUDA RNG sin CUDA, device-count mismatch simulado).  
-   - **Corrección (local, no commit):** `tests/model-native/test_gpu_prep_hardening_v2_regressions.py` — guardar checkpoint RNG con `learning_rate=1e-3` y sincronizar `manifest['training']/['critical_state']` tras mutaciones de payload para mantener integridad de lectura. Sin debilitar aserciones de seguridad/RNG.  
-   - **Regresión:** los mismos 6 tests + nuevo `test_cuda_rng_device_count_mismatch_is_rejected` (mock) pasan verificando los rechazos/estados RNG previstos.  
+1. **`test_gpu_prep_hardening_v2_regressions.RNGRestoreStrictnessTests` (6 tests) — mismatch `learning_rate` antes de aserción RNG**
+   - **Causa:** `_make_checkpoint` guardaba con `save_training_checkpoint` (default `learning_rate=0.0`) pero `_base_training_config()` exige `learning_rate=1e-3`; la validación estricta de config (H2, reforzada en HEAD) rechazaba correctamente con `resume_training_config_mismatch:learning_rate:expected=0.0:got=0.001`, impidiendo alcanzar los escenarios RNG (missing/corrupt python/torch, numpy restore, CUDA RNG sin CUDA, device-count mismatch simulado).
+   - **Corrección (local, no commit):** `tests/model-native/test_gpu_prep_hardening_v2_regressions.py` — guardar checkpoint RNG con `learning_rate=1e-3` y sincronizar `manifest['training']/['critical_state']` tras mutaciones de payload para mantener integridad de lectura. Sin debilitar aserciones de seguridad/RNG.
+   - **Regresión:** los mismos 6 tests + nuevo `test_cuda_rng_device_count_mismatch_is_rejected` (mock) pasan verificando los rechazos/estados RNG previstos.
    - **Re-ejecución:** suite v2 regressions **29/29 OK**.
 
-2. **`test_native_engine.NativeTrainingTests.test_fp16_checkpoint_round_trip_restores_grad_scaler` — `resume_training_config_missing_current_keys:learning_rate`**  
-   - **Causa:** la recuperación estricta en HEAD requiere `learning_rate` como clave crítica en `training_config` actual; el test no la incluía en sus bloques de config.  
-   - **Corrección (local, no commit):** `tests/model-native/test_native_engine.py` — añadido `learning_rate` a los `training_config` del test (preservando semántica/valores esperados de cada caso).  
+2. **`test_native_engine.NativeTrainingTests.test_fp16_checkpoint_round_trip_restores_grad_scaler` — `resume_training_config_missing_current_keys:learning_rate`**
+   - **Causa:** la recuperación estricta en HEAD requiere `learning_rate` como clave crítica en `training_config` actual; el test no la incluía en sus bloques de config.
+   - **Corrección (local, no commit):** `tests/model-native/test_native_engine.py` — añadido `learning_rate` a los `training_config` del test (preservando semántica/valores esperados de cada caso).
    - **Re-ejecución:** `test_native_engine` **18/18 OK**, `discover test_native*.py` **55/55 OK**.
 
 No se detectaron defectos de producto que requirieran corrección de código fuente dentro del alcance; los fallos se debieron a desalineación de fixtures/tests con el endurecimiento estricto introducido en `ea65269`.
@@ -76,7 +76,7 @@ No se detectaron defectos de producto que requirieran corrección de código fue
 ## 9. Evidencias obtenidas
 - **Checkout/versión:** HEAD `ea65269f803fdae7b5c25d7888aa3096b0dbaf35` verificado; fast-forward desde `94c15a8`.
 - **Config estricta checkpoints:** rechazos verificados en v2 regressions (`resume_requires_training_config_in_strict_mode`, claves actuales/almacenadas faltantes incl. `warmup_steps`/`learning_rate`, `resume_training_config_mismatch:*`), checks de modelo/config/optimizer/scheduler, recovery no reproducible si incompleto.
-- **RNG:** restauración Python/NumPy/torch CPU, detección de ausentes/corruptos, rechazo en modo estricto, legacy explícito con estado `PARTIAL`/incompleto; NumPy: fallo no silenciado (en entorno sin NumPy se rechaza restauración no verificable en estricto según implementación/tests). 
+- **RNG:** restauración Python/NumPy/torch CPU, detección de ausentes/corruptos, rechazo en modo estricto, legacy explícito con estado `PARTIAL`/incompleto; NumPy: fallo no silenciado (en entorno sin NumPy se rechaza restauración no verificable en estricto según implementación/tests).
 - **RNG CUDA (simulado, mocks, sin GPU física):** desajuste de número de dispositivos CUDA guardados/disponibles rechazado; estados incompatibles/no verificables sin CUDA manejados; **no** se marca restauración CUDA verificada sin CUDA real. *Prueba simulada, no validación física.*
 - **Recursos/memoria:** separación estimada/provista/medida y backends solicitado/disponible/seleccionado/verificado ejercitada por suites de hardening/v2/preflight (CPU).
 - **Evidencias/checkpoints:** hashes/manifests/integridad/lineage/estados de recuperación y artefactos ausentes/corruptos cubiertos por suites nativas/hardening; sin declarar verificado binario no disponible.

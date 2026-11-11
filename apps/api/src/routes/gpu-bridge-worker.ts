@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
 import {
-  verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction,
+  verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, assertWorkerActive,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
-  claimIdempotentRequest, completeIdempotentRequest, failIdempotentRequest, abandonIdempotentRequest, consumeProtocolNonce, actionForMessageType,
+  claimIdempotentRequest, executeSqliteIdempotentEffect, failIdempotentRequest, consumeProtocolNonce, actionForMessageType,
 } from "@axyron/gpu-bridge";
 
 export const gpuBridgeWorker = new Hono();
@@ -23,7 +23,7 @@ function bridgeErrorStatus(msg: string) {
   if (/idempotency_key_required/.test(msg)) return 400;
   if (/postgres_unavailable|connection terminated|ECONNREFUSED|timeout|database|query_failed/i.test(msg)) return 503;
   if (/invalid_|job_id_required/.test(msg)) return 400;
-  if (/replay|conflict|nonce/.test(msg)) return 409;
+  if (/replay|conflict|nonce|lease_lost/.test(msg)) return 409;
   return 403;
 }
 function claimConflictStatus(reason: string) {
@@ -115,29 +115,40 @@ gpuBridgeWorker.post("/report", async (c) => {
     if (claim.kind === "conflict") return c.json({ ok: false, error: claim.reason, requestId: env.requestId }, claimConflictStatus(claim.reason) as any);
     if (claim.kind === "processing") return c.json({ ok: false, error: "idempotency_processing", requestId: env.requestId, retryable: claim.retryable }, 409);
     ownerToken = claim.ownerToken;
-    if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId, 10 * 60_000, claim.recovered === true)) {
-      abandonIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken); ownerToken = null;
-      return c.json({ ok: false, error: "replay_detected", requestId: env.requestId }, 409);
+
+    const committed = executeSqliteIdempotentEffect(
+      getDb(), r.worker.id, env.requestId, ownerToken,
+      () => {
+        // Re-check worker lifecycle under the same write transaction. The
+        // preflight token check alone can race with an administrator revoking
+        // a worker between authentication and report execution.
+        const currentWorker = getDb().select().from(workerSessions).where(eq(workerSessions.id, r.worker.id)).get();
+        if (!currentWorker?.tokenHash) throw new Error("worker_not_authorized");
+        assertWorkerActive(currentWorker);
+        // Nonce consumption, authorization, job/checkpoint mutation and the
+        // terminal idempotency response share one SQLite transaction.
+        if (!consumeProtocolNonce(getDb(), r.worker.id, env.nonce, env.requestId, 10 * 60_000, claim.recovered === true)) {
+          const body = { ok: false, error: "replay_detected", requestId: env.requestId };
+          return { status: 409, body, value: null };
+        }
+        const action = actionForMessageType(env.type as any);
+        if (env.jobId) authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action);
+        if (env.type === "job.checkpoint" && env.jobId) {
+          const p = z.object({ step: z.number().int().nonnegative().optional(), uri: z.string().max(2048).optional(), sha256: z.string().max(128).optional(), bytes: z.number().int().nonnegative().max(1024*1024*1024*64).optional(), verified: z.boolean().default(false), transferred: z.boolean().default(false), meta: z.unknown().optional() }).parse(env.payload);
+          recordCheckpoint(getDb(), { jobId: env.jobId, workerSessionId: r.worker.id, ...p });
+        } else if (["job.report","job.complete","job.fail","job.accept","job.cancel"].includes(env.type) && env.jobId) {
+          const status = env.type === "job.complete" ? "completed" : env.type === "job.fail" ? "failed" : env.type === "job.accept" ? "running" : env.type === "job.cancel" ? "canceled" : "running";
+          updateJobStatus(getDb(), env.jobId, status, { metrics: env.payload, error: (env.payload as any)?.error }, { workerSessionId: r.worker.id, action });
+        }
+        const body = { ok: true, accepted: true, requestId: env.requestId, idempotent: true };
+        return { status: 200, body, value: null };
+      },
+    );
+    if (!committed.committed) {
+      return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: true, outcome: "not_executed" }, 409);
     }
-    const action = actionForMessageType(env.type as any);
-    if (env.jobId) authorizeWorkerJobAction(getDb(), r.worker.id, env.jobId, action);
-    if (env.type === "job.checkpoint" && env.jobId) {
-      const p = z.object({ step: z.number().int().nonnegative().optional(), uri: z.string().max(2048).optional(), sha256: z.string().max(128).optional(), bytes: z.number().int().nonnegative().max(1024*1024*1024*64).optional(), verified: z.boolean().default(false), transferred: z.boolean().default(false), meta: z.unknown().optional() }).parse(env.payload);
-      recordCheckpoint(getDb(), { jobId: env.jobId, workerSessionId: r.worker.id, ...p });
-    } else if (["job.report","job.complete","job.fail","job.accept","job.cancel"].includes(env.type) && env.jobId) {
-      const status = env.type === "job.complete" ? "completed" : env.type === "job.fail" ? "failed" : env.type === "job.accept" ? "running" : env.type === "job.cancel" ? "canceled" : "running";
-      updateJobStatus(getDb(), env.jobId, status, { metrics: env.payload, error: (env.payload as any)?.error }, { workerSessionId: r.worker.id, action });
-    }
-    const body = { ok: true, accepted: true, requestId: env.requestId, idempotent: false };
-    if (ownerToken) {
-      const committed = completeIdempotentRequest(getDb(), r.worker.id, env.requestId, ownerToken, 200, { ...body, idempotent: true });
-      if (!committed) {
-        // The handler performed its work, but this lease no longer owns the idempotency row.
-        // Never report a durable acceptance when the replay record was not committed.
-        return c.json({ ok: false, error: "idempotency_lease_lost", requestId: env.requestId, retryable: false, outcome: "execution_may_have_completed" }, 409);
-      }
-    }
-    return c.json(body);
+    ownerToken = null;
+    return c.json(committed.body as any, committed.status as any);
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
     if (ownerToken && env?.workerSessionId && env?.requestId) {
