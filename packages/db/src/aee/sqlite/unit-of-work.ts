@@ -664,7 +664,8 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
   try {
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
-    // Retry SQLITE_BUSY asynchronously below; a synchronous 5s busy timeout would block the event loop.\n    sqlite.pragma("busy_timeout = 0");
+    // Retry SQLITE_BUSY asynchronously below; a synchronous 5s busy timeout would block the event loop.
+    sqlite.pragma("busy_timeout = 0");
   } catch (error) {
     try { sqlite.close(); } catch { /* preserve the setup failure */ }
     fail("unavailable", "configure_sqlite_aee_connection", undefined, error);
