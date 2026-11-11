@@ -54,8 +54,18 @@ class DistributedConfig:
     data_parallel_size: int = 1
 
     def validate(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError("invalid_distributed_enabled")
         if self.strategy not in STRATEGIES:
             raise ValueError("invalid_distributed_strategy")
+        if self.enabled and self.strategy == "none":
+            raise ValueError("enabled_distributed_requires_strategy")
+        if self.enabled and self.strategy == "zero":
+            raise ValueError("deepspeed_zero_trainer_integration_not_implemented")
+        if self.enabled and self.tensor_parallel_size != 1:
+            raise ValueError("tensor_parallel_execution_not_implemented")
+        if self.enabled and self.pipeline_parallel_size != 1:
+            raise ValueError("pipeline_parallel_execution_not_implemented")
         if self.backend is not None and self.backend not in BACKENDS:
             raise ValueError("invalid_distributed_backend")
         if self.timeout_seconds < 1:
@@ -142,36 +152,64 @@ def default_backend() -> str:
 
 def init_process_group(config: DistributedConfig, *, device: str | None = None) -> DistributedState:
     config.validate()
-    world_size = int(os.environ.get("WORLD_SIZE", "1"))
-    rank = int(os.environ.get("RANK", "0"))
-    local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
-    if not config.enabled or world_size <= 1:
-        return DistributedState(
-            world_size=world_size, rank=rank, local_rank=local_rank,
-            backend=None, initialized=False, strategy="none",
-            device=device or ("cuda" if torch.cuda.is_available() else "cpu"),
-        )
+    try:
+        world_size = int(os.environ.get("WORLD_SIZE", "1"))
+        rank = int(os.environ.get("RANK", "0"))
+        local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
+    except ValueError as exc:
+        raise DistributedSetupError("invalid_distributed_environment") from exc
+    if world_size < 1 or rank < 0 or rank >= world_size or local_rank < 0:
+        raise DistributedSetupError("invalid_distributed_environment")
+    if config.enabled and config.data_parallel_size != world_size:
+        raise DistributedSetupError("distributed_data_parallel_size_mismatch")
+
     if not dist.is_available():
-        raise DistributedSetupError("torch_distributed_unavailable")
+        if config.enabled and world_size > 1:
+            raise DistributedSetupError("torch_distributed_unavailable")
+        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+
+    def runtime_device_for(backend_name: str) -> str:
+        requested = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        if backend_name.lower() == "nccl" and requested.type != "cuda":
+            raise DistributedSetupError("nccl_requires_cuda")
+        if requested.type == "cuda":
+            if not torch.cuda.is_available():
+                raise DistributedSetupError("cuda_device_requested_but_unavailable")
+            if local_rank >= torch.cuda.device_count():
+                raise DistributedSetupError("local_rank_exceeds_visible_cuda_devices")
+            if requested.index not in (None, local_rank):
+                raise DistributedSetupError("distributed_device_must_match_local_rank")
+            # Bind every CUDA worker to its own local device before collectives.
+            torch.cuda.set_device(local_rank)
+            return f"cuda:{local_rank}"
+        return str(requested)
+
     if dist.is_initialized():
+        actual_world_size = int(dist.get_world_size())
+        actual_rank = int(dist.get_rank())
+        if actual_world_size > 1 and not config.enabled:
+            raise DistributedSetupError("process_group_already_initialized_but_distribution_disabled")
+        if config.enabled and world_size != actual_world_size:
+            raise DistributedSetupError("distributed_environment_world_size_mismatch")
         backend = str(dist.get_backend())
-        return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
+        runtime_device = runtime_device_for(backend)
+        return DistributedState(world_size=actual_world_size, rank=actual_rank, local_rank=local_rank,
                                 backend=backend, initialized=True, strategy=config.strategy,
-                                device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+                                device=runtime_device)
+
+    if not config.enabled or world_size <= 1:
+        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
     backend = config.backend or default_backend()
     if backend not in BACKENDS:
         raise DistributedSetupError(f"invalid_backend:{backend}")
-    if backend == "nccl" and not torch.cuda.is_available():
-        raise DistributedSetupError("nccl_requires_cuda")
+    runtime_device = runtime_device_for(backend)
     if "MASTER_ADDR" not in os.environ or "MASTER_PORT" not in os.environ:
         raise DistributedSetupError("master_addr_and_port_required_for_env_init")
     timeout = _timedelta(config.timeout_seconds)
     dist.init_process_group(backend=backend, init_method="env://", timeout=timeout)
-    if torch.cuda.is_available():
-        torch.cuda.set_device(local_rank)
     return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
                             backend=backend, initialized=True, strategy=config.strategy,
-                            device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+                            device=runtime_device)
 
 
 def _timedelta(seconds: int):
@@ -182,7 +220,8 @@ def _timedelta(seconds: int):
 def cleanup_process_group() -> None:
     try:
         if dist.is_available() and dist.is_initialized():
-            dist.barrier()
+            # Do not barrier during teardown: a failed rank must not hang forever
+            # waiting for peers that may already have exited.
             dist.destroy_process_group()
     except Exception:
         pass
@@ -192,7 +231,8 @@ def unwrap_model(model):
     return model.module if hasattr(model, "module") else model
 
 
-def wrap_model(model, state: DistributedState, config: DistributedConfig, *, device: str | None = None):
+def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
+               device: str | None = None, precision: str = "fp32"):
     """Wrap a model with real DDP/FSDP. Returns the wrapped model."""
     config.validate()
     if not config.enabled or not state.is_distributed or config.strategy == "none":
@@ -204,13 +244,13 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *, dev
             kwargs["output_device"] = state.local_rank
         return torch.nn.parallel.DistributedDataParallel(model, **kwargs)
     if config.strategy == "fsdp":
-        return _wrap_fsdp(model, state, config)
+        return _wrap_fsdp(model, state, config, precision=precision)
     if config.strategy == "zero":
         raise DistributedSetupError("deepspeed_zero_requires_initialize_deepspeed_not_wrap_model")
     raise DistributedSetupError(f"unsupported_wrap_strategy:{config.strategy}")
 
 
-def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig):
+def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, precision: str = "fp32"):
     try:
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
         from torch.distributed.fsdp import MixedPrecision, CPUOffload
@@ -223,12 +263,16 @@ def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig):
     if block_type is None:
         raise DistributedSetupError("fsdp_requires_transformer_blocks")
     policy = functools.partial(transformer_auto_wrap_policy, transformer_layer_cls={block_type})
+    precision_dtypes = {"fp32": None, "bf16": torch.bfloat16, "fp16": torch.float16}
+    if precision not in precision_dtypes:
+        raise DistributedSetupError(f"invalid_fsdp_precision:{precision}")
+    mixed_dtype = precision_dtypes[precision]
     mixed_precision = None
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and mixed_dtype is not None:
         mixed_precision = MixedPrecision(
-            param_dtype=torch.bfloat16,
-            reduce_dtype=torch.bfloat16,
-            buffer_dtype=torch.bfloat16,
+            param_dtype=mixed_dtype,
+            reduce_dtype=mixed_dtype,
+            buffer_dtype=mixed_dtype,
         )
     return FSDP(
         model,
@@ -261,10 +305,23 @@ def all_reduce_sum_(tensor):
     return tensor
 
 
+def any_rank_true(value: bool) -> bool:
+    """Synchronize a boolean stop condition across all distributed ranks."""
+    if not (dist.is_available() and dist.is_initialized()):
+        return bool(value)
+    backend = str(dist.get_backend()).lower()
+    device = torch.device("cuda", torch.cuda.current_device()) if backend == "nccl" else torch.device("cpu")
+    flag = torch.tensor([1 if value else 0], dtype=torch.int32, device=device)
+    dist.all_reduce(flag, op=dist.ReduceOp.MAX)
+    return bool(flag.item())
+
+
 def all_reduce_mean_value(value: float) -> float:
     if not (dist.is_available() and dist.is_initialized()):
         return float(value)
-    tensor = torch.tensor([float(value)], dtype=torch.float64)
+    backend = str(dist.get_backend()).lower()
+    device = torch.device("cuda", torch.cuda.current_device()) if backend == "nccl" else torch.device("cpu")
+    tensor = torch.tensor([float(value)], dtype=torch.float64, device=device)
     all_reduce_mean_(tensor)
     return float(tensor.item())
 
@@ -434,7 +491,11 @@ class RowParallelLinear(torch.nn.Module):
 
     def forward(self, x):
         local = torch.nn.functional.linear(x, self.weight)
-        if self.world_size > 1 and dist.is_available() and dist.is_initialized():
+        if self.world_size > 1:
+            if not (dist.is_available() and dist.is_initialized()):
+                raise DistributedSetupError("row_parallel_requires_initialized_process_group")
+            if dist.get_world_size(self.group) != self.world_size:
+                raise DistributedSetupError("row_parallel_world_size_mismatch")
             dist.all_reduce(local, op=dist.ReduceOp.SUM, group=self.group)
         return local if self.bias is None else local + self.bias
 
