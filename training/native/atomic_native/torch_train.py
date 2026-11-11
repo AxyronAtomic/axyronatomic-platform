@@ -209,7 +209,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
     m = metrics if isinstance(metrics, dict) else {}
     stored_total_steps = total_steps if total_steps is not None else getattr(scheduler, "_axyron_total_steps", None)
     if stored_total_steps is None:
-        stored_total_steps = int(step)
+        stored_total_steps = max(1, int(step))
     if not isinstance(stored_total_steps, int) or isinstance(stored_total_steps, bool) or stored_total_steps < 1:
         raise ValueError("checkpoint_total_steps_invalid")
     training_meta = {
