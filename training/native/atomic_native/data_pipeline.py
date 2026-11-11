@@ -165,15 +165,16 @@ class DeduplicationIndex:
         self.config = config or DataPipelineConfig()
         self.config.validate()
         self.exact_hashes: set[str] = set()
-        self.buckets: dict[str, list[set[str]]] = {}
+        self.buckets: dict[str, list[tuple[int, set[str]]]] = {}
+        self.next_index = 0
         self.duplicates = 0
         self.near_duplicates = 0
         self.kept = 0
 
-    def _bucket_key(self, shingle_set: set[str]) -> str:
-        if not shingle_set:
-            return "empty"
-        return min(shingle_set)
+    def _bucket_keys(self, shingle_set: set[str]) -> tuple[str, ...]:
+        # Multiple deterministic min-hash buckets improve recall over a single
+        # minimum-shingle bucket while keeping candidate comparisons bounded.
+        return tuple(sorted(shingle_set)[:8]) or ("empty",)
 
     def check(self, text: str) -> str | None:
         digest = sha256_text(normalize_text(text))
@@ -181,15 +182,24 @@ class DeduplicationIndex:
             self.duplicates += 1
             return "exact_duplicate"
         current = shingles(text, self.config.near_dup_shingle_size)
-        key = self._bucket_key(current)
-        candidates = self.buckets.setdefault(key, [])
-        compared = 0
-        for existing in reversed(candidates[-self.config.max_near_dup_candidates:]):
-            compared += 1
+        candidate_map: dict[int, set[str]] = {}
+        for key in self._bucket_keys(current):
+            bucket = self.buckets.get(key, [])
+            for index, existing in bucket[-self.config.max_near_dup_candidates:]:
+                candidate_map[index] = existing
+        candidates = sorted(candidate_map.items(), key=lambda item: item[0], reverse=True)
+        for _, existing in candidates[:self.config.max_near_dup_candidates]:
             if jaccard(current, existing) >= self.config.near_dup_jaccard_threshold:
                 self.near_duplicates += 1
                 return "near_duplicate"
-        candidates.append(current)
+
+        index = self.next_index
+        self.next_index += 1
+        for key in self._bucket_keys(current):
+            bucket = self.buckets.setdefault(key, [])
+            bucket.append((index, current))
+            if len(bucket) > self.config.max_near_dup_candidates:
+                del bucket[:-self.config.max_near_dup_candidates]
         self.exact_hashes.add(digest)
         self.kept += 1
         return None
