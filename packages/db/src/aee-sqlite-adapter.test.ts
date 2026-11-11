@@ -287,8 +287,9 @@ test("SQLite AEE close rejects new work and drains an active transaction", async
     releaseWork();
     await pending;
     await closing;
-    assert.equal(env.sqlite.prepare("SELECT count(*) AS n FROM aee_events WHERE id = ?")
-      .get("close-drain")?.n, 1);
+    const committed = env.sqlite.prepare("SELECT count(*) AS n FROM aee_events WHERE id = ?")
+      .get("close-drain") as { n: number };
+    assert.equal(committed.n, 1);
   } finally {
     releaseWork();
     await env.close();
