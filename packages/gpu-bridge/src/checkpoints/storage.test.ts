@@ -164,3 +164,27 @@ test("does not accept a persisted manifest when its checkpoint object is missing
     /checkpoint_manifest_object_verification_failed:object_missing/,
   );
 });
+
+test("rejects checkpoint manifests with gaps in multipart indexes", async () => {
+  const storage = new MockCloudObjectStorage();
+  const manifest = await uploadTrainingCheckpoint(storage, {
+    jobId: "job-manifest-gap",
+    objectKey: "jobs/job-manifest-gap/checkpoints/step-4.bin",
+    bytes: new Uint8Array(5 * 1024 * 1024 + 11),
+    partSizeBytes: 5 * 1024 * 1024,
+    multipartThresholdBytes: 1,
+  });
+  assert.equal(manifest.parts?.length, 2);
+  const malformed = {
+    ...manifest,
+    parts: manifest.parts?.map((part, index) => ({ ...part, index: index === 1 ? 3 : 0 })),
+  };
+  await storage.put({
+    key: `${manifest.objectKey}.checkpoint.json`,
+    bytes: new TextEncoder().encode(JSON.stringify(malformed)),
+  });
+  await assert.rejects(
+    readTrainingCheckpointManifest(storage, manifest.objectKey),
+    /checkpoint_manifest_invalid/,
+  );
+});
