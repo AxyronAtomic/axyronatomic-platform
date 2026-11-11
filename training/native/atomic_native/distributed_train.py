@@ -281,7 +281,9 @@ def all_reduce_sum_(tensor):
 def all_reduce_mean_value(value: float) -> float:
     if not (dist.is_available() and dist.is_initialized()):
         return float(value)
-    tensor = torch.tensor([float(value)], dtype=torch.float64)
+    backend = str(dist.get_backend()).lower()
+    device = torch.device("cuda", torch.cuda.current_device()) if backend == "nccl" else torch.device("cpu")
+    tensor = torch.tensor([float(value)], dtype=torch.float64, device=device)
     all_reduce_mean_(tensor)
     return float(tensor.item())
 
