@@ -15,6 +15,7 @@ function setup() {
   migrateSchema(sqlite);
   const factory = createSqliteAeeUnitOfWorkFactory(sqlite);
   return {
+    dbPath,
     sqlite,
     factory,
     async close() {
@@ -151,27 +152,38 @@ test("SQLite AEE memory version allocation is serialized and checks expected ver
     env.sqlite.exec(`CREATE UNIQUE INDEX aee_memory_version_unique
       ON aee_memory_items(namespace, kind, key, version)`);
 
-    const write = (id: string) => env.factory.withTransaction((uow) =>
-      uow.memory.createNextVersion({
-        id, namespace: "test", kind: "note", key: "shared",
-        parentId: null, contentHash: id.padEnd(64, "0"), payload: { id },
-        tags: [], source: "test", createdBy: null, createdAt: new Date(),
-      }),
-    );
-    const records = await Promise.all([write("memory-a"), write("memory-b")]);
-    assert.deepEqual(records.map((record) => record.version).sort(), [1, 2]);
+    const secondSource = createDb(env.dbPath);
+    const secondFactory = createSqliteAeeUnitOfWorkFactory(secondSource.sqlite);
+    try {
+      const write = (factory: typeof env.factory, id: string) => factory.withTransaction((uow) =>
+        uow.memory.createNextVersion({
+          id, namespace: "test", kind: "note", key: "shared",
+          parentId: null, contentHash: id.padEnd(64, "0"), payload: { id },
+          tags: [], source: "test", createdBy: null, createdAt: new Date(),
+        }),
+      );
+      // Two independent adapter connections contend for the same SQLite file.
+      const records = await Promise.all([
+        write(env.factory, "memory-a"),
+        write(secondFactory, "memory-b"),
+      ]);
+      assert.deepEqual(records.map((record) => record.version).sort(), [1, 2]);
 
-    await assert.rejects(env.factory.withTransaction((uow) =>
-      uow.memory.createNextVersion({
-        id: "memory-stale", namespace: "test", kind: "note", key: "shared",
-        parentId: null, contentHash: "b".repeat(64), payload: { stale: true },
-        tags: [], source: "test", createdBy: null, createdAt: new Date(),
-        expectedPreviousVersion: 0,
-      }),
-    ), (error: unknown) => {
-      assert.equal((error as { code?: string }).code, "conflict");
-      return true;
-    });
+      await assert.rejects(env.factory.withTransaction((uow) =>
+        uow.memory.createNextVersion({
+          id: "memory-stale", namespace: "test", kind: "note", key: "shared",
+          parentId: null, contentHash: "b".repeat(64), payload: { stale: true },
+          tags: [], source: "test", createdBy: null, createdAt: new Date(),
+          expectedPreviousVersion: 0,
+        }),
+      ), (error: unknown) => {
+        assert.equal((error as { code?: string }).code, "conflict");
+        return true;
+      });
+    } finally {
+      await secondFactory.close();
+      secondSource.sqlite.close();
+    }
   } finally {
     await env.close();
   }
