@@ -154,7 +154,7 @@ class ByteBPETokenizer:
                         buf_end[last_node - buffer_start] = 1
                     else:
                         files["document_end"].seek(last_node)
-                        files["document_end"].write(b"\\x01")
+                        files["document_end"].write(b"\x01")
                         files["document_end"].seek(0, os.SEEK_END)
             if buf_v:
                 files["values"].write(buf_v.tobytes())
