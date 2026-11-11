@@ -13,7 +13,7 @@ const SELF_MODIFICATION_ACTION = /(^|[_:.-])self[_:.-]?modify([_:.-]|$)/;
 
 export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[] {
   const decisions: PolicyGateDecision[] = [];
-  const action = req.action.toLowerCase();
+  const action = req.action.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
   const payload = req.payload || {};
   const explicitReal = REAL_SIDE_EFFECT_ACTIONS.has(action)
     || payload.real === true
@@ -21,7 +21,10 @@ export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[]
   const payloadRequestsExecution = EXECUTION_INTENT_KEYS.some((key) => payload[key] === true);
   const actionRequestsExternalEffect = EXTERNAL_EFFECT_ACTION.test(action);
   const selfModification = SELF_MODIFICATION_ACTION.test(action);
-  const requiresApproval = !explicitReal && (payloadRequestsExecution || actionRequestsExternalEffect);
+  const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
+  // Only explicitly read-only action families are locally executable. Any other
+  // action is unknown/mutating by default and requires a separate approval path.
+  const requiresApproval = !explicitReal && (payloadRequestsExecution || actionRequestsExternalEffect || !readOnly);
 
   decisions.push({
     gate: "safety",
@@ -38,7 +41,6 @@ export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[]
     immutable: true,
   });
 
-  const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
   const budgetSensitive = action.includes("gpu") || action.includes("train");
   decisions.push({
     gate: "budget",
