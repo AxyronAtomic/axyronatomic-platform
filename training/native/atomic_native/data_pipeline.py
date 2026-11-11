@@ -314,10 +314,14 @@ class PackedTokenDataset(Dataset):
 
 
 class StreamingPackedDataset(IterableDataset):
-    """Streams JSONL, filters/deduplicates, tokenizes and yields packed windows.
+    """Streams JSONL, applies quality filters, tokenizes and yields packed windows.
+
+    Corpus-wide exact/near deduplication is a separate preprocessing step via
+    ``deduplicate_documents``. This iterable intentionally does not retain a
+    global deduplication index across workers/ranks.
 
     When a distributed rank and world size are provided, documents are sharded
-    deterministically by document index so ranks do not duplicate work.
+    deterministically by document index so ranks do not duplicate output work.
     """
 
     def __init__(self, path: str, tokenizer, sequence_length: int, *,
@@ -597,7 +601,8 @@ def pipeline_summary(config: DataPipelineConfig | None = None) -> dict:
         },
         "limitations": [
             "No dataset download is implemented; callers supply authorized local files.",
-            "Near-duplicate index is memory-bounded and not a global LSH guarantee.",
+            "Near-duplicate preprocessing is approximate and uses a bounded candidate window.",
+            "StreamingPackedDataset requires deduplicate_documents preprocessing for corpus-wide deduplication.",
             "Split contamination must be enforced by the corpus manifest before packing.",
         ],
     }
