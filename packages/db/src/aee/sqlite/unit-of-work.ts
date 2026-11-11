@@ -581,7 +581,7 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
  */
 export interface SqliteAeeUnitOfWorkFactory extends AeeUnitOfWorkFactory {
   /** Close the adapter-owned connection after all transactions have completed. */
-  close(): void;
+  close(): Promise<void>;
 }
 
 export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): SqliteAeeUnitOfWorkFactory {
@@ -629,10 +629,13 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
       }
     },
     close() {
-      if (closed) return;
-      if (sqlite.inTransaction) fail("conflict", "close_sqlite_aee_unit_of_work", "transaction_active");
+      if (closed) return Promise.resolve();
       closed = true;
-      sqlite.close();
+      const pending = tail;
+      return pending.then(() => {
+        if (sqlite.inTransaction) fail("conflict", "close_sqlite_aee_unit_of_work", "transaction_active");
+        sqlite.close();
+      });
     },
   };
 }
