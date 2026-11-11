@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -19,6 +20,7 @@ from atomic_native.data_pipeline import (
     DataPipelineConfig,
     DataRegistry,
     DeduplicationIndex,
+    PackedCorpus,
     PackedTokenDataset,
     StreamingPackedDataset,
     build_dataloader,
@@ -34,9 +36,12 @@ from atomic_native.data_pipeline import (
 from atomic_native.distributed_train import (
     ColumnParallelLinear,
     DistributedConfig,
+    DistributedSetupError,
     RowParallelLinear,
     build_deepspeed_config,
     environment_summary,
+    init_process_group,
+    all_reduce_mean_value,
     partition_indices,
     tensor_parallel_plan,
 )
@@ -101,6 +106,29 @@ def _tiny_model(max_context: int = 64) -> AtomicTorchDecoder:
     )
     torch.manual_seed(0)
     return AtomicTorchDecoder(config)
+
+
+class NativeModelArchitectureTest(unittest.TestCase):
+    def test_pre_norm_attention_uses_norm1_with_gradient_checkpointing(self):
+        model = _tiny_model()
+        model.gradient_checkpointing = True
+        input_ids = torch.randint(0, model.config.vocab_size, (2, 8))
+        _, loss = model(input_ids, input_ids)
+        loss.backward()
+        for block in model.blocks:
+            self.assertIsNotNone(block.norm1.weight.grad)
+            self.assertGreater(float(block.norm1.weight.grad.abs().sum()), 0.0)
+
+    def test_manual_attention_matches_causal_sdpa_backend(self):
+        config = _tiny_model().config
+        manual = AtomicTorchDecoder(config, attention_backend="math").eval()
+        sdpa = AtomicTorchDecoder(config, attention_backend="sdpa").eval()
+        sdpa.load_state_dict(manual.state_dict())
+        input_ids = torch.randint(0, config.vocab_size, (2, 12))
+        with torch.no_grad():
+            manual_logits, _ = manual(input_ids)
+            sdpa_logits, _ = sdpa(input_ids)
+        self.assertTrue(torch.allclose(manual_logits, sdpa_logits, atol=1e-5, rtol=1e-5))
 
 
 class ScalingPresetTest(unittest.TestCase):
@@ -215,19 +243,41 @@ class DataPipelineTest(unittest.TestCase):
         self.assertGreaterEqual(report["exact_duplicates"], 1)
         self.assertGreaterEqual(report["near_duplicates"], 1)
 
+    def test_near_duplicate_index_checks_multiple_deterministic_buckets(self):
+        index = DeduplicationIndex(DataPipelineConfig(near_dup_jaccard_threshold=0.8))
+        original = "The archive contains a stable ledger with module records and routine observations. " * 3
+        variant = original.replace("The archive", "This archive", 1)
+        self.assertIsNone(index.check(original))
+        self.assertEqual(index.check(variant), "near_duplicate")
+
     def test_packing_and_dataloader_shapes(self):
         tokenizer = ByteBPETokenizer()
         documents = _authorized_docs(4)
         packed = pack_documents(documents, tokenizer, 32, separator_token_id=0)
-        self.assertEqual(packed.num_tokens % 32, 0)
+        self.assertEqual(packed.num_tokens % 32, 1)
         dataset = PackedTokenDataset(packed)
         x, y = dataset[0]
         self.assertEqual(tuple(x.shape), (32,))
         self.assertEqual(tuple(y.shape), (32,))
+        last_x, last_y = dataset[len(dataset) - 1]
+        self.assertEqual(tuple(last_x.shape), (32,))
+        self.assertEqual(tuple(last_y.shape), (32,))
         loader = build_dataloader(dataset, batch_size=2)
         xb, yb = next(iter(loader))
         self.assertEqual(tuple(xb.shape), (2, 32))
         self.assertEqual(tuple(yb.shape), (2, 32))
+
+        # Exact-multiple token counts still need one look-ahead target token.
+        exact_multiple = PackedCorpus(
+            input_ids=torch.arange(64, dtype=torch.long),
+            sequence_length=32,
+            tokenizer_hash="fixture",
+            document_count=1,
+        )
+        exact_dataset = PackedTokenDataset(exact_multiple)
+        self.assertEqual(len(exact_dataset), 1)
+        self.assertEqual(tuple(exact_dataset[0][0].shape), (32,))
+        self.assertEqual(tuple(exact_dataset[0][1].shape), (32,))
 
     def test_streaming_dataset_yields_windows(self):
         tokenizer = ByteBPETokenizer()
@@ -303,6 +353,25 @@ class LongContextTest(unittest.TestCase):
         report = kv_cache_equivalence(model, ids)
         self.assertTrue(report["verified"], report)
 
+    def test_dynamic_rope_cached_decode_requires_a_fixed_context_length(self):
+        model = _tiny_model(max_context=256).eval()
+        ids = torch.randint(0, 128, (1, 12))
+        with torch.no_grad():
+            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
+                model.forward_with_cache(ids[:, :-1], use_cache=True)
+            _, fixed_cache = model.forward_with_cache(
+                ids[:, :-1], use_cache=True, rope_context_length=ids.shape[1],
+            )
+            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_context_length_mismatch"):
+                model.forward_with_cache(
+                    ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
+                    rope_context_length=ids.shape[1] + 1,
+                )
+            logits, _ = model.forward_with_cache(
+                ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
+            )
+        self.assertEqual(tuple(logits.shape), (1, 1, model.config.vocab_size))
+
     def test_probe_reports_verified_and_exceeds_config(self):
         model = _tiny_model(max_context=32)
         report = probe_context_lengths(model, lengths=[8, 16, 64], device="cpu")
@@ -336,6 +405,9 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(tuple(column(torch.randn(3, 8)).shape), (3, 8))
         row = RowParallelLinear(8, 16, world_size=1, rank=0)
         self.assertEqual(tuple(row(torch.randn(3, 8)).shape), (3, 16))
+        distributed_row = RowParallelLinear(8, 16, world_size=2, rank=0)
+        with self.assertRaisesRegex(DistributedSetupError, "row_parallel_requires_initialized_process_group"):
+            distributed_row(torch.randn(3, 4))
 
     def test_partition_indices_is_deterministic_and_disjoint(self):
         parts = [partition_indices(10, 3, rank) for rank in range(3)]
@@ -348,6 +420,37 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(config["train_batch_size"], 64)
         dconfig = DistributedConfig(enabled=False)
         dconfig.validate()
+
+    def test_enabled_distributed_mode_requires_an_implemented_strategy(self):
+        with self.assertRaisesRegex(ValueError, "enabled_distributed_requires_strategy"):
+            DistributedConfig(enabled=True).validate()
+        with self.assertRaisesRegex(ValueError, "deepspeed_zero_trainer_integration_not_implemented"):
+            DistributedConfig(enabled=True, strategy="zero").validate()
+        with self.assertRaisesRegex(ValueError, "tensor_parallel_execution_not_implemented"):
+            DistributedConfig(enabled=True, strategy="ddp", tensor_parallel_size=2).validate()
+        with self.assertRaisesRegex(ValueError, "pipeline_parallel_execution_not_implemented"):
+            DistributedConfig(enabled=True, strategy="ddp", pipeline_parallel_size=2).validate()
+
+    def test_disabled_distributed_mode_ignores_stale_torchrun_environment(self):
+        with patch.dict(os.environ, {
+            "WORLD_SIZE": "8", "RANK": "3", "LOCAL_RANK": "3",
+        }):
+            state = init_process_group(DistributedConfig(enabled=False), device="cpu")
+        self.assertEqual(state.world_size, 1)
+        self.assertEqual(state.rank, 0)
+        self.assertFalse(state.initialized)
+        self.assertEqual(all_reduce_mean_value(3.5), 3.5)
+
+    def test_distributed_data_parallel_size_must_match_torchrun(self):
+        with patch.dict(os.environ, {
+            "WORLD_SIZE": "2", "RANK": "0", "LOCAL_RANK": "0",
+            "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": "29500",
+        }):
+            with self.assertRaisesRegex(DistributedSetupError, "distributed_data_parallel_size_mismatch"):
+                init_process_group(
+                    DistributedConfig(enabled=True, strategy="ddp", data_parallel_size=1),
+                    device="cpu",
+                )
 
     def test_pipeline_parallel_size_is_rejected_by_default(self):
         with self.assertRaises(ValueError):
