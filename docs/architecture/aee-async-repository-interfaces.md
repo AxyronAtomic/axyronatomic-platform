@@ -1,7 +1,7 @@
 # AEE Async Repository Interface Specification
 
 **Date:** 2026-11-11  
-**Status:** Proposed technical specification — no application code changed  
+**Status:** Technical specification with the initial SQLite adapter implemented on the research branch; runtime verification pending  
 **Depends on:** Accepted ADR-001 and ADR-002  
 **Related:** ADR-002-aee-contracts-package-boundary.md; aee-capability-contracts.md; aee-repository-contract-test-plan.md  
 **Branch:** research/karpathy-repos-integration
@@ -10,7 +10,7 @@
 
 Translate ADR-001 into a small, reviewable TypeScript port surface for the AEE persistence boundary. This document specifies responsibilities, method semantics, transaction behavior, and test-fixture boundaries before implementation.
 
-It is not an implementation authorization. It does not authorize schema changes, migrations, CI changes, database access, runtime selection changes, deployment, training, or sandbox execution.
+The maintainer has authorized and the research branch now contains the contracts package and initial SQLite adapter slice described here. This does not authorize schema changes, migrations, CI changes, production database access, runtime selection changes, deployment, training, or sandbox execution.
 
 ## 2. Verified current-state constraints
 
@@ -60,7 +60,7 @@ Target package:
 - `packages/aee-contracts/src/repositories.ts`: repository record and port types.
 - `packages/aee-contracts/src/unit-of-work.ts`: transaction/unit-of-work contract.
 - `packages/aee-contracts/src/errors.ts`: stable persistence error codes/types, only if needed by callers.
-- `packages/aee/src/repositories/contracts.test.ts`: shared behavioral contract runner or fixtures.
+- `packages/db/src/aee-sqlite-adapter.test.ts`: SQLite adapter-specific tests; a reusable cross-adapter behavioral suite remains a follow-up.
 - `packages/db/src/aee/sqlite/`: SQLite adapter implementation.
 - `packages/db/src/aee/postgres/`: PostgreSQL adapter implementation.
 
@@ -420,14 +420,14 @@ Do not combine all stages into one large change. Each stage requires a diff revi
 
 These choices are reflected in the contracts and the first SQLite adapter. They do not authorize PostgreSQL implementation, schema migrations, service/API integration, or deployment.
 
-## 11. Exit criteria for this design phase
+## 11. Exit criteria for the remaining integration phase
 
-- Maintainer reviews the proposed interfaces and open questions.
-- Package dependency direction is confirmed without cycles.
-- The shared contract plan maps one-to-one to the final method semantics.
-- PostgreSQL schema parity is checked against migration SQL, not inferred.
-- Existing data is checked for duplicate memory version tuples before any uniqueness migration is proposed.
-- Only after these checks should a separate implementation task be authorized.
+- Run package typecheck and the SQLite adapter tests in an approved environment; review and fix any failures.
+- Build a reusable behavioral contract suite that can run unchanged against SQLite and PostgreSQL adapters.
+- Verify PostgreSQL schema parity against migration SQL, not inferred from table names.
+- Complete duplicate-memory-data preflight before proposing the full unique index migration; the current SQLite adapter intentionally blocks memory-version writes until that index exists.
+- Refactor existing AEE services and API callers in small reviewed slices, preserving legacy behavior until each replacement is verified.
+- Implement and test PostgreSQL adapter parity and fail-closed runtime selection before switching any environment.
 
 ## 12. Execution record
 
