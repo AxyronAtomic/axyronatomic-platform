@@ -1,6 +1,6 @@
 # ADR-001: AEE Persistence and Execution Boundary
 
-- **Status:** Proposed — requires maintainer approval
+- **Status:** Accepted — maintainer approval recorded 2026-11-11
 - **Date:** 2026-11-11
 - **Owners:** AXYRON ATOMIC maintainers
 - **Scope:** AEE API, persistence, memory, research, evaluation, policy decisions, and future sandbox execution
