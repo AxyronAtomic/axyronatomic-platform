@@ -107,15 +107,15 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
 
         def assert_index_consistent():
             rebuilt = Counter()
-            for node, value, following, alive in connection.execute(
-                "SELECT node,value,following,alive FROM nodes ORDER BY node"
+            # One indexed join avoids an N+1 SQLite query per live node.
+            for value, right_value in connection.execute(
+                "SELECT left_node.value,right_node.value "
+                "FROM nodes AS left_node "
+                "JOIN nodes AS right_node ON right_node.node=left_node.following "
+                "WHERE left_node.alive=1 AND right_node.alive=1 "
+                "AND left_node.following>=0"
             ):
-                if alive and following >= 0:
-                    right = connection.execute(
-                        "SELECT value,alive FROM nodes WHERE node=?", (following,)
-                    ).fetchone()
-                    if right and right[1]:
-                        rebuilt[(value, right[0])] += 1
+                rebuilt[(value, right_value)] += 1
             indexed = {
                 (left, right): count for left, right, count in connection.execute(
                     "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"

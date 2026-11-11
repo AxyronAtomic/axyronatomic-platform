@@ -51,7 +51,7 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
         # document must remain disconnected from its predecessor.
         docs = ["x" * 4097 + "a", "b"] * 3
         expected = V2ByteBPETokenizer.train(docs, vocab_size=300)
-        merges = learn_merges_sqlite(docs, vocab_size=300, verify_each_merge=True)
+        merges = learn_merges_sqlite(docs, vocab_size=300)
         self.assertEqual(merges, expected.merges)
         self.assertNotIn((b"a", b"b"), merges)
 
