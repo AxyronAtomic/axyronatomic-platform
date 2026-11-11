@@ -84,6 +84,8 @@ Comandos ejecutados desde la raíz del repositorio:
 
 ## 4. Pruebas ejecutadas y resultados
 
+### 4.1 V1 (histórico, commit `2edde619c518b0a8c17613a8e29ccb2620811f54`)
+
 | Prueba/comando | Resultado |
 |---|---|
 | `python3 -m compileall -q training/native/atomic_native tests/model-native` | OK |
@@ -94,7 +96,17 @@ Comandos ejecutados desde la raíz del repositorio:
 | `gitleaks detect --source . --redact --no-banner --exit-code 1` | **791 commits scanned, 524ms, no leaks found** |
 | Script E2E reproducible (ingesta compacta, tokenizer, train, eval, checkpoint, resume, cambio de pesos, inferencia) en `/tmp/axyron_first_training_v1_e2e` | **E2E_OK** (evidencia en sección 3) |
 
-**No ejecutado en esta misión:** pruebas CUDA/GPU real, BF16/FP16 en GPU, NCCL, multi-GPU/multi-nodo, FSDP distribuido real, entrenamiento de gran escala, 125K medido, tokenizer/corpus de producción.
+### 4.2 V2 (corrección, commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7`)
+
+| Prueba/comando | Resultado |
+|---|---|
+| `python3 -m compileall -q training/native/atomic_native tests/model-native` | OK |
+| `git diff --check` | OK |
+| `PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest discover -s tests/model-native -p 'test_*.py'` | **Ran 322 tests in ~79s, OK** (incluye pruebas adicionales de crecimiento MoE/denso) |
+| `gitleaks detect --source . --redact --no-banner --exit-code 1` | **791 commits scanned, 524ms, no leaks found** (ejecutado en verificación previa de misión) |
+| E2E CPU `axyron_first_training_v1` repetido en `/tmp/axyron_first_training_v1_e2e_v2` (nuevo directorio, sin sobrescribir v1) | **V2_E2E_OK** (ver sección 11.4) |
+
+**No ejecutado en estas misiones:** pruebas CUDA/GPU real, BF16/FP16 en GPU, NCCL, multi-GPU/multi-nodo, FSDP distribuido real, entrenamiento de gran escala, 125K medido, tokenizer/corpus de producción. No se ejecutaron entrenamientos ni procesos GPU en esta misión V3 (documental).
 
 ## 5. Limitaciones detectadas
 
@@ -204,7 +216,9 @@ Comandos ejecutados desde la raíz del repositorio:
 
 ## 10. Clasificación final
 
-- **Implementación existente:** MoE nativa reducida integrada en config/modelo/train/eval/growth/resource-estimate, tokenizer+streaming compacto+manifest flow, checkpoints/resume, config `axyron_first_training_v1`, corpus sintético de prueba.
-- **Funcionalidad comprobada:** compilación, `git diff --check`, 319 tests nativos OK, gitleaks sin leaks, E2E CPU (ingesta→tokenizer→train→eval→checkpoint→resume→inferencia, pesos cambiados, artefactos verificados).
-- **Funcionalidad no comprobada:** GPU real, precisión mixta en GPU, distribuido/multi-nodo, 125K, 250B, calidad de modelo, corpus/tokenizer de producción, ciclo AEE autónomo completo.
+- **Implementación existente:** MoE nativa reducida integrada en config/modelo/train/eval/growth/resource-estimate, tokenizer propio BPE, streaming compacto/manifest, checkpoints/resume, config `axyron_first_training_v1`, corpus sintético de prueba; correcciones V2 de crecimiento MoE y documentación de límites de memoria del tokenizer.
+- **Funcionalidad comprobada:** V1 (histórico, `2edde61`): compileall, `git diff --check`, **319 tests nativos OK**, gitleaks sin leaks, E2E CPU v1 reproducible. V2 (actual, `1eb7a3a5`): **322 tests nativos OK**, crecimiento denso/MoE verificado, E2E CPU v2 reproducido, mediciones de memoria tokenizer documentadas (no constante). Sin evidencia de calidad de dominio/producción.
+- **Funcionalidad no comprobada:** GPU real, precisión mixta en GPU, distribuido/multi-nodo (DDP/FSDP/NCCL), 125K medido, 250B, expert/tensor/pipeline parallel, calidad de modelo, corpus/tokenizer de producción (65.536 autorizado), ciclo AEE autónomo completo.
+- **Capacidades planificadas:** datos/evaluaciones de dominio representativas, tokenizer/corpus autorizados de producción, endurecimiento operativo/distribuido.
+- **Objetivos futuros (no implementados ni validados):** modelo nativo desde cero sin modelos externos como base/profesor/fuente de pesos/destilación; arquitectura MoE 250B parámetros totales; 12–20B parámetros activos por token (exploratorio); contexto 125K; autoaprendizaje/evolución continua con controles de calidad y seguridad; especialización en ingeniería de software, ciberseguridad defensiva y razonamiento avanzado basado en evidencia.
 - **Preparación para producción:** **No**. Solo preparación experimental de pipeline en CPU con evidencia acotada.
