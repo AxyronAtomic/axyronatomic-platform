@@ -2,7 +2,7 @@
 
 **Rama:** `mission/axyron-first-training-v1-prep`  
 **Base auditada:** `47d2b1889c5c3b839c000d8056bc2367cd16895e` (V4)  
-**Alcance:** corrección de la semántica BPE por documento. Esta nota no declara V4.1 validada en ejecución: las pruebas nuevas están incorporadas, pero deben ejecutarse en un entorno de proyecto y compararse con V2 antes de aprobar.
+**Alcance:** corrección de la semántica BPE por documento. La corrección y sus pruebas ya se ejecutaron en GitHub Actions sobre la rama de misión. La suite pasó; aún falta una comparación diferencial exhaustiva contra V2 y benchmarks V4.1 para cerrar la equivalencia y aprobar el tokenizer para entrenamiento de mayor escala.
 
 ## 1. Hallazgo confirmado en V4
 
@@ -40,13 +40,13 @@ Estos tests están diseñados para detectar el fallo de V4, pero **su existencia
 |---|---|
 | Inspección de la semántica V2 | Hecha mediante lectura del archivo histórico en commit V2 |
 | Corrección de fronteras en V4.1 | Incorporada en la rama |
-| Tests contrastivos | Incorporados; ejecución pendiente |
-| Suite completa `tests/model-native` | Pendiente de ejecución |
-| Comparación de merges/hash contra V2 | Pendiente de ejecución en corpus contrastivos y benchmarks |
+| Tests contrastivos | **PASARON** en CI (11-11-2026) |
+| Suite completa `tests/model-native` | **PASÓ: 336 tests en 96.403 s** (GitHub Actions, Python 3.12, CPU) |
+| Comparación de merges/hash contra V2 | Pendiente de prueba diferencial exhaustiva; los casos de frontera específicos sí pasaron |
 | Benchmark V2/V4.1 20/100/500/1000/2000 docs | Pendiente |
 | RSS por proceso, tracemalloc, disco temporal y tiempo | Pendiente |
 | Reconciliación final de tablas V4 | Pendiente |
-| Aprobación de V4.1 | **NO APROBADA todavía** |
+| Aprobación de V4.1 | **CORRECCIÓN DE FRONTERAS VALIDADA; aprobación de equivalencia completa pendiente** |
 
 ## 5. Límites que permanecen
 
@@ -65,4 +65,4 @@ No aprobar V4.1 hasta ejecutar en el entorno del repositorio:
 4. revisión de diff, limpieza temporal, `git diff --check` y CI disponible;
 5. actualización coherente del estado y de las tablas históricas, sin convertir mediciones pendientes en resultados.
 
-**Conclusión:** se ha incorporado una corrección concreta para impedir merges entre documentos. La equivalencia completa con V2 y la aceptación de V4.1 siguen pendientes de pruebas ejecutadas.
+**Evidencia CI (11-11-2026):** GitHub Actions ejecutó `compileall`, la suite completa nativa (**336 tests, OK**) y el smoke pipeline real de ingesta→entrenamiento→evaluación. El smoke reportó `ok: true`, corpus/integridad verificados, `test_split_used_for_training: false`, paso 2 y checkpoint `checkpoint-last.pt`. La suite incluye los tests de frontera añadidos.\n\n**Conclusión:** la corrección de fronteras de V4.1 ya tiene ejecución satisfactoria y la suite nativa pasa. No se declara todavía equivalencia total con V2: falta una prueba diferencial de merges/hash/IDs en corpus variados y benchmark V2/V4.1 reproducible.
