@@ -298,15 +298,22 @@ class PackedTokenDataset(Dataset):
     """Fixed packed corpus; each item is one (input, target) sequence."""
 
     def __init__(self, packed: PackedCorpus):
+        if (not isinstance(packed.sequence_length, int) or isinstance(packed.sequence_length, bool)
+                or packed.sequence_length < 1):
+            raise ValueError("packed_corpus_sequence_length_invalid")
+        if not isinstance(packed.input_ids, torch.Tensor) or packed.input_ids.ndim != 1:
+            raise ValueError("packed_corpus_input_ids_must_be_1d_tensor")
         if packed.input_ids.numel() < packed.sequence_length + 1:
             raise ValueError("packed_corpus_too_small_for_targets")
         self.input_ids = packed.input_ids
         self.sequence_length = packed.sequence_length
 
     def __len__(self):
-        return self.input_ids.numel() // self.sequence_length
+        return max(0, (self.input_ids.numel() - 1) // self.sequence_length)
 
     def __getitem__(self, index):
+        if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= len(self):
+            raise IndexError("packed_token_dataset_index_out_of_range")
         start = index * self.sequence_length
         x = self.input_ids[start:start + self.sequence_length]
         y = self.input_ids[start + 1:start + self.sequence_length + 1]
