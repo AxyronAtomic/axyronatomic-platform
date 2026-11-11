@@ -321,6 +321,23 @@ function hasMemoryVersionUniqueIndex(sqlite: Database.Database): boolean {
   return false;
 }
 
+function guardRepositories(uow: AeeUnitOfWork, assertActive: () => void): AeeUnitOfWork {
+  const guarded: Record<string, unknown> = {};
+  for (const [name, repository] of Object.entries(uow)) {
+    guarded[name] = new Proxy(repository, {
+      get(target, property) {
+        const value = Reflect.get(target, property);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          assertActive();
+          return value(...args);
+        };
+      },
+    });
+  }
+  return guarded as AeeUnitOfWork;
+}
+
 function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
   const coreState = {
     get: async (id: string) => {
@@ -619,11 +636,17 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
 
       try {
         sqlite.exec("BEGIN IMMEDIATE");
+        let active = true;
+        const uow = guardRepositories(createRepositories(sqlite), () => {
+          if (!active) fail("transaction_failed", "repository_outside_unit_of_work");
+        });
         try {
-          const result = await work(createRepositories(sqlite));
+          const result = await work(uow);
+          active = false;
           sqlite.exec("COMMIT");
           return result;
         } catch (error) {
+          active = false;
           try { sqlite.exec("ROLLBACK"); } catch { /* preserve the original failure */ }
           throw error;
         }
