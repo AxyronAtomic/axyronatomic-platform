@@ -142,6 +142,7 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
     )
     weighted_loss = 0.0
     evaluated_examples = 0
+    evaluated_batches = 0
     for _ in range(batches):
         try:
             x, y = iterator.next_batch(allow_partial=not require_full_batches)
@@ -155,7 +156,8 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
         examples = int(x.shape[0])
         weighted_loss += float(loss.item()) * examples
         evaluated_examples += examples
-    if len(range(batches)) != batches or evaluated_examples < 1:
+        evaluated_batches += 1
+    if evaluated_batches != batches or evaluated_examples < 1:
         raise ValueError("streaming_evaluation_batch_count_mismatch")
     mean = weighted_loss / evaluated_examples
     if reduce_distributed:
