@@ -16,8 +16,8 @@ function setup() {
   return {
     sqlite,
     factory,
-    close() {
-      factory.close();
+    async close() {
+      await factory.close();
       sqlite.close();
       try { fs.unlinkSync(dbPath); } catch {}
     },
@@ -55,7 +55,7 @@ test("SQLite AEE unit of work commits repositories on one connection", async () 
       assert.equal((await uow.events.list()).items.length, 1);
     });
   } finally {
-    env.close();
+    await env.close();
   }
 });
 
@@ -80,7 +80,7 @@ test("SQLite AEE unit of work rolls back every repository write on rejection", a
     const rolledBackAudit = env.sqlite.prepare("SELECT count(*) AS n FROM audit_log WHERE id = ?").get("audit-rollback") as { n: number };
     assert.equal(rolledBackAudit.n, 0);
   } finally {
-    env.close();
+    await env.close();
   }
 });
 
@@ -106,7 +106,7 @@ test("SQLite AEE keyset pagination is stable for equal timestamps", async () => 
       assert.equal(second.nextCursor, null);
     });
   } finally {
-    env.close();
+    await env.close();
   }
 });
 
@@ -124,7 +124,7 @@ test("SQLite AEE memory version writes fail closed until the unique index exists
       return true;
     });
   } finally {
-    env.close();
+    await env.close();
   }
 });
 
@@ -156,7 +156,7 @@ test("SQLite AEE memory version allocation is serialized and checks expected ver
       return true;
     });
   } finally {
-    env.close();
+    await env.close();
   }
 });
 
@@ -190,6 +190,6 @@ test("SQLite AEE adapter persists append-only research and integer evaluations",
       return true;
     });
   } finally {
-    env.close();
+    await env.close();
   }
 });
