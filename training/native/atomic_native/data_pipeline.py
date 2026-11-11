@@ -345,7 +345,6 @@ class StreamingPackedDataset(IterableDataset):
         self.rank = rank
         self.world_size = world_size
         self.seed = seed
-        self.with_metadata = with_metadata
 
     def _window_stream(self):
         rng = random.Random(self.seed)
