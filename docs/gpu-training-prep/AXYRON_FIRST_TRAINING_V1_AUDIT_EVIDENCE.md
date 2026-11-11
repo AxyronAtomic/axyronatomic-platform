@@ -146,6 +146,62 @@ Comandos ejecutados desde la raíz del repositorio:
 | Datos no autorizados/fugas | Mantener gating de procedencia/licencia/autorización, escaneo de secretos y exclusión de artefactos sensibles. |
 | Cambios no revisados a rama compartida | Revisar diff/CI, evitar force-push/merge no autorizado, publicar solo rama de misión. |
 
+## 11. Correcciones y validación V2 (post-auditoría)
+
+- **Repositorio verificado:** `/home/korzadi/axyronatomic-platform`, rama `mission/axyron-first-training-v1-prep`.
+- **Commit auditado:** `2edde619c518b0a8c17613a8e29ccb2620811f54`. **Commit base original:** `5a3368fb02a8c682a5cf46968f66db136e2131ce`.
+
+### 11.1 Hallazgo: crecimiento MoE incompatible (`growth.py` vs `MoeFeedForward`)
+- **Problema:** `growth.py` buscaba `ff.experts` y asumía `position_embedding`/`lm_head` siempre presentes; `MoeFeedForward` expone `routed_experts` y `shared_experts`, y configs RoPE/tied-embeddings usan `position_embedding=None`/`lm_head=None`.
+- **Solución:** copia condicional de embeddings posicionales/LM head con verificación de consistencia; zero-residual de bloques añadidos por tipo de FFN: GELU `Sequential` (proyección salida índice 2), SwiGLU (`.down`), MoE (`routed_experts` + `shared_experts`, cero en salida de cada experto) preservando router, top-k, dimensiones y configuración; pesos/estado de capas existentes copiados sin modificación.
+- **Archivos:** `training/native/atomic_native/growth.py`, `tests/model-native/test_native_growth.py`.
+- **Pruebas verificadas:** crecimiento denso; crecimiento MoE con expertos routed y shared; preservación de salida anterior (zero-residual, `allclose`); verificación de dimensiones y contabilidad de parámetros; forward y backward después del crecimiento; pesos anteriores no perdidos (state_dict de capas/tensores existentes igual).
+
+### 11.2 Hallazgo: memoria del tokenizer no acotada
+- **Problema:** `ByteBPETokenizer.train()` acepta iterables (entrada streaming) pero acumula `values`, `previous`, `following`, `alive`, `pair_counts`, `pair_nodes` y heap en memoria para todo el corpus procesado.
+- **Mediciones reproducibles (CPU, vocab 300, ~200 B/doc, generador, hash estable `d1c99617102a`):**
+
+| Docs | UTF-8 bytes | tracemalloc pico (MB) | RSS máx (kB) | Tiempo (s) |
+|---:|---:|---:|---:|---:|
+| 20 | 4170 | 1.489 | 21356 | 0.148 |
+| 100 | 20890 | 7.170 | 36840 | 0.739 |
+| 500 | 104890 | 35.200 | 122892 | 3.677 |
+| 1000 | 209890 | 70.727 | 237792 | 6.653 |
+| 2000 | 420890 | 140.982 | 440172 | 13.355 |
+
+- **Conclusión:** **no memoria constante** (crecimiento ~lineal con bytes/símbolos). Estructuras dominantes: arrays/listas enlazadas de nodos y mapas de pares/posiciones.
+- **Conservado:** determinismo (misma semilla/datos), entrenamiento desde generador, save/reload idéntico, separación train/val/test (tokenizer entrenado solo con train en flujo compacto), compatibilidad con manifiestos compactos, corpus vacío/entradas inválidas manejados por validaciones existentes.
+- **Solución incremental:** límites y evidencia documentados; no se afirma escalabilidad a producción.
+- **Propuesta técnica concreta (pendiente):** BPE por bloques con merges persistidos y recodificación en disco o backend memory-mapped/chunked preservando orden determinista de merges; acotar `max_tokens`/muestreo y medir RAM obligatoriamente antes de escalar.
+
+### 11.3 Documentación
+- Corregido nombre de rama en `AXYRON_FIRST_TRAINING_V1_STATUS.md` (`mission/axyron-first-training-v1-prep`) y limpieza de trailing whitespace. Actualizada evidencia V2 sin eliminar limitaciones previas.
+
+### 11.4 Validación integral V2
+- `python3 -m compileall -q training/native/atomic_native tests/model-native` → OK
+- `git diff --check` → OK
+- `PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest discover -s tests/model-native -p 'test_*.py'` → **Ran 322 tests in ~79s, OK**
+- **E2E CPU `axyron_first_training_v1` repetido** en `/tmp/axyron_first_training_v1_e2e_v2` (nuevo directorio, evidencia anterior no sobrescrita): ingesta compacta 7/2/3, tokenizer train-only recargado idéntico (vocab 300), streaming+`corpus_verified=True`+`test_split_used_for_training=False`, MoE 290368/192064, init aleatoria seed 7, 8 pasos + eval, checkpoint, resume +4 (scheduler 12), 42/42 tensores cambiados, inferencia logits finitos.
+
+| Métrica | Corrida anterior (evidencia /tmp v1) | Corrida V2 (/tmp v2) |
+|---|---|---|
+| Step inicial/final | 8 (resume 12) | 8 (resume 12) |
+| Eval train inicial/final | 5.473058700561523 → 5.355496883392334 | 5.473058700561523 → 5.355496883392334 |
+| Eval val inicial/final | 5.769231796264648 → 5.768762111663818 | 5.769231796264648 → 5.768762111663818 |
+| Final batch loss (step 8) | 5.740609169006348 | 5.740609169006348 |
+| Pesos cambiados | 42/42 | 42/42 |
+| Inferencia | finita/válida | finita/válida `(1,15,300)` |
+
+**Comparación:** métricas y comportamiento funcional reproducidos; **no se declara mejora de calidad** (validación casi plana, corpus sintético pequeño). Hashes de checkpoint difieren entre corridas (v1 run/resume `58a47d0d...`/`0c447bfe...`, v2 `b0ff3147...`/`ba5f1c27...`) atribuible a metadatos/tiempos de ejecución registrados, con resultados de entrenamiento equivalentes observados.
+
+### 11.5 Limitaciones restantes (sin eliminar)
+- Tokenizer sin memoria constante para corpus grandes (requiere rediseño/limites).
+- Sin validación GPU/mixta, distribuida (DDP/FSDP/NCCL), multi-nodo, expert/tensor/pipeline parallel.
+- 250B/125K, tokenizer 65.536 y corpus autorizado de producción: **no implementados/probados** como capacidad operativa.
+- E2E experimental sintético, no entrenamiento de producción ni calidad de dominio demostrada.
+- AEE/autonomía completa no validada extremo a extremo.
+
+
 ## 10. Clasificación final
 
 - **Implementación existente:** MoE nativa reducida integrada en config/modelo/train/eval/growth/resource-estimate, tokenizer+streaming compacto+manifest flow, checkpoints/resume, config `axyron_first_training_v1`, corpus sintético de prueba.

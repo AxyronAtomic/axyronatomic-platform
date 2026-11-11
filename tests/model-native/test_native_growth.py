@@ -186,5 +186,107 @@ class NativeGrowthTests(unittest.TestCase):
                     self.assertFalse(os.path.exists(output))
 
 
+    def _assert_params_unchanged(self, before, after, prefix_filter=None):
+        for name, p in before.items():
+            if prefix_filter and not prefix_filter(name):
+                continue
+            self.assertTrue(name in after, name)
+            self.assertTrue(torch.equal(p, after[name]), name)
+
+    def test_moe_depth_growth_routed_and_shared_zero_residual_preserves_function(self):
+        cfg = AtomicModelConfig(
+            vocab_size=64, context_length=8, max_context_length=16,
+            n_layers=2, d_model=32, n_heads=4, n_kv_heads=2, d_ff=64,
+            dropout=0.0, seed=7, position_encoding='rope', norm_type='rmsnorm',
+            mlp_type='swiglu', tie_embeddings=True,
+            n_routed_experts=4, n_shared_experts=1, n_activated_experts=2,
+        )
+        model = AtomicTorchDecoder(cfg).eval()
+        tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+        before_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        with torch.no_grad():
+            out_before, _ = model(tokens)
+            out_before2, _ = model(tokens)
+        self.assertTrue(torch.allclose(out_before, out_before2))
+        grown, manifest = grow_native_model(model, new_n_layers=3)
+        grown.eval()
+        with torch.no_grad():
+            out_after, _ = grown(tokens)
+        self.assertEqual(grown.config.n_layers, 3)
+        self.assertEqual(manifest["model_name"], "AXYRON ATOMIC — Autonomous Evolution Engine")
+        self.assertTrue(manifest["new_layers_zero_residual_initialized"])
+        self.assertTrue(manifest["existing_context_function_preserved_at_initialization"])
+        self.assertTrue(torch.allclose(out_before, out_after, atol=1e-6, rtol=1e-6))
+        # existing tensors unchanged (including router, routed/shared experts, attention, norms, embeddings)
+        for name, p in before_state.items():
+            self.assertTrue(torch.equal(p, grown.state_dict()[name]), name)
+        # added block is residual identity via output projections
+        new_block = grown.blocks[2]
+        self.assertTrue(torch.all(new_block.attn.proj.weight == 0))
+        ff = new_block.ff
+        self.assertTrue(hasattr(ff, "routed_experts") and hasattr(ff, "shared_experts"))
+        self.assertEqual(len(ff.routed_experts), 4)
+        self.assertEqual(len(ff.shared_experts), 1)
+        for expert in list(ff.routed_experts) + list(ff.shared_experts):
+            self.assertTrue(torch.all(expert.down.weight == 0))
+        # router/top-k/config intact
+        self.assertEqual(ff.n_routed_experts, 4)
+        self.assertEqual(ff.n_shared_experts, 1)
+        self.assertEqual(ff.n_activated_experts, 2)
+        self.assertEqual(tuple(ff.router.weight.shape), (4, 32))
+        # parameter accounting
+        self.assertEqual(grown.parameter_count(), sum(p.numel() for p in grown.parameters()))
+        self.assertEqual(grown.config.parameter_count(), grown.parameter_count())
+        self.assertGreater(grown.parameter_count(), model.parameter_count())
+        self.assertEqual(manifest["old_parameter_count"], model.parameter_count())
+        self.assertEqual(manifest["new_parameter_count"], grown.parameter_count())
+        self.assertEqual(manifest["added_parameters"], grown.parameter_count() - model.parameter_count())
+
+    def test_moe_growth_forward_backward_and_context(self):
+        cfg = AtomicModelConfig(
+            vocab_size=64, context_length=8, max_context_length=16,
+            n_layers=2, d_model=32, n_heads=4, n_kv_heads=2, d_ff=64,
+            dropout=0.0, seed=11, position_encoding='rope', norm_type='rmsnorm',
+            mlp_type='swiglu', tie_embeddings=True,
+            n_routed_experts=4, n_shared_experts=2, n_activated_experts=2,
+        )
+        model = AtomicTorchDecoder(cfg).eval()
+        tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+        grown, manifest = grow_native_model(model, new_n_layers=3, new_context_length=12)
+        grown.train()
+        x = torch.randint(0, cfg.vocab_size, (2, 12))
+        y = torch.randint(0, cfg.vocab_size, (2, 12))
+        logits, loss = grown(x, y)
+        self.assertEqual(tuple(logits.shape), (2, 12, 64))
+        self.assertTrue(torch.isfinite(loss).all())
+        total = loss + (grown.last_aux_loss if grown.last_aux_loss is not None else 0)
+        total.backward()
+        grads = [p.grad for p in grown.parameters() if p.grad is not None]
+        self.assertTrue(any(g.abs().sum().item() > 0 for g in grads))
+        self.assertEqual(manifest["new_context_length"], 12)
+        self.assertEqual(grown.config.n_layers, 3)
+        ff = grown.blocks[2].ff
+        self.assertEqual(len(ff.shared_experts), 2)
+        self.assertEqual(len(ff.routed_experts), 4)
+
+    def test_dense_growth_still_zero_residual(self):
+        cfg = AtomicModelConfig(
+            vocab_size=64, context_length=8, n_layers=2, d_model=32, n_heads=4, d_ff=64,
+            dropout=0.0, seed=5, position_encoding='learned', norm_type='layernorm',
+            mlp_type='gelu', tie_embeddings=False,
+        )
+        model = AtomicTorchDecoder(cfg).eval()
+        tokens = torch.randint(0, cfg.vocab_size, (2, 8))
+        with torch.no_grad():
+            before, _ = model(tokens)
+        grown, manifest = grow_native_model(model, new_n_layers=3)
+        grown.eval()
+        with torch.no_grad():
+            after, _ = grown(tokens)
+        self.assertTrue(torch.allclose(before, after, atol=1e-6, rtol=1e-6))
+        self.assertTrue(torch.all(grown.blocks[2].attn.proj.weight == 0))
+        self.assertTrue(torch.all(grown.blocks[2].ff[2].weight == 0))
+
+
 if __name__ == "__main__":
     unittest.main()

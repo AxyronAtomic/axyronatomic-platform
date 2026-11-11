@@ -67,30 +67,48 @@ def grow_native_model(
     # Copy every existing tensor exactly, except the position table which grows.
     with torch.no_grad():
         grown.token_embedding.weight.copy_(model.token_embedding.weight)
-        grown.position_embedding.weight[: old.context_length].copy_(model.position_embedding.weight)
+        if model.position_embedding is not None and grown.position_embedding is not None:
+            grown.position_embedding.weight[: old.context_length].copy_(model.position_embedding.weight)
+        elif model.position_embedding is not None or grown.position_embedding is not None:
+            raise RuntimeError("position_embedding_presence_mismatch_during_growth")
         grown.final_norm.load_state_dict(model.final_norm.state_dict())
-        grown.lm_head.load_state_dict(model.lm_head.state_dict())
+        if model.lm_head is not None and grown.lm_head is not None:
+            grown.lm_head.load_state_dict(model.lm_head.state_dict())
+        elif model.lm_head is not None or grown.lm_head is not None:
+            raise RuntimeError("lm_head_presence_mismatch_during_growth")
 
         for index in range(old.n_layers):
             grown.blocks[index].load_state_dict(model.blocks[index].state_dict())
+
+        def _zero_ffn_output(module: nn.Module) -> None:
+            # Dense GELU MLP: Sequential(Linear, GELU, Linear) -> output projection is index 2.
+            if isinstance(module, nn.Sequential) and len(module) >= 3 and hasattr(module[2], "weight"):
+                nn.init.zeros_(module[2].weight)
+                if getattr(module[2], "bias", None) is not None:
+                    nn.init.zeros_(module[2].bias)
+                return
+            # SwiGLU MLP: explicit down projection.
+            if hasattr(module, "down") and hasattr(module.down, "weight"):
+                nn.init.zeros_(module.down.weight)
+                if getattr(module.down, "bias", None) is not None:
+                    nn.init.zeros_(module.down.bias)
+                return
+            raise RuntimeError("unsupported_ffn_type_for_zero_residual_growth")
 
         # New blocks are residual identities at initialization. Their internal
         # weights remain native random initialization and become trainable.
         for block in grown.blocks[old.n_layers:]:
             nn.init.zeros_(block.attn.proj.weight)
             ff = block.ff
-            if hasattr(ff, "experts"):
-                # MoE: zero residual contributions from routed and shared expert outputs.
-                for expert in ff.experts:
-                    nn.init.zeros_(expert.down_proj.weight)
+            if hasattr(ff, "routed_experts"):
+                # MoE: zero residual contributions from all routed and shared expert outputs.
+                for expert in ff.routed_experts:
+                    _zero_ffn_output(expert)
                 for expert in getattr(ff, "shared_experts", []):
-                    nn.init.zeros_(expert.down_proj.weight)
-            elif isinstance(ff, nn.Sequential) and len(ff) >= 3 and hasattr(ff[2], "weight"):
-                nn.init.zeros_(ff[2].weight)
-                if ff[2].bias is not None:
-                    nn.init.zeros_(ff[2].bias)
-            else:
-                raise RuntimeError("unsupported_ffn_type_for_zero_residual_growth")
+                    _zero_ffn_output(expert)
+                # Keep router/top-k/config intact so future training can activate experts.
+                continue
+            _zero_ffn_output(ff)
 
     grown.train(model.training)
     old_parameters = model.parameter_count()
