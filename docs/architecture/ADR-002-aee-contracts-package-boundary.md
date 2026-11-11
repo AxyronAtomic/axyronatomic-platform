@@ -88,7 +88,7 @@ Costs and constraints:
 - One additional private workspace package and dependency edge.
 - A staged refactor is required because current AEE services are synchronous and DB-coupled.
 - Types must remain stable and driver-neutral; no Drizzle table or driver row types may leak into contracts.
-- Package scaffolding and adapter work require later implementation authorization.
+- The package scaffold has now been implemented on the approved research branch. Adapter implementation and all service/API refactoring remain separately gated by review and authorization.
 
 ## Explicit non-goals
 
@@ -104,3 +104,15 @@ This decision does not:
 ## Acceptance record
 
 The maintainer explicitly approved the standalone `@axyron/aee-contracts` package direction in the conversation on 2026-11-11. This ADR records that architectural choice. Implementation remains gated by separate authorization and review.
+
+
+## Implementation status (2026-11-11)
+
+The initial isolated package scaffold was authorized and added on `research/karpathy-repos-integration`:
+
+- `packages/aee-contracts/package.json` and `tsconfig.json`.
+- Type-only public contracts for repositories, pagination, unit of work, and persistence error shapes.
+- A package-local architecture test that rejects runtime dependencies on AEE, DB, Drizzle, SQLite, and PostgreSQL.
+- A package-lock workspace record. The root `packages/*` workspace glob already covers the new package.
+
+The package contains no concrete adapter or application runtime. The lockfile record was assembled from versions already present in the lockfile; npm was not run to regenerate or validate it. Typecheck and tests have not been executed. This status is implementation evidence from repository files, not a claim of runtime verification.
