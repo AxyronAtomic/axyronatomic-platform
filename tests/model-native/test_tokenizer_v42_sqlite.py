@@ -78,6 +78,20 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
         leaked = [name for name in after - before if name.startswith("atomic-bpe-v42-")]
         self.assertEqual(leaked, [])
 
+    def test_input_iterator_failure_cleans_temporary_directory(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+
+        def broken_documents():
+            yield "first document " * 20
+            raise RuntimeError("injected_iterator_failure")
+
+        with self.assertRaisesRegex(RuntimeError, "injected_iterator_failure"):
+            learn_merges_sqlite(broken_documents(), vocab_size=280)
+
+        after = set(os.listdir(tempfile.gettempdir()))
+        leaked = [name for name in after - before if name.startswith("atomic-bpe-v42-")]
+        self.assertEqual(leaked, [])
+
     def test_one_shot_generator_matches_v2_without_reiteration(self):
         class OneShot:
             def __init__(self, values):
