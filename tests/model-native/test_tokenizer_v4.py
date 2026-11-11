@@ -58,6 +58,7 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
         corpora = [
             ["a", "b"] * 8,
             ["ab", "cd"] * 8,
+            ["abc", "def"] * 8,
             ["", "ñ", "", "✓", "ñ", "✓", ""],
             ["aaaa", "aaa", "aa", "a"] * 4,
             ["AXYRON", "ATOMIC", "AXYRON ATOMIC", ""] * 3,
@@ -96,6 +97,16 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
                         self.assertEqual(loaded_v41.hash(), loaded_v2.hash())
                         self.assertEqual(loaded_v41.merges, loaded_v2.merges)
                         self.assertEqual(loaded_v41.encode("roundtrip ñ"), loaded_v2.encode("roundtrip ñ"))
+
+    def test_v4_1_matches_v2_when_document_ends_at_chunk_boundary(self):
+        # 65,536 bytes fills the tokenizer's ingestion chunk exactly.
+        docs = [("x" * 65535) + "a", "b"] * 4
+        v2 = V2ByteBPETokenizer.train(iter(docs), vocab_size=300)
+        v41 = ByteBPETokenizer.train(iter(docs), vocab_size=300)
+        self.assertEqual(v41.merges, v2.merges)
+        self.assertEqual(v41.hash(), v2.hash())
+        self.assertEqual(v41.vocab, v2.vocab)
+        self.assertNotIn((b"a", b"b"), v41.merges)
 
     def test_small_medium_large_corpus_train_encode_decode(self):
         for texts in (_texts(3), _texts(80), _texts(400, "big")):

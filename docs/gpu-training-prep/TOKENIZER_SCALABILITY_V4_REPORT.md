@@ -132,8 +132,12 @@ Corpus sintético determinista (benchmark controlado). Métricas: tiempo total, 
 - Objetivos 250B/125K/12–20B activos, autoaprendizaje, especializaciones y migración futura permanecen como **objetivos/planificados o no validados** según corresponda, no como capacidades conseguidas.
 
 
-## Addendum de auditoría posterior — V4 no aprobada por equivalencia semántica
+## Addendum de auditoría posterior — V4 no aprobada; V4.1 validada diferencialmente
 
-La auditoría posterior comparó el código V4 con el tokenizer V2 recuperado del commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7`. V2 cerraba `following` en cada documento; V4 enlazaba globalmente el último byte de un documento con el primero del siguiente y no tenía una marca que impidiera contar/aplicar ese par. Por ello, V4 podía aprender merges entre documentos. Las tablas de hash/merges iguales de este informe solo describen los corpus medidos y **no prueban equivalencia general**. No usar la conclusión de equivalencia de V4 como criterio de aceptación.
+La auditoría confirmó que V4 podía contar y aplicar pares entre documentos, por lo que V4 no es semánticamente equivalente a V2. Las mediciones de rendimiento históricas de V4 se conservan únicamente como datos históricos de esa implementación defectuosa; no constituyen validación de corrección.
 
-La corrección se registra en `TOKENIZER_SCALABILITY_V4_1_REPORT.md`: añade un bitmap mmap de fin de documento y pruebas contrastivas. A fecha de esta actualización, esas pruebas y la suite completa V4.1 todavía no están ejecutadas/reproducidas por esta auditoría; V4.1 permanece **pendiente de validación**. Las cifras 1000/2000 de este informe y las tablas históricas discordantes deben tratarse como evidencia de rendimiento de la versión V4 defectuosa, no como validación de V4.1.
+V4.1 incorpora `document_end.u8` mmap y evita los merges que cruzan fronteras. La comparación diferencial contra la implementación V2 recuperada del commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7` pasó en corpus contrastivos, repetidos, vacíos y multilingües: merges, hash, vocabulario, IDs, encode/decode y save/load coinciden. La suite de la ejecución de benchmark registró 337 tests OK.
+
+El benchmark V2/V4.1 en 20/100/500/1000/2000 documentos confirmó hashes y 44 merges idénticos en los cinco tamaños. V4.1 redujo el pico tracemalloc de 1,087/5,082/24,573/46,399/98,320 MB a 0,149/0,357/1,239/1,239/1,239 MB, pero tardó aproximadamente 18,8×–20,2× más. El RSS medido también fue menor en esos procesos, y el disco temporal creció hasta 4.716.460 bytes. Ver resultados completos y límites en `TOKENIZER_SCALABILITY_V4_1_REPORT.md`.
+
+**Estado:** V4 rechazada por defecto de frontera. V4.1 validada diferencialmente en los casos probados y benchmark CPU sintético; todavía no aprobada para producción ni corpus grandes por la penalización de tiempo, dependencia del número de pares distintos en `Counter`, uso de disco temporal proporcional y ausencia de evaluación con corpus real autorizado.

@@ -1,68 +1,79 @@
-# Tokenizer V4.1 — corrección de límites entre documentos
+# Tokenizer V4.1 — equivalencia diferencial y escalabilidad
 
 **Rama:** `mission/axyron-first-training-v1-prep`  
-**Base auditada:** `47d2b1889c5c3b839c000d8056bc2367cd16895e` (V4)  
-**Alcance:** corrección de la semántica BPE por documento. La corrección y sus pruebas ya se ejecutaron en GitHub Actions sobre la rama de misión. La suite pasó; aún falta una comparación diferencial exhaustiva contra V2 y benchmarks V4.1 para cerrar la equivalencia y aprobar el tokenizer para entrenamiento de mayor escala.
+**Corrección auditada:** commit V4.1 con marca mmap `document_end.u8`  
+**Validación diferencial y benchmark:** commit `cac3a9814822602830273a192e83b1f509591933`  
+**Fecha:** 2026-11-11  
+**Alcance:** equivalencia del tokenizer BPE por documento frente a la implementación V2 y medición CPU de recursos. No valida corpus de producción, calidad de modelo, GPU, contexto 125K ni escala 250B.
 
-## 1. Hallazgo confirmado en V4
+## 1. Hallazgo y corrección
 
-La implementación V4 construía un único enlace global `following` para todos los bytes ingeridos. El nodo final de un documento apuntaba al primer nodo del documento siguiente. El conteo de pares y la aplicación de merges recorrían esa cadena sin una marca de frontera.
+V4 conectaba el último byte de un documento con el primero del siguiente y podía contar/aplicar merges a través de esa frontera. V2, recuperado del commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7`, terminaba la cadena de cada documento por separado.
 
-La implementación V2 recuperada directamente del commit `1eb7a3a5ab439e6c0dd0bdf53532d242203005d7` inicializaba `previous=-1` y `following=-1` en cada documento, y solo contaba pares dentro de cada documento. Por tanto, V4 podía aprender pares que V2 nunca consideraba.
+V4.1 corrige el defecto con un archivo temporal mmap `document_end.u8`:
+- Marca el último byte de cada documento no vacío, incluso cuando termina exactamente en el límite de chunk de 65.536 bytes.
+- El conteo y la aplicación de merges ignoran cualquier par cuyo nodo izquierdo marque fin de documento.
+- Al fusionar el último par interno de un documento, transfiere la marca al token resultante.
+- Libera memoryviews/mmaps, cierra archivos y elimina temporales en `finally`.
 
-## 2. Corrección incorporada
+El estado secuencial se mantiene disk-backed/mmapped. El `Counter` por pasada sigue dependiendo del número de pares distintos. No se afirma RAM total constante.
 
-En `training/native/atomic_native/tokenizer.py`:
+## 2. Verificación diferencial V2 ↔ V4.1
 
-- Se añade el archivo temporal mmap `document_end.u8`, con un byte por posición original.
-- Se marca el último byte de cada documento no vacío, incluso cuando el documento termina exactamente en un límite de chunk.
-- El conteo ignora cualquier par cuyo nodo izquierdo tenga marca de fin de documento.
-- La aplicación de merges también rechaza esos pares.
-- Cuando se fusiona el último par válido de un documento, la marca de fin se transfiere al nuevo token y se limpia del nodo eliminado.
-- Se conserva la cadena global para escaneos secuenciales; la nueva marca impide cruzar límites lógicos.
-- El nuevo mmap se cierra y el archivo temporal se elimina en el bloque `finally`.
+Se conservó una copia de referencia del tokenizer V2 en `tests/fixtures/tokenizer_v2_reference.py`, extraída del commit histórico V2. La prueba diferencial entrena ambas implementaciones con corpus contrastivos, repetidos, vacíos, multilingües y deterministas, y compara:
+- lista exacta y orden de merges;
+- hash, vocabulario, tamaño e IDs/token bytes;
+- encode/decode en muestras y documentos;
+- IDs de tokens especiales;
+- save/load y roundtrip tras recarga.
 
-El estado adicional de frontera usa un byte por byte de entrada en disco temporal/mmapped. No se afirma que la RAM total sea constante. El `Counter` por pasada sigue dependiendo del número de pares distintos observados.
+La suite diferencial de 337 tests pasó en CI. Se añadió después una regresión específica que termina un documento exactamente en el límite de chunk de 65.536 bytes, además de corpus que ejercitan fusiones sucesivas en el sufijo de un documento. **La nueva suite de 338 tests queda pendiente de la siguiente CI**; no se atribuye ese resultado antes de su ejecución.
 
-## 3. Regresiones añadidas
+## 3. Benchmark reproducible V2 vs V4.1
 
-En `tests/model-native/test_tokenizer_v4.py` se añadieron casos para:
+Script: `tests/model-native/benchmark_tokenizer_v2_v4_1.py`. Cada medición se ejecuta en un proceso nuevo, con el mismo corpus determinista y vocabulario 300. Se miden tiempo, pico tracemalloc, RSS máximo del proceso y pico observado de archivos temporales. El monitor de disco muestrea cada 10 ms; su valor es aproximado.
 
-- Documentos de un byte `["a","b"] * 4` frente a documentos `["ab"] * 4`: el primero no debe aprender `(a,b)`; el segundo sí.
-- Documentos `["ab","cd"] * 5`: debe aprender pares internos, nunca el par de frontera `(b,c)`.
-- Documentos vacíos, repetidos, Unicode y entrada mediante generador.
+| Documentos | Entrada UTF-8 (B) | Tiempo V2 (s) | Tiempo V4.1 (s) | tracemalloc V2 (MB) | tracemalloc V4.1 (MB) | RSS V2 (KiB) | RSS V4.1 (KiB) | tmp V4.1 (B) |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 3.330 | 0,078 | 1,577 | 1,087 | 0,149 | 23.652 | 21.380 | 46.620 |
+| 100 | 16.690 | 0,430 | 8,078 | 5,082 | 0,357 | 34.904 | 21.920 | 233.660 |
+| 500 | 83.890 | 2,451 | 46,419 | 24,573 | 1,239 | 86.228 | 22.896 | 1.174.460 |
+| 1.000 | 167.890 | 5,026 | 98,541 | 46,399 | 1,239 | 149.484 | 24.660 | 2.350.460 |
+| 2.000 | 336.890 | 10,162 | 201,384 | 98,320 | 1,239 | 284.632 | 26.904 | 4.716.460 |
 
-Estos tests están diseñados para detectar el fallo de V4, pero **su existencia no equivale a que hayan pasado**.
+En las cinco mediciones:
+- Hash idéntico V2/V4.1: `ecdba604eda533953bb07e813e4cbd8d41beeafc3ece0073ab3c15405a8fedec`.
+- 44 merges en ambas implementaciones y roundtrip correcto.
+- V4.1 usa entre aproximadamente 7,3× y 79,4× menos pico Python medido por tracemalloc en estos tamaños.
+- El RSS medido de V4.1 queda entre 21.380 y 26.904 KiB, mientras V2 sube de 23.652 a 284.632 KiB en este benchmark.
+- V4.1 tarda aproximadamente 18,8×–20,2× más que V2.
+- El disco temporal V4.1 crece con la entrada; el pico observado llega a 4.716.460 bytes para 2.000 documentos.
 
-## 4. Estado de validación
+**Límites de interpretación:** corpus sintético pequeño y repetitivo, vocabulario 300, CPU y entorno GitHub Actions. El corpus se materializa antes de iniciar tracemalloc, por lo que el pico Python reportado mide principalmente estructuras de entrenamiento y no el coste de la lista de entrada. RSS sí incluye el proceso completo. Los valores de disco son muestreados y pueden subestimar picos breves. Estos datos no prueban escalabilidad con corpus real ni garantizan memoria constante.
 
-| Verificación | Estado |
-|---|---|
-| Inspección de la semántica V2 | Hecha mediante lectura del archivo histórico en commit V2 |
-| Corrección de fronteras en V4.1 | Incorporada en la rama |
-| Tests contrastivos | **PASARON** en CI (11-11-2026) |
-| Suite completa `tests/model-native` | **PASÓ: 336 tests en 96.403 s** (GitHub Actions, Python 3.12, CPU) |
-| Comparación de merges/hash contra V2 | Pendiente de prueba diferencial exhaustiva; los casos de frontera específicos sí pasaron |
-| Benchmark V2/V4.1 20/100/500/1000/2000 docs | Pendiente |
-| RSS por proceso, tracemalloc, disco temporal y tiempo | Pendiente |
-| Reconciliación final de tablas V4 | Pendiente |
-| Aprobación de V4.1 | **CORRECCIÓN DE FRONTERAS VALIDADA; aprobación de equivalencia completa pendiente** |
+## 4. Decisión técnica
 
-## 5. Límites que permanecen
+**VALIDACIÓN DIFERENCIAL Y BENCHMARK SUPERADOS EN LOS CASOS MEDIDOS.**
 
-- `Counter` crece con la cantidad de pares distintos en una pasada.
-- Los archivos mmap requieren disco temporal proporcional al corpus y la RAM residente puede depender del sistema operativo.
-- El entrenamiento V4 recomputa frecuencias por escaneo y puede ser mucho más lento que V2.
-- `encode()` mantiene estructuras en memoria por documento de entrada.
-- Vocabulario de producción 65.536, corpus autorizado de producción, GPU/distribuido, contexto 125K, arquitectura 250B y ciclo AEE autónomo no quedan validados por esta corrección.
+V4.1 queda validada como equivalente a V2 en los corpus contrastivos/deterministas de la suite de 337 tests y en las cinco mediciones del benchmark. La corrección de fronteras no muestra diferencias en merges/hash/roundtrip en esas pruebas.
 
-## 6. Criterio de cierre
+**No se aprueba todavía como tokenizer de producción ni para corpus grandes.** La penalización de tiempo cercana a 19–20× es significativa y requiere optimización antes de escalar. El `Counter` depende de pares distintos; mmap y caché del sistema operativo impiden afirmar memoria total estrictamente constante; el disco temporal es proporcional al corpus.
 
-No aprobar V4.1 hasta ejecutar en el entorno del repositorio:
-1. tests nuevos y suite completa;
-2. comparación exacta de merges, hash, vocabulario, IDs, encode/decode y save/load frente a V2;
-3. benchmarks reproducibles en procesos separados;
-4. revisión de diff, limpieza temporal, `git diff --check` y CI disponible;
-5. actualización coherente del estado y de las tablas históricas, sin convertir mediciones pendientes en resultados.
+## 5. CI y evidencia
 
-**Evidencia CI (11-11-2026):** GitHub Actions ejecutó `compileall`, la suite completa nativa (**336 tests, OK**) y el smoke pipeline real de ingesta→entrenamiento→evaluación. El smoke reportó `ok: true`, corpus/integridad verificados, `test_split_used_for_training: false`, paso 2 y checkpoint `checkpoint-last.pt`. La suite incluye los tests de frontera añadidos.\n\n**Conclusión:** la corrección de fronteras de V4.1 ya tiene ejecución satisfactoria y la suite nativa pasa. No se declara todavía equivalencia total con V2: falta una prueba diferencial de merges/hash/IDs en corpus variados y benchmark V2/V4.1 reproducible.
+GitHub Actions:
+- Benchmark y suite diferencial, commit `cac3a9814822602830273a192e83b1f509591933`: [run 43091924262](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/43091924262), **conclusión success**.
+- Suite nativa: **337 tests en 97,141 s, OK** en el commit del benchmark.
+- Smoke pipeline: `ok: true`, `corpus_verified: true`, `integrity_verified: true`, `test_split_used_for_training: false`, paso 2 y checkpoint `checkpoint-last.pt`.
+- Job general: success.
+- Warning no bloqueante de PyTorch por NumPy ausente en el runner; el smoke terminó correctamente.
+
+La siguiente CI debe validar el test adicional de chunk boundary (338 tests) y los cambios documentales. El benchmark queda como script reproducible manual; no se ejecuta en cada push porque tarda varios minutos.
+
+## 6. Pendiente
+
+- Optimizar el tiempo de V4.1 sin perder equivalencia exacta ni determinismo.
+- Repetir mediciones con corpus autorizados y representativos antes de producción.
+- Evaluar vocabulario 65.536, límites operativos, espacio temporal y comportamiento bajo presión de memoria.
+- Revisar limpieza de temporales y `git diff --check` en el entorno completo del repositorio.
+- GPU, entrenamiento distribuido, 125K, 250B y autonomía AEE quedan fuera de esta validación.
