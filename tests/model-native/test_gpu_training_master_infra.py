@@ -339,6 +339,22 @@ class LongContextTest(unittest.TestCase):
         report = kv_cache_equivalence(model, ids)
         self.assertTrue(report["verified"], report)
 
+    def test_dynamic_rope_cached_decode_requires_a_fixed_context_length(self):
+        model = _tiny_model(max_context=256).eval()
+        ids = torch.randint(0, 128, (1, 12))
+        with torch.no_grad():
+            _, cache = model.forward_with_cache(ids[:, :-1], use_cache=True)
+            with self.assertRaisesRegex(ValueError, "cached_dynamic_rope_requires_fixed_context_length"):
+                model.forward_with_cache(ids[:, -1:], past_key_values=cache, use_cache=True)
+            _, fixed_cache = model.forward_with_cache(
+                ids[:, :-1], use_cache=True, rope_context_length=ids.shape[1],
+            )
+            logits, _ = model.forward_with_cache(
+                ids[:, -1:], past_key_values=fixed_cache, use_cache=True,
+                rope_context_length=ids.shape[1],
+            )
+        self.assertEqual(tuple(logits.shape), (1, 1, model.config.vocab_size))
+
     def test_probe_reports_verified_and_exceeds_config(self):
         model = _tiny_model(max_context=32)
         report = probe_context_lengths(model, lengths=[8, 16, 64], device="cpu")
