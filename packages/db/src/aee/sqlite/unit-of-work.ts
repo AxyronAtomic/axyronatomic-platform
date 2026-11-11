@@ -591,7 +591,12 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
 
   // Use a dedicated connection so unrelated legacy queries on the caller's
   // connection can never accidentally participate in an awaited AEE transaction.
-  const sqlite = new Database(source.name);
+  let sqlite: Database.Database;
+  try {
+    sqlite = new Database(source.name, { fileMustExist: true });
+  } catch (error) {
+    fail("unavailable", "create_sqlite_aee_unit_of_work", "database_file_unavailable", error);
+  }
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
