@@ -212,7 +212,10 @@ class CausalSelfAttention(nn.Module):
 
         if self.attention_backend in ("math", "conventional"):
             self.last_kernel = "manual_math"
-            y = _manual_attention(q, k, v, attn_mask, self.dropout if self.training else 0.0)
+            manual_mask = attn_mask
+            if is_causal:
+                manual_mask = torch.ones(length, k.size(2), dtype=torch.bool, device=x.device).tril()
+            y = _manual_attention(q, k, v, manual_mask, self.dropout if self.training else 0.0)
         else:
             self.last_kernel = "sdpa_dispatch"
             k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
