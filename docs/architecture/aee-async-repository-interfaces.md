@@ -75,7 +75,7 @@ Dependency rules:
 
 This removes the proposed AEE-to-DB-to-AEE cycle risk. The existing `@axyron/aee` package currently depends on `@axyron/db`; that dependency must be unwound incrementally as service implementations move behind the ports. Do not remove it in the package-scaffold step.
 
-The package scaffold, package manifests, lockfile, and source files have not been created or changed. This section records the approved target design only.
+The approved package scaffold now exists at `packages/aee-contracts/`. Its manifest, TypeScript configuration, type-only contracts, and dependency-boundary test are present on this branch. The root npm workspace glob `packages/*` already includes it; the package-lock workspace record has been added. No existing AEE service, DB adapter, API wiring, schema, migration, or CI workflow has been changed. Runtime installation, typecheck, and test execution remain unverified.
 
 ## 5. Common value conventions
 
@@ -429,6 +429,8 @@ No implementation should guess these decisions. Resolve them in a focused review
 ## 12. Execution record
 
 - Source inspection: static GitHub file review on 2026-11-11.
-- No source code, package manifest, schema, migration, workflow, or runtime configuration changed.
-- No tests, database queries, migrations, training, sandbox jobs, or deployment were run.
-- This document is a design proposal for maintainer review.
+- Added the isolated `@axyron/aee-contracts` workspace package: manifest, TypeScript configuration, public exports, repository ports, unit-of-work interfaces, structural persistence error types, and a dependency-boundary test.
+- Confirmed statically that the root workspace glob `packages/*` includes the package; added its workspace entry to `package-lock.json` using dependency versions already present in the lockfile.
+- No existing AEE service, DB adapter, API wiring, schema, migration, CI workflow, or runtime configuration was changed.
+- No npm install, typecheck, test execution, database query, migration, training, sandbox job, or deployment was run. GitHub source inspection alone cannot establish that the package compiles or that the test passes.
+- Adapter implementation, service refactoring, API injection, and SQLite/PostgreSQL parity remain separate tasks requiring review.
