@@ -328,3 +328,45 @@ test("SQLite AEE retries external writer contention without blocking the event l
     await env.close();
   }
 });
+
+
+test("SQLite AEE factories serialize transactions across symlink aliases", async () => {
+  const env = setup();
+  const aliasPath = `${env.dbPath}.queue-alias`;
+  let aliasSource: ReturnType<typeof createDb> | null = null;
+  let aliasFactory: ReturnType<typeof createSqliteAeeUnitOfWorkFactory> | null = null;
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let signalFirstStarted!: () => void;
+  const firstStarted = new Promise<void>((resolve) => { signalFirstStarted = resolve; });
+  let secondStarted = false;
+
+  try {
+    fs.symlinkSync(env.dbPath, aliasPath);
+    aliasSource = createDb(aliasPath);
+    aliasFactory = createSqliteAeeUnitOfWorkFactory(aliasSource.sqlite);
+
+    const first = env.factory.withTransaction(async () => {
+      signalFirstStarted();
+      await firstGate;
+    });
+    await firstStarted;
+
+    const second = aliasFactory.withTransaction(async () => {
+      secondStarted = true;
+    });
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 25));
+    assert.equal(secondStarted, false, "the second factory must wait for the first transaction");
+
+    releaseFirst();
+    await Promise.all([first, second]);
+    assert.equal(secondStarted, true);
+  } finally {
+    releaseFirst();
+    if (aliasFactory) await aliasFactory.close();
+    aliasSource?.sqlite.close();
+    try { fs.unlinkSync(aliasPath); } catch {}
+    await env.close();
+  }
+});
