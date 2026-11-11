@@ -134,7 +134,15 @@ export function rotateWorkerSessionToken(db: AppDb, actorUserId: string, workerS
   db.transaction((tx) => {
     const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, workerSessionId)).get();
     if (!worker || worker.status === "revoked" || worker.tokenRevokedAt) throw new Error("worker_not_authorized");
-    tx.update(workerSessions).set({ tokenHash: hashWorkerToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null as any, tokenRotatedAt: now, updatedAt: now }).where(eq(workerSessions.id, workerSessionId)).run();
+    // Revoke and rotate are competing lifecycle transitions. Fence the write so
+    // a stale rotation cannot clear a revocation committed after the initial read.
+    const changed = tx.update(workerSessions).set({ tokenHash: hashWorkerToken(token), tokenExpiresAt: expiresAt, tokenRevokedAt: null as any, tokenRotatedAt: now, updatedAt: now })
+      .where(and(
+        eq(workerSessions.id, workerSessionId),
+        ne(workerSessions.status, "revoked"),
+        isNull(workerSessions.tokenRevokedAt),
+      )).run();
+    if (Number((changed as any)?.changes ?? 0) !== 1) throw new Error("worker_not_authorized");
     tx.update(jobAuthorizations).set({ revokedAt: now }).where(and(eq(jobAuthorizations.workerSessionId, workerSessionId), isNull(jobAuthorizations.revokedAt))).run();
     tx.insert(auditLog).values({ id: randomUUID(), actorUserId, action: "gpu_bridge.worker_token_rotated", targetType: "worker_session", targetId: workerSessionId, createdAt: now }).run();
   });
