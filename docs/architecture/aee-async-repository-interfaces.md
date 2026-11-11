@@ -388,34 +388,37 @@ These ports persist records only. They do not perform promotion, recovery action
 | Evolution | aee_evolution_versions, aee_promotion_requests | Preserve proposal/request distinction; no promotion side effect |
 | Recovery | aee_recovery_records | Existing executed flag is historical data, not permission to execute |
 
-PostgreSQL mapping must be verified against the actual SQL migrations and constraints before adapter implementation. Do not infer parity solely from table names or the presence of migration files.
+PostgreSQL mapping must be verified against the actual SQL migrations and constraints before its adapter implementation. Do not infer parity solely from table names or the presence of migration files. The first SQLite adapter is implemented in `@axyron/db`; it deliberately requires a database-level unique index on `(namespace, kind, key, version)` before `createNextVersion` accepts writes. The current schema does not yet contain that index, so memory-version writes fail closed until a separate duplicate-data preflight and approved migration add it.
+
+### Audit log port
+
+`AuditLogRepository.append` is part of the same unit of work as the domain repositories. This keeps audit evidence atomic with the associated AEE writes. The SQLite adapter maps it to the existing `audit_log` table. The port is append-only; it does not grant execution authority.
 
 ## 9. Application-service migration sequence
 
 The later implementation should be staged so that each change is reviewable:
 
-1. Add port types and compile-time exports without changing runtime behavior.
-2. Add an explicit unit-of-work factory and SQLite adapter.
-3. Add shared contract tests and prove SQLite behavior.
-4. Refactor one AEE service at a time to async methods, beginning with memory only after the concurrency design is ready.
-5. Refactor core state, runs/events, and policy decision writes with transaction grouping.
-6. Add the remaining research/evaluation/evolution/recovery adapters and contracts.
+1. Add port types and compile-time exports without changing runtime behavior. **Completed.**
+2. Add the standalone `@axyron/aee-contracts` workspace package. **Completed.**
+3. Implement the SQLite unit-of-work adapter in `@axyron/db`, including append-only audit writes, stable keyset pagination, transaction rollback, and driver-neutral error mapping. **Implemented; tests authored but not executed.**
+4. Execute package typecheck and adapter tests in an approved environment; resolve any failures before integration. **Pending.**
+5. Complete duplicate-memory-data preflight and separately approve the unique-index migration. Until then, SQLite `createNextVersion` fails closed.
+6. Refactor one AEE service at a time to async methods, then update API callers to await services.
 7. Implement PostgreSQL adapter against the same contracts and disposable integration database.
-8. Update API callers to await services and verify error handling.
-9. Add explicit runtime wiring and fail-closed selection.
-10. Only then consider additive schema constraints/migrations, after duplicate-data preflight and separate approval.
+8. Add explicit runtime wiring and fail-closed selection.
+9. Only then consider any further additive schema constraints/migrations, each after preflight and separate approval.
 
 Do not combine all stages into one large change. Each stage requires a diff review and its own test evidence.
 
-## 10. Open questions to resolve before implementation
+## 10. Decisions resolved for the first adapter
 
-1. Adapter ownership: should concrete AEE adapters live in `@axyron/db` or in an adapter package, given the current dependency graph?
-2. Cursor encoding: opaque cursor based on `(createdAt,id)` or numeric offset? Opaque keyset cursor is preferred.
-3. Research lifecycle: remain append-only initially, or define a separate revision/event model?
-4. Evaluation score: preserve integer storage initially, or approve a schema/domain change for decimal scores?
-5. Audit log: should audit append be a dedicated port in the same unit of work, or should existing audit writes remain owned by application services through a separate shared audit interface?
+1. **Adapter ownership:** concrete SQLite and PostgreSQL adapters belong in `@axyron/db`; contracts remain in `@axyron/aee-contracts`.
+2. **Cursor encoding:** opaque base64url keyset cursor over `(createdAt,id)`, ordered descending; timestamp alone is insufficient.
+3. **Research lifecycle:** append-only initially. Revisions are additional records until a separate lifecycle model is approved.
+4. **Evaluation score:** preserve integer storage. SQLite rejects fractional scores instead of silently rounding them.
+5. **Audit log:** a dedicated append-only `AuditLogRepository` is included in the same unit of work so audit evidence commits or rolls back with domain writes.
 
-No implementation should guess these decisions. Resolve them in a focused review before creating adapters.
+These choices are reflected in the contracts and the first SQLite adapter. They do not authorize PostgreSQL implementation, schema migrations, service/API integration, or deployment.
 
 ## 11. Exit criteria for this design phase
 
@@ -429,8 +432,12 @@ No implementation should guess these decisions. Resolve them in a focused review
 ## 12. Execution record
 
 - Source inspection: static GitHub file review on 2026-11-11.
-- Added the isolated `@axyron/aee-contracts` workspace package: manifest, TypeScript configuration, public exports, repository ports, unit-of-work interfaces, structural persistence error types, and a dependency-boundary test.
-- Confirmed statically that the root workspace glob `packages/*` includes the package; added its workspace entry to `package-lock.json` using dependency versions already present in the lockfile.
-- No existing AEE service, DB adapter, API wiring, schema, migration, CI workflow, or runtime configuration was changed.
-- No npm install, typecheck, test execution, database query, migration, training, sandbox job, or deployment was run. GitHub source inspection alone cannot establish that the package compiles or that the test passes.
-- Adapter implementation, service refactoring, API injection, and SQLite/PostgreSQL parity remain separate tasks requiring review.
+- Added the isolated `@axyron/aee-contracts` workspace package and registered it in the root lockfile.
+- Added `@axyron/db` as a consumer of the contracts package and implemented `createSqliteAeeUnitOfWorkFactory` in `packages/db/src/aee/sqlite/unit-of-work.ts`.
+- The SQLite adapter implements core state, runs, events, policy decisions, audit, memory reads/version creation, research, evaluations, evolution, promotion requests, recovery, and stable keyset pagination.
+- The factory uses a dedicated file-backed SQLite connection and `BEGIN IMMEDIATE`; callbacks are serialized per factory. It exposes an explicit `close()` lifecycle.
+- Memory version creation fails closed unless a unique index on `(namespace, kind, key, version)` exists. No schema/index migration was made; duplicate-data preflight and migration approval remain required.
+- Added adapter tests for commit/rollback, audit atomicity, keyset pagination, memory-index gating/concurrency, research persistence, and integer score validation.
+- Updated the DB package exports and lockfile workspace dependency link.
+- No existing AEE service or API route was refactored; no runtime selection, schema, migration, CI workflow, VPS, or deployment was changed.
+- No npm install, typecheck, or test command was run. The code and tests have been verified by reading the committed GitHub files only; compilation and runtime behavior remain unverified.
