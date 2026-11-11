@@ -166,3 +166,11 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - Lectura: en estas cuatro muestras V4.2 redujo claramente el pico Python frente a V2 y fue más rápida que V4.1, pero siguió siendo aproximadamente 3,7–7,0 veces más lenta que V2. El almacenamiento temporal creció con el tamaño del corpus. RSS medido es de proceso y no mide toda la memoria del sistema ni la page cache. El muestreo de disco puede subestimar picos.
 - Alcance: corpus sintético pequeño, CPU de CI, 44 merges y vocabulario 300; no es un benchmark de corpus real ni de escala 65.536/producción. No demuestra memoria total constante, generalización ni calidad del modelo.
 - Decisión: **V4.2 supera la puerta funcional de CI y queda como prototipo experimental con evidencia inicial**, pero no sustituye V4.1 ni se conecta al tokenizer predeterminado. Próximo gate: benchmark ampliado (500/1.000/2.000 documentos, especialmente alta diversidad), inspección de coste SQLite/disco y comparación diferencial antes de cualquier cambio de ruta estable. No iniciar corpus real ni entrenamiento GPU sin autorización.
+
+
+## Addendum — regresiones de iterador y medición de disco V4.2 — 2026-11-11
+
+- Se añadió una regresión con iterable de una sola lectura: comprueba que V2 y V4.2 consumen el generador una sola vez y que merges, hash y roundtrip coinciden. Su ejecución CI está pendiente en el commit `7c5ab02b9a55f4c3bc349732620692e7262e32b4` (run `43101296963`).
+- Se corrigió el muestreador del benchmark para contar recursivamente archivos dentro de los directorios temporales de V4.1/V4.2, no solo archivos del primer nivel. El cambio está en `024c961347782c6787ffe5b1734de10cde8e432a`; CI pendiente.
+- La métrica de disco sigue siendo una aproximación muestreada cada 10 ms: puede omitir archivos de vida más corta y no representa page cache ni memoria total del sistema. Las cifras anteriores son resultados del benchmark previo a esta corrección del muestreador; no deben reinterpretarse como mediciones recursivas.
+- No se han ejecutado todavía las escalas 500/1.000/2.000. Los resultados 20/100 siguen siendo la única evidencia de benchmark V4.2 disponible. La implementación continúa aislada y no es el tokenizer predeterminado.
