@@ -13,7 +13,7 @@ from collections import Counter
 
 
 def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=None,
-                        cache_kib=8192, fault_hook=None):
+                        cache_kib=8192, fault_hook=None, verify_each_merge=False):
     """Return V2-compatible merges using a temporary SQLite node/posting index.
 
     The iterable is consumed once. Candidate pairs are materialized only as
@@ -105,6 +105,25 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                 # node's following link is already -1, preventing cross-doc pairs.
                 if remaining == 0:
                     break
+
+        def assert_index_consistent():
+            rebuilt = Counter()
+            for node, value, following, alive in connection.execute(
+                "SELECT node,value,following,alive FROM nodes ORDER BY node"
+            ):
+                if alive and following >= 0:
+                    right = connection.execute(
+                        "SELECT value,alive FROM nodes WHERE node=?", (following,)
+                    ).fetchone()
+                    if right and right[1]:
+                        rebuilt[(value, right[0])] += 1
+            indexed = {
+                (left, right): count for left, right, count in connection.execute(
+                    "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"
+                )
+            }
+            if dict(rebuilt) != indexed:
+                raise RuntimeError("sqlite_postings_reconstruction_mismatch")
 
         merge_budget = vocab_size - 256 - len(special_tokens)
         while len(merges) < merge_budget:
@@ -206,25 +225,11 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                         )
                     if fault_hook is not None:
                         fault_hook("after_node_merge", len(merges), node)
+            if verify_each_merge:
+                assert_index_consistent()
 
-        # Independent invariant check: reconstruct every live adjacent pair.
-        rebuilt = Counter()
-        for node, value, following, alive in connection.execute(
-            "SELECT node,value,following,alive FROM nodes ORDER BY node"
-        ):
-            if alive and following >= 0:
-                right = connection.execute(
-                    "SELECT value,alive FROM nodes WHERE node=?", (following,)
-                ).fetchone()
-                if right and right[1]:
-                    rebuilt[(value, right[0])] += 1
-        indexed = {
-            (left, right): count for left, right, count in connection.execute(
-                "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"
-            )
-        }
-        if dict(rebuilt) != indexed:
-            raise RuntimeError("sqlite_postings_reconstruction_mismatch")
+        # Always perform one independent final reconstruction.
+        assert_index_consistent()
         return merges
     finally:
         if connection is not None:
