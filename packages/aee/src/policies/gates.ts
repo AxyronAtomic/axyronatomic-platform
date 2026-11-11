@@ -7,7 +7,7 @@ const REAL_SIDE_EFFECT_ACTIONS = new Set([
 
 // Unknown actions that request execution or external mutation must never inherit
 // the permissive local/read-only default merely because their name is unfamiliar.
-const EXECUTION_INTENT_KEYS = ["execute", "sideeffects", "external", "write", "mutate", "production"] as const;
+const EXECUTION_INTENT_KEYS = ["execute", "side_effects", "external", "write", "mutate", "production"] as const;
 const EXTERNAL_EFFECT_ACTION = /(^|[_:.-])(exec|execute|shell|command|deploy|publish|delete|remove|transfer|withdraw|write|mutate|install|restart|shutdown)([_:.-]|$)/;
 const SELF_MODIFICATION_ACTION = /(^|[_:.-])self[_:.-]?modify([_:.-]|$)/;
 
