@@ -161,6 +161,22 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
             raise DistributedSetupError("torch_distributed_unavailable")
         return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
+    def runtime_device_for(backend_name: str) -> str:
+        if backend_name.lower() == "nccl":
+            if not torch.cuda.is_available():
+                raise DistributedSetupError("nccl_requires_cuda")
+            if local_rank >= torch.cuda.device_count():
+                raise DistributedSetupError("local_rank_exceeds_visible_cuda_devices")
+            if device is not None:
+                requested = torch.device(device)
+                if requested.type != "cuda" or requested.index not in (None, local_rank):
+                    raise DistributedSetupError("nccl_device_must_match_local_rank")
+            # Set the device before process-group initialization so NCCL does not
+            # bind every worker to the process default GPU.
+            torch.cuda.set_device(local_rank)
+            return f"cuda:{local_rank}"
+        return device or ("cuda" if torch.cuda.is_available() else "cpu")
+
     if dist.is_initialized():
         actual_world_size = int(dist.get_world_size())
         actual_rank = int(dist.get_rank())
@@ -169,26 +185,24 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
         if config.enabled and world_size != actual_world_size:
             raise DistributedSetupError("distributed_environment_world_size_mismatch")
         backend = str(dist.get_backend())
+        runtime_device = runtime_device_for(backend)
         return DistributedState(world_size=actual_world_size, rank=actual_rank, local_rank=local_rank,
                                 backend=backend, initialized=True, strategy=config.strategy,
-                                device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+                                device=runtime_device)
 
     if not config.enabled or world_size <= 1:
         return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
     backend = config.backend or default_backend()
     if backend not in BACKENDS:
         raise DistributedSetupError(f"invalid_backend:{backend}")
-    if backend == "nccl" and not torch.cuda.is_available():
-        raise DistributedSetupError("nccl_requires_cuda")
+    runtime_device = runtime_device_for(backend)
     if "MASTER_ADDR" not in os.environ or "MASTER_PORT" not in os.environ:
         raise DistributedSetupError("master_addr_and_port_required_for_env_init")
     timeout = _timedelta(config.timeout_seconds)
     dist.init_process_group(backend=backend, init_method="env://", timeout=timeout)
-    if torch.cuda.is_available():
-        torch.cuda.set_device(local_rank)
     return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
                             backend=backend, initialized=True, strategy=config.strategy,
-                            device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+                            device=runtime_device)
 
 
 def _timedelta(seconds: int):
