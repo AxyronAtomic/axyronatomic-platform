@@ -9,3 +9,4 @@ export { initDbRuntime, initDbRuntimeSync, getDbRuntime, closeDbRuntime, resolve
 export { isPgDb, ledgerApi } from "./runtime-select.ts";
 export { tx, q } from "./pg.ts";
 export * from "./postgres-ledger.ts";
+export { createSqliteAeeUnitOfWorkFactory, type SqliteAeeUnitOfWorkFactory } from "./aee/sqlite/unit-of-work.ts";
