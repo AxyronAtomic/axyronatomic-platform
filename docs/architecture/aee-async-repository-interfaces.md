@@ -38,16 +38,44 @@ These are static source observations; no database was queried and no test was ex
 
 ## 4. Proposed package boundary
 
-Proposed source layout, subject to final package-convention review:
+The maintainer approved a standalone contracts package as the dependency-neutral boundary. The repository uses npm workspaces (`apps/*`, `packages/*`) and the existing package naming convention is `@axyron/*`.
 
-- `packages/aee/src/repositories/contracts.ts`: public record types and repository interfaces.
-- `packages/aee/src/repositories/unit-of-work.ts`: transaction/unit-of-work interface.
-- `packages/aee/src/repositories/index.ts`: public exports only.
-- `packages/db/src/aee/sqlite/`: SQLite implementation, if implementation is assigned to the DB package.
-- `packages/db/src/aee/postgres/`: PostgreSQL implementation, if implementation is assigned to the DB package.
+Proposed package graph:
+
+```text
+@axyron/aee-contracts   (types + interfaces only; no runtime DB dependencies)
+       ^                         ^
+       |                         |
+@axyron/aee                 @axyron/db
+(domain services)       (SQLite + PostgreSQL adapters)
+       ^                         ^
+       |                         |
+       +------ application wiring+
+```
+
+Target package:
+
+- `packages/aee-contracts/package.json`: `@axyron/aee-contracts`, private workspace package, version aligned with the existing `0.1.0` packages.
+- `packages/aee-contracts/src/index.ts`: public type/interface exports.
+- `packages/aee-contracts/src/repositories.ts`: repository record and port types.
+- `packages/aee-contracts/src/unit-of-work.ts`: transaction/unit-of-work contract.
+- `packages/aee-contracts/src/errors.ts`: stable persistence error codes/types, only if needed by callers.
 - `packages/aee/src/repositories/contracts.test.ts`: shared behavioral contract runner or fixtures.
+- `packages/db/src/aee/sqlite/`: SQLite adapter implementation.
+- `packages/db/src/aee/postgres/`: PostgreSQL adapter implementation.
 
-The exact ownership of adapter code between `@axyron/aee` and `@axyron/db` must be confirmed against the workspace dependency graph before code is written. Do not introduce a circular dependency. The AEE domain package should own the port types; the DB package may implement them only if the dependency direction remains valid.
+Dependency rules:
+
+1. `@axyron/aee-contracts` must not depend on `@axyron/aee`, `@axyron/db`, Drizzle, `better-sqlite3`, `pg`, or application packages.
+2. `@axyron/aee` may depend on contracts. It may temporarily retain its existing `@axyron/db` dependency during a separately reviewed migration, but the target AEE domain services must not import database drivers or schema objects.
+3. `@axyron/db` may depend on contracts to implement the ports; it must not depend on `@axyron/aee`.
+4. Composition roots (API/runtime wiring) may depend on both AEE and DB to select and inject an adapter.
+5. No package may import upward from a concrete adapter into the domain package.
+6. The contracts package exports TypeScript types and interfaces only. Keep runtime helpers out unless a later decision justifies them.
+
+This removes the proposed AEE-to-DB-to-AEE cycle risk. The existing `@axyron/aee` package currently depends on `@axyron/db`; that dependency must be unwound incrementally as service implementations move behind the ports. Do not remove it in the package-scaffold step.
+
+The package scaffold, package manifests, lockfile, and source files have not been created or changed. This section records the approved target design only.
 
 ## 5. Common value conventions
 
