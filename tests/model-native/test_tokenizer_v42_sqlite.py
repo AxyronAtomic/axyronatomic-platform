@@ -51,7 +51,7 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
         # document must remain disconnected from its predecessor.
         docs = ["x" * 4097 + "a", "b"] * 3
         expected = V2ByteBPETokenizer.train(docs, vocab_size=300)
-        merges = learn_merges_sqlite(docs, vocab_size=300)
+        merges = learn_merges_sqlite(docs, vocab_size=300, verify_each_merge=True)
         self.assertEqual(merges, expected.merges)
         self.assertNotIn((b"a", b"b"), merges)
 
@@ -61,6 +61,19 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
             raise RuntimeError("injected_failure")
         with self.assertRaisesRegex(RuntimeError, "injected_failure"):
             learn_merges_sqlite(["aaaaaa"] * 8, vocab_size=280, fault_hook=fail)
+        after = set(os.listdir(tempfile.gettempdir()))
+        leaked = [name for name in after - before if name.startswith("atomic-bpe-v42-")]
+        self.assertEqual(leaked, [])
+
+    def test_failure_after_several_merges_rolls_back_and_cleans(self):
+        before = set(os.listdir(tempfile.gettempdir()))
+
+        def fail(stage, merge_number, node):
+            if merge_number == 3:
+                raise RuntimeError("injected_failure_after_three_merges")
+
+        with self.assertRaisesRegex(RuntimeError, "injected_failure_after_three_merges"):
+            learn_merges_sqlite(["aaaaaaaaab"] * 12, vocab_size=300, fault_hook=fail)
         after = set(os.listdir(tempfile.gettempdir()))
         leaked = [name for name in after - before if name.startswith("atomic-bpe-v42-")]
         self.assertEqual(leaked, [])

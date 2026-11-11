@@ -49,7 +49,8 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
     try:
         connection = sqlite3.connect(db_path)
         connection.execute("PRAGMA journal_mode=DELETE")
-        connection.execute("PRAGMA synchronous=FULL")
+        # Disposable scratch DB: transactions still roll back Python-level failures; durable fsync is unnecessary.
+        connection.execute("PRAGMA synchronous=OFF")
         connection.execute("PRAGMA temp_store=FILE")
         connection.execute(f"PRAGMA cache_size=-{max(1, int(cache_kib))}")
         connection.executescript("""
@@ -62,7 +63,6 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                 left_id INTEGER NOT NULL, right_id INTEGER NOT NULL,
                 node INTEGER NOT NULL, PRIMARY KEY(left_id,right_id,node)
             );
-            CREATE INDEX postings_pair_node ON postings(left_id,right_id,node);
             CREATE TEMP TABLE merge_work(node INTEGER PRIMARY KEY);
         """)
         remaining = max_tokens
@@ -81,7 +81,6 @@ def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=
                     if remaining == 0:
                         break
                     continue
-                first = next_node
                 rows = []
                 postings = []
                 for offset, byte in enumerate(raw):
