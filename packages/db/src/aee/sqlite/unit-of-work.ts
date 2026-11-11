@@ -579,14 +579,33 @@ function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
  * Callbacks must contain database work only: no network, filesystem, model,
  * training, deployment, or sandbox side effects.
  */
-export function createSqliteAeeUnitOfWorkFactory(sqlite: Database.Database): AeeUnitOfWorkFactory {
+export interface SqliteAeeUnitOfWorkFactory extends AeeUnitOfWorkFactory {
+  /** Close the adapter-owned connection after all transactions have completed. */
+  close(): void;
+}
+
+export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): SqliteAeeUnitOfWorkFactory {
+  if (!source.open || !source.name || source.name === ":memory:") {
+    fail("validation", "create_sqlite_aee_unit_of_work", "file_backed_database_required");
+  }
+
+  // Use a dedicated connection so unrelated legacy queries on the caller's
+  // connection can never accidentally participate in an awaited AEE transaction.
+  const sqlite = new Database(source.name);
+  sqlite.pragma("journal_mode = WAL");
+  sqlite.pragma("foreign_keys = ON");
+  sqlite.pragma("busy_timeout = 5000");
+
   let tail: Promise<void> = Promise.resolve();
+  let closed = false;
 
   return {
     async withTransaction<T>(
       work: (uow: AeeUnitOfWork) => Promise<T>,
       _options?: AeeUnitOfWorkOptions,
     ): Promise<T> {
+      if (closed) fail("unavailable", "sqlite_unit_of_work", "adapter_closed");
+
       let release!: () => void;
       const previous = tail;
       tail = new Promise<void>((resolve) => { release = resolve; });
@@ -608,6 +627,12 @@ export function createSqliteAeeUnitOfWorkFactory(sqlite: Database.Database): Aee
       } finally {
         release();
       }
+    },
+    close() {
+      if (closed) return;
+      if (sqlite.inTransaction) fail("conflict", "close_sqlite_aee_unit_of_work", "transaction_active");
+      closed = true;
+      sqlite.close();
     },
   };
 }
