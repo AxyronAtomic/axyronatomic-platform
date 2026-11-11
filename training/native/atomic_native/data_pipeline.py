@@ -254,7 +254,7 @@ class PackedCorpus:
 
     @property
     def num_sequences(self) -> int:
-        return self.num_tokens // self.sequence_length
+        return max(0, (self.num_tokens - 1) // self.sequence_length)
 
     def content_hash(self) -> str:
         import io
