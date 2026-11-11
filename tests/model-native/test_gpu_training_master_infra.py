@@ -10,6 +10,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -361,7 +362,7 @@ class DistributedTest(unittest.TestCase):
             DistributedConfig(enabled=True, strategy="zero").validate()
 
     def test_disabled_distributed_mode_ignores_stale_torchrun_environment(self):
-        with unittest.mock.patch.dict(os.environ, {
+        with patch.dict(os.environ, {
             "WORLD_SIZE": "8", "RANK": "3", "LOCAL_RANK": "3",
         }):
             state = init_process_group(DistributedConfig(enabled=False), device="cpu")
