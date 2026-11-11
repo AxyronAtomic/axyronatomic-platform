@@ -18,7 +18,13 @@ export async function verifyStoredCheckpoint(
   storage: { get(key: string): Promise<Uint8Array | null>; head(key: string): Promise<{ key: string; sha256?: string; bytes?: number } | null> },
   manifest: StoredCheckpointDescriptor,
 ): Promise<{ ok: true; actualHex: string } | { ok: false; reason: string }> {
-  if (!manifest.objectKey || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
+  const objectKey = manifest.objectKey;
+  const safeObjectKey = typeof objectKey === "string" && objectKey.length > 0 &&
+    Buffer.byteLength(objectKey, "utf8") <= 1024 &&
+    !objectKey.startsWith("/") && !objectKey.includes("\\") &&
+    !/[\x00-\x1f\x7f]/.test(objectKey) &&
+    objectKey.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+  if (!safeObjectKey || !/^[a-f0-9]{64}$/.test(manifest.sha256) ||
       !Number.isSafeInteger(manifest.bytes) || manifest.bytes < 1) {
     return { ok: false, reason: "manifest_invalid" };
   }
