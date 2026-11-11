@@ -863,6 +863,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         accumulated_loss += float(loss.item())
                     if scaler is not None:
                         scaler.unscale_(optimizer)
+                    if distributed_state.is_distributed and dconfig.strategy == "fsdp":
+                    grad_norm = float(model.clip_grad_norm_(max_grad_norm))
+                else:
                     grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
                     if health is not None:
                         health.observe_grad_norm(step, grad_norm)
