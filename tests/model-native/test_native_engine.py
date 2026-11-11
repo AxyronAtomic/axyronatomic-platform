@@ -327,7 +327,9 @@ class NativeTrainingTests(unittest.TestCase):
                 training_config={
                     "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
-                    "min_lr_ratio": 0.1, "corpus_verified": False,
+                    "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                    "batch_size": 0, "sequence_length": config.context_length,
+                    "corpus_verified": False,
                 },
             )
             restored_state = restored_scaler.state_dict()
@@ -337,13 +339,26 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_requires_grad_scaler"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scheduler=restored_scheduler)
+                                         config=config, device="cpu", scheduler=restored_scheduler,
+                                         training_config={
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "scheduler_type": "linear", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
             with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scheduler=restored_scheduler,
                                          scaler=restored_scaler,
-                                         training_config={"precision": "fp32"})
+                                         training_config={
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "scheduler_type": "linear", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
             no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
             save_training_checkpoint(
@@ -354,7 +369,14 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_missing_grad_scaler_state"):
                 load_training_checkpoint(no_scaler_path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scaler=restored_scaler)
+                                         config=config, device="cpu", scaler=restored_scaler,
+                                         training_config={
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "scheduler_type": "cosine", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
             fp32_path = os.path.join(td, "fp32.pt")
             save_training_checkpoint(
@@ -365,7 +387,14 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_grad_scaler_not_applicable"):
                 load_training_checkpoint(fp32_path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scaler=restored_scaler)
+                                         config=config, device="cpu", scaler=restored_scaler,
+                                         training_config={
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "scheduler_type": "cosine", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
     def test_public_save_cannot_mark_corpus_verified(self):
         config = tiny_config()

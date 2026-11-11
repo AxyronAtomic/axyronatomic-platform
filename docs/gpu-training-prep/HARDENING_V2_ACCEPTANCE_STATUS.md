@@ -1,49 +1,38 @@
-# HARDENING V2 ACCEPTANCE STATUS
+# HARDENING V2 ACCEPTANCE STATUS (final)
 
-- **Rama:** `fix/gpu-prep-hardening-v2` (base publicada `7e455802d2383d1cfbcaf1ecaa14bbeef366a3f6`, sin reescritura; commits V2 adicionales encima).
-- **Criterio:** `IMPLEMENTADO/VERIFICADO` solo con evidencia ejecutada en este entorno; sin GPU nada CUDA/multi-GPU/dispatch real se marca verificado.
+- **Rama:** `fix/gpu-prep-hardening-v2`
+- **HEAD de partida:** `68c2f60a87d9dab0d543d91425452c47bfdf46c2`
+- **HEAD final:** *(ver informe de entrega / SHA publicado verificado)*
+- **Criterio:** implementación ≠ verificación; sin hardware CUDA nada GPU/distribuido se marca verificado.
 
-## Resumen por requisito
+## Estado por hallazgo
 
-| # | Requisito | Estado | Evidencia / nota |
-|---|---|---|---|
-| 1 | Estimador conservador: no asumir memoria reducida flash/efficient/xFormers sin ejecución real verificada | **IMPLEMENTADO / VERIFICADO (CPU, lógica)** | `resource_estimate.py` (backend effective_verified gate, quadratic conservative for unverified/sdpa, warnings). Tests: `test_gpu_prep_hardening_v2_regressions.EstimatorBackendSafetyTests`, `test_native_engine`, suites nativas. Kernel dispatch real **NO VERIFICABLE** sin CUDA. |
-| 2 | Preflight: sin detección forzada a CPU, dispositivo objetivo, diferenciar estimado CPU/GPU y memoria medida | **IMPLEMENTADO / VERIFICADO (CPU, lógica/CLI)** | `preflight.py/preflight_cli.py/torch_cli.py` (`--device`, `--memory-measured`, `estimate_scope`, `memory_source`, clases measured vs provided). Tests: `PreflightTargetDeviceTests`, `test_native_preflight`, `test_native_torch_preflight_cli`. Medición CUDA real **NO VERIFICABLE**. |
-| 3 | Checkpoint recovery: rechazar si faltan scheduler/optimizer/scaler requeridos; validar compatibilidad config; no continuar silenciosamente | **IMPLEMENTADO / VERIFICADO (CPU)** | `torch_train.py` (errores explícitos, compat crítica, scaler/scheduler requeridos, legacy solo explícito, RNG restore explícito). Tests: `CheckpointRecoveryHardeningTests`, `test_phase11_torch`, `test_native_engine` (resume/scaler/config). RNG CUDA/multi-GPU **NO VERIFICABLE**. |
-| 4 | Pruebas específicas de los 3 problemas, regresiones y checkpoints históricos | **IMPLEMENTADO / VERIFICADO** | `tests/model-native/test_gpu_prep_hardening_v2_regressions.py` (16 tests) + suites existentes relevantes ejecutadas OK. |
-| 5 | `distributed.py` y documentación con estados diferenciados; no afirmar DDP integrado en trainer | **IMPLEMENTADO / VERIFICADO (CPU, lógica/reportes)** | `distributed.py` reporta detection/preparation/initialization/implementation/execution/verification; `ddp_integrated_in_trainer=false`, estados NOT_VERIFIED/NO_EJECUTADO. Tests: `DistributedStateSeparationTests`. Ejecución DDP/FSDP/ZeRO real **BLOQUEADO/NO VERIFICADO**. |
-| 6 | Investigar fecha futura evidencia anterior; documentar causa o no verificable; no falsificar | **IMPLEMENTADO / VERIFICADO (investigación documental)** | `evidence-base-smoke.json` timestamp `2026-11-11T01:16:21Z` en commit `b1ac5aa` (01:18:59Z) — no futuro respecto al commit; causa exacta no concluyente con git, consistente con generación previa al commit o skew menor. Registro histórico **no modificado**. Detalle en `HARDENING_V2_AUDIT_REPORT.md`. |
-| 7 | Documentos obligatorios V2 | **IMPLEMENTADO** | `docs/gpu-training-prep/HARDENING_V2_AUDIT_REPORT.md`, `docs/gpu-training-prep/HARDENING_V2_ACCEPTANCE_STATUS.md`. |
-| 8 | Pruebas relevantes, diff revisado, sin secretos | **VERIFICADO** | Suites listadas OK (CPU). `git diff` acotado; escaneo de patrones sensibles en diff: sin hallazgos. |
-| 9 | Publicar nuevos commits solo en `fix/gpu-prep-hardening-v2` | **PENDIENTE DE EJECUCIÓN EN ESTE PASO** | Se realizará tras commit(s) locales; sin PR/merge. |
+| Hallazgo | Causa raíz | Corrección | Prueba/evidencia | Resultado | Estado |
+|---|---|---|---|---|---|
+| 1. Memoria "measured" promovible desde CLI | Flag convertía inputs manuales en medición | CLI values = `USER_SUPPLIED_CLI/PROVIDED` siempre; medición real solo vía APIs (`torch.cuda.*` o `/proc/meminfo`) con `MEASURED/NOT_VERIFIABLE/BLOCKED`; diferenciación libre/total/asignada/reservada cuando aplica | `test_gpu_prep_hardening_v2_regressions.py` (manual nunca medido, CUDA blocked/not-verifiable sin promover, CPU API measured si disponible) + `test_native_preflight/cli` | OK en CPU/lógica; CUDA **NOT_VERIFIABLE** | **VERIFIED** (CPU/API), **BLOCKED/NOT_VERIFIABLE** (CUDA real) |
+| 2. Validación checkpoints condicionada a `training_config` | Strict podía saltarse y tolerar silencios | Strict exige `training_config` actual (trainer lo aporta), valida config/model/optimizer/scheduler/scaler/lineage críticos, sin aceptación silenciosa; legacy solo explícito con warnings/incompleto | `CheckpointRecoveryHardeningTests`, `RNGRestoreStrictnessTests` (requiere training_config), `test_native_engine`, `test_phase11_torch`, `test_native_growth` | OK | **VERIFIED** (CPU) |
+| 3. RNG restore no estricto/silencioso | `except Exception: pass` y falta de clasificación | Guarda/valida Python/NumPy/torch CPU/CUDA por dispositivo; no silencia errores; estados `VERIFIED/PARTIAL/BLOCKED/NOT_VERIFIABLE/FAILED`; CUDA no verificada sin CUDA; parcial solo explícito | `RNGRestoreStrictnessTests` (missing/corrupt/failures, numpy no silenciado, cuda not verifiable, partial explicit) | OK | **VERIFIED** (CPU), **NOT_VERIFIABLE/BLOCKED** (CUDA RNG en GPU) |
+| 4. Anomalía temporal evidencia | Marca `2026-11-11T01:16:21Z` vs referencia auditoría `2026-11-10` | Investigado en git/metadatos; origen no demostrable concluyentemente; histórico no modificado | `HARDENING_V2_AUDIT_REPORT.md` (sección hallazgo 4) | Documentado | **UNRESOLVED** (falta evidencia de origen/zona/reloj/generación) |
+| 5. Documentación aceptación contradictoria | Riesgo de sobreafirmación/publicación no contrastada | Docs alineados con pruebas reales; publicación marcada verificada solo con commit/SHA comprobado; GPU/distribuido/125K/250B no verificados | Revisión docs + verificación git/SHA publicado | Alineado | **VERIFIED** (documentación) |
 
-## Estados de aceptación (áreas)
+## Áreas fuera de alcance / no afirmadas como verificadas
+| Área | Estado |
+|---|---|
+| Entrenamiento CUDA real, kernels GPU, medición VRAM en GPU real | **NOT_VERIFIABLE / BLOCKED** |
+| NCCL, multi-GPU, DDP/FSDP/ZeRO integrados y ejecutados, recuperación distribuida | **NOT_VERIFIABLE / BLOCKED** (DDP/FSDP/ZeRO no integrados en trainer) |
+| Contexto real 125K, entrenamiento 250B | **PENDING / BLOCKED / NOT_VERIFIABLE** |
 
-| Área | Estado | Nota |
-|---|---|---|
-| Estimador memoria/atención | **IMPLEMENTADO / PARCIAL-VERIFICADO** | Lógica conservadora y cuadrática verificada en CPU; backend efectivo/picos GPU **NO VERIFICABLE**. |
-| Preflight | **IMPLEMENTADO / PARCIAL-VERIFICADO** | Dispositivo/medido-vs-estimado verificado; ajuste real GPU **BLOQUEADO**. |
-| Checkpoints/reanudación | **IMPLEMENTADO / VERIFICADO (CPU)** | Rechazos/compat/histórico explícito cubiertos; CUDA/multi-GPU **NO VERIFICABLE**. |
-| Pruebas automatizadas | **VERIFICADO** | Regresiones + suites nativas/t4 relevantes en verde (CPU). |
-| Evidencias | **IMPLEMENTADO / PARCIAL** | Investigación documentada, histórico intacto; esquema v2 en `evidence.py`; sin mediciones GPU reales. |
-| DDP | **IMPLEMENTADO (detección/prep/helpers CPU) / NO INTEGRADO / NO VERIFICADO** | No integrado en trainer; ejecución real **BLOQUEADO**. |
-| FSDP / ZeRO | **NO INTEGRADO / NO VERIFICADO / BLOQUEADO** | Solo estado/preparación documental en distributed report. |
-| Contexto 125K | **NO IMPLEMENTADO / NO VERIFICADO / BLOQUEADO** | Sin soporte/validación long-context real. |
-| Escalabilidad 250B | **NO VALIDADO / BLOQUEADO** | Estimaciones teóricas sujetas a medición real. |
-
-## Comandos de reproducción (entorno usado)
+## Reproducibilidad de verificación
 ```bash
-# tests (CPU, /tmp/ax-venv, torch 2.15.0+cpu)
-PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m py_compile training/native/atomic_native/{resource_estimate,preflight,preflight_cli,torch_cli,torch_train,torch_model,evidence,distributed}.py tests/model-native/test_gpu_prep_hardening_v2_regressions.py
+python3 -m py_compile training/native/atomic_native/{resource_estimate,preflight,preflight_cli,torch_cli,torch_train,torch_model,evidence,distributed}.py tests/model-native/test_gpu_prep_hardening_v2_regressions.py
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest tests.model-native.test_gpu_prep_hardening_v2_regressions
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest tests.model-native.test_gpu_prep_hardening_modules
-PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest tests.model-native.test_native_engine tests.model-native.test_phase11_torch
-PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest tests.model-native.test_native_preflight tests.model-native.test_native_torch_preflight_cli
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest discover -s tests/model-native -p "test_native*.py"
 PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest tests.model-native.test_t4_prep
 ```
+- Entorno: Python 3.12.3, torch 2.15.0+cpu, sin CUDA. Resultados: 26/9/55/10 OK.
 
-## Riesgos/limitaciones residuales
-- Sin mediciones GPU reales, estimaciones pueden subestimar/sobreestimar; validación de kernels/VRAM/throughput pendiente.
-- Resume distribuido/sharded y entrenamiento DDP/FSDP/ZeRO no implementados en trainer.
-- Long-context 125K y escala 250B fuera de capacidad validada actual.
+## Conclusión
+- **Implementación real:** correcciones H1-H3/H5-doc presentes en código/docs/tests.
+- **Verificación real:** comportamiento probado en CPU según suites anteriores.
+- **Preparación producción:** pendiente validación en GPU real, distribuido, long-context/escala y evidencias medidas.

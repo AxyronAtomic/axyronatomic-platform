@@ -57,11 +57,11 @@ def main(argv=None):
     parser.add_argument("--preflight-only", action="store_true",
                         help="Verify corpus and estimate resources without starting training")
     parser.add_argument("--total-memory-gib", type=float,
-                        help="Optional device total memory for preflight (estimated/provided unless --memory-measured)")
+                        help="Preflight only: user-supplied/provided total memory (GiB); never treated as measured")
     parser.add_argument("--free-memory-gib", type=float,
-                        help="Optional device free memory for preflight (estimated/provided unless --memory-measured)")
-    parser.add_argument("--memory-measured", action="store_true",
-                        help="Preflight only: mark provided memory values as actually measured runtime values")
+                        help="Preflight only: user-supplied/provided free memory (GiB); never treated as measured")
+    parser.add_argument("--measure-device-memory", action="store_true",
+                        help="Preflight only: attempt real device memory measurement via runtime APIs; if unavailable, NOT_VERIFIABLE/BLOCKED")
     parser.add_argument("--safety-margin", type=float, default=0.1)
     args = parser.parse_args(argv)
 
@@ -79,7 +79,7 @@ def main(argv=None):
             device=args.device or "cpu",
             total_memory_gib=args.total_memory_gib,
             free_memory_gib=args.free_memory_gib,
-            memory_measured=args.memory_measured,
+            measure_device_memory=args.measure_device_memory,
             safety_margin=args.safety_margin,
             reject_if_insufficient=not args.allow_memory_override,
         )
