@@ -311,9 +311,9 @@ function append(sqlite: Database.Database, sql: string, values: unknown[], opera
 }
 
 function hasMemoryVersionUniqueIndex(sqlite: Database.Database): boolean {
-  const indexes = sqlite.prepare("PRAGMA index_list('aee_memory_items')").all() as Array<{ name: string; unique: number }>;
+  const indexes = sqlite.prepare("PRAGMA index_list('aee_memory_items')").all() as Array<{ name: string; unique: number; partial?: number }>;
   for (const index of indexes) {
-    if (Number(index.unique) !== 1) continue;
+    if (Number(index.unique) !== 1 || Number(index.partial ?? 0) !== 0) continue;
     const columns = sqlite.prepare(`PRAGMA index_info('${String(index.name).replace(/'/g, "''")}')`).all() as Array<{ name: string; seqno: number }>;
     const names = columns.sort((a, b) => a.seqno - b.seqno).map((column) => column.name);
     if (names.join(",") === "namespace,kind,key,version") return true;
