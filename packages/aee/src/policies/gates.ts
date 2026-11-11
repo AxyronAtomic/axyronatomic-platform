@@ -7,7 +7,7 @@ const REAL_SIDE_EFFECT_ACTIONS = new Set([
 
 // Unknown actions that request execution or external mutation must never inherit
 // the permissive local/read-only default merely because their name is unfamiliar.
-const EXECUTION_INTENT_KEYS = ["execute", "executeReal", "sideEffects", "external", "write", "mutate", "production"] as const;
+const EXECUTION_INTENT_KEYS = ["execute", "sideeffects", "external", "write", "mutate", "production"] as const;
 const EXTERNAL_EFFECT_ACTION = /(^|[_:.-])(exec|execute|shell|command|deploy|publish|delete|remove|transfer|withdraw|write|mutate|install|restart|shutdown)([_:.-]|$)/;
 const SELF_MODIFICATION_ACTION = /(^|[_:.-])self[_:.-]?modify([_:.-]|$)/;
 
@@ -15,10 +15,14 @@ export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[]
   const decisions: PolicyGateDecision[] = [];
   const action = req.action.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
   const payload = req.payload || {};
+  const truePayloadFlags = new Set(Object.entries(payload)
+    .filter(([, value]) => value === true)
+    .map(([key]) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()));
   const explicitReal = REAL_SIDE_EFFECT_ACTIONS.has(action)
-    || payload.real === true
-    || payload.executeReal === true;
-  const payloadRequestsExecution = EXECUTION_INTENT_KEYS.some((key) => payload[key] === true);
+    || truePayloadFlags.has("real")
+    || truePayloadFlags.has("executereal")
+    || truePayloadFlags.has("execute_real");
+  const payloadRequestsExecution = EXECUTION_INTENT_KEYS.some((key) => truePayloadFlags.has(key));
   const actionRequestsExternalEffect = EXTERNAL_EFFECT_ACTION.test(action);
   const selfModification = SELF_MODIFICATION_ACTION.test(action);
   const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
