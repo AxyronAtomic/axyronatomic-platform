@@ -330,7 +330,7 @@ class NativeTrainingTests(unittest.TestCase):
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
                     "min_lr_ratio": 0.1, "grad_checkpointing": False,
                     "batch_size": 0, "sequence_length": config.context_length,
-                    "learning_rate": 0.0, "corpus_verified": False,
+                    "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                 },
             )
             restored_state = restored_scaler.state_dict()
@@ -346,7 +346,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
             with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
@@ -358,7 +358,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
             no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
@@ -376,7 +376,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
             fp32_path = os.path.join(td, "fp32.pt")
@@ -394,7 +394,7 @@ class NativeTrainingTests(unittest.TestCase):
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
-                                             "learning_rate": 0.0, "corpus_verified": False,
+                                             "learning_rate": 0.0, "total_steps": 2, "corpus_verified": False,
                                          })
 
     def test_public_save_cannot_mark_corpus_verified(self):
