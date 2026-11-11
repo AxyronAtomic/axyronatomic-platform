@@ -164,9 +164,15 @@ def kv_cache_equivalence(model, input_ids) -> dict:
     model.eval()
     try:
         with torch.no_grad():
+            context_length = input_ids.shape[1]
             full_logits, _ = model(input_ids)
-            prefill_logits, cache = model.forward_with_cache(input_ids[:, :-1], use_cache=True)
-            next_logits, _ = model.forward_with_cache(input_ids[:, -1:], past_key_values=cache, use_cache=True)
+            prefill_logits, cache = model.forward_with_cache(
+                input_ids[:, :-1], use_cache=True, rope_context_length=context_length,
+            )
+            next_logits, _ = model.forward_with_cache(
+                input_ids[:, -1:], past_key_values=cache, use_cache=True,
+                rope_context_length=context_length,
+            )
         # Prefill logits for the last prefilled token must match the full pass at the same position.
         prefill_delta = float((prefill_logits[:, -1, :] - full_logits[:, -2, :]).abs().max().item())
         next_delta = float((next_logits[:, -1, :] - full_logits[:, -1, :]).abs().max().item())
