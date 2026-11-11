@@ -112,11 +112,19 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 
 **Conclusión histórica V4 (defectuosa):** las cifras anteriores describen memoria y tiempo de la implementación V4, pero V4 podía fusionar a través de fronteras de documentos. No deben usarse como prueba de equivalencia. La evidencia V4.1 validada y sus nuevas métricas están en `TOKENIZER_SCALABILITY_V4_1_REPORT.md`. V4.1 reduce el pico Python frente a V2, pero cuesta ~18,8×–20,2× más tiempo en este benchmark sintético; el disco temporal crece con el corpus y no se declara RAM total constante.
 
+## Addendum de seguimiento — 2026-11-11
+
+- Rama confirmada: `mission/axyron-first-training-v1-prep`; HEAD confirmado `218117ceaae0e05c90bae5319c9ec61003aaaabd`.
+- CI del HEAD: run `43095399661`, estado `queued`; no hay jobs ejecutándose todavía. La ejecución previa `43094000224` tiene job general `success`, pero `native-torch` seguía en ejecución en el último chequeo. La validación de 338 tests permanece pendiente.
+- La suite de 337 tests y el benchmark V2/V4.1 sí están validados en run `43091924262`.
+- V4.2 queda en fase de diseño: índice incremental disk-backed, postings por par, actualizaciones locales y comprobación diferencial tras cada merge. No se ha implementado ni se sustituye V4.1.
+- La estimación de preparación para el primer entrenamiento experimental se mantiene en **82%**. No sube por documentación ni por una CI aún en cola.
+
 ## Riesgos y pendientes principales
 
 - No ejecutar en GPU pagada/real sin preflight, presupuesto y corpus autorizado.
 - Métricas de mejora en E2E son mínimas y sobre corpus sintético diminuto; no extrapolar (validación casi plana). **No se declara mejora de calidad.**
 - `scheduler_total_steps` debe ser coherente al reanudar (contrato estricto del checkpoint).
-- Tokenizer: V4 fue rechazada por mezclar potencialmente fronteras. V4.1 pasó comparación diferencial y benchmark sintético CPU de cinco tamaños; queda fuera de producción por la penalización de tiempo ~19–20×, dependencia de `Counter` respecto a pares distintos, disco temporal proporcional y ausencia de corpus real autorizado. El test adicional exacto de chunk boundary se ha añadido y requiere la siguiente CI (338 tests).
+- Tokenizer: V4 fue rechazada por mezclar potencialmente fronteras. V4.1 pasó comparación diferencial y benchmark sintético CPU de cinco tamaños; queda fuera de producción por la penalización de tiempo ~19–20×, dependencia de `Counter` respecto a pares distintos, disco temporal proporcional y ausencia de corpus real autorizado. Se añadió una regresión de frontera exacta usando chunk de 64 bytes mediante patch interno; el valor normal permanece en 65.536 bytes. La CI de 338 tests del commit `218117ceaae0e05c90bae5319c9ec61003aaaabd` (run `43095399661`) estaba en estado `queued` al último chequeo, por lo que no se declara aprobada.
 - 250B/125K siguen bloqueados por diseño y ausencia de evidencia física/distribuida; sin validación multi-GPU/nodo, FSDP/NCCL, expert parallel, tokenizer 65.536 ni corpus autorizado.
 - No hay pesos ni datasets publicados; no fusionar/desplegar sin autorización.
