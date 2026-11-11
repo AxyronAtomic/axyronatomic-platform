@@ -117,6 +117,17 @@ class NativeModelArchitectureTest(unittest.TestCase):
             self.assertIsNotNone(block.norm1.weight.grad)
             self.assertGreater(float(block.norm1.weight.grad.abs().sum()), 0.0)
 
+    def test_manual_attention_matches_causal_sdpa_backend(self):
+        config = _tiny_model().config
+        manual = AtomicTorchDecoder(config, attention_backend="math").eval()
+        sdpa = AtomicTorchDecoder(config, attention_backend="sdpa").eval()
+        sdpa.load_state_dict(manual.state_dict())
+        input_ids = torch.randint(0, config.vocab_size, (2, 12))
+        with torch.no_grad():
+            manual_logits, _ = manual(input_ids)
+            sdpa_logits, _ = sdpa(input_ids)
+        self.assertTrue(torch.allclose(manual_logits, sdpa_logits, atol=1e-5, rtol=1e-5))
+
 
 class ScalingPresetTest(unittest.TestCase):
     def test_all_presets_are_exact_and_within_target(self):
