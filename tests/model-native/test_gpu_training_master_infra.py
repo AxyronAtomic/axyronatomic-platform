@@ -409,6 +409,10 @@ class DistributedTest(unittest.TestCase):
             DistributedConfig(enabled=True).validate()
         with self.assertRaisesRegex(ValueError, "deepspeed_zero_trainer_integration_not_implemented"):
             DistributedConfig(enabled=True, strategy="zero").validate()
+        with self.assertRaisesRegex(ValueError, "tensor_parallel_execution_not_implemented"):
+            DistributedConfig(enabled=True, strategy="ddp", tensor_parallel_size=2).validate()
+        with self.assertRaisesRegex(ValueError, "pipeline_parallel_execution_not_implemented"):
+            DistributedConfig(enabled=True, strategy="ddp", pipeline_parallel_size=2).validate()
 
     def test_disabled_distributed_mode_ignores_stale_torchrun_environment(self):
         with patch.dict(os.environ, {
@@ -419,6 +423,17 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(state.rank, 0)
         self.assertFalse(state.initialized)
         self.assertEqual(all_reduce_mean_value(3.5), 3.5)
+
+    def test_distributed_data_parallel_size_must_match_torchrun(self):
+        with patch.dict(os.environ, {
+            "WORLD_SIZE": "2", "RANK": "0", "LOCAL_RANK": "0",
+            "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": "29500",
+        }):
+            with self.assertRaisesRegex(Exception, "distributed_data_parallel_size_mismatch"):
+                init_process_group(
+                    DistributedConfig(enabled=True, strategy="ddp", data_parallel_size=1),
+                    device="cpu",
+                )
 
     def test_pipeline_parallel_size_is_rejected_by_default(self):
         with self.assertRaises(ValueError):
