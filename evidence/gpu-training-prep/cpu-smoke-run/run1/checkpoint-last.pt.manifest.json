@@ -1,0 +1,41 @@
+{
+  "authenticity": {
+    "note": "A SHA-256 digest proves integrity of the bytes, not who created the checkpoint.",
+    "reason": "no_signing_key_configured",
+    "verified": false
+  },
+  "checkpoint_sha256": "596c34e980028937e8cbf3134c62b4139ae8b58a0d7b2500290fb7f6cdec78a3",
+  "corpus_hash": "2a27c5f5667383fa4e7de63eb6decfca3fcef2ea91c45090302916d6410477a2",
+  "format": "axyron-atomic2-torch-checkpoint-v1",
+  "growth": null,
+  "lineage": {
+    "atomic_1_1_used": false,
+    "base_weights": null,
+    "corpus_api": "verified_manifest",
+    "corpus_verified": true,
+    "initialization": "random",
+    "pretrained_weights_used": false,
+    "teacher_model": null
+  },
+  "metrics": {
+    "grad_norm": 1.9343270063400269,
+    "learning_rate": 2.9999999999999997e-05,
+    "seconds": 0.5516476631164551,
+    "step": 3,
+    "train": 5.669424533843994,
+    "train_batch_loss": 5.668764114379883,
+    "validation": 5.6391119956970215
+  },
+  "model_name": "AXYRON ATOMIC \u2014 Autonomous Evolution Engine",
+  "step": 3,
+  "tokenizer_hash": "e452de2f291d5213dc75da60bef76d433179accf15717c984ad5dad61d5cc1bc",
+  "training": {
+    "corpus_verified": true,
+    "grad_accum_steps": 1,
+    "max_grad_norm": 1.0,
+    "min_lr_ratio": 0.1,
+    "precision": "fp32",
+    "scheduler_type": "cosine",
+    "warmup_steps": 1
+  }
+}

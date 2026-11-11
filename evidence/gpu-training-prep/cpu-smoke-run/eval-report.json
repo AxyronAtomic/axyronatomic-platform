@@ -1,0 +1,42 @@
+{
+  "checkpoint": {
+    "authenticity_verified": false,
+    "checkpoint_sha256": "596c34e980028937e8cbf3134c62b4139ae8b58a0d7b2500290fb7f6cdec78a3",
+    "config_hash": "d3705648d7a807c1ff2bae3ec99ab328e8f0517ed565c842b248b2aa0ca55b1c",
+    "corpus_hash": "2a27c5f5667383fa4e7de63eb6decfca3fcef2ea91c45090302916d6410477a2",
+    "corpus_verified": true,
+    "device": "cpu",
+    "integrity_verified": true,
+    "step": 3,
+    "tokenizer_hash": "e452de2f291d5213dc75da60bef76d433179accf15717c984ad5dad61d5cc1bc",
+    "training": {
+      "corpus_verified": true,
+      "grad_accum_steps": 1,
+      "max_grad_norm": 1.0,
+      "min_lr_ratio": 0.1,
+      "precision": "fp32",
+      "scheduler_type": "cosine",
+      "warmup_steps": 1
+    }
+  },
+  "splits": {
+    "test": {
+      "loss": 5.670763254165649,
+      "perplexity": 290.25598896060166,
+      "tokens": 204,
+      "windows": 12
+    },
+    "train": {
+      "loss": 5.670727343394838,
+      "perplexity": 290.2455658314579,
+      "tokens": 942,
+      "windows": 58
+    },
+    "validation": {
+      "loss": 5.668906807899475,
+      "perplexity": 289.7176441723593,
+      "tokens": 68,
+      "windows": 4
+    }
+  }
+}

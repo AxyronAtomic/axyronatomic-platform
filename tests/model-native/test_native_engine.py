@@ -182,18 +182,20 @@ class NativeResourceTests(unittest.TestCase):
         self.assertAlmostEqual(fp32.bf16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.inference_checkpoint_gib, parameters * 4 / gib)
         self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 12 / gib)
-        self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.total_estimate_gib * 1.1)
-        validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.0)
+        # comprehensive required memory includes runtime/workspace overhead proxy
+        self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.estimated_total_gib * 1.1)
+        self.assertGreaterEqual(fp32.estimated_total_gib, fp32.total_estimate_gib)
+        validate_hardware(fp32, fp32.estimated_total_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
-            validate_hardware(bf16, fp32.total_estimate_gib, safety_margin=0.0)
+            validate_hardware(bf16, fp32.estimated_total_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
-            validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.01)
+            validate_hardware(fp32, fp32.estimated_total_gib, safety_margin=0.01)
 
     def test_memory_fit_uses_free_memory_and_reports_without_changing_estimate(self):
         config = tiny_config()
         estimate = estimate_for_config(config, batch_size=2, precision="bf16")
         required = required_memory_gib(estimate, safety_margin=0.1)
-        original_total = estimate.total_estimate_gib
+        original_total = estimate.estimated_total_gib
         insufficient_free = max(required * 0.5, required - 0.000001)
         insufficient_free = min(insufficient_free, required - 1e-9)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
@@ -206,17 +208,19 @@ class NativeResourceTests(unittest.TestCase):
         self.assertFalse(overridden["sufficient"])
         self.assertTrue(overridden["override_used"])
         self.assertEqual(overridden["estimated_total_gib"], original_total)
+        self.assertEqual(overridden["legacy_total_estimate_gib"], estimate.total_estimate_gib)
         self.assertEqual(overridden["required_with_margin_gib"], required)
         self.assertEqual(overridden["total_memory_gib"], required + 10)
         self.assertAlmostEqual(overridden["free_memory_gib"], insufficient_free)
         self.assertFalse(overridden["activation_is_measured_peak"])
+        self.assertFalse(overridden["is_measured"])
         sufficient = evaluate_memory_fit(
             estimate, total_memory_gib=required + 10, free_memory_gib=required + 0.001,
             safety_margin=0.1, allow_override=False,
         )
         self.assertTrue(sufficient["sufficient"])
         self.assertFalse(sufficient["override_used"])
-        self.assertEqual(estimate.total_estimate_gib, original_total)
+        self.assertEqual(estimate.estimated_total_gib, original_total)
 
 
 class NativeTrainingTests(unittest.TestCase):
@@ -321,9 +325,11 @@ class NativeTrainingTests(unittest.TestCase):
                 tokenizer_hash="a"*64, corpus_hash="b"*64, config=config,
                 device="cpu", scheduler=restored_scheduler, scaler=restored_scaler,
                 training_config={
-                    "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                    "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
-                    "min_lr_ratio": 0.1, "corpus_verified": False,
+                    "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                    "batch_size": 0, "sequence_length": config.context_length,
+                    "corpus_verified": False,
                 },
             )
             restored_state = restored_scaler.state_dict()
@@ -333,13 +339,26 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_requires_grad_scaler"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scheduler=restored_scheduler)
+                                         config=config, device="cpu", scheduler=restored_scheduler,
+                                         training_config={
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
+                                             "scheduler_type": "linear", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
             with self.assertRaisesRegex(ValueError, "resume_training_config_mismatch:precision"):
                 load_training_checkpoint(path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scheduler=restored_scheduler,
                                          scaler=restored_scaler,
-                                         training_config={"precision": "fp32"})
+                                         training_config={
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
+                                             "scheduler_type": "linear", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
             no_scaler_path = os.path.join(td, "fp16-no-scaler-state.pt")
             save_training_checkpoint(
@@ -350,7 +369,14 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_missing_grad_scaler_state"):
                 load_training_checkpoint(no_scaler_path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scaler=restored_scaler)
+                                         config=config, device="cpu", scaler=restored_scaler,
+                                         training_config={
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
+                                             "scheduler_type": "cosine", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
             fp32_path = os.path.join(td, "fp32.pt")
             save_training_checkpoint(
@@ -361,7 +387,14 @@ class NativeTrainingTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resume_grad_scaler_not_applicable"):
                 load_training_checkpoint(fp32_path, restored_model, restored_optimizer,
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
-                                         config=config, device="cpu", scaler=restored_scaler)
+                                         config=config, device="cpu", scaler=restored_scaler,
+                                         training_config={
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
+                                             "scheduler_type": "cosine", "max_grad_norm": 1.0,
+                                             "min_lr_ratio": 0.1, "grad_checkpointing": False,
+                                             "batch_size": 0, "sequence_length": config.context_length,
+                                             "corpus_verified": False,
+                                         })
 
     def test_public_save_cannot_mark_corpus_verified(self):
         config = tiny_config()

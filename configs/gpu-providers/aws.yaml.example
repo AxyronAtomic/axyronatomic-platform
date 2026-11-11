@@ -1,0 +1,15 @@
+provider: aws
+status: template_unvalidated
+instance:
+  family: "g5/g6/p4/p5-as-validated"
+  gpu_count: 1
+  region: "choose-nearest-with-capacity"
+storage:
+  ebs_or_fsx: "persistent"
+  s3_checkpoint_uri: "s3://bucket/path"
+runtime:
+  image: "Deep Learning AMI or compatible container"
+  driver_cuda_check: "nvidia-smi && python -m atomic_native.hardware_cli"
+safety:
+  budget_alerts: true
+  auto_terminate_idle: true

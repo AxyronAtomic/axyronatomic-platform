@@ -113,7 +113,7 @@ class NativeTorchModelTests(unittest.TestCase):
    changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
    with self.assertRaisesRegex(ValueError,"resume_model_config_mismatch"):
-    load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu")
+    load_training_checkpoint(checkpoint,changed_model,optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=corpus_hash,config=changed,device="cpu", training_config=result["training_config"], strict_resume=True)
  def test_training_rejects_validation_split_too_short_for_context(self):
   import tempfile
   from atomic_native.torch_train import train_native

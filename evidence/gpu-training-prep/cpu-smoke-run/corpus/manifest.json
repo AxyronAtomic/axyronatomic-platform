@@ -1,0 +1,180 @@
+{
+  "counts": {
+    "cleaned": 18,
+    "input": 18,
+    "test": 3,
+    "train": 14,
+    "validation": 1
+  },
+  "manifest_sha256": "7048bd5cd5994c72394fddc5e08bb8ae592207e887e48b088ead70473f3d28aa",
+  "seed": 7,
+  "test": [
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d12",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "8627460b674ad82e80128a49c8bb998437e0d9d25810a974d5cbe75e0130971f",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 12 about secure coding and reasoning. authorized native prep document 12 about secure coding and reasoning. authorized native prep document 12 about secure coding and reasoning. authorized native prep document 12 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d4",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "a82e7cd6b54d0727a71dfe2ea60bf9db207b99820c4ef9ad354733e9652828f5",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 4 about secure coding and reasoning. authorized native prep document 4 about secure coding and reasoning. authorized native prep document 4 about secure coding and reasoning. authorized native prep document 4 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d10",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "0daf32e3d1b26ab56f622da3bfcad7f91a5a511a21adbf826771ff8e81914128",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 10 about secure coding and reasoning. authorized native prep document 10 about secure coding and reasoning. authorized native prep document 10 about secure coding and reasoning. authorized native prep document 10 about secure coding and reasoning."
+    }
+  ],
+  "train": [
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d14",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "35b28ea67c16af0e34856bdec71507ea3a5750c4870f62cdcbbec385ba3c52ae",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 14 about secure coding and reasoning. authorized native prep document 14 about secure coding and reasoning. authorized native prep document 14 about secure coding and reasoning. authorized native prep document 14 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d2",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "b90c4a1f964e027c31f71d001ef7e872b9f5bff78f8ce07eaa5df762b78c35e6",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 2 about secure coding and reasoning. authorized native prep document 2 about secure coding and reasoning. authorized native prep document 2 about secure coding and reasoning. authorized native prep document 2 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d9",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "b4efcd288b42980cf0261325888edfdda73fe564a68b6f12b8a7736a317af536",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 9 about secure coding and reasoning. authorized native prep document 9 about secure coding and reasoning. authorized native prep document 9 about secure coding and reasoning. authorized native prep document 9 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d16",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "275208fafc284ee9b60b4863f1a604b413685bc6a827c5d2fca51218c8c16eb0",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 16 about secure coding and reasoning. authorized native prep document 16 about secure coding and reasoning. authorized native prep document 16 about secure coding and reasoning. authorized native prep document 16 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d7",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "2c75ba6c441613ed817a2a4edbf05c0495c64fc57faa5d08ba6c5c636a7c05fc",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 7 about secure coding and reasoning. authorized native prep document 7 about secure coding and reasoning. authorized native prep document 7 about secure coding and reasoning. authorized native prep document 7 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d6",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "abc10cb79bea6057bbfbc44bf2fbff97150246be27f2612624f7c2fa3fbe55af",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 6 about secure coding and reasoning. authorized native prep document 6 about secure coding and reasoning. authorized native prep document 6 about secure coding and reasoning. authorized native prep document 6 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d11",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "0afcc678a4959eb0014b24548fc3b44d407e48ea4d9a8f40813dde375b447c30",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 11 about secure coding and reasoning. authorized native prep document 11 about secure coding and reasoning. authorized native prep document 11 about secure coding and reasoning. authorized native prep document 11 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d3",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "b6f42bacf72c10eb51f9eabeb068e0081c1b1f5500d13931ed2d7959ac104ce0",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 3 about secure coding and reasoning. authorized native prep document 3 about secure coding and reasoning. authorized native prep document 3 about secure coding and reasoning. authorized native prep document 3 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d13",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "facc23212c3df4fb5fe5d801748e373928fa0a24bc91b5dff9fdaae6984b0f4c",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 13 about secure coding and reasoning. authorized native prep document 13 about secure coding and reasoning. authorized native prep document 13 about secure coding and reasoning. authorized native prep document 13 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d5",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "12c2f0414df5cbef5846a7bfce1a180c494b8f8b01972f163a7819ba70fb6fe4",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 5 about secure coding and reasoning. authorized native prep document 5 about secure coding and reasoning. authorized native prep document 5 about secure coding and reasoning. authorized native prep document 5 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d15",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "8a378886694550c62029ba28ee13b9dd4eab4cb92ad9257be43a107b86bf7562",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 15 about secure coding and reasoning. authorized native prep document 15 about secure coding and reasoning. authorized native prep document 15 about secure coding and reasoning. authorized native prep document 15 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d8",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "8956701d7b114d9192c17e7b35d40d6645d1075642e95af0421f7021f03679e0",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 8 about secure coding and reasoning. authorized native prep document 8 about secure coding and reasoning. authorized native prep document 8 about secure coding and reasoning. authorized native prep document 8 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d1",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "846d6338788054e5583ea23519e805bc8a7074d8ec0bbadca45d4b12ecd57378",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 1 about secure coding and reasoning. authorized native prep document 1 about secure coding and reasoning. authorized native prep document 1 about secure coding and reasoning. authorized native prep document 1 about secure coding and reasoning."
+    },
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d0",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "b482b0fd2023706fdb735d2f6157e1075d6df223f842243c860c06e3c5f08799",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 0 about secure coding and reasoning. authorized native prep document 0 about secure coding and reasoning. authorized native prep document 0 about secure coding and reasoning. authorized native prep document 0 about secure coding and reasoning."
+    }
+  ],
+  "validation": [
+    {
+      "authorization": "record:fixture-gpu-prep",
+      "id": "d17",
+      "license": "CC-BY-4.0",
+      "provenance": "fixture://gpu-prep-audit",
+      "sha256": "a9a26f0a3b5eadb629e9d0ac030059a8067e7ba8a2672b688af72cf8b62ee1a5",
+      "source": "internal-fixture",
+      "text": "authorized native prep document 17 about secure coding and reasoning. authorized native prep document 17 about secure coding and reasoning. authorized native prep document 17 about secure coding and reasoning. authorized native prep document 17 about secure coding and reasoning."
+    }
+  ],
+  "version": "atomic-corpus-manifest-v1"
+}

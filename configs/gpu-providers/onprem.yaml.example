@@ -1,0 +1,11 @@
+provider: on_prem_or_custom_cluster
+status: template_unvalidated
+environment:
+  scheduler: "slurm/k8s/manual"
+  cuda_driver: "verify"
+  distributed_backend: "nccl-for-cuda"
+storage:
+  shared_persistent_path: "/shared/axyron"
+safety:
+  quotas: true
+  monitored_jobs: true

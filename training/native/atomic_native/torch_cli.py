@@ -49,14 +49,19 @@ def main(argv=None):
     parser.add_argument("--min-lr-ratio", type=float, default=0.1)
     parser.add_argument("--device")
     parser.add_argument("--no-memory-check", action="store_true")
+    parser.add_argument("--grad-checkpointing", action="store_true")
+    parser.add_argument("--attention-backend", default="sdpa", choices=("sdpa","math","flash","xformers","efficient","conventional","unknown"))
+    parser.add_argument("--strict-attention-backend", action="store_true")
     parser.add_argument("--allow-memory-override", action="store_true")
     parser.add_argument("--resume")
     parser.add_argument("--preflight-only", action="store_true",
                         help="Verify corpus and estimate resources without starting training")
     parser.add_argument("--total-memory-gib", type=float,
-                        help="Optional measured device total memory for preflight")
+                        help="Preflight only: user-supplied/provided total memory (GiB); never treated as measured")
     parser.add_argument("--free-memory-gib", type=float,
-                        help="Optional measured free device memory for preflight")
+                        help="Preflight only: user-supplied/provided free memory (GiB); never treated as measured")
+    parser.add_argument("--measure-device-memory", action="store_true",
+                        help="Preflight only: attempt real device memory measurement via runtime APIs; if unavailable, NOT_VERIFIABLE/BLOCKED")
     parser.add_argument("--safety-margin", type=float, default=0.1)
     args = parser.parse_args(argv)
 
@@ -67,9 +72,16 @@ def main(argv=None):
             config_kwargs=_config_kwargs(args),
             batch_size=args.batch_size,
             precision=args.precision,
+            grad_checkpointing=args.grad_checkpointing,
+            grad_accum_steps=args.grad_accum_steps,
+            attention_backend=args.attention_backend,
+            strict_attention_backend=args.strict_attention_backend,
+            device=args.device or "cpu",
             total_memory_gib=args.total_memory_gib,
             free_memory_gib=args.free_memory_gib,
+            measure_device_memory=args.measure_device_memory,
             safety_margin=args.safety_margin,
+            reject_if_insufficient=not args.allow_memory_override,
         )
         print(json.dumps(result, ensure_ascii=False))
         return result
@@ -99,6 +111,9 @@ def main(argv=None):
         device=args.device,
         enforce_memory_check=not args.no_memory_check,
         allow_memory_override=args.allow_memory_override,
+        grad_checkpointing=args.grad_checkpointing,
+        attention_backend=args.attention_backend,
+        strict_attention_backend=args.strict_attention_backend,
     )
     printable = {key: value for key, value in result.items() if key not in ("model", "tokenizer")}
     print(json.dumps(printable, ensure_ascii=False))

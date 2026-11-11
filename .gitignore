@@ -64,3 +64,10 @@ data/local/
 tmp/
 out-atomic2-stub/
 data/*.sqlite*
+
+# GPU training prep local artifacts
+/tmp/ax-venv/
+/tmp/axyron-venv/
+evidence/gpu-training-prep/*.pt
+evidence/gpu-training-prep/**/*.pt
+evidence/gpu-training-prep/**/*.jsonl

@@ -1,0 +1,11 @@
+provider: vast_ai
+status: template_unvalidated
+notes:
+  - Verify host reliability, CUDA/driver, and persistent storage before long runs.
+  - Prefer frequent checkpoints and remote sync for interruptible instances.
+instance:
+  gpu_type: "as-validated"
+  gpu_count: 1
+safety:
+  frequent_checkpoints: true
+  remote_sync: true

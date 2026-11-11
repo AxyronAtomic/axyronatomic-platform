@@ -104,9 +104,10 @@ class NativeGrowthTests(unittest.TestCase):
             self.assertEqual(read_training_checkpoint(parent_path)["checkpoint_sha256"], parent_before)
 
             optimizer = torch.optim.AdamW(grown.parameters(), lr=1e-3)
-            resumed_step, _ = load_training_checkpoint(
+            resumed_step, _, recovery = load_training_checkpoint(
                 grown_path, grown, optimizer, tokenizer_hash="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 corpus_hash="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", config=grown.config, device="cpu",
+                allow_legacy_incomplete=True, strict_resume=False,
             )
             self.assertEqual(resumed_step, 7)
             self.assertEqual(len(optimizer.state), 0)

@@ -275,7 +275,7 @@ def run_progressive(plan_path: Path, manifest_path: Path, out_dir: Path, engine_
         if ck.exists():
             rec = _read_ckpt(str(ck))
             lineage = (rec.get("payload") or {}).get("lineage") or {}
-            if not rec.get("integrity_verified") or lineage.get("initialization") != "random_normal" or lineage.get("pretrained_weights_used") is not False:
+            if not rec.get("integrity_verified") or lineage.get("initialization") not in ("random", "random_normal") or lineage.get("pretrained_weights_used") is not False:
                 raise SafeStop(f"resume_checkpoint_integrity_or_lineage_invalid:{rid}")
 
     sys.path.insert(0, str(engine_repo / "training" / "native"))
@@ -475,7 +475,7 @@ def run_progressive(plan_path: Path, manifest_path: Path, out_dir: Path, engine_
         integrity_ok = bool(ckpt_record.get("integrity_verified"))
         corpus_verified = bool(ckpt_record.get("corpus_verified"))
         lineage = (ckpt_record.get("payload") or {}).get("lineage") or {}
-        lineage_ok = lineage.get("initialization") == "random_normal" and lineage.get("base_weights") is None and lineage.get("teacher_model") is None and lineage.get("atomic_1_1_used") is False and lineage.get("pretrained_weights_used") is False
+        lineage_ok = lineage.get("initialization") in ("random", "random_normal") and lineage.get("base_weights") is None and lineage.get("teacher_model") is None and lineage.get("atomic_1_1_used") is False and lineage.get("pretrained_weights_used") is False
         essential_ok = integrity_ok and corpus_verified and lineage_ok and split_metrics.get("test") is not None and finite_ok
 
         run_summary = {

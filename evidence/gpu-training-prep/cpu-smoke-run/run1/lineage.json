@@ -1,0 +1,16 @@
+{
+  "atomic_1_1_used": false,
+  "base_weights": null,
+  "checkpoint_hash": null,
+  "config_hash": "d3705648d7a807c1ff2bae3ec99ab328e8f0517ed565c842b248b2aa0ca55b1c",
+  "corpus_api": "verified_manifest",
+  "corpus_manifest_hash": "7048bd5cd5994c72394fddc5e08bb8ae592207e887e48b088ead70473f3d28aa",
+  "corpus_verified": true,
+  "lineage_sha256": "a3e82e177e761d82c42d4d2c0fce43100fab912de9601660905e781ac3cde5b1",
+  "lineage_version": "1",
+  "model_name": "AXYRON ATOMIC \u2014 Autonomous Evolution Engine",
+  "notes": "native PyTorch decoder; device=cpu; precision=fp32; steps=3",
+  "pretrained_weights_used": false,
+  "teacher_model": null,
+  "tokenizer_hash": "e452de2f291d5213dc75da60bef76d433179accf15717c984ad5dad61d5cc1bc"
+}
