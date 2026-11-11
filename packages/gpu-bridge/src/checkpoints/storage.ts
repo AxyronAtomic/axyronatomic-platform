@@ -3,6 +3,15 @@ import type { ObjectStorageProvider } from "../storage/contracts.ts";
 import type { TrainingCheckpointManifest } from "../types.ts";
 import { verifyStoredCheckpoint } from "./integrity.ts";
 
+function isSafeCheckpointObjectKey(value: string): boolean {
+  const manifestSuffixBytes = Buffer.byteLength(".checkpoint.json", "utf8");
+  return typeof value === "string" && value.length > 0 &&
+    Buffer.byteLength(value, "utf8") + manifestSuffixBytes <= 1024 &&
+    !value.startsWith("/") && !value.includes("\\") &&
+    !/[\x00-\x1f\x7f]/.test(value) &&
+    value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
 export interface CheckpointUploadInput {
   jobId: string;
   checkpointId?: string;
@@ -23,7 +32,12 @@ export async function uploadTrainingCheckpoint(
   storage: ObjectStorageProvider,
   input: CheckpointUploadInput,
 ): Promise<TrainingCheckpointManifest> {
-  if (!input.jobId || !input.objectKey || input.bytes.byteLength === 0) {
+  if (typeof input.jobId !== "string" || !input.jobId.trim() || input.jobId.length > 256 ||
+      (input.checkpointId !== undefined &&
+        (typeof input.checkpointId !== "string" || !input.checkpointId.trim() || input.checkpointId.length > 256)) ||
+      !isSafeCheckpointObjectKey(input.objectKey) ||
+      !(input.bytes instanceof Uint8Array) || input.bytes.byteLength === 0 ||
+      (input.now !== undefined && (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())))) {
     throw new Error("checkpoint_upload_input_invalid");
   }
   if (input.step !== undefined && (!Number.isSafeInteger(input.step) || input.step < 0)) {
@@ -37,6 +51,10 @@ export async function uploadTrainingCheckpoint(
   }
   if (!Number.isSafeInteger(threshold) || threshold < 1) {
     throw new Error("checkpoint_multipart_threshold_invalid");
+  }
+
+  if (Math.ceil(input.bytes.byteLength / partSize) > 10_000) {
+    throw new Error("checkpoint_part_count_invalid");
   }
 
   const digest = createHash("sha256").update(input.bytes).digest("hex");
@@ -133,12 +151,21 @@ export async function uploadTrainingCheckpoint(
 function hasValidCheckpointParts(parts: TrainingCheckpointManifest["parts"], totalBytes: number): boolean {
   if (parts === undefined) return true;
   if (!Array.isArray(parts) || parts.length === 0) return false;
+  if (parts.length > 10_000) return false;
   const indices = new Set<number>();
   let total = 0;
-  for (const part of parts) {
-    if (!part || !Number.isSafeInteger(part.index) || part.index < 0 ||
+  let expectedPartSize = 0;
+  for (let position = 0; position < parts.length; position++) {
+    const part = parts[position];
+    if (!part || !Number.isSafeInteger(part.index) || part.index !== position ||
         indices.has(part.index) || !/^[a-f0-9]{64}$/.test(part.sha256) ||
         !Number.isSafeInteger(part.bytes) || part.bytes < 1) return false;
+    if (position === 0) expectedPartSize = part.bytes;
+    // S3-compatible multipart providers require every non-final part to be at
+    // least 5 MiB and all non-final chunks to have the same size.
+    if (position < parts.length - 1 &&
+        (part.bytes < 5 * 1024 * 1024 || part.bytes !== expectedPartSize)) return false;
+    if (position === parts.length - 1 && part.bytes > expectedPartSize) return false;
     indices.add(part.index);
     total += part.bytes;
     if (!Number.isSafeInteger(total) || total > totalBytes) return false;
@@ -151,6 +178,7 @@ export async function readTrainingCheckpointManifest(
   storage: ObjectStorageProvider,
   objectKey: string,
 ): Promise<TrainingCheckpointManifest | null> {
+  if (!isSafeCheckpointObjectKey(objectKey)) throw new Error("checkpoint_object_key_invalid");
   const bytes = await storage.get(`${objectKey}.checkpoint.json`);
   if (!bytes) return null;
   let value: unknown;
@@ -177,6 +205,9 @@ export async function restoreTrainingCheckpoint(
   storage: ObjectStorageProvider,
   manifest: TrainingCheckpointManifest,
 ): Promise<Uint8Array> {
+  if (!manifest || !isSafeCheckpointObjectKey(manifest.objectKey)) {
+    throw new Error("checkpoint_restore_input_invalid");
+  }
   const verified = await verifyStoredCheckpoint(storage, manifest);
   if (!verified.ok) throw new Error(`checkpoint_restore_verification_failed:${verified.reason}`);
   const bytes = await storage.get(manifest.objectKey);
