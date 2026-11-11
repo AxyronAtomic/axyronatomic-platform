@@ -51,7 +51,7 @@ export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[]
   const selfModification = SELF_MODIFICATION_ACTION.test(action)
     || truePayloadFlags.has("self_modify")
     || truePayloadFlags.has("self_modify_policy");
-  const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
+  const readOnly = /^(inspect|read|list|status|snapshot)(?:_|$)/.test(action);
   // Only explicitly read-only action families are locally executable. Any other
   // action is unknown/mutating by default and requires a separate approval path.
   const requiresApproval = !explicitReal && (payloadRequestsExecution || actionRequestsExternalEffect || !readOnly);
