@@ -52,10 +52,10 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - **V4 (histórico, no equivalente):** los datos de rendimiento old/V4 se conservan en `TOKENIZER_SCALABILITY_V4_REPORT.md`, pero V4 tenía un defecto de fronteras entre documentos y sus hashes coincidentes en muestras no prueban corrección general.
 - **V4.1 (CPU, validación diferencial):** benchmark independiente V2/V4.1 (20→2000 docs, vocab 300): tracemalloc V2 1,087→98,320 MB vs V4.1 **0,149→1,239 MB**; RSS V2 23.652→284.632 KiB vs V4.1 21.380→26.904 KiB; tmp disk V4.1 46.620 B→4.716.460 B; tiempo V2 0,078→10,162 s vs V4.1 1,577→201,384 s (~18,8×–20,2× más lento). Hash/44 merges idénticos en cinco tamaños; roundtrip OK. Corpus sintético; no RAM total estrictamente constante. Ver `TOKENIZER_SCALABILITY_V4_1_REPORT.md`.
 
-## Archivos modificados/creados en esta misión (no commiteados)
+## Archivos modificados/creados durante la misión (histórico)
 
 - Modificados: `training/native/atomic_native/config.py`, `training/native/atomic_native/torch_model.py`, `training/native/atomic_native/torch_train.py`, `training/native/atomic_native/evaluate.py`, `training/native/atomic_native/growth.py`, `training/native/atomic_native/resource_estimate.py`, `tests/model-native/test_compact_streaming.py`.
-- Nuevos (sin seguimiento al inicio): `configs/training_axyron_first_training_v1.json`, `data/test/axyron_first_training_v1/corpus.jsonl`, `docs/gpu-training-prep/AXYRON_FIRST_TRAINING_V1_STATUS.md`.
+- Nuevos al inicio de la misión: `configs/training_axyron_first_training_v1.json`, `data/test/axyron_first_training_v1/corpus.jsonl`, `docs/gpu-training-prep/AXYRON_FIRST_TRAINING_V1_STATUS.md`. Los cambios de esta misión están versionados en la rama de trabajo; no implica que se hayan fusionado en `main`.
 
 ## Criterios de aceptación de la misión
 
