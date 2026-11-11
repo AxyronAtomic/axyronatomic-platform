@@ -45,14 +45,16 @@ def temporary_disk_bytes():
                 continue
             if not entry.is_dir(follow_symlinks=False):
                 continue
-            try:
-                for name in os.listdir(entry.path):
+            # Count nested mmap/database files too; both implementations may
+            # create implementation-specific subdirectories in their scratch area.
+            for root, _, files in os.walk(entry.path):
+                for name in files:
+                    path = os.path.join(root, name)
                     try:
-                        total += os.path.getsize(os.path.join(entry.path, name))
+                        if not os.path.islink(path):
+                            total += os.path.getsize(path)
                     except OSError:
                         pass
-            except OSError:
-                pass
     return total
 
 def worker(implementation, size, vocab_size, profile):
