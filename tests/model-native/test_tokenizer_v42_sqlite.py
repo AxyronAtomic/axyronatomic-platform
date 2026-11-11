@@ -32,7 +32,7 @@ class TokenizerV42SQLitePrototypeTests(unittest.TestCase):
                 with self.subTest(docs=docs[:2], vocab=vocab_size, limit=max_tokens, special=special):
                     expected = V2ByteBPETokenizer.train(
                         iter(docs), vocab_size=vocab_size,
-                        max_tokens=max_tokens, special_tokens=special,
+                        max_tokens=max_tokens, special_tokens=special, verify_each_merge=True,
                     )
                     merges = learn_merges_sqlite(
                         iter(docs), vocab_size=vocab_size,
