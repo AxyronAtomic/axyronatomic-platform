@@ -219,9 +219,9 @@ test("rejects checkpoint manifests with inconsistent multipart chunk sizes", asy
 test("rejects unsafe checkpoint object keys before touching storage", async () => {
   class TrackingStorage extends MockCloudObjectStorage {
     touched = false;
-    override async put(input: Parameters<MockCloudObjectStorage["put"]>[0]): Promise<void> {
+    override async put(input: Parameters<MockCloudObjectStorage["put"]>[0]): Promise<{ key: string; sha256: string; bytes: number }> {
       this.touched = true;
-      await super.put(input);
+      return await super.put(input);
     }
   }
   const storage = new TrackingStorage();
