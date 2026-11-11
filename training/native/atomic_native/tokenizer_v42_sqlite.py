@@ -1,0 +1,234 @@
+"""Isolated SQLite-backed BPE merge learner prototype.
+
+This module is deliberately not wired into ByteBPETokenizer.train. SQLite is
+the canonical state store; V2 remains the semantic oracle and V4.1 the stable
+bounded-Python-memory path.
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import tempfile
+from collections import Counter
+
+
+def learn_merges_sqlite(texts, *, vocab_size=512, special_tokens=(), max_tokens=None,
+                        cache_kib=8192, fault_hook=None):
+    """Return V2-compatible merges using a temporary SQLite node/posting index.
+
+    The iterable is consumed once. Candidate pairs are materialized only as
+    distinct pairs; occurrence postings remain on disk. This is not a claim
+    of constant total memory or production readiness.
+    """
+    if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
+        raise ValueError("vocab_size_must_be_between_256_and_1000000")
+    if max_tokens is not None and (
+        not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens < 1
+    ):
+        raise ValueError("max_tokens_must_be_positive_integer_or_none")
+    if isinstance(texts, (str, bytes)):
+        raise ValueError("texts_must_be_a_sequence_of_strings")
+    try:
+        iterator = iter(texts)
+    except TypeError as exc:
+        raise ValueError("texts_must_be_a_sequence_of_strings") from exc
+    special_tokens = tuple(special_tokens)
+    if len(set(special_tokens)) != len(special_tokens):
+        raise ValueError("special_tokens_must_be_unique")
+    if any(not isinstance(name, str) or not name for name in special_tokens):
+        raise ValueError("special_tokens_must_be_non_empty_strings")
+    if 256 + len(special_tokens) > vocab_size:
+        raise ValueError("vocab_size_too_small_for_special_tokens")
+
+    token_bytes = [bytes([i]) for i in range(256)]
+    token_ids = {token: i for i, token in enumerate(token_bytes)}
+    merges = []
+    tmp = tempfile.mkdtemp(prefix="atomic-bpe-v42-")
+    db_path = os.path.join(tmp, "index.sqlite3")
+    connection = None
+    try:
+        connection = sqlite3.connect(db_path)
+        connection.execute("PRAGMA journal_mode=DELETE")
+        connection.execute("PRAGMA synchronous=FULL")
+        connection.execute("PRAGMA temp_store=FILE")
+        connection.execute(f"PRAGMA cache_size=-{max(1, int(cache_kib))}")
+        connection.executescript("""
+            CREATE TABLE nodes(
+                node INTEGER PRIMARY KEY, value INTEGER NOT NULL,
+                previous INTEGER NOT NULL, following INTEGER NOT NULL,
+                alive INTEGER NOT NULL CHECK(alive IN (0,1))
+            );
+            CREATE TABLE postings(
+                left_id INTEGER NOT NULL, right_id INTEGER NOT NULL,
+                node INTEGER NOT NULL, PRIMARY KEY(left_id,right_id,node)
+            );
+            CREATE INDEX postings_pair_node ON postings(left_id,right_id,node);
+            CREATE TEMP TABLE merge_work(node INTEGER PRIMARY KEY);
+        """)
+        remaining = max_tokens
+        next_node = 0
+        with connection:
+            for text in iterator:
+                if not isinstance(text, str):
+                    raise ValueError("tokenizer_training_texts_must_be_strings")
+                if not text:
+                    continue
+                raw = text.encode("utf-8")
+                if remaining is not None:
+                    raw = raw[:remaining]
+                    remaining -= len(raw)
+                if not raw:
+                    if remaining == 0:
+                        break
+                    continue
+                first = next_node
+                rows = []
+                postings = []
+                for offset, byte in enumerate(raw):
+                    node = next_node
+                    previous = node - 1 if offset else -1
+                    following = node + 1 if offset + 1 < len(raw) else -1
+                    rows.append((node, byte, previous, following, 1))
+                    if offset:
+                        postings.append((raw[offset - 1], byte, node - 1))
+                    next_node += 1
+                    if len(rows) >= 4096:
+                        connection.executemany("INSERT INTO nodes VALUES(?,?,?,?,?)", rows)
+                        connection.executemany("INSERT INTO postings VALUES(?,?,?)", postings)
+                        rows.clear()
+                        postings.clear()
+                if rows:
+                    connection.executemany("INSERT INTO nodes VALUES(?,?,?,?,?)", rows)
+                if postings:
+                    connection.executemany("INSERT INTO postings VALUES(?,?,?)", postings)
+                # The first node of each document has no predecessor. The last
+                # node's following link is already -1, preventing cross-doc pairs.
+                if remaining == 0:
+                    break
+
+        merge_budget = vocab_size - 256 - len(special_tokens)
+        while len(merges) < merge_budget:
+            counts = connection.execute(
+                "SELECT left_id,right_id,COUNT(*) FROM postings "
+                "GROUP BY left_id,right_id"
+            ).fetchall()
+            candidates = [
+                (int(count), int(left), int(right))
+                for left, right, count in counts if int(count) >= 2
+            ]
+            if not candidates:
+                break
+            count, left_id, right_id = min(
+                candidates,
+                key=lambda item: (
+                    -item[0], token_bytes[item[1]], token_bytes[item[2]],
+                    item[1], item[2]
+                ),
+            )
+            merged_bytes = token_bytes[left_id] + token_bytes[right_id]
+            new_id = token_ids.get(merged_bytes)
+            if new_id is None:
+                new_id = len(token_bytes)
+                token_bytes.append(merged_bytes)
+                token_ids[merged_bytes] = new_id
+            merges.append((token_bytes[left_id], token_bytes[right_id]))
+
+            with connection:
+                connection.execute("DELETE FROM merge_work")
+                connection.execute(
+                    "INSERT INTO merge_work(node) "
+                    "SELECT node FROM postings WHERE left_id=? AND right_id=? ORDER BY node",
+                    (left_id, right_id),
+                )
+                cursor = connection.execute("SELECT node FROM merge_work ORDER BY node")
+                for (node,) in cursor:
+                    current = connection.execute(
+                        "SELECT value,previous,following,alive FROM nodes WHERE node=?",
+                        (node,),
+                    ).fetchone()
+                    if current is None:
+                        continue
+                    value, before, right, alive = current
+                    if not alive or value != left_id or right < 0:
+                        continue
+                    right_row = connection.execute(
+                        "SELECT value,following,alive FROM nodes WHERE node=?", (right,)
+                    ).fetchone()
+                    if right_row is None:
+                        continue
+                    right_value, after, right_alive = right_row
+                    if not right_alive or right_value != right_id:
+                        continue
+                    if before >= 0:
+                        before_value = connection.execute(
+                            "SELECT value FROM nodes WHERE node=?", (before,)
+                        ).fetchone()[0]
+                        connection.execute(
+                            "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
+                            (before_value, left_id, before),
+                        )
+                    connection.execute(
+                        "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
+                        (left_id, right_id, node),
+                    )
+                    connection.execute(
+                        "DELETE FROM postings WHERE left_id=? AND right_id=? AND node=?",
+                        (right_id, after_value if after >= 0 else -1, right),
+                    )
+                    connection.execute(
+                        "UPDATE nodes SET value=?,following=? WHERE node=?",
+                        (new_id, after, node),
+                    )
+                    connection.execute(
+                        "UPDATE nodes SET alive=0 WHERE node=?", (right,)
+                    )
+                    if after >= 0:
+                        connection.execute(
+                            "UPDATE nodes SET previous=? WHERE node=?", (node, after)
+                        )
+                    if before >= 0:
+                        connection.execute(
+                            "INSERT OR IGNORE INTO postings VALUES(?,?,?)",
+                            (before_value, new_id, before),
+                        )
+                    if after >= 0:
+                        after_value = connection.execute(
+                            "SELECT value FROM nodes WHERE node=?", (after,)
+                        ).fetchone()[0]
+                        connection.execute(
+                            "INSERT OR IGNORE INTO postings VALUES(?,?,?)",
+                            (new_id, after_value, node),
+                        )
+                    if fault_hook is not None:
+                        fault_hook("after_node_merge", len(merges), node)
+
+        # Independent invariant check: reconstruct every live adjacent pair.
+        rebuilt = Counter()
+        for node, value, following, alive in connection.execute(
+            "SELECT node,value,following,alive FROM nodes ORDER BY node"
+        ):
+            if alive and following >= 0:
+                right = connection.execute(
+                    "SELECT value,alive FROM nodes WHERE node=?", (following,)
+                ).fetchone()
+                if right and right[1]:
+                    rebuilt[(value, right[0])] += 1
+        indexed = {
+            (left, right): count for left, right, count in connection.execute(
+                "SELECT left_id,right_id,COUNT(*) FROM postings GROUP BY left_id,right_id"
+            )
+        }
+        if dict(rebuilt) != indexed:
+            raise RuntimeError("sqlite_postings_reconstruction_mismatch")
+        return merges
+    finally:
+        if connection is not None:
+            connection.close()
+        try:
+            os.unlink(db_path)
+        except FileNotFoundError:
+            pass
+        try:
+            os.rmdir(tmp)
+        except OSError:
+            pass
