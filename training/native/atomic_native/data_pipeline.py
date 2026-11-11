@@ -165,15 +165,16 @@ class DeduplicationIndex:
         self.config = config or DataPipelineConfig()
         self.config.validate()
         self.exact_hashes: set[str] = set()
-        self.buckets: dict[str, list[set[str]]] = {}
+        self.buckets: dict[str, list[tuple[int, set[str]]]] = {}
+        self.next_index = 0
         self.duplicates = 0
         self.near_duplicates = 0
         self.kept = 0
 
-    def _bucket_key(self, shingle_set: set[str]) -> str:
-        if not shingle_set:
-            return "empty"
-        return min(shingle_set)
+    def _bucket_keys(self, shingle_set: set[str]) -> tuple[str, ...]:
+        # Multiple deterministic min-hash buckets improve recall over a single
+        # minimum-shingle bucket while keeping candidate comparisons bounded.
+        return tuple(sorted(shingle_set)[:8]) or ("empty",)
 
     def check(self, text: str) -> str | None:
         digest = sha256_text(normalize_text(text))
@@ -181,15 +182,24 @@ class DeduplicationIndex:
             self.duplicates += 1
             return "exact_duplicate"
         current = shingles(text, self.config.near_dup_shingle_size)
-        key = self._bucket_key(current)
-        candidates = self.buckets.setdefault(key, [])
-        compared = 0
-        for existing in reversed(candidates[-self.config.max_near_dup_candidates:]):
-            compared += 1
+        candidate_map: dict[int, set[str]] = {}
+        for key in self._bucket_keys(current):
+            bucket = self.buckets.get(key, [])
+            for index, existing in bucket[-self.config.max_near_dup_candidates:]:
+                candidate_map[index] = existing
+        candidates = sorted(candidate_map.items(), key=lambda item: item[0], reverse=True)
+        for _, existing in candidates[:self.config.max_near_dup_candidates]:
             if jaccard(current, existing) >= self.config.near_dup_jaccard_threshold:
                 self.near_duplicates += 1
                 return "near_duplicate"
-        candidates.append(current)
+
+        index = self.next_index
+        self.next_index += 1
+        for key in self._bucket_keys(current):
+            bucket = self.buckets.setdefault(key, [])
+            bucket.append((index, current))
+            if len(bucket) > self.config.max_near_dup_candidates:
+                del bucket[:-self.config.max_near_dup_candidates]
         self.exact_hashes.add(digest)
         self.kept += 1
         return None
@@ -244,7 +254,7 @@ class PackedCorpus:
 
     @property
     def num_sequences(self) -> int:
-        return self.num_tokens // self.sequence_length
+        return max(0, (self.num_tokens - 1) // self.sequence_length)
 
     def content_hash(self) -> str:
         import io
@@ -272,7 +282,8 @@ def pack_documents(documents: Sequence[CorpusDocument], tokenizer, sequence_leng
         tokens.extend(ids)
     if len(tokens) <= sequence_length:
         raise ValueError("packed_corpus_too_small")
-    usable = (len(tokens) // sequence_length) * sequence_length
+    # Keep one look-ahead token so the final next-token target has full length.
+    usable = ((len(tokens) - 1) // sequence_length) * sequence_length + 1
     tensor = torch.tensor(tokens[:usable], dtype=torch.long)
     return PackedCorpus(
         input_ids=tensor,
@@ -287,15 +298,22 @@ class PackedTokenDataset(Dataset):
     """Fixed packed corpus; each item is one (input, target) sequence."""
 
     def __init__(self, packed: PackedCorpus):
+        if (not isinstance(packed.sequence_length, int) or isinstance(packed.sequence_length, bool)
+                or packed.sequence_length < 1):
+            raise ValueError("packed_corpus_sequence_length_invalid")
+        if not isinstance(packed.input_ids, torch.Tensor) or packed.input_ids.ndim != 1:
+            raise ValueError("packed_corpus_input_ids_must_be_1d_tensor")
         if packed.input_ids.numel() < packed.sequence_length + 1:
             raise ValueError("packed_corpus_too_small_for_targets")
         self.input_ids = packed.input_ids
         self.sequence_length = packed.sequence_length
 
     def __len__(self):
-        return self.input_ids.numel() // self.sequence_length
+        return max(0, (self.input_ids.numel() - 1) // self.sequence_length)
 
     def __getitem__(self, index):
+        if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= len(self):
+            raise IndexError("packed_token_dataset_index_out_of_range")
         start = index * self.sequence_length
         x = self.input_ids[start:start + self.sequence_length]
         y = self.input_ids[start + 1:start + self.sequence_length + 1]
@@ -303,10 +321,14 @@ class PackedTokenDataset(Dataset):
 
 
 class StreamingPackedDataset(IterableDataset):
-    """Streams JSONL, filters/deduplicates, tokenizes and yields packed windows.
+    """Streams JSONL, applies quality filters, tokenizes and yields packed windows.
+
+    Corpus-wide exact/near deduplication is a separate preprocessing step via
+    ``deduplicate_documents``. This iterable intentionally does not retain a
+    global deduplication index across workers/ranks.
 
     When a distributed rank and world size are provided, documents are sharded
-    deterministically by document index so ranks do not duplicate work.
+    deterministically by document index so ranks do not duplicate output work.
     """
 
     def __init__(self, path: str, tokenizer, sequence_length: int, *,
@@ -315,22 +337,26 @@ class StreamingPackedDataset(IterableDataset):
                  separator_token_id: int | None = None,
                  shuffle_buffer: int = 1000,
                  rank: int = 0, world_size: int = 1,
-                 seed: int = 42, with_metadata: bool = False):
-        if sequence_length < 2:
+                 seed: int = 42):
+        if not isinstance(sequence_length, int) or isinstance(sequence_length, bool) or sequence_length < 2:
             raise ValueError("sequence_length_must_be_at_least_two")
-        if shuffle_buffer < 0:
+        if not isinstance(shuffle_buffer, int) or isinstance(shuffle_buffer, bool) or shuffle_buffer < 0:
             raise ValueError("invalid_shuffle_buffer")
+        if not isinstance(world_size, int) or isinstance(world_size, bool) or world_size < 1:
+            raise ValueError("invalid_streaming_world_size")
+        if not isinstance(rank, int) or isinstance(rank, bool) or rank < 0 or rank >= world_size:
+            raise ValueError("invalid_streaming_rank")
         self.path = path
         self.tokenizer = tokenizer
         self.sequence_length = sequence_length
         self.config = config or DataPipelineConfig(seed=seed)
+        self.config.validate()
         self.defaults = defaults or {}
         self.separator_token_id = separator_token_id
         self.shuffle_buffer = shuffle_buffer
         self.rank = rank
         self.world_size = world_size
         self.seed = seed
-        self.with_metadata = with_metadata
 
     def _window_stream(self):
         rng = random.Random(self.seed)
@@ -692,6 +718,8 @@ def build_dataloader(dataset, *, batch_size: int, num_workers: int = 0,
         raise ValueError("num_workers_must_not_be_negative")
     if persistent_workers and num_workers == 0:
         raise ValueError("persistent_workers_requires_workers")
+    if isinstance(dataset, IterableDataset) and shuffle:
+        raise ValueError("iterable_dataset_uses_internal_shuffle_buffer")
     return DataLoader(
         dataset, batch_size=batch_size, shuffle=shuffle, num_workers=num_workers,
         pin_memory=pin_memory, persistent_workers=persistent_workers,
@@ -874,7 +902,8 @@ def pipeline_summary(config: DataPipelineConfig | None = None) -> dict:
         },
         "limitations": [
             "No dataset download is implemented; callers supply authorized local files.",
-            "Near-duplicate index is memory-bounded and not a global LSH guarantee.",
+            "Near-duplicate preprocessing is approximate and uses a bounded candidate window.",
+            "StreamingPackedDataset requires deduplicate_documents preprocessing for corpus-wide deduplication.",
             "Split contamination must be enforced by the corpus manifest before packing.",
         ],
     }
