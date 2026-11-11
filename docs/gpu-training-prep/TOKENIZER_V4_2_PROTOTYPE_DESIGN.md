@@ -28,7 +28,7 @@ El criterio de desempate debe seguir siendo el de V2: frecuencia descendente; de
 
 Usar una base SQLite temporal por entrenamiento, sin activar todavía este camino en `ByteBPETokenizer.train`.
 
-Tablas propuestas:
+Tablas implementadas:
 
 - `nodes(node INTEGER PRIMARY KEY, value INTEGER, previous INTEGER, following INTEGER, alive INTEGER, document_end INTEGER)`.
 - `postings(left_id INTEGER, right_id INTEGER, node INTEGER, PRIMARY KEY(left_id,right_id,node))`.
@@ -121,7 +121,7 @@ Gates:
 
 - SQLite puede ser más lento que V4.1 por actualizaciones aleatorias e índices B-tree.
 - La tabla de postings sigue ocupando espacio proporcional al número de adyacencias activas.
-- La lista de pares distintos puede crecer con diversidad del corpus.
+- El `GROUP BY` puede necesitar almacenamiento temporal de SQLite según la diversidad del corpus, aunque la selección Python retiene solo un candidato.
 - Las transacciones por merge pueden generar WAL y escrituras temporales importantes.
 - El uso de caché limitada no impide que el sistema operativo use page cache.
 - Los cambios en el orden de postings o en la validación de solapamientos pueden alterar el orden de merges.
@@ -134,9 +134,9 @@ Gates:
 El prototipo aislado está implementado en `training/native/atomic_native/tokenizer_v42_sqlite.py`; las pruebas están en `tests/model-native/test_tokenizer_v42_sqlite.py`.
 
 Cambios de rendimiento aplicados:
-- Se eliminó el índice secundario redundante de `postings`: la clave primaria compuesta ya cubre búsquedas por `(left_id,right_id)` ordenadas por `node`.
+- Se eliminó el índice secundario redundante de `postings`: la clave primaria compuesta ya cubre búsquedas por `(left_id,right_id)` ordenadas por `node`.\n- La selección del par ganador recorre el cursor SQL y mantiene solo un candidato en Python, sin lista de pares distintos.\n- La reconstrucción final y las comprobaciones diferenciales comparan conteos dentro de SQLite mediante tabla temporal y `EXCEPT`, sin `Counter` ni diccionario Python proporcional a pares distintos.
 - La base temporal usa `synchronous=OFF` porque no contiene estado persistente ni recuperable; se mantiene una transacción por merge y limpieza al salir. No copiar esta configuración a bases de datos persistentes.
-- La comprobación de coherencia reconstruye pares con un único JOIN, no con una consulta por nodo.
+- La comprobación de coherencia reconstruye pares con un único JOIN y compara dentro de SQLite, no con consultas individuales ni estructuras Python proporcionales a pares distintos.
 - Se añadió benchmark manual de tres vías: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Ejecuta cada medición en un proceso separado y compara V2, V4.1 y V4.2 por hash, merges, roundtrip, tiempo, tracemalloc, RSS y disco temporal.
 - La prueba diferencial principal verifica el índice tras cada merge; también hay prueba de fallo inyectado tras varias fusiones y limpieza de temporales.
 
