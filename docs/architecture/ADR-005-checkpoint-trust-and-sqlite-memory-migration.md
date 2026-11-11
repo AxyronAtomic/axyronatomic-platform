@@ -121,3 +121,16 @@ Checkpoint recovery is not production-ready until independent trust anchoring, w
 SQLite AEE memory is not functionally verified on the normal migration path until the unique-index migration/preflight gap is resolved and migration tests prove it.
 
 All tests and provider checks above remain pending. This ADR changes documentation only and authorizes no database migration, object-store mutation, training, GPU use, deployment, or spending.
+
+
+## 8. Additional memory record integrity checks
+
+The current SQLite `createNextVersion` path allocates the next integer version under its transaction, but the adapter does not validate that the supplied `parentId` equals the current latest record's ID (or is null when no previous version exists). It also accepts `contentHash` as an arbitrary string rather than validating a documented digest format. The repository contract should make the parent/concurrency semantics explicit.
+
+Before enabling memory writes:
+- Require the caller to provide an expected previous version (including explicit null for the first version), or define and test a deliberate server-side compare-and-swap policy.
+- Derive the parent ID from the latest record inside the transaction, or reject any supplied parent ID that does not match it.
+- Validate the content hash against the selected algorithm and canonical serialization version; do not accept an arbitrary string as a verified digest.
+- Test first-version parent null, correct parent linkage, stale parent/version, arbitrary hash, malformed hash, and concurrent writers using independent connections.
+
+These checks are separate from the unique-index migration. A unique index guarantees uniqueness of version tuples; it does not guarantee correct parent lineage or trustworthy content hashes.
