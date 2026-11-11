@@ -61,6 +61,10 @@ class DistributedConfig:
             raise ValueError("enabled_distributed_requires_strategy")
         if self.enabled and self.strategy == "zero":
             raise ValueError("deepspeed_zero_trainer_integration_not_implemented")
+        if self.enabled and self.tensor_parallel_size != 1:
+            raise ValueError("tensor_parallel_execution_not_implemented")
+        if self.enabled and self.pipeline_parallel_size != 1:
+            raise ValueError("pipeline_parallel_execution_not_implemented")
         if self.backend is not None and self.backend not in BACKENDS:
             raise ValueError("invalid_distributed_backend")
         if self.timeout_seconds < 1:
@@ -155,6 +159,8 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
         raise DistributedSetupError("invalid_distributed_environment") from exc
     if world_size < 1 or rank < 0 or rank >= world_size or local_rank < 0:
         raise DistributedSetupError("invalid_distributed_environment")
+    if config.enabled and config.data_parallel_size != world_size:
+        raise DistributedSetupError("distributed_data_parallel_size_mismatch")
 
     if not dist.is_available():
         if config.enabled and world_size > 1:
