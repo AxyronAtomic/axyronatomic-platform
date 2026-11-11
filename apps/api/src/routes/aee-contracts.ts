@@ -25,7 +25,7 @@ function unavailableResponse(c: any, error: unknown) {
 
 aeeContracts.get("/summary", async (c) => {
   try {
-    return c.json(await getSummary(getAeeUnitOfWorkFactory()));
+    return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
   } catch (error) {
     return unavailableResponse(c, error);
   }
@@ -40,7 +40,7 @@ aeeContracts.post("/core/state", async (c) => {
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
-    const core = await setCoreMode(
+    const core = await contractBackedCore.setCoreMode(
       getAeeUnitOfWorkFactory(),
       user.id,
       parsed.data.mode,
@@ -62,7 +62,7 @@ aeeContracts.post("/core/actions", async (c) => {
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
-    const result = await coordinateAction(getAeeUnitOfWorkFactory(), {
+    const result = await contractBackedCore.coordinateAction(getAeeUnitOfWorkFactory(), {
       ...parsed.data,
       requestedBy: user.id,
       dryRun: true,
