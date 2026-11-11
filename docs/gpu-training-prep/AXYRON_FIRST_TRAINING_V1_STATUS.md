@@ -152,3 +152,17 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - CI amplía `native-torch` con benchmark reducido V2/V4.1/V4.2 (20 y 100 documentos, ambos perfiles). Esto verifica equivalencia y produce medidas iniciales sin lanzar una prueba de escalabilidad larga.
 - CI del commit actual: run `43100185066`, estado `queued` al momento de esta actualización. No hay resultados de benchmark V4.2 publicados todavía.
 - El commit `d1da6854b7056a117a6e0b1eee27b23f9a212639` sí tiene CI completa `success`, incluidos los dos jobs `native-torch` y `test`; ese resultado cubre el prototipo previo a las últimas optimizaciones SQLite, no el HEAD actual.
+
+
+## Addendum — resultados CI y benchmark V4.2 — 2026-11-11
+
+- HEAD validado: `469fe14f2a8d6ac6ed59bb08d63c95388e4b52be`; rama `mission/axyron-first-training-v1-prep`.
+- GitHub Actions run `43100247637`: **success**. Jobs `native-torch` y `test` completados correctamente. En `native-torch` pasaron compilación, suite completa de tests nativos, smoke real de ingestión→train→inferencia→evaluación y los dos benchmarks automáticos. En `test` pasaron typecheck, tests, build, bundle dry-run y la integración PostgreSQL.
+- Benchmark de tres vías V2/V4.1/V4.2, proceso aislado, vocabulario 300, 20 y 100 documentos sintéticos. Los hashes y roundtrips coincidieron en ambos perfiles:
+  - Perfil estándar, 20 docs / 3.330 bytes: V2 0,056 s y 1,09 MB tracemalloc; V4.1 1,077 s y 0,15 MB; V4.2 0,394 s y 0,099 MB. RSS V4.2 23.788 KiB; temporal muestreado 324.368 B.
+  - Perfil estándar, 100 docs / 16.690 bytes: V2 0,297 s y 5,08 MB; V4.1 5,518 s y 0,36 MB; V4.2 1,827 s y 0,099 MB. RSS V4.2 24.872 KiB; temporal 1.476.248 B.
+  - Perfil diverso, 20 docs / 9.600 bytes: V2 0,117 s y 2,63 MB; V4.1 4,223 s y 0,64 MB; V4.2 0,534 s y 0,186 MB. RSS V4.2 24.592 KiB; temporal 799.752 B.
+  - Perfil diverso, 100 docs / 48.000 bytes: V2 0,514 s y 8,90 MB; V4.1 21,229 s y 1,75 MB; V4.2 1,929 s y 0,186 MB. RSS V4.2 28.016 KiB; temporal 3.459.112 B.
+- Lectura: en estas cuatro muestras V4.2 redujo claramente el pico Python frente a V2 y fue más rápida que V4.1, pero siguió siendo aproximadamente 3,7–7,0 veces más lenta que V2. El almacenamiento temporal creció con el tamaño del corpus. RSS medido es de proceso y no mide toda la memoria del sistema ni la page cache. El muestreo de disco puede subestimar picos.
+- Alcance: corpus sintético pequeño, CPU de CI, 44 merges y vocabulario 300; no es un benchmark de corpus real ni de escala 65.536/producción. No demuestra memoria total constante, generalización ni calidad del modelo.
+- Decisión: **V4.2 supera la puerta funcional de CI y queda como prototipo experimental con evidencia inicial**, pero no sustituye V4.1 ni se conecta al tokenizer predeterminado. Próximo gate: benchmark ampliado (500/1.000/2.000 documentos, especialmente alta diversidad), inspección de coste SQLite/disco y comparación diferencial antes de cualquier cambio de ruta estable. No iniciar corpus real ni entrenamiento GPU sin autorización.
