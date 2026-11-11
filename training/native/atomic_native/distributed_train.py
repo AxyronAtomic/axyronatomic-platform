@@ -141,22 +141,34 @@ def default_backend() -> str:
 
 def init_process_group(config: DistributedConfig, *, device: str | None = None) -> DistributedState:
     config.validate()
-    world_size = int(os.environ.get("WORLD_SIZE", "1"))
-    rank = int(os.environ.get("RANK", "0"))
-    local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
-    if not config.enabled or world_size <= 1:
-        return DistributedState(
-            world_size=world_size, rank=rank, local_rank=local_rank,
-            backend=None, initialized=False, strategy="none",
-            device=device or ("cuda" if torch.cuda.is_available() else "cpu"),
-        )
+    try:
+        world_size = int(os.environ.get("WORLD_SIZE", "1"))
+        rank = int(os.environ.get("RANK", "0"))
+        local_rank = int(os.environ.get("LOCAL_RANK", str(rank)))
+    except ValueError as exc:
+        raise DistributedSetupError("invalid_distributed_environment") from exc
+    if world_size < 1 or rank < 0 or rank >= world_size or local_rank < 0:
+        raise DistributedSetupError("invalid_distributed_environment")
+
     if not dist.is_available():
-        raise DistributedSetupError("torch_distributed_unavailable")
+        if config.enabled and world_size > 1:
+            raise DistributedSetupError("torch_distributed_unavailable")
+        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+
     if dist.is_initialized():
+        actual_world_size = int(dist.get_world_size())
+        actual_rank = int(dist.get_rank())
+        if actual_world_size > 1 and not config.enabled:
+            raise DistributedSetupError("process_group_already_initialized_but_distribution_disabled")
+        if config.enabled and world_size != actual_world_size:
+            raise DistributedSetupError("distributed_environment_world_size_mismatch")
         backend = str(dist.get_backend())
-        return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
+        return DistributedState(world_size=actual_world_size, rank=actual_rank, local_rank=local_rank,
                                 backend=backend, initialized=True, strategy=config.strategy,
                                 device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+
+    if not config.enabled or world_size <= 1:
+        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
     backend = config.backend or default_backend()
     if backend not in BACKENDS:
         raise DistributedSetupError(f"invalid_backend:{backend}")
@@ -191,7 +203,8 @@ def unwrap_model(model):
     return model.module if hasattr(model, "module") else model
 
 
-def wrap_model(model, state: DistributedState, config: DistributedConfig, *, device: str | None = None):
+def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
+               device: str | None = None, precision: str = "fp32"):
     """Wrap a model with real DDP/FSDP. Returns the wrapped model."""
     config.validate()
     if not config.enabled or not state.is_distributed or config.strategy == "none":
@@ -203,13 +216,13 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *, dev
             kwargs["output_device"] = state.local_rank
         return torch.nn.parallel.DistributedDataParallel(model, **kwargs)
     if config.strategy == "fsdp":
-        return _wrap_fsdp(model, state, config)
+        return _wrap_fsdp(model, state, config, precision=precision)
     if config.strategy == "zero":
         raise DistributedSetupError("deepspeed_zero_requires_initialize_deepspeed_not_wrap_model")
     raise DistributedSetupError(f"unsupported_wrap_strategy:{config.strategy}")
 
 
-def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig):
+def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, precision: str = "fp32"):
     try:
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
         from torch.distributed.fsdp import MixedPrecision, CPUOffload
@@ -222,12 +235,16 @@ def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig):
     if block_type is None:
         raise DistributedSetupError("fsdp_requires_transformer_blocks")
     policy = functools.partial(transformer_auto_wrap_policy, transformer_layer_cls={block_type})
+    precision_dtypes = {"fp32": None, "bf16": torch.bfloat16, "fp16": torch.float16}
+    if precision not in precision_dtypes:
+        raise DistributedSetupError(f"invalid_fsdp_precision:{precision}")
+    mixed_dtype = precision_dtypes[precision]
     mixed_precision = None
-    if torch.cuda.is_available():
+    if torch.cuda.is_available() and mixed_dtype is not None:
         mixed_precision = MixedPrecision(
-            param_dtype=torch.bfloat16,
-            reduce_dtype=torch.bfloat16,
-            buffer_dtype=torch.bfloat16,
+            param_dtype=mixed_dtype,
+            reduce_dtype=mixed_dtype,
+            buffer_dtype=mixed_dtype,
         )
     return FSDP(
         model,
