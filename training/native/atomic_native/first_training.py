@@ -166,6 +166,11 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
     elif device != "cpu":
         raise ValueError("device_must_be_cpu_or_cuda")
 
+    try:
+        from .torch_train import evaluate_stream_loss, train_from_manifest
+    except ImportError as exc:
+        raise RuntimeError("pytorch_required_for_first_training_execution") from exc
+
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError(f"output_directory_not_empty_refusing_to_overwrite:{output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -223,11 +228,6 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         raise ValueError("first_training_requires_streaming")
     if training.get("precision") != "fp32" and device == "cpu":
         raise ValueError("first_training_cpu_mode_requires_fp32")
-    try:
-        from .torch_train import evaluate_stream_loss, train_from_manifest
-    except ImportError as exc:
-        raise RuntimeError("pytorch_required_for_first_training_execution") from exc
-
     run_metadata = {
         "format": "axyron-first-training-run-v1",
         "official_name": MODEL_NAME,
