@@ -61,6 +61,8 @@ test("contract-backed core records policy, run, event and audit atomically", asy
     assert.ok(summary.runs.some((run) => run.id === result.runId && run.status === "blocked"));
     assert.ok(summary.decisions.some((decision) => decision.subjectId === result.runId && decision.result === "block"));
     assert.ok(summary.events.some((event) => event.entityId === result.runId));
+    const audit = env.sqlite.prepare("SELECT count(*) AS n FROM audit_log WHERE action = ? AND target_id = ?").get("aee.core.coordinate_action", result.runId) as { n: number };
+    assert.equal(audit.n, 1);
   } finally {
     await env.close();
   }
