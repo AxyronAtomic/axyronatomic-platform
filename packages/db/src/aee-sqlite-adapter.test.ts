@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createDb } from "../client.ts";
-import { migrateSchema } from "../migrator.ts";
+import { createDb } from "./client.ts";
+import { migrateSchema } from "./migrator.ts";
 import { createSqliteAeeUnitOfWorkFactory } from "./aee/sqlite/unit-of-work.ts";
 
 function setup() {
