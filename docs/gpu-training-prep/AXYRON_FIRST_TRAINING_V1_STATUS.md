@@ -174,3 +174,11 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - Se corrigió el muestreador del benchmark para contar recursivamente archivos dentro de los directorios temporales de V4.1/V4.2, no solo archivos del primer nivel. El cambio está en `024c961347782c6787ffe5b1734de10cde8e432a`; CI pendiente.
 - La métrica de disco sigue siendo una aproximación muestreada cada 10 ms: puede omitir archivos de vida más corta y no representa page cache ni memoria total del sistema. Las cifras anteriores son resultados del benchmark previo a esta corrección del muestreador; no deben reinterpretarse como mediciones recursivas.
 - No se han ejecutado todavía las escalas 500/1.000/2.000. Los resultados 20/100 siguen siendo la única evidencia de benchmark V4.2 disponible. La implementación continúa aislada y no es el tokenizer predeterminado.
+
+
+## Addendum — pruebas de limpieza y benchmark de escala manual — 2026-11-11
+
+- Se añadió una regresión que inyecta una excepción durante la iteración del corpus y verifica que V4.2 no deja directorios SQLite temporales. Commit: `f491080be164a9fed27f3f936ba9205e8560c0d4`; CI run `43102157521` pendiente al registrar este addendum.
+- Se creó `.github/workflows/tokenizer-scale-benchmark.yml`, un workflow **manual** (`workflow_dispatch`) para comparar V2/V4.1/V4.2 en 500, 1.000 y 2.000 documentos, con perfil estándar o diverso. Genera un artefacto JSONL de medidas. No se ejecuta automáticamente en cada push y no usa GPU.
+- Este workflow evita consumir minutos de CI en cada cambio; requiere lanzamiento manual desde GitHub Actions. No se han inventado resultados de escala: siguen pendientes hasta ejecutar el workflow.
+- Los benchmarks reducidos 20/100 siguen siendo la evidencia V4.2 disponible. El muestreo temporal cada 10 ms continúa siendo aproximado; comparar tiempo, tracemalloc, RSS y disco sin afirmar memoria total constante.
