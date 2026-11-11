@@ -30,6 +30,7 @@ from .distributed_train import (
     gather_full_state_dict,
     gather_full_optimizer_state_dict,
     all_reduce_mean_value,
+    any_rank_true,
     cleanup_process_group,
 )
 from .health import TrainingHealthMonitor
@@ -832,7 +833,13 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
 
         try:
             for step in range(start_step + 1, start_step + steps + 1):
-                if max_wall_clock_seconds is not None and (time.time() - run_started) >= max_wall_clock_seconds:
+                if max_wall_clock_seconds is not None:
+                    wall_clock_expired = (time.time() - run_started) >= max_wall_clock_seconds
+                    if distributed_state.is_distributed:
+                        wall_clock_expired = any_rank_true(wall_clock_expired)
+                else:
+                    wall_clock_expired = False
+                if wall_clock_expired:
                     interrupted = True
                     if save_interrupt:
                         save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"),
