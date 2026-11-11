@@ -35,6 +35,7 @@ from atomic_native.data_pipeline import (
 from atomic_native.distributed_train import (
     ColumnParallelLinear,
     DistributedConfig,
+    DistributedSetupError,
     RowParallelLinear,
     build_deepspeed_config,
     environment_summary,
@@ -429,7 +430,7 @@ class DistributedTest(unittest.TestCase):
             "WORLD_SIZE": "2", "RANK": "0", "LOCAL_RANK": "0",
             "MASTER_ADDR": "127.0.0.1", "MASTER_PORT": "29500",
         }):
-            with self.assertRaisesRegex(Exception, "distributed_data_parallel_size_mismatch"):
+            with self.assertRaisesRegex(DistributedSetupError, "distributed_data_parallel_size_mismatch"):
                 init_process_group(
                     DistributedConfig(enabled=True, strategy="ddp", data_parallel_size=1),
                     device="cpu",
