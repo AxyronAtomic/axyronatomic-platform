@@ -118,6 +118,21 @@ export interface PolicyDecisionRepository {
   }): Promise<AeePage<PolicyDecisionRecord>>;
 }
 
+/** Append-only audit evidence; it never grants permission to execute an action. */
+export interface AuditLogRecord {
+  id: string;
+  actorUserId: string | null;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  meta: Record<string, unknown> | null;
+  createdAt: Date;
+}
+
+export interface AuditLogRepository {
+  append(record: AuditLogRecord): Promise<void>;
+}
+
 export interface MemoryRecord {
   id: string;
   namespace: string;
