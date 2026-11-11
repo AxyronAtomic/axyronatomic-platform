@@ -19,7 +19,7 @@ from .compact_manifest import (
     load_compact_manifest,
     verify_compact_manifest,
 )
-from .config import AtomicModelConfig, MODEL_NAME, sha256_text, stable_json
+from .config import AtomicModelConfig, MODEL_NAME
 from .data_pipeline import resolve_stream_source
 from .tokenizer import ByteBPETokenizer
 from .torch_train import evaluate_stream_loss, train_from_manifest
@@ -272,6 +272,14 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         device=device,
     )
 
+    if result.get("interrupted"):
+        raise RuntimeError("first_training_interrupted_checkpoint_preserved")
+    if not result.get("corpus_verified"):
+        raise RuntimeError("first_training_corpus_verification_missing")
+    checkpoint_path = Path(result.get("checkpoint") or output_dir / "checkpoint-last.pt")
+    checkpoint_manifest_path = Path(str(checkpoint_path) + ".manifest.json")
+    if not checkpoint_path.is_file() or not checkpoint_manifest_path.is_file():
+        raise RuntimeError("first_training_checkpoint_artifacts_missing")
     manifest = load_compact_manifest(str(manifest_path))
     test_spec = resolve_stream_source(
         str(manifest_path), manifest, "test", tokenizer, context_length,
@@ -281,12 +289,6 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         result["model"], test_spec, tokenizer, context_length,
         batch_size=1, batches=1, device=device,
     )
-    if result.get("interrupted"):
-        raise RuntimeError("first_training_interrupted_checkpoint_preserved")
-    if not result.get("corpus_verified"):
-        raise RuntimeError("first_training_corpus_verification_missing")
-    checkpoint_path = Path(result.get("checkpoint") or output_dir / "checkpoint-last.pt")
-    checkpoint_manifest_path = Path(str(checkpoint_path) + ".manifest.json")
     report = {
         **run_metadata,
         "status": "TRAINING_COMPLETED",
