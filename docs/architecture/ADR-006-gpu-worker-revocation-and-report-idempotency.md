@@ -35,12 +35,14 @@ If the SQLite lease expires or ownership changes after the side effect commits b
 
 **Remediation applied on this branch:**
 - Added `executeSqliteIdempotentEffect`, which starts an immediate SQLite transaction, verifies the current owner/fencing token and unexpired lease, runs the synchronous database-only report callback, and writes the terminal response before committing.
-- The report route now performs nonce consumption, worker/job authorization, checkpoint/job mutation, and terminal idempotency completion inside that boundary. Existing controller and nonce transactions are nested savepoints on the same SQLite connection.
+- The report route now performs worker lifecycle revalidation, nonce consumption, worker/job authorization, checkpoint/job mutation, and terminal idempotency completion inside that boundary. Existing controller and nonce transactions are nested savepoints on the same SQLite connection.
+- Worker status, token revocation and expiry are rechecked inside the SQLite write transaction to close the authentication-to-execution revocation race for worker messages without a job ID. PostgreSQL already checks worker lifecycle inside its effect transaction.
 - If lease ownership is lost before the transaction begins, no effect is executed. If the terminal idempotency update fails, the outer transaction rolls back the checkpoint/job mutation and nonce consumption.
 - Added an API regression test that injects a failure into idempotency completion and asserts that the checkpoint insert is rolled back. This test has not been executed.
 
 **Remaining verification:**
 - Exercise lease expiry, process interruption, concurrent duplicate requests, and recovery/retry under runtime tests.
+- Add or run a concurrency test where administrator revocation races a report without a job ID; the implementation now serializes the lifecycle recheck with report effects.
 - Keep all callbacks synchronous and database-only. External GPU/network/object-store effects must use an outbox or separate durable workflow; a database transaction cannot make external effects exactly-once.
 
 ## Operational boundary
