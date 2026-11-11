@@ -53,7 +53,7 @@ test("nested execution flags cannot bypass read-only action gates", () => {
 });
 
 test("unknown shell, command, and unclassified actions fail closed pending approval", () => {
-  for (const action of ["run_shell_command", "exec_task", "delete_artifact", "transfer_funds", "perform_custom_operation"]) {
+  for (const action of ["run_shell_command", "exec_task", "delete_artifact", "transfer_funds", "perform_custom_operation", "snapshotdelete"]) {
     const decisions = evaluate(action);
     assert.equal(gate(decisions, "safety").result, "approval_required", action);
     assert.equal(overallGateResult(decisions), "approval_required", action);
