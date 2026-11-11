@@ -273,11 +273,10 @@ class DistributedStreamingTests(unittest.TestCase):
         self.assertEqual(per_rank_windows, counts)
         self.assertEqual(plans[0]["partition"]["train"]["balanced_windows"], min(counts))
         self.assertEqual(plans[0]["training"]["microbatches"], 2)
-        self.assertEqual(plans[0]["evaluation"]["train_windows"], min(counts))
         self.assertEqual(
-            plans[0]["evaluation"]["train_batches"],
-            (min(counts) + 1) // 2,
+            plans[0]["evaluation"]["train_windows"], min(min(counts), 2),
         )
+        self.assertEqual(plans[0]["evaluation"]["train_batches"], 1)
         for rank in (0, 1):
             self.assertEqual(first[rank]["partition"]["windows_consumed"], 4)
             self.assertEqual(first[rank]["dataset_state"]["windows_consumed"], 4)
