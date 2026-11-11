@@ -322,20 +322,49 @@ function hasMemoryVersionUniqueIndex(sqlite: Database.Database): boolean {
 }
 
 function guardRepositories(uow: AeeUnitOfWork, assertActive: () => void): AeeUnitOfWork {
-  const guarded: Record<string, unknown> = {};
-  for (const [name, repository] of Object.entries(uow)) {
-    guarded[name] = new Proxy(repository, {
-      get(target, property) {
-        const value = Reflect.get(target, property);
-        if (typeof value !== "function") return value;
-        return (...args: unknown[]) => {
-          assertActive();
-          return value(...args);
-        };
-      },
+  const guarded = {} as AeeUnitOfWork;
+  for (const name of Object.keys(uow) as Array<keyof AeeUnitOfWork>) {
+    const repository = uow[name];
+    Object.defineProperty(guarded, name, {
+      enumerable: true,
+      value: new Proxy(repository, {
+        get(target, property) {
+          const value = Reflect.get(target, property);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]) => {
+            assertActive();
+            return value(...args);
+          };
+        },
+      }),
     });
   }
-  return guarded as AeeUnitOfWork;
+  return guarded;
+}
+
+async function beginImmediateWithRetry(sqlite: Database.Database): Promise<void> {
+  const timeoutMs = 5_000;
+  const startedAt = Date.now();
+  let delayMs = 5;
+
+  for (;;) {
+    try {
+      sqlite.exec("BEGIN IMMEDIATE");
+      return;
+    } catch (error) {
+      const sqliteCode = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+      if (sqliteCode !== "SQLITE_BUSY" && sqliteCode !== "SQLITE_LOCKED") throw error;
+
+      const remainingMs = timeoutMs - (Date.now() - startedAt);
+      if (remainingMs <= 0) throw error;
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, Math.min(delayMs, remainingMs));
+      });
+      delayMs = Math.min(delayMs * 2, 50);
+    }
+  }
 }
 
 function createRepositories(sqlite: Database.Database): AeeUnitOfWork {
@@ -617,7 +646,7 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
   try {
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
-    sqlite.pragma("busy_timeout = 5000");
+    // Retry SQLITE_BUSY asynchronously below; a synchronous 5s busy timeout would block the event loop.\n    sqlite.pragma("busy_timeout = 0");
   } catch (error) {
     try { sqlite.close(); } catch { /* preserve the setup failure */ }
     fail("unavailable", "configure_sqlite_aee_connection", undefined, error);
@@ -640,24 +669,34 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
       await previous;
 
       try {
-        sqlite.exec("BEGIN IMMEDIATE");
+        try {
+          await beginImmediateWithRetry(sqlite);
+        } catch (error) {
+          fail("transaction_failed", "sqlite_unit_of_work", undefined, error);
+        }
+
         let active = true;
         const uow = guardRepositories(createRepositories(sqlite), () => {
           if (!active) fail("transaction_failed", "repository_outside_unit_of_work");
         });
+
+        let result: T;
         try {
-          const result = await work(uow);
-          active = false;
-          sqlite.exec("COMMIT");
-          return result;
+          result = await work(uow);
         } catch (error) {
           active = false;
-          try { sqlite.exec("ROLLBACK"); } catch { /* preserve the original failure */ }
+          try { sqlite.exec("ROLLBACK"); } catch { /* preserve the callback failure */ }
           throw error;
         }
-      } catch (error) {
-        if (error instanceof SqliteAeePersistenceError) throw error;
-        fail("transaction_failed", "sqlite_unit_of_work", undefined, error);
+
+        active = false;
+        try {
+          sqlite.exec("COMMIT");
+        } catch (error) {
+          try { sqlite.exec("ROLLBACK"); } catch { /* preserve the commit failure */ }
+          fail("transaction_failed", "sqlite_unit_of_work", undefined, error);
+        }
+        return result;
       } finally {
         release();
       }
