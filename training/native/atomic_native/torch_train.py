@@ -882,17 +882,19 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     else:
                         optimizer.step()
                 except torch.cuda.OutOfMemoryError as oom:
-                    if save_interrupt and save_interrupt_on_oom:
+                    if save_interrupt and save_interrupt_on_oom and not distributed_state.is_distributed:
                         try:
                             save_checkpoint(os.path.join(output_dir, "checkpoint-oom.pt"),
                                             max(start_step, last_step),
                                             {"interrupted": True, "reason": "cuda_out_of_memory"})
                         except Exception:
                             pass
-                    raise RuntimeError(
+                    reason = (
+                        "distributed_cuda_out_of_memory_recovery_not_implemented:"
+                        if distributed_state.is_distributed else
                         "cuda_out_of_memory:reduce_batch_size_or_sequence_length_or_enable_grad_checkpointing:"
-                        f"{oom}"
-                    ) from oom
+                    )
+                    raise RuntimeError(f"{reason}{oom}") from oom
                 scheduler.step()
                 last_step = step
                 raw_mean = accumulated_loss / grad_accum_steps
