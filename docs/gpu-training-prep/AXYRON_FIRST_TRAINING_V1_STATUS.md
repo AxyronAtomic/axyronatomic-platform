@@ -140,3 +140,15 @@ AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo pr
 - Nuevo benchmark manual V2/V4.1/V4.2: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Aún no se ha ejecutado; no hay métricas V4.2 publicadas.
 - CI del commit `0eb9887b659d5b2c658076474c1a188ad34b53aa`: run `43099127280`, estado `queued` al actualizar este documento; todavía no hay resultado de tests.
 - Decisión provisional: V4.2 es experimental y no se conecta al tokenizer predeterminado. V4.1 sigue siendo la ruta estable. No se modifican porcentajes de preparación por añadir código sin validación.
+
+
+## Addendum — optimización V4.2 y benchmark automático — 2026-11-11
+
+- Commit de código y benchmark actual: `a335a1c257d8d0294c3ba5421c9c3c5d0178d7d6`.
+- La selección de pares ahora recorre el cursor de `GROUP BY` y conserva solo el mejor candidato en Python; no crea listas de pares distintos.
+- La reconstrucción diferencial final y por merge usa una tabla temporal SQLite y comparaciones SQL `EXCEPT`; elimina `Counter` y diccionarios Python proporcionales a pares distintos.
+- Se valida `cache_kib` como entero positivo y se agregaron regresiones para valores inválidos.
+- El benchmark de tres vías ahora genera perfiles sintéticos estándar y de alta diversidad.
+- CI amplía `native-torch` con benchmark reducido V2/V4.1/V4.2 (20 y 100 documentos, ambos perfiles). Esto verifica equivalencia y produce medidas iniciales sin lanzar una prueba de escalabilidad larga.
+- CI del commit actual: run `43100185066`, estado `queued` al momento de esta actualización. No hay resultados de benchmark V4.2 publicados todavía.
+- El commit `d1da6854b7056a117a6e0b1eee27b23f9a212639` sí tiene CI completa `success`, incluidos los dos jobs `native-torch` y `test`; ese resultado cubre el prototipo previo a las últimas optimizaciones SQLite, no el HEAD actual.
