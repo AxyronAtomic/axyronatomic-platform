@@ -31,7 +31,7 @@ test("real execution flags are blocked even on read-only-looking action names", 
 });
 
 test("generic execution and external-effect payload flags require approval", () => {
-  for (const key of ["execute", "sideEffects", "external", "write", "mutate", "production"]) {
+  for (const key of ["execute", "sideEffects", "SideEffects", "side_effects", "external", "write", "mutate", "production"]) {
     const decisions = evaluate("inspect_sources", { payload: { [key]: true } });
     assert.equal(gate(decisions, "safety").result, "approval_required", key);
     assert.equal(overallGateResult(decisions), "approval_required", key);
