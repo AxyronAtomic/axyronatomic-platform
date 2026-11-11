@@ -182,18 +182,20 @@ class NativeResourceTests(unittest.TestCase):
         self.assertAlmostEqual(fp32.bf16_weights_gib, parameters * 2 / gib)
         self.assertAlmostEqual(fp32.inference_checkpoint_gib, parameters * 4 / gib)
         self.assertAlmostEqual(fp32.training_checkpoint_gib, parameters * 12 / gib)
-        self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.total_estimate_gib * 1.1)
-        validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.0)
+        # comprehensive required memory includes runtime/workspace overhead proxy
+        self.assertAlmostEqual(required_memory_gib(fp32, 0.1), fp32.estimated_total_gib * 1.1)
+        self.assertGreaterEqual(fp32.estimated_total_gib, fp32.total_estimate_gib)
+        validate_hardware(fp32, fp32.estimated_total_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
-            validate_hardware(bf16, fp32.total_estimate_gib, safety_margin=0.0)
+            validate_hardware(bf16, fp32.estimated_total_gib, safety_margin=0.0)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
-            validate_hardware(fp32, fp32.total_estimate_gib, safety_margin=0.01)
+            validate_hardware(fp32, fp32.estimated_total_gib, safety_margin=0.01)
 
     def test_memory_fit_uses_free_memory_and_reports_without_changing_estimate(self):
         config = tiny_config()
         estimate = estimate_for_config(config, batch_size=2, precision="bf16")
         required = required_memory_gib(estimate, safety_margin=0.1)
-        original_total = estimate.total_estimate_gib
+        original_total = estimate.estimated_total_gib
         insufficient_free = max(required * 0.5, required - 0.000001)
         insufficient_free = min(insufficient_free, required - 1e-9)
         with self.assertRaisesRegex(ValueError, "insufficient_free_memory_for_estimated_training"):
@@ -206,17 +208,19 @@ class NativeResourceTests(unittest.TestCase):
         self.assertFalse(overridden["sufficient"])
         self.assertTrue(overridden["override_used"])
         self.assertEqual(overridden["estimated_total_gib"], original_total)
+        self.assertEqual(overridden["legacy_total_estimate_gib"], estimate.total_estimate_gib)
         self.assertEqual(overridden["required_with_margin_gib"], required)
         self.assertEqual(overridden["total_memory_gib"], required + 10)
         self.assertAlmostEqual(overridden["free_memory_gib"], insufficient_free)
         self.assertFalse(overridden["activation_is_measured_peak"])
+        self.assertFalse(overridden["is_measured"])
         sufficient = evaluate_memory_fit(
             estimate, total_memory_gib=required + 10, free_memory_gib=required + 0.001,
             safety_margin=0.1, allow_override=False,
         )
         self.assertTrue(sufficient["sufficient"])
         self.assertFalse(sufficient["override_used"])
-        self.assertEqual(estimate.total_estimate_gib, original_total)
+        self.assertEqual(estimate.estimated_total_gib, original_total)
 
 
 class NativeTrainingTests(unittest.TestCase):

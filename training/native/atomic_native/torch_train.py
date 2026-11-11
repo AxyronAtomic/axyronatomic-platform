@@ -157,13 +157,30 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               metrics, scheduler=None, scaler=None, precision="fp32",
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
-                              include_rng=True, growth_metadata=None):
+                              include_rng=True, growth_metadata=None, grad_checkpointing=None,
+                              batch_size=None, learning_rate=None, dataset_manifest_hash=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    m = metrics if isinstance(metrics, dict) else {}
+    training_meta = {
+        "precision": precision,
+        "grad_accum_steps": int(grad_accum_steps),
+        "warmup_steps": int(warmup_steps),
+        "scheduler_type": scheduler_type,
+        "max_grad_norm": float(max_grad_norm),
+        "min_lr_ratio": float(min_lr_ratio),
+        "grad_checkpointing": bool(grad_checkpointing if grad_checkpointing is not None else m.get("grad_checkpointing", False)),
+        "batch_size": int(batch_size if batch_size is not None else m.get("batch_size", 0) or 0),
+        "sequence_length": int(config.context_length),
+        "learning_rate": float(learning_rate if learning_rate is not None else m.get("learning_rate_config", m.get("learning_rate", 0.0)) or 0.0),
+        "dataset_manifest_hash": dataset_manifest_hash or m.get("dataset_manifest_hash"),
+        "corpus_verified": bool(corpus_verified),
+    }
     payload = {
         "format": CHECKPOINT_FORMAT,
         "model_name": config.model_name,
         "architecture": "transformer-decoder-only",
         "step": int(step),
+        "global_step": int(step),
         "config": asdict(config),
         "model_state": model.state_dict(),
         "optimizer_state": optimizer.state_dict(),
@@ -171,16 +188,9 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "grad_scaler_state": scaler.state_dict() if scaler is not None else None,
         "tokenizer_hash": tokenizer_hash,
         "corpus_hash": corpus_hash,
+        "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
         "metrics": metrics,
-        "training": {
-            "precision": precision,
-            "grad_accum_steps": int(grad_accum_steps),
-            "warmup_steps": int(warmup_steps),
-            "scheduler_type": scheduler_type,
-            "max_grad_norm": float(max_grad_norm),
-            "min_lr_ratio": float(min_lr_ratio),
-            "corpus_verified": bool(corpus_verified),
-        },
+        "training": training_meta,
         "lineage": {
             "initialization": "random",
             "base_weights": None,
@@ -189,6 +199,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             "pretrained_weights_used": False,
             "corpus_verified": bool(corpus_verified),
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
+            "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
         },
         "authenticity": _authenticity_record(),
         "growth": growth_metadata,
@@ -196,13 +207,18 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
     if include_rng:
         payload["rng_state"] = torch.random.get_rng_state()
         if torch.cuda.is_available():
-            payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
+            try:
+                payload["cuda_rng_state"] = [torch.cuda.get_rng_state(i) for i in range(torch.cuda.device_count())]
+            except Exception:
+                payload["cuda_rng_state"] = torch.cuda.get_rng_state_all()
     _atomic_replace(path, lambda handle: torch.save(payload, handle))
     with open(path, "rb") as checkpoint_file:
         digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
     manifest = {
         "format": payload["format"], "model_name": payload["model_name"],
-        "step": step, "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
+        "step": step, "global_step": int(step),
+        "tokenizer_hash": tokenizer_hash, "corpus_hash": corpus_hash,
+        "dataset_manifest_hash": payload.get("dataset_manifest_hash"),
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
@@ -215,7 +231,8 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
 def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
                              metrics, scheduler=None, scaler=None, precision="fp32",
                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
-                             max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True, **kwargs):
+                             max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True,
+                             grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None, **kwargs):
     """Public low-level checkpoint save. It cannot mark a corpus as verified."""
     if "corpus_verified" in kwargs:
         raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
@@ -227,6 +244,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         precision=precision, grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
         scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
         min_lr_ratio=min_lr_ratio, corpus_verified=False, include_rng=include_rng,
+        grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=dataset_manifest_hash,
     )
 
 
@@ -301,7 +319,15 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     if training_config:
         for key, value in training_config.items():
             if key in stored_training and stored_training[key] != value:
-                raise ValueError(f"resume_training_config_mismatch:{key}")
+                raise ValueError(f"resume_training_config_mismatch:{key}:expected={stored_training[key]}:got={value}")
+        # ensure critical runtime fields present when provided
+        for required in ("precision","grad_accum_steps","scheduler_type","max_grad_norm","min_lr_ratio","grad_checkpointing","batch_size","sequence_length"):
+            if required in training_config and required not in stored_training:
+                raise ValueError(f"resume_training_config_missing_in_checkpoint:{required}")
+    # basic integrity of required states
+    for req in ("model_state","optimizer_state","config"):
+        if req not in payload:
+            raise ValueError(f"checkpoint_missing_{req}")
     stored_precision = stored_training.get("precision", "fp32")
     if stored_precision == "fp16":
         if scaler is None:
@@ -361,7 +387,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     dtype = precision_dtype(precision, device)
     memory_check = None
     if enforce_memory_check and torch.device(device).type == "cuda":
-        estimate = estimate_for_config(config, batch_size=batch_size, precision=precision)
+        estimate = estimate_for_config(config, batch_size=batch_size, precision=precision, grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing)
         device_index = torch.device(device).index
         if device_index is None:
             device_index = torch.cuda.current_device()
@@ -395,6 +421,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "max_grad_norm": float(max_grad_norm),
         "min_lr_ratio": float(min_lr_ratio),
         "grad_checkpointing": bool(grad_checkpointing),
+        "batch_size": int(batch_size),
+        "sequence_length": int(config.context_length),
+        "learning_rate": float(learning_rate),
+        "device": str(device),
         "corpus_verified": bool(corpus_verified),
     }
     if resume:
@@ -448,26 +478,29 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 history.append(metrics)
                 _save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                    metrics=metrics, scheduler=scheduler, scaler=scaler, precision=precision,
+                    metrics={**metrics, "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate}, scheduler=scheduler, scaler=scaler, precision=precision,
                     grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
                     scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
+                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
+                    grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
             elif checkpoint_interval and step % checkpoint_interval == 0:
                 _save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
                     step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                    metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0])},
+                    metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0]), "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate},
                     scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
                     warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
+                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
+                    grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
     except KeyboardInterrupt:
         interrupted = True
         if save_interrupt:
             _save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
                 step=max(start_step, last_step), config=config, tokenizer_hash=tokenizer_hash,
-                corpus_hash=corpus_hash, metrics={"interrupted": True},
+                corpus_hash=corpus_hash, metrics={"interrupted": True, "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate},
                 scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
                 warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified)
+                min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
+                grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
     write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
         tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
         corpus_verified=corpus_verified,

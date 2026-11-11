@@ -23,15 +23,20 @@ def preflight_manifest(
     batch_size: int = 1,
     precision: str = "fp32",
     grad_checkpointing: bool = False,
+    grad_accum_steps: int = 1,
+    attention_backend: str = "sdpa",
     total_memory_gib: float | None = None,
     free_memory_gib: float | None = None,
     safety_margin: float = 0.1,
+    reject_if_insufficient: bool = False,
 ) -> dict:
     """Verify an authorized manifest and estimate training resources without training."""
     if not isinstance(tokenizer_vocab_size, int) or isinstance(tokenizer_vocab_size, bool) or tokenizer_vocab_size < 256:
         raise ValueError("tokenizer_vocab_size_must_be_between_256_and_1000000")
     if (total_memory_gib is None) != (free_memory_gib is None):
         raise ValueError("total_and_free_memory_must_be_provided_together")
+    if not isinstance(grad_accum_steps, int) or isinstance(grad_accum_steps, bool) or grad_accum_steps < 1:
+        raise ValueError("grad_accum_steps_must_be_positive")
 
     manifest = load_manifest(str(Path(manifest_path)))
     manifest_hash = verify_manifest(manifest)
@@ -45,20 +50,52 @@ def preflight_manifest(
     tokenizer = ByteBPETokenizer.train(train_texts, tokenizer_vocab_size)
     config = AtomicModelConfig(vocab_size=len(tokenizer), **(config_kwargs or {}))
     config.validate()
-    estimate = estimate_for_config(config, batch_size=batch_size, precision=precision)
+    estimate = estimate_for_config(
+        config, batch_size=batch_size, precision=precision,
+        grad_accum_steps=grad_accum_steps, grad_checkpointing=grad_checkpointing,
+        attention_backend=attention_backend,
+    )
 
     memory = None
+    memory_error = None
     if total_memory_gib is not None:
-        memory = evaluate_memory_fit(
-            estimate,
-            total_memory_gib=total_memory_gib,
-            free_memory_gib=free_memory_gib,
-            safety_margin=safety_margin,
-        )
+        try:
+            memory = evaluate_memory_fit(
+                estimate,
+                total_memory_gib=total_memory_gib,
+                free_memory_gib=free_memory_gib,
+                safety_margin=safety_margin,
+                allow_override=not reject_if_insufficient,
+            )
+        except ValueError as exc:
+            memory_error = str(exc)
+            memory = {
+                "class": "estimated_memory_fit",
+                "sufficient": False,
+                "error": memory_error,
+                "total_memory_gib": float(total_memory_gib),
+                "free_memory_gib": float(free_memory_gib),
+                "required_with_margin_gib": estimate.estimated_total_gib * (1.0 + float(safety_margin)),
+                "is_measured": False,
+            }
+            if reject_if_insufficient:
+                raise
+        if isinstance(memory, dict) and memory.get("sufficient") is False and memory_error is None:
+            memory_error = "estimated_insufficient_memory"
 
+    effective_training_config = {
+        "precision": precision,
+        "batch_size": int(batch_size),
+        "sequence_length": int(config.context_length),
+        "grad_accum_steps": int(grad_accum_steps),
+        "grad_checkpointing": bool(grad_checkpointing),
+        "attention_backend": attention_backend,
+        "safety_margin": float(safety_margin),
+    }
     return {
-        "ok": True,
+        "ok": memory_error is None,
         "mode": "preflight_only_no_training",
+        "effective_training_config": effective_training_config,
         "grad_checkpointing": bool(grad_checkpointing),
         "manifest_sha256": manifest_hash,
         "corpus_counts": dict(manifest["counts"]),
@@ -66,7 +103,7 @@ def preflight_manifest(
         "tokenizer_vocab_size": len(tokenizer),
         "model_config": config.to_dict(),
         "model_config_sha256": config.config_hash(),
-        "resource_estimate": asdict(estimate),
+        "resource_estimate": estimate.to_dict() if hasattr(estimate, "to_dict") else asdict(estimate),
         "memory_check": memory,
         "training_started": False,
         "weights_modified": False,
