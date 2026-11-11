@@ -12,10 +12,12 @@ function setup() {
   const dbPath = path.join(os.tmpdir(), `axyron-aee-${randomUUID()}.sqlite`);
   const { sqlite } = createDb(dbPath);
   migrateSchema(sqlite);
+  const factory = createSqliteAeeUnitOfWorkFactory(sqlite);
   return {
     sqlite,
-    factory: createSqliteAeeUnitOfWorkFactory(sqlite),
+    factory,
     close() {
+      factory.close();
       sqlite.close();
       try { fs.unlinkSync(dbPath); } catch {}
     },
