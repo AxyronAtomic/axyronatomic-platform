@@ -342,6 +342,24 @@ function guardRepositories(uow: AeeUnitOfWork, assertActive: () => void): AeeUni
   return guarded;
 }
 
+// SQLite permits only one writer per database file. Separate adapter factories
+// in this process must share a queue; per-factory queues alone still race.
+const databaseTransactionTails = new Map<string, Promise<void>>();
+
+async function acquireDatabaseTransaction(databaseKey: string): Promise<() => void> {
+  const previous = databaseTransactionTails.get(databaseKey) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  databaseTransactionTails.set(databaseKey, current);
+  await previous;
+  return () => {
+    release();
+    if (databaseTransactionTails.get(databaseKey) === current) {
+      databaseTransactionTails.delete(databaseKey);
+    }
+  };
+}
+
 async function beginImmediateWithRetry(sqlite: Database.Database): Promise<void> {
   const timeoutMs = 5_000;
   const startedAt = Date.now();
@@ -667,6 +685,7 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
       const previous = tail;
       tail = new Promise<void>((resolve) => { release = resolve; });
       await previous;
+      const releaseDatabase = await acquireDatabaseTransaction(source.name);
 
       try {
         try {
@@ -698,6 +717,7 @@ export function createSqliteAeeUnitOfWorkFactory(source: Database.Database): Sql
         }
         return result;
       } finally {
+        releaseDatabase();
         release();
       }
     },
