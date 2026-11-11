@@ -99,6 +99,19 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(localBody.status, "simulated_local");
   assert.equal(localBody.overall, "allow");
 
+  const approvalAction = await app.request("/api/aee/core/actions", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ engine: "training", action: "prepare_training_plan", payload: { planOnly: true } }),
+  });
+  assert.equal(approvalAction.status, 200);
+  const approvalBody = await approvalAction.json();
+  assert.equal(approvalBody.status, "approval_required");
+  assert.equal(approvalBody.overall, "approval_required");
+  assert.ok(approvalBody.decisions.some((decision: { gate: string; result: string }) =>
+    decision.gate === "budget" && decision.result === "approval_required"),
+  "training-related actions must require budget approval even when no real execution is requested");
+
   const disable = await app.request("/api/aee/core/state", {
     method: "POST",
     headers: user.headers,
