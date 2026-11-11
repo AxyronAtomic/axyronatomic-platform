@@ -140,7 +140,8 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
         stream, batch_size=batch_size, context_length=context_length, device=device,
         max_windows=max_windows,
     )
-    losses = []
+    weighted_loss = 0.0
+    evaluated_examples = 0
     for _ in range(batches):
         try:
             x, y = iterator.next_batch(allow_partial=not require_full_batches)
@@ -151,10 +152,12 @@ def evaluate_stream_loss(model, spec, tokenizer, context_length, batch_size, bat
         _, loss = model(x, y)
         if not torch.isfinite(loss).item():
             raise ValueError("non_finite_evaluation_loss")
-        losses.append(float(loss.item()))
-    if len(losses) != batches:
+        examples = int(x.shape[0])
+        weighted_loss += float(loss.item()) * examples
+        evaluated_examples += examples
+    if len(range(batches)) != batches or evaluated_examples < 1:
         raise ValueError("streaming_evaluation_batch_count_mismatch")
-    mean = sum(losses) / len(losses)
+    mean = weighted_loss / evaluated_examples
     if reduce_distributed:
         mean = all_reduce_mean_value(mean)
     model.train()
@@ -234,7 +237,13 @@ def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_st
             "source_fingerprint": validation_spec.fingerprint(),
             "per_rank": [item["validation"] for item in gathered],
             "minimum_windows": minimum_validation,
-            "policy": "same-evaluation-call-count-per-rank",
+            "balanced_evaluation_windows": minimum_validation,
+            "policy": "truncate-evaluation-to-global-minimum-windows",
+        },
+        "evaluation": {
+            "train_windows": minimum_train,
+            "validation_windows": minimum_validation,
+            "policy": "equal-window-count-per-rank",
         },
     }
     plan_fingerprint = sha256_text(stable_json(partition))
@@ -257,6 +266,8 @@ def plan_balanced_streams(train_spec, validation_spec, tokenizer, distributed_st
         "evaluation": {
             "train_batches": int(train_eval_batches),
             "validation_batches": int(validation_eval_batches),
+            "train_windows": minimum_train,
+            "validation_windows": minimum_validation,
             "requested_batches": int(eval_batches),
             "partial_final_batch_allowed": True,
         },
@@ -1207,11 +1218,13 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                             model, train_stream_spec, tokenizer, config.context_length,
                             batch_size, int(stream_plan["evaluation"]["train_batches"]), device,
                             reduce_distributed=distributed_state.is_distributed,
+                            max_windows=int(stream_plan["evaluation"]["train_windows"]),
                         ),
                         "validation": evaluate_stream_loss(
                             model, validation_stream_spec, tokenizer, config.context_length,
                             batch_size, int(stream_plan["evaluation"]["validation_batches"]), device,
                             reduce_distributed=distributed_state.is_distributed,
+                            max_windows=int(stream_plan["evaluation"]["validation_windows"]),
                         ),
                     }
                 elif distributed_state.is_distributed:
