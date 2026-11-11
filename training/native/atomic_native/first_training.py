@@ -22,7 +22,6 @@ from .compact_manifest import (
 from .config import AtomicModelConfig, MODEL_NAME
 from .data_pipeline import resolve_stream_source
 from .tokenizer import ByteBPETokenizer
-from .torch_train import evaluate_stream_loss, train_from_manifest
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -224,6 +223,11 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         raise ValueError("first_training_requires_streaming")
     if training.get("precision") != "fp32" and device == "cpu":
         raise ValueError("first_training_cpu_mode_requires_fp32")
+    try:
+        from .torch_train import evaluate_stream_loss, train_from_manifest
+    except ImportError as exc:
+        raise RuntimeError("pytorch_required_for_first_training_execution") from exc
+
     run_metadata = {
         "format": "axyron-first-training-run-v1",
         "official_name": MODEL_NAME,
