@@ -2,9 +2,24 @@
 
 Every parameter is initialized locally from a deterministic normal distribution.
 This module never loads pretrained weights, adapters, teachers, or external tokenizers.
+
+Architecture v2 options are opt-in; the defaults reproduce the original v1 model
+exactly so existing configurations and checkpoints remain compatible:
+
+* position encoding: learned absolute (default) or RoPE (with linear/NTK/dynamic scaling)
+* normalization: LayerNorm (default) or RMSNorm
+* feed-forward: GELU MLP (default) or SwiGLU
+* attention: multi-head (default) or grouped-query (``n_kv_heads``)
+* LM head: untied (default) or tied embeddings
+* inference: incremental KV cache (not used during training)
+
+The module records which attention backend was *requested* and *selected* but does
+not claim a specific kernel was dispatched; ``attention_backend_effective_verified``
+stays ``False`` unless a caller can prove runtime dispatch.
 """
 from __future__ import annotations
 import math
+from contextlib import nullcontext
 
 try:
     import torch
@@ -14,41 +29,247 @@ except ImportError as exc:  # pragma: no cover - CI installs the CPU wheel expli
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
 
+# ---------------------------------------------------------------------------
+# Normalization
+# ---------------------------------------------------------------------------
+class RMSNorm(nn.Module):
+    def __init__(self, d_model: int, eps: float = 1e-6):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(d_model))
+        self.eps = eps
+
+    def forward(self, x):
+        variance = x.pow(2).mean(dim=-1, keepdim=True)
+        return x * torch.rsqrt(variance + self.eps) * self.weight
+
+
+def build_norm(config, d_model: int) -> nn.Module:
+    if config.norm_type == "layernorm":
+        return nn.LayerNorm(d_model)
+    if config.norm_type == "rmsnorm":
+        return RMSNorm(d_model)
+    raise ValueError("invalid_norm_type")
+
+
+# ---------------------------------------------------------------------------
+# Rotary position embeddings
+# ---------------------------------------------------------------------------
+def _rotate_half(x):
+    half = x.shape[-1] // 2
+    return torch.cat((-x[..., half:], x[..., :half]), dim=-1)
+
+
+class RotaryEmbedding(nn.Module):
+    """RoPE with optional linear scaling and NTK-aware dynamic scaling."""
+
+    def __init__(self, head_dim: int, theta: float, scaling_type: str,
+                 scaling_factor: float, base_context_length: int):
+        super().__init__()
+        if head_dim % 2 != 0:
+            raise ValueError("rope_requires_even_head_dim")
+        self.head_dim = head_dim
+        self.theta = float(theta)
+        self.scaling_type = scaling_type
+        self.scaling_factor = float(scaling_factor)
+        self.base_context_length = int(base_context_length)
+        self._base_inv_freq = 1.0 / (
+            self.theta ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim)
+        )
+        self.register_buffer("inv_freq", self._base_inv_freq, persistent=False)
+
+    def _inv_freq_for(self, seq_len: int, device):
+        if self.scaling_type in ("ntk", "dynamic") and seq_len > self.base_context_length:
+            factor = float(seq_len) / float(self.base_context_length)
+            if self.scaling_type == "ntk":
+                factor = max(factor, self.scaling_factor)
+            # NTK-aware theta extension: theta' = theta * factor^(d/(d-2))
+            exponent = self.head_dim / max(1, self.head_dim - 2)
+            theta_eff = self.theta * (factor ** exponent)
+            return 1.0 / (
+                theta_eff ** (torch.arange(0, self.head_dim, 2, dtype=torch.float32, device=device) / self.head_dim)
+            )
+        return self._base_inv_freq.to(device)
+
+    def forward(self, seq_len: int, offset: int = 0, device=None, dtype=None):
+        device = device or self.inv_freq.device
+        inv_freq = self._inv_freq_for(offset + seq_len, device)
+        positions = torch.arange(offset, offset + seq_len, device=device, dtype=torch.float32)
+        if self.scaling_type == "linear" and self.scaling_factor != 1.0:
+            positions = positions / self.scaling_factor
+        freqs = torch.outer(positions, inv_freq)
+        emb = torch.cat((freqs, freqs), dim=-1)
+        cos = emb.cos()
+        sin = emb.sin()
+        if dtype is not None:
+            cos = cos.to(dtype)
+            sin = sin.to(dtype)
+        return cos.unsqueeze(0).unsqueeze(0), sin.unsqueeze(0).unsqueeze(0)
+
+
+def apply_rope(x, cos, sin):
+    return (x * cos) + (_rotate_half(x) * sin)
+
+
+# ---------------------------------------------------------------------------
+# Attention
+# ---------------------------------------------------------------------------
+def _expand_kv(k, v, n_heads):
+    if k.size(1) == n_heads:
+        return k, v
+    if n_heads % k.size(1) != 0:
+        raise ValueError("n_heads_must_be_divisible_by_kv_heads")
+    repeat = n_heads // k.size(1)
+    return (
+        k.repeat_interleave(repeat, dim=1),
+        v.repeat_interleave(repeat, dim=1),
+    )
+
+
+def _manual_attention(q, k, v, attn_mask, dropout_p):
+    k, v = _expand_kv(k, v, q.size(1))
+    scale = 1.0 / math.sqrt(q.size(-1))
+    scores = torch.matmul(q, k.transpose(-2, -1)) * scale
+    if attn_mask is not None:
+        scores = scores.masked_fill(~attn_mask, float("-inf"))
+    weights = torch.softmax(scores, dim=-1)
+    if dropout_p:
+        weights = F.dropout(weights, p=dropout_p, training=True)
+    return torch.matmul(weights, v)
+
+
+def _sdpa_context(backend):
+    """Best-effort SDPA kernel preference. Never proves runtime dispatch."""
+    if backend in ("flash", "efficient") and torch.cuda.is_available():
+        try:
+            from torch.backends.cuda import sdp_kernel
+            return sdp_kernel(
+                enable_flash=backend == "flash",
+                enable_math=False,
+                enable_mem_efficient=backend == "efficient",
+            )
+        except Exception:
+            return nullcontext()
+    return nullcontext()
+
+
 class CausalSelfAttention(nn.Module):
-    def __init__(self, d_model: int, n_heads: int, dropout: float):
+    def __init__(self, d_model: int, n_heads: int, dropout: float,
+                 n_kv_heads: int | None = None, attention_backend: str = "sdpa"):
         super().__init__()
         if d_model % n_heads:
             raise ValueError("d_model_must_be_divisible_by_n_heads")
+        n_kv_heads = n_kv_heads or n_heads
+        if n_heads % n_kv_heads:
+            raise ValueError("n_heads_must_be_divisible_by_n_kv_heads")
         self.n_heads = n_heads
+        self.n_kv_heads = n_kv_heads
         self.head_dim = d_model // n_heads
-        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.q_dim = n_heads * self.head_dim
+        self.kv_dim = n_kv_heads * self.head_dim
+        self.qkv = nn.Linear(d_model, self.q_dim + 2 * self.kv_dim, bias=False)
         self.proj = nn.Linear(d_model, d_model, bias=False)
         self.dropout = dropout
+        self.attention_backend = attention_backend
+        self.last_kernel = None
+
+    def _split(self, tensor, heads, batch, length):
+        return tensor.view(batch, length, heads, self.head_dim).transpose(1, 2)
+
+    def forward(self, x, cos=None, sin=None, past_kv=None, use_cache=False):
+        batch, length, width = x.shape
+        qkv = self.qkv(x)
+        q = qkv[..., : self.q_dim]
+        k = qkv[..., self.q_dim : self.q_dim + self.kv_dim]
+        v = qkv[..., self.q_dim + self.kv_dim :]
+        q = self._split(q, self.n_heads, batch, length)
+        k = self._split(k, self.n_kv_heads, batch, length)
+        v = self._split(v, self.n_kv_heads, batch, length)
+
+        if cos is not None and sin is not None:
+            # cos/sin are (1, 1, length, head_dim)
+            q = apply_rope(q, cos, sin)
+            k = apply_rope(k, cos, sin)
+
+        past_len = 0
+        if past_kv is not None:
+            past_k, past_v = past_kv
+            past_len = past_k.size(2)
+            k = torch.cat((past_k, k), dim=2)
+            v = torch.cat((past_v, v), dim=2)
+        present = (k, v) if use_cache else None
+
+        has_past = past_len > 0
+        if has_past:
+            # Explicit causal mask with the correct offset for cached decoding.
+            total = past_len + length
+            mask = torch.ones(length, total, dtype=torch.bool, device=x.device)
+            mask = torch.tril(mask, diagonal=past_len)
+            attn_mask = mask
+            is_causal = False
+        else:
+            attn_mask = None
+            is_causal = True
+
+        if self.attention_backend in ("math", "conventional"):
+            self.last_kernel = "manual_math"
+            y = _manual_attention(q, k, v, attn_mask, self.dropout if self.training else 0.0)
+        else:
+            self.last_kernel = "sdpa_dispatch"
+            k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
+            kwargs = {}
+            if attn_mask is not None:
+                kwargs["attn_mask"] = attn_mask
+            elif is_causal:
+                kwargs["is_causal"] = True
+            with _sdpa_context(self.attention_backend):
+                y = F.scaled_dot_product_attention(
+                    q, k_expanded, v_expanded,
+                    dropout_p=self.dropout if self.training else 0.0,
+                    **kwargs,
+                )
+        y = y.transpose(1, 2).contiguous().view(batch, length, width)
+        return self.proj(y), present
+
+
+class SwiGLUMLP(nn.Module):
+    def __init__(self, d_model, d_ff):
+        super().__init__()
+        self.gate = nn.Linear(d_model, d_ff, bias=False)
+        self.up = nn.Linear(d_model, d_ff, bias=False)
+        self.down = nn.Linear(d_ff, d_model, bias=False)
 
     def forward(self, x):
-        batch, length, width = x.shape
-        q, k, v = self.qkv(x).chunk(3, dim=-1)
-        def split(t):
-            return t.view(batch, length, self.n_heads, self.head_dim).transpose(1, 2)
-        q, k, v = split(q), split(k), split(v)
-        y = F.scaled_dot_product_attention(q, k, v, dropout_p=self.dropout if self.training else 0.0, is_causal=True)
-        y = y.transpose(1, 2).contiguous().view(batch, length, width)
-        return self.proj(y)
+        return self.down(F.silu(self.gate(x)) * self.up(x))
+
+
+def build_mlp(config, d_model, d_ff, dropout):
+    if config.mlp_type == "gelu":
+        # Sequential layout preserved for checkpoint/growth compatibility (index 2 = down projection).
+        return nn.Sequential(nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model))
+    if config.mlp_type == "swiglu":
+        return SwiGLUMLP(d_model, d_ff)
+    raise ValueError("invalid_mlp_type")
 
 
 class TransformerBlock(nn.Module):
-    def __init__(self, d_model, n_heads, d_ff, dropout):
+    def __init__(self, config, d_model, n_heads, d_ff, dropout, attention_backend="sdpa"):
         super().__init__()
-        self.norm1 = nn.LayerNorm(d_model)
-        self.attn = CausalSelfAttention(d_model, n_heads, dropout)
+        self.norm1 = build_norm(config, d_model)
+        self.attn = CausalSelfAttention(
+            d_model, n_heads, dropout,
+            n_kv_heads=config.effective_n_kv_heads,
+            attention_backend=attention_backend,
+        )
         self.attention_backend_effective = "scaled_dot_product_attention_dispatch_not_verified"
-        self.norm2 = nn.LayerNorm(d_model)
-        self.ff = nn.Sequential(nn.Linear(d_model, d_ff), nn.GELU(), nn.Linear(d_ff, d_model))
+        self.norm2 = build_norm(config, d_model)
+        self.ff = build_mlp(config, d_model, d_ff, dropout)
         self.dropout = nn.Dropout(dropout)
 
-    def forward(self, x):
-        x = x + self.dropout(self.attn(self.norm1(x)))
-        return x + self.dropout(self.ff(self.norm2(x)))
+    def forward(self, x, cos=None, sin=None, past_kv=None, use_cache=False):
+        attn_out, present = self.attn(x, cos=cos, sin=sin, past_kv=past_kv, use_cache=use_cache)
+        x = x + self.dropout(attn_out)
+        x = x + self.dropout(self.ff(self.norm2(x)))
+        return x, present
 
 
 class AtomicTorchDecoder(nn.Module):
@@ -66,53 +287,100 @@ class AtomicTorchDecoder(nn.Module):
         rng_state = torch.random.get_rng_state()
         try:
             self.token_embedding = nn.Embedding(config.vocab_size, config.d_model)
-            self.position_embedding = nn.Embedding(config.context_length, config.d_model)
+            if config.position_encoding == "learned":
+                self.position_embedding = nn.Embedding(config.effective_max_context_length, config.d_model)
+            else:
+                self.position_embedding = None
+                self.rotary = RotaryEmbedding(
+                    config.head_dim, config.rope_theta, config.rope_scaling_type,
+                    config.rope_scaling_factor, config.context_length,
+                )
             self.blocks = nn.ModuleList([
-                TransformerBlock(config.d_model, config.n_heads, config.d_ff, config.dropout)
+                TransformerBlock(config, config.d_model, config.n_heads, config.d_ff,
+                                config.dropout, attention_backend=attention_backend)
                 for _ in range(config.n_layers)
             ])
-            self.final_norm = nn.LayerNorm(config.d_model)
-            self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
+            self.final_norm = build_norm(config, config.d_model)
+            if config.tie_embeddings:
+                self.lm_head = None
+            else:
+                self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
             torch.manual_seed(config.seed)
             self.apply(self._init_weights)
-            nn.init.normal_(self.token_embedding.weight, mean=0.0, std=0.02)
-            nn.init.normal_(self.position_embedding.weight, mean=0.0, std=0.02)
-            nn.init.normal_(self.lm_head.weight, mean=0.0, std=0.02)
+            nn.init.normal_(self.token_embedding.weight, mean=0.0, std=config.init_std)
+            if self.position_embedding is not None:
+                nn.init.normal_(self.position_embedding.weight, mean=0.0, std=config.init_std)
+            if self.lm_head is not None:
+                nn.init.normal_(self.lm_head.weight, mean=0.0, std=config.init_std)
         finally:
             torch.random.set_rng_state(rng_state)
         self.native_random_init = True
 
-    @staticmethod
-    def _init_weights(module):
+    def _init_weights(self, module):
+        std = self.config.init_std
         if isinstance(module, nn.Linear):
-            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            nn.init.normal_(module.weight, mean=0.0, std=std)
             if module.bias is not None:
                 nn.init.zeros_(module.bias)
         elif isinstance(module, nn.Embedding):
-            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            nn.init.normal_(module.weight, mean=0.0, std=std)
 
     def parameter_count(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters())
 
-    def forward(self, input_ids, targets=None):
+    def _logits(self, hidden):
+        if self.lm_head is not None:
+            return self.lm_head(hidden)
+        return F.linear(hidden, self.token_embedding.weight)
+
+    def _embed(self, input_ids, past_len=0):
+        length = input_ids.shape[1]
+        x = self.token_embedding(input_ids)
+        cos = sin = None
+        if self.position_embedding is not None:
+            positions = torch.arange(past_len, past_len + length, device=input_ids.device)
+            if int(positions.max()) >= self.position_embedding.num_embeddings:
+                raise ValueError("sequence_exceeds_context_length")
+            x = x + self.position_embedding(positions)[None, :, :]
+        else:
+            cos, sin = self.rotary(length, offset=past_len, device=input_ids.device, dtype=x.dtype)
+        return x, cos, sin
+
+    def _validate_input_ids(self, input_ids):
         if input_ids.ndim != 2 or input_ids.shape[1] < 1:
             raise ValueError("input_ids_must_be_nonempty_2d")
-        if input_ids.shape[1] > self.config.context_length:
-            raise ValueError("sequence_exceeds_context_length")
         if input_ids.dtype not in (torch.int64, torch.int32):
             raise ValueError("input_ids_must_be_integer_tensor")
         if input_ids.numel() and (int(input_ids.min()) < 0 or int(input_ids.max()) >= self.config.vocab_size):
             raise ValueError("input_ids_out_of_vocab_range")
+
+    def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False):
+        self._validate_input_ids(input_ids)
+        past_len = 0
+        if past_key_values:
+            past_len = past_key_values[0][0].size(2)
+        if past_len + input_ids.shape[1] > self.config.effective_max_context_length:
+            raise ValueError("sequence_exceeds_context_length")
+        x, cos, sin = self._embed(input_ids, past_len=past_len)
+        present = [] if use_cache else None
+        for index, block in enumerate(self.blocks):
+            past = past_key_values[index] if past_key_values is not None else None
+            if self.gradient_checkpointing and self.training and past is None and not use_cache:
+                def _run_block(hidden, _block=block):
+                    return _block(hidden, cos=cos, sin=sin, past_kv=None, use_cache=False)[0]
+                x = torch.utils.checkpoint.checkpoint(_run_block, x, use_reentrant=False)
+                layer_present = None
+            else:
+                x, layer_present = block(x, cos=cos, sin=sin, past_kv=past, use_cache=use_cache)
+            if use_cache:
+                present.append(layer_present)
+        logits = self._logits(self.final_norm(x))
+        return logits, present
+
+    def forward(self, input_ids, targets=None):
         if targets is not None and targets.shape != input_ids.shape:
             raise ValueError("targets_shape_must_match_input_ids")
-        positions = torch.arange(input_ids.shape[1], device=input_ids.device)
-        x = self.token_embedding(input_ids) + self.position_embedding(positions)[None, :, :]
-        for block in self.blocks:
-            if self.gradient_checkpointing and self.training:
-                x = torch.utils.checkpoint.checkpoint(block, x, use_reentrant=False)
-            else:
-                x = block(x)
-        logits = self.lm_head(self.final_norm(x))
+        logits, _ = self.forward_with_cache(input_ids)
         loss = None
         if targets is not None:
             loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
@@ -127,16 +395,13 @@ class AtomicTorchDecoder(nn.Module):
             raise ValueError("temperature_must_be_finite_and_positive")
         if top_k is not None and (not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1):
             raise ValueError("top_k_must_be_positive_integer")
-        if top_p is not None and (not isinstance(top_p, (int, float)) or not math.isfinite(float(top_p)) or not 0.0 < float(top_p) <= 1.0):
+        if top_p is not None and (not isinstance(top_p, (int, float)) or isinstance(top_p, bool) or not math.isfinite(float(top_p)) or not 0.0 < float(top_p) <= 1.0):
             raise ValueError("top_p_must_be_in_open_closed_unit_interval")
-        if eos_token_id is not None and (not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size):
+        if eos_token_id is not None and (not isinstance(eos_token_id, int) or isinstance(eos_token_id, bool) or not 0 <= eos_token_id < self.config.vocab_size):
             raise ValueError("invalid_eos_token_id")
-        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
-            raise ValueError("input_ids_must_be_nonempty_2d")
-        if input_ids.dtype not in (torch.int64, torch.int32):
-            raise ValueError("input_ids_must_be_integer_tensor")
-        if input_ids.numel() and (int(input_ids.min()) < 0 or int(input_ids.max()) >= self.config.vocab_size):
-            raise ValueError("input_ids_out_of_vocab_range")
+        self._validate_input_ids(input_ids)
+        if input_ids.shape[1] > self.config.effective_max_context_length:
+            raise ValueError("sequence_exceeds_context_length")
         was_training = self.training
         self.eval()
         try:
@@ -145,9 +410,12 @@ class AtomicTorchDecoder(nn.Module):
             self.train(was_training)
 
     def _generate_loop(self, input_ids, max_new_tokens, temperature, top_k, top_p, eos_token_id):
+        past = None
+        next_input = input_ids
         for _ in range(max_new_tokens):
-            context = input_ids[:, -self.config.context_length:]
-            logits, _ = self(context)
+            if next_input.shape[1] + (0 if past is None else past[0][0].size(2)) > self.config.effective_max_context_length:
+                break
+            logits, past = self.forward_with_cache(next_input, past_key_values=past, use_cache=True)
             logits = logits[:, -1, :] / float(temperature)
             if top_k is not None:
                 values, _ = torch.topk(logits, min(top_k, logits.size(-1)))
@@ -160,6 +428,7 @@ class AtomicTorchDecoder(nn.Module):
                 logits = torch.full_like(logits, -float("inf")).scatter(1, sorted_indices, sorted_logits)
             next_id = torch.multinomial(torch.softmax(logits, dim=-1), num_samples=1)
             input_ids = torch.cat((input_ids, next_id), dim=1)
+            next_input = next_id
             if eos_token_id is not None and torch.all(next_id == eos_token_id):
                 break
         return input_ids

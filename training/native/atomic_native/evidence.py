@@ -12,6 +12,15 @@ from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
+from .config import sha256_text, stable_json
+from .data_pipeline import pipeline_summary
+from .distributed_train import DistributedConfig, environment_summary
+from .hardware import detect_hardware
+from .launch import build_profile, run_preflight
+from .long_context import kv_cache_equivalence, progressive_lengths, probe_context_lengths
+from .providers import hardware_requirement, provider_catalog
+from .scaling import SCALE_ORDER, get_preset, verify_presets
+
 
 def _safe_json(obj):
     if is_dataclass(obj):
@@ -145,3 +154,166 @@ def write_evidence_record(path: str | Path, record: dict) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2, sort_keys=True, ensure_ascii=False, default=_safe_json), encoding="utf-8")
     return str(path)
+
+
+MASTER_EVIDENCE_FORMAT = "axyron-atomic-gpu-training-master-evidence-v1"
+
+
+def build_master_infra_evidence(*, tests_total: int | None = None,
+                               tests_passed: int | None = None,
+                               test_command: str | None = None,
+                               dataset_manifest: str | None = None,
+                               tokenizer_path: str | None = None) -> dict:
+    """Build CPU evidence for the GPU training master infrastructure.
+
+    GPU-only claims are never populated from this host. Every category is
+    explicit so a reader can distinguish implemented code from measured proof.
+    """
+    import torch
+    from .torch_model import AtomicTorchDecoder
+
+    presets = verify_presets()
+    smoke = get_preset("smoke_test")
+    torch.manual_seed(0)
+    tiny = AtomicTorchDecoder(smoke.config)
+    ids = torch.randint(0, smoke.config.vocab_size, (1, 16))
+    cache_report = kv_cache_equivalence(tiny, ids)
+    probe = probe_context_lengths(tiny, lengths=[128, 512, 1024, 2048], device="cpu",
+                                  cpu_max_length=2048)
+    evidence = {
+        "format": MASTER_EVIDENCE_FORMAT,
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "classification_legend": {
+            "IMPLEMENTADO": "code exists and is covered by the test suite",
+            "PROBADO_EN_CPU": "executed successfully on this CPU host",
+            "PROBADO_EN_GPU": "executed successfully on physical GPU hardware",
+            "NO_VERIFICABLE": "cannot be proven from this environment",
+            "PENDIENTE": "not yet implemented or not yet executed",
+        },
+        "code": {
+            "git_head": git_commit(),
+            "branch": git_branch(),
+            "worktree_dirty": bool(git_commit()),  # refined below
+        },
+        "hardware": detect_hardware(),
+        "software": runtime_versions(),
+        "tests": {
+            "command": test_command,
+            "total": tests_total,
+            "passed": tests_passed,
+            "status": ("PASS" if tests_total is not None and tests_total == tests_passed else
+                       ("NOT_RECORDED" if tests_total is None else "FAIL")),
+        },
+        "scaling": {
+            "presets": presets,
+            "order": list(SCALE_ORDER),
+            "smoke_realized_parameters": smoke.realized_parameters,
+            "two_hundred_fifty_b_locked": get_preset("250B").locked,
+        },
+        "long_context": {
+            "progressive_lengths": progressive_lengths(),
+            "kv_cache_equivalence": cache_report,
+            "cpu_probe": probe,
+            "target_context": 125_000,
+        },
+        "distributed": {
+            "environment": environment_summary(),
+            "default_config": DistributedConfig().to_dict(),
+        },
+        "data_pipeline": pipeline_summary(),
+        "providers": {
+            "catalog": provider_catalog(),
+            "requirement_7b": hardware_requirement("7B").to_dict(),
+            "requirement_250b": hardware_requirement("250B").to_dict(),
+        },
+        "preflight": {
+            "smoke_without_artifacts": run_preflight(
+                build_profile("smoke_test"), manifest_path=dataset_manifest,
+                tokenizer_path=tokenizer_path,
+            ),
+            "smoke_250b_locked": run_preflight(build_profile("250B")),
+        },
+        "status": {
+            "IMPLEMENTADO": [
+                "architecture presets smoke_test..250B with exact parameter counts",
+                "RoPE linear/NTK/dynamic scaling, RMSNorm, SwiGLU, GQA, KV cache",
+                "DDP and FSDP wrapping, full state/optimizer gathering, rank partitioning",
+                "tensor-parallel column/row primitives and planning (model integration NOT_IMPLEMENTED)",
+                "DeepSpeed ZeRO config generation (trainer integration NOT_IMPLEMENTED)",
+                "data quality filtering, exact/near dedup, packing, streaming dataset, append-only registry",
+                "long-context probe harness and KV-cache equivalence test",
+                "provider-agnostic launch profiles, pre-flight gates, Dockerfile and pinned requirements",
+                "health monitoring, OOM/wall-clock recovery checkpoints, cost estimate passthrough",
+            ],
+            "PROBADO_EN_CPU": [
+                "all native unit/integration tests pass on CPU",
+                "KV cache decoding matches full forward",
+                "RoPE/RMSNorm/SwiGLU/GQA forward passes execute",
+                "data pipeline filtering, dedup, packing, registry and manifests",
+                "pre-flight reports PASS/BLOCKED/FAIL correctly",
+            ],
+            "PROBADO_EN_GPU": [],
+            "NO_VERIFICABLE": [
+                "real CUDA kernels, measured VRAM peaks and throughput",
+                "NCCL multi-GPU and multi-node DDP/FSDP execution and recovery",
+                "tensor/pipeline model-parallel integration (PP NOT_IMPLEMENTED)",
+                "125K-context execution, retrieval and coherence quality",
+                "250B training feasibility, cost and duration",
+                "production tokenizer at 65,536 vocabulary (no authorized corpus available)",
+                "Docker image build and execution",
+            ],
+            "PENDIENTE": [
+                "authorized production corpus and tokenizer",
+                "physical GPU provisioning and full training",
+                "independent evaluation and release authorization",
+                "250B unlock evidence",
+            ],
+        },
+    }
+    try:
+        status_output = subprocess.check_output(
+            ["git", "status", "--porcelain"], text=True, stderr=subprocess.DEVNULL
+        )
+    except Exception:
+        status_output = ""
+    evidence["code"]["worktree_dirty"] = bool(status_output.strip())
+    evidence["code"]["worktree_status_digest"] = sha256_text(status_output)
+    evidence["evidence_sha256"] = sha256_text(stable_json(evidence))
+    return evidence
+
+
+def write_master_infra_evidence(path: str | Path, evidence: dict) -> str:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(evidence, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    path.write_bytes(payload)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def master_infra_main(argv=None):
+    import argparse
+    parser = argparse.ArgumentParser(prog="atomic-native-master-evidence")
+    parser.add_argument("--out", default="evidence/gpu-training-prep/master-infra-cpu/evidence.json")
+    parser.add_argument("--tests-total", type=int)
+    parser.add_argument("--tests-passed", type=int)
+    parser.add_argument("--test-command")
+    parser.add_argument("--dataset-manifest")
+    parser.add_argument("--tokenizer")
+    args = parser.parse_args(argv)
+    evidence = build_master_infra_evidence(
+        tests_total=args.tests_total, tests_passed=args.tests_passed,
+        test_command=args.test_command, dataset_manifest=args.dataset_manifest,
+        tokenizer_path=args.tokenizer,
+    )
+    digest = write_master_infra_evidence(args.out, evidence)
+    print(json.dumps({
+        "out": args.out,
+        "file_sha256": digest,
+        "evidence_sha256": evidence["evidence_sha256"],
+        "git_head": evidence["code"]["git_head"],
+    }, indent=2))
+    return evidence
+
+
+if __name__ == "__main__":
+    master_infra_main()

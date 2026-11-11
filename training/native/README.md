@@ -30,6 +30,12 @@ See [native model specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION
 - Local inference with temperature, top-k, top-p, EOS, seed, and context truncation.
 - Split evaluation plus a domain suite that computes completion-only token cross-entropy while using the prompt as context.
 - Resource estimates for target configurations, including an explicit historical/intermediate 10B preset and hardware fit checks. Estimates are planning proxies, not measured peak memory.
+- Optional scalable architecture (`position_encoding=rope`, `norm_type=rmsnorm`, `mlp_type=swiglu`, GQA, tied embeddings) with linear/NTK/dynamic RoPE scaling and KV-cached generation. Defaults preserve v1 behavior.
+- Exact scale presets from `smoke_test` to `250B` in `scaling.py`; `250B` is locked pending acceptance evidence.
+- Real DDP and FSDP wrapping, full state/optimizer gathering, rank partitioning, tensor-parallel linear primitives, and a plan that explicitly marks TP integration and pipeline parallelism as not implemented. DeepSpeed config generation exists but trainer integration does not.
+- Foundational data pipeline (`data_pipeline.py`): streaming JSONL, quality filters, exact/near deduplication, packing, map/iterable datasets, multi-worker loaders, append-only registry, and hash-bound pipeline manifests.
+- Long-context harness (`long_context.py`): progressive probes 8K to 125K, KV-cache equivalence, and passkey harness. Capability is not claimed without a trained model.
+- Health monitoring, OOM/wall-clock recovery checkpoints, profile pre-flight gates, provider-agnostic launch commands, and a pinned GPU Dockerfile (image not built or verified).
 
 ## Status boundary
 
@@ -94,6 +100,27 @@ The optional evaluation suite is JSONL with `id`, `domain` (`software_engineerin
 
 A checkpoint hash proves byte integrity, not authorship. The checkpoint inspector reports `authenticity_verified=false` because no signing key is configured.
 
+## Profile-driven training and pre-flight
+
+The recommended GPU entry point is `atomic_native.train_cli`, which binds an exact scale preset to hyperparameters and refuses to start when preconditions fail.
+
+    PYTHONPATH=training/native python3 -m atomic_native.train_cli \
+      --profile 7B --strategy fsdp --device cuda \
+      --manifest /workspace/persistent/corpus.json \
+      --tokenizer /workspace/persistent/tokenizer.json \
+      --out-dir /workspace/persistent/run-7b --preflight
+
+Use `torchrun --nproc_per_node=<N> --standalone -m atomic_native.train_cli ...` for multi-GPU. `--dry-run` prints the full launch plan without executing; it is the only mode allowed for the locked `250B` preset. `DDP` and `FSDP` are implemented; `--strategy zero` is rejected because the trainer does not integrate DeepSpeed. FSDP resume is rejected and reported as not verified.
+
+Run the full CPU verification with:
+
+    mods=$(ls tests/model-native/test_*.py | sed 's#/#.#g; s#\.py$##' | tr '\n' ' ')
+    PYTHONPATH=training/native python3 -m unittest $mods
+
+Generate reproducible CPU evidence with:
+
+    PYTHONPATH=training/native python3 -m atomic_native.evidence --out /tmp/evidence.json
+
 ## Resource planning
 
-Defaults are experimental, not a 10B or 250B model. The final target is 250B parameters with a 125,000-token (125K) context window; the existing 10B preset is an intermediate scaling benchmark only. The current experimental implementation does not yet prove 125K context support: long-context positional encoding, efficient attention, training curriculum, full-window retrieval/quality tests, and memory/throughput benchmarks remain required. Use `atomic_native.resource_estimate.estimate_decoder_resources` before selecting a target size. The estimate matches the current implementation: parameters, gradients, and AdamW moments remain FP32; autocast adds a conservative temporary cast-copy allowance but does not shrink persistent optimizer storage. On CUDA, the trainer can compare this estimate plus safety margin against total and real free memory before model creation; activations remain a planning proxy, not measured training peak memory. The historical 10B intermediate preset remains a planned configuration with a high FP32 AdamW lower bound, so a 16 GB T4 cannot full-train that configuration. Estimates and memory checks are not measured peak memory. The 250B target additionally requires a distributed architecture, sharded optimizer/parameters, interconnect strategy, checkpoint/recovery design, and multi-node measurements. Sharding, optimizer offload, and other strategies still need separate validated measurements. Scale only after measuring GPU memory, tokens/second, validation loss, held-out test generalization, and checkpoint recovery. CI does not launch GPU jobs.
+Defaults are experimental, not a 10B or 250B model. The final target is 250B parameters with a 125,000-token (125K) context window. RoPE scaling, RMSNorm, SwiGLU, GQA, KV cache and a progressive context harness are now implemented, but 125K execution, retrieval quality, memory and throughput on GPU remain unverified. Use `atomic_native.scaling.estimate_preset_resources` for planning: parameters, gradients, and AdamW moments remain FP32; autocast adds a conservative temporary cast-copy allowance but does not shrink persistent optimizer storage. Activation estimates materialize attention and are conservative upper bounds, not measured peaks. On CUDA, the trainer compares the estimate plus safety margin against total and real free memory before model creation. The 250B preset is locked until multi-node FSDP/TP/PP execution, distributed recovery, measured memory/throughput, 125K validation, an audited production corpus/tokenizer and an approved budget exist. Scale only after measuring GPU memory, tokens/second, validation loss, held-out test generalization and checkpoint recovery. CI does not launch GPU jobs.

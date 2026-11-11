@@ -345,7 +345,7 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
         path = os.path.join(td, 'rng.pt')
         # save via real API to get valid structure and matching training metadata
-        save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2)
+        save_training_checkpoint(path, model, opt, step=1, config=cfg, tokenizer_hash='a'*64, corpus_hash='b'*64, metrics={}, scheduler=sched, precision='fp32', scheduler_type='linear', grad_accum_steps=1, warmup_steps=0, max_grad_norm=1.0, min_lr_ratio=0.1, grad_checkpointing=False, batch_size=2, learning_rate=1e-3)
         payload = torch.load(path, weights_only=True)
         if not include_numpy:
             payload['numpy_rng_state'] = None
@@ -366,10 +366,8 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
         with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
         with open(path + '.manifest.json') as f: manifest = json.load(f)
         manifest['checkpoint_sha256'] = digest
-        # Keep mutable payload metadata aligned with the sidecar manifest.
         manifest['training'] = payload.get('training', manifest.get('training'))
         manifest['critical_state'] = payload.get('critical_state', manifest.get('critical_state'))
-        # keep manifest training/config consistent enough for read
         with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
         return path, model, opt, sched, cfg
 
