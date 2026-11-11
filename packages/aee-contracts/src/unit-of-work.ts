@@ -19,6 +19,7 @@ export interface AeeUnitOfWork {
   readonly runs: EngineRunRepository;
   readonly events: EventRepository;
   readonly policyDecisions: PolicyDecisionRepository;
+  readonly audit: AuditLogRepository;
   readonly memory: MemoryRepository;
   readonly research: ResearchRepository;
   readonly evaluations: EvaluationRepository;
