@@ -1,6 +1,6 @@
 # ADR-006: GPU worker revocation and SQLite report idempotency
 
-- **Status:** Proposed; implementation required before production use
+- **Status:** Partially implemented; report idempotency remediation remains required before production use
 - **Date:** 2026-11-11
 - **Scope:** GPU Bridge worker lifecycle and authenticated report handling
 - **Decision owners:** AXYRON ATOMIC maintainers
@@ -17,11 +17,13 @@ The PostgreSQL implementation is stricter: `registerPgWorkerSession` updates onl
 
 **Decision:** Revocation must be terminal for a worker-session identity. Re-enrollment must create a new worker-session ID and must not clear the revocation marker on the old identity.
 
-**Required remediation:**
-- Make SQLite registration conditional on an explicitly registrable state (at minimum, reject `revoked`).
-- Check the affected-row count and return a stable `worker_not_found_or_revoked` error.
-- Add regression tests proving a revoked worker cannot be re-registered, cannot heartbeat, cannot poll, and cannot use its previous token.
-- Keep SQLite and PostgreSQL behavior aligned.
+**Remediation applied on this branch:**
+- SQLite registration now conditionally updates only non-revoked worker rows.
+- The affected-row count is checked and a stable `worker_not_found_or_revoked` error is raised when registration is denied.
+- A regression assertion was added to the GPU Bridge API test to verify that re-registration fails and the database row remains revoked.
+- The new regression test has not been executed; runtime verification is still pending.
+
+**Remaining verification:** confirm heartbeat, poll, and report remain denied after revocation, and keep SQLite/PostgreSQL behavior aligned.
 
 ## Finding 2 — SQLite report effects and idempotency completion are not atomic
 
@@ -43,7 +45,7 @@ This ADR is a static audit decision record, not a production-readiness claim. No
 
 ## Acceptance criteria
 
-- A revoked worker identity cannot be reactivated in either persistence backend.
+- A revoked worker identity cannot be reactivated in either persistence backend; the SQLite guard is implemented on this branch, but the regression test remains unexecuted.
 - A replayed report cannot create duplicate checkpoint records or repeat a non-idempotent state transition.
 - SQLite and PostgreSQL expose equivalent authorization, revocation, replay, and idempotency semantics.
 - Tests exercise failure windows and concurrency; passing tests must be reported separately from static review.
