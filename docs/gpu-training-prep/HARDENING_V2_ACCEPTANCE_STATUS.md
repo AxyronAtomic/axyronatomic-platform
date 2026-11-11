@@ -2,8 +2,9 @@
 
 - **Rama:** `fix/gpu-prep-hardening-v2`
 - **HEAD de partida:** `68c2f60a87d9dab0d543d91425452c47bfdf46c2`
-- **HEAD final:** `94c15a8dc2c5c5ecd8e2588fe8a74c4e45d73a88` (publicación comprobada en GitHub; commit padre `68c2f60a87d9dab0d543d91425452c47bfdf46c2`).
-- **Actualización posterior:** se añadieron regresiones para exigir `warmup_steps`/`learning_rate` y rechazar desajustes en el número de estados RNG CUDA por dispositivo; estas nuevas pruebas quedan pendientes de ejecución en el entorno de desarrollo.
+- **Último SHA de referencia auditado:** `94c15a8dc2c5c5ecd8e2588fe8a74c4e45d73a88` (padre de esta corrección).
+- **HEAD de la corrección:** se verifica contra el ref remoto `fix/gpu-prep-hardening-v2`; el SHA exacto se conserva en el registro de publicación para evitar una referencia autorreferente dentro del propio commit.
+- **Actualización:** se añadieron regresiones para exigir `warmup_steps`/`learning_rate` y rechazar desajustes en el número de estados RNG CUDA por dispositivo. Estas pruebas aún requieren ejecución en el entorno Python del proyecto.
 - **Criterio:** implementación ≠ verificación; sin hardware CUDA nada GPU/distribuido se marca verificado.
 
 ## Estado por hallazgo
