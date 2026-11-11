@@ -1,4 +1,5 @@
 import type {
+  AuditLogRepository,
   CoreStateRepository,
   EngineRunRepository,
   EventRepository,
