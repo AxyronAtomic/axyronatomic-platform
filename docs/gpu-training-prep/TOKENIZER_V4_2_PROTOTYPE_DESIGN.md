@@ -42,7 +42,7 @@ Configuración implementada: `journal_mode=DELETE`, `synchronous=OFF`, `temp_sto
 
 1. Consumir el iterable una sola vez, validar cada documento y aplicar `max_tokens` exactamente como V2.
 2. Insertar los nodos de cada documento con enlaces locales: el primer nodo tiene `previous=-1`, el último `following=-1`.
-3. Marcar el último nodo de cada documento no vacío con `document_end=1`.
+3. Mantener `previous=-1` para el primer nodo y `following=-1` para el último nodo de cada documento.
 4. Insertar postings solo para adyacencias dentro del mismo documento.
 5. La clave primaria de `postings` es el único índice necesario en el prototipo actual; no añadir un B-tree redundante sin evidencia.
 6. Confirmar que la cantidad de postings inicial coincide con la suma de `max(0, bytes_documento - 1)`.
@@ -65,7 +65,7 @@ Para el par ganador:
 2. Revalidar en `nodes` que el nodo izquierdo y el derecho están vivos, son adyacentes, contienen los IDs esperados y no cruzan una frontera.
 3. Obtener `before=previous[node]` y `after=following[right]`.
 4. Eliminar los postings locales que puedan dejar de existir: `(value[before], left_id, before)`, el posting ganador `(left_id,right_id,node)` y `(right_id,value[after],right)`, cuando cada vecino exista.
-5. Actualizar el nodo izquierdo con el nuevo ID, enlazarlo a `after`, actualizar `previous[after]`, marcar el nodo derecho como muerto y transferir `document_end[right]` al nodo izquierdo cuando corresponda.
+5. Actualizar el nodo izquierdo con el nuevo ID, enlazarlo a `after`, actualizar `previous[after]` y marcar el nodo derecho como muerto. El `following=-1` del último nodo preserva el final del documento sin una marca adicional.
 6. Insertar únicamente los nuevos postings válidos `(value[before],new_id,before)` y `(new_id,value[after],node)`.
 7. Los postings solapados se validan otra vez al llegar su turno; los eliminados por una fusión previa no deben aplicarse dos veces.
 
