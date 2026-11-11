@@ -32,7 +32,15 @@ export async function initState(): Promise<DbRuntime> {
   })();
   initPromise = pending;
   try {
-    return await pending;
+    const initialized = await pending;
+    if (closePromise) {
+      // A shutdown may have started while initialization was in flight. Do
+      // not hand a caller a runtime that is already being closed.
+      if (initPromise === pending) initPromise = null;
+      await closePromise;
+      return initState();
+    }
+    return initialized;
   } finally {
     if (initPromise === pending) initPromise = null;
   }
