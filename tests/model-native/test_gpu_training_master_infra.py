@@ -392,6 +392,9 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(tuple(column(torch.randn(3, 8)).shape), (3, 8))
         row = RowParallelLinear(8, 16, world_size=1, rank=0)
         self.assertEqual(tuple(row(torch.randn(3, 8)).shape), (3, 16))
+        distributed_row = RowParallelLinear(8, 16, world_size=2, rank=0)
+        with self.assertRaisesRegex(DistributedSetupError, "row_parallel_requires_initialized_process_group"):
+            distributed_row(torch.randn(3, 4))
 
     def test_partition_indices_is_deterministic_and_disjoint(self):
         parts = [partition_indices(10, 3, rank) for rank in range(3)]
