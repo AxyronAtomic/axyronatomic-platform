@@ -5,6 +5,33 @@ import os from "node:os";
 import path from "node:path";
 import { closeState, getAeeUnitOfWorkFactory, getDb, initState } from "./lib/state.ts";
 
+test("concurrent API database initialization shares one runtime", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-api-init-"));
+  const previous = {
+    driver: process.env.DB_DRIVER,
+    databasePath: process.env.DATABASE_PATH,
+    databaseUrl: process.env.DATABASE_URL,
+  };
+  process.env.DB_DRIVER = "sqlite";
+  process.env.DATABASE_PATH = path.join(directory, "state.sqlite");
+  delete process.env.DATABASE_URL;
+
+  try {
+    const [first, second] = await Promise.all([initState(), initState()]);
+    assert.equal(first, second);
+    assert.equal(getDb(), first.db);
+  } finally {
+    await closeState();
+    if (previous.driver === undefined) delete process.env.DB_DRIVER;
+    else process.env.DB_DRIVER = previous.driver;
+    if (previous.databasePath === undefined) delete process.env.DATABASE_PATH;
+    else process.env.DATABASE_PATH = previous.databasePath;
+    if (previous.databaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous.databaseUrl;
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("API database shutdown blocks new access, drains AEE work, and permits clean reinitialization", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-api-state-"));
   const previous = {
