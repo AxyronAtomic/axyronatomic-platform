@@ -3,6 +3,13 @@ import type { ObjectStorageProvider } from "../storage/contracts.ts";
 import type { TrainingCheckpointManifest } from "../types.ts";
 import { verifyStoredCheckpoint } from "./integrity.ts";
 
+function isSafeCheckpointObjectKey(value: string): boolean {
+  return value.length > 0 && value.length <= 1024 &&
+    !value.startsWith("/") && !value.includes("\\") &&
+    !/[\\x00-\\x1f\\x7f]/.test(value) &&
+    value.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
 export interface CheckpointUploadInput {
   jobId: string;
   checkpointId?: string;
@@ -23,7 +30,7 @@ export async function uploadTrainingCheckpoint(
   storage: ObjectStorageProvider,
   input: CheckpointUploadInput,
 ): Promise<TrainingCheckpointManifest> {
-  if (!input.jobId || !input.objectKey || input.bytes.byteLength === 0) {
+  if (!input.jobId || !isSafeCheckpointObjectKey(input.objectKey) || input.bytes.byteLength === 0) {
     throw new Error("checkpoint_upload_input_invalid");
   }
   if (input.step !== undefined && (!Number.isSafeInteger(input.step) || input.step < 0)) {
@@ -37,6 +44,10 @@ export async function uploadTrainingCheckpoint(
   }
   if (!Number.isSafeInteger(threshold) || threshold < 1) {
     throw new Error("checkpoint_multipart_threshold_invalid");
+  }
+
+  if (Math.ceil(input.bytes.byteLength / partSize) > 10_000) {
+    throw new Error("checkpoint_part_count_invalid");
   }
 
   const digest = createHash("sha256").update(input.bytes).digest("hex");
