@@ -1,0 +1,129 @@
+# Tokenizer V4.2 — diseño del prototipo incremental disk-backed
+
+**Estado:** DISEÑO TÉCNICO; no implementado ni aprobado para sustituir V4.1.  
+**Rama objetivo:** `mission/axyron-first-training-v1-prep`  
+**Referencia semántica:** tokenizer V2 (`tests/fixtures/tokenizer_v2_reference.py`).  
+**Referencia de memoria:** V4.1 (`training/native/atomic_native/tokenizer.py`).
+
+## 1. Problema que se intenta resolver
+
+V4.1 almacena la secuencia enlazada en archivos mmap y evita mantener una lista Python por posición, pero reconstruye un `Counter` recorriendo todas las posiciones vivas en cada merge. El benchmark sintético disponible muestra una reducción importante del pico Python/RSS, a cambio de aproximadamente 18,8–20,2 veces más tiempo que V2.
+
+V2 es mucho más rápido porque mantiene conteos y postings incrementales, pero su diccionario `pair_nodes` guarda un conjunto Python de posiciones por cada par y escala con el número de ocurrencias. V4.2 investigará si esos postings pueden residir en SQLite temporal con caché limitada.
+
+## 2. Contrato que no puede cambiar
+
+Para un mismo iterable de documentos, `vocab_size`, `special_tokens` y `max_tokens`, V4.2 debe producir exactamente:
+
+- La misma lista de merges, en el mismo orden.
+- El mismo vocabulario, IDs y bytes de cada token.
+- El mismo hash.
+- Los mismos resultados de encode/decode y persistencia.
+- La misma política de no contar ni fusionar pares entre documentos.
+- El mismo tratamiento de documentos vacíos, truncamiento y entradas inválidas.
+
+El criterio de desempate debe seguir siendo el de V2: frecuencia descendente; después bytes del token izquierdo, bytes del derecho, ID izquierdo e ID derecho. No se permite cambiar a un desempate basado en orden de inserción SQL.
+
+## 3. Modelo de datos del prototipo
+
+Usar una base SQLite temporal por entrenamiento, sin activar todavía este camino en `ByteBPETokenizer.train`.
+
+Tablas propuestas:
+
+- `nodes(node INTEGER PRIMARY KEY, value INTEGER, previous INTEGER, following INTEGER, alive INTEGER, document_end INTEGER)`.
+- `postings(left_id INTEGER, right_id INTEGER, node INTEGER, PRIMARY KEY(left_id,right_id,node))`.
+- Índice de acceso por par y posición: `CREATE INDEX postings_pair_node ON postings(left_id,right_id,node)`.
+
+Cada posting representa un par adyacente válido cuyo nodo izquierdo es `node`. No se inserta posting cuando el nodo izquierdo tiene `document_end=1`. La tabla `nodes` conserva los enlaces y la marca de frontera; no debe inferirse la frontera solo de índices globales.
+
+Configurar explícitamente `PRAGMA journal_mode=WAL` o justificar otro modo mediante mediciones; `PRAGMA synchronous=FULL` durante las pruebas de consistencia; `PRAGMA temp_store=FILE`; y un `cache_size` negativo acotado en KiB. Registrar versión SQLite y valores efectivos. No afirmar RAM total constante: SQLite, mmap y page cache también consumen memoria del proceso/sistema.
+
+## 4. Inicialización
+
+1. Consumir el iterable una sola vez, validar cada documento y aplicar `max_tokens` exactamente como V2.
+2. Insertar los nodos de cada documento con enlaces locales: el primer nodo tiene `previous=-1`, el último `following=-1`.
+3. Marcar el último nodo de cada documento no vacío con `document_end=1`.
+4. Insertar postings solo para adyacencias dentro del mismo documento.
+5. Crear índices después de la carga inicial si el benchmark demuestra que reduce tiempo sin un pico de disco/RAM inaceptable.
+6. Confirmar que la cantidad de postings inicial coincide con la suma de `max(0, bytes_documento - 1)`.
+
+## 5. Selección determinista del merge
+
+Obtener los conteos desde SQLite agrupando por `(left_id,right_id)`. Para el prototipo inicial se permite traer la lista de pares distintos y ordenarla en Python por la clave exacta de V2:
+
+`(-count, token_bytes[left_id], token_bytes[right_id], left_id, right_id)`.
+
+Esto limita la memoria a pares distintos, no a todas las posiciones, pero no equivale a memoria constante. Medir ese coste por separado. Solo se fusiona un par si su frecuencia es al menos 2, igual que V2.
+
+No usar `ORDER BY left_id,right_id` como sustituto del desempate por bytes. Si se propone ordenar en SQL, demostrar que la representación binaria y el orden de collation coinciden con bytes Python para todos los tokens.
+
+## 6. Aplicación de un merge
+
+Para el par ganador:
+
+1. Leer sus postings ordenados por `node ASC`; procesarlos en ese orden, que es el orden que usa V2.
+2. Revalidar en `nodes` que el nodo izquierdo y el derecho están vivos, son adyacentes, contienen los IDs esperados y no cruzan una frontera.
+3. Obtener `before=previous[node]` y `after=following[right]`.
+4. Eliminar los postings locales que puedan dejar de existir: `(value[before], left_id, before)`, el posting ganador `(left_id,right_id,node)` y `(right_id,value[after],right)`, cuando cada vecino exista.
+5. Actualizar el nodo izquierdo con el nuevo ID, enlazarlo a `after`, actualizar `previous[after]`, marcar el nodo derecho como muerto y transferir `document_end[right]` al nodo izquierdo cuando corresponda.
+6. Insertar únicamente los nuevos postings válidos `(value[before],new_id,before)` y `(new_id,value[after],node)`.
+7. Los postings solapados se validan otra vez al llegar su turno; los eliminados por una fusión previa no deben aplicarse dos veces.
+
+Las operaciones de postings y nodos deben ocurrir dentro de una misma transacción SQLite. El prototipo debe mantener el estado canónico completo dentro de SQLite para evitar una transacción dividida entre SQLite y archivos mmap. Solo después de demostrar corrección y coste se evaluará una representación híbrida.
+
+## 7. Atomicidad y recuperación
+
+- Una fusión completa es una unidad transaccional.
+- Si se produce una excepción antes del commit, rollback y cierre/limpieza de la base temporal.
+- Si el proceso termina abruptamente, la base es temporal y no debe confundirse con un checkpoint entrenable ni reutilizarse automáticamente.
+- Pruebas de fallo inducido en varios puntos de una fusión deben demostrar que la transacción se revierte y que no queda un directorio temporal.
+- La salida del tokenizer solo se devuelve después de terminar y validar la secuencia. No se publica ni sobrescribe un artefacto del usuario durante el entrenamiento.
+
+## 8. Auditoría diferencial obligatoria
+
+En corpus pequeños, después de cada merge:
+
+1. Reconstruir los conteos desde los nodos vivos y las fronteras.
+2. Compararlos exactamente con los conteos de postings SQLite.
+3. Comparar el par ganador con la implementación de referencia V2.
+4. Comprobar que ningún posting apunta a nodo muerto, no adyacente o frontera de documento.
+5. Comprobar enlaces bidireccionales `previous/following` y que cada documento termina donde debe.
+
+Después, comparar el resultado final con V2 y V4.1: merges, hash, vocabulario, IDs, encode/decode, special tokens, save/load y roundtrip.
+
+Corpus adversariales mínimos: pares solapados (`aaaaaa`), repeticiones y empates, documentos vacíos, duplicados, un byte por documento, Unicode, `max_tokens` dentro de un documento, límites de chunk, documentos con sufijo/prefijo que formarían un par falso, y muchos pares distintos.
+
+## 9. Benchmark y gates de aceptación
+
+Medir en procesos aislados y con corpus idénticos:
+
+- Tiempo total y tiempo por merge.
+- `tracemalloc` peak.
+- RSS máximo del proceso.
+- Tamaño máximo y final de archivos temporales.
+- Conteo de pares distintos y postings.
+- Número de consultas/filas afectadas, versión SQLite y configuración efectiva.
+- Coste de inicialización, entrenamiento y limpieza por separado.
+
+Comparar V2, V4.1 y V4.2 en 20, 100, 500, 1.000 y 2.000 documentos, y luego ampliar gradualmente solo si el coste es razonable. Añadir un corpus de alta diversidad para estresar pares distintos; el corpus repetitivo por sí solo no es suficiente.
+
+Gates:
+
+1. Cero diferencias con V2 en todos los casos diferenciales.
+2. Cero violaciones de fronteras.
+3. Cero divergencias entre postings y reconstrucción completa tras cada merge en pruebas pequeñas.
+4. Limpieza de temporales tras éxito y fallo.
+5. RSS, RAM Python, disco y tiempo reportados; ninguna afirmación de memoria constante sin evidencia.
+6. Beneficio de rendimiento o de memoria cuantificado y suficientemente grande para justificar la complejidad SQLite.
+7. V4.1 permanece como ruta estable si falla cualquier gate.
+
+## 10. Riesgos y decisión actual
+
+- SQLite puede ser más lento que V4.1 por actualizaciones aleatorias e índices B-tree.
+- La tabla de postings sigue ocupando espacio proporcional al número de adyacencias activas.
+- La lista de pares distintos puede crecer con diversidad del corpus.
+- Las transacciones por merge pueden generar WAL y escrituras temporales importantes.
+- El uso de caché limitada no impide que el sistema operativo use page cache.
+- Los cambios en el orden de postings o en la validación de solapamientos pueden alterar el orden de merges.
+
+**Decisión:** autorizar únicamente un prototipo aislado y medible. No cambiar el tokenizer predeterminado, no borrar V2/V4.1, no usar corpus de producción ni iniciar entrenamiento GPU hasta completar las puertas anteriores.
