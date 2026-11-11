@@ -218,6 +218,13 @@ class DataPipelineTest(unittest.TestCase):
         self.assertGreaterEqual(report["exact_duplicates"], 1)
         self.assertGreaterEqual(report["near_duplicates"], 1)
 
+    def test_near_duplicate_index_checks_multiple_deterministic_buckets(self):
+        index = DeduplicationIndex(DataPipelineConfig(near_dup_jaccard_threshold=0.8))
+        original = "The archive contains a stable ledger with module records and routine observations. " * 3
+        variant = original.replace("The archive", "This archive", 1)
+        self.assertIsNone(index.check(original))
+        self.assertEqual(index.check(variant), "near_duplicate")
+
     def test_packing_and_dataloader_shapes(self):
         tokenizer = ByteBPETokenizer()
         documents = _authorized_docs(4)
