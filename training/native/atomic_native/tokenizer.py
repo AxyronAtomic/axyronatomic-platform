@@ -88,20 +88,22 @@ class ByteBPETokenizer:
             "previous": os.path.join(tmpdir, "previous.i32"),
             "following": os.path.join(tmpdir, "following.i32"),
             "alive": os.path.join(tmpdir, "alive.u8"),
+            "document_end": os.path.join(tmpdir, "document_end.u8"),
         }
         files = {}
         mmaps = {}
-        values_mv = previous_mv = following_mv = alive_mv = None
+        values_mv = previous_mv = following_mv = alive_mv = document_end_mv = None
         try:
             remaining = max_tokens
             total = 0
             chunk = 65536
-            for key in ("values", "previous", "following", "alive"):
+            for key in ("values", "previous", "following", "alive", "document_end"):
                 files[key] = open(paths[key], "w+b")
             buf_v = array("i")
             buf_p = array("i")
             buf_f = array("i")
             buf_a = bytearray()
+            buf_end = bytearray()
             def flush_bufs():
                 if not buf_v:
                     return
@@ -109,10 +111,12 @@ class ByteBPETokenizer:
                 files["previous"].write(buf_p.tobytes())
                 files["following"].write(buf_f.tobytes())
                 files["alive"].write(buf_a)
+                files["document_end"].write(buf_end)
                 buf_v[:] = array("i")
                 buf_p[:] = array("i")
                 buf_f[:] = array("i")
                 del buf_a[:]
+                del buf_end[:]
             while remaining is None or remaining > 0:
                 try:
                     text = next(text_iterator)
@@ -126,24 +130,38 @@ class ByteBPETokenizer:
                 if remaining is not None:
                     raw = raw[:remaining]
                     remaining -= len(raw)
+                last_node = -1
                 for byte in raw:
                     node = total
                     buf_v.append(byte)
                     buf_p.append(node - 1)
                     buf_f.append(node + 1)
                     buf_a.append(1)
+                    buf_end.append(0)
+                    last_node = node
                     total += 1
                     if len(buf_v) >= chunk:
                         files["values"].write(buf_v.tobytes())
                         files["previous"].write(buf_p.tobytes())
                         files["following"].write(buf_f.tobytes())
                         files["alive"].write(buf_a)
-                        buf_v = array("i"); buf_p = array("i"); buf_f = array("i"); buf_a = bytearray()
+                        files["document_end"].write(buf_end)
+                        buf_v = array("i"); buf_p = array("i"); buf_f = array("i")
+                        buf_a = bytearray(); buf_end = bytearray()
+                if last_node >= 0:
+                    buffer_start = total - len(buf_end)
+                    if last_node >= buffer_start:
+                        buf_end[last_node - buffer_start] = 1
+                    else:
+                        files["document_end"].seek(last_node)
+                        files["document_end"].write(b"\\x01")
+                        files["document_end"].seek(0, os.SEEK_END)
             if buf_v:
                 files["values"].write(buf_v.tobytes())
                 files["previous"].write(buf_p.tobytes())
                 files["following"].write(buf_f.tobytes())
                 files["alive"].write(buf_a)
+                files["document_end"].write(buf_end)
             if total > 0:
                 files["following"].flush()
                 files["following"].seek((total - 1) * 4)
@@ -154,12 +172,13 @@ class ByteBPETokenizer:
             if total == 0:
                 return cls([], special_tokens=special_tokens)
 
-            for key, itemsize in (("values", 4), ("previous", 4), ("following", 4), ("alive", 1)):
+            for key, itemsize in (("values", 4), ("previous", 4), ("following", 4), ("alive", 1), ("document_end", 1)):
                 mmaps[key] = mmap.mmap(files[key].fileno(), total * itemsize, access=mmap.ACCESS_WRITE)
             values_mv = memoryview(mmaps["values"]).cast("i")
             previous_mv = memoryview(mmaps["previous"]).cast("i")
             following_mv = memoryview(mmaps["following"]).cast("i")
             alive_mv = memoryview(mmaps["alive"]).cast("B")
+            document_end_mv = memoryview(mmaps["document_end"]).cast("B")
 
             merges = []
             for _ in range(merge_budget):
@@ -170,7 +189,7 @@ class ByteBPETokenizer:
                 head = node
                 while node != -1:
                     nxt = following_mv[node]
-                    if nxt != -1 and alive_mv[nxt]:
+                    if nxt != -1 and alive_mv[nxt] and not document_end_mv[node]:
                         pair_counts[(values_mv[node], values_mv[nxt])] += 1
                         node = nxt
                     else:
@@ -204,12 +223,14 @@ class ByteBPETokenizer:
                         node = following_mv[node]
                         continue
                     right = following_mv[node]
-                    if right == -1 or not alive_mv[right]:
+                    if right == -1 or not alive_mv[right] or document_end_mv[node]:
                         node = right
                         continue
                     if values_mv[node] == left_id and values_mv[right] == right_id:
                         after = following_mv[right]
                         values_mv[node] = new_id
+                        document_end_mv[node] = document_end_mv[right]
+                        document_end_mv[right] = 0
                         following_mv[node] = after
                         if after != -1:
                             previous_mv[after] = node
@@ -219,7 +240,7 @@ class ByteBPETokenizer:
                         node = right
             return cls(merges, special_tokens=special_tokens)
         finally:
-            for mv in (values_mv, previous_mv, following_mv, alive_mv):
+            for mv in (values_mv, previous_mv, following_mv, alive_mv, document_end_mv):
                 try:
                     if mv is not None:
                         mv.release()
