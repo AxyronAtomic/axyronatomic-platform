@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*"]
+    branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*", "mission/*"]
   pull_request:
 jobs:
   test:
@@ -65,3 +65,7 @@ jobs:
         run: python -m unittest discover -s tests/model-native -p 'test_*.py' -v
       - name: run real ingest-train-infer-evaluate smoke pipeline
         run: python tests/model-native/smoke_native_pipeline.py
+      - name: benchmark tokenizer V2 vs V4.1 vs V4.2 (standard corpus)
+        run: python tests/model-native/benchmark_tokenizer_v2_v4_2.py --sizes 20,100 --profile standard
+      - name: benchmark tokenizer V2 vs V4.1 vs V4.2 (diverse corpus)
+        run: python tests/model-native/benchmark_tokenizer_v2_v4_2.py --sizes 20,100 --profile diverse

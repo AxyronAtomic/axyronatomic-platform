@@ -75,6 +75,9 @@ def evaluate_splits(model, tokenizer, splits, *, device="cpu", context_length=No
             x = data[start:start + context_length].unsqueeze(0).to(device)
             y = data[start + 1:start + context_length + 1].unsqueeze(0).to(device)
             _, loss = model(x, y)
+            aux = getattr(model, "last_aux_loss", None)
+            if aux is not None:
+                loss = loss + aux
             total_loss += float(loss.item())
             windows += 1
         mean_loss = total_loss / windows

@@ -5,7 +5,8 @@ Criterios medibles y evidencia exigida. Ningún criterio se satisface por diseñ
 ## 1. Criterios por etapa
 
 ### CPU / infraestructura (actual)
-- [x] Tests unitarios, integración y regresión pasan en CPU: 266/266.
+- [x] Suite nativa CPU histórica de la misión V4.1: 337 tests OK en CI `43091924262` (commit `cac3a9814822602830273a192e83b1f509591933`).
+- [ ] Suite ampliada a 338 tests: CI pendiente de runner (`43095399661` y ejecuciones posteriores en cola); no marcar PASS hasta obtener conclusión `success`.
 - [x] Presets con conteo exacto y desviación < 5%.
 - [x] Pre-flight distingue PASS/BLOCKED/FAIL.
 - [x] KV cache equivale al forward completo (delta < `1e-4`).

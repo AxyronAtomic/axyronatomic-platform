@@ -5,6 +5,12 @@ import json
 
 from .dataset import ingest_jsonl, load_split_texts
 from .corpus import load_manifest, verify_manifest
+from .compact_manifest import (
+    ingest_jsonl_compact,
+    is_compact_manifest,
+    iter_compact_split,
+    verify_compact_manifest,
+)
 
 
 def _split(value: str) -> tuple[float, float, float]:
@@ -26,6 +32,7 @@ def main(argv=None):
     ingest.add_argument("--provenance", dest="default_provenance")
     ingest.add_argument("--authorization", dest="default_authorization")
     ingest.add_argument("--source", dest="default_source")
+    ingest.add_argument("--manifest-format", choices=("legacy", "compact"), default="compact")
     verify = sub.add_parser("verify", help="Verify a corpus manifest and print counts")
     verify.add_argument("--manifest", required=True)
     split = sub.add_parser("texts", help="Print a split as newline-separated texts")
@@ -43,15 +50,35 @@ def main(argv=None):
         ):
             if value:
                 defaults[key] = value
-        result = ingest_jsonl(args.jsonl, args.out_dir, seed=args.seed, split=args.split, defaults=defaults)
-        print(json.dumps({"ok": True, "manifest": result["manifest_path"], "counts": result["counts"]}, ensure_ascii=False))
+        if args.manifest_format == "compact":
+            result = ingest_jsonl_compact(args.jsonl, args.out_dir, seed=args.seed,
+                                          split=args.split, defaults=defaults)
+        else:
+            result = ingest_jsonl(args.jsonl, args.out_dir, seed=args.seed,
+                                  split=args.split, defaults=defaults)
+        print(json.dumps({"ok": True, "manifest": result["manifest_path"],
+                          "counts": result["counts"],
+                          "manifest_format": result.get("manifest_format", "legacy")},
+                         ensure_ascii=False))
     elif args.cmd == "verify":
-        manifest = load_manifest(args.manifest)
-        digest = verify_manifest(manifest)
-        print(json.dumps({"ok": True, "manifest_sha256": digest, "counts": manifest["counts"]}, ensure_ascii=False))
+        if is_compact_manifest(args.manifest):
+            report = verify_compact_manifest(args.manifest)
+            print(json.dumps({"ok": True, "manifest_sha256": report["manifest_sha256"],
+                              "counts": report["counts"],
+                              "manifest_format": report["format"],
+                              "verification": report["verification"]}, ensure_ascii=False))
+        else:
+            manifest = load_manifest(args.manifest)
+            digest = verify_manifest(manifest)
+            print(json.dumps({"ok": True, "manifest_sha256": digest, "counts": manifest["counts"],
+                              "manifest_format": "legacy"}, ensure_ascii=False))
     elif args.cmd == "texts":
-        for text in load_split_texts(args.manifest, args.split):
-            print(text)
+        if is_compact_manifest(args.manifest):
+            for row in iter_compact_split(args.manifest, args.split):
+                print(row["text"])
+        else:
+            for text in load_split_texts(args.manifest, args.split):
+                print(text)
 
 
 if __name__ == "__main__":

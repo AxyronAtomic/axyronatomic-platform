@@ -17,8 +17,8 @@ Estado a la fecha de la evidencia. Un bloqueador solo se cierra con evidencia, n
 | ID | Bloqueador | Estado | Desbloqueo |
 |---|---|---|---|
 | D1 | Sin corpus de producción autorizado | BLOCKED | Corpus con licencia/procedencia/autorización auditadas |
-| D2 | Sin tokenizer de 65.536 | BLOCKED | Entrenarlo sobre el corpus aprobado |
-| D3 | Dedup near-dup acotada | LIMITACIÓN | MinHash/LSH externo para corpus masivo |
+| D2 | Sin tokenizer de 65.536 entrenado/validado | BLOCKED | El algoritmo incremental ya lo soporta; falta entrenarlo sobre el corpus aprobado |
+| D3 | Dedup near-dup acotada | LIMITACIÓN | MinHash/LSH externo; en streaming se hace en preparación, no en el trainer |
 | D4 | Sin evaluación de calidad de datos | PENDIENTE | Muestreo y revisión humana |
 
 ## 3. Bloqueadores de arquitectura
@@ -49,6 +49,20 @@ Estado a la fecha de la evidencia. Un bloqueador solo se cierra con evidencia, n
 | E2 | Sin evidencia GPU | BLOCKED | Ejecución y registro |
 | E3 | Checkpoint smoke no representativo | LIMITACIÓN | No usarlo como modelo entrenado |
 
-## 6. Regla de desbloqueo
+## 6. Estado de remediación de software (2026-11-11)
+
+| ID | Bloqueador | Estado tras el ciclo | Nota |
+|---|---|---|---|
+| S1 | Corpus completo en memoria/tensor | CERRADO_EN_CPU | Manifiesto compacto sin textos + verificación JSONL progresiva; una ventana por vez |
+| S2 | Resume sin posición de datos | CERRADO_EN_CPU | `dataset_state` obligatorio, horizonte de scheduler persistido y resume DDP/Gloo probado |
+| S3 | Tokenizer O(vocab × corpus) | CERRADO_EN_CPU | BPE incremental; objetivo 65.536 soportado por algoritmo |
+| S4 | Bypass de preflight | CERRADO_EN_CPU | Flag eliminado; FAIL/BLOCKED detienen |
+| S5 | Falsos positivos gitleaks | CERRADO | 3 fingerprints exactos; 0 hallazgos en 783 commits previos; CI audita el commit correctivo |
+| S6 | Docker/GPU sin validar | ABIERTO | Imagen no construida; rueda CUDA efectiva no verificada |
+| S7 | Agotamiento desigual de streams por rank | CERRADO_EN_CPU | Plan previo con mínimo global, truncado de cola explícito, mismo número de microbatches y fallo coordinado antes de DDP; probado con Gloo de 2 procesos |
+
+Cerrar S1–S5 y S7 no cierra ningún bloqueador de GPU/datos de las secciones anteriores.
+
+## 7. Regla de desbloqueo
 
 Cada fila se cierra solo con artefacto verificable: log, hash, medición, checkpoint, informe. Un cambio de código no cierra un bloqueador de hardware. `250B` permanece bloqueado hasta cerrar H2–H4, D1–D2, A1–A5, O1–O4 y E2.

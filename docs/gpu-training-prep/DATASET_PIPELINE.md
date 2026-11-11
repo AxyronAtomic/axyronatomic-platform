@@ -2,6 +2,8 @@
 
 Código: `training/native/atomic_native/data_pipeline.py`, `corpus.py`, `dataset.py`. Estado: **PROBADO_EN_CPU**; sin corpus de producción cargado.
 
+> **Entrenamiento conectado (2026-11-11):** el flujo oficial usa `atomic-compact-corpus-manifest-v2` (sin textos) y verificación JSONL progresiva. `train_from_manifest` no carga el manifiesto legacy para compacto, resuelve `train.jsonl`/`validation.jsonl`, exige tokenizer preentrenado y entrena con `StreamingTokenWindows`/`StreamBatchIterator`: una ventana por vez, sharding por rank real, `dataset_state` en checkpoint y rechazo de archivos alterados por SHA-256.
+
 ## 1. Requisitos por documento
 
 Cada línea JSONL debe contener `id`, `text`, `source`, `license`, `provenance`, `authorization`. `authorization` debe ser una referencia verificable con esquema (`contract:`, `record:`, `permission:`, `grant:`, `https:`, `urn:`, `mailto:`, `doi:`), no una etiqueta genérica. La validación de forma **no** equivale a suficiencia legal.
@@ -14,7 +16,7 @@ Cada línea JSONL debe contener `id`, `text`, `source`, `license`, `provenance`,
 4. **Deduplicación** (`DeduplicationIndex`): hash exacto del texto normalizado y near-dup por Jaccard de shingles con umbral configurable. El índice está acotado en memoria; no es LSH global.
 5. **Tokenización** (`ByteBPETokenizer`) con separador de documento opcional.
 6. **Packing** (`pack_documents`): concatena documentos y corta ventanas de `sequence_length`, descartando el resto. El dataset deriva `x = tokens[i:i+L]`, `y = tokens[i+1:i+L+1]`.
-7. **Splits**: `corpus.build_manifest` asigna train/validation/test de forma determinista y `dataset.assert_no_contamination` prohíbe ids o textos compartidos.
+7. **Splits**: el flujo compacto (`compact_manifest.ingest_jsonl_compact`) asigna train/validation/test por umbral determinista de SHA-256, escribe los JSONL y produce un manifiesto sin textos con hashes/conteos. El flujo legacy `corpus.build_manifest` sigue disponible para fixtures pequeños. La verificación compacta detecta ids y textos duplicados dentro y entre splits mediante un índice SQLite temporal.
 8. **Dataloaders**: `PackedTokenDataset` (map-style) o `StreamingPackedDataset` (iterable, sharding por rank y worker, buffer de shuffle).
 9. **Caché**: `save_packed_corpus`/`load_packed_corpus` con SHA-256; escritura atómica.
 10. **Manifiesto de pipeline** (`build_pipeline_manifest`): une `code_sha`, hash de tokenizer, split, tokens, secuencias, hash del manifiesto de corpus y hash del contenido empaquetado.
@@ -58,15 +60,20 @@ manifest = build_pipeline_manifest(packed, split="train", code_sha=git_sha,
 Training con streaming:
 
 ```python
-from atomic_native.data_pipeline import StreamingPackedDataset
-dataset = StreamingPackedDataset("authorized.jsonl", tokenizer, 8192,
-                                 shuffle_buffer=10000, rank=rank, world_size=world_size)
+from atomic_native.data_pipeline import resolve_stream_source, StreamingTokenWindows
+
+train_spec = resolve_stream_source(manifest_path, manifest, "train", tokenizer, 8192,
+                                   rank=rank, world_size=world_size)
+stream = StreamingTokenWindows(train_spec, tokenizer)  # una ventana materializada por vez
+# iter_sharded_documents(): index % world_size == rank, unión completa y sin solape
 ```
+
+`StreamingPackedDataset` sigue disponible para ingestas independientes con shuffle. El trainer oficial usa orden de archivo para que el resume sea exacto.
 
 ## 5. Límites
 
 - No se descarga ningún dataset; el operador aporta archivos locales autorizados.
 - El tokenizer de producción (65.536) debe entrenarse sobre el corpus aprobado; un corpus pequeño no alcanza ese vocabulario.
-- La deduplicación near-dup es heurística y acotada; para corpus masivos se recomienda MinHash/LSH externo verificable.
+- La deduplicación near-dup es heurística y acotada; para corpus masivos se recomienda MinHash/LSH externo verificable. En streaming está desactivada por defecto para mantener memoria acotada y orden determinista; debe hacerse en la etapa de preparación.
 - El registro es local; para producción se debe respaldar junto con los checkpoints.
 - Cualquier cambio de datos exige nueva versión de manifiesto; nunca se sobrescribe una versión histórica.

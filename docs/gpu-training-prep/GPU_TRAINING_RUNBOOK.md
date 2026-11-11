@@ -33,7 +33,9 @@ PYTHONPATH=training/native python3 -m atomic_native.train_cli \
 - `BLOCKED`: falta un requisito obligatorio (datos, tokenizer, preset bloqueado).
 - `FAIL`: condición inválida (precisión sin CUDA, tokenizer incompatible, memoria insuficiente).
 
-Corregir antes de continuar. `--allow-preflight-blockers` existe solo para una ejecución explícitamente autorizada y **no** desbloquea 250B.
+Corregir antes de continuar. **No existe flag para omitir bloqueadores**: FAIL/BLOCKED detienen el proceso. `250B` permanece bloqueado incluso con un reporte PASS.
+
+El entrenamiento usa streaming por defecto. El flujo recomendado es generar el corpus con `dataset_cli ingest --manifest-format compact`, que produce `manifest.json` v2 sin textos y JSONL con SHA-256/conteos. `train_from_manifest` exige tokenizer preentrenado en este flujo y no vuelve a cargar el manifiesto legacy. `--no-streaming` queda reservado para fixtures pequeños auditados. Para reanudar un run interrumpido, usar el mismo `--scheduler-total-steps` que el run original; un horizonte distinto se rechaza.
 
 ## 3. Smoke obligatorio
 
@@ -80,7 +82,7 @@ Subir en orden: 1B → 3B → 7B → 14B → 32B → 70B → 120B. No saltar. Pa
 ## 7. Interrupción y reanudación
 
 - Interrupción manual o de tiempo: `checkpoint-interrupt.pt`.
-- Reanudar con `--resume <ruta>`; el trainer valida config, tokenizer, corpus, RNG y linaje.
+- Reanudar con `--resume <ruta>`; el trainer valida config, tokenizer, corpus, RNG, linaje y `dataset_state` (ventanas consumidas y huella de la fuente).
 - FSDP resume no está verificado: el trainer lo rechaza explícitamente.
 - Nunca sobrescribir un checkpoint histórico; usar nuevo directorio o nombre versionado.
 

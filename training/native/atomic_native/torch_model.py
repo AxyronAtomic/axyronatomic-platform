@@ -1,14 +1,16 @@
-"""Native PyTorch decoder-only Transformer for AXYRON ATOMIC — Autonomous Evolution Engine.
+"""Native PyTorch decoder-only Transformer/MoE for AXYRON ATOMIC — Autonomous Evolution Engine.
 
 Every parameter is initialized locally from a deterministic normal distribution.
 This module never loads pretrained weights, adapters, teachers, or external tokenizers.
 
-Architecture v2 options are opt-in; the defaults reproduce the original v1 model
-exactly so existing configurations and checkpoints remain compatible:
+Architecture options are opt-in; dense defaults reproduce the original v1 model
+exactly so existing dense configurations and checkpoints remain compatible:
 
 * position encoding: learned absolute (default) or RoPE (with linear/NTK/dynamic scaling)
 * normalization: LayerNorm (default) or RMSNorm
-* feed-forward: GELU MLP (default) or SwiGLU
+* feed-forward: GELU MLP (default), SwiGLU, or sparse Mixture-of-Experts
+* MoE: router top-k over routed experts, optional shared experts, auxiliary
+  load-balance/z-loss, and per-forward router metrics (disabled by default)
 * attention: multi-head (default) or grouped-query (``n_kv_heads``)
 * LM head: untied (default) or tied embeddings
 * inference: incremental KV cache (not used during training)
@@ -251,6 +253,120 @@ def build_mlp(config, d_model, d_ff, dropout):
     raise ValueError("invalid_mlp_type")
 
 
+class MoeFeedForward(nn.Module):
+    """Sparse MoE FFN with top-k routed experts and optional shared experts."""
+
+    def __init__(self, config):
+        super().__init__()
+        if not config.uses_moe:
+            raise ValueError("moe_feed_forward_requires_routed_experts")
+        self.n_routed_experts = int(config.n_routed_experts)
+        self.n_shared_experts = int(getattr(config, "n_shared_experts", 0) or 0)
+        self.n_activated_experts = int(config.n_activated_experts)
+        self.aux_loss_coef = float(getattr(config, "moe_router_aux_loss_coef", 0.01))
+        self.z_loss_coef = float(getattr(config, "moe_router_z_loss_coef", 0.0))
+        self.jitter_noise = float(getattr(config, "moe_jitter_noise", 0.0))
+        self.capacity_factor = float(getattr(config, "moe_expert_capacity_factor", 0.0))
+        self.normalize_expert_weights = bool(getattr(config, "moe_normalize_expert_weights", True))
+        self.router = nn.Linear(config.d_model, self.n_routed_experts, bias=bool(getattr(config, "moe_router_bias", False)))
+        self.routed_experts = nn.ModuleList([
+            build_mlp(config, config.d_model, config.d_ff, config.dropout)
+            for _ in range(self.n_routed_experts)
+        ])
+        self.shared_experts = nn.ModuleList([
+            build_mlp(config, config.d_model, config.d_ff, config.dropout)
+            for _ in range(self.n_shared_experts)
+        ])
+        self.last_aux_loss = None
+        self.last_router_metrics = None
+
+    def _init_metrics(self, device, dtype):
+        zero = torch.zeros((), device=device, dtype=dtype)
+        return {
+            "router_aux_loss": zero,
+            "router_z_loss": zero,
+            "router_tokens": torch.zeros((), device=device, dtype=torch.float32),
+            "router_dropped_tokens": torch.zeros((), device=device, dtype=torch.float32),
+            "routed_expert_counts": torch.zeros(self.n_routed_experts, device=device, dtype=torch.float32),
+            "routed_expert_prob_mass": torch.zeros(self.n_routed_experts, device=device, dtype=torch.float32),
+        }
+
+    def forward(self, x):
+        flat = x.reshape(-1, x.shape[-1])
+        token_count = flat.shape[0]
+        dtype = x.dtype
+        if token_count == 0:
+            self.last_aux_loss = x.new_zeros(())
+            self.last_router_metrics = self._init_metrics(x.device, dtype)
+            return x
+
+        router_input = flat
+        if self.training and self.jitter_noise > 0.0:
+            low = 1.0 - self.jitter_noise
+            high = 1.0 + self.jitter_noise
+            router_input = router_input * (low + (high - low) * torch.rand_like(router_input))
+
+        logits = self.router(router_input.float())
+        probs = torch.softmax(logits, dim=-1)
+        topk_probs, topk_indices = torch.topk(probs, k=self.n_activated_experts, dim=-1)
+        if self.normalize_expert_weights:
+            weights = topk_probs / topk_probs.sum(dim=-1, keepdim=True).clamp_min(1e-9)
+        else:
+            weights = topk_probs
+        weights = weights.to(dtype)
+
+        combined = x.new_zeros(flat.shape)
+        if self.n_shared_experts:
+            for expert in self.shared_experts:
+                combined = combined + expert(flat).to(dtype)
+
+        expert_counts = torch.zeros(self.n_routed_experts, device=x.device, dtype=torch.float32)
+        dropped = torch.zeros((), device=x.device, dtype=torch.float32)
+        capacity = None
+        if self.capacity_factor > 0.0:
+            capacity = max(1, int(math.ceil(self.capacity_factor * token_count * self.n_activated_experts / self.n_routed_experts)))
+
+        for expert_index, expert in enumerate(self.routed_experts):
+            token_positions, slot_positions = torch.where(topk_indices == expert_index)
+            if token_positions.numel() == 0:
+                continue
+            if capacity is not None and token_positions.numel() > capacity:
+                keep = torch.randperm(token_positions.numel(), device=x.device)[:capacity]
+                dropped = dropped + float(token_positions.numel() - capacity)
+                token_positions = token_positions[keep]
+                slot_positions = slot_positions[keep]
+            if token_positions.numel() == 0:
+                continue
+            expert_counts[expert_index] = float(token_positions.numel())
+            expert_input = flat.index_select(0, token_positions)
+            expert_output = expert(expert_input).to(dtype)
+            expert_weight = weights[token_positions, slot_positions].unsqueeze(-1)
+            combined.index_add_(0, token_positions, expert_output * expert_weight)
+
+        importance = probs.mean(dim=0)
+        load = expert_counts / max(1.0, float(token_count))
+        aux_loss = (float(self.n_routed_experts) * (importance * load).sum()).to(dtype)
+        z_loss = torch.logsumexp(logits, dim=-1).pow(2).mean().to(dtype)
+        total_aux = aux_loss * self.aux_loss_coef + z_loss * self.z_loss_coef
+
+        self.last_aux_loss = total_aux
+        self.last_router_metrics = {
+            "router_aux_loss": aux_loss.detach(),
+            "router_z_loss": z_loss.detach(),
+            "router_tokens": torch.tensor(float(token_count), device=x.device),
+            "router_dropped_tokens": dropped.detach(),
+            "routed_expert_counts": expert_counts.detach(),
+            "routed_expert_prob_mass": importance.detach() * float(token_count),
+        }
+        return combined.view_as(x)
+
+
+def build_feed_forward(config):
+    if config.uses_moe:
+        return MoeFeedForward(config)
+    return build_mlp(config, config.d_model, config.d_ff, config.dropout)
+
+
 class TransformerBlock(nn.Module):
     def __init__(self, config, d_model, n_heads, d_ff, dropout, attention_backend="sdpa"):
         super().__init__()
@@ -262,11 +378,11 @@ class TransformerBlock(nn.Module):
         )
         self.attention_backend_effective = "scaled_dot_product_attention_dispatch_not_verified"
         self.norm2 = build_norm(config, d_model)
-        self.ff = build_mlp(config, d_model, d_ff, dropout)
+        self.ff = build_feed_forward(config)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x, cos=None, sin=None, past_kv=None, use_cache=False):
-        attn_out, present = self.attn(x, cos=cos, sin=sin, past_kv=past_kv, use_cache=use_cache)
+        attn_out, present = self.attn(self.norm1(x), cos=cos, sin=sin, past_kv=past_kv, use_cache=use_cache)
         x = x + self.dropout(attn_out)
         x = x + self.dropout(self.ff(self.norm2(x)))
         return x, present
@@ -315,6 +431,43 @@ class AtomicTorchDecoder(nn.Module):
         finally:
             torch.random.set_rng_state(rng_state)
         self.native_random_init = True
+        self.last_aux_loss = None
+        self.last_router_metrics = None
+
+    def parameter_count(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
+
+    def total_parameter_count(self) -> int:
+        return self.parameter_count()
+
+    def active_parameter_count(self) -> int:
+        return int(self.config.active_parameter_count())
+
+    def parameter_accounting(self) -> dict:
+        accounting = self.config.parameter_accounting()
+        accounting["realized_total_parameters"] = int(self.parameter_count())
+        return accounting
+
+    def router_metrics(self):
+        if not self.config.uses_moe:
+            return None
+        metrics = []
+        for index, block in enumerate(self.blocks):
+            ff = getattr(block, "ff", None)
+            data = getattr(ff, "last_router_metrics", None)
+            if data is None:
+                continue
+            row = {"layer": index}
+            for key, value in data.items():
+                if isinstance(value, torch.Tensor):
+                    if value.numel() == 1:
+                        row[key] = float(value.detach().float().cpu().item())
+                    else:
+                        row[key] = [float(v) for v in value.detach().float().cpu().tolist()]
+                else:
+                    row[key] = value
+            metrics.append(row)
+        return metrics or None
 
     def _init_weights(self, module):
         std = self.config.init_std
@@ -324,9 +477,6 @@ class AtomicTorchDecoder(nn.Module):
                 nn.init.zeros_(module.bias)
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=std)
-
-    def parameter_count(self) -> int:
-        return sum(parameter.numel() for parameter in self.parameters())
 
     def _logits(self, hidden):
         if self.lm_head is not None:
@@ -354,6 +504,24 @@ class AtomicTorchDecoder(nn.Module):
         if input_ids.numel() and (int(input_ids.min()) < 0 or int(input_ids.max()) >= self.config.vocab_size):
             raise ValueError("input_ids_out_of_vocab_range")
 
+    def _collect_aux_loss(self, device, dtype):
+        aux = None
+        if not self.config.uses_moe:
+            self.last_aux_loss = None
+            self.last_router_metrics = None
+            return None
+        for block in self.blocks:
+            ff = getattr(block, "ff", None)
+            value = getattr(ff, "last_aux_loss", None)
+            if value is None:
+                continue
+            aux = value if aux is None else (aux + value)
+        if aux is None:
+            aux = torch.zeros((), device=device, dtype=dtype)
+        self.last_aux_loss = aux
+        self.last_router_metrics = self.router_metrics()
+        return aux
+
     def forward_with_cache(self, input_ids, past_key_values=None, use_cache=False):
         self._validate_input_ids(input_ids)
         past_len = 0
@@ -363,18 +531,36 @@ class AtomicTorchDecoder(nn.Module):
             raise ValueError("sequence_exceeds_context_length")
         x, cos, sin = self._embed(input_ids, past_len=past_len)
         present = [] if use_cache else None
+        aux = None
         for index, block in enumerate(self.blocks):
             past = past_key_values[index] if past_key_values is not None else None
             if self.gradient_checkpointing and self.training and past is None and not use_cache:
                 def _run_block(hidden, _block=block):
-                    return _block(hidden, cos=cos, sin=sin, past_kv=None, use_cache=False)[0]
-                x = torch.utils.checkpoint.checkpoint(_run_block, x, use_reentrant=False)
+                    out, _present = _block(hidden, cos=cos, sin=sin, past_kv=None, use_cache=False)
+                    block_aux = getattr(_block.ff, "last_aux_loss", None)
+                    if block_aux is None:
+                        block_aux = hidden.new_zeros(())
+                    return out, block_aux
+                x, block_aux = torch.utils.checkpoint.checkpoint(_run_block, x, use_reentrant=False)
+                aux = block_aux if aux is None else (aux + block_aux)
                 layer_present = None
             else:
                 x, layer_present = block(x, cos=cos, sin=sin, past_kv=past, use_cache=use_cache)
+                block_aux = getattr(block.ff, "last_aux_loss", None)
+                if block_aux is not None:
+                    aux = block_aux if aux is None else (aux + block_aux)
             if use_cache:
                 present.append(layer_present)
-        logits = self._logits(self.final_norm(x))
+        hidden = self.final_norm(x)
+        logits = self._logits(hidden)
+        if self.config.uses_moe:
+            if aux is None:
+                aux = hidden.new_zeros(())
+            self.last_aux_loss = aux
+            self.last_router_metrics = self.router_metrics()
+        else:
+            self.last_aux_loss = None
+            self.last_router_metrics = None
         return logits, present
 
     def forward(self, input_ids, targets=None):

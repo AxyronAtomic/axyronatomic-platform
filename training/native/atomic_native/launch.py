@@ -23,6 +23,7 @@ from .scaling import SCALE_ORDER, get_preset, estimate_preset_resources, static_
 from .providers import hardware_requirement
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
+from .compact_manifest import is_compact_manifest, load_compact_manifest, verify_compact_manifest
 
 PROFILE_SCHEMA = "atomic-launch-profile-v1"
 
@@ -252,11 +253,19 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         add("dataset_manifest", "FAIL", f"manifest not found: {manifest_path}")
     else:
         try:
-            manifest = load_manifest(manifest_path)
-            verify_manifest(manifest)
-            assert_no_contamination(manifest)
-            add("dataset_manifest", "PASS",
-                f"verified, train={manifest['counts']['train']} validation={manifest['counts']['validation']}")
+            if is_compact_manifest(manifest_path):
+                verification = verify_compact_manifest(manifest_path)
+                counts = verification["counts"]
+                manifest = {"counts": counts}
+                add("dataset_manifest", "PASS",
+                    "compact manifest verified progressively, "
+                    f"train={counts['train']} validation={counts['validation']}")
+            else:
+                manifest = load_manifest(manifest_path)
+                verify_manifest(manifest)
+                assert_no_contamination(manifest)
+                add("dataset_manifest", "PASS",
+                    f"verified legacy manifest, train={manifest['counts']['train']} validation={manifest['counts']['validation']}")
         except ValueError as exc:
             add("dataset_manifest", "FAIL", f"manifest verification failed: {exc}")
 

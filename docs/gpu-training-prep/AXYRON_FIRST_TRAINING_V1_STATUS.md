@@ -1,0 +1,227 @@
+# AXYRON FIRST TRAINING V1 — estado de preparación y validación (CPU)
+
+**Nombre oficial:** AXYRON ATOMIC — Autonomous Evolution Engine
+**Rama de trabajo:** `mission/axyron-first-training-v1-prep`
+**Base:** commit PR60 `5a3368fb02a8c682a5cf46968f66db136e2131ce` (`fix/gpu-preflight-streaming-remediation`)
+**Fecha de evidencia local:** 2026-11-11 (entorno de ejecución, CPU)
+**Alcance:** primer entrenamiento experimental reproducible y verificable desde inicialización aleatoria con arquitectura MoE nativa reducida. **No** es entrenamiento definitivo 250B ni validación 125K.
+
+## Identidad y especialización oficial (visión y planificación)
+
+AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo propio con tres áreas centrales de especialización objetivo:
+
+1. **Ingeniería de software** (objetivo de especialización, planificado): diseño y arquitectura de software; programación y generación de código; depuración y análisis de errores; refactorización y mantenimiento; pruebas, calidad y verificación de código; sistemas distribuidos, infraestructura y bases de datos; análisis de repositorios y razonamiento técnico.
+2. **Ciberseguridad defensiva** (objetivo de especialización, planificado): análisis de vulnerabilidades; auditoría de código y aplicaciones; seguridad de redes, sistemas y APIs; modelado de amenazas; detección y análisis de incidentes; hardening y mitigación; desarrollo seguro y análisis de malware con finalidad defensiva.
+3. **Razonamiento avanzado basado en evidencia** (objetivo de especialización, planificado; **no capacidad conseguida**): razonamiento lógico y técnico de múltiples etapas; descomposición de problemas complejos; análisis de hipótesis y alternativas; verificación de resultados; detección de contradicciones; identificación de incertidumbre y límites; decisiones fundamentadas en datos, pruebas y evidencia verificable. Deberá desarrollarse, entrenarse y evaluarse.
+
+**Clasificación de estado (documental):**
+- **Capacidades implementadas (parcial/experimental):** componentes nativos del pipeline (MoE reducida, tokenizer BPE propio, ingesta/manifiesto compacto y streaming, trainer/eval/checkpoint/resume, estimación/growth), integrados para experimento CPU reducido.
+- **Capacidades probadas (evidencia CPU limitada):** suites históricas V1/V2/V4 y suite nativa V4.1 con **337 tests OK** en CI; comparación diferencial V2/V4.1 y benchmark CPU de cinco tamaños superados. La corrección de frontera está validada en los casos probados, pero la penalización temporal cercana a 19–20× y la falta de corpus real mantienen el tokenizer fuera de producción. E2E CPU con corpus sintético, sin evidencia de calidad de dominio.
+- **Capacidades planificadas:** ampliación de datos/evaluaciones de dominio, tokenizer/corpus de producción autorizados, endurecimiento distribuido y runbooks operativos.
+- **Objetivos futuros (no implementados ni validados):** modelo nativo propio entrenado desde cero sin modelos externos como base/profesor/fuente de pesos/destilación; arquitectura MoE 250B parámetros totales; objetivo exploratorio de 12–20B parámetros activos por token; contexto 125K; autoaprendizaje y evolución continua con controles de calidad y seguridad; migración futura fuera del VPS actual (sin nuevas dependencias permanentes en esta misión). Se conserva la separación respecto a ATOMIC 1.1.
+
+## Clasificación honesta
+
+| Área | Estado | Evidencia |
+|---|---|---|
+| Mitigación TOCTOU manifiesto compacto (PR60) | IMPLEMENTADO / PROBADO en CPU | `CompactManifestPathSecurityTests`, suite nativa, gitleaks 0; residual en plataformas sin introspección de descriptor de `/proc/self/fd` documentado previamente. |
+| Arquitectura MoE nativa (router top-k, expertos enrutados/compartidos, aux load-balance + z-loss, métricas router, contabilidad total/activa) | IMPLEMENTADO / PROBADO en CPU (config pequeña) | `AtomicModelConfig`/`MoeFeedForward`/`AtomicTorchDecoder`, forward con aux loss, contabilidad total/activa, E2E (290368/192064, 4 routed+1 shared, top-2). V2: `growth.py` corregido para MoE (`routed_experts`/`shared_experts`, RoPE/tied-head compatibles) con zero-residual preservado y pruebas de crecimiento denso/MoE (routed+shared, fwd/bwd, pesos previos intactos). |
+| Compatibilidad densa existente | PROBADO (histórico V1/V2 y vigente) | Suite nativa histórica V1/V2/V4; suite de misión V4.1: **337 tests OK** en CI antes del test adicional de chunk boundary. |
+| Tokenizer propio (byte-level BPE nativo) entrenado desde split train, guardado y recarga | VALIDADO DIFERENCIALMENTE EN CASOS PROBADOS; NO PRODUCCIÓN | V4.1 compara merges/hash/vocabulario/IDs/encode/decode/save/load contra V2; suite de 337 tests OK y benchmark 20/100/500/1000/2000 docs con hashes idénticos. Tiempo V4.1 ~18,8×–20,2× mayor; corpus real y vocabulario 65.536 pendientes. |
+| Flujo corpus/manifiesto compacto + streaming + `train_from_manifest` | PROBADO en CPU | Ingesta compacta determinista (hash-id threshold) `7/2/3` train/val/test; `streaming=True`, `end_to_end_streaming=True`, `corpus_verified=True`, `test_split_used_for_training=False`. |
+| Entrenador (autoregresivo next-token CE, aux MoE, AdamW, scheduler/warmup, grad accum, clipping, evaluación, métricas, checkpoints periódicos) | PROBADO en CPU (fp32, grad ckpt no ejercitado en esta corrida) | Corrida E2E 8 pasos, history con train/val por intervalos, checkpoints `checkpoint-4.pt`/`checkpoint-last.pt` y manifiestos. Mixed precision/grad checkpointing: rutas existentes en código, **no verificadas en GPU** en esta misión. |
+| Reanudación completa (modelo/optimizer/scheduler/step/estado dataset streaming/RNG según contrato estricto del checkpoint) | PROBADO en CPU | Reanudación desde paso 8 con `scheduler_total_steps=12` hasta paso 12 (`resumed_from_step=8`), checkpoint recargable, inferencia posterior válida. |
+| Aprendizaje observable en corrida experimental mínima | PROBADO (evidencia limitada, corpus sintético pequeño) | Pérdida train 5.473→5.355 y val 5.769→5.769 (8 pasos, batch 1, ctx 16, corpus prueba); **42/42 tensores cambiaron** vs init fresca; inferencia finita y decodificación válida. No se afirma convergencia, calidad lingüística ni mejora generalizable. |
+| Integración AEE (10 motores) en ciclo autónomo real con aprobación/evolución de pesos controlada | PARCIAL / NO VALIDADO extremo a extremo en esta misión | Motores/documentación existentes en repo; esta misión validó pipeline de entrenamiento/registro/checkpoint/resume, no un ciclo autónomo completo de investigación→aprendizaje→evaluación→aprobación→evolución→recuperación en producción. |
+| DDP/FSDP/NCCL/expert parallel/tensor-pipeline parallel multi-GPU/multi-nodo | PENDIENTE / BLOQUEADO por hardware | Interfaces/config presentes en partes del código base; sin pruebas reales de ejecución distribuida en esta misión. |
+| 125K contexto medido en hardware real | PENDIENTE / BLOQUEADO | RoPE/escalado configurables; sin validación de memoria/throughput/calidad a 125K. |
+| Objetivo 250B parámetros (entrenamiento, memoria, throughput, coste) | DISEÑO/CONFIGURACIÓN PARCIAL, NO VERIFICADO | Presets densos existentes y preset 250B **locked** en `scaling.py/launch.py`; contabilidad MoE añadida en config/estimación base, pero no existe preset MoE 250B validado ni evidencia de ejecución. |
+| Tokenizer producción 65.536 con corpus autorizado | PENDIENTE | Objetivo configurable documentado; no entrenado/validado con corpus de producción autorizado. |
+| Corpus autorizado de producción (ciberseguridad/ingeniería de software) | PENDIENTE | Solo fixture sintético pequeño de prueba en `data/test/axyron_first_training_v1/corpus.jsonl`. |
+
+## Evidencia reproducible (CPU, `/tmp/ax-venv`, torch 2.15.0+cpu, Python 3.12.3)
+
+- **CI V4.1 + benchmark (GitHub Actions, 2026-11-11):** commit `cac3a9814822602830273a192e83b1f509591933`; suite nativa **337 tests en 97.141 s, OK**; smoke pipeline `ok: true`, `corpus_verified: true`, `integrity_verified: true`, `test_split_used_for_training: false`, paso 2, checkpoint `checkpoint-last.pt`; benchmark comparativo V2/V4.1 completado en 20/100/500/1000/2000 documentos, hash/merges idénticos en todos los tamaños. Run: [GitHub Actions 43091924262](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/43091924262). Job general success. Esta CI no sustituye evaluación de calidad ni valida corpus de producción.
+
+- **Suite nativa V1 (histórica, misión/commit `2edde61`):** `PYTHONPATH=training/native /tmp/ax-venv/bin/python3 -m unittest discover -s tests/model-native -p 'test_*.py'` → **Ran 319 tests in ~77s, OK**.
+- **Suite nativa V2 (corrección/commit `1eb7a3a5` completo):** mismo comando → **Ran 322 tests in ~79s, OK** (incluye pruebas adicionales de crecimiento MoE/denso).
+- **Calidad/sintaxis:** `python3 -m compileall -q training/native/atomic_native tests/model-native` OK; `git diff --check` sin salida.
+- **Secret scanning:** `gitleaks detect --source . --redact --no-banner --exit-code 1` → **791 commits scanned, 524ms, no leaks found**.
+- **E2E V1 (experimental, CPU, `/tmp/axyron_first_training_v1_e2e`, histórico):** ingesta compacta, tokenizer train-only, streaming, init aleatoria MoE (290368/192064), 8 pasos + eval, checkpoint, resume +4 (scheduler 12), pesos cambiados 42/42, inferencia finita. Resultado observado (corpus sintético pequeño, no generalizable): train 5.473058700561523→5.355496883392334, val 5.769231796264648→5.768762111663818, final batch loss 5.740609169006348.
+- **E2E V2 (experimental, CPU, `/tmp/axyron_first_training_v1_e2e_v2`, sin sobrescribir evidencia anterior):** repetición con correcciones V2; métricas/pasos funcionales reproducidos (mismos valores observados) y run/resume SHA `b0ff3147...`/`ba5f1c27...` distintos a V1 por metadatos de ejecución. **No se declara mejora de calidad.**
+- **V4 (histórico, no equivalente):** los datos de rendimiento old/V4 se conservan en `TOKENIZER_SCALABILITY_V4_REPORT.md`, pero V4 tenía un defecto de fronteras entre documentos y sus hashes coincidentes en muestras no prueban corrección general.
+- **V4.1 (CPU, validación diferencial):** benchmark independiente V2/V4.1 (20→2000 docs, vocab 300): tracemalloc V2 1,087→98,320 MB vs V4.1 **0,149→1,239 MB**; RSS V2 23.652→284.632 KiB vs V4.1 21.380→26.904 KiB; tmp disk V4.1 46.620 B→4.716.460 B; tiempo V2 0,078→10,162 s vs V4.1 1,577→201,384 s (~18,8×–20,2× más lento). Hash/44 merges idénticos en cinco tamaños; roundtrip OK. Corpus sintético; no RAM total estrictamente constante. Ver `TOKENIZER_SCALABILITY_V4_1_REPORT.md`.
+
+## Archivos modificados/creados durante la misión (histórico)
+
+- Modificados: `training/native/atomic_native/config.py`, `training/native/atomic_native/torch_model.py`, `training/native/atomic_native/torch_train.py`, `training/native/atomic_native/evaluate.py`, `training/native/atomic_native/growth.py`, `training/native/atomic_native/resource_estimate.py`, `tests/model-native/test_compact_streaming.py`.
+- Nuevos al inicio de la misión: `configs/training_axyron_first_training_v1.json`, `data/test/axyron_first_training_v1/corpus.jsonl`, `docs/gpu-training-prep/AXYRON_FIRST_TRAINING_V1_STATUS.md`. Los cambios de esta misión están versionados en la rama de trabajo; no implica que se hayan fusionado en `main`.
+
+## Criterios de aceptación de la misión
+
+| Criterio | Estado |
+|---|---|
+| Arquitectura MoE reducida funciona | **CUMPLIDO (CPU, escala reducida)** |
+| Tokenizer propio funciona | **VALIDADO DIFERENCIALMENTE EN CASOS PROBADOS; NO PRODUCCIÓN** (337 tests + benchmark V2/V4.1) |
+| Flujo de corpus y streaming funciona | **CUMPLIDO (compacto, verificado, streaming E2E)** |
+| Trainer completa ejecución real en CPU | **CUMPLIDO** |
+| Evaluación inicial y final existe | **CUMPLIDO** (history/eval por intervalos en corrida) |
+| Checkpoints se guardan correctamente | **CUMPLIDO** |
+| Reanudación funciona | **CUMPLIDO** (con horizonte scheduler coherente) |
+| Pruebas correspondientes pasan | **CUMPLIDO** (V1: 319; V2: 322; V4: 333 históricos; V4.1: **337/337** en la CI de benchmark, CPU) |
+| Documentación reproducible | **PARCIAL** (este estado + config existente; faltan guías detalladas de hardware/GPU/deploy/migración ampliadas y docs AEE/250B/125K completas) |
+| Resultados y limitaciones documentados | **CUMPLIDO** |
+
+**Conclusión:** la misión deja demostrado en CPU un pipeline experimental `axyron_first_training_v1` funcional (MoE reducida, tokenizer propio, streaming compacto, train/eval/checkpoint/resume/inferencia) con evidencia real y limitaciones explícitas. **No** declara preparación para 250B, 125K medido, multi-GPU/nodo, corpus/tokenizer de producción ni autonomía AEE completa.
+
+## Porcentajes finales (separados, estimación honesta basada en evidencia disponible)
+
+1. **Implementación del sistema:** 69% — incluye correcciones V2 y V4 (tokenizer con estado secuencial disk-backed/mmapeado y tracemalloc acotada en entrenamiento, con coste temporal mayor); sin cambio sustancial de alcance global (faltan distribuido real, optimización adicional de rendimiento tokenizer/producción 65.536, expert parallel, presets MoE escalables validados, AEE autónoma completa, 250B/125K).
+2. **Funcionalidad verificada:** V1: 42% (319 tests, E2E v1). V2: 44% (322 tests, crecimiento MoE/denso y E2E v2). **V4.1: 46%** (337 tests, equivalencia diferencial en corpus de prueba y benchmark CPU 20→2000 docs; integración compacta/pipeline preservada). El porcentaje global se mantiene porque los hitos de sistema pendientes pesan mucho más que esta corrección. Sin verificación GPU real, BF16/FP16, NCCL, multi-GPU/nodo, FSDP real, 125K medido, corpus/tokenizer producción 65.536, calidad de modelo entrenado.
+3. **Preparación para el primer entrenamiento experimental:** 82% — pipeline reproducible CPU demostrado con corpus sintético autorizado de prueba; pendiente: corpus autorizado real representativo, ajuste de hiperparámetros, corrida experimental más larga/monitoreada y documentación operativa ampliada.
+4. **Preparación para el entrenamiento definitivo de 250B:** 12% — diseño/contabilidad/interfaces parciales y preset 250B bloqueado; faltan arquitectura MoE 250B concreta validada, paralelismo real, datos/tokenizer producción, infraestructura multi-nodo, mediciones de memoria/throughput/coste y gates de aceptación.
+
+> Los objetivos futuros (modelo nativo desde cero sin modelos externos, MoE 250B, 12–20B activos por token exploratorio, 125K, autoaprendizaje/evolución con controles, especialización en ingeniería de software, ciberseguridad defensiva y razonamiento avanzado basado en evidencia) se mantienen como **metas no implementadas ni validadas**.
+
+## Correcciones V2 (auditoría)
+
+| Hallazgo | Corrección | Verificación |
+|---|---|---|
+| Incompatibilidad `growth.py` con MoE (`ff.experts` inexistente; `MoeFeedForward` usa `routed_experts`/`shared_experts`) y casos RoPE/tied-head | `growth.py` actualizado: copia condicional de `position_embedding`/`lm_head`, zero-residual por tipo de FFN (GELU seq, SwiGLU `.down`, MoE `routed_experts`+`shared_experts`) preservando router/top-k/config; compatibilidad densa mantenida. | `test_native_growth` ampliado (11 tests): crecimiento denso, MoE routed+shared, preservación de salida zero-residual, pesos previos intactos, dims/contabilidad, forward+backward post-growth. Suite completa 322 OK. |
+| Consumo de memoria del tokenizer (`train()` streaming de entrada pero acumula estructuras internas) | Investigación y medición progresiva; no se declara memoria constante. Se documentan estructuras dominantes, límites y propuesta técnica incremental. | Mediciones reproducibles (misma semilla/hash estable `d1c996...`), determinismo, generador, save/reload, separación train-only, vacío/inválidos. |
+| Nombre de rama incorrecto en documentación | Corregido a `mission/axyron-first-training-v1-prep` en `AXYRON_FIRST_TRAINING_V1_STATUS.md`; evidencia V2 añadida. | `git diff --check` OK. |
+
+### Mediciones de memoria del tokenizer (ByteBPETokenizer.train, CPU, corpus sintético progresivo, vocab 300)
+
+**Histórico V2 (pre-V4, implementación in-memory, evidencia conservada):** entrada iterable pero estado global en heap Python (`values/previous/following` arrays, `alive`, `pair_counts`, `pair_nodes`), crecimiento ~lineal. Muestra representativa V2: 20→2000 docs (4170→420890 UTF-8 bytes), tracemalloc pico 1.489→140.982 MB, RSS máx 21356→440172 kB, hash estable `d1c99617102a`.
+
+**V4 (corrección Misión V4, `e1e2165`→commit V4):** estado secuencial del corpus en archivos temporales mmapeados (`values/previous/following/alive`, ~13 B/token ingerido) y recomputación determinista de `pair_counts` por escaneo en cada merge (sin `pair_nodes` persistente en RAM). Comparación controlada mismo proceso/datos/condiciones (old=in-memory V2 vs v4):
+
+| Docs | UTF-8 bytes | Impl. | Tiempo (s) | tracemalloc pico (MB) | RSS máx (kB) | Disco tmp pico (B) | Hash/merges iguales | Roundtrip |
+|---:|---:|---|---:|---:|---:|---:|:---:|:---:|
+| 20 | 4,280 | old | 0.109 | 1.536 | 22,808 | n/a | — | — |
+| 20 | 4,280 | **v4** | 2.030 | **0.138** | 22,808 | 55,640 | **sí** | **sí** |
+| 100 | 20,600 | old | 0.550 | 7.159 | 38,620 | n/a | — | — |
+| 100 | 20,600 | **v4** | 7.015 | **0.372** | 38,620 | 267,800 | **sí** | **sí** |
+| 500 | 103,000 | old | 2.338 | 35.763 | 126,956 | n/a | — | — |
+| 500 | 103,000 | **v4** | 41.000 | **1.108** | 126,956 | 1,339,000 | **sí** | **sí** |
+| 1000 | 206,000 | old | 5.293 | 71.568 | 241,156 | n/a | — | — |
+| 1000 | 206,000 | **v4** | 88.237 | **1.107** | 241,156 | 2,678,000 | **sí** | **sí** |
+| 2000 | 432,000 | old | 9.211 | 145.023 | 455,372 | n/a | — | — |
+| 2000 | 432,000 | **v4** | 184.463 | **1.107** | 455,372 | 5,616,000 | **sí** | **sí** |
+
+**Conclusión histórica V4 (defectuosa):** las cifras anteriores describen memoria y tiempo de la implementación V4, pero V4 podía fusionar a través de fronteras de documentos. No deben usarse como prueba de equivalencia. La evidencia V4.1 validada y sus nuevas métricas están en `TOKENIZER_SCALABILITY_V4_1_REPORT.md`. V4.1 reduce el pico Python frente a V2, pero cuesta ~18,8×–20,2× más tiempo en este benchmark sintético; el disco temporal crece con el corpus y no se declara RAM total constante.
+
+## Addendum de seguimiento — 2026-11-11
+
+- Rama confirmada: `mission/axyron-first-training-v1-prep`; HEAD confirmado `218117ceaae0e05c90bae5319c9ec61003aaaabd`.
+- CI del HEAD: run `43095399661`, estado `queued`; no hay jobs ejecutándose todavía. La ejecución previa `43094000224` tiene job general `success`, pero `native-torch` seguía en ejecución en el último chequeo. La validación de 338 tests permanece pendiente.
+- La suite de 337 tests y el benchmark V2/V4.1 sí están validados en run `43091924262`.
+- V4.2 queda en fase de diseño: índice incremental disk-backed, postings por par, actualizaciones locales y comprobación diferencial tras cada merge. No se ha implementado ni se sustituye V4.1.
+- La estimación de preparación para el primer entrenamiento experimental se mantiene en **82%**. No sube por documentación ni por una CI aún en cola.
+
+## Riesgos y pendientes principales
+
+- No ejecutar en GPU pagada/real sin preflight, presupuesto y corpus autorizado.
+- Métricas de mejora en E2E son mínimas y sobre corpus sintético diminuto; no extrapolar (validación casi plana). **No se declara mejora de calidad.**
+- `scheduler_total_steps` debe ser coherente al reanudar (contrato estricto del checkpoint).
+- Tokenizer: V4 fue rechazada por mezclar potencialmente fronteras. V4.1 pasó comparación diferencial y benchmark sintético CPU de cinco tamaños; queda fuera de producción por la penalización de tiempo ~19–20×, dependencia de `Counter` respecto a pares distintos, disco temporal proporcional y ausencia de corpus real autorizado. Se añadió una regresión de frontera exacta usando chunk de 64 bytes mediante patch interno; el valor normal permanece en 65.536 bytes. La CI de 338 tests del commit `218117ceaae0e05c90bae5319c9ec61003aaaabd` (run `43095399661`) estaba en estado `queued` al último chequeo, por lo que no se declara aprobada.
+- 250B/125K siguen bloqueados por diseño y ausencia de evidencia física/distribuida; sin validación multi-GPU/nodo, FSDP/NCCL, expert parallel, tokenizer 65.536 ni corpus autorizado.
+- No hay pesos ni datasets publicados; no fusionar/desplegar sin autorización.
+
+
+## Addendum de trabajo — V4.2 SQLite — 2026-11-11
+
+- Rama: `mission/axyron-first-training-v1-prep`.
+- Commit actual de código: `0eb9887b659d5b2c658076474c1a188ad34b53aa`.
+- V4.2 dejó de ser solo diseño: existe un prototipo aislado SQLite con postings en disco, enlaces locales por documento, transacción por merge, reconstrucción de coherencia y limpieza temporal.
+- Optimizaciones aplicadas: eliminación de índice B-tree duplicado, `synchronous=OFF` solo para base temporal desechable y reconstrucción de pares mediante JOIN para eliminar consultas N+1.
+- Pruebas añadidas/ampliadas: comparación V2/V4.2 en corpus adversariales con verificación tras cada merge, ingesta en varios lotes, fronteras, truncamiento, special tokens, Unicode y fallo inyectado tras varias fusiones.
+- Nuevo benchmark manual V2/V4.1/V4.2: `tests/model-native/benchmark_tokenizer_v2_v4_2.py`. Aún no se ha ejecutado; no hay métricas V4.2 publicadas.
+- CI del commit `0eb9887b659d5b2c658076474c1a188ad34b53aa`: run `43099127280`, estado `queued` al actualizar este documento; todavía no hay resultado de tests.
+- Decisión provisional: V4.2 es experimental y no se conecta al tokenizer predeterminado. V4.1 sigue siendo la ruta estable. No se modifican porcentajes de preparación por añadir código sin validación.
+
+
+## Addendum — optimización V4.2 y benchmark automático — 2026-11-11
+
+- Commit de código y benchmark actual: `a335a1c257d8d0294c3ba5421c9c3c5d0178d7d6`.
+- La selección de pares ahora recorre el cursor de `GROUP BY` y conserva solo el mejor candidato en Python; no crea listas de pares distintos.
+- La reconstrucción diferencial final y por merge usa una tabla temporal SQLite y comparaciones SQL `EXCEPT`; elimina `Counter` y diccionarios Python proporcionales a pares distintos.
+- Se valida `cache_kib` como entero positivo y se agregaron regresiones para valores inválidos.
+- El benchmark de tres vías ahora genera perfiles sintéticos estándar y de alta diversidad.
+- CI amplía `native-torch` con benchmark reducido V2/V4.1/V4.2 (20 y 100 documentos, ambos perfiles). Esto verifica equivalencia y produce medidas iniciales sin lanzar una prueba de escalabilidad larga.
+- CI del commit actual: run `43100185066`, estado `queued` al momento de esta actualización. No hay resultados de benchmark V4.2 publicados todavía.
+- El commit `d1da6854b7056a117a6e0b1eee27b23f9a212639` sí tiene CI completa `success`, incluidos los dos jobs `native-torch` y `test`; ese resultado cubre el prototipo previo a las últimas optimizaciones SQLite, no el HEAD actual.
+
+
+## Addendum — resultados CI y benchmark V4.2 — 2026-11-11
+
+- HEAD validado: `469fe14f2a8d6ac6ed59bb08d63c95388e4b52be`; rama `mission/axyron-first-training-v1-prep`.
+- GitHub Actions run `43100247637`: **success**. Jobs `native-torch` y `test` completados correctamente. En `native-torch` pasaron compilación, suite completa de tests nativos, smoke real de ingestión→train→inferencia→evaluación y los dos benchmarks automáticos. En `test` pasaron typecheck, tests, build, bundle dry-run y la integración PostgreSQL.
+- Benchmark de tres vías V2/V4.1/V4.2, proceso aislado, vocabulario 300, 20 y 100 documentos sintéticos. Los hashes y roundtrips coincidieron en ambos perfiles:
+  - Perfil estándar, 20 docs / 3.330 bytes: V2 0,056 s y 1,09 MB tracemalloc; V4.1 1,077 s y 0,15 MB; V4.2 0,394 s y 0,099 MB. RSS V4.2 23.788 KiB; temporal muestreado 324.368 B.
+  - Perfil estándar, 100 docs / 16.690 bytes: V2 0,297 s y 5,08 MB; V4.1 5,518 s y 0,36 MB; V4.2 1,827 s y 0,099 MB. RSS V4.2 24.872 KiB; temporal 1.476.248 B.
+  - Perfil diverso, 20 docs / 9.600 bytes: V2 0,117 s y 2,63 MB; V4.1 4,223 s y 0,64 MB; V4.2 0,534 s y 0,186 MB. RSS V4.2 24.592 KiB; temporal 799.752 B.
+  - Perfil diverso, 100 docs / 48.000 bytes: V2 0,514 s y 8,90 MB; V4.1 21,229 s y 1,75 MB; V4.2 1,929 s y 0,186 MB. RSS V4.2 28.016 KiB; temporal 3.459.112 B.
+- Lectura: en estas cuatro muestras V4.2 redujo claramente el pico Python frente a V2 y fue más rápida que V4.1, pero siguió siendo aproximadamente 3,7–7,0 veces más lenta que V2. El almacenamiento temporal creció con el tamaño del corpus. RSS medido es de proceso y no mide toda la memoria del sistema ni la page cache. El muestreo de disco puede subestimar picos.
+- Alcance: corpus sintético pequeño, CPU de CI, 44 merges y vocabulario 300; no es un benchmark de corpus real ni de escala 65.536/producción. No demuestra memoria total constante, generalización ni calidad del modelo.
+- Decisión: **V4.2 supera la puerta funcional de CI y queda como prototipo experimental con evidencia inicial**, pero no sustituye V4.1 ni se conecta al tokenizer predeterminado. Próximo gate: benchmark ampliado (500/1.000/2.000 documentos, especialmente alta diversidad), inspección de coste SQLite/disco y comparación diferencial antes de cualquier cambio de ruta estable. No iniciar corpus real ni entrenamiento GPU sin autorización.
+
+
+## Addendum — regresiones de iterador y medición de disco V4.2 — 2026-11-11
+
+- Se añadió una regresión con iterable de una sola lectura: comprueba que V2 y V4.2 consumen el generador una sola vez y que merges, hash y roundtrip coinciden. Su ejecución CI está pendiente en el commit `7c5ab02b9a55f4c3bc349732620692e7262e32b4` (run `43101296963`).
+- Se corrigió el muestreador del benchmark para contar recursivamente archivos dentro de los directorios temporales de V4.1/V4.2, no solo archivos del primer nivel. El cambio está en `024c961347782c6787ffe5b1734de10cde8e432a`; CI pendiente.
+- La métrica de disco sigue siendo una aproximación muestreada cada 10 ms: puede omitir archivos de vida más corta y no representa page cache ni memoria total del sistema. Las cifras anteriores son resultados del benchmark previo a esta corrección del muestreador; no deben reinterpretarse como mediciones recursivas.
+- No se han ejecutado todavía las escalas 500/1.000/2.000. Los resultados 20/100 siguen siendo la única evidencia de benchmark V4.2 disponible. La implementación continúa aislada y no es el tokenizer predeterminado.
+
+
+## Addendum — pruebas de limpieza y benchmark de escala manual — 2026-11-11
+
+- Se añadió una regresión que inyecta una excepción durante la iteración del corpus y verifica que V4.2 no deja directorios SQLite temporales. Commit: `f491080be164a9fed27f3f936ba9205e8560c0d4`; CI run `43102157521` pendiente al registrar este addendum.
+- Se creó `.github/workflows/tokenizer-scale-benchmark.yml`, un workflow **manual** (`workflow_dispatch`) para comparar V2/V4.1/V4.2 en 500, 1.000 y 2.000 documentos, con perfil estándar o diverso. Genera un artefacto JSONL de medidas. No se ejecuta automáticamente en cada push y no usa GPU.
+- Este workflow evita consumir minutos de CI en cada cambio; requiere lanzamiento manual desde GitHub Actions. No se han inventado resultados de escala: siguen pendientes hasta ejecutar el workflow.
+- Los benchmarks reducidos 20/100 siguen siendo la evidencia V4.2 disponible. El muestreo temporal cada 10 ms continúa siendo aproximado; comparar tiempo, tracemalloc, RSS y disco sin afirmar memoria total constante.
+
+
+## Addendum — CI completo de limpieza y benchmark V2/V4.1/V4.2 — 2026-11-11
+
+La ejecución `43102157521` terminó correctamente en ambos jobs. El job nativo ejecutó **345 tests en 72.197 s: OK**, incluido `test_input_iterator_failure_cleans_temporary_directory`; el smoke pipeline devolvió `ok=true`, `corpus_verified=true`, `integrity_verified=true`, `test_split_used_for_training=false`. El aviso de PyTorch por NumPy ausente no bloqueó el smoke.
+
+Los benchmarks aislados de esa ejecución mantuvieron hash idéntico, 44 merges y roundtrip correcto entre V2, V4.1 y V4.2:
+
+| Perfil | Docs | Implementación | Tiempo s | tracemalloc pico bytes | RSS máximo KiB | Disco temporal muestreado bytes |
+|---|---:|---|---:|---:|---:|---:|
+| estándar | 20 | V2 | 0.058595 | 1,087,678 | 25,064 | 0 |
+| estándar | 20 | V4.1 | 1.066892 | 150,075 | 22,708 | 46,620 |
+| estándar | 20 | V4.2 | 0.398264 | 98,663 | 23,956 | 320,264 |
+| estándar | 100 | V2 | 0.292929 | 5,083,029 | 36,224 | 0 |
+| estándar | 100 | V4.1 | 5.434385 | 356,994 | 23,112 | 233,660 |
+| estándar | 100 | V4.2 | 1.840977 | 100,085 | 24,696 | 1,504,976 |
+| diverso | 20 | V2 | 0.116727 | 2,627,075 | 27,680 | 0 |
+| diverso | 20 | V4.1 | 4.198716 | 640,116 | 24,144 | 134,400 |
+| diverso | 20 | V4.2 | 0.532049 | 187,026 | 24,620 | 779,248 |
+| diverso | 100 | V2 | 0.511473 | 8,903,077 | 41,536 | 0 |
+| diverso | 100 | V4.1 | 21.427597 | 1,747,845 | 26,584 | 672,000 |
+| diverso | 100 | V4.2 | 1.942060 | 187,303 | 28,136 | 3,504,368 |
+
+Interpretación: V4.2 conserva equivalencia semántica en estos perfiles y reduce fuertemente el pico de asignaciones Python frente a V2. En 100 documentos fue más rápida que V4.1 en ambos perfiles, pero más lenta que V2. Su disco temporal muestreado fue mayor que V4.1 en estos casos. RSS es memoria máxima del proceso y no equivale a memoria Python; el muestreo de disco cada 10 ms puede omitir picos. Corpus sintéticos y vocabulario 300: **no demuestran escalabilidad con corpus real ni memoria total constante**.
+
+El workflow manual de escala se mantiene pendiente de ejecución para 500/1.000/2.000 documentos. No promover V4.2 a ruta estable hasta completar esa evaluación y revisar el crecimiento de disco.
+
+
+## Actualización — primera implementación ejecutable (2026-11-11)
+
+Se añadió el runner dedicado `training/native/atomic_native/first_training.py` y la guía `AXYRON_FIRST_TRAINING_V1_IMPLEMENTATION.md`.
+
+- **IMPLEMENTADO:** punto de entrada dedicado que consume `configs/training_axyron_first_training_v1.json`.
+- **IMPLEMENTADO:** ingestión compacta con splits train/validation/test no vacíos (ratios deterministas 60/25/15 para el fixture actual).
+- **IMPLEMENTADO:** tokenizer propio entrenado únicamente con train, con tokens especiales declarados.
+- **IMPLEMENTADO:** el tamaño real del vocabulario aprendido se aplica al modelo; 1.024 es el máximo solicitado, no un tamaño garantizado con este corpus reducido.
+- **IMPLEMENTADO:** creación desde pesos aleatorios del decoder MoE nativo, entrenamiento streaming, evaluación de validación, checkpoints y evaluación separada del test.
+- **IMPLEMENTADO:** reporte con hashes, configuración, parámetros totales/activos, pérdidas, evaluación test y estado de artefactos.
+- **SEGURIDAD:** modo predeterminado de solo vista previa; entrenamiento exige `--execute`. CPU es el dispositivo predeterminado. CUDA requiere que el operador confirme que la GPU es gratuita o ya está aprobada. No se aprovisiona hardware ni se realizan pagos.
+- **NO EJECUTADO:** no se inició entrenamiento con esta nueva entrada; no se generaron pesos ni checkpoints nuevos mediante este runner.
+- **NO REPETIDO:** no se lanzaron nuevas pruebas ni GitHub Actions para estos commits. Se añadió `[skip ci]` a los mensajes de commit para evitar consumir el presupuesto de Actions.
+
+La configuración de primera corrida usa 4 capas, ancho 256, MoE 4 routed + 1 shared, top-2, contexto 32, cinco pasos FP32 y un fixture sintético pequeño. Es una primera ejecución experimental del pipeline, no el entrenamiento de producción, no prueba calidad ni especialización y no valida 250B/125K.

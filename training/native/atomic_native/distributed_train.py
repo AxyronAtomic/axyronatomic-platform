@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import pickle
 from dataclasses import dataclass, asdict, field
 from typing import Any, Iterable
 
@@ -266,6 +267,28 @@ def all_reduce_mean_value(value: float) -> float:
     tensor = torch.tensor([float(value)], dtype=torch.float64)
     all_reduce_mean_(tensor)
     return float(tensor.item())
+
+
+def all_gather_objects(value: Any) -> list:
+    """Gather one picklable object per rank, ordered by global rank.
+
+    Uses byte tensors instead of ``all_gather_object`` so the CPU/Gloo path
+    does not require NumPy to be installed.
+    """
+    if not (dist.is_available() and dist.is_initialized()):
+        return [value]
+    payload = pickle.dumps(value, protocol=pickle.HIGHEST_PROTOCOL)
+    local_length = torch.tensor([len(payload)], dtype=torch.long)
+    lengths = [torch.zeros_like(local_length) for _ in range(dist.get_world_size())]
+    dist.all_gather(lengths, local_length)
+    sizes = [int(item.item()) for item in lengths]
+    maximum = max(sizes)
+    padded = bytearray(payload)
+    padded.extend(b"\0" * (maximum - len(payload)))
+    source = torch.frombuffer(padded, dtype=torch.uint8).clone()
+    buffers = [torch.empty(maximum, dtype=torch.uint8) for _ in range(dist.get_world_size())]
+    dist.all_gather(buffers, source)
+    return [pickle.loads(bytes(buffer[:size].tolist())) for buffer, size in zip(buffers, sizes)]
 
 
 def partition_indices(num_samples: int, world_size: int, rank: int, *, drop_last: bool = True) -> list[int]:

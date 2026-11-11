@@ -61,7 +61,13 @@ The manifest CLI creates a corpus manifest from a text file with explicit metada
 For per-document JSONL ingestion with isolated splits:
 
     PYTHONPATH=training/native python -m atomic_native.dataset_cli ingest \
-      --jsonl /path/to/authorized.jsonl --out-dir ./corpus --seed 42
+      --jsonl /path/to/authorized.jsonl --out-dir ./corpus --seed 42 \
+      --manifest-format compact
+
+The compact format writes a text-free `manifest.json` with per-split paths,
+SHA-256 digests, byte/record counts and provenance. `verify` processes JSONL
+progressively and detects duplicates without retaining corpus text in memory.
+`--manifest-format legacy` remains available for small audited fixtures.
 
 Each row must contain `id`, `text`, `source`, `license`, `provenance`, and `authorization`. Verify and read split texts with:
 
@@ -79,7 +85,7 @@ Only use a real permission record or other documented legal basis. Do not put pr
       --steps 1000 --batch-size 16 --grad-accum-steps 4 \
       --scheduler cosine --warmup-steps 100 --precision bf16
 
-`train_from_manifest` and `torch_cli` are the protected official flow. They verify the manifest, reject split contamination, learn the byte-BPE tokenizer from the training split only, pass only train/validation texts to training, and record `corpus_verified=true`. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers through public arguments; it records `corpus_verified=false`. Public checkpoint saving (`save_training_checkpoint`) likewise cannot declare `corpus_verified=true`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
+`train_from_manifest` and `torch_cli` are the protected official flow. With a compact manifest they verify it progressively, stream only the hash-verified train/validation JSONL files, require a prebuilt tokenizer (`--tokenizer`) and record `corpus_verified=true`. With a legacy manifest they learn the tokenizer from the training split only. The test split is never passed to training. The low-level `train_native` text API remains available for controlled experiments but cannot prove manifest provenance and cannot be marked corpus-verified by callers through public arguments; it records `corpus_verified=false`. Public checkpoint saving (`save_training_checkpoint`) likewise cannot declare `corpus_verified=true`. Resume with the same manifest and `--resume ./out-atomic2/checkpoint-last.pt`; tokenizer, corpus, config, training configuration, scaler state when applicable, and lineage mismatches are rejected.
 
 ## Inference and evaluation
 
@@ -124,3 +130,32 @@ Generate reproducible CPU evidence with:
 ## Resource planning
 
 Defaults are experimental, not a 10B or 250B model. The final target is 250B parameters with a 125,000-token (125K) context window. RoPE scaling, RMSNorm, SwiGLU, GQA, KV cache and a progressive context harness are now implemented, but 125K execution, retrieval quality, memory and throughput on GPU remain unverified. Use `atomic_native.scaling.estimate_preset_resources` for planning: parameters, gradients, and AdamW moments remain FP32; autocast adds a conservative temporary cast-copy allowance but does not shrink persistent optimizer storage. Activation estimates materialize attention and are conservative upper bounds, not measured peaks. On CUDA, the trainer compares the estimate plus safety margin against total and real free memory before model creation. The 250B preset is locked until multi-node FSDP/TP/PP execution, distributed recovery, measured memory/throughput, 125K validation, an audited production corpus/tokenizer and an approved budget exist. Scale only after measuring GPU memory, tokens/second, validation loss, held-out test generalization and checkpoint recovery. CI does not launch GPU jobs.
+
+## First training V1 — explicit runner
+
+The first-run configuration is `configs/training_axyron_first_training_v1.json`.
+It is deliberately a small **synthetic fixture run**, initialized from random
+weights, using the native MoE decoder and the repository's compact corpus flow.
+The tokenizer is learned only from the train split; validation is used during
+training and test is evaluated only after training. The learned vocabulary may
+be smaller than the requested maximum, so the runner binds the model vocabulary
+to the actual tokenizer size and records both values.
+
+Preview the plan without writing files or starting training:
+
+    PYTHONPATH=training/native python -m atomic_native.first_training
+
+Execute the experimental run on CPU explicitly:
+
+    PYTHONPATH=training/native python -m atomic_native.first_training --execute --device cpu
+
+Use CUDA only when an already-available device is free or separately approved:
+
+    PYTHONPATH=training/native python -m atomic_native.first_training --execute --device cuda --confirm-free-gpu
+
+The runner never provisions a GPU, contacts a provider, incurs a charge, deploys,
+or publishes weights. It refuses to overwrite a non-empty output directory.
+Artifacts are written under `runs/axyron_first_training_v1` by default:
+compact train/validation/test files, tokenizer, run configuration, checkpoints,
+and `first_training_report.json`. This fixture is not production data and the
+result is not evidence of 250B/125K readiness or demonstrated specialization.

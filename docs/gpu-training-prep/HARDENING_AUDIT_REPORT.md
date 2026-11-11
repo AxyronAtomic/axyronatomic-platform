@@ -29,7 +29,8 @@
 ### 2.4 Módulos distribuidos (`distributed.py`, `distributed_cli.py`)
 - **Estado real previo:** solo detección de entorno y notas.
 - **Implementado ahora (CPU-testable):** contexto/init helper con `init_process_group` condicional por env (`WORLD_SIZE>1`), cleanup, partición determinística de sampler por rank/world/seed/shuffle/drop_last, helper de consistencia de estado entre procesos, helper matemático de all-reduce suma para lógica pura. CLI sigue exponiendo detección.
-- **No implementado/validado:** entrenamiento DDP/FSDP/ZeRO real, wrapping de modelo, sincronización de gradientes en ejecución multi-proceso GPU, sampler integrado al dataloader del trainer, checkpoint shardeado, recuperación multi-nodo. **BLOCKED** por ausencia de multi-GPU/NCCL.
+- **No implementado/validado (a la fecha de este informe histórico):** entrenamiento DDP/FSDP/ZeRO real, wrapping de modelo, sincronización de gradientes en ejecución multi-proceso GPU, sampler integrado al dataloader del trainer, checkpoint shardeado, recuperación multi-nodo. **BLOCKED** por ausencia de multi-GPU/NCCL.
+- **Actualización posterior (2026-11-11):** `distributed_train.py` implementa process group, DDP y FSDP; `test_distributed_streaming.py` prueba DDP y resume con Gloo de 2 procesos CPU y sharding por rank. NCCL/multi-GPU físico, FSDP multi-GPU y multi-nodo siguen sin verificar. Ver `STREAMING_PREFLIGHT_REMEDIATION_REPORT.md`.
 
 ### 2.5 Evidencias reproducibles (`evidence.py`)
 - **Implementado:** generación de registro JSON con `execution_id`, commit, config, hardware, versiones Python/PyTorch/CUDA, hashes (tokenizer/corpus/checkpoint/dataset según se aporten), lineage, métricas, resultado, errores, duración, estado de recuperación y referencias a artefactos; verificación de disponibilidad/hash de binario `.pt` + manifest sin afirmar verificado si falta el binario. Manifiestos separados de binarios pesados.
