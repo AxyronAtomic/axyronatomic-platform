@@ -135,8 +135,9 @@ function hasValidCheckpointParts(parts: TrainingCheckpointManifest["parts"], tot
   if (!Array.isArray(parts) || parts.length === 0) return false;
   const indices = new Set<number>();
   let total = 0;
-  for (const part of parts) {
-    if (!part || !Number.isSafeInteger(part.index) || part.index < 0 ||
+  for (let position = 0; position < parts.length; position++) {
+    const part = parts[position];
+    if (!part || !Number.isSafeInteger(part.index) || part.index !== position ||
         indices.has(part.index) || !/^[a-f0-9]{64}$/.test(part.sha256) ||
         !Number.isSafeInteger(part.bytes) || part.bytes < 1) return false;
     indices.add(part.index);
