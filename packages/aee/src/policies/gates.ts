@@ -7,24 +7,50 @@ const REAL_SIDE_EFFECT_ACTIONS = new Set([
 
 // Unknown actions that request execution or external mutation must never inherit
 // the permissive local/read-only default merely because their name is unfamiliar.
-const EXECUTION_INTENT_KEYS = ["execute", "side_effects", "external", "write", "mutate", "production"] as const;
+const EXECUTION_INTENT_KEYS = [
+  "execute", "side_effects", "external", "write", "mutate", "production",
+  "deploy", "publish", "delete", "remove", "transfer", "withdraw", "install",
+  "restart", "shutdown", "shell", "command",
+] as const;
 const EXTERNAL_EFFECT_ACTION = /(^|[_:.-])(exec|execute|shell|command|deploy|publish|delete|remove|transfer|withdraw|write|mutate|install|restart|shutdown)([_:.-]|$)/;
 const SELF_MODIFICATION_ACTION = /(^|[_:.-])self[_:.-]?modify([_:.-]|$)/;
+
+function normalizeFlag(key: string): string {
+  return key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+}
+
+function collectTruePayloadFlags(value: unknown, flags = new Set<string>(), seen = new WeakSet<object>()): Set<string> {
+  if (value === null || typeof value !== "object") return flags;
+  if (seen.has(value)) return flags;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const child of value) collectTruePayloadFlags(child, flags, seen);
+    return flags;
+  }
+  for (const [key, child] of Object.entries(value)) {
+    if (child === true) flags.add(normalizeFlag(key));
+    collectTruePayloadFlags(child, flags, seen);
+  }
+  return flags;
+}
 
 export function evaluatePolicyGates(req: AeeActionRequest): PolicyGateDecision[] {
   const decisions: PolicyGateDecision[] = [];
   const action = req.action.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-  const payload = req.payload || {};
-  const truePayloadFlags = new Set(Object.entries(payload)
-    .filter(([, value]) => value === true)
-    .map(([key]) => key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()));
+  const truePayloadFlags = collectTruePayloadFlags(req.payload || {});
   const explicitReal = REAL_SIDE_EFFECT_ACTIONS.has(action)
     || truePayloadFlags.has("real")
     || truePayloadFlags.has("executereal")
-    || truePayloadFlags.has("execute_real");
+    || truePayloadFlags.has("execute_real")
+    || truePayloadFlags.has("real_training")
+    || truePayloadFlags.has("real_deploy")
+    || truePayloadFlags.has("real_publish")
+    || truePayloadFlags.has("spend_gpu_credits");
   const payloadRequestsExecution = EXECUTION_INTENT_KEYS.some((key) => truePayloadFlags.has(key));
   const actionRequestsExternalEffect = EXTERNAL_EFFECT_ACTION.test(action);
-  const selfModification = SELF_MODIFICATION_ACTION.test(action);
+  const selfModification = SELF_MODIFICATION_ACTION.test(action)
+    || truePayloadFlags.has("self_modify")
+    || truePayloadFlags.has("self_modify_policy");
   const readOnly = /^(inspect_|read_|list_|status_|snapshot)/.test(action);
   // Only explicitly read-only action families are locally executable. Any other
   // action is unknown/mutating by default and requires a separate approval path.
