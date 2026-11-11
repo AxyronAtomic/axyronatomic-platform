@@ -22,6 +22,17 @@ from .dataset import assert_no_contamination
 from .lineage import write_lineage
 from .resource_estimate import evaluate_memory_fit, estimate_for_config, validate_hardware
 from .tokenizer import ByteBPETokenizer
+from .distributed_train import (
+    DistributedConfig,
+    init_process_group,
+    wrap_model,
+    unwrap_model,
+    gather_full_state_dict,
+    gather_full_optimizer_state_dict,
+    all_reduce_mean_value,
+    cleanup_process_group,
+)
+from .health import TrainingHealthMonitor
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
@@ -68,17 +79,18 @@ def encode_texts(tokenizer, texts):
     return torch.tensor(ids, dtype=torch.long)
 
 
-def sample_batch(data, batch_size, context_length, device):
+def sample_batch(data, batch_size, context_length, device, generator=None):
     if data.numel() <= context_length:
         raise ValueError("token_stream_must_exceed_context_length")
-    starts = torch.randint(0, data.numel() - context_length, (batch_size,))
+    starts = torch.randint(0, data.numel() - context_length, (batch_size,), generator=generator)
     x = torch.stack([data[i:i+context_length] for i in starts])
     y = torch.stack([data[i+1:i+context_length+1] for i in starts])
     return x.to(device), y.to(device)
 
 
 @torch.no_grad()
-def evaluate_loss(model, train_data, val_data, context_length, batch_size, batches, device):
+def evaluate_loss(model, train_data, val_data, context_length, batch_size, batches, device,
+                  generator=None, reduce_distributed=False):
     model.eval()
     result = {}
     for name, data in (("train", train_data), ("validation", val_data)):
@@ -87,10 +99,15 @@ def evaluate_loss(model, train_data, val_data, context_length, batch_size, batch
             continue
         losses = []
         for _ in range(batches):
-            x, y = sample_batch(data, batch_size, context_length, device)
+            x, y = sample_batch(data, batch_size, context_length, device, generator=generator)
             _, loss = model(x, y)
+            if not torch.isfinite(loss).item():
+                raise ValueError("non_finite_evaluation_loss")
             losses.append(float(loss.item()))
-        result[name] = sum(losses) / len(losses)
+        mean = sum(losses) / len(losses)
+        if reduce_distributed:
+            mean = all_reduce_mean_value(mean)
+        result[name] = mean
     model.train()
     return result
 
@@ -123,6 +140,30 @@ def _authenticity_record():
         "reason": "no_signing_key_configured",
         "note": "A SHA-256 digest proves integrity of the bytes, not who created the checkpoint.",
     }
+
+
+class _CheckpointShim:
+    """Expose a gathered state_dict plus model metadata to the checkpoint writer."""
+
+    def __init__(self, state_dict, source_model):
+        self._state_dict = state_dict
+        self.gradient_checkpointing = bool(getattr(source_model, "gradient_checkpointing", False))
+        for attribute in (
+            "attention_backend_requested", "attention_backend_selected",
+            "attention_backend_effective", "attention_backend_effective_verified",
+        ):
+            setattr(self, attribute, getattr(source_model, attribute, None))
+
+    def state_dict(self):
+        return self._state_dict
+
+
+class _OptimizerShim:
+    def __init__(self, state_dict):
+        self._state_dict = state_dict
+
+    def state_dict(self):
+        return self._state_dict
 
 
 def _atomic_replace(path, writer):
@@ -636,7 +677,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                        max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
                        allow_memory_override=False, save_interrupt=True, grad_checkpointing=False,
-                       attention_backend="sdpa", strict_attention_backend=False, _corpus_verified=False):
+                       attention_backend="sdpa", strict_attention_backend=False,
+                       distributed_config=None, health_monitor=None,
+                       enable_health_checks=True, max_wall_clock_seconds=None,
+                       gpu_hourly_cost=None, save_interrupt_on_oom=True,
+                       _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -655,7 +700,15 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         raise ValueError("grad_accum_steps_must_be_positive")
     if max_grad_norm <= 0:
         raise ValueError("max_grad_norm_must_be_positive")
+    if max_wall_clock_seconds is not None and (not isinstance(max_wall_clock_seconds, (int, float)) or max_wall_clock_seconds <= 0):
+        raise ValueError("invalid_max_wall_clock_seconds")
+    if gpu_hourly_cost is not None and (not isinstance(gpu_hourly_cost, (int, float)) or gpu_hourly_cost < 0):
+        raise ValueError("invalid_gpu_hourly_cost")
     config.validate()
+    dconfig = distributed_config or DistributedConfig()
+    dconfig.validate()
+    if dconfig.pipeline_parallel_size != 1:
+        raise NotImplementedError("pipeline_parallel_not_implemented")
     if not validation_texts:
         raise ValueError("validation_corpus_required")
     train_data = encode_texts(tokenizer, train_texts)
@@ -664,8 +717,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         raise ValueError("training_tokens_must_exceed_context_length")
     if val_data.numel() <= config.context_length:
         raise ValueError("validation_tokens_must_exceed_context_length")
-    seed_everything(config.seed)
     device = resolve_device(device)
+    distributed_state = init_process_group(dconfig, device=device)
+    if distributed_state.is_distributed and distributed_state.device.startswith("cuda"):
+        device = distributed_state.device
+    seed_everything(config.seed)
     dtype = precision_dtype(precision, device)
     # resolve attention backend selection (runtime dispatch not verified for native model)
     from .resource_estimate import resolve_attention_backend
@@ -688,14 +744,20 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         )
     elif enforce_memory_check and torch.device(device).type != "cuda":
         memory_check = {"class":"estimated_memory_fit","sufficient":None,"reason":"cuda_memory_not_measurable_on_non_cuda_device","estimate": estimate.to_dict(), "attention_backend": backend_selection, "is_measured": False}
-    model = AtomicTorchDecoder(config, attention_backend=backend_selection.get("selected")).to(device)
-    model.gradient_checkpointing = bool(grad_checkpointing)
+    base_model = AtomicTorchDecoder(config, attention_backend=backend_selection.get("selected")).to(device)
+    base_model.gradient_checkpointing = bool(grad_checkpointing)
     # align recorded effective backend with selection (runtime dispatch not verified)
-    model.attention_backend_requested = backend_selection.get("requested")
-    model.attention_backend_selected = backend_selection.get("selected")
-    model.attention_backend_effective = backend_selection.get("effective")
-    model.attention_backend_effective_verified = bool(backend_selection.get("effective_verified", False))
+    base_model.attention_backend_requested = backend_selection.get("requested")
+    base_model.attention_backend_selected = backend_selection.get("selected")
+    base_model.attention_backend_effective = backend_selection.get("effective")
+    base_model.attention_backend_effective_verified = bool(backend_selection.get("effective_verified", False))
+    model = wrap_model(base_model, distributed_state, dconfig, device=device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
+    data_generator = torch.Generator()
+    data_generator.manual_seed(config.seed + distributed_state.rank * 1_000_003)
+    health = health_monitor
+    if health is None and enable_health_checks:
+        health = TrainingHealthMonitor()
     corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
     if resume:
@@ -725,8 +787,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "attention_backend_effective_verified": bool(backend_selection.get("effective_verified", False)),
         "corpus_verified": bool(corpus_verified),
     }
+    distributed_info = distributed_state.to_dict()
     recovery_info = None
     if resume:
+        if distributed_state.is_distributed and dconfig.strategy == "fsdp":
+            raise NotImplementedError("fsdp_resume_not_verified")
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
             scaler=scaler, training_config=training_config, strict_resume=True)
@@ -739,83 +804,155 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     history = []
     interrupted = False
     last_step = start_step
+    run_started = time.time()
+    tokens_per_step = batch_size * config.context_length * grad_accum_steps * max(1, distributed_state.world_size)
+
+    def save_checkpoint(path, step, metrics):
+        if distributed_state.is_distributed:
+            state = gather_full_state_dict(model)
+            optim_state = gather_full_optimizer_state_dict(model, optimizer)
+        else:
+            state = model.state_dict()
+            optim_state = optimizer.state_dict()
+        if distributed_state.rank != 0:
+            return None
+        shim = _CheckpointShim(state, base_model)
+        optim_shim = _OptimizerShim(optim_state)
+        return _save_training_checkpoint(
+            path, shim, optim_shim, step=step, config=config, tokenizer_hash=tokenizer_hash,
+            corpus_hash=corpus_hash, metrics=metrics, scheduler=scheduler, scaler=scaler,
+            precision=precision, grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
+            scheduler_type=scheduler_type, max_grad_norm=max_grad_norm, min_lr_ratio=min_lr_ratio,
+            corpus_verified=corpus_verified, grad_checkpointing=grad_checkpointing,
+            batch_size=batch_size, learning_rate=learning_rate,
+            dataset_manifest_hash=corpus_manifest_hash,
+        )
+
     try:
         for step in range(start_step + 1, start_step + steps + 1):
+            if max_wall_clock_seconds is not None and (time.time() - run_started) >= max_wall_clock_seconds:
+                interrupted = True
+                if save_interrupt:
+                    save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"),
+                                    max(start_step, last_step),
+                                    {"interrupted": True, "reason": "max_wall_clock_seconds"})
+                break
             model.train()
             optimizer.zero_grad(set_to_none=True)
             accumulated_loss = 0.0
             grad_norm = 0.0
             step_started = time.time()
-            for _ in range(grad_accum_steps):
-                x, y = sample_batch(train_data, batch_size, config.context_length, device)
-                with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
-                    _, loss = model(x, y)
-                if not torch.isfinite(loss).item():
-                    raise ValueError("non_finite_training_loss")
-                scaled_loss = loss / grad_accum_steps
+            try:
+                for _ in range(grad_accum_steps):
+                    if distributed_state.is_distributed:
+                        x, y = sample_batch(train_data, batch_size, config.context_length, device,
+                                            generator=data_generator)
+                    else:
+                        x, y = sample_batch(train_data, batch_size, config.context_length, device)
+                    with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
+                        _, loss = model(x, y)
+                    if not torch.isfinite(loss).item():
+                        raise ValueError("non_finite_training_loss")
+                    scaled_loss = loss / grad_accum_steps
+                    if scaler is not None:
+                        scaler.scale(scaled_loss).backward()
+                    else:
+                        scaled_loss.backward()
+                    accumulated_loss += float(loss.item())
                 if scaler is not None:
-                    scaler.scale(scaled_loss).backward()
+                    scaler.unscale_(optimizer)
+                grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
+                if health is not None:
+                    health.observe_grad_norm(step, grad_norm)
+                if scaler is not None:
+                    scaler.step(optimizer)
+                    scaler.update()
                 else:
-                    scaled_loss.backward()
-                accumulated_loss += float(loss.item())
-            if scaler is not None:
-                scaler.unscale_(optimizer)
-            grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
-            if scaler is not None:
-                scaler.step(optimizer)
-                scaler.update()
-            else:
-                optimizer.step()
+                    optimizer.step()
+            except torch.cuda.OutOfMemoryError as oom:
+                if save_interrupt and save_interrupt_on_oom:
+                    try:
+                        save_checkpoint(os.path.join(output_dir, "checkpoint-oom.pt"),
+                                        max(start_step, last_step),
+                                        {"interrupted": True, "reason": "cuda_out_of_memory"})
+                    except Exception:
+                        pass
+                raise RuntimeError(
+                    "cuda_out_of_memory:reduce_batch_size_or_sequence_length_or_enable_grad_checkpointing:"
+                    f"{oom}"
+                ) from oom
             scheduler.step()
             last_step = step
-            mean_loss = accumulated_loss / grad_accum_steps
+            raw_mean = accumulated_loss / grad_accum_steps
+            mean_loss = all_reduce_mean_value(raw_mean) if distributed_state.is_distributed else raw_mean
+            if health is not None:
+                health.observe_loss(step, mean_loss)
+            elapsed = time.time() - run_started
+            step_seconds = max(1e-9, time.time() - step_started)
+            metrics_common = {
+                "step": step,
+                "train_batch_loss": mean_loss,
+                "learning_rate": float(scheduler.get_last_lr()[0]),
+                "grad_norm": grad_norm,
+                "seconds": step_seconds,
+                "elapsed_seconds": elapsed,
+                "tokens_processed": tokens_per_step * (step - start_step),
+                "tokens_per_second": tokens_per_step / step_seconds,
+                "world_size": distributed_state.world_size,
+            }
+            if max_wall_clock_seconds is not None:
+                metrics_common["eta_seconds"] = max(0.0, float(max_wall_clock_seconds) - elapsed)
+            if gpu_hourly_cost is not None:
+                metrics_common["estimated_cost_usd"] = (
+                    elapsed / 3600.0
+                ) * float(gpu_hourly_cost) * max(1, distributed_state.world_size)
+                metrics_common["cost_basis"] = "user_supplied_gpu_hourly_cost"
             if step % eval_interval == 0 or step == total_steps:
-                metrics = evaluate_loss(model, train_data, val_data, config.context_length,
-                                        batch_size, eval_batches, device)
-                metrics.update({
-                    "step": step,
-                    "train_batch_loss": mean_loss,
-                    "learning_rate": float(scheduler.get_last_lr()[0]),
-                    "grad_norm": grad_norm,
-                    "seconds": time.time() - step_started,
-                })
+                if distributed_state.is_distributed:
+                    metrics = evaluate_loss(model, train_data, val_data, config.context_length,
+                                            batch_size, eval_batches, device, generator=data_generator,
+                                            reduce_distributed=True)
+                else:
+                    metrics = evaluate_loss(model, train_data, val_data, config.context_length,
+                                            batch_size, eval_batches, device)
+                metrics.update(metrics_common)
+                if health is not None:
+                    metrics["health"] = health.summary()
                 history.append(metrics)
-                _save_training_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), model, optimizer,
-                    step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                    metrics={**metrics, "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate}, scheduler=scheduler, scaler=scaler, precision=precision,
-                    grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
-                    scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
-                    learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
+                save_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), step, {
+                    **metrics, "grad_checkpointing": grad_checkpointing,
+                    "batch_size": batch_size, "sequence_length": config.context_length,
+                    "learning_rate_config": learning_rate,
+                })
             elif checkpoint_interval and step % checkpoint_interval == 0:
-                _save_training_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), model, optimizer,
-                    step=step, config=config, tokenizer_hash=tokenizer_hash, corpus_hash=corpus_hash,
-                    metrics={"train_batch_loss": mean_loss, "learning_rate": float(scheduler.get_last_lr()[0]), "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate},
-                    scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
-                    warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                    min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
-                    learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
+                save_checkpoint(os.path.join(output_dir, f"checkpoint-{step}.pt"), step, {
+                    **metrics_common, "grad_checkpointing": grad_checkpointing,
+                    "batch_size": batch_size, "sequence_length": config.context_length,
+                    "learning_rate_config": learning_rate,
+                })
     except KeyboardInterrupt:
         interrupted = True
         if save_interrupt:
-            _save_training_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), model, optimizer,
-                step=max(start_step, last_step), config=config, tokenizer_hash=tokenizer_hash,
-                corpus_hash=corpus_hash, metrics={"interrupted": True, "grad_checkpointing": grad_checkpointing, "batch_size": batch_size, "sequence_length": config.context_length, "learning_rate_config": learning_rate},
-                scheduler=scheduler, scaler=scaler, precision=precision, grad_accum_steps=grad_accum_steps,
-                warmup_steps=warmup_steps, scheduler_type=scheduler_type, max_grad_norm=max_grad_norm,
-                min_lr_ratio=min_lr_ratio, corpus_verified=corpus_verified,
-                grad_checkpointing=grad_checkpointing, batch_size=batch_size, learning_rate=learning_rate, dataset_manifest_hash=corpus_manifest_hash)
-    write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
-        tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
-        corpus_verified=corpus_verified,
-        corpus_api="verified_manifest" if corpus_verified else "caller_supplied_texts",
-        notes=f"native PyTorch decoder; device={device}; precision={precision}; steps={start_step+steps}")
-    return {"model": model, "history": history, "step": last_step if interrupted else total_steps,
-            "device": device, "parameters": sum(p.numel() for p in model.parameters()),
+            save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), max(start_step, last_step),
+                            {"interrupted": True, "grad_checkpointing": grad_checkpointing,
+                             "batch_size": batch_size, "sequence_length": config.context_length,
+                             "learning_rate_config": learning_rate})
+    if distributed_state.rank == 0:
+        write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
+            tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
+            corpus_verified=corpus_verified,
+            corpus_api="verified_manifest" if corpus_verified else "caller_supplied_texts",
+            notes=f"native PyTorch decoder; device={device}; precision={precision}; steps={start_step+steps}")
+    result = {"model": model, "history": history, "step": last_step if interrupted else total_steps,
+            "device": device, "parameters": base_model.parameter_count(),
             "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
             "corpus_verified": corpus_verified,
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
-            "training_config": training_config, "memory_check": memory_check, "attention_backend": backend_selection}
+            "training_config": training_config, "memory_check": memory_check,
+            "attention_backend": backend_selection, "distributed": distributed_info,
+            "health": health.summary() if health is not None else None,
+            "recovery": recovery_info}
+    return result
 
 
 def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir,
@@ -825,7 +962,10 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                  scheduler_type="cosine", grad_accum_steps=1, precision="fp32",
                  max_grad_norm=1.0, min_lr_ratio=0.1, enforce_memory_check=True,
                  allow_memory_override=False, save_interrupt=True, grad_checkpointing=False,
-                 attention_backend="sdpa", strict_attention_backend=False, **kwargs):
+                 attention_backend="sdpa", strict_attention_backend=False,
+                 distributed_config=None, health_monitor=None, enable_health_checks=True,
+                 max_wall_clock_seconds=None, gpu_hourly_cost=None,
+                 save_interrupt_on_oom=True, **kwargs):
     """Low-level public text API.
 
     Accepts caller-supplied train/validation texts and cannot prove manifest
@@ -849,17 +989,27 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         grad_checkpointing=grad_checkpointing,
         attention_backend=attention_backend,
         strict_attention_backend=strict_attention_backend,
+        distributed_config=distributed_config,
+        health_monitor=health_monitor,
+        enable_health_checks=enable_health_checks,
+        max_wall_clock_seconds=max_wall_clock_seconds,
+        gpu_hourly_cost=gpu_hourly_cost,
+        save_interrupt_on_oom=save_interrupt_on_oom,
         _corpus_verified=False,
     )
 
 
 def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs=None,
-                        tokenizer_out=None, vocab_size=2048, **train_kwargs):
+                        tokenizer_out=None, vocab_size=2048, tokenizer_path=None,
+                        **train_kwargs):
     """Protected official flow: verify a manifest, isolate splits, learn tokenizer on train only.
 
     The test split is never passed to training. The tokenizer is learned exclusively
     from the manifest's train split. The low-level ``train_native`` API remains available for controlled
     experiments but cannot be marked corpus-verified by the caller.
+
+    ``tokenizer_path`` lets a large pre-trained tokenizer be supplied instead of
+    learning a small one from the corpus. It must match the model vocabulary.
     """
     for key in ("corpus_manifest_hash", "corpus_verified"):
         if key in train_kwargs:
@@ -873,8 +1023,17 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         raise ValueError("manifest_train_split_empty")
     if not validation_texts:
         raise ValueError("manifest_validation_split_empty")
-    tokenizer = ByteBPETokenizer.train(train_texts, vocab_size)
-    tokenizer_path = tokenizer_out or os.path.join(output_dir, "tokenizer.json")
+    if tokenizer_path is not None and tokenizer_out is not None:
+        raise ValueError("tokenizer_path_and_tokenizer_out_are_mutually_exclusive")
+    if tokenizer_path is not None:
+        tokenizer = ByteBPETokenizer.load(tokenizer_path)
+        if config is None:
+            raise ValueError("supplied_tokenizer_requires_explicit_config")
+        if len(tokenizer) != config.vocab_size:
+            raise ValueError("supplied_tokenizer_vocab_size_mismatch")
+    else:
+        tokenizer = ByteBPETokenizer.train(train_texts, vocab_size)
+    tokenizer_path = tokenizer_out or tokenizer_path or os.path.join(output_dir, "tokenizer.json")
     tokenizer.save(tokenizer_path)
     if config is not None and config_kwargs:
         raise ValueError("config_and_config_kwargs_are_mutually_exclusive")

@@ -1,0 +1,85 @@
+# GPU Provider Deployment
+
+Código: `providers.py`, `launch.py`, `train_cli.py`, `Dockerfile`, `docker/entrypoint.sh`. La capa **no llama APIs**, **no lee credenciales** y **no genera gasto**.
+
+## 1. Modelo de proveedor
+
+| Proveedor | Tipo | Integración | Almacenamiento persistente |
+|---|---|---|---|
+| `runpod` | GPU cloud gestionada | Solo configuración; sin API | Network volume |
+| `generic_ssh` | Host GPU propio | Comandos SSH/rsync | Filesystem del host o storage de red |
+| `local` | Host actual | Ninguna | Filesystem local |
+
+`provider_catalog()` lista variables de entorno por nombre (`RUNPOD_API_KEY`, `HF_TOKEN`, …). Nunca se imprimen valores. El operador inyecta secretos mediante el gestor del proveedor o variables de entorno fuera del repositorio.
+
+## 2. Requisitos de hardware
+
+`hardware_requirement(preset)` deriva el suelo estático con margen del 10%, RAM de host y almacenamiento. Ejemplo 7B:
+
+- memoria mínima por GPU: 80 GiB;
+- GPUs mínimas: 2 (solo estático);
+- recomendadas: 8;
+- interconexión: NVLink/InfiniBand si hay más de una;
+- RAM de host: ≥ 64 GiB;
+- almacenamiento: ≥ 200 GiB.
+
+Son requisitos de planificación; las activaciones reales deben medirse.
+
+## 3. Imagen
+
+`training/native/Dockerfile`:
+
+- base CUDA configurable (`CUDA_BASE_IMAGE`, por defecto `nvidia/cuda:12.9.1-cudnn-devel-ubuntu24.04`);
+- `requirements-gpu.txt` fija `torch==2.15.0` desde el índice CUDA;
+- usuario no root `atomic`, directorios persistentes;
+- entrypoint imprime hardware y puede exigir CUDA con `ATOMIC_REQUIRE_CUDA=1`.
+
+**La imagen no se ha construido ni ejecutado.** El tag CUDA y la rueda de PyTorch deben validarse en el proveedor antes de confiar en ella. No se reconstruyó Docker en este entorno por restricción operativa.
+
+Build previsto (no ejecutado):
+
+```bash
+docker build -f training/native/Dockerfile \
+  --build-arg GIT_SHA=$(git rev-parse HEAD) \
+  -t axyron-atomic-native:$(git rev-parse --short HEAD) .
+```
+
+## 4. RunPod (configuración, sin llamada)
+
+```python
+from atomic_native.providers import build_runpod_spec
+spec = build_runpod_spec(
+    preset_name="7B", image="registry.example/axyron-atomic-native:sha",
+    command=["torchrun", "--nproc_per_node=8", "--standalone",
+             "-m", "atomic_native.train_cli", "--profile", "7B", "--strategy", "fsdp",
+             "--manifest", "/workspace/persistent/corpus.json",
+             "--tokenizer", "/workspace/persistent/tokenizer.json",
+             "--out-dir", "/workspace/persistent/run-7b"],
+    volume_gib=500, gpu_type="A100-80GB", gpu_count=8,
+    ports=(), env_names=("HF_TOKEN",),
+)
+```
+
+El operador crea el pod, monta el volumen, inyecta secretos y ejecuta. La herramienta no crea recursos.
+
+## 5. Almacenamiento y recuperación
+
+- Montar volumen persistente en `/workspace/persistent`.
+- Descargar el corpus autorizado al volumen; verificar SHA-256.
+- Guardar checkpoints periódicos, `checkpoint-last.pt`, `checkpoint-interrupt.pt` y `checkpoint-oom.pt`.
+- Transferir checkpoints fuera del proveedor y verificar hash antes de terminar el pod.
+- Tras desconexión: nuevo pod, mismo volumen, `--resume` con el último checkpoint verificado.
+- No confiar en el disco del contenedor para checkpoints.
+
+## 6. Apagado y coste
+
+- Detener o terminar explícitamente el pod tras verificar checkpoints.
+- Sin tarifa aportada, `estimate_cost` devuelve `None`; no se inventan precios.
+- Revisar cargos del proveedor antes de escalar.
+
+## 7. Seguridad
+
+- No commitear tokens, claves SSH ni `.env`.
+- Usar el secret store del proveedor; rotar credenciales.
+- Preferir imágenes fijadas por digest cuando estén verificadas.
+- Revisar permisos de red y exposición de puertos; por defecto, ninguno.

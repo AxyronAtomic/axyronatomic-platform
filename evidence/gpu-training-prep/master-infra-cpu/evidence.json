@@ -1,0 +1,632 @@
+{
+  "classification_legend": {
+    "IMPLEMENTADO": "code exists and is covered by the test suite",
+    "NO_VERIFICABLE": "cannot be proven from this environment",
+    "PENDIENTE": "not yet implemented or not yet executed",
+    "PROBADO_EN_CPU": "executed successfully on this CPU host",
+    "PROBADO_EN_GPU": "executed successfully on physical GPU hardware"
+  },
+  "code": {
+    "branch": "feat/gpu-training-master-infra",
+    "git_head": "ae2444aeb7f46f21af412395a53929a661adf70f",
+    "worktree_dirty": false,
+    "worktree_status_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "data_pipeline": {
+    "config": {
+      "max_chars": null,
+      "max_near_dup_candidates": 200,
+      "max_non_printable_ratio": 0.1,
+      "max_repeated_char_run": 200,
+      "min_chars": 16,
+      "min_unique_char_ratio": 0.02,
+      "near_dup_jaccard_threshold": 0.9,
+      "near_dup_shingle_size": 5,
+      "seed": 42
+    },
+    "features": {
+      "append_only_registry": true,
+      "cache_with_sha256": true,
+      "exact_dedup": true,
+      "multi_worker_dataloader": true,
+      "near_dedup": true,
+      "quality_filter": true,
+      "rank_sharding": true,
+      "sequence_packing": true,
+      "streaming_jsonl": true
+    },
+    "format": "atomic-data-pipeline-summary-v1",
+    "limitations": [
+      "No dataset download is implemented; callers supply authorized local files.",
+      "Near-duplicate index is memory-bounded and not a global LSH guarantee.",
+      "Split contamination must be enforced by the corpus manifest before packing."
+    ]
+  },
+  "distributed": {
+    "default_config": {
+      "backend": null,
+      "data_parallel_size": 1,
+      "enabled": false,
+      "find_unused_parameters": false,
+      "fsdp_cpu_offload": false,
+      "fsdp_min_num_params": 1000000,
+      "fsdp_use_orig_params": true,
+      "pipeline_parallel_size": 1,
+      "strategy": "none",
+      "tensor_parallel_size": 1,
+      "timeout_seconds": 1800,
+      "zero_config_path": null
+    },
+    "environment": {
+      "backends": {
+        "gloo": true,
+        "mpi": false,
+        "nccl": false
+      },
+      "cuda_available": false,
+      "cuda_device_count": 0,
+      "deepspeed_available": false,
+      "env": {},
+      "implementation_state": {
+        "ddp": "IMPLEMENTED",
+        "distributed_recovery": "NOT_VERIFIED",
+        "fsdp": "IMPLEMENTED",
+        "multi_gpu_execution": "NOT_VERIFIED",
+        "multi_node_execution": "NOT_VERIFIED",
+        "pipeline_parallel": "NOT_IMPLEMENTED",
+        "tensor_parallel_primitives": "IMPLEMENTED",
+        "zero": "CONFIG_GENERATION_IMPLEMENTED_TRAINER_INTEGRATION_NOT_IMPLEMENTED"
+      },
+      "nccl_launch_possible": false,
+      "torch_distributed_available": true,
+      "torch_distributed_initialized": false,
+      "torch_version": "2.15.0+cpu"
+    }
+  },
+  "evidence_sha256": "6a0522a86fc3abf4315bad312d22e3abfceae92a98205e3642ccf93f20fb53b3",
+  "format": "axyron-atomic-gpu-training-master-evidence-v1",
+  "hardware": {
+    "bf16_supported": null,
+    "cpu_count": 4,
+    "cuda_available": false,
+    "device_count": 0,
+    "devices": [],
+    "distributed_backends": {
+      "gloo": true,
+      "mpi": false,
+      "nccl": false
+    },
+    "fp16_supported": null,
+    "nvidia_smi": false,
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "recommended_device": "cpu",
+    "status": "detected",
+    "torch_cuda_version": null,
+    "torch_version": "2.15.0+cpu"
+  },
+  "long_context": {
+    "cpu_probe": {
+      "capability_claim": "NOT_EVALUATED",
+      "capability_evaluated": false,
+      "configured_max_context_length": 8192,
+      "device": "cpu",
+      "disclaimer": "VERIFIED_FORWARD means the architecture executed on this hardware. It is not evidence of long-context quality, retrieval or coherence; those require a trained model and a held-out long-context benchmark.",
+      "format": "atomic-long-context-probe-v1",
+      "max_verified_forward_length": 2048,
+      "position_encoding": "rope",
+      "results": [
+        {
+          "capability_evaluated": false,
+          "context_length": 128,
+          "error": null,
+          "note": "architecture executed a forward pass; model capability not evaluated",
+          "peak_memory_gib": null,
+          "seconds": 0.004057407379150391,
+          "state": "VERIFIED_FORWARD"
+        },
+        {
+          "capability_evaluated": false,
+          "context_length": 512,
+          "error": null,
+          "note": "architecture executed a forward pass; model capability not evaluated",
+          "peak_memory_gib": null,
+          "seconds": 0.01432657241821289,
+          "state": "VERIFIED_FORWARD"
+        },
+        {
+          "capability_evaluated": false,
+          "context_length": 1024,
+          "error": null,
+          "note": "architecture executed a forward pass; model capability not evaluated",
+          "peak_memory_gib": null,
+          "seconds": 0.025430679321289062,
+          "state": "VERIFIED_FORWARD"
+        },
+        {
+          "capability_evaluated": false,
+          "context_length": 2048,
+          "error": null,
+          "note": "architecture executed a forward pass; model capability not evaluated",
+          "peak_memory_gib": null,
+          "seconds": 0.046944379806518555,
+          "state": "VERIFIED_FORWARD"
+        }
+      ],
+      "rope_scaling_type": "dynamic",
+      "warning": null
+    },
+    "kv_cache_equivalence": {
+      "format": "atomic-kv-cache-equivalence-v1",
+      "next_token_max_abs_delta": 5.960464477539062e-07,
+      "prefill_max_abs_delta": 2.980232238769531e-07,
+      "tolerance": 0.0001,
+      "verified": true
+    },
+    "progressive_lengths": [
+      8192,
+      16384,
+      32768,
+      65536,
+      125000
+    ],
+    "target_context": 125000
+  },
+  "preflight": {
+    "smoke_250b_locked": {
+      "blockers": [
+        "precision_backend",
+        "preset_lock",
+        "dataset_manifest",
+        "evaluation"
+      ],
+      "checks": [
+        {
+          "detail": "250B remains locked until architecture, multi-node distributed execution, long-context, data, storage and budget evidence are verified on physical GPU infrastructure.",
+          "id": "preset_lock",
+          "status": "BLOCKED"
+        },
+        {
+          "detail": "valid configuration, 249572438016 parameters",
+          "id": "architecture_config",
+          "status": "PASS"
+        },
+        {
+          "detail": "PyTorch importable",
+          "id": "dependencies_torch",
+          "status": "PASS"
+        },
+        {
+          "detail": "bf16 requires CUDA on this engine; no CUDA device detected",
+          "id": "precision_backend",
+          "status": "FAIL"
+        },
+        {
+          "detail": "single process",
+          "id": "distributed_hardware",
+          "status": "PASS"
+        },
+        {
+          "detail": "no verified corpus manifest supplied",
+          "id": "dataset_manifest",
+          "status": "BLOCKED"
+        },
+        {
+          "detail": "no tokenizer supplied; auto-training a tokenizer cannot reach production vocabulary sizes on a small corpus",
+          "id": "tokenizer",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no device memory available; static floor 4183.8 GiB, activation estimates are conservative and unmeasured",
+          "id": "memory",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no checkpoint directory or free space information",
+          "id": "storage",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "requires verified manifest with validation split",
+          "id": "evaluation",
+          "status": "BLOCKED"
+        },
+        {
+          "detail": "architecture supports RoPE scaling and KV cache; 125K capability needs a trained model on GPU",
+          "id": "long_context_125k",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no CUDA device on this host",
+          "id": "real_gpu_execution",
+          "status": "NOT_VERIFIABLE"
+        }
+      ],
+      "disclaimer": "PASS never means a claim of trained quality; it means the preconditions checked here passed.",
+      "estimate": {
+        "attention_backend": {
+          "available": [
+            "conventional",
+            "math",
+            "sdpa"
+          ],
+          "effective": "sdpa",
+          "effective_verified": false,
+          "reason": "sdpa_internal_kernel_dispatch_not_verified",
+          "requested": "sdpa",
+          "selected": "sdpa",
+          "verification_status": "NOT_VERIFIED"
+        },
+        "classification": "STATIC_PLUS_ESTIMATED_NOT_MEASURED",
+        "estimated_activation_per_gpu_gib": 2506.4613470118493,
+        "estimated_static_per_gpu_gib": 4183.784019470215,
+        "estimated_total_per_gpu_gib": 6690.245366482064,
+        "fits_gpu_memory": null,
+        "gpu_count": 1,
+        "grad_accum_steps": 512,
+        "measured": false,
+        "micro_batch_size": 1,
+        "parameters": 249572438016,
+        "parameters_billions": 249.572438016,
+        "precision": "bf16",
+        "preset": "250B",
+        "required_per_gpu_with_margin_gib": 7359.269903130271,
+        "sharding": "fsdp",
+        "static": {
+          "autocast_copy_gib": 464.8648910522461,
+          "fp32_weights_grads_adamw_gib": 3718.9191284179688,
+          "inference_weights_gib_bf16": 464.8648910522461,
+          "static_total_gib": 4183.784019470215
+        },
+        "tokens_per_optimizer_step": 4194304,
+        "warnings": [
+          "attention_memory_scales_quadratically_with_sequence_length_for_materialized_attention",
+          "attention_backend_runtime_dispatch_not_verified_conservative_materialized_estimate_used"
+        ]
+      },
+      "format": "atomic-preflight-report-v1",
+      "not_verifiable": [
+        "tokenizer",
+        "memory",
+        "storage",
+        "long_context_125k",
+        "real_gpu_execution"
+      ],
+      "profile": "250B",
+      "status": "FAIL"
+    },
+    "smoke_without_artifacts": {
+      "blockers": [
+        "dataset_manifest",
+        "evaluation"
+      ],
+      "checks": [
+        {
+          "detail": "preset unlocked for gated launch",
+          "id": "preset_lock",
+          "status": "PASS"
+        },
+        {
+          "detail": "valid configuration, 623232 parameters",
+          "id": "architecture_config",
+          "status": "PASS"
+        },
+        {
+          "detail": "PyTorch importable",
+          "id": "dependencies_torch",
+          "status": "PASS"
+        },
+        {
+          "detail": "fp32 runs on CPU or GPU",
+          "id": "precision_backend",
+          "status": "PASS"
+        },
+        {
+          "detail": "single process",
+          "id": "distributed_hardware",
+          "status": "PASS"
+        },
+        {
+          "detail": "no verified corpus manifest supplied",
+          "id": "dataset_manifest",
+          "status": "BLOCKED"
+        },
+        {
+          "detail": "no tokenizer supplied; auto-training a tokenizer cannot reach production vocabulary sizes on a small corpus",
+          "id": "tokenizer",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no device memory available; static floor 0.0 GiB, activation estimates are conservative and unmeasured",
+          "id": "memory",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no checkpoint directory or free space information",
+          "id": "storage",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "requires verified manifest with validation split",
+          "id": "evaluation",
+          "status": "BLOCKED"
+        },
+        {
+          "detail": "architecture supports RoPE scaling and KV cache; 125K capability needs a trained model on GPU",
+          "id": "long_context_125k",
+          "status": "NOT_VERIFIABLE"
+        },
+        {
+          "detail": "no CUDA device on this host",
+          "id": "real_gpu_execution",
+          "status": "NOT_VERIFIABLE"
+        }
+      ],
+      "disclaimer": "PASS never means a claim of trained quality; it means the preconditions checked here passed.",
+      "estimate": {
+        "attention_backend": {
+          "available": [
+            "conventional",
+            "math",
+            "sdpa"
+          ],
+          "effective": "sdpa",
+          "effective_verified": false,
+          "reason": "sdpa_internal_kernel_dispatch_not_verified",
+          "requested": "sdpa",
+          "selected": "sdpa",
+          "verification_status": "NOT_VERIFIED"
+        },
+        "classification": "STATIC_PLUS_ESTIMATED_NOT_MEASURED",
+        "estimated_activation_per_gpu_gib": 0.4931640625,
+        "estimated_static_per_gpu_gib": 0.009286880493164062,
+        "estimated_total_per_gpu_gib": 0.5024509429931641,
+        "fits_gpu_memory": null,
+        "gpu_count": 1,
+        "grad_accum_steps": 1,
+        "measured": false,
+        "micro_batch_size": 2,
+        "parameters": 623232,
+        "parameters_billions": 0.000623232,
+        "precision": "fp32",
+        "preset": "smoke_test",
+        "required_per_gpu_with_margin_gib": 0.5526960372924805,
+        "sharding": "fsdp",
+        "static": {
+          "autocast_copy_gib": 0.0,
+          "fp32_weights_grads_adamw_gib": 0.009286880493164062,
+          "inference_weights_gib_bf16": 0.0011608600616455078,
+          "static_total_gib": 0.009286880493164062
+        },
+        "tokens_per_optimizer_step": 2048,
+        "warnings": [
+          "attention_backend_runtime_dispatch_not_verified_conservative_materialized_estimate_used"
+        ]
+      },
+      "format": "atomic-preflight-report-v1",
+      "not_verifiable": [
+        "tokenizer",
+        "memory",
+        "storage",
+        "long_context_125k",
+        "real_gpu_execution"
+      ],
+      "profile": "smoke_test",
+      "status": "BLOCKED"
+    }
+  },
+  "providers": {
+    "catalog": {
+      "credentials_referenced_by_name_only": [
+        "RUNPOD_API_KEY",
+        "HF_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY"
+      ],
+      "format": "atomic-gpu-provider-catalog-v1",
+      "no_api_calls": true,
+      "no_spend": true,
+      "providers": {
+        "generic_ssh": {
+          "api_integration": "config_only_no_api_calls",
+          "kind": "bring_your_own_gpu_host",
+          "persistent_storage": "host_filesystem_or_network_storage"
+        },
+        "local": {
+          "api_integration": "none",
+          "kind": "current_host",
+          "persistent_storage": "local_filesystem"
+        },
+        "runpod": {
+          "api_integration": "config_only_no_api_calls",
+          "credential_env": "RUNPOD_API_KEY",
+          "kind": "managed_gpu_cloud",
+          "notes": [
+            "GPU selection must match measured memory requirements."
+          ],
+          "persistent_storage": "network_volume"
+        }
+      }
+    },
+    "requirement_250b": {
+      "distributed_strategy": "fsdp_zero3_plus_tensor_and_pipeline_parallel_multi_node",
+      "interconnect": "nvlink_or_infiniband",
+      "min_gpu_count": 64,
+      "min_host_ram_gib": 7440,
+      "min_memory_gib_per_gpu": 80.0,
+      "notes": [
+        "GPU count is derived from the static FP32/AdamW floor only; activation memory and measured peaks must be validated on the target hardware.",
+        "Estimates are planning proxies, not provider quotations.",
+        "250B remains locked until acceptance evidence exists."
+      ],
+      "precision": "bf16",
+      "preset": "250B",
+      "recommended_gpu_count": 64,
+      "storage_gib": 14900
+    },
+    "requirement_7b": {
+      "distributed_strategy": "fsdp_zero3_multi_gpu",
+      "interconnect": "nvlink_or_infiniband",
+      "min_gpu_count": 2,
+      "min_host_ram_gib": 224,
+      "min_memory_gib_per_gpu": 80.0,
+      "notes": [
+        "GPU count is derived from the static FP32/AdamW floor only; activation memory and measured peaks must be validated on the target hardware.",
+        "Estimates are planning proxies, not provider quotations.",
+        "250B remains locked until acceptance evidence exists."
+      ],
+      "precision": "bf16",
+      "preset": "7B",
+      "recommended_gpu_count": 2,
+      "storage_gib": 450
+    }
+  },
+  "scaling": {
+    "order": [
+      "smoke_test",
+      "small_model",
+      "1B",
+      "3B",
+      "7B",
+      "14B",
+      "32B",
+      "70B",
+      "120B",
+      "250B"
+    ],
+    "presets": {
+      "120B": {
+        "locked": false,
+        "realized_billions": 119.967261696,
+        "realized_parameters": 119967261696,
+        "relative_deviation": 0.0002728192,
+        "target_parameters": 120000000000,
+        "within_tolerance": true
+      },
+      "14B": {
+        "locked": false,
+        "realized_billions": 14.01987584,
+        "realized_parameters": 14019875840,
+        "relative_deviation": 0.0014197028571428572,
+        "target_parameters": 14000000000,
+        "within_tolerance": true
+      },
+      "1B": {
+        "locked": false,
+        "realized_billions": 1.002539008,
+        "realized_parameters": 1002539008,
+        "relative_deviation": 0.002539008,
+        "target_parameters": 1000000000,
+        "within_tolerance": true
+      },
+      "250B": {
+        "locked": true,
+        "realized_billions": 249.572438016,
+        "realized_parameters": 249572438016,
+        "relative_deviation": 0.001710247936,
+        "target_parameters": 250000000000,
+        "within_tolerance": true
+      },
+      "32B": {
+        "locked": false,
+        "realized_billions": 32.017963008,
+        "realized_parameters": 32017963008,
+        "relative_deviation": 0.000561344,
+        "target_parameters": 32000000000,
+        "within_tolerance": true
+      },
+      "3B": {
+        "locked": false,
+        "realized_billions": 3.020073984,
+        "realized_parameters": 3020073984,
+        "relative_deviation": 0.006691328,
+        "target_parameters": 3000000000,
+        "within_tolerance": true
+      },
+      "70B": {
+        "locked": false,
+        "realized_billions": 69.995864064,
+        "realized_parameters": 69995864064,
+        "relative_deviation": 5.90848e-05,
+        "target_parameters": 70000000000,
+        "within_tolerance": true
+      },
+      "7B": {
+        "locked": false,
+        "realized_billions": 7.04669696,
+        "realized_parameters": 7046696960,
+        "relative_deviation": 0.006670994285714286,
+        "target_parameters": 7000000000,
+        "within_tolerance": true
+      },
+      "small_model": {
+        "locked": false,
+        "realized_billions": 0.128994048,
+        "realized_parameters": 128994048,
+        "relative_deviation": 0.0,
+        "target_parameters": 128994048,
+        "within_tolerance": true
+      },
+      "smoke_test": {
+        "locked": false,
+        "realized_billions": 0.000623232,
+        "realized_parameters": 623232,
+        "relative_deviation": 0.0,
+        "target_parameters": 623232,
+        "within_tolerance": true
+      }
+    },
+    "smoke_realized_parameters": 623232,
+    "two_hundred_fifty_b_locked": true
+  },
+  "software": {
+    "cuda_available": false,
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "torch": "2.15.0+cpu",
+    "torch_cuda": null
+  },
+  "status": {
+    "IMPLEMENTADO": [
+      "architecture presets smoke_test..250B with exact parameter counts",
+      "RoPE linear/NTK/dynamic scaling, RMSNorm, SwiGLU, GQA, KV cache",
+      "DDP and FSDP wrapping, full state/optimizer gathering, rank partitioning",
+      "tensor-parallel column/row primitives and planning (model integration NOT_IMPLEMENTED)",
+      "DeepSpeed ZeRO config generation (trainer integration NOT_IMPLEMENTED)",
+      "data quality filtering, exact/near dedup, packing, streaming dataset, append-only registry",
+      "long-context probe harness and KV-cache equivalence test",
+      "provider-agnostic launch profiles, pre-flight gates, Dockerfile and pinned requirements",
+      "health monitoring, OOM/wall-clock recovery checkpoints, cost estimate passthrough"
+    ],
+    "NO_VERIFICABLE": [
+      "real CUDA kernels, measured VRAM peaks and throughput",
+      "NCCL multi-GPU and multi-node DDP/FSDP execution and recovery",
+      "tensor/pipeline model-parallel integration (PP NOT_IMPLEMENTED)",
+      "125K-context execution, retrieval and coherence quality",
+      "250B training feasibility, cost and duration",
+      "production tokenizer at 65,536 vocabulary (no authorized corpus available)",
+      "Docker image build and execution"
+    ],
+    "PENDIENTE": [
+      "authorized production corpus and tokenizer",
+      "physical GPU provisioning and full training",
+      "independent evaluation and release authorization",
+      "250B unlock evidence"
+    ],
+    "PROBADO_EN_CPU": [
+      "all native unit/integration tests pass on CPU",
+      "KV cache decoding matches full forward",
+      "RoPE/RMSNorm/SwiGLU/GQA forward passes execute",
+      "data pipeline filtering, dedup, packing, registry and manifests",
+      "pre-flight reports PASS/BLOCKED/FAIL correctly"
+    ],
+    "PROBADO_EN_GPU": []
+  },
+  "tests": {
+    "command": "PYTHONPATH=training/native python3 -m unittest tests.model-native.test_*",
+    "passed": 266,
+    "status": "PASS",
+    "total": 266
+  },
+  "timestamp_utc": "2026-11-11T03:49:29Z"
+}

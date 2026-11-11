@@ -248,7 +248,13 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
                                attention_backend: str = "sdpa",
                                safety_margin: float = 0.1,
                                device: str = "cpu",
-                               strict_backend: bool = False) -> ResourceEstimate:
+                               strict_backend: bool = False,
+                               n_kv_heads: int | None = None,
+                               norm_type: str = "layernorm",
+                               mlp_type: str = "gelu",
+                               position_encoding: str = "learned",
+                               tie_embeddings: bool = False,
+                               max_context_length: int | None = None) -> ResourceEstimate:
     values = {
         "vocab_size": vocab_size, "context_length": context_length, "layers": layers,
         "width": width, "ff_width": ff_width, "batch_size": batch_size,
@@ -272,14 +278,38 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
         raise ValueError("invalid_n_heads")
     if width % n_heads != 0:
         raise ValueError("d_model_must_be_divisible_by_n_heads")
+    if norm_type not in ("layernorm", "rmsnorm"):
+        raise ValueError("invalid_norm_type")
+    if mlp_type not in ("gelu", "swiglu"):
+        raise ValueError("invalid_mlp_type")
+    if position_encoding not in ("learned", "rope"):
+        raise ValueError("invalid_position_encoding")
+    if not isinstance(tie_embeddings, bool):
+        raise ValueError("invalid_tie_embeddings")
+    kv_heads = n_heads if not n_kv_heads else int(n_kv_heads)
+    if kv_heads < 1 or kv_heads > n_heads or n_heads % kv_heads != 0:
+        raise ValueError("invalid_n_kv_heads")
+    if max_context_length is None:
+        max_context_length = context_length
+    if not isinstance(max_context_length, int) or isinstance(max_context_length, bool) or max_context_length < context_length:
+        raise ValueError("invalid_max_context_length")
     head_dim = width // n_heads
 
     backend = resolve_attention_backend(attention_backend, device=device, precision=precision,
                                         strict=strict_backend, n_heads=n_heads, head_dim=head_dim,
                                         sequence_length=context_length)
 
-    per_block = (4 * width * width) + (2 * width * ff_width) + ff_width + (5 * width)
-    parameters = (2 * vocab_size * width) + (context_length * width) + (2 * width) + (layers * per_block)
+    qkv = width * (n_heads * head_dim + 2 * kv_heads * head_dim)
+    proj = width * width
+    norm_cost = (2 * width) if norm_type == "layernorm" else width
+    if mlp_type == "gelu":
+        mlp = (2 * width * ff_width) + ff_width + width
+    else:
+        mlp = 3 * width * ff_width
+    per_block = qkv + proj + (2 * norm_cost) + mlp
+    position_parameters = 0 if position_encoding == "rope" else (max_context_length * width)
+    lm_head_parameters = 0 if tie_embeddings else (vocab_size * width)
+    parameters = (vocab_size * width) + position_parameters + norm_cost + (layers * per_block) + lm_head_parameters
 
     parameter_bytes = parameters * 4
     gradient_bytes = parameters * 4
@@ -434,6 +464,12 @@ def estimate_for_config(config, batch_size: int = 1, precision: str = "fp32",
         attention_backend=attention_backend,
         device=device,
         strict_backend=strict_backend,
+        n_kv_heads=config.effective_n_kv_heads,
+        norm_type=config.norm_type,
+        mlp_type=config.mlp_type,
+        position_encoding=config.position_encoding,
+        tie_embeddings=config.tie_embeddings,
+        max_context_length=config.effective_max_context_length,
     )
 
 

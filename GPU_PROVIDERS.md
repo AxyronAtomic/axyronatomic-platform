@@ -22,3 +22,7 @@ Precio real por ejecución, VRAM, arquitectura compatible, tamaño del modelo, c
 - Adapter: `packages/gpu-orchestrator/src/adapters/modal.ts` (incompatible until `MODAL_AXYRON_ENDPOINT_BASE_URL` configured; no calls made).
 - Service scaffold: `infra/modal/axyron_atomic_inference.py` — **Qwen/Qwen2.5-7B-Instruct + AXYRON ATOMIC 2 LoRA**, vLLM-based, `modal.Secret.from_name("huggingface-secret")`, scale-to-zero, prompt/token limits, inference gate. **Not deployed.**
 - RunPod remains supported as alternative (`adapters/runpod.ts`).
+
+## Capa nativa de proveedores (implementada, sin llamadas)
+
+El motor nativo incorpora `training/native/atomic_native/providers.py` y `launch.py`: requisitos de hardware, selección de oferta con precio aportado por el operador, generación de especificaciones RunPod/SSH y comandos reproducibles. **No realiza llamadas API, no lee credenciales y no genera gasto.** La imagen Docker está definida pero **no construida ni verificada**. Ver `docs/gpu-training-prep/GPU_PROVIDER_DEPLOYMENT.md` y `docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md`.
