@@ -279,23 +279,32 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
         result["model"], test_spec, tokenizer, context_length,
         batch_size=1, batches=1, device=device,
     )
+    if result.get("interrupted"):
+        raise RuntimeError("first_training_interrupted_checkpoint_preserved")
+    if not result.get("corpus_verified"):
+        raise RuntimeError("first_training_corpus_verification_missing")
+    checkpoint_path = Path(result.get("checkpoint") or output_dir / "checkpoint-last.pt")
+    checkpoint_manifest_path = Path(str(checkpoint_path) + ".manifest.json")
     report = {
         **run_metadata,
         "status": "TRAINING_COMPLETED",
         "training_step": int(result.get("step", training["steps"])),
+        "initial_evaluation": result.get("initial_eval"),
+        "final_evaluation": result.get("final_eval"),
+        "final_training_loss": result.get("final_loss"),
         "training_history": result.get("history", []),
-        "validation_history": result.get("validation_history", []),
         "test_evaluation": {
             "loss": float(test_loss),
             "perplexity": float(math.exp(test_loss)) if test_loss < 700 else None,
             "reserved_for_evaluation_only": True,
         },
-        "checkpoint": str(output_dir / "checkpoint-last.pt"),
-        "checkpoint_manifest": str(output_dir / "checkpoint-last.pt.manifest.json"),
+        "checkpoint": str(checkpoint_path),
+        "checkpoint_written": checkpoint_path.is_file(),
+        "checkpoint_manifest": str(checkpoint_manifest_path),
+        "checkpoint_manifest_written": checkpoint_manifest_path.is_file(),
         "tokenizer": str(tokenizer_path),
         "corpus_manifest": str(manifest_path),
-        "integrity_verified": True,
-        "corpus_verified": bool(result.get("corpus_verified", False)),
+        "corpus_verified": True,
         "end_to_end_streaming": bool(result.get("end_to_end_streaming", False)),
         "test_split_used_for_training": False,
         "disclaimer": (
