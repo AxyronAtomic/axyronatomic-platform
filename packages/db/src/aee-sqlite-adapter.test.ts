@@ -295,3 +295,36 @@ test("SQLite AEE close rejects new work and drains an active transaction", async
     await env.close();
   }
 });
+
+
+test("SQLite AEE retries external writer contention without blocking the event loop", async () => {
+  const env = setup();
+  let timerObserved = false;
+  try {
+    // Hold a writer lock through the caller-owned connection. The AEE adapter
+    // must retry asynchronously rather than block Node's event loop.
+    env.sqlite.exec("BEGIN IMMEDIATE");
+    const releaseExternalLock = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        timerObserved = true;
+        env.sqlite.exec("ROLLBACK");
+        resolve();
+      }, 40);
+    });
+
+    await env.factory.withTransaction((uow) => uow.events.append({
+      id: "external-lock-retry", kind: "lock.retry", severity: "info", actor: null,
+      entityType: null, entityId: null, payload: null, createdAt: new Date(),
+    }));
+    await releaseExternalLock;
+
+    assert.equal(timerObserved, true, "the event loop must run while the adapter waits for SQLite");
+    const row = env.sqlite.prepare(
+      "SELECT count(*) AS n FROM aee_events WHERE id = ?",
+    ).get("external-lock-retry") as { n: number };
+    assert.equal(row.n, 1);
+  } finally {
+    if (env.sqlite.inTransaction) env.sqlite.exec("ROLLBACK");
+    await env.close();
+  }
+});
