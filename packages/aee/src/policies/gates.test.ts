@@ -23,9 +23,11 @@ function gate(decisions: PolicyGateDecision[], name: PolicyGateDecision["gate"])
 }
 
 test("real execution flags are blocked even on read-only-looking action names", () => {
-  const decisions = evaluate("inspect_sources", { payload: { executeReal: true } });
-  assert.equal(gate(decisions, "safety").result, "block");
-  assert.equal(overallGateResult(decisions), "block");
+  for (const payload of [{ executeReal: true }, { execute_real: true }, { ExecuteReal: true }, { REAL: true }]) {
+    const decisions = evaluate("inspect_sources", { payload });
+    assert.equal(gate(decisions, "safety").result, "block");
+    assert.equal(overallGateResult(decisions), "block");
+  }
 });
 
 test("generic execution and external-effect payload flags require approval", () => {
