@@ -23,7 +23,7 @@ function bridgeErrorStatus(msg: string) {
   if (/idempotency_key_required/.test(msg)) return 400;
   if (/postgres_unavailable|connection terminated|ECONNREFUSED|timeout|database|query_failed/i.test(msg)) return 503;
   if (/invalid_|job_id_required/.test(msg)) return 400;
-  if (/replay|conflict|nonce/.test(msg)) return 409;
+  if (/replay|conflict|nonce|lease_lost/.test(msg)) return 409;
   return 403;
 }
 function claimConflictStatus(reason: string) {
