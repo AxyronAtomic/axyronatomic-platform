@@ -366,6 +366,9 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
         with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
         with open(path + '.manifest.json') as f: manifest = json.load(f)
         manifest['checkpoint_sha256'] = digest
+        # Keep mutable payload metadata aligned with the sidecar manifest.
+        manifest['training'] = payload.get('training', manifest.get('training'))
+        manifest['critical_state'] = payload.get('critical_state', manifest.get('critical_state'))
         # keep manifest training/config consistent enough for read
         with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
         return path, model, opt, sched, cfg

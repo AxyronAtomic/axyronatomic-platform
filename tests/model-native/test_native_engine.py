@@ -325,7 +325,7 @@ class NativeTrainingTests(unittest.TestCase):
                 tokenizer_hash="a"*64, corpus_hash="b"*64, config=config,
                 device="cpu", scheduler=restored_scheduler, scaler=restored_scaler,
                 training_config={
-                    "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                    "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                     "scheduler_type": "linear", "max_grad_norm": 1.0,
                     "min_lr_ratio": 0.1, "grad_checkpointing": False,
                     "batch_size": 0, "sequence_length": config.context_length,
@@ -341,7 +341,7 @@ class NativeTrainingTests(unittest.TestCase):
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scheduler=restored_scheduler,
                                          training_config={
-                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
@@ -353,7 +353,7 @@ class NativeTrainingTests(unittest.TestCase):
                                          config=config, device="cpu", scheduler=restored_scheduler,
                                          scaler=restored_scaler,
                                          training_config={
-                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                                              "scheduler_type": "linear", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
@@ -371,7 +371,7 @@ class NativeTrainingTests(unittest.TestCase):
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scaler=restored_scaler,
                                          training_config={
-                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "precision": "fp16", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
@@ -389,7 +389,7 @@ class NativeTrainingTests(unittest.TestCase):
                                          tokenizer_hash="a"*64, corpus_hash="b"*64,
                                          config=config, device="cpu", scaler=restored_scaler,
                                          training_config={
-                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0,
+                                             "precision": "fp32", "grad_accum_steps": 1, "warmup_steps": 0, "learning_rate": 0.0,
                                              "scheduler_type": "cosine", "max_grad_norm": 1.0,
                                              "min_lr_ratio": 0.1, "grad_checkpointing": False,
                                              "batch_size": 0, "sequence_length": config.context_length,
