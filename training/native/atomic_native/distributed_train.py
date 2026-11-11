@@ -457,7 +457,11 @@ class RowParallelLinear(torch.nn.Module):
 
     def forward(self, x):
         local = torch.nn.functional.linear(x, self.weight)
-        if self.world_size > 1 and dist.is_available() and dist.is_initialized():
+        if self.world_size > 1:
+            if not (dist.is_available() and dist.is_initialized()):
+                raise DistributedSetupError("row_parallel_requires_initialized_process_group")
+            if dist.get_world_size(self.group) != self.world_size:
+                raise DistributedSetupError("row_parallel_world_size_mismatch")
             dist.all_reduce(local, op=dist.ReduceOp.SUM, group=self.group)
         return local if self.bias is None else local + self.bias
 
