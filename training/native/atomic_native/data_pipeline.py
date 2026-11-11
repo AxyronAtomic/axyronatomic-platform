@@ -404,6 +404,8 @@ class StreamSourceSpec:
     rank: int = 0
     world_size: int = 1
     deduplicate: bool = False
+    manifest_path: str | None = None
+    compact: bool = False
 
     def validate(self) -> None:
         if self.split not in ("train", "validation", "test"):
@@ -412,9 +414,11 @@ class StreamSourceSpec:
             raise ValueError("sequence_length_must_be_at_least_two")
         if self.world_size < 1 or not 0 <= self.rank < self.world_size:
             raise ValueError("invalid_rank_or_world_size")
-        if self.path is None and self.documents is None:
+        if not self.compact and self.path is None and self.documents is None:
             raise ValueError("stream_source_requires_path_or_documents")
-        if self.path is not None and self.documents is not None:
+        if self.compact and self.manifest_path is None:
+            raise ValueError("compact_stream_source_requires_manifest_path")
+        if not self.compact and self.path is not None and self.documents is not None:
             raise ValueError("stream_source_must_not_have_path_and_documents")
 
     def fingerprint(self) -> str:
@@ -429,13 +433,24 @@ class StreamSourceSpec:
             "document_count": None if self.documents is None else len(self.documents),
             "seed": self.seed,
             "deduplicate": self.deduplicate,
+            "compact": self.compact,
         }
         return sha256_text(stable_json(body))
 
     def document_factory(self):
+        if self.compact:
+            from .compact_manifest import iter_compact_split
+            for row in iter_compact_split(self.manifest_path, self.split):
+                yield CorpusDocument(
+                    id=row["id"], text=row["text"], source=row["source"],
+                    license=row["license"], provenance=row["provenance"],
+                    authorization=row["authorization"],
+                )
+            return
         if self.path is not None:
-            return iter_jsonl_documents(self.path)
-        return iter(self.documents or ())
+            yield from iter_jsonl_documents(self.path)
+            return
+        yield from iter(self.documents or ())
 
 
 class StreamingTokenWindows:
@@ -603,21 +618,26 @@ def resolve_stream_source(manifest_path: str, manifest: dict, split: str, tokeni
     meta_path = os.path.join(base_dir, "splits.meta.json")
     tokenizer_hash = tokenizer.hash()
     manifest_hash = manifest.get("manifest_sha256") or sha256_text(stable_json(manifest))
-    from .compact_manifest import COMPACT_MANIFEST_FORMAT, _safe_split_path
+    from .compact_manifest import COMPACT_MANIFEST_FORMAT, _open_verified_split
     if manifest.get("format") == COMPACT_MANIFEST_FORMAT:
         entry = (manifest.get("splits") or {}).get(split)
         if not entry or not entry.get("path"):
             raise ValueError(f"compact_manifest_missing_split:{split}")
-        path = _safe_split_path(base_dir, entry["path"])
-        if not os.path.exists(path):
-            raise ValueError(f"split_file_missing:{split}")
-        digest = _sha256_file(path)
-        if entry.get("sha256") != digest:
+        handle, path = _open_verified_split(base_dir, entry["path"], split)
+        try:
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+            hex_digest = digest.hexdigest()
+        finally:
+            handle.close()
+        if entry.get("sha256") != hex_digest:
             raise ValueError(f"split_file_digest_mismatch:{split}")
         return StreamSourceSpec(
             split=split, sequence_length=sequence_length, tokenizer_hash=tokenizer_hash,
-            manifest_hash=manifest_hash, path=path, path_sha256=digest,
+            manifest_hash=manifest_hash, path=path, path_sha256=hex_digest,
             seed=seed, rank=rank, world_size=world_size, deduplicate=deduplicate,
+            manifest_path=os.path.abspath(manifest_path), compact=True,
         )
     if os.path.exists(meta_path):
         with open(meta_path, "r", encoding="utf-8") as handle:

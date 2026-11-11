@@ -264,6 +264,74 @@ class CompactManifestPathSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "compact_split_path_must_not_escape_manifest_directory"):
             resolve_stream_source(self.manifest_path, manifest, "train", tokenizer, 8)
 
+    def test_iter_rejects_file_replaced_after_prior_verification(self):
+        verify_compact_manifest(self.manifest_path)
+        train_path = os.path.join(self.base, "train.jsonl")
+        with open(train_path, "rb") as handle:
+            original = handle.read()
+        with open(train_path, "wb") as handle:
+            handle.write(original[:-1] + b" ")
+        with self.assertRaisesRegex(ValueError, "compact_split_digest_mismatch|compact_split_record_count_mismatch|compact_split_byte_count_mismatch|invalid_jsonl|corpus_record_hash_mismatch"):
+            list(iter_compact_split(self.manifest_path, "train"))
+
+    def test_resolve_stream_source_rejects_file_replaced_after_prior_verification(self):
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in iter_compact_split(self.manifest_path, "validation")],
+            vocab_size=300,
+        )
+        verify_compact_manifest(self.manifest_path)
+        train_path = os.path.join(self.base, "train.jsonl")
+        with open(train_path, "rb") as handle:
+            original = handle.read()
+        with open(train_path, "wb") as handle:
+            handle.write(original[:-1] + b" ")
+        manifest = load_compact_manifest(self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "split_file_digest_mismatch"):
+            resolve_stream_source(self.manifest_path, manifest, "train", tokenizer, 8)
+
+    def test_swap_to_external_symlink_before_open_is_rejected_without_external_read(self):
+        outside = os.path.join(self.td.name, "outside.jsonl")
+        with open(outside, "w", encoding="utf-8") as handle:
+            handle.write("external file must never be read\n")
+        outside_real = os.path.realpath(outside)
+        real_path = os.path.join(self.base, "train.jsonl")
+        import atomic_native.compact_manifest as cm
+        real_open = os.open
+        swaps = {"count": 0}
+
+        def swapping_open(path, flags, *args):
+            # Trigger once after verification has selected a real in-base target.
+            if swaps["count"] == 0 and os.path.basename(path) == "train.jsonl":
+                swaps["count"] += 1
+                os.unlink(path)
+                os.symlink(outside, path)
+            return real_open(path, flags, *args)
+
+        try:
+            with mock.patch("builtins.open", wraps=open) as tracked, \
+                 mock.patch.object(cm.os, "open", side_effect=swapping_open):
+                with self.assertRaisesRegex(ValueError, "compact_split_path_must_not_escape_manifest_directory|compact_split_path_unresolvable"):
+                    verify_compact_manifest(self.manifest_path)
+            opened = {
+                os.path.realpath(os.fspath(call.args[0]))
+                for call in tracked.call_args_list if call.args
+            }
+            self.assertNotIn(outside_real, opened)
+            self.assertEqual(swaps["count"], 1)
+        finally:
+            try:
+                if os.path.islink(real_path):
+                    os.unlink(real_path)
+            except FileNotFoundError:
+                pass
+
+    def test_deleted_split_file_is_rejected(self):
+        os.unlink(os.path.join(self.base, "train.jsonl"))
+        with self.assertRaisesRegex(ValueError, "compact_split_path_unresolvable|compact_split_file_missing"):
+            verify_compact_manifest(self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_split_path_unresolvable|compact_split_file_missing"):
+            list(iter_compact_split(self.manifest_path, "train"))
+
 
 if __name__ == "__main__":
     unittest.main()

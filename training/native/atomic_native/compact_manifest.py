@@ -39,33 +39,101 @@ def _validate_split_config(split) -> tuple[float, float, float]:
     return tuple(float(value) for value in split)  # type: ignore[return-value]
 
 
-def _safe_split_path(base_dir: str, relative: str) -> str:
-    """Resolve a manifest split path and return its canonical in-base target.
+def _resolve_base_dir(base_dir: str) -> str:
+    try:
+        return os.path.realpath(base_dir, strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("compact_split_path_unresolvable") from exc
 
-    Lexical checks reject absolute and parent-traversing paths. The resolved
-    path must still exist, follow no broken links, and remain inside the real
-    manifest directory after all symlinks are resolved. Callers must open the
-    returned canonical path instead of the manifest-provided string.
-    """
+
+def _normalized_relative_split_path(relative: str) -> str:
     if not isinstance(relative, str) or not relative or os.path.isabs(relative):
         raise ValueError("compact_split_path_must_be_relative")
     normalized = os.path.normpath(relative)
     if normalized.startswith("..") or os.path.isabs(normalized):
         raise ValueError("compact_split_path_must_not_escape_manifest_directory")
-    try:
-        base_real = os.path.realpath(base_dir, strict=True)
-        target_real = os.path.realpath(os.path.join(base_real, normalized), strict=True)
-    except (OSError, RuntimeError) as exc:
-        raise ValueError("compact_split_path_unresolvable") from exc
+    return normalized
+
+
+def _assert_path_inside_base(base_real: str, target_real: str) -> None:
     try:
         inside = os.path.commonpath((base_real, target_real)) == base_real
     except ValueError as exc:
         raise ValueError("compact_split_path_must_not_escape_manifest_directory") from exc
     if not inside:
         raise ValueError("compact_split_path_must_not_escape_manifest_directory")
+
+
+def _safe_split_path(base_dir: str, relative: str) -> str:
+    """Resolve a manifest split path and return its canonical in-base target.
+
+    Lexical checks reject absolute and parent-traversing paths. The resolved
+    path must still exist, follow no broken links, and remain inside the real
+    manifest directory after all symlinks are resolved. Callers that later open
+    the file should prefer ``_open_verified_split`` to avoid TOCTOU windows.
+    """
+    normalized = _normalized_relative_split_path(relative)
+    base_real = _resolve_base_dir(base_dir)
+    try:
+        target_real = os.path.realpath(os.path.join(base_real, normalized), strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("compact_split_path_unresolvable") from exc
+    _assert_path_inside_base(base_real, target_real)
     if not os.path.isfile(target_real):
         raise ValueError("compact_split_path_must_reference_file")
     return target_real
+
+
+def _open_verified_split(base_dir: str, relative: str, split: str):
+    """Open a split file and verify the opened descriptor remains in base_dir.
+
+    The path is normalized and pre-checked to stay inside the resolved manifest
+    directory. The opened descriptor is verified to be a regular file. On
+    platforms exposing ``/proc/self/fd`` the real path of the opened descriptor
+    is required to remain inside the resolved manifest directory, narrowing
+    validation/open TOCTOU even if an internal path component is swapped after
+    validation. Callers must consume the returned file object instead of
+    reopening by path.
+    """
+    normalized = _normalized_relative_split_path(relative)
+    base_real = _resolve_base_dir(base_dir)
+    candidate = os.path.join(base_real, normalized)
+    try:
+        target_real = os.path.realpath(candidate, strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("compact_split_path_unresolvable") from exc
+    _assert_path_inside_base(base_real, target_real)
+    try:
+        fd = os.open(candidate, os.O_RDONLY)
+    except FileNotFoundError as exc:
+        raise ValueError(f"compact_split_file_missing:{split}") from exc
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("compact_split_path_unresolvable") from exc
+    try:
+        handle = os.fdopen(fd, "rb")
+    except Exception:
+        os.close(fd)
+        raise
+    try:
+        import stat
+        st = os.fstat(handle.fileno())
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError("compact_split_path_must_reference_file")
+        fd_path = f"/proc/self/fd/{handle.fileno()}"
+        if os.path.exists(fd_path):
+            try:
+                opened_real = os.path.realpath(fd_path, strict=True)
+            except (OSError, RuntimeError) as exc:
+                raise ValueError("compact_split_path_unresolvable") from exc
+            _assert_path_inside_base(base_real, opened_real)
+        else:
+            # Fallback when descriptor path introspection is unavailable: rely on
+            # normalized/realpath containment checks performed before opening.
+            pass
+        return handle, target_real
+    except Exception:
+        handle.close()
+        raise
 
 
 def _manifest_digest(body: dict) -> str:
@@ -320,13 +388,11 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
 def _scan_split(manifest: dict, split: str, base_dir: str,
                 connection: sqlite3.Connection) -> dict:
     entry = manifest["splits"][split]
-    path = _safe_split_path(base_dir, entry["path"])
-    if not os.path.exists(path):
-        raise ValueError(f"compact_split_file_missing:{split}")
+    handle, path = _open_verified_split(base_dir, entry["path"], split)
     digest = hashlib.sha256()
     records = 0
     byte_count = 0
-    with open(path, "rb") as handle:
+    with handle:
         for line_number, raw in enumerate(handle, start=1):
             if not raw.strip():
                 raise ValueError(f"blank_jsonl_line:{split}:{line_number}")
@@ -401,19 +467,41 @@ def verify_compact_manifest(manifest_path: str) -> dict:
 
 
 def iter_compact_split(manifest_path: str, split: str) -> Iterator[dict]:
-    """Yield one verified-in-memory record at a time from a compact split."""
+    """Yield one record at a time and verify the manifest-declared split digest.
+
+    Records are validated structurally as they stream. File bytes, record count
+    and SHA-256 are checked against the manifest after the final line so a file
+    swapped or modified after a previous verification phase is rejected before
+    the iterator completes successfully.
+    """
     if split not in SPLITS:
         raise ValueError("invalid_split")
     manifest = load_compact_manifest(manifest_path)
     base_dir = os.path.dirname(os.path.abspath(manifest_path))
-    path = _safe_split_path(base_dir, manifest["splits"][split]["path"])
-    with open(path, "rb") as handle:
+    entry = manifest["splits"][split]
+    handle, _path = _open_verified_split(base_dir, entry["path"], split)
+    digest = hashlib.sha256()
+    records = 0
+    byte_count = 0
+    with handle:
         for line_number, raw in enumerate(handle, start=1):
+            digest.update(raw)
+            byte_count += len(raw)
             row = _record_from_line(raw, line_number, {})
             if not row:
                 raise ValueError(f"compact_record_too_short:{split}:{line_number}")
-            row.pop("_declared_sha256", None)
+            record_id = row["id"]
+            declared = row.pop("_declared_sha256", None)
+            if not declared or declared != row["sha256"]:
+                raise ValueError(f"corpus_record_hash_mismatch:{record_id}")
+            records += 1
             yield row
+    if digest.hexdigest() != entry["sha256"]:
+        raise ValueError(f"compact_split_digest_mismatch:{split}")
+    if records != entry["records"]:
+        raise ValueError(f"compact_split_record_count_mismatch:{split}")
+    if byte_count != entry["bytes"]:
+        raise ValueError(f"compact_split_byte_count_mismatch:{split}")
 
 
 def is_compact_manifest(path: str) -> bool:
