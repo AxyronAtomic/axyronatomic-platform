@@ -2,8 +2,8 @@
 
 **Date:** 2026-11-11  
 **Status:** Proposed technical specification — no application code changed  
-**Depends on:** Accepted ADR-001  
-**Related:** aee-capability-contracts.md; aee-repository-contract-test-plan.md  
+**Depends on:** Accepted ADR-001 and ADR-002  
+**Related:** ADR-002-aee-contracts-package-boundary.md; aee-capability-contracts.md; aee-repository-contract-test-plan.md  
 **Branch:** research/karpathy-repos-integration
 
 ## 1. Purpose
