@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
+  AeeUnitOfWork,
   AeeUnitOfWorkFactory,
   CoreStateRecord,
   AeeEventRecord,
@@ -36,7 +37,7 @@ function initialCoreState(now: Date): CoreStateRecord {
 }
 
 async function ensureCoreStateInTransaction(
-  uow: Parameters<Parameters<AeeUnitOfWorkFactory["withTransaction"]>[0]>[0],
+  uow: AeeUnitOfWork,
   now: Date,
 ): Promise<{ core: CoreStateRecord; initialized: boolean }> {
   const existing = await uow.coreState.get(CORE_ID);
