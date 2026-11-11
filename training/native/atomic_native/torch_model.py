@@ -374,7 +374,7 @@ class AtomicTorchDecoder(nn.Module):
                     rope_context_length < total_length or
                     rope_context_length > self.config.effective_max_context_length):
                 raise ValueError("invalid_rope_context_length")
-        elif past_len > 0 and self.config.rope_scaling_type in ("ntk", "dynamic"):
+        elif (use_cache or past_len > 0) and self.config.rope_scaling_type in ("ntk", "dynamic"):
             raise ValueError("cached_dynamic_rope_requires_fixed_context_length")
         x, cos, sin = self._embed(input_ids, past_len=past_len,
                                   rope_context_length=rope_context_length)
