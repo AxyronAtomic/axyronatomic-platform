@@ -936,6 +936,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         "learning_rate_config": learning_rate,
                     })
         except KeyboardInterrupt:
+            if distributed_state.is_distributed:
+                # A single rank cannot safely enter a collective checkpoint save
+                # while peer ranks may still be executing.
+                raise
             interrupted = True
             if save_interrupt:
                 save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), max(start_step, last_step),
