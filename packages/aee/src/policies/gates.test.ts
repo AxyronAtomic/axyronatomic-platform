@@ -38,6 +38,20 @@ test("generic execution and external-effect payload flags require approval", () 
   }
 });
 
+test("nested execution flags cannot bypass read-only action gates", () => {
+  const explicit = evaluate("inspect_sources", { payload: { options: { executeReal: true } } });
+  assert.equal(gate(explicit, "safety").result, "block");
+  assert.equal(overallGateResult(explicit), "block");
+
+  const nestedWrite = evaluate("inspect_sources", { payload: { metadata: [{ write: true }] } });
+  assert.equal(gate(nestedWrite, "safety").result, "approval_required");
+  assert.equal(overallGateResult(nestedWrite), "approval_required");
+
+  const nestedSelfModification = evaluate("inspect_sources", { payload: { flags: { selfModifyPolicy: true } } });
+  assert.equal(gate(nestedSelfModification, "integrity").result, "block");
+  assert.equal(overallGateResult(nestedSelfModification), "block");
+});
+
 test("unknown shell, command, and unclassified actions fail closed pending approval", () => {
   for (const action of ["run_shell_command", "exec_task", "delete_artifact", "transfer_funds", "perform_custom_operation"]) {
     const decisions = evaluate(action);
