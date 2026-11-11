@@ -142,7 +142,7 @@ class PreflightTargetDeviceTests(unittest.TestCase):
 class CheckpointRecoveryHardeningTests(unittest.TestCase):
     def _save_basic(self, path, model, optimizer, config, scheduler=None, scaler=None, precision='fp32', training_overrides=None):
         training_meta = {
-            'precision': precision, 'grad_accum_steps': 1, 'warmup_steps': 0, 'scheduler_type': 'linear',
+            'precision': precision, 'grad_accum_steps': 1, 'warmup_steps':0,'learning_rate':1e-3, 'scheduler_type': 'linear',
             'max_grad_norm': 1.0, 'min_lr_ratio': 0.1, 'grad_checkpointing': False, 'batch_size': 2,
             'sequence_length': config.context_length, 'learning_rate': 1e-3, 'corpus_verified': False,
         }
@@ -182,7 +182,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             path = os.path.join(td, 'no-sched.pt')
             self._save_basic(path, model, opt, cfg, scheduler=None, scaler=None, precision='fp32')
             with self.assertRaisesRegex(ValueError, 'resume_missing_scheduler_state'):
-                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched, training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
+                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched, training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
 
     def test_resume_rejects_missing_optimizer_or_model_state(self):
         tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
@@ -198,7 +198,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             manifest['checkpoint_sha256'] = digest
             with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
             with self.assertRaisesRegex(ValueError, 'checkpoint_missing_required_state:optimizer_state'):
-                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
+                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
 
     def test_resume_rejects_missing_scaler_for_fp16(self):
         tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
@@ -207,7 +207,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, 'fp16-noscaler.pt')
             self._save_basic(path, model, opt, cfg, scheduler=None, scaler=None, precision='fp16')
-            tc = dict({'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}); tc['precision']='fp16'
+            tc = dict({'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}); tc['precision']='fp16'
             with self.assertRaisesRegex(ValueError, 'resume_missing_grad_scaler_state|resume_requires_grad_scaler'):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scaler=scaler, training_config=tc)
 
@@ -219,7 +219,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             path = os.path.join(td, 'ckpt.pt')
             self._save_basic(path, model, opt, cfg)
             with self.assertRaisesRegex(ValueError, 'resume_model_config_mismatch'):
-                load_training_checkpoint(path, AtomicTorchDecoder(other), opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=other, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
+                load_training_checkpoint(path, AtomicTorchDecoder(other), opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=other, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
 
     def test_resume_rejects_training_config_mismatch_critical_fields(self):
         tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
@@ -230,7 +230,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             self._save_basic(path, model, opt, cfg, scheduler=sched)
             with self.assertRaisesRegex(ValueError, 'resume_training_config_mismatch:batch_size'):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched,
-                                         training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':999,'sequence_length':8,'corpus_verified':False})
+                                         training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':999,'sequence_length':8,'corpus_verified':False})
 
     def test_historical_checkpoint_missing_new_fields_can_load_explicit_legacy_mode(self):
         tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
@@ -244,7 +244,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             # strict mode rejects missing scheduler state when scheduler provided
             with self.assertRaises((ValueError,),):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched,
-                                         training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8},
+                                         training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8},
                                          allow_legacy_incomplete=False)
             # explicit legacy mode allowed (does not silently continue under strict default)
             res = load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched,
@@ -259,7 +259,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             path = os.path.join(td, 'ckpt.pt')
             self._save_basic(path, model, opt, cfg)
             with self.assertRaisesRegex(ValueError, 'resume_artifact_hash_mismatch'):
-                load_training_checkpoint(path, model, opt, tokenizer_hash='c'*64, corpus_hash='b'*64, config=cfg, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
+                load_training_checkpoint(path, model, opt, tokenizer_hash='c'*64, corpus_hash='b'*64, config=cfg, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False})
 
 
     def test_strict_resume_requires_training_config(self):
@@ -287,14 +287,57 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             manifest['training'] = payload.get('training', manifest.get('training'))
             manifest['critical_state'] = payload.get('critical_state', manifest.get('critical_state'))
             with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
-            tc = {'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}
+            tc = {'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}
             with self.assertRaises((ValueError, KeyError, RuntimeError, TypeError)):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched, training_config=tc)
 
 
+    def test_strict_resume_rejects_incomplete_current_training_config(self):
+        tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
+        model = AtomicTorchDecoder(cfg); opt = torch.optim.AdamW(model.parameters())
+        sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, 'missing-current-key.pt')
+            self._save_basic(path, model, opt, cfg, scheduler=sched)
+            current = {
+                'precision':'fp32', 'grad_accum_steps':1, 'warmup_steps':0,
+                'scheduler_type':'linear', 'max_grad_norm':1.0, 'min_lr_ratio':0.1,
+                'grad_checkpointing':False, 'batch_size':2, 'sequence_length':8,
+                'corpus_verified':False,
+            }
+            with self.assertRaisesRegex(ValueError, 'resume_training_config_missing_current_keys:learning_rate'):
+                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64,
+                    config=cfg, device='cpu', scheduler=sched, training_config=current, strict_resume=True)
+
+    def test_strict_resume_rejects_checkpoint_missing_warmup_metadata(self):
+        tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
+        model = AtomicTorchDecoder(cfg); opt = torch.optim.AdamW(model.parameters())
+        sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: 1.0)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, 'missing-stored-key.pt')
+            self._save_basic(path, model, opt, cfg, scheduler=sched)
+            payload = torch.load(path, weights_only=True)
+            del payload['training']['warmup_steps']
+            torch.save(payload, path)
+            with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
+            with open(path + '.manifest.json') as f: manifest = json.load(f)
+            manifest['checkpoint_sha256'] = digest
+            manifest['training'] = payload['training']
+            with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+            current = {
+                'precision':'fp32', 'grad_accum_steps':1, 'warmup_steps':0,
+                'scheduler_type':'linear', 'max_grad_norm':1.0, 'min_lr_ratio':0.1,
+                'grad_checkpointing':False, 'batch_size':2, 'sequence_length':8,
+                'learning_rate':1e-3, 'corpus_verified':False,
+            }
+            with self.assertRaisesRegex(ValueError, 'resume_training_config_missing_in_checkpoint:warmup_steps'):
+                load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64,
+                    config=cfg, device='cpu', scheduler=sched, training_config=current, strict_resume=True)
+
+
 class RNGRestoreStrictnessTests(unittest.TestCase):
     def _base_training_config(self):
-        return {'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}
+        return {'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'corpus_verified':False}
 
     def _make_checkpoint(self, td, *, include_numpy=True, include_cuda=False, corrupt_torch=False, missing_python=False, missing_torch=False):
         tok = _make_tokenizer(); cfg = _tiny_cfg(len(tok))
@@ -377,6 +420,18 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
             self.assertFalse(recovery.get('is_reproducible_resume'))
             self.assertIn(recovery.get('reproducibility_state'), ('PARTIAL','NOT_VERIFIABLE','BLOCKED','FAILED'))
             self.assertIn(recovery['rng']['cuda'], ('NOT_VERIFIABLE','BLOCKED','FAILED'))
+
+    def test_cuda_rng_device_count_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path, model, opt, sched, cfg = self._make_checkpoint(td, include_cuda=True)
+            with mock.patch('torch.cuda.is_available', return_value=True), \
+                 mock.patch('torch.cuda.device_count', return_value=2), \
+                 mock.patch('torch.cuda.set_rng_state') as set_rng_state:
+                with self.assertRaisesRegex(ValueError, 'resume_rng_restore_failed_cuda:resume_cuda_rng_device_count_mismatch'):
+                    load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64,
+                        config=cfg, device='cpu', scheduler=sched,
+                        training_config=self._base_training_config(), strict_resume=True)
+                set_rng_state.assert_not_called()
 
     def test_partial_legacy_recovery_is_explicitly_incomplete(self):
         with tempfile.TemporaryDirectory() as td:

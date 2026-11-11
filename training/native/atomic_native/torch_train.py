@@ -417,9 +417,16 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
 
     # training config compatibility - required and validated in strict mode
     critical_keys = {
-        "precision", "grad_accum_steps", "scheduler_type", "max_grad_norm", "min_lr_ratio",
-        "grad_checkpointing", "batch_size", "sequence_length", "corpus_verified",
+        "precision", "grad_accum_steps", "warmup_steps", "scheduler_type", "max_grad_norm",
+        "min_lr_ratio", "grad_checkpointing", "batch_size", "sequence_length",
+        "learning_rate", "corpus_verified",
     }
+    if strict_resume:
+        missing_current = sorted(critical_keys.difference(training_config or {}))
+        if missing_current:
+            raise ValueError(
+                "resume_training_config_missing_current_keys:" + ",".join(missing_current)
+            )
     if training_config is not None:
         for key in critical_keys:
             if key in training_config and key in stored_training and stored_training[key] != training_config[key]:
@@ -555,10 +562,15 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         if torch.cuda.is_available():
             try:
                 if isinstance(cuda_state, list):
+                    device_count = int(torch.cuda.device_count())
+                    if len(cuda_state) != device_count:
+                        raise ValueError(
+                            f"resume_cuda_rng_device_count_mismatch:checkpoint={len(cuda_state)}:available={device_count}"
+                        )
                     for i, st in enumerate(cuda_state):
-                        if i < torch.cuda.device_count():
-                            torch.cuda.set_rng_state(st, i)
+                        torch.cuda.set_rng_state(st, i)
                 else:
+                    # Non-list states are accepted only by the PyTorch all-device API.
                     torch.cuda.set_rng_state_all(cuda_state)
                 rng_status["cuda"] = "RESTORED"
             except Exception as e:
