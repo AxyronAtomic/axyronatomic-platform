@@ -17,7 +17,7 @@ from atomic_native.corpus import CorpusDocument
 from atomic_native.data_pipeline import StreamSourceSpec, StreamingTokenWindows, resolve_stream_source
 from atomic_native.distributed_train import DistributedConfig, cleanup_process_group
 from atomic_native.tokenizer import ByteBPETokenizer
-from atomic_native.torch_train import train_from_manifest
+from atomic_native.torch_train import evaluate_stream_loss, train_from_manifest
 
 
 def _row(index):
@@ -273,12 +273,48 @@ class DistributedStreamingTests(unittest.TestCase):
         self.assertEqual(per_rank_windows, counts)
         self.assertEqual(plans[0]["partition"]["train"]["balanced_windows"], min(counts))
         self.assertEqual(plans[0]["training"]["microbatches"], 2)
+        self.assertEqual(plans[0]["evaluation"]["train_windows"], min(counts))
+        self.assertEqual(
+            plans[0]["evaluation"]["train_batches"],
+            (min(counts) + 1) // 2,
+        )
         for rank in (0, 1):
             self.assertEqual(first[rank]["partition"]["windows_consumed"], 4)
             self.assertEqual(first[rank]["dataset_state"]["windows_consumed"], 4)
             self.assertEqual(first[rank]["history_step"], 2)
             self.assertEqual(first[rank]["partition"]["balanced_windows"], min(counts))
             self.assertEqual(first[rank]["dataset_state"]["balanced_windows"], min(counts))
+
+    def test_stream_evaluation_caps_windows_and_weights_partial_batch(self):
+        manifest_path, _, tokenizer = self._unequal_corpus()
+        from atomic_native.compact_manifest import load_compact_manifest
+        manifest = load_compact_manifest(manifest_path)
+        spec = resolve_stream_source(
+            manifest_path, manifest, "validation", tokenizer, 8, seed=7,
+        )
+
+        class RecordingModel(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.batch_sizes = []
+                self.batch_losses = []
+
+            def forward(self, x, y):
+                self.batch_sizes.append(int(x.shape[0]))
+                loss = x.float().mean()
+                self.batch_losses.append(float(loss.item()))
+                return None, loss
+
+        model = RecordingModel()
+        result = evaluate_stream_loss(
+            model, spec, tokenizer, 8, batch_size=2, batches=3, device="cpu",
+            max_windows=5,
+        )
+        self.assertEqual(model.batch_sizes, [2, 2, 1])
+        expected = sum(loss * size for loss, size in zip(
+            model.batch_losses, model.batch_sizes,
+        )) / 5
+        self.assertAlmostEqual(result, expected, places=6)
 
     def test_gloo_three_rank_balanced_plan(self):
         manifest_path, tokenizer_path, tokenizer = self._unequal_corpus()
