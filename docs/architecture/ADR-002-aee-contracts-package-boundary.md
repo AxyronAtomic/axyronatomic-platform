@@ -88,13 +88,13 @@ Costs and constraints:
 - One additional private workspace package and dependency edge.
 - A staged refactor is required because current AEE services are synchronous and DB-coupled.
 - Types must remain stable and driver-neutral; no Drizzle table or driver row types may leak into contracts.
-- The package scaffold has now been implemented on the approved research branch. Adapter implementation and all service/API refactoring remain separately gated by review and authorization.
+- The contracts package and first SQLite adapter slice have now been implemented on the approved research branch. PostgreSQL implementation, AEE service/API refactoring, schema changes, and runtime selection remain separately gated by review and authorization.
 
 ## Explicit non-goals
 
 This decision does not:
-- implement the package or modify manifests/lockfiles;
-- change database schemas or run migrations;
+- authorize PostgreSQL adapter implementation or broad AEE service/API refactoring;
+- authorize database schema changes or migrations;
 - change CI workflows;
 - query, modify, or migrate any database;
 - deploy or restart services;
@@ -108,11 +108,19 @@ The maintainer explicitly approved the standalone `@axyron/aee-contracts` packag
 
 ## Implementation status (2026-11-11)
 
-The initial isolated package scaffold was authorized and added on `research/karpathy-repos-integration`:
+The maintainer approved the standalone contracts boundary and the initial SQLite adapter slice on `research/karpathy-repos-integration`.
 
-- `packages/aee-contracts/package.json` and `tsconfig.json`.
-- Type-only public contracts for repositories, pagination, unit of work, and persistence error shapes.
-- A package-local architecture test that rejects runtime dependencies on AEE, DB, Drizzle, SQLite, and PostgreSQL.
-- A package-lock workspace record. The root `packages/*` workspace glob already covers the new package.
+Implemented repository files:
 
-The package contains no concrete adapter or application runtime. The lockfile record was assembled from versions already present in the lockfile; npm was not run to regenerate or validate it. Typecheck and tests have not been executed. This status is implementation evidence from repository files, not a claim of runtime verification.
+- `packages/aee-contracts/`: private workspace package, type-only repository ports, unit-of-work contracts, audit port, structural persistence error types, and dependency-boundary test.
+- `packages/db/src/aee/sqlite/unit-of-work.ts`: SQLite implementation for core state, runs, events, policy decisions, audit, memory, research, evaluations, evolution, promotion requests, and recovery.
+- `packages/db/src/aee-sqlite-adapter.test.ts`: tests authored for commit/rollback, audit atomicity, keyset pagination, memory-index gating and concurrency, research persistence, and integer score validation.
+- `@axyron/db` now depends on `@axyron/aee-contracts` and exports the adapter factory. The root lockfile has corresponding workspace records.
+
+Important implementation constraints:
+
+- The adapter uses its own file-backed SQLite connection and `BEGIN IMMEDIATE` transactions; callers must close the returned factory.
+- The adapter requires a full unique index on `(namespace, kind, key, version)` before memory-version creation. The current schema does not yet provide it, so this method intentionally fails closed. A duplicate-data preflight and separate schema-migration approval are required.
+- Research and audit records are append-only through the contracts. Evaluation scores remain integers; fractional values are rejected.
+- No existing AEE services or API routes were migrated. No schema, migration, runtime selection, CI workflow, VPS, or deployment was changed.
+- No npm install, typecheck, or test command was run. These files are implemented but not runtime-verified.
