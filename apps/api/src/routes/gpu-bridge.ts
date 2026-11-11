@@ -69,7 +69,9 @@ gpuBridge.get("/summary", async (c) => {
     });
   }
   const db = getDb();
-  return c.json({ ok: true, workers: listWorkers(db), experiments: listExperiments(db), jobs: listJobs(db), status: "gpu_bridge_base_local_only", realColabValidated: false });
+  // Keep SQLite and PostgreSQL summaries consistent: never expose worker credential hashes.
+  const workers = listWorkers(db).map(({ tokenHash: _tokenHash, ...worker }) => worker);
+  return c.json({ ok: true, workers, experiments: listExperiments(db), jobs: listJobs(db), status: "gpu_bridge_base_local_only", realColabValidated: false });
 });
 
 gpuBridge.post("/workers", async (c) => {
