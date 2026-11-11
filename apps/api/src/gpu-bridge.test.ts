@@ -4,7 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { app } from "./app.ts";
 import { state } from "./lib/state.ts";
 import { hashPassword, makeToken } from "./lib/auth.ts";
-import { auditLog, sessions, users } from "@axyron/db";
+import { auditLog, sessions, users, workerSessions } from "@axyron/db";
 
 function setup() {
   state.sqlite.exec("PRAGMA foreign_keys=OFF; DELETE FROM protocol_idempotency; DELETE FROM protocol_replay_nonces; DELETE FROM job_authorizations; DELETE FROM training_checkpoints; DELETE FROM training_jobs; DELETE FROM training_experiments; DELETE FROM worker_sessions; PRAGMA foreign_keys=ON;");
@@ -77,6 +77,12 @@ test("worker protocol blocks cross-worker, revoked and expired authorization (si
   await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/revoke`, admin.token, {});
   const revoked = await app.request("/api/gpu-bridge/worker/poll", { method: "POST", headers: h2('poll-revoked-12345'), body: JSON.stringify({}) });
   assert.ok([401,403].includes(revoked.status));
+  // A revoked identity must not be reactivated by the registration endpoint.
+  const reRegister = await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/register`, admin.token, {});
+  assert.ok(reRegister.res.status >= 400);
+  const revokedRow = state.db.select().from(workerSessions).where((await import("drizzle-orm")).eq(workerSessions.id, w2.json.id)).get();
+  assert.equal(revokedRow?.status, "revoked");
+  assert.ok(revokedRow?.tokenRevokedAt);
   // expire auth for w1
   state.sqlite.prepare("UPDATE job_authorizations SET expires_at=? WHERE worker_session_id=?").run(Date.now() - 60_000, w1.json.id);
   const expired = await app.request("/api/gpu-bridge/worker/report", { method: "POST", headers: h1('nonce-exp-123456'), body: JSON.stringify(mkEnv(w1.json.id, "job.complete", "nonce-exp-123456")) });
