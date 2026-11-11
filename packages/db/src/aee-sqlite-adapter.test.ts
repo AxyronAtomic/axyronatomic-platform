@@ -84,6 +84,22 @@ test("SQLite AEE unit of work rolls back every repository write on rejection", a
   }
 });
 
+test("SQLite AEE repositories cannot be used after their unit of work closes", async () => {
+  const env = setup();
+  try {
+    let retained: Awaited<Parameters<typeof env.factory.withTransaction>[0]> extends (uow: infer U) => Promise<unknown> ? U : never;
+    await env.factory.withTransaction(async (uow) => {
+      retained = uow;
+    });
+    await assert.rejects(async () => retained.events.list(), (error: unknown) => {
+      assert.equal((error as { code?: string }).code, "transaction_failed");
+      return true;
+    });
+  } finally {
+    await env.close();
+  }
+});
+
 test("SQLite AEE keyset pagination is stable for equal timestamps", async () => {
   const env = setup();
   try {
