@@ -1,6 +1,7 @@
 /**
- * Stable, driver-neutral persistence errors exposed by AEE repository ports.
- * Adapters must not leak SQL messages, connection strings, or credentials.
+ * Stable, driver-neutral persistence error shape shared by adapters and
+ * application services. Implementations must not expose SQL messages,
+ * connection strings, or credentials.
  */
 export type AeePersistenceErrorCode =
   | "not_found"
@@ -16,22 +17,12 @@ export interface AeePersistenceErrorDetails {
 }
 
 /**
- * Error shape shared by adapters and application services.
- * The original cause is retained for internal diagnostics only.
+ * Structural error contract. Adapters create their own Error instances that
+ * satisfy this shape; the contracts package contains no runtime error class.
+ * Preserve the original cause internally for diagnostics only.
  */
-export class AeePersistenceError extends Error {
+export interface AeePersistenceErrorShape extends Error {
   readonly code: AeePersistenceErrorCode;
   readonly operation: string;
   readonly entity?: string;
-
-  constructor(
-    details: AeePersistenceErrorDetails,
-    options?: { cause?: unknown },
-  ) {
-    super(`AEE persistence operation failed: ${details.code}`, options);
-    this.name = "AeePersistenceError";
-    this.code = details.code;
-    this.operation = details.operation;
-    this.entity = details.entity;
-  }
 }
