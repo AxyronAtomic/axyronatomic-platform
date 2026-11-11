@@ -106,6 +106,18 @@ def _tiny_model(max_context: int = 64) -> AtomicTorchDecoder:
     return AtomicTorchDecoder(config)
 
 
+class NativeModelArchitectureTest(unittest.TestCase):
+    def test_pre_norm_attention_uses_norm1_with_gradient_checkpointing(self):
+        model = _tiny_model()
+        model.gradient_checkpointing = True
+        input_ids = torch.randint(0, model.config.vocab_size, (2, 8))
+        _, loss = model(input_ids, input_ids)
+        loss.backward()
+        for block in model.blocks:
+            self.assertIsNotNone(block.norm1.weight.grad)
+            self.assertGreater(float(block.norm1.weight.grad.abs().sum()), 0.0)
+
+
 class ScalingPresetTest(unittest.TestCase):
     def test_all_presets_are_exact_and_within_target(self):
         report = verify_presets()
