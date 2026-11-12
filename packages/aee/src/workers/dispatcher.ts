@@ -69,14 +69,12 @@ export class AeeWorkerEventDispatcher {
     }
   }
 
-  register(team: AeeWorkerTeam, topic: string, handler: AeeWorkerEventHandler): void {
-    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
-      || !topic.trim() || typeof handler !== "function") {
-      throw new Error("invalid_worker_event_route");
-    }
-    const key = this.routeKey(team, topic);
-    if (this.handlers.has(key)) throw new Error("worker_event_route_already_registered");
-    this.handlers.set(key, { handler });
+  /**
+   * Identity-free registration is intentionally disabled. Kept as an explicit
+   * failure so legacy callers cannot silently create an ungoverned route.
+   */
+  register(_team: AeeWorkerTeam, _topic: string, _handler: AeeWorkerEventHandler): void {
+    throw new Error("worker_identity_required");
   }
 
   /** Registers a route bound to a worker identity and its capability-scoped memory. */
@@ -86,7 +84,10 @@ export class AeeWorkerEventDispatcher {
     topic: string,
     handler: AeeWorkerEventHandler,
   ): void {
-    if (!workerId.trim() || !this.memoryStore) throw new Error("worker_memory_store_unavailable");
+    if (!workerId.trim()) throw new Error("invalid_worker_id");
+    if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
+    if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
+    if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
     if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
       || !topic.trim() || typeof handler !== "function") {
       throw new Error("invalid_worker_event_route");
@@ -115,13 +116,13 @@ export class AeeWorkerEventDispatcher {
       let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
-        if (registration.workerId && !this.receipts) throw new Error("worker_receipt_store_unavailable");
-        if (registration.workerId && !this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
-        if (registration.workerId) await this.memoryStore!.assertWorker(registration.workerId, team);
-        const memory = registration.workerId
-          ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
-          : undefined;
-        if (registration.workerId && this.receipts) {
+        if (!registration.workerId) throw new Error("worker_identity_required");
+        if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
+        if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
+        if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
+        await this.memoryStore.assertWorker(registration.workerId, team);
+        const memory = createAeeWorkerMemorySession(this.memoryStore, registration.workerId);
+        {
           const receipt = await this.receipts.claim({
             eventId: event.id, workerId: registration.workerId, team, topic: event.topic,
             payload: event.payload, owner, now,
@@ -142,14 +143,11 @@ export class AeeWorkerEventDispatcher {
           topic: event.topic,
           ...(memory ? { memory } : {}),
         });
-        if (receiptLease) {
-          await this.deliveryCoordinator!.completeAndAcknowledge(
-            receiptLease, lease, {}, now,
-          );
-          receiptLease = undefined;
-        } else {
-          await this.outbox.acknowledge(lease, now);
-        }
+        if (!receiptLease) throw new Error("worker_receipt_lease_missing");
+        await this.deliveryCoordinator.completeAndAcknowledge(
+          receiptLease, lease, {}, now,
+        );
+        receiptLease = undefined;
         summary.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "worker_event_handler_failed";
