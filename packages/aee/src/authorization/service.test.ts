@@ -140,6 +140,40 @@ test("consumeForAction validates scope and consumes within one governance transa
   assert.equal(transactionCount, 1);
 });
 
+test("transaction-scoped consume uses the caller transaction without opening another store transaction", async () => {
+  const { harness } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const setupService = new AuthorizationService(harness.store, { now: harness.now });
+  const request = await setupService.authorize({
+    actorId: admin,
+    engine: "research",
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "caller-transaction-resource" },
+    payload: { bound: true },
+    nonce: "caller-transaction-request",
+    idempotencyKey: "caller-transaction-idempotency",
+  });
+  let nestedTransactions = 0;
+  const guardedStore: GovernanceStore = {
+    transaction<T>(_work: (tx: GovernanceTransaction) => Promise<T>): Promise<T> {
+      nestedTransactions += 1;
+      throw new Error("unexpected_nested_governance_transaction");
+    },
+  };
+  const service = new AuthorizationService(guardedStore, { now: harness.now });
+  const result = await harness.store.transaction((tx) => service.consumeForActionInTransaction(tx, {
+    requestId: request.requestId,
+    actorId: admin,
+    nonce: "caller-transaction-consume",
+    engine: "research",
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "caller-transaction-resource" },
+    payload: { bound: true },
+  }));
+  assert.equal(result.consumed, true);
+  assert.equal(nestedTransactions, 0);
+});
+
 test("consumed authorization replay is opt-in and remains bound to the exact request scope", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
