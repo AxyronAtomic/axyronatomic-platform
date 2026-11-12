@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
@@ -54,7 +55,7 @@ class CheckpointPayloadIntegrityTests(unittest.TestCase):
         self._write_checkpoint({"format": CHECKPOINT_FORMAT})
         with open(self.manifest_path, "w", encoding="utf-8") as handle:
             json.dump({"checkpoint_sha256": "0" * 64}, handle)
-        with unittest.mock.patch("atomic_native.torch_train.torch.load") as load:
+        with mock.patch("atomic_native.torch_train.torch.load") as load:
             with self.assertRaisesRegex(ValueError, "checkpoint_digest_mismatch"):
                 _read_verified_payload(self.path)
             load.assert_not_called()
