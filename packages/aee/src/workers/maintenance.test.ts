@@ -8,7 +8,7 @@ test("worker maintenance recovers leases before dispatching new events", async (
   const maintenance = new AeeWorkerMaintenance(
     { async recoverExpired(value) { calls.push("recovery"); assert.equal(value, now);
       return { receiptsReleased: 2, outboxRequeuedOrDeadLettered: 1 }; } },
-    { async dispatchOnce(owner) { calls.push("dispatch"); assert.equal(owner, "maintenance-1");
+    { async dispatchOnce(owner, value) { calls.push("dispatch"); assert.equal(owner, "maintenance-1"); assert.equal(value, now);
       return { claimed: 1, delivered: 1, retried: 0, unhandled: 0 }; } },
   );
   assert.deepEqual(await maintenance.runOnce("maintenance-1", now), {
