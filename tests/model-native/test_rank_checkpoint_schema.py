@@ -1,5 +1,10 @@
 import copy
+import os
+import sys
 import unittest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+sys.path.insert(0, os.path.join(ROOT, 'training', 'native'))
 
 from atomic_native.rank_checkpoint import (
     RANK_SNAPSHOT_FORMAT,
