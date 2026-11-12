@@ -48,7 +48,9 @@ from .distributed_train import (
 )
 from .health import TrainingHealthMonitor
 from .rank_checkpoint import validate_rank_snapshot_bundle
-from .rank_checkpoint_torch import capture_rank_local_snapshot, prepare_rank_local_restore
+from .rank_checkpoint_torch import (
+    capture_rank_local_snapshot, prepare_rank_local_restore, restore_rank_local_rng,
+)
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
@@ -1218,7 +1220,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         _validate_resume_topology(resume, distributed_state)
         # Validate rank-indexed RNG/generator/stream metadata before the loader
         # mutates model, optimizer, scheduler or process RNG state.
-        _validate_resume_rank_snapshot_preflight(
+        rank_restore_snapshot = _validate_resume_rank_snapshot_preflight(
             resume_payload, distributed_state, device=device,
             strategy=(distributed_state.strategy or dconfig.strategy or "none"),
             streaming=streaming, train_stream_spec=train_stream_spec,
@@ -1228,6 +1230,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
             scaler=scaler, training_config=training_config, strict_resume=True)
+        # The topology guard above currently permits only single-process resume.
+        # Apply the validated rank-local RNG and sampler generator only after the
+        # model/optimizer/scheduler checkpoint load has completed successfully.
+        if rank_restore_snapshot is not None:
+            restore_rank_local_rng(rank_restore_snapshot, data_generator=data_generator)
         if isinstance(resume_result, tuple) and len(resume_result) == 3:
             start_step = int(resume_result[0])
             recovery_info = resume_result[2]
