@@ -280,7 +280,9 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
       try {
         await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
-        const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
+        const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts
+            OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($2 / 1000.0)
+            THEN 'dead_letter' ELSE 'queued' END,
           last_error=$1,worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
           WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
         [error.slice(0,2000), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
