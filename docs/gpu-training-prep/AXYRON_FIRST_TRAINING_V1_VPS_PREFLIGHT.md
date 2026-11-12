@@ -33,7 +33,13 @@ The report checks:
 - JSONL syntax, required metadata, unique document IDs and the configured authorization
   basis on every fixture record;
 - the fixture SHA-256 and record count;
+- presence of the configured fixture authorization basis and exact metadata match on every record;
 - whether PyTorch is installed;
+
+The authorization fields in this synthetic fixture are self-declared test metadata.
+A matching value is reported as `authorization_claims_match=true`, but
+`authorization_verified` remains `false`: this preflight does not independently
+verify copyright, licensing, consent, or production-data rights.
 - whether the output path is safe to use (a non-empty output directory is refused).
 
 A failed preflight must be reported as-is; do not bypass authorization or safety checks.
