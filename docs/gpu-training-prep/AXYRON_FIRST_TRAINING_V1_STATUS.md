@@ -406,3 +406,16 @@ Implemented `normalize_rank_stream_cursor` in `rank_checkpoint_torch.py`. It con
 Added three focused cases: field normalization, fail-closed validation, and acceptance of a streaming rank snapshot by the complete bundle validator. The adapter test file now contains **10 authored test cases** in total.
 
 **Progress accounting:** first-training experimental preparation advances from 83% to **84%** for this concrete schema-compatibility implementation. The adapter remains unintegrated; rank gather, manifest-bound checkpoint publication, stream iterator restore and CPU/Gloo fault tests remain outstanding. DDP/FSDP resume remains blocked. Tests have not been executed.
+
+
+## Fail-closed rank snapshot collective assembly (2026-11-12)
+
+Added `training/native/atomic_native/rank_checkpoint_collective.py` with `assemble_rank_snapshot_bundle`. It captures one rank through an injected callback, converts local capture exceptions into status envelopes, and ensures every participant enters the same status-gather callback before any snapshot bundle is accepted. It then checks exact rank-envelope coverage, sorts by rank, propagates capture failures, constructs the versioned complete bundle and runs the existing strict bundle validator.
+
+Added `tests/model-native/test_rank_checkpoint_collective.py` with five authored cases covering complete ordered assembly, capture failure propagation, missing/duplicate rank envelopes, invalid snapshot rejection and proof that a failed local capture still enters the gather callback.
+
+**Safety boundary:** this is a testable orchestration primitive, not yet wired into `torch_train.py`. Production use still requires the caller to provide a real collective with matching participation on every rank; a process crash or failure inside the collective itself is not solved by this helper. It does not publish checkpoint files, bind the bundle digest into the checkpoint manifest, restore per-rank RNG/generator/cursors, or enable DDP/FSDP resume. The existing topology guard remains mandatory.
+
+**Verification:** five new test cases are authored but not executed. No training, GPU, VPS validation or deployment was performed.
+
+**Progress accounting:** first-training experimental preparation advances from 84% to **85%** for the new fail-closed collective assembly primitive and focused tests. This remains preparation progress, not operational distributed-resume readiness. Global implementation remains 69%; functional verification remains 46%.
