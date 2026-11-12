@@ -305,3 +305,25 @@ A source trace of `training/native/atomic_native/torch_train.py` confirms that `
 The current regression tests in `tests/model-native/test_phase11_torch.py` cover the helper's distributed rejection, single-process allowance, and the no-resume case. They do not yet exercise the full `_train_native_impl` resume path or assert that the checkpoint loader is never invoked after a distributed-resume rejection. Add an integration-level test that supplies a distributed state and resume path, spies on or replaces the checkpoint loader, and asserts the loader is not called. Also retain a fresh-distributed-training test so the safety guard cannot accidentally disable new distributed runs.
 
 This is a source-level ordering verification, not an executed test. Rank-local RNG/data-generator/stream-cursor checkpoint capture, collective gathering, topology fingerprints and restore remain unimplemented; DDP/FSDP resume must remain blocked until those pieces and CPU/Gloo fault/restart tests are complete.
+
+
+## Addendum — checkpoint writer and stream-state review (2026-11-12)
+
+A direct review of the current training checkpoint path confirms why the distributed-resume guard must remain in place:
+
+- data_generator is seeded independently as config.seed + rank * 1_000_003, but its generator state is not passed to _save_training_checkpoint and is not restored.
+- The distributed save path gathers model and optimizer state, then nonzero ranks return. Only rank 0 invokes the checkpoint writer, which captures that process's Python, Torch CPU, NumPy and CUDA RNG state. This is not a rank-indexed RNG bundle.
+- current_dataset_state() includes a rank and world size, but the checkpoint writer receives only the rank-0 value. In streaming mode it records a single windows_consumed cursor, not a validated cursor snapshot for every rank.
+- The training loop's distributed sampler uses the rank-local generator, so recreating it from its initial seed after restart can repeat or diverge from the uninterrupted sample sequence.
+- The resume path reads checkpoint metadata for step/dataset state. The topology guard must remain before any checkpoint read on the distributed-resume path as a fail-closed invariant.
+
+### Implementation sequence (do not enable distributed resume early)
+
+1. Define a versioned rank snapshot schema with rank, world size, backend/strategy/topology fingerprint, Python RNG, Torch CPU RNG, NumPy RNG, local CUDA RNG/device identity, data-generator state, and optional streaming cursor/stream-plan fingerprint.
+2. At a coordinated checkpoint barrier, every rank captures its local snapshot and participates in a deterministic gather. Validate complete unique rank coverage and compatible topology before rank 0 writes the checkpoint bundle.
+3. Make checkpoint publication atomic only after all rank snapshots and model/optimizer state have been gathered successfully. Propagate collective failures to all ranks; never let rank 0 publish a partial bundle.
+4. On resume, validate schema, rank coverage, topology/world size, source and stream-plan fingerprints, and required RNG components before mutating model/optimizer/scheduler state. Restore only the snapshot belonging to the current rank.
+5. Add CPU/Gloo multi-process tests comparing uninterrupted execution with checkpoint/restart continuation, plus missing/duplicate rank, changed world size, corrupt snapshot, failed collective, interrupted write, changed stream source and generator-state mismatch cases.
+6. Keep FSDP resume independently blocked until sharded model and optimizer state, rank-local RNG and topology changes have their own validated save/restore protocol.
+
+**Status:** source-level confirmation and implementation plan only. No rank snapshot schema, gather protocol or distributed checkpoint implementation was added in this block; tests remain unexecuted.
