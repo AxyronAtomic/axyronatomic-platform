@@ -93,7 +93,7 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   };
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
-  }, memoryStore, receipts as never, delivery as never);
+  }, memoryStore, receipts as never, delivery as never, async () => true);
   dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async (_payload, context) => {
     assert.ok(context.memory);
     assert.equal(context.requiredCapability, "aee:training:monitor");
@@ -244,7 +244,9 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
     completeAndAcknowledge: async () => { throw new Error("should_not_complete_completed_receipt"); },
     acknowledgeCompletedAndAcknowledge: async () => { calls.acknowledged += 1; },
   };
-  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never);
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, {}, memoryStore, receipts as never, delivery as never, async () => true,
+  );
   let invoked = 0;
   dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async () => { invoked += 1; });
   const summary = await dispatcher.dispatchOnce("receipt-test");
