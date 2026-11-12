@@ -676,3 +676,17 @@ OK
 **Important boundary:** this is focused unit/source-wiring evidence. It does not establish numerical equivalence between uninterrupted and interrupted/resumed training, and it does not validate CUDA hardware or distributed resume. DDP/FSDP resume remains blocked. First-training preparation remains **98%**; actual new training remains **0% / not started**.
 
 No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed. The next engineering gate is a deterministic small-model CPU test that compares continuous training against interrupted-and-resumed training, including model, optimizer, scheduler, RNG and streaming cursor state. Checkpoint payload/manifest publication crash behavior will also be tested before raising the preparation estimate.
+
+
+## Deterministic CPU checkpoint-resume experiment added (2026-11-12)
+
+Added `tests/model-native/test_checkpoint_resume_equivalence_cpu.py` with two focused experiments:
+
+1. A tiny deterministic CPU model trains continuously for five updates versus two updates, checkpoint serialization, reconstruction/restoration of model + AdamW + scheduler + Torch/Python RNG, and three resumed updates. The test compares final model tensors, optimizer tensors/parameter groups, scheduler state and final RNG state exactly, and checks the saved streaming cursor at the interruption boundary.
+2. An injected writer failure during `_atomic_replace` verifies that the previous durable artifact remains byte-for-byte intact and the temporary file is cleaned up.
+
+**Verification status:** tests are committed but have not yet been executed in the VPS environment. This is a small integration experiment around the checkpoint serialization APIs; it is not yet a full invocation of `_train_native_impl`, does not exercise real streaming iterator reconstruction, and does not establish CUDA or distributed-resume behavior.
+
+**Known publication gap remains open:** the checkpoint payload and its JSON sidecar manifest are individually atomically replaced, but the pair is not a single atomic transaction. A process/power failure between the two replacements can leave a new payload paired with an old manifest, causing safe rejection of that checkpoint. The new single-artifact atomic-replace test does not claim to solve this two-file publication problem. A generation/pointer or equivalent recoverable publication protocol must be designed and tested before treating this failure mode as closed.
+
+**Progress accounting:** first-training preparation remains **98%**; training remains **0% / not started**. The focused test total remains **68/68** until the new two-test suite is executed successfully. DDP/FSDP resume remains blocked. No training, GPU allocation, deployment, Docker operation or VPS service modification was performed.
