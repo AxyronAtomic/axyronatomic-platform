@@ -14,6 +14,7 @@ const receipt: AeeOperationReceiptRecord = {
   stepKey: "step-1",
   idempotencyKey: "idem-1",
   requestHash: "a".repeat(64),
+  authorizationBindingHash: "b".repeat(64),
   status: "committed",
   cycleVersion: 4,
   transitionId: "transition-1",
@@ -28,6 +29,7 @@ const identity = {
   stepKey: receipt.stepKey,
   idempotencyKey: receipt.idempotencyKey,
   requestHash: receipt.requestHash,
+  authorizationBindingHash: receipt.authorizationBindingHash,
 };
 
 test("an exact immutable operation identity reuses its existing receipt", () => {
