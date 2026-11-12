@@ -10,6 +10,7 @@ process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 
 const { app } = await import("./app.ts");
 const { state, closeState } = await import("./lib/state.ts");
+const { checkAeePersistence } = await import("./routes/aee-contracts.ts");
 const { users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
@@ -44,6 +45,27 @@ async function registerAndLogin() {
     headers: { authorization: `Bearer ${login.token}`, "content-type": "application/json" },
   };
 }
+
+test("AEE persistence health check executes a real read and fails closed", async () => {
+  const healthyFactory = {
+    withTransaction: async (work: (uow: any) => Promise<unknown>) =>
+      work({ coreState: { get: async () => null } }),
+  };
+  const healthy = await checkAeePersistence(healthyFactory as any, "sqlite");
+  assert.equal(healthy.ok, true);
+  assert.equal(healthy.available, true);
+  assert.equal(healthy.status, "healthy");
+
+  const unavailableFactory = {
+    withTransaction: async () => { throw new Error("private database connection details"); },
+  };
+  const unavailable = await checkAeePersistence(unavailableFactory as any, "postgres");
+  assert.equal(unavailable.ok, false);
+  assert.equal(unavailable.available, false);
+  assert.equal(unavailable.status, "unavailable");
+  assert.equal(unavailable.reason, "persistence_health_check_failed");
+  assert.equal(JSON.stringify(unavailable).includes("private database connection details"), false);
+});
 
 test("AEE contract API enforces authentication, admin access, safe JSON parsing and write access", async () => {
   const unauthenticated = await app.request("/api/aee/summary");
@@ -131,6 +153,8 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   const persistenceBody = await persistence.json();
   assert.equal(persistenceBody.adapter, "sqlite");
   assert.equal(persistenceBody.available, true);
+  assert.equal(persistenceBody.status, "healthy");
+  assert.equal(persistenceBody.reason, "sqlite_persistence_query_succeeded");
 });
 
 after(async () => {
