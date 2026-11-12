@@ -7,6 +7,7 @@ import {
   registerAeeWorkerCatalog,
   AuthorizationService,
   type AeeWorkerDispatchAuthorizer,
+  type AeeWorkerEventHandler,
 } from "@axyron/aee";
 import type { AeeWorkerCapability, AeeWorkerTeam } from "@axyron/aee-contracts";
 import {
@@ -199,6 +200,44 @@ export function createApiAeeWorkerDispatchAuthorizer(
       client.release();
     }
   };
+}
+
+export interface ApiAeeWorkerDispatchRoute {
+  workerId: string;
+  team: AeeWorkerTeam;
+  topic: string;
+  requiredCapability: AeeWorkerCapability;
+  handler: AeeWorkerEventHandler;
+}
+
+/**
+ * Composes the durable PostgreSQL dispatch dependencies and reviewed routes.
+ * It does not start a scheduler or enable maintenance; the host must separately
+ * authorize and invoke a maintenance pass.
+ */
+export function createApiAeeWorkerDispatchRuntime(
+  pool: PgPool,
+  authorization: AuthorizationService,
+  resolveApproval: ResolveAeeWorkerDispatchApproval,
+  routes: readonly ApiAeeWorkerDispatchRoute[],
+): AeeWorkerEventDispatcher {
+  if (!routes.length) throw new Error("worker_dispatch_routes_required");
+  const outbox = createPostgresAeeOutbox(pool);
+  const receipts = createPostgresAeeWorkerReceipts(pool);
+  const memory = createPostgresAeeWorkerMemory(pool);
+  const delivery = createPostgresAeeWorkerDeliveryCoordinator(pool);
+  const authorizeDispatch = createApiAeeWorkerDispatchAuthorizer(
+    pool, authorization, resolveApproval,
+  );
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, {}, memory, receipts, delivery, authorizeDispatch,
+  );
+  for (const route of routes) {
+    dispatcher.registerForWorker(
+      route.workerId, route.team, route.topic, route.requiredCapability, route.handler,
+    );
+  }
+  return dispatcher;
 }
 
 export async function completeApiAeeWorkerTask(
