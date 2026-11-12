@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createPostgresAeeOutbox } from "./outbox.ts";
+import { createIsolatedPgPool,loadCorePgMigrations,migratePostgresPool } from "../../migrate-postgres.ts";
+const url=process.env.TEST_DATABASE_URL||process.env.AXYRON_TEST_DATABASE_URL||"";
+const enabled=!!url&&/^postgres(ql)?:\/\//i.test(url);
+if(process.env.CI==="true"&&!enabled)throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+test("outbox migration is loaded exactly once",()=>{const ids=loadCorePgMigrations().map(x=>x.id);assert.equal(ids.filter(x=>x==="0015_aee_worker_outbox").length,1);});
+test("PostgreSQL outbox claims, acknowledges and rejects stale leases",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
+ const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
+ const id=randomUUID();const now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"security",topic:"task.completed",payload:{taskId:"task-1"},now});
+ const [claim]=await outbox.claim("dispatcher-a",now,1000);assert.ok(claim);assert.equal(claim.event.id,id);
+ await assert.rejects(outbox.acknowledge({...claim.lease,fencingToken:claim.lease.fencingToken+1},new Date(now.getTime()+1)),/stale_or_invalid_outbox_lease/);
+ await outbox.acknowledge(claim.lease,new Date(now.getTime()+1));assert.equal((await outbox.list("delivered")).some(x=>x.id===id),true);
+ }finally{await pool.end();}
+});
+test("outbox retries and dead-letters after the configured attempts",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
+ const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
+ const id=randomUUID(),now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"reasoning",topic:"work.requested",payload:{},now,maxAttempts:1});
+ const [claim]=await outbox.claim("dispatcher-b",now,1000);assert.ok(claim);await outbox.retry(claim.lease,"delivery failed",new Date(now.getTime()+1),0);
+ assert.equal((await outbox.list("dead_letter")).some(x=>x.id===id),true);
+ }finally{await pool.end();}
+});
