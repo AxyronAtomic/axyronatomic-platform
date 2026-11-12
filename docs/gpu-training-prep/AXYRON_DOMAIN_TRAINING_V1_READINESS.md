@@ -46,3 +46,6 @@ The Colab notebook now requires each training record to declare one canonical do
 ## Notebook syntax repair
 
 The domain-membership assertion in the training-corpus validation cell was corrected to use valid Python quoting inside its f-string. The notebook JSON was parsed and the exact malformed expression was confirmed and replaced before committing. This is a source-level repair only; it does not represent a Colab execution, corpus ingestion, training step, evaluation result, or model publication.
+## Corpus acquisition procedure
+
+Added `data/domain/ACQUISITION_GUIDE.md` with a source-by-source legal review gate, immutable provenance requirements, the canonical JSONL schema (including domain and group_id), normalization/deduplication/privacy checks, evaluation separation, and the Colab input handoff. Linked it from `data/domain/README.md`. This advances process readiness only: the source registry still has no approved sources, no real corpus/evaluation JSONL has been ingested, and training/evaluation/release remain unexecuted.
