@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
@@ -57,6 +57,54 @@ export interface PostgresAeeWorkerQueue {
   getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
   listTasks(status?: DurableWorkerTaskStatus, limit?: number): Promise<DurableWorkerTaskRecord[]>;
 }
+/**
+ * Apply a worker lifecycle transition using a caller-owned PostgreSQL
+ * transaction. Do not BEGIN/COMMIT/release here: callers can combine this
+ * with authorization consumption on the exact same PoolClient.
+ */
+export async function transitionPostgresAeeWorkerStatusInTransaction(
+  client: Pick<PoolClient, "query">,
+  input: {
+    workerId: string;
+    expected: AeeWorkerStatus;
+    next: AeeWorkerStatus;
+    now?: Date;
+  },
+): Promise<void> {
+  const { workerId, expected, next } = input;
+  const now = input.now ?? new Date();
+  const nowMs = dateMs(now, "now");
+  const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
+    registered: ["enabled", "retired"],
+    enabled: ["suspended"],
+    suspended: ["enabled", "retired"],
+    retired: [],
+  };
+  if (!workerId.trim() || !allowed[expected].includes(next)) {
+    throw new Error("invalid_worker_status_transition");
+  }
+  const selected = await client.query(
+    "SELECT status FROM aee_workers WHERE id=$1 FOR UPDATE",
+    [workerId],
+  );
+  const row = selected.rows[0] as Row | undefined;
+  if (!row) throw new Error("worker_not_found");
+  if (row.status === next) return;
+  if (row.status !== expected) throw new Error("worker_status_conflict");
+  if (next === "retired") {
+    const active = await client.query(
+      "SELECT 1 FROM aee_worker_tasks WHERE worker_id=$1 AND status='leased' LIMIT 1",
+      [workerId],
+    );
+    if (active.rows.length > 0) throw new Error("worker_has_active_leases");
+  }
+  const updated = await client.query(
+    "UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3 AND status=$4",
+    [next, nowMs, workerId, expected],
+  );
+  if (updated.rowCount !== 1) throw new Error("worker_status_conflict");
+}
+
 /** PostgreSQL durable queue. Claims use row locks with SKIP LOCKED and monotonic fencing tokens. */
 export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue {
   async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number) {
@@ -105,42 +153,12 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       } finally { client.release(); }
     },
     async transitionWorkerStatus(workerId, expected, next, now = new Date()) {
-      const nowMs = dateMs(now, "now");
-      const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
-        registered: ["enabled", "retired"],
-        enabled: ["suspended"],
-        suspended: ["enabled", "retired"],
-        retired: [],
-      };
-      if (!workerId.trim() || !allowed[expected].includes(next)) {
-        throw new Error("invalid_worker_status_transition");
-      }
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const selected = await client.query(
-          "SELECT status FROM aee_workers WHERE id=$1 FOR UPDATE",
-          [workerId],
-        );
-        const row = selected.rows[0] as Row | undefined;
-        if (!row) throw new Error("worker_not_found");
-        if (row.status === next) {
-          await client.query("COMMIT");
-          return;
-        }
-        if (row.status !== expected) throw new Error("worker_status_conflict");
-        if (next === "retired") {
-          const active = await client.query(
-            "SELECT 1 FROM aee_worker_tasks WHERE worker_id=$1 AND status='leased' LIMIT 1",
-            [workerId],
-          );
-          if (active.rows.length > 0) throw new Error("worker_has_active_leases");
-        }
-        const updated = await client.query(
-          "UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3 AND status=$4",
-          [next, nowMs, workerId, expected],
-        );
-        if (updated.rowCount !== 1) throw new Error("worker_status_conflict");
+        await transitionPostgresAeeWorkerStatusInTransaction(client, {
+          workerId, expected, next, now,
+        });
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
