@@ -469,3 +469,29 @@ Add deterministic tests for: crash before transaction; crash after authorization
 Every injected failure before commit must roll back authorization consumption, nonce, transition, cycle mutation, receipt and outbox together. After commit, retries must return the persisted receipt without consuming authorization again. Outbox delivery may repeat, but worker effects must be idempotent/fenced.
 
 **Implementation status:** design only. No transaction-scoped service, schema migration, outbox, dispatcher or worker execution is implemented by this section. The current split-transaction behavior remains unchanged and must continue to block worker dispatch.
+
+
+## 22. Composition-root and persistence adapter audit — implementation boundary (2026-11-12)
+
+A source review of the current composition root and tests confirms the exact integration gap:
+
+- `apps/api/src/lib/state.ts` constructs and caches an AEE unit-of-work factory through `getAeeUnitOfWorkFactory()`, and separately constructs/caches a `GovernanceStore` through `getGovernanceStore()`. They may use the same SQLite handle or PostgreSQL pool, but callers receive distinct transaction owners.
+- `GovernanceStore.transaction(work)` exposes a `GovernanceTransaction` whose methods cover actors, authorization requests/grants/nonces/decisions, evidence/verification, cycles and transitions. It does not expose AEE engine-run/event repositories or an outbox.
+- The AEE unit-of-work factory owns its own transaction lifecycle and repository set. No current public contract accepts an already-open `GovernanceTransaction` or proves that it shares the governance transaction's SQLite connection / PostgreSQL PoolClient.
+- Therefore the safe extension is a new composite transaction factory at the database adapter layer, not a service-level wrapper around the existing two factories. The composite callback must receive one transaction context with governance repositories plus the required AEE audit/event and outbox repositories. Both SQLite and PostgreSQL adapters must implement the same contract and rollback semantics.
+- The API composition root must construct exactly one composite factory per runtime and inject that capability into the cycle orchestration path. Existing read-only callers may continue using their current abstractions until migration is complete; the mutating cycle path must not mix old and new transaction owners.
+
+### Confirmed test coverage and remaining race gap
+
+`packages/aee/src/cycle/service.test.ts` already covers same-step concurrent retries (one durable transition and one idempotent result), plus timeout/budget recovery and evidence preconditions. That does **not** cover two distinct step keys racing against the same cycle version, nor a process failure between authorization consumption and cycle persistence. The new composite transaction must add those cases rather than replacing the existing tests.
+
+### Implementation order
+
+1. Define composite transaction contracts in `packages/aee-contracts` without changing existing store semantics.
+2. Implement a single SQLite transaction adapter and a single PostgreSQL PoolClient adapter, including fault-injection hooks for tests only.
+3. Add durable operation receipt and outbox schema/migrations, with unique constraints and immutable audit linkage.
+4. Add transaction-scoped authorization validation/consumption; do not call the existing `consumeForAction` from inside the composite transaction because it opens its own transactions.
+5. Migrate `CycleService.advance` to the composite operation only after both adapters and rollback/replay tests pass.
+6. Wire the composite factory in `apps/api/src/lib/state.ts`; dispatch outbox records only after commit, using leases/fencing and consumer idempotency.
+
+**Status:** composition-root, contracts, adapters and current test coverage were inspected at source level. This section narrows the implementation seam; no composite adapter, migration, receipt, outbox or dispatcher has been implemented or runtime-tested.
