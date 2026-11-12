@@ -305,6 +305,45 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rank_snapshot_invalid_world_size"):
             self.capture(rank=1, world_size=1)
 
+    def test_restore_preparation_returns_deeply_detached_snapshot(self):
+        snapshot = self.capture(stream_cursor={
+            "source_fingerprint": "1" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        })
+        bundle = {
+            "format": "atomic-rank-snapshot-v1",
+            "step": 9,
+            "world_size": 1,
+            "backend": "gloo",
+            "strategy": "ddp",
+            "topology_fingerprint": "a" * 64,
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": [snapshot],
+        }
+        prepared = prepare_rank_local_restore(
+            bundle, rank=0, world_size=1, backend="gloo", strategy="ddp",
+            topology_fingerprint="a" * 64, step=9,
+            expected_stream_cursor=snapshot["stream_cursor"],
+        )
+        self.assertIsNot(prepared, snapshot)
+        self.assertIsNot(prepared["rng"], snapshot["rng"])
+        self.assertIsNot(prepared["rng"]["python_state"], snapshot["rng"]["python_state"])
+        self.assertIsNot(prepared["stream_cursor"], snapshot["stream_cursor"])
+
+        snapshot["rng"]["torch_cpu_state"][0] = 255
+        snapshot["stream_cursor"]["windows_consumed"] = 999
+        self.assertEqual(prepared["rng"]["torch_cpu_state"][0], 31)
+        self.assertEqual(prepared["stream_cursor"]["windows_consumed"], 17)
+
+        prepared["rng"]["data_generator_state"] = [0]
+        prepared["stream_cursor"]["windows_consumed"] = 888
+        self.assertEqual(snapshot["data_generator_state"], [7, 8, 9])
+        self.assertEqual(snapshot["stream_cursor"]["windows_consumed"], 999)
+
     def test_restores_all_rank_local_rng_and_generator_state(self):
         snapshot = self.capture()
         self.python_random.state = (0, (1,), None)
