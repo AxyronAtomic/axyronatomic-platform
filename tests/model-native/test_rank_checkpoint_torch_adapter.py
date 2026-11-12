@@ -9,6 +9,7 @@ from atomic_native.rank_checkpoint_torch import (  # noqa: E402
     capture_rank_local_snapshot,
     restore_rank_local_rng,
     normalize_rank_stream_cursor,
+    prepare_rank_local_restore,
 )
 from atomic_native.rank_checkpoint import validate_rank_snapshot_bundle  # noqa: E402
 
@@ -146,6 +147,71 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
             "snapshots": [snapshot],
         }
         self.assertEqual(validate_rank_snapshot_bundle(bundle)["snapshots"][0], snapshot)
+
+    def test_restore_preparation_validates_rank_and_stream_before_mutation(self):
+        snapshot = self.capture(stream_cursor={
+            "source_fingerprint": "1" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        })
+        bundle = {
+            "format": "atomic-rank-snapshot-v1",
+            "step": 9,
+            "world_size": 1,
+            "backend": "gloo",
+            "strategy": "ddp",
+            "topology_fingerprint": "a" * 64,
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": [snapshot],
+        }
+        expected = {
+            "source_fingerprint": "1" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        }
+        selected = prepare_rank_local_restore(
+            bundle, rank=0, world_size=1, backend="gloo", strategy="ddp",
+            topology_fingerprint="a" * 64, step=9, expected_stream_cursor=expected,
+        )
+        self.assertEqual(selected["rank"], 0)
+        self.assertEqual(selected["stream_cursor"]["windows_consumed"], 17)
+
+    def test_restore_preparation_rejects_stream_mismatch(self):
+        snapshot = self.capture(stream_cursor={
+            "source_fingerprint": "1" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        })
+        bundle = {
+            "format": "atomic-rank-snapshot-v1",
+            "step": 9,
+            "world_size": 1,
+            "backend": "gloo",
+            "strategy": "ddp",
+            "topology_fingerprint": "a" * 64,
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": [snapshot],
+        }
+        expected = {
+            "source_fingerprint": "f" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        }
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_identity_mismatch:source_fingerprint"):
+            prepare_rank_local_restore(
+                bundle, rank=0, world_size=1, backend="gloo", strategy="ddp",
+                topology_fingerprint="a" * 64, step=9, expected_stream_cursor=expected,
+            )
 
     def test_stream_cursor_maps_training_checkpoint_fields_to_bundle_schema(self):
         cursor = normalize_rank_stream_cursor({
