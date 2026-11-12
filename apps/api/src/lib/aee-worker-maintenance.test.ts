@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizationService } from "@axyron/aee";
-import { enqueueApiAeeWorkerTask, transitionApiAeeWorkerStatus } from "./aee-worker-maintenance.ts";
+import { createApiAeeWorkerGovernance, enqueueApiAeeWorkerTask, transitionApiAeeWorkerStatus } from "./aee-worker-maintenance.ts";
 
 function fakePool(options: { failUpdate?: boolean } = {}) {
   const statements: string[] = [];
@@ -196,4 +196,31 @@ test("worker task authorization denial prevents task insertion", async () => {
   assert.ok(!fixture.statements.some((sql) => sql.startsWith("INSERT INTO aee_worker_tasks")));
   assert.equal(fixture.statements.at(-2), "ROLLBACK");
   assert.equal(fixture.statements.at(-1), "RELEASE");
+});
+
+
+test("API governance facade is wired to the atomic PostgreSQL lifecycle executor", async () => {
+  const fixture = fakePool();
+  const authorization = {
+    async authorize() { return { executionPermitted: true } as never; },
+    async consumeForActionInTransaction(tx: { getAuthorizationRequest(id: string): Promise<unknown> }) {
+      await tx.getAuthorizationRequest("facade-auth-1");
+      return { consumed: true, requestId: "facade-auth-1", reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const governance = createApiAeeWorkerGovernance(fixture.pool, authorization);
+  const payload = { workerId: "worker-01", expected: "registered", next: "enabled" };
+  const request = await governance.request({
+    actorId: "operator-1", action: "worker_enable", resourceId: "worker-01",
+    payload, nonce: "facade-request-nonce-1", idempotencyKey: "facade-request-idem-1",
+  });
+  await governance.transition({
+    actorId: "operator-1", action: "worker_enable", resourceId: "worker-01",
+    payload, nonce: "facade-request-nonce-1", idempotencyKey: "facade-request-idem-1",
+    expected: "registered", next: "enabled", requestId: request.requestId,
+    consumeNonce: "facade-consume-nonce-1",
+  });
+  assert.ok(fixture.statements.includes("BEGIN"));
+  assert.ok(fixture.statements.includes("COMMIT"));
+  assert.ok(fixture.statements.some((sql) => sql.startsWith("UPDATE aee_workers")));
 });
