@@ -70,6 +70,12 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn('"rank_snapshot_bundle_sha256"', TEXT)
         self.assertIn('"rank_snapshot_bundle": rank_snapshot_bundle', TEXT)
 
+    def test_checkpoint_rank_bundle_step_is_bound_to_checkpoint_step(self):
+        reader = find_function("_read_verified_payload")
+        source = ast.get_source_segment(TEXT, reader)
+        self.assertIn('rank_bundle.get("step") != step', source)
+        self.assertIn("checkpoint_rank_snapshot_step_mismatch", source)
+
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
