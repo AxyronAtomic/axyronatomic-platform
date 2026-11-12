@@ -253,3 +253,12 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - The cycle domain service opts in because its durable `(cycleId, stepKey)` transition key is the idempotency boundary: a committed transition is returned as an idempotent replay; an uncommitted transition can safely retry the exact same authorized action. Different actions/payloads remain scope-denied, and other consumers retain one-time behavior.
 - Added authorization-service regression coverage for ordinary one-time behavior, exact-scope replay, and changed-payload rejection; the cycle scope test asserts the opt-in is used only by this boundary.
 - Changes are committed but not executed yet. This does not eliminate all distributed transaction failure modes and does not establish production readiness.
+
+## Cycle step-key payload integrity (follow-up)
+
+- Review found that replay detection previously checked the cycle, actor, step key and action, but did not compare the original transition's execution parameters. Reusing the same key/action with a changed cost or evidence reference could be reported as an idempotent success.
+- Each new cycle transition now stores a canonical request hash in its persisted output envelope. Both the normal replay path and concurrent-race recovery require an exact hash match; mismatches return `idempotency_conflict` (HTTP 409).
+- Recovery transitions carry the same request hash, and the internal marker is removed from the public transition output.
+- Added a regression test that retries the same step key/action with a changed cost and expects an idempotency conflict.
+- Existing historical transitions without the marker fail closed for replay rather than being assumed to match. No migration or destructive rewrite is performed.
+- Code and tests are committed but not executed yet.
