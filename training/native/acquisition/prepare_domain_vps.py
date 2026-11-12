@@ -165,12 +165,9 @@ def main() -> int:
     prepared = output / "prepared"
     prepared.mkdir()
     shutil.copy2(evaluation, prepared / "axyron_domain_eval.jsonl")
-    corpus_copy = prepared / "axyron_domain_corpus.jsonl"
-    shutil.copy2(corpus, corpus_copy)
-
     compact_dir = prepared / "corpus"
     ingested = ingest_jsonl_compact(
-        str(corpus_copy), str(compact_dir), seed=args.seed,
+        str(corpus), str(compact_dir), seed=args.seed,
         split=(0.90, 0.05, 0.05),
         dataset_name="axyron-atomic-authorized-domain-v1",
     )
