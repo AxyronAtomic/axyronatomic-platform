@@ -71,11 +71,12 @@ A successful script run means only that CPU preparation and integrity checks com
 
 ## 5. Transfer the bundle to Google Drive
 
-Upload `axyron_domain_vps_prepared.zip` to:
+Upload both files to `MyDrive/axyron_atomic_domain_v1/input/`:
 
-`MyDrive/axyron_atomic_domain_v1/input/axyron_domain_vps_prepared.zip`
+- `axyron_domain_vps_prepared.zip`
+- `vps_preparation_report.json` (the external report at the output root, not the copy inside `prepared/`)
 
-Do not edit files inside the bundle after generation. Keep the VPS copy and its SHA-256 report as the source of record.
+The notebook checks the ZIP SHA-256 against the external report before extraction. Do not edit either file after generation. Keep the VPS copies as the source of record.
 
 ## 6. Run the adapted Colab notebook
 
