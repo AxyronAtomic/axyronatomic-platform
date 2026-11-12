@@ -29,3 +29,9 @@ The evaluation file must be independently curated and kept outside the training 
 The notebook targets the free Colab Tesla T4 and initializes a compact native MoE model from random weights. It does not claim to instantiate the future 250B/125K target. It saves run artifacts in Google Drive. Publishing is disabled by default and, when explicitly enabled by the operator, first calls `HfApi.repo_info` for `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; it never calls `create_repo`.
 
 No training, evaluation, or Hugging Face upload is represented as complete by the existence of these files.
+
+## Source acquisition candidates (review required)
+
+A first source inventory has been added to `data/domain/sources.registry.json`. It records candidate material for software engineering, defensive cybersecurity and reasoning, but **none is pre-approved or yet incorporated**. In particular, the `cyberset` code configuration is mixed-license and must be filtered per record and upstream repository; the CodeSearchNet mirror is excluded until per-record upstream rights are resolved. Python documentation examples have a limited dual-license scope, CISA KEV is defensive metadata rather than secure-code instruction, and GSM8K is only a narrow mathematics baseline.
+
+The registry is a candidate inventory, not a legal determination. Before ingestion, pin immutable revisions, verify current license terms and any attribution/share-alike obligations, preserve source-level provenance, and have the intended training and model redistribution use reviewed. No source is counted toward corpus completion merely because it appears in this list.
