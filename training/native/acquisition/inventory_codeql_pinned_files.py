@@ -45,16 +45,20 @@ def main() -> int:
     root = json.loads(root_bytes)
     if root.get("truncated") is not False:
         raise SystemExit("root_git_tree_truncated_or_missing")
-    stack = [root]
+    stack = [{"sha": root.get("sha"), "prefix": ""}]
     visited_trees = set()
     entries = []
     while stack:
-        node = stack.pop()
-        tree_sha = node.get("sha")
-        if not tree_sha or tree_sha in visited_trees:
+        pending = stack.pop()
+        tree_sha = pending.get("sha")
+        prefix = pending.get("prefix", "")
+        visit_key = (tree_sha, prefix)
+        if not tree_sha or visit_key in visited_trees:
             continue
-        visited_trees.add(tree_sha)
-        if node is not root:
+        visited_trees.add(visit_key)
+        if tree_sha == root.get("sha") and prefix == "":
+            node = root
+        else:
             subtree_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{tree_sha}")
             node = json.loads(subtree_bytes)
             if node.get("truncated") is not False:
@@ -63,11 +67,9 @@ def main() -> int:
             item_path = item.get("path", "")
             item_type = item.get("type")
             if item_type == "tree":
-                # Preserve the full repository-relative path while traversing.
-                stack.append({"sha": item.get("sha"), "prefix": (node.get("prefix", "") + item_path + "/")})
+                stack.append({"sha": item.get("sha"), "prefix": prefix + item_path + "/"})
             else:
-                full_path = node.get("prefix", "") + item_path
-                entries.append({**item, "path": full_path})
+                entries.append({**item, "path": prefix + item_path})
     candidates = []
     excluded = {"test", "tests", "example", "examples", "benchmark", "benchmarks"}
     for item in entries:
