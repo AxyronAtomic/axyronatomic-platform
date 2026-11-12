@@ -570,6 +570,43 @@ export class AuthorizationService {
     });
   }
 
+  private async consumeWithinTransaction(
+    tx: GovernanceTransaction,
+    input: ConsumeInput,
+  ): Promise<{ consumed: boolean; requestId: string; reason: string }> {
+    const requestId = requiredString(input.requestId, "request_id", 1, 200);
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const nonce = requiredString(input.nonce, "nonce", 8, 200);
+    const now = this.now();
+    const request = await tx.getAuthorizationRequest(requestId);
+    if (!request) throw new AuthorizationError("request_not_found");
+    if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
+    if (request.status === "consumed") {
+      return input.allowConsumedReplay
+        ? { consumed: true, requestId, reason: "already_consumed_idempotent_scope" }
+        : { consumed: false, requestId, reason: "already_consumed" };
+    }
+    if (request.status !== "approved" || request.decision !== "allow") {
+      throw new AuthorizationError("request_not_pending");
+    }
+    if (request.expiresAt <= now) {
+      await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
+      throw new AuthorizationError("request_expired");
+    }
+    const nonceInserted = await tx.insertReplayNonce({
+      id: this.nextId(), actorId, scope: "authorization_consume", nonce,
+      createdAt: now, expiresAt: new Date(now.getTime() + this.requestTtlMs),
+    });
+    if (!nonceInserted) throw new AuthorizationError("nonce_replayed");
+    const consumed = await tx.consumeAuthorizationRequest(request.id, now);
+    await appendDecision(tx, {
+      requestId: request.id, actorId, action: `${request.engine}:${request.action}`,
+      decision: consumed ? "allow" : "block", reason: consumed ? "authorization_consumed" : "authorization_already_consumed",
+      policy: { requestHash: request.requestHash }, now, nextId: this.nextId,
+    });
+    return { consumed, requestId, reason: consumed ? "authorization_consumed" : "authorization_already_consumed" };
+  }
+
   async consumeForAction(input: ConsumeInput & {
     engine: GovernanceEngineId;
     action: string;
@@ -584,53 +621,27 @@ export class AuthorizationService {
     const resourceType = requiredString(input.resource?.type, "resource_type", 1, 120);
     const resourceId = requiredString(input.resource?.id, "resource_id", 1, 200);
     const payloadHash = hashCanonical(input.payload ?? {});
-    const request = await this.store.transaction((tx) => tx.getAuthorizationRequest(requestId));
-    if (!request) throw new AuthorizationError("request_not_found");
-    if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
-    if (
-      request.engine !== engine ||
-      request.action !== action ||
-      request.resourceType !== resourceType ||
-      request.resourceId !== resourceId ||
-      request.payloadHash !== payloadHash
-    ) throw new AuthorizationError("scope_denied");
-    return this.consume({ requestId, actorId, nonce: input.nonce, allowConsumedReplay: input.allowConsumedReplay });
-  }
-
-  async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
-    const requestId = requiredString(input.requestId, "request_id", 1, 200);
-    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
-    const nonce = requiredString(input.nonce, "nonce", 8, 200);
-    const now = this.now();
     return this.store.transaction(async (tx) => {
       const request = await tx.getAuthorizationRequest(requestId);
       if (!request) throw new AuthorizationError("request_not_found");
       if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
-      if (request.status === "consumed") {
-        return input.allowConsumedReplay
-          ? { consumed: true, requestId, reason: "already_consumed_idempotent_scope" }
-          : { consumed: false, requestId, reason: "already_consumed" };
-      }
-      if (request.status !== "approved" || request.decision !== "allow") {
-        throw new AuthorizationError("request_not_pending");
-      }
-      if (request.expiresAt <= now) {
-        await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
-        throw new AuthorizationError("request_expired");
-      }
-      const nonceInserted = await tx.insertReplayNonce({
-        id: this.nextId(), actorId, scope: "authorization_consume", nonce,
-        createdAt: now, expiresAt: new Date(now.getTime() + this.requestTtlMs),
+      if (
+        request.engine !== engine ||
+        request.action !== action ||
+        request.resourceType !== resourceType ||
+        request.resourceId !== resourceId ||
+        request.payloadHash !== payloadHash
+      ) throw new AuthorizationError("scope_denied");
+      // Scope validation and one-time consumption share the same governance
+      // transaction, preventing a request from changing between those steps.
+      return this.consumeWithinTransaction(tx, {
+        requestId, actorId, nonce: input.nonce, allowConsumedReplay: input.allowConsumedReplay,
       });
-      if (!nonceInserted) throw new AuthorizationError("nonce_replayed");
-      const consumed = await tx.consumeAuthorizationRequest(request.id, now);
-      await appendDecision(tx, {
-        requestId: request.id, actorId, action: `${request.engine}:${request.action}`,
-        decision: consumed ? "allow" : "block", reason: consumed ? "authorization_consumed" : "authorization_already_consumed",
-        policy: { requestHash: request.requestHash }, now, nextId: this.nextId,
-      });
-      return { consumed, requestId, reason: consumed ? "authorization_consumed" : "authorization_already_consumed" };
     });
+  }
+
+  async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
+    return this.store.transaction((tx) => this.consumeWithinTransaction(tx, input));
   }
 
   async listDecisions(limit = 100): Promise<AuthorizationDecisionRecord[]> {
