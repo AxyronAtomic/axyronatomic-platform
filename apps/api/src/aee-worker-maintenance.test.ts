@@ -33,9 +33,14 @@ test("API worker maintenance rejects unsafe timer intervals", () => {
 test("API catalog sync persists all workers as registered without enabling them", async () => {
   const writes: unknown[][] = [];
   const pool = {
-    async query(_sql: string, values: unknown[]) {
-      writes.push(values);
-      return { rowCount: 1, rows: [] };
+    async connect() {
+      return {
+        async query(sql: string, values?: unknown[]) {
+          if (sql.startsWith("INSERT INTO aee_workers")) writes.push(values ?? []);
+          return { rowCount: 1, rows: [] };
+        },
+        release() {},
+      };
     },
   };
   const count = await syncApiAeeWorkerCatalog(pool as never);
