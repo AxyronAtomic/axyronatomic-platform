@@ -29,8 +29,8 @@ from atomic_native.compact_manifest import (
 from atomic_native.tokenizer import ByteBPETokenizer
 
 DOMAINS = {"software_engineering", "cybersecurity_defensive", "reasoning"}
-CORPUS_FIELDS = ("id", "text", "source", "license", "provenance", "authorization", "domain", "group_id")
-EVAL_FIELDS = ("id", "domain", "prompt", "completion", "source", "license", "provenance", "authorization", "group_id")
+CORPUS_FIELDS = ("id", "text", "source", "license", "provenance", "authorization", "domain", "group_id", "human_approval_status", "approval_reference")
+EVAL_FIELDS = ("id", "domain", "prompt", "completion", "source", "license", "provenance", "authorization", "group_id", "human_approval_status", "approval_reference")
 SECRET_PATTERNS = (
     re.compile(r"(?i)api[_-]?key\s*[:=]\s*\S{12,}"),
     re.compile(r"(?i)-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
@@ -69,6 +69,10 @@ def validate_inputs(corpus_path: Path, eval_path: Path) -> dict:
         missing = [field for field in CORPUS_FIELDS if not isinstance(row.get(field), str) or not row[field].strip()]
         if missing:
             raise ValueError(f"corpus_missing_fields:line={line_no}:fields={missing}")
+        if row["human_approval_status"] != "APPROVED":
+            raise ValueError(f"human_approval_required:corpus:line={line_no}")
+        if len(row["approval_reference"].strip()) < 8:
+            raise ValueError(f"approval_reference_invalid:corpus:line={line_no}")
         if row["domain"] not in DOMAINS:
             raise ValueError(f"invalid_corpus_domain:line={line_no}:{row['domain']}")
         validate_corpus_metadata(row)
@@ -98,6 +102,10 @@ def validate_inputs(corpus_path: Path, eval_path: Path) -> dict:
         missing = [field for field in EVAL_FIELDS if not isinstance(row.get(field), str) or not row[field].strip()]
         if missing:
             raise ValueError(f"evaluation_missing_fields:line={line_no}:fields={missing}")
+        if row["human_approval_status"] != "APPROVED":
+            raise ValueError(f"human_approval_required:evaluation:line={line_no}")
+        if len(row["approval_reference"].strip()) < 8:
+            raise ValueError(f"approval_reference_invalid:evaluation:line={line_no}")
         if row["domain"] not in DOMAINS:
             raise ValueError(f"invalid_evaluation_domain:line={line_no}:{row['domain']}")
         validate_corpus_metadata({
