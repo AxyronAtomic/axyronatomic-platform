@@ -32,7 +32,12 @@ export interface SqliteAeeWorkerQueue {
 
 type Row = Record<string, unknown>;
 function validDate(value: Date, label: string): number {
-  const time = value instanceof Date ? value.getTime() : Number.NaN;
+  let time: number;
+  try {
+    time = Date.prototype.getTime.call(value);
+  } catch {
+    throw new Error(`invalid_${label}`);
+  }
   if (!Number.isSafeInteger(time)) throw new Error(`invalid_${label}`);
   return time;
 }
@@ -79,12 +84,25 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
   const transaction = <T>(work: () => T): T => sqlite.transaction(work).immediate();
   const requireLease = (taskId: string, assignment: AeeWorkerAssignment, now: Date): number => {
     const nowMs = validDate(now, "now");
+    let expiresAtMs: number;
+    try {
+      if (!assignment || typeof assignment !== "object"
+        || typeof assignment.workerId !== "string" || !assignment.workerId.trim()
+        || assignment.taskId !== taskId
+        || !Number.isSafeInteger(assignment.fencingToken) || assignment.fencingToken < 1) {
+        throw new Error("invalid_assignment");
+      }
+      expiresAtMs = Date.prototype.getTime.call(assignment.leaseExpiresAt);
+    } catch {
+      throw new Error("stale_or_invalid_worker_lease");
+    }
+    if (!Number.isSafeInteger(expiresAtMs)) throw new Error("stale_or_invalid_worker_lease");
     const row = sqlite.prepare(`SELECT status, worker_id, lease_expires_at_ms, fencing_token
       FROM aee_worker_tasks WHERE id=?`).get(taskId) as Row | undefined;
     if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
       || Number(row.fencing_token) !== assignment.fencingToken
-      || Number(row.lease_expires_at_ms) !== assignment.leaseExpiresAt.getTime()
-      || assignment.taskId !== taskId || Number(row.lease_expires_at_ms) <= nowMs) {
+      || Number(row.lease_expires_at_ms) !== expiresAtMs
+      || Number(row.lease_expires_at_ms) <= nowMs) {
       throw new Error("stale_or_invalid_worker_lease");
     }
     return nowMs;
@@ -151,7 +169,8 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     },
     claim(workerId, now = new Date(), leaseMs = 30_000) {
       const nowMs = validDate(now, "now");
-      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_lease_ms");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+        || !Number.isSafeInteger(nowMs + leaseMs)) throw new Error("invalid_lease_ms");
       return transaction(() => {
         const workerRow = sqlite.prepare("SELECT definition_json,status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
         if (!workerRow) throw new Error("worker_not_found");
