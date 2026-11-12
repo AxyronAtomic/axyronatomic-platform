@@ -339,7 +339,7 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         self.assertEqual(prepared["rng"]["torch_cpu_state"][0], 31)
         self.assertEqual(prepared["stream_cursor"]["windows_consumed"], 17)
 
-        prepared["rng"]["data_generator_state"] = [0]
+        prepared["data_generator_state"][0] = 0
         prepared["stream_cursor"]["windows_consumed"] = 888
         self.assertEqual(snapshot["data_generator_state"], [7, 8, 9])
         self.assertEqual(snapshot["stream_cursor"]["windows_consumed"], 999)
