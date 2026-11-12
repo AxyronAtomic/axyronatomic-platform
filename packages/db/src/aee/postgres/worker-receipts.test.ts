@@ -47,6 +47,7 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
       await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
         topic: "task.completed", payload: { taskId: "tampered" }, owner: "consumer-b", now }), /payload_conflict/);
 
+      assert.equal(await receipts.reapExpired(new Date(now.getTime() + 1_001)), 1);
       const reclaimed = await receipts.claim({ eventId, workerId: worker.id, team: "security",
         topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 1_001), leaseMs: 1_000 });
       assert.equal(reclaimed.status, "claimed");
