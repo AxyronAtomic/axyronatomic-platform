@@ -148,8 +148,17 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       }
     },
     async setWorkerStatus(workerId, status, now = new Date()) {
-      const r = await pool.query("UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3", [status, dateMs(now, "now"), workerId]);
-      if (r.rowCount !== 1) throw new Error("worker_not_found");
+      // Compatibility API: never write lifecycle state directly. Resolve the
+      // current state, then use the same locked compare-and-set transition path.
+      const current = await pool.query("SELECT status FROM aee_workers WHERE id=$1", [workerId]);
+      const row = current.rows[0] as Row | undefined;
+      if (!row) throw new Error("worker_not_found");
+      await this.transitionWorkerStatus(
+        workerId,
+        String(row.status) as AeeWorkerStatus,
+        status,
+        now,
+      );
     },
     async enqueue(task, maxAttempts = 3) {
       const created = dateMs(task.createdAt, "task_created_at");
