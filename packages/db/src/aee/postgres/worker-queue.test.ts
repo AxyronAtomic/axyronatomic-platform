@@ -399,3 +399,51 @@ test("PostgreSQL failed tasks past their deadline are dead-lettered immediately"
     assert.equal(record?.lastError, "handler_timeout");
   });
 });
+
+
+test("PostgreSQL queue rejects hostile lease shapes before querying task state", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) { statements.push(sql); return { rows: [], rowCount: 0 }; },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  const malformed = [
+    null,
+    { taskId: "lease-shape-task", workerId: "", fencingToken: 1, leaseExpiresAt: now },
+    { taskId: "lease-shape-task", workerId: worker.id, fencingToken: Number.MAX_SAFE_INTEGER + 1, leaseExpiresAt: now },
+    { taskId: "lease-shape-task", workerId: worker.id, fencingToken: 1, leaseExpiresAt: undefined },
+  ];
+  for (const assignment of malformed) {
+    await assert.rejects(
+      queue.complete("lease-shape-task", assignment as never, { ok: true }, now),
+      /stale_or_invalid_worker_lease/,
+    );
+  }
+  assert.equal(statements.filter(sql => sql.startsWith("SELECT status,worker_id")).length, 0);
+  assert.equal(statements.filter(sql => sql === "ROLLBACK").length, malformed.length);
+});
+
+test("PostgreSQL queue date validation ignores overridden Date methods", async () => {
+  const pool = {
+    async connect() { throw new Error("database_should_not_be_touched"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  const hostileNow = new Date(now);
+  Object.defineProperty(hostileNow, "getTime", {
+    value: () => { throw new Error("untrusted_method_executed"); },
+  });
+  await assert.rejects(queue.claim(worker.id, hostileNow, 1_000), /invalid_now/);
+});
+
+test("PostgreSQL queue rejects lease timestamp overflow before opening a transaction", async () => {
+  let connections = 0;
+  const pool = {
+    async connect() { connections++; throw new Error("database_should_not_be_touched"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  const nearLimit = new Date(8_640_000_000_000_000);
+  await assert.rejects(queue.claim(worker.id, nearLimit, 2_000_000), /invalid_lease_ms/);
+  assert.equal(connections, 0);
+});
