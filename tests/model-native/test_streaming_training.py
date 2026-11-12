@@ -208,15 +208,16 @@ class StreamingTrainingTests(unittest.TestCase):
             interrupted, interrupted_dir = self._train("interrupted", steps=2)
         self.assertTrue(interrupted["interrupted"])
         self.assertEqual(interrupted["step"], 1)
-        state = _checkpoint_manifest(
-            os.path.join(interrupted_dir, "checkpoint-interrupt.pt")
-        )["dataset_state"]
+        # Mid-step interrupts must not publish a new checkpoint. Resume from
+        # the last durable checkpoint, committed after step 1.
+        durable_checkpoint = os.path.join(interrupted_dir, "checkpoint-last.pt")
+        state = _checkpoint_manifest(durable_checkpoint)["dataset_state"]
         self.assertEqual(state["windows_consumed"], 2)
 
         uninterrupted, _ = self._train("interrupt-reference", steps=2)
         resumed, _ = self._train(
             "interrupt-resume", steps=1, scheduler_total_steps=2,
-            resume=os.path.join(interrupted_dir, "checkpoint-interrupt.pt"),
+            resume=durable_checkpoint,
         )
         self.assertAlmostEqual(
             resumed["history"][-1]["train"], uninterrupted["history"][-1]["train"], places=6,
