@@ -213,6 +213,8 @@ export class AeeWorkerEventDispatcher {
         if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
         if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
+        this.assertOutboxLeaseActive(lease, this.currentTime());
+        const handlerPayload = cloneWorkerEventPayload(event.payload);
         await this.memoryStore.assertWorkerCapability(
           registration.workerId, team, registration.requiredCapability,
         );
@@ -224,11 +226,12 @@ export class AeeWorkerEventDispatcher {
           requiredCapability: registration.requiredCapability,
         });
         if (!permitted) throw new Error("worker_dispatch_authorization_denied");
+        this.assertOutboxLeaseActive(lease, this.currentTime());
         const memory = createAeeWorkerMemorySession(this.memoryStore, registration.workerId);
         {
           const receipt = await this.receipts.claim({
             eventId: event.id, workerId: registration.workerId, team, topic: event.topic,
-            payload: event.payload, owner, now,
+            payload: handlerPayload, owner, now: this.currentTime(),
             leaseMs: this.options.leaseMs ?? 30_000,
           });
           if (receipt.status === "completed") {
@@ -243,7 +246,12 @@ export class AeeWorkerEventDispatcher {
           if (receipt.status === "busy") throw new Error("worker_event_receipt_busy");
           receiptLease = receipt.lease;
         }
-        const handlerPayload = cloneWorkerEventPayload(event.payload);
+        if (!receiptLease || !(receiptLease.expiresAt instanceof Date)
+          || !Number.isFinite(receiptLease.expiresAt.getTime())
+          || receiptLease.expiresAt.getTime() <= this.currentTime().getTime()) {
+          throw new Error("worker_receipt_lease_invalid_or_expired");
+        }
+        this.assertOutboxLeaseActive(lease, this.currentTime());
         await registration.handler(handlerPayload, {
           idempotencyKey: event.id,
           eventId: event.id,
@@ -255,7 +263,9 @@ export class AeeWorkerEventDispatcher {
         if (!receiptLease) throw new Error("worker_receipt_lease_missing");
         const completedAt = this.currentTime();
         this.assertOutboxLeaseActive(lease, completedAt);
-        if (receiptLease.expiresAt.getTime() <= completedAt.getTime()) {
+        if (!(receiptLease.expiresAt instanceof Date)
+          || !Number.isFinite(receiptLease.expiresAt.getTime())
+          || receiptLease.expiresAt.getTime() <= completedAt.getTime()) {
           throw new Error("worker_receipt_lease_expired");
         }
         await this.deliveryCoordinator.completeAndAcknowledge(
