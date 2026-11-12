@@ -37,3 +37,7 @@ Todos los campos son obligatorios. `authorization` debe ser una referencia verif
 ## Estado inicial
 
 La estructura y el contrato de datos están definidos. El corpus real no se considera preparado hasta que los archivos de origen autorizados se incorporen y pasen las validaciones. No se debe convertir este estado en un porcentaje de datos completados sin evidencia.
+
+## Canonical evaluation domain keys
+
+Use exactly these values in evaluation rows and source metadata: `software_engineering`, `cybersecurity_defensive`, and `reasoning`. The third key is named `reasoning` in `atomic_native.evaluate.DOMAINS`; descriptive prose may call it advanced reasoning, but JSON records must use the canonical key.
