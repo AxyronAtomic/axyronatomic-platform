@@ -38,7 +38,7 @@ export class AeeWorkerGovernance {
     const consumed = await this.authorization.consumeForAction({
       requestId: input.requestId, actorId: input.actorId, nonce: input.consumeNonce,
       engine: "atomic_core", action: input.action,
-      resource: { type: "aee_worker", id: input.resourceId }, payload,
+      resource: { type: "aee_worker", id: input.resourceId }, payload, allowConsumedReplay: true,
     });
     if (!consumed.consumed) throw new Error("worker_authorization_not_consumed");
     await this.queue.transitionWorkerStatus(input.resourceId, input.expected, input.next);
