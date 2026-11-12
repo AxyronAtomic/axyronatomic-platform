@@ -7,7 +7,7 @@ The optional audit helpers are:
 
 ## Compact-manifest integration
 
-The compact-manifest entry point first runs `verify_compact_manifest`. If verification succeeds, it streams each manifest-declared split through `iter_compact_split` and converts one record at a time into the audit input type. It reports the verified source manifest SHA-256, split counts, and verification mode.
+The compact-manifest entry point first runs `verify_compact_manifest`. If verification succeeds, it streams each manifest-declared split through `iter_compact_split` and converts one record at a time into the audit input type. It reports the verified source manifest SHA-256, split counts, and verification mode. The split iterator copies the opened split descriptor into a disk-backed temporary snapshot, verifies its complete SHA-256, byte count, and JSONL record count, and only then yields records. This prevents a consumer that stops early from processing an unverified file prefix; it trades an additional sequential disk read and temporary disk space for that integrity boundary.
 
 Example:
 
