@@ -42,6 +42,11 @@ test("worker memory rejects workers without the required capability", { skip: !e
     const memory = createPostgresAeeWorkerMemory(pool);
     const restricted = { ...worker, id: "worker-memory-readonly", capabilities: ["aee:read"] as const };
     await queue.registerWorker(restricted, "enabled", now);
+    await memory.assertWorkerCapability(restricted.id, "security", "aee:read");
+    await assert.rejects(
+      memory.assertWorkerCapability(restricted.id, "security", "aee:security_audit"),
+      /capability_denied/,
+    );
     await assert.rejects(memory.put({
       workerId: restricted.id, namespace: "security/private", key: "x", content: {},
     }), /capability_denied/);
