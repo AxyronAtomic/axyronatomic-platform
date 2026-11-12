@@ -111,6 +111,11 @@
     "checkpoint_hashes": true,
     "lineage": true
   },
+  "execution_authorization": {
+    "authorized": false,
+    "authorization_reference": null,
+    "note": "Bloqueado hasta que el propietario apruebe una ventana de entrenamiento separada y documente su referencia."
+  },
   "gates": {
     "no_paid_gpu": true,
     "no_production_training": true,
