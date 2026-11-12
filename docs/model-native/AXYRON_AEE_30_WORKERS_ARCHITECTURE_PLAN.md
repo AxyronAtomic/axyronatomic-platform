@@ -495,3 +495,15 @@ A source review of the current composition root and tests confirms the exact int
 6. Wire the composite factory in `apps/api/src/lib/state.ts`; dispatch outbox records only after commit, using leases/fencing and consumer idempotency.
 
 **Status:** composition-root, contracts, adapters and current test coverage were inspected at source level. This section narrows the implementation seam; no composite adapter, migration, receipt, outbox or dispatcher has been implemented or runtime-tested.
+
+
+## 23. Progress snapshot — 2026-11-12
+
+The following percentage is a conservative planning estimate for the **30-worker rollout**, not a claim that the AEE platform as a whole is only this complete:
+
+- **30-worker rollout overall: approximately 10%.** Phase 1 (audit) is partially complete; Phase 2 (contracts/architecture) has an approved architecture and transaction design, but the versioned worker contracts are not yet implemented. Phases 3–9 have no accepted implementation deliverables yet.
+- **Audit phase: approximately 50%.** The existing ten-engine registry, cycle state machine, authorization service, evidence contracts, governance persistence, API composition root and current concurrency/recovery tests have been inspected. Remaining work includes a complete trace of all ten engine execution paths, full API/middleware and migration review, event/queue inventory, threat model and final audit sign-off.
+- **Worker runtime and 30 worker implementations: 0%.** No Worker Runtime, Manager, Registry, durable worker scheduler, outbox dispatcher or autonomous worker execution is claimed.
+- **Validation: not yet established for the new work.** Source review and design documents are not runtime test evidence.
+
+Method: the 10% overall figure is a rounded, phase-weighted estimate across the nine delivery phases; it deliberately gives no implementation credit to unbuilt runtime, workers, scheduler, memory collaboration or distributed execution. It must be revised only when concrete phase gates are met.
