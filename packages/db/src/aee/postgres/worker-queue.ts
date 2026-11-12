@@ -290,10 +290,13 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
     },
     async reapExpired(now = new Date()) {
       const nowMs = dateMs(now, "now");
-      const r = await pool.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
+      const leases = await pool.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
         last_error='lease_expired',worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
         WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
-      return r.rowCount ?? 0;
+      const queued = await pool.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+        last_error='task_deadline_expired',updated_at_ms=$1
+        WHERE status='queued' AND (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)`, [nowMs]);
+      return (leases.rowCount ?? 0) + (queued.rowCount ?? 0);
     },
     async getTask(taskId) {
       const r = await pool.query("SELECT * FROM aee_worker_tasks WHERE id=$1", [taskId]);
