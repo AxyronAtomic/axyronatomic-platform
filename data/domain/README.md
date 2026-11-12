@@ -25,7 +25,7 @@ Crear `data/domain/axyron_domain_corpus.jsonl`, una fila JSON por documento:
 }
 ```
 
-Todos los campos son obligatorios. `domain` debe ser exactamente `software_engineering`, `cybersecurity_defensive` o `reasoning`; `group_id` debe identificar la unidad de origen relacionada y se usa para mantenerla en un único split. `authorization` debe ser una referencia verificable independiente de la etiqueta de licencia. El validador nativo rechaza valores genéricos como `public`, `MIT` o `Apache` usados como autorización.
+Todos los campos son obligatorios. `domain` debe ser exactamente `software_engineering`, `cybersecurity_defensive` o `reasoning`; `group_id` debe identificar la unidad de origen relacionada y se usa para mantenerla en un único split. `domain` debe ser exactamente `software_engineering`, `cybersecurity_defensive` o `reasoning`; `group_id` debe identificar la unidad de origen relacionada y se usa para mantenerla en un único split. `authorization` debe ser una referencia verificable independiente de la etiqueta de licencia. El validador nativo rechaza valores genéricos como `public`, `MIT` o `Apache` usados como autorización.
 
 ## Reglas de admisión
 
