@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -93,6 +94,90 @@ def _token_count(manifest_path: Path, tokenizer: ByteBPETokenizer, split: str) -
         total += len(tokenizer.encode(row["text"]))
         documents += 1
     return total, documents
+
+
+
+def _preflight(config: dict, config_path: Path, corpus_path: Path,
+               output_dir: Path, device: str) -> dict:
+    """Read-only validation of the fixture, environment and output destination."""
+    if device not in ("cpu", "cuda"):
+        raise ValueError("device_must_be_cpu_or_cuda")
+
+    required = ("id", "text", "source", "license", "provenance", "authorization")
+    seen_ids = set()
+    record_count = 0
+    authorization_basis = config.get("data", {}).get("authorization_basis")
+    digest = hashlib.sha256()
+    with corpus_path.open("rb") as handle:
+        for line_number, raw in enumerate(handle, start=1):
+            digest.update(raw)
+            if not raw.strip():
+                continue
+            try:
+                row = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError(f"invalid_corpus_jsonl_line:{line_number}") from exc
+            if not isinstance(row, dict):
+                raise ValueError(f"corpus_record_must_be_object:{line_number}")
+            missing = [field for field in required
+                       if not isinstance(row.get(field), str) or not row[field].strip()]
+            if missing:
+                raise ValueError(
+                    f"corpus_record_missing_required_fields:{line_number}:{','.join(missing)}"
+                )
+            if row["id"] in seen_ids:
+                raise ValueError(f"duplicate_corpus_document_id:{row['id']}")
+            seen_ids.add(row["id"])
+            if authorization_basis and row["authorization"] != authorization_basis:
+                raise ValueError(f"corpus_authorization_basis_mismatch:{line_number}")
+            record_count += 1
+
+    if record_count < 3:
+        raise ValueError("first_training_fixture_requires_at_least_three_records")
+
+    torch_available = importlib.util.find_spec("torch") is not None
+    device_status = "not_checked"
+    if device == "cuda":
+        if not torch_available:
+            raise RuntimeError("pytorch_required_for_cuda_preflight")
+        import torch
+        device_status = "available" if torch.cuda.is_available() else "unavailable"
+        if device_status != "available":
+            raise RuntimeError("cuda_requested_but_unavailable")
+
+    output_status = "ready"
+    if output_dir.exists():
+        if not output_dir.is_dir():
+            raise ValueError("training_output_path_exists_and_is_not_directory")
+        if any(output_dir.iterdir()):
+            output_status = "non_empty_refused_by_execute_mode"
+    elif not output_dir.parent.exists():
+        output_status = "parent_directory_will_be_created_on_execute"
+
+    return {
+        "status": "PREFLIGHT_PASSED_NO_FILES_WRITTEN_NO_TRAINING_STARTED",
+        "model": config["official_name"],
+        "device": device,
+        "device_status": device_status,
+        "pytorch_installed": torch_available,
+        "corpus": {
+            "path": str(corpus_path),
+            "records": record_count,
+            "sha256": digest.hexdigest(),
+            "authorization_basis": authorization_basis,
+            "authorization_verified": bool(authorization_basis),
+            "production_corpus": False,
+        },
+        "output": {"path": str(output_dir), "status": output_status},
+        "safety": {
+            "read_only": True,
+            "training_started": False,
+            "paid_compute_requested": False,
+            "deployment_performed": False,
+            "weights_published": False,
+        },
+        "next_step": "Review this report; use --execute only in a separately approved training window.",
+    }
 
 
 def _plan(config: dict, config_path: Path, corpus_path: Path, output_dir: Path,
@@ -331,17 +416,30 @@ def main(argv=None) -> int:
     )
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--preflight", action="store_true",
+                        help="Validate config, fixture authorization, environment and output path without writing files or training.")
     parser.add_argument("--execute", action="store_true",
                         help="Actually create artifacts and start the configured training run.")
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--confirm-free-gpu", action="store_true",
                         help="Acknowledge that the selected CUDA device is free or already approved.")
     args = parser.parse_args(argv)
+    if args.preflight and args.execute:
+        parser.error("--preflight and --execute are mutually exclusive")
     try:
-        result = run(
-            args.config, args.out_dir, execute=args.execute,
-            device=args.device, confirm_free_gpu=args.confirm_free_gpu,
-        )
+        if args.preflight:
+            config_path = args.config.resolve()
+            config = _read_json(config_path)
+            _validate_config(config)
+            corpus_path = _resolve(ROOT, config["data"]["source"]).resolve()
+            if not corpus_path.is_file():
+                raise FileNotFoundError(f"first_training_corpus_not_found:{corpus_path}")
+            result = _preflight(config, config_path, corpus_path, args.out_dir.resolve(), args.device)
+        else:
+            result = run(
+                args.config, args.out_dir, execute=args.execute,
+                device=args.device, confirm_free_gpu=args.confirm_free_gpu,
+            )
     except Exception as exc:
         parser.exit(2, f"first_training_error:{type(exc).__name__}:{exc}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
