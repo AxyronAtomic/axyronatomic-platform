@@ -388,7 +388,7 @@ Implemented `training/native/atomic_native/rank_checkpoint_torch.py` with two is
 - `capture_rank_local_snapshot` captures the current process' Python RNG, Torch CPU RNG, NumPy RNG, all visible CUDA RNG states with device identities, and the rank-local `torch.Generator` state. It emits JSON-safe byte arrays and preserves the rank/topology/step metadata supplied by the caller.
 - `restore_rank_local_rng` validates required payload structure and CUDA device identity, constructs all restore values first, and only then applies Python, NumPy, Torch CPU/CUDA and data-generator RNG state. A malformed payload or CUDA topology mismatch fails before RNG mutation.
 
-Added `tests/model-native/test_rank_checkpoint_torch_adapter.py` with six authored cases covering capture, CUDA identity capture, invalid rank topology, restoration, malformed NumPy state and CUDA mismatch without partial mutation.
+Added `tests/model-native/test_rank_checkpoint_torch_adapter.py` with seven authored cases covering capture, CUDA identity capture, invalid rank topology, restoration, malformed NumPy state and CUDA mismatch without partial mutation.
 
 **Scope boundary:** this adapter captures one process only. It is not wired into `torch_train.py`, does not gather rank snapshots, does not restore the streaming iterator, does not publish a checkpoint manifest, and does not implement cross-rank failure coordination. The complete bundle validator and the distributed-resume topology guard remain mandatory. DDP/FSDP resume stays disabled.
 
