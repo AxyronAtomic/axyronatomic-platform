@@ -96,6 +96,15 @@ class RankCheckpointWiringTests(unittest.TestCase):
         source = ast.get_source_segment(TEXT, helper)
         self.assertIn("preflight only", source)
 
+    def test_rank_local_rng_restore_runs_after_successful_checkpoint_load(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        loader = source.index("load_training_checkpoint(")
+        restore = source.index("restore_rank_local_rng(")
+        self.assertLess(loader, restore)
+        self.assertIn("rank_restore_snapshot = _validate_resume_rank_snapshot_preflight(", source)
+        self.assertIn("restore_rank_local_rng(rank_restore_snapshot, data_generator=data_generator)", source)
+
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
