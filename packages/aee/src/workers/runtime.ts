@@ -193,13 +193,53 @@ function cloneRequiredCapabilities(value: unknown): AeeWorkerTask["requiredCapab
   return capabilities as AeeWorkerTask["requiredCapabilities"];
 }
 
-function cloneTask(task: AeeWorkerTask): AeeWorkerTask {
+function cloneTask(value: unknown): AeeWorkerTask {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) {
+    throw new Error("invalid_task");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const expectedKeys = ["id", "type", "requiredCapabilities", "risk", "payload", "createdAt", "deadlineAt"];
+  if (Object.keys(descriptors).length !== expectedKeys.length
+    || Object.keys(descriptors).some((key) => !expectedKeys.includes(key))) {
+    throw new Error("invalid_task");
+  }
+  const read = (key: string): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new Error("invalid_task");
+    }
+    return descriptor.value;
+  };
+  const id = read("id");
+  const type = read("type");
+  const risk = read("risk");
+  const createdAt = read("createdAt");
+  const deadlineAt = read("deadlineAt");
+  if (typeof id !== "string" || !id.trim()
+    || typeof type !== "string" || !type.trim()
+    || !["read_only", "proposal", "controlled_write"].includes(String(risk))) {
+    throw new Error("invalid_task");
+  }
+  let createdAtMs: number;
+  let deadlineAtMs: number;
+  try {
+    createdAtMs = Date.prototype.getTime.call(createdAt);
+    deadlineAtMs = Date.prototype.getTime.call(deadlineAt);
+  } catch {
+    throw new Error("invalid_task_window");
+  }
+  if (!Number.isFinite(createdAtMs) || !Number.isFinite(deadlineAtMs)
+    || deadlineAtMs <= createdAtMs) throw new Error("invalid_task_window");
   return {
-    ...task,
-    requiredCapabilities: cloneRequiredCapabilities(task.requiredCapabilities),
-    payload: cloneBoundedRecord(task.payload, "invalid_task_payload"),
-    createdAt: new Date(task.createdAt),
-    deadlineAt: new Date(task.deadlineAt),
+    id,
+    type,
+    requiredCapabilities: cloneRequiredCapabilities(read("requiredCapabilities")),
+    risk: risk as AeeWorkerTask["risk"],
+    payload: cloneBoundedRecord(read("payload"), "invalid_task_payload"),
+    createdAt: new Date(createdAtMs),
+    deadlineAt: new Date(deadlineAtMs),
   };
 }
 
@@ -281,27 +321,16 @@ export class AeeWorkerRuntime {
   }
 
   enqueue(task: AeeWorkerTask, maxAttempts = this.options.maxAttempts): AeeRuntimeTaskRecord {
-    if (!task || typeof task !== "object" || typeof task.id !== "string"
-      || !task.id.trim() || this.tasks.has(task.id)) {
-      throw new Error("duplicate_or_invalid_task_id");
+    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+      throw new Error("invalid_max_attempts");
     }
-    if (typeof task.type !== "string" || !task.type.trim()
-      || !Array.isArray(task.requiredCapabilities)
-      || task.requiredCapabilities.some((capability) =>
-        typeof capability !== "string"
-        || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
-      || !["read_only", "proposal", "controlled_write"].includes(task.risk)) {
-      throw new Error("invalid_task");
-    }
-    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
-    if (!(task.createdAt instanceof Date) || !Number.isFinite(task.createdAt.getTime())
-      || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
-      || task.deadlineAt.getTime() <= task.createdAt.getTime()) throw new Error("invalid_task_window");
+    const safeTask = cloneTask(task);
+    if (this.tasks.has(safeTask.id)) throw new Error("duplicate_or_invalid_task_id");
     const record: AeeRuntimeTaskRecord = {
-      task: cloneTask(task), status: "queued", attempts: 0, maxAttempts,
+      task: safeTask, status: "queued", attempts: 0, maxAttempts,
       assignment: null, result: null, lastError: null,
     };
-    this.tasks.set(task.id, record);
+    this.tasks.set(safeTask.id, record);
     return this.snapshot(record);
   }
 
