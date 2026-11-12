@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AeeWorkerDefinition, AeeWorkerTask } from "@axyron/aee-contracts";
+import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
+
+const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+
+const worker: AeeWorkerDefinition = {
+  id: "worker-pg-test-security", name: "PostgreSQL queue test worker", team: "security",
+  specialty: "integration fixture", capabilities: ["aee:read", "aee:security_audit"],
+  risk: "read_only", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+const now = new Date("2030-01-01T00:00:00.000Z");
+function makeTask(id: string): AeeWorkerTask {
+  return {
+    id, type: "security_scan", requiredCapabilities: ["aee:security_audit"],
+    risk: "read_only", payload: { target: "integration-fixture" },
+    createdAt: now, deadlineAt: new Date(now.getTime() + 60_000),
+  };
+}
+async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof createPostgresAeeWorkerQueue>) => Promise<void>) {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    await queue.registerWorker(worker, "enabled", now);
+    await fn(pool, queue);
+  } finally { await pool.end(); }
+}
+
+test("PostgreSQL worker queue migration is present and ordered after AEE governance", () => {
+  const migrations = loadCorePgMigrations();
+  const ids = migrations.map(m => m.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.indexOf("0014_aee_workers_queue") > ids.indexOf("0012_aee_evidence_provenance"));
+  assert.match(migrations[ids.indexOf("0014_aee_workers_queue")].sql, /aee_worker_runtime_sequence/);
+});
+
+test("PostgreSQL queue persists tasks, fences expired claims and rejects stale completion", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const first = await queue.claim(worker.id, now, 100);
+    assert.ok(first);
+    assert.equal((await queue.claim(worker.id, now, 100)), null);
+    const expiredAt = new Date(now.getTime() + 101);
+    assert.equal(await queue.reapExpired(expiredAt), 1);
+    const second = await queue.claim(worker.id, expiredAt, 100);
+    assert.ok(second);
+    assert.ok(second.fencingToken > first.fencingToken);
+    await assert.rejects(queue.complete(id, first, { ok: true }, expiredAt), /stale_or_invalid_worker_lease/);
+    await queue.complete(id, second, { ok: true }, new Date(expiredAt.getTime() + 1));
+    assert.equal((await queue.getTask(id))?.status, "completed");
+  });
+});
+
+test("PostgreSQL queue respects worker suspension and retry dead-letter limits", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.setWorkerStatus(worker.id, "suspended", now);
+    await queue.enqueue(makeTask(id), 2);
+    assert.equal(await queue.claim(worker.id, now, 100), null);
+    await queue.setWorkerStatus(worker.id, "enabled", now);
+    const first = await queue.claim(worker.id, now, 100);
+    assert.ok(first);
+    await queue.fail(id, first, "temporary failure", new Date(now.getTime() + 1));
+    assert.equal((await queue.getTask(id))?.status, "queued");
+    const second = await queue.claim(worker.id, new Date(now.getTime() + 2), 100);
+    assert.ok(second);
+    await queue.fail(id, second, "permanent failure", new Date(now.getTime() + 3));
+    assert.equal((await queue.getTask(id))?.status, "dead_letter");
+  });
+});
+
+test("PostgreSQL concurrent claims never lease the same task twice", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const claims = await Promise.all([
+      queue.claim(worker.id, now, 10_000),
+      queue.claim(worker.id, now, 10_000),
+    ]);
+    assert.equal(claims.filter(Boolean).length, 1);
+    assert.equal((await queue.getTask(id))?.status, "leased");
+  });
+});
