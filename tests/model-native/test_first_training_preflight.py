@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "training" / "native"))
 
 from atomic_native.config import MODEL_NAME
-from atomic_native.first_training import _preflight
+from atomic_native.first_training import DEFAULT_CONFIG, DEFAULT_OUTPUT, ROOT, _plan, _preflight, _read_json
 
 
 class FirstTrainingPreflightTests(unittest.TestCase):
@@ -63,6 +63,14 @@ class FirstTrainingPreflightTests(unittest.TestCase):
             self.assertTrue(result["safety"]["read_only"])
             self.assertFalse(output_path.exists())
 
+
+    def test_dry_run_does_not_recommend_immediate_execution(self):
+        config = _read_json(DEFAULT_CONFIG)
+        corpus_path = ROOT / config["data"]["source"]
+        result = _plan(config, DEFAULT_CONFIG, corpus_path, DEFAULT_OUTPUT, "cpu")
+        self.assertEqual(result["status"], "DRY_RUN_NO_TRAINING_STARTED")
+        self.assertIn("No training action permitted", result["next_action"])
+        self.assertNotIn("--execute", result["next_action"])
 
     def test_missing_fixture_authorization_basis_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
