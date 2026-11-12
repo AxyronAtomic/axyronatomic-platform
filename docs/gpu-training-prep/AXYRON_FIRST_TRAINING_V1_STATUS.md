@@ -820,3 +820,16 @@ Se añadió el diseño `docs/model-native/AXYRON_CHECKPOINT_GENERATION_RETENTION
 **Decisión de esta revisión:** no se implementa GC, no se borran generaciones y no se activa limpieza automática. El crecimiento de disco permanece como riesgo operativo conocido hasta que el protocolo cooperativo esté implementado y validado. La protección propuesta cubre procesos cooperativos; no elimina el riesgo de un atacante no cooperativo con permisos de escritura en el almacén.
 
 **Progreso:** preparación del primer entrenamiento **98%**; entrenamiento real **0% / no iniciado**; DDP/FSDP resume **bloqueado**. La auditoría documental de retención queda completada, pero el gate de retención segura sigue abierto porque aún no hay implementación ni pruebas multiproceso. No se ejecutó entrenamiento, GPU, despliegue, Docker ni operación de servicios.
+
+
+## VPS follow-up — initial checkpoint reader/writer locks committed, verification pending (2026-11-12)
+
+Implemented a stable sidecar lock file (`<checkpoint>.lock`) using Linux `flock`. Checkpoint readers hold a shared lock from before pointer resolution through manifest validation, payload hashing and deserialization. Checkpoint publishers hold a shared lock through generation creation and pointer publication. This reserves exclusive access for a future cleaner while allowing cooperative readers and publishers to coexist.
+
+Added two Linux multiprocess regression tests: an active shared reader blocks a nonblocking exclusive lock attempt, and terminating a reader process releases its kernel lock. The lock file is intentionally stable and must not be removed/recreated.
+
+**Verification pending:** run the updated `test_checkpoint_generation_publication.py` suite on the VPS, then rerun payload-integrity, CPU resume-equivalence and streaming integration suites. No test result is claimed for this revision.
+
+**Scope boundary:** no cleaner, dry-run inventory, retention deletion or automatic garbage collection has been implemented. Old generations remain untouched. The lock protocol protects cooperative processes only; it is not a defense against a hostile process that ignores the lock and can mutate the checkpoint directory.
+
+**Progress:** first-training preparation remains **98%**; actual training remains **0% / not started**; DDP/FSDP resume remains blocked. No training, GPU allocation, deployment, Docker operation or VPS service modification was performed.
