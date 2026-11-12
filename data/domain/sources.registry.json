@@ -1,6 +1,6 @@
 {
   "format": "axyron-domain-corpus-source-registry-v1",
-  "status": "SOURCE_SELECTION_REQUIRED",
+  "status": "CANDIDATES_IDENTIFIED_HUMAN_REVIEW_REQUIRED",
   "purpose": "Registro de datasets de dominio real antes de su adquisición e incorporación al corpus",
   "domains": [
     "software_engineering",
@@ -20,5 +20,72 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility."
+  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility.",
+  "candidate_sources": [
+    {
+      "id": "python-docs-examples",
+      "domain": "software_engineering",
+      "dataset": "Python documentation examples and recipes",
+      "source_url": "https://github.com/python/cpython/tree/main/Doc",
+      "license": "PSF-2.0 AND 0BSD (examples/recipes from Python 3.8.6 onward)",
+      "license_evidence_url": "https://docs.python.org/3/license.html",
+      "provenance_policy": "Pin an exact CPython commit; retain source file path and copyright notices.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Only documentation examples and recipes within the documented dual-license scope.",
+        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software."
+      ]
+    },
+    {
+      "id": "cyberset-code-filtered",
+      "domain": "cybersecurity_defensive",
+      "dataset": "mvd001/cyberset code configuration",
+      "source_url": "https://huggingface.co/datasets/mvd001/cyberset",
+      "license": "MIXED_PER_ROW",
+      "license_evidence_url": "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
+      "provenance_policy": "Pin dataset revision; require row source_license plus upstream repository URL and upstream license evidence; allow only individually cleared MIT/CC-BY-4.0/public-domain records.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Never ingest the full mixed-license dataset blindly.",
+        "Exclude GPL tier, unknown-license records, and rows whose upstream repository license cannot be verified.",
+        "Keep source attribution and license metadata per row."
+      ]
+    },
+    {
+      "id": "cisa-kev",
+      "domain": "cybersecurity_defensive",
+      "dataset": "CISA Known Exploited Vulnerabilities catalog",
+      "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "license": "CC0-1.0 (verify current official terms at acquisition)",
+      "license_evidence_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "provenance_policy": "Pin acquisition date and SHA-256 of downloaded official JSON; preserve CVE IDs and source references.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Defensive vulnerability metadata only; does not replace secure-code examples or expert-authored mitigations.",
+        "Recheck current terms and official download format before acquisition."
+      ]
+    },
+    {
+      "id": "openai-gsm8k",
+      "domain": "advanced_reasoning",
+      "dataset": "GSM8K main configuration",
+      "source_url": "https://huggingface.co/datasets/openai/gsm8k",
+      "license": "MIT",
+      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k",
+      "provenance_policy": "Pin dataset revision and split; retain original question/answer identifiers and citation.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Narrow grade-school mathematics coverage; only a small reasoning baseline, not a complete advanced-reasoning corpus.",
+        "Keep benchmark evaluation records separate from training records to prevent contamination."
+      ]
+    }
+  ],
+  "excluded_sources": [
+    {
+      "id": "irds-codesearchnet",
+      "source_url": "https://huggingface.co/datasets/irds/codesearchnet",
+      "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
+      "status": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE"
+    }
+  ]
 }
