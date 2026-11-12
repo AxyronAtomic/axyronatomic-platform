@@ -168,7 +168,10 @@ def select_rank_snapshot(
     for field, value in expected.items():
         if validated.get(field) != value:
             raise ValueError(f"rank_bundle_runtime_mismatch:{field}")
-    snapshot = validated["snapshots"][rank]
-    if snapshot.get("rank") != rank:
+    matches = [
+        snapshot for snapshot in validated["snapshots"]
+        if isinstance(snapshot, Mapping) and snapshot.get("rank") == rank
+    ]
+    if len(matches) != 1:
         raise ValueError("rank_bundle_runtime_rank_mismatch")
-    return dict(snapshot)
+    return dict(matches[0])
