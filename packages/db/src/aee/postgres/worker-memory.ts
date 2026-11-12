@@ -28,9 +28,19 @@ function map(row: Row): AeeWorkerMemoryRecord {
     createdAt: new Date(Number(row.created_at_ms)),
   };
 }
+function stableJson(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    const encoded = JSON.stringify(value);
+    if (encoded === undefined) throw new Error("invalid_worker_memory_content");
+    return encoded;
+  }
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+}
 function encode(value: unknown): { json: string; hash: string } {
-  const json = JSON.stringify(value);
-  if (json === undefined) throw new Error("invalid_worker_memory_content");
+  const json = stableJson(value);
   return { json, hash: createHash("sha256").update(json).digest("hex") };
 }
 
