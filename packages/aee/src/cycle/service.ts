@@ -268,10 +268,10 @@ export class CycleService {
         if (terminal(cycle)) throw new CycleError("cycle_terminal");
         if (cycle.status === "paused") throw new CycleError("cycle_paused");
         if (!["recovering", "decided"].includes(cycle.state) && now > cycle.timeoutAt) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId, now);
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId, withRequestHash({ error: "cycle_timeout", requestedAction: action })!, now);
         }
         if (!["recovering", "decided"].includes(cycle.state) && (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, now);
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, withRequestHash({ error: "cycle_budget_exhausted", requestedAction: action })!, now);
         }
         const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, withRequestHash(definition.output), now);
         const nextStatus = definition.to === "completed" ? "completed" as const : cycle.status;
@@ -349,7 +349,8 @@ export class CycleService {
       state: "recovering", status: "active", lastError: reason, updatedAt: now,
     });
     if (!updated) throw new CycleError("cycle_concurrency_conflict");
-    return { cycle: updated, transition, idempotent: false, output: publicOutput(transition.output) };
+    const { _cycleRequestHash: _internal, ...visibleOutput } = transition.output ?? {};
+    return { cycle: updated, transition, idempotent: false, output: transition.output ? visibleOutput : null };
   }
 
   async pause(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
