@@ -207,3 +207,11 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - The service performs this authorization before recovery or state mutation. The separate API-level authorization helper remains responsible for create, pause, resume, and cancel.
 - Added a domain test asserting missing authorization is rejected and the consumed authorization scope/payload exactly match the requested transition.
 - This closes the double-consumption path and makes direct domain-service calls fail closed. It remains unverified on the user's VPS until the updated cycle and API suites are run.
+
+
+## Engine integration audit finding (2026-11-12)
+
+- The registry declares 10 AEE engines and `engines/phases.ts` contains local persistence handlers for research, optimization, training proposals, evaluation, evolution and recovery. These are not equivalent to 10 fully autonomous or externally executing engines.
+- The persistent cycle state machine currently records research, memory, atomic_core, experiment, training, evaluation, learning and evolution on its normal path; recovery appears only on failure. It does not currently include an optimization transition. Therefore, the claim that one complete AEE cycle orchestrates all 10 registered engines would be inaccurate.
+- The optimization engine is implemented as local proposal/list operations through the phase layer and governance policies, but is not yet a required stage in the persistent cycle state machine. Adding it requires a versioned state-machine change and compatibility review of persisted cycle records before implementation; this audit does not silently rewrite existing cycles.
+- The coordinator's `coordinateAction` persists policy-gated local run records and explicitly marks real side effects false. It is a local coordinator, not proof of production autonomous execution.
