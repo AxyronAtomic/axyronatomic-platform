@@ -1,12 +1,39 @@
 from __future__ import annotations
-import json, os
+import json, os, tempfile
 from .config import AtomicModelConfig, stable_json, sha256_text
 from .model import AtomicNativeDecoder
 from .tokenizer import ByteBPETokenizer
 
 
+def _atomic_write_json(path: str, value: dict, *, indent=None, sort_keys=False) -> None:
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".atomic-checkpoint-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, ensure_ascii=False, indent=indent, sort_keys=sort_keys)
+            stream.write("\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        try:
+            directory_fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            # Some supported filesystems do not expose directory fsync.
+            pass
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def save_checkpoint(model: AtomicNativeDecoder, tokenizer_hash: str, corpus_hash: str, step: int, metrics: dict, path: str):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     state = model.state_dict()
     payload = {
         "format": "atomic-native-checkpoint-v1",
@@ -22,11 +49,17 @@ def save_checkpoint(model: AtomicNativeDecoder, tokenizer_hash: str, corpus_hash
         "no_pretrained_weights": True,
         "no_atomic_1_1_dependency": True,
     }
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False)
-    payload["checkpoint_sha256"] = sha256_text(stable_json({k: v for k, v in payload.items() if k != "checkpoint_sha256"}))
-    with open(path + ".manifest.json", "w", encoding="utf-8") as f:
-        json.dump({k: payload[k] for k in ["format","model_name","version","config_hash","tokenizer_hash","corpus_hash","step","metrics","checkpoint_sha256","no_pretrained_weights","no_atomic_1_1_dependency"]}, f, indent=2, sort_keys=True)
+    payload["checkpoint_sha256"] = sha256_text(stable_json(payload))
+    manifest = {
+        key: payload[key]
+        for key in ["format", "model_name", "version", "config_hash", "tokenizer_hash",
+                    "corpus_hash", "step", "metrics", "checkpoint_sha256",
+                    "no_pretrained_weights", "no_atomic_1_1_dependency"]
+    }
+    # Publish the checkpoint first and its manifest last. A crash between the
+    # two replacements leaves a detectable mismatch; resume then fails closed.
+    _atomic_write_json(path, payload, sort_keys=True)
+    _atomic_write_json(path + ".manifest.json", manifest, indent=2, sort_keys=True)
     return payload["checkpoint_sha256"]
 
 
