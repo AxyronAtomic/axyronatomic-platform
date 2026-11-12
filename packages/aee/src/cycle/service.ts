@@ -396,7 +396,7 @@ export class CycleService {
       const cycle = await tx.getCycle(id);
       if (!cycle) throw new CycleError("cycle_not_found");
       const transitions = await tx.listCycleTransitions(id, 200);
-      return { cycle, transitions };
+      return { cycle, transitions: transitions.map(publicTransition) };
     });
   }
 
