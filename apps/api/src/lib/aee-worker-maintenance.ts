@@ -13,7 +13,6 @@ import {
   createPostgresAeeWorkerMemory,
   createPostgresAeeWorkerReceipts,
   createPostgresAeeWorkerQueue,
-  createPostgresAeeWorkerEventCoordinator,
   completePostgresAeeWorkerTaskAndPublishInTransaction,
   createPostgresGovernanceTransaction,
   type PostgresAeeWorkerCompletionInput,
