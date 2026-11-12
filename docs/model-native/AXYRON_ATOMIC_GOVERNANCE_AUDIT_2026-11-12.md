@@ -262,3 +262,12 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - Added a regression test that retries the same step key/action with a changed cost and expects an idempotency conflict.
 - Existing historical transitions without the marker fail closed for replay rather than being assumed to match. No migration or destructive rewrite is performed.
 - Code and tests are committed but not executed yet.
+
+## Cycle control authorization retry safety (follow-up)
+
+- Review found that the API consumed pause/resume/cancel authorization before the cycle mutation. A storage or concurrency failure after consumption could leave a valid operation unable to retry; a successful request whose response was lost also could not safely replay because controls used random transition keys.
+- Pause, resume and cancel now accept a stable idempotency key derived by the API from the immutable authorization request ID. The persisted transition stores a canonical hash of cycle, actor, control action and reason.
+- Replays return the current cycle only when the same actor, control action, key and request payload match. Reusing the key with a changed reason/action is rejected as `idempotency_conflict`. Authorization replay remains opt-in and is enabled only for these control actions after `consumeForAction` rechecks the exact original authorization scope.
+- Transition output metadata used for replay matching is stripped from service/API results, including cycle history reads; the persisted transition remains hash-chained.
+- Added service regression coverage for successful retries, changed-payload rejection, and private internal metadata.
+- Code and tests are committed but not executed yet. This improves retry safety but does not make authorization consumption and cycle mutation a single cross-service transaction.
