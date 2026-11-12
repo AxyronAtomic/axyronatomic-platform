@@ -73,7 +73,7 @@ async function consumeCycleControlAuthorization(input: {
     action: input.action,
     resource: { type: "aee_core", id: "core" },
     payload: input.payload,
-    allowConsumedReplay: input.action === "cycle_pause" || input.action === "cycle_resume" || input.action === "cycle_cancel",
+    allowConsumedReplay: input.action === "cycle_create" || input.action === "cycle_pause" || input.action === "cycle_resume" || input.action === "cycle_cancel",
   });
   if (!result.consumed) throw new AuthorizationError("request_not_pending");
 }
@@ -319,6 +319,7 @@ aeeGovernance.post("/cycles", async (c) => {
     }).strict().parse(await c.req.json());
     const { cycle, authorization } = await services();
     const { authorizationRequestId, authorizationNonce, ...cycleInput } = body;
+    await cycle.validateCreate({ actorId: String(user.id), ...cycleInput });
     await consumeCycleControlAuthorization({
       authorization, requestId: authorizationRequestId, actorId: String(user.id),
       nonce: authorizationNonce, action: "cycle_create", payload: cycleInput,
