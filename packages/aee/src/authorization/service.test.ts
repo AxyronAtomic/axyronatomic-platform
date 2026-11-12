@@ -2,6 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { createGovernanceHarness, type GovernanceHarness } from "../governance/test-support.ts";
 import { AuthorizationError, AuthorizationService } from "./service.ts";
+import type { GovernanceStore, GovernanceTransaction } from "@axyron/aee-contracts";
 
 const harnesses: GovernanceHarness[] = [];
 function setup() {
@@ -103,6 +104,40 @@ test("consumption is bound to the exact authorized engine, action, resource and 
     payload: { query: "bounded" },
   });
   assert.equal(consumed.consumed, true);
+});
+
+test("consumeForAction validates scope and consumes within one governance transaction", async () => {
+  const { harness } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  let transactionCount = 0;
+  const countingStore: GovernanceStore = {
+    transaction<T>(work: (tx: GovernanceTransaction) => Promise<T>): Promise<T> {
+      transactionCount += 1;
+      return harness.store.transaction(work);
+    },
+  };
+  const service = new AuthorizationService(countingStore, { now: harness.now });
+  const request = await service.authorize({
+    actorId: admin,
+    engine: "research",
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "single-transaction-resource" },
+    payload: { scope: "exact" },
+    nonce: "single-transaction-request",
+    idempotencyKey: "single-transaction-idempotency",
+  });
+  transactionCount = 0;
+  const result = await service.consumeForAction({
+    requestId: request.requestId,
+    actorId: admin,
+    nonce: "single-transaction-consume",
+    engine: "research",
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "single-transaction-resource" },
+    payload: { scope: "exact" },
+  });
+  assert.equal(result.consumed, true);
+  assert.equal(transactionCount, 1);
 });
 
 test("consumed authorization replay is opt-in and remains bound to the exact request scope", async () => {
