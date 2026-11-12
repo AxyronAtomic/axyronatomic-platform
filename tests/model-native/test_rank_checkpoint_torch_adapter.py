@@ -306,7 +306,7 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
             self.capture(rank=1, world_size=1)
 
     def test_restore_preparation_returns_deeply_detached_snapshot(self):
-        snapshot = self.capture(stream_cursor={
+        snapshot = self.capture(torch_module=FakeTorch(cuda_enabled=True), stream_cursor={
             "source_fingerprint": "1" * 64,
             "stream_plan_hash": "2" * 64,
             "tokenizer_hash": "3" * 64,
@@ -333,16 +333,28 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         self.assertIsNot(prepared["rng"], snapshot["rng"])
         self.assertIsNot(prepared["rng"]["python_state"], snapshot["rng"]["python_state"])
         self.assertIsNot(prepared["stream_cursor"], snapshot["stream_cursor"])
+        self.assertIsNot(prepared["rng"]["numpy_state"], snapshot["rng"]["numpy_state"])
+        self.assertIsNot(prepared["rng"]["numpy_state"]["keys"], snapshot["rng"]["numpy_state"]["keys"])
+        self.assertIsNot(prepared["rng"]["cuda_states"][0], snapshot["rng"]["cuda_states"][0])
+        self.assertIsNot(prepared["rng"]["cuda_states"][0]["state"], snapshot["rng"]["cuda_states"][0]["state"])
 
         snapshot["rng"]["torch_cpu_state"][0] = 255
         snapshot["stream_cursor"]["windows_consumed"] = 999
+        snapshot["rng"]["numpy_state"]["keys"][0] = 999
+        snapshot["rng"]["cuda_states"][0]["state"][0] = 999
         self.assertEqual(prepared["rng"]["torch_cpu_state"][0], 31)
         self.assertEqual(prepared["stream_cursor"]["windows_consumed"], 17)
+        self.assertEqual(prepared["rng"]["numpy_state"]["keys"][0], 1)
+        self.assertEqual(prepared["rng"]["cuda_states"][0]["state"][0], 21)
 
+        prepared["rng"]["numpy_state"]["keys"][1] = 777
+        prepared["rng"]["cuda_states"][0]["state"][1] = 777
         prepared["data_generator_state"][0] = 0
         prepared["stream_cursor"]["windows_consumed"] = 888
         self.assertEqual(snapshot["data_generator_state"], [7, 8, 9])
         self.assertEqual(snapshot["stream_cursor"]["windows_consumed"], 999)
+        self.assertEqual(snapshot["rng"]["numpy_state"]["keys"][1], 2)
+        self.assertEqual(snapshot["rng"]["cuda_states"][0]["state"][1], 22)
 
     def test_restores_all_rank_local_rng_and_generator_state(self):
         snapshot = self.capture()
