@@ -19,7 +19,7 @@ The acquisition script downloads candidate snapshots; it does not approve them a
 ```bash
 python -m pip install datasets
 python training/native/acquisition/acquire_initial_sources.py \
-  --output /data/axyron_domain_v1/source_staging
+  --output data/domain/staging/initial_sources_v1
 ```
 
 Inspect `acquisition_manifest.json` and every candidate. Confirm exact license scope, authorization, provenance, privacy, quality and suitability. Candidate rows are not approved training data. Create the two reviewed JSONL files only after this human review:
@@ -27,7 +27,9 @@ Inspect `acquisition_manifest.json` and every candidate. Confirm exact license s
 - `axyron_domain_corpus.jsonl`: at least 1,000 unique documents; at least 100 per canonical domain.
 - `axyron_domain_eval.jsonl`: at least 150 independent cases; at least 50 per domain. Keep its group IDs and content separate from training.
 
-Each training row requires `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, and `group_id`. Evaluation rows require `id`, `domain`, `prompt`, `completion`, `source`, `license`, `provenance`, `authorization`, and `group_id`.
+Every row in both files must additionally contain `human_approval_status` set exactly to `APPROVED` and a non-empty `approval_reference` identifying the human review evidence. Candidate staging rows are deliberately rejected by the preparation script; never change their status to APPROVED without completing the actual review.
+
+Each training row requires `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, `group_id`, `human_approval_status`, and `approval_reference`. Evaluation rows require `id`, `domain`, `prompt`, `completion`, `source`, `license`, `provenance`, `authorization`, `group_id`, `human_approval_status`, and `approval_reference`.
 
 ## 3. Run all CPU preparation on the VPS
 
@@ -35,9 +37,9 @@ Use a new or empty output directory. The script validates the reviewed inputs, r
 
 ```bash
 python training/native/acquisition/prepare_domain_vps.py \
-  --corpus /data/axyron_domain_v1/approved/axyron_domain_corpus.jsonl \
-  --evaluation /data/axyron_domain_v1/approved/axyron_domain_eval.jsonl \
-  --output /data/axyron_domain_v1/runs/vps_prepared_v1 \
+  --corpus data/domain/approved/axyron_domain_corpus.jsonl \
+  --evaluation data/domain/approved/axyron_domain_eval.jsonl \
+  --output data/domain/runs/vps_prepared_v1 \
   --vocab-size 8192 \
   --seed 42
 ```
