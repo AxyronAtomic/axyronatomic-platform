@@ -240,6 +240,17 @@ export class AeeWorkerRuntime {
     if (!["registered", "enabled", "suspended", "retired"].includes(status)) {
       throw new Error("invalid_worker_status");
     }
+    const current = this.statuses.get(workerId);
+    const allowed: Readonly<Record<AeeWorkerStatus, readonly AeeWorkerStatus[]>> = {
+      registered: ["enabled", "retired"],
+      enabled: ["suspended", "retired"],
+      suspended: ["enabled", "retired"],
+      retired: [],
+    };
+    if (!current || !allowed[current].includes(status)) {
+      throw new Error("invalid_worker_status_transition");
+    }
+    if (current === status) return;
     this.statuses.set(workerId, status);
   }
 
@@ -381,10 +392,18 @@ export class AeeWorkerRuntime {
   private requireCurrentLease(taskId: string, assignment: AeeWorkerAssignment, now: Date): AeeRuntimeTaskRecord {
     const record = this.tasks.get(taskId);
     const current = record?.assignment;
-    if (!record || record.status !== "leased" || !current
+    const validAssignment = !!assignment && typeof assignment === "object"
+      && typeof assignment.workerId === "string" && assignment.workerId.length > 0
+      && assignment.taskId === taskId
+      && Number.isSafeInteger(assignment.fencingToken) && assignment.fencingToken > 0
+      && assignment.leaseExpiresAt instanceof Date
+      && Number.isFinite(assignment.leaseExpiresAt.getTime());
+    if (!record || record.status !== "leased" || !current || !validAssignment
       || current.workerId !== assignment.workerId
       || current.fencingToken !== assignment.fencingToken
-      || current.taskId !== assignment.taskId || assignment.taskId !== taskId
+      || current.taskId !== assignment.taskId
+      || !(current.leaseExpiresAt instanceof Date)
+      || !Number.isFinite(current.leaseExpiresAt.getTime())
       || current.leaseExpiresAt.getTime() !== assignment.leaseExpiresAt.getTime()
       || !(now instanceof Date) || !Number.isFinite(now.getTime())
       || current.leaseExpiresAt.getTime() <= now.getTime()) {
