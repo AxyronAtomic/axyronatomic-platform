@@ -289,3 +289,10 @@ The current `save_checkpoint` closure gathers model and optimizer state in distr
 The streaming cursor is also serialized through the single `current_dataset_state()` object supplied by rank 0. Although the current balanced plan and world-size checks provide useful guards, they do not prove every rank reached and committed the same cursor at the checkpoint barrier.
 
 This confirms that merely strengthening the existing rank-0 checkpoint validator cannot solve distributed resume: the save protocol itself must gather and persist rank-indexed state before rank 0 writes. Keep distributed strict resume unavailable until that protocol and its collective-failure behavior are implemented and tested.
+
+
+### Fail-closed distributed resume guard (2026-11-12)
+
+Until rank-indexed RNG, data-generator and stream-cursor checkpoint capture/restore is implemented, `_train_native_impl` now rejects **all distributed resume attempts** with `distributed_resume_not_verified`. Previously only FSDP resume was explicitly rejected, which left DDP resume able to restore rank 0's process RNG state on every rank and recreate rank-local data generators from their initial seeds. That behavior could silently repeat samples and was not reproducible.
+
+Single-process resume remains on the existing strict validation path. Two focused regression tests were added for the distributed rejection and single-process allowance. They are authored but have **not** been executed. This guard is intentionally conservative; distributed fresh training is not changed by this check.
