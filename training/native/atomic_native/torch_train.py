@@ -8,6 +8,7 @@ import os
 import random
 import time
 import tempfile
+import uuid
 from dataclasses import asdict, replace
 
 try:
@@ -378,6 +379,57 @@ def _atomic_replace(path, writer):
             pass
         raise
 
+def _fsync_directory(directory):
+    try:
+        directory_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except OSError:
+        pass
+
+
+def _publish_checkpoint_pointer(path, generation_path):
+    """Atomically switch the public checkpoint path to a complete immutable generation."""
+    directory = os.path.dirname(path) or "."
+    relative_target = os.path.relpath(generation_path, directory)
+    descriptor, temporary_path = tempfile.mkstemp(prefix=".checkpoint-link-", dir=directory)
+    os.close(descriptor)
+    os.unlink(temporary_path)
+    try:
+        os.symlink(relative_target, temporary_path)
+        os.replace(temporary_path, path)
+        _fsync_directory(directory)
+    except Exception:
+        try:
+            os.unlink(temporary_path)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def _checkpoint_artifact_paths(path):
+    """Resolve one immutable generation, or accept a legacy regular-file checkpoint."""
+    if not os.path.islink(path):
+        return path, path + ".manifest.json", None
+    try:
+        target = os.readlink(path)
+    except OSError as exc:
+        raise ValueError("checkpoint_generation_pointer_unreadable") from exc
+    if os.path.isabs(target):
+        raise ValueError("checkpoint_generation_pointer_must_be_relative")
+    normalized = os.path.normpath(target)
+    expected_directory = "." + os.path.basename(path) + ".generations"
+    if os.path.dirname(normalized) != expected_directory or os.path.basename(normalized) in ("", ".", ".."):
+        raise ValueError("checkpoint_generation_pointer_invalid")
+    directory = os.path.dirname(path) or "."
+    generation_path = os.path.join(directory, normalized)
+    generation_root = os.path.abspath(os.path.join(directory, expected_directory))
+    if os.path.commonpath((os.path.abspath(generation_path), generation_root)) != generation_root:
+        raise ValueError("checkpoint_generation_pointer_outside_store")
+    return generation_path, generation_path + ".manifest.json", normalized
+
 
 def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
                               metrics, scheduler=None, scaler=None, precision="fp32",
@@ -507,9 +559,21 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             payload["cuda_rng_state"] = None
             rng_info["cuda_capture"] = "cuda_unavailable"
         payload["rng_capture"] = rng_info
-    _atomic_replace(path, lambda handle: torch.save(payload, handle))
-    with open(path, "rb") as checkpoint_file:
-        digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
+    checkpoint_directory = os.path.dirname(path) or "."
+    checkpoint_name = os.path.basename(path)
+    generation_directory_name = "." + checkpoint_name + ".generations"
+    generation_directory = os.path.join(checkpoint_directory, generation_directory_name)
+    os.makedirs(generation_directory, exist_ok=True)
+    generation_name = checkpoint_name + "." + uuid.uuid4().hex + ".pt"
+    generation_path = os.path.join(generation_directory, generation_name)
+
+    # Build the immutable generation completely before changing the public path.
+    _atomic_replace(generation_path, lambda handle: torch.save(payload, handle))
+    with open(generation_path, "rb") as checkpoint_file:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: checkpoint_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+        digest = digest.hexdigest()
     manifest = {
         "format": payload["format"], "model_name": payload["model_name"],
         "step": step, "global_step": int(step),
@@ -522,9 +586,14 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
         "critical_state": payload.get("critical_state"),
+        "publication_format": "atomic-checkpoint-generation-v1",
+        "checkpoint_file": os.path.relpath(generation_path, checkpoint_directory),
     }
     manifest_bytes = json.dumps(manifest, indent=2, sort_keys=True).encode("utf-8")
-    _atomic_replace(path + ".manifest.json", lambda handle: handle.write(manifest_bytes))
+    _atomic_replace(generation_path + ".manifest.json", lambda handle: handle.write(manifest_bytes))
+
+    # Publish only after the immutable payload and its manifest are both durable.
+    _publish_checkpoint_pointer(path, generation_path)
     return digest
 
 
@@ -561,7 +630,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
 
 
 def _read_verified_payload(path):
-    manifest_path = path + ".manifest.json"
+    checkpoint_path, manifest_path, generation_target = _checkpoint_artifact_paths(path)
     if not os.path.exists(manifest_path):
         raise ValueError("checkpoint_manifest_missing")
     try:
@@ -575,7 +644,12 @@ def _read_verified_payload(path):
     # Hash and deserialize the same open file descriptor. This avoids loading a
     # second full copy of a potentially multi-gigabyte checkpoint into RAM and
     # prevents a path replacement between verification and deserialization.
-    with open(path, "rb") as checkpoint_file:
+    if generation_target is not None and checkpoint_manifest.get("checkpoint_file") != generation_target:
+        raise ValueError("checkpoint_generation_manifest_pointer_mismatch")
+    if generation_target is not None and checkpoint_manifest.get("publication_format") != "atomic-checkpoint-generation-v1":
+        raise ValueError("checkpoint_generation_manifest_format_invalid")
+
+    with open(checkpoint_path, "rb") as checkpoint_file:
         digest = hashlib.sha256()
         for chunk in iter(lambda: checkpoint_file.read(1024 * 1024), b""):
             digest.update(chunk)
