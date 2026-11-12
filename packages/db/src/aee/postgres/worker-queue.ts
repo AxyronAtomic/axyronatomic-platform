@@ -46,6 +46,7 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
 }
 export interface PostgresAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
+  registerWorkers(definitions: readonly AeeWorkerDefinition[], status?: AeeWorkerStatus, now?: Date): Promise<void>;
   setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): Promise<void>;
   enqueue(task: AeeWorkerTask, maxAttempts?: number): Promise<DurableWorkerTaskRecord>;
   claim(workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
@@ -75,6 +76,29 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
         team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms`,
       [definition.id, definition.team, encode(definition), status, timestamp]);
+    },
+    async registerWorkers(definitions, status = "registered", now = new Date()) {
+      const timestamp = dateMs(now, "now");
+      const ids = new Set<string>();
+      for (const definition of definitions) {
+        if (!definition.id.trim() || ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
+        ids.add(definition.id);
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        for (const definition of definitions) {
+          await client.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
+            VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
+            team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
+            WHERE aee_workers.status IN ('registered','suspended')`,
+          [definition.id, definition.team, encode(definition), status, timestamp]);
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally { client.release(); }
     },
     async setWorkerStatus(workerId, status, now = new Date()) {
       const r = await pool.query("UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3", [status, dateMs(now, "now"), workerId]);
