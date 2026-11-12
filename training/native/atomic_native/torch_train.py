@@ -462,7 +462,14 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         payload["python_rng_state"] = random.getstate()
         try:
             import numpy as np
-            payload["numpy_rng_state"] = np.random.get_state()
+            numpy_state = np.random.get_state()
+            payload["numpy_rng_state"] = {
+                "algorithm": str(numpy_state[0]),
+                "keys": [int(value) for value in numpy_state[1]],
+                "position": int(numpy_state[2]),
+                "has_gauss": int(numpy_state[3]),
+                "cached_gaussian": float(numpy_state[4]),
+            }
             rng_info["numpy_available"] = True
             payload["critical_state"]["has_rng_numpy"] = True
         except Exception as e:
@@ -769,7 +776,25 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             recovery_warnings.append("numpy_unavailable_for_restore")
         else:
             try:
-                np.random.set_state(payload["numpy_rng_state"])
+                saved_numpy_state = payload["numpy_rng_state"]
+                if isinstance(saved_numpy_state, dict):
+                    keys = saved_numpy_state.get("keys")
+                    if (not isinstance(keys, list) or len(keys) != 624
+                            or any(not isinstance(value, int) or isinstance(value, bool)
+                                   or value < 0 or value > 0xFFFFFFFF for value in keys)):
+                        raise ValueError("invalid_numpy_rng_keys")
+                    numpy_state = (
+                        str(saved_numpy_state["algorithm"]),
+                        np.asarray(keys, dtype=np.uint32),
+                        int(saved_numpy_state["position"]),
+                        int(saved_numpy_state["has_gauss"]),
+                        float(saved_numpy_state["cached_gaussian"]),
+                    )
+                else:
+                    # Legacy tuple states are retained for callers that can
+                    # deserialize them through an explicitly trusted migration.
+                    numpy_state = saved_numpy_state
+                np.random.set_state(numpy_state)
                 rng_status["numpy"] = "RESTORED"
             except Exception as e:
                 rng_status["numpy"] = "FAILED"
