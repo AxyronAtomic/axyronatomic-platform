@@ -135,7 +135,7 @@ test("cycle advance requires and consumes an exact scoped governance authorizati
   const admin = harness.addUser(undefined, "admin");
   let captured: { engine: string; action: string; resource: { type: string; id: string }; payload?: Record<string, unknown> } | undefined;
   const authorization = {
-    consumeForAction: async (input: typeof captured extends never ? never : any) => {
+    consumeForAction: async (input: any) => {
       captured = input;
       return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
     },
@@ -158,7 +158,6 @@ test("cycle advance requires and consumes an exact scoped governance authorizati
   assert.deepEqual(captured?.payload, {
     cycleId: cycle.id, action: "start_research", stepKey: "step-auth-scope-0001", cost: 1,
   });
-  harness.close();
 });
 
 test("cycle transitions are idempotent by step key and reject invalid transitions", async () => {
