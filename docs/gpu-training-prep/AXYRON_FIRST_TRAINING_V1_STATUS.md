@@ -363,3 +363,19 @@ Added `tests/model-native/test_rank_checkpoint_schema.py` with 10 unit test case
 The current schema uses JSON-safe integer-byte arrays as a transport-neutral representation for Torch RNG/generator state. The eventual capture/restore adapter must convert to/from actual framework byte tensors and validate device identity; the current validator does not establish that those bytes came from a real process.
 
 **Status:** implementation and test source are committed. The tests have not been executed in this environment. No rank capture, gather, checkpoint writer integration, restore logic, DDP resume or FSDP resume has been enabled. The existing distributed-resume topology guard remains mandatory.
+
+
+## Rank-local capture and restore design audit (2026-11-12)
+
+A targeted review of `training/native/atomic_native/torch_train.py` confirms the exact missing integration:
+
+- Each rank creates a rank-seeded `data_generator`, but its state is not persisted.
+- Distributed checkpoint save gathers model/optimizer state, then nonzero ranks return; only rank 0 writes the checkpoint.
+- The checkpoint writer captures Python/Torch/NumPy/CUDA RNG state from the writer process, which is rank 0, not a rank-indexed bundle.
+- The streaming dataset snapshot contains rank/world-size fields but only rank 0's snapshot reaches the writer.
+
+The required capture, barrier/gather, checkpoint publication, pre-mutation restore, streaming shard semantics and CPU/Gloo fault-injection matrix are specified in `docs/gpu-training-prep/AXYRON_FIRST_TRAINING_RANK_LOCAL_CAPTURE_RESTORE_DESIGN_2026-11-12.md`.
+
+**Status:** design and source audit only. No capture adapter, gather, serialization, writer integration or restore logic is implemented. DDP/FSDP resume remains blocked by the topology guard. No tests were executed.
+
+**Progress accounting:** the previously reported experimental preparation estimate remains 82%; this design clarification is not counted as implementation or executed validation. The global implementation and functional-verification indicators remain 69% and 46% respectively until code-level deliverables and test evidence justify a change.
