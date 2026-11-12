@@ -43,3 +43,6 @@ The source registry now uses the canonical domain key `reasoning` for advanced-r
 ## Validation hardening completed
 
 The Colab notebook now requires each training record to declare one canonical domain key (`software_engineering`, `cybersecurity_defensive`, or `reasoning`), requires at least 100 records in each domain, and reports per-domain counts. The independent evaluation suite checks both ID overlap and exact prompt-plus-completion content overlap against the training corpus. The source registry's reasoning key was aligned with the evaluator. These are authored safeguards; they do not mean corpus records have been acquired or reviewed.
+## Notebook syntax repair
+
+The domain-membership assertion in the training-corpus validation cell was corrected to use valid Python quoting inside its f-string. The notebook JSON was parsed and the exact malformed expression was confirmed and replaced before committing. This is a source-level repair only; it does not represent a Colab execution, corpus ingestion, training step, evaluation result, or model publication.
