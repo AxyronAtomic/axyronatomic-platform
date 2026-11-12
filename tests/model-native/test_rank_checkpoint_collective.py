@@ -50,7 +50,7 @@ def assemble(local_capture, gathered):
 
 class RankCheckpointCollectiveTests(unittest.TestCase):
     def test_assembles_sorted_complete_bundle(self):
-        result = assemble(lambda: snapshot(0), lambda local: [snapshot(1) | {"rank": 1}, local])
+        result = assemble(lambda: snapshot(0), lambda local: [{"rank": 1, "ok": True, "snapshot": snapshot(1), "error": None}, local])
         self.assertTrue(result["complete"])
         self.assertEqual([item["rank"] for item in result["snapshots"]], [0, 1])
 
