@@ -9,7 +9,6 @@ import {
   type AeeWorkerDispatchAuthorizer,
 } from "@axyron/aee";
 import type { AeeWorkerCapability, AeeWorkerTeam } from "@axyron/aee-contracts";
-import type { AeeOutboxEvent } from "@axyron/db";
 import {
   createPostgresAeeOutbox,
   createPostgresAeeWorkerDeliveryCoordinator,
