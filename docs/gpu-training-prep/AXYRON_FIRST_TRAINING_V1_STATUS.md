@@ -848,3 +848,12 @@ Se documentó la ruta de dos etapas en [AXYRON_T4_TO_RTX_A4000_16GB_CONTINUATION
 **Evidencia de pruebas focalizadas actualizada por el operador:** tras sincronizar el commit `2d0b7c1646535a6931fca3412400444f71601197`, la suite `test_torch_train_rank_checkpoint_wiring.py` reportó **13/13 OK**. El agregado acumulado de pruebas focalizadas distintas reportado queda en **89/89 aprobadas**. Este número no equivale a la suite completa del repositorio ni a pruebas GPU.
 
 **Progreso:** preparación técnica del primer entrenamiento permanece en **98%**; entrenamiento real **0% / no iniciado**; T4 y RTX A4000 todavía no detectadas ni probadas en hardware real; portabilidad T4→A4000 pendiente de prueba; DDP/FSDP resume sigue bloqueado. La documentación de la ruta no incrementa el porcentaje hasta que existan resultados reproducibles de hardware y restore.
+
+
+## Actualización de política de hardware y validación T4 — 2026-11-12
+
+- El propietario establece que **no se contratará ni activará una RTX A4000 durante la preparación**. La RTX queda aplazada hasta que una corrida de entrenamiento autorizada en T4 demuestre una necesidad técnica concreta y se apruebe expresamente el coste.
+- Se añadió `configs/training_axyron_first_training_v1_t4.json`: configuración FP16 dedicada a preflight en T4, con corpus sintético de prueba, `budget_approved=false`, `execution_authorization.authorized=false` y gates de no GPU de pago/no publicación/no despliegue. No autoriza entrenamiento.
+- Evidencia T4 recibida del notebook Colab: Tesla T4, compute capability 7.5, PyTorch 2.14.1+cu130, CUDA FP16 OK; el modelo nativo sintético completó forward/backward con gradientes finitos y pesos sin cambios; profiler confirmó `aten::_scaled_dot_product_efficient_attention` y su backward. Pico asignado de esa prueba sintética: 0.020468 GiB. No es medición de entrenamiento real ni de un modelo de producción.
+- Las 89 pruebas focalizadas comunicadas anteriormente siguen siendo evidencia de CPU y wiring, no de entrenamiento GPU. La prueba T4 del notebook añade validación sintética CUDA/SDPA, pero no ejecuta `first_training.py --execute`.
+- **Estado:** preparación técnica del primer entrenamiento se mantiene en 98% hasta cerrar los gates pendientes de software/datos y ejecutar el preflight T4 de la configuración FP16; entrenamiento real 0%; RTX A4000 aplazada; no se ha iniciado entrenamiento ni se han modificado pesos.
