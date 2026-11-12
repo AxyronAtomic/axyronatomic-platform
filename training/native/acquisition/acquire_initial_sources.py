@@ -159,7 +159,7 @@ def acquire_python_docs(out: Path) -> dict:
         request = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(request, timeout=90) as response:
             return json.loads(response.read())
-    commit = github_json(f"{PYTHON_REPO_API}/commits/ main".replace(" ", ""))
+    commit = github_json(f"{PYTHON_REPO_API}/commits/main")
     revision = commit.get("sha")
     if not isinstance(revision, str) or len(revision) != 40:
         raise ValueError("Could not resolve immutable CPython commit")
@@ -170,7 +170,10 @@ def acquire_python_docs(out: Path) -> dict:
     file_count = 0
     for entry in tree.get("tree", []):
         path = entry.get("path", "")
-        if entry.get("type") != "blob" or not path.startswith("Doc/") or not path.endswith(".rst"):
+        if entry.get("type") != "blob" or not path.endswith(".rst"):
+            continue
+        allowed = ("Doc/tutorial/", "Doc/library/", "Doc/howto/", "Doc/reference/", "Doc/extending/", "Doc/using/")
+        if not path.startswith(allowed):
             continue
         file_count += 1
         raw_url = f"https://raw.githubusercontent.com/python/cpython/{revision}/{path}"
