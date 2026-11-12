@@ -15,7 +15,7 @@ from atomic_native.data_pipeline import StreamingTokenWindows, resolve_stream_so
 from atomic_native.dataset import ingest_jsonl
 from atomic_native.tokenizer import ByteBPETokenizer
 import torch
-from atomic_native.torch_train import train_from_manifest
+from atomic_native.torch_train import train_from_manifest, _checkpoint_artifact_paths
 
 
 def _docs(prefix, count):
@@ -37,6 +37,12 @@ def _config(vocab_size, context_length=8, seed=7):
         vocab_size=vocab_size, context_length=context_length, n_layers=1,
         d_model=16, n_heads=2, d_ff=32, seed=seed,
     )
+
+
+def _checkpoint_manifest(path):
+    _, manifest_path, _ = _checkpoint_artifact_paths(path)
+    with open(manifest_path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
 
 
 class StreamingTrainingTests(unittest.TestCase):
@@ -71,8 +77,7 @@ class StreamingTrainingTests(unittest.TestCase):
         with mock.patch("atomic_native.torch_train.encode_texts", side_effect=AssertionError("full-corpus-encode")):
             result, out = self._train("bounded", steps=2)
         self.assertTrue(result["streaming"])
-        with open(os.path.join(out, "checkpoint-last.pt.manifest.json"), "r", encoding="utf-8") as handle:
-            manifest = json.load(handle)
+        manifest = _checkpoint_manifest(os.path.join(out, "checkpoint-last.pt"))
         state = manifest["dataset_state"]
         self.assertEqual(state["format"], "atomic-stream-dataset-state-v1")
         self.assertEqual(state["split"], "train")
@@ -99,15 +104,13 @@ class StreamingTrainingTests(unittest.TestCase):
         self.assertAlmostEqual(
             resumed["history"][-1]["validation"], uninterrupted["history"][-1]["validation"], places=6,
         )
-        with open(os.path.join(resumed_dir, "checkpoint-last.pt.manifest.json"), "r", encoding="utf-8") as handle:
-            state = json.load(handle)["dataset_state"]
+        state = _checkpoint_manifest(os.path.join(resumed_dir, "checkpoint-last.pt"))["dataset_state"]
         self.assertEqual(state["windows_consumed"], 6)
 
     def test_scheduler_horizon_is_persisted_and_resume_mismatch_is_rejected(self):
         _, partial_dir = self._train("scheduler", steps=2, scheduler_total_steps=4)
         checkpoint = os.path.join(partial_dir, "checkpoint-last.pt")
-        with open(checkpoint + ".manifest.json", "r", encoding="utf-8") as handle:
-            manifest = json.load(handle)
+        manifest = _checkpoint_manifest(checkpoint)
         self.assertEqual(manifest["training"]["scheduler_total_steps"], 4)
         resumed, _ = self._train("scheduler-resumed", steps=1, resume=checkpoint)
         self.assertEqual(resumed["history"][-1]["step"], 3)
@@ -149,7 +152,7 @@ class StreamingTrainingTests(unittest.TestCase):
         data = buffer.getvalue()
         with open(path, "wb") as handle:
             handle.write(data)
-        manifest_path = path + ".manifest.json"
+        _, manifest_path, _ = _checkpoint_artifact_paths(path)
         with open(manifest_path, "r", encoding="utf-8") as handle:
             manifest = json.load(handle)
         manifest["checkpoint_sha256"] = hashlib.sha256(data).hexdigest()
@@ -205,9 +208,9 @@ class StreamingTrainingTests(unittest.TestCase):
             interrupted, interrupted_dir = self._train("interrupted", steps=2)
         self.assertTrue(interrupted["interrupted"])
         self.assertEqual(interrupted["step"], 1)
-        with open(os.path.join(interrupted_dir, "checkpoint-interrupt.pt.manifest.json"),
-                  "r", encoding="utf-8") as handle:
-            state = json.load(handle)["dataset_state"]
+        state = _checkpoint_manifest(
+            os.path.join(interrupted_dir, "checkpoint-interrupt.pt")
+        )["dataset_state"]
         self.assertEqual(state["windows_consumed"], 2)
 
         uninterrupted, _ = self._train("interrupt-reference", steps=2)
