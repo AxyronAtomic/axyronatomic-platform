@@ -24,3 +24,4 @@ export { createPostgresAeeWorkerMemory, type AeeWorkerMemoryRecord } from "./aee
 export { createPostgresAeeWorkerReceipts, type PostgresAeeWorkerReceipts, type AeeWorkerReceiptLease, type AeeWorkerReceiptClaim } from "./aee/postgres/worker-receipts.ts";
 
 export { createPostgresAeeWorkerDeliveryCoordinator, type PostgresAeeWorkerDeliveryCoordinator } from "./aee/postgres/worker-delivery.ts";
+export { PostgresAeeWorkerRecovery, type PostgresAeeWorkerRecoverySummary } from "./aee/postgres/worker-recovery.ts";
