@@ -21,6 +21,7 @@ export type CycleErrorCode =
   | "cycle_budget_exhausted"
   | "invalid_transition"
   | "cycle_concurrency_conflict"
+  | "idempotency_conflict"
   | "authorization_required"
   | "authorization_not_consumed"
   | "evidence_verification_required"
@@ -166,6 +167,20 @@ export class CycleService {
     const cost = input.cost === undefined ? 1 : input.cost;
     if (!Number.isSafeInteger(cost) || cost < 0 || cost > 10_000) throw new CycleError("invalid_request");
     const now = this.now();
+    const requestHash = hashCanonical({
+      cycleId, actorId, action, stepKey, cost,
+      evidenceId: input.evidenceId ?? null,
+      artifactId: input.artifactId ?? null,
+      commitSha: input.commitSha ?? null,
+      minimumEvidenceClass: input.minimumEvidenceClass ?? null,
+    });
+    const withRequestHash = (output: Record<string, unknown> | null): Record<string, unknown> | null =>
+      output ? { ...output, _cycleRequestHash: requestHash } : { _cycleRequestHash: requestHash };
+    const publicOutput = (output: Record<string, unknown> | null): Record<string, unknown> | null => {
+      if (!output) return null;
+      const { _cycleRequestHash: _internal, ...visible } = output;
+      return visible;
+    };
 
     const existing = await this.store.transaction(async (tx) => {
       const transition = await tx.findCycleTransition(cycleId, stepKey);
@@ -177,9 +192,10 @@ export class CycleService {
       if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
         throw new CycleError("invalid_transition");
       }
+      if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
       return { cycle, transition };
     });
-    if (existing) return { cycle: existing.cycle, transition: existing.transition, idempotent: true, output: existing.transition.output };
+    if (existing) return { cycle: existing.cycle, transition: existing.transition, idempotent: true, output: publicOutput(existing.transition.output) };
 
     // Domain services own their own transactions. Resolve authorization and
     // evidence before opening the cycle mutation transaction so SQLite cannot
@@ -240,7 +256,7 @@ export class CycleService {
     if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
 
     if (preflight.kind === "recover") {
-      return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, now);
+      return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, withRequestHash({ error: preflight.reason, requestedAction: action })!, now);
     }
 
     try {
@@ -257,7 +273,7 @@ export class CycleService {
         if (!["recovering", "decided"].includes(cycle.state) && (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
           return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, now);
         }
-        const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, definition.output, now);
+        const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, withRequestHash(definition.output), now);
         const nextStatus = definition.to === "completed" ? "completed" as const : cycle.status;
         const updated = await tx.updateCycle(cycle.id, cycle.version, {
           state: definition.to,
@@ -271,7 +287,7 @@ export class CycleService {
           updatedAt: now,
         });
         if (!updated) throw new CycleError("cycle_concurrency_conflict");
-        return { cycle: updated, transition, idempotent: false, output: definition.output };
+        return { cycle: updated, transition, idempotent: false, output: publicOutput(transition.output) };
       });
     } catch (error) {
       if ((error as { code?: string }).code === "unique_violation" || (error as { code?: string }).code === "cycle_concurrency_conflict") {
@@ -285,10 +301,11 @@ export class CycleService {
           if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
             throw new CycleError("invalid_transition");
           }
+          if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
           return { cycle, transition };
         });
         if (raced) {
-          return { cycle: raced.cycle, transition: raced.transition, idempotent: true, output: raced.transition.output };
+          return { cycle: raced.cycle, transition: raced.transition, idempotent: true, output: publicOutput(raced.transition.output) };
         }
       }
       throw error;
@@ -311,9 +328,10 @@ export class CycleService {
     stepKey: string,
     reason: CycleErrorCode,
     requestedAction: string,
+    output: Record<string, unknown>,
     now: Date,
   ): Promise<CycleResult> {
-    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, requestedAction, actorId, now));
+    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, requestedAction, actorId, output, now));
   }
 
   private async recoverInTransaction(
@@ -323,14 +341,15 @@ export class CycleService {
     reason: CycleErrorCode,
     requestedAction: string,
     actorId: string,
+    output: Record<string, unknown>,
     now: Date,
   ): Promise<CycleResult> {
-    const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, "recovering", "failure", "recovery", actorId, `${reason}:${requestedAction}`, { error: reason, requestedAction }, now);
+    const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, "recovering", "failure", "recovery", actorId, `${reason}:${requestedAction}`, output, now);
     const updated = await tx.updateCycle(cycle.id, cycle.version, {
       state: "recovering", status: "active", lastError: reason, updatedAt: now,
     });
     if (!updated) throw new CycleError("cycle_concurrency_conflict");
-    return { cycle: updated, transition, idempotent: false, output: transition.output };
+    return { cycle: updated, transition, idempotent: false, output: publicOutput(transition.output) };
   }
 
   async pause(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
