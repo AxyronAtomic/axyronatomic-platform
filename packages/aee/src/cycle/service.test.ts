@@ -191,6 +191,27 @@ test("cycle transitions are idempotent by step key and reject invalid transition
   );
 });
 
+test("cycle creation idempotency rejects changed budgets and timeout before authorization", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const input = { actorId: admin, idempotencyKey: "cycle-create-payload-01", maxSteps: 10, maxCost: 20, timeoutMs: 60_000 };
+  const first = await service.create(input);
+  const retry = await service.create(input);
+  assert.equal(retry.id, first.id);
+  await assert.rejects(
+    service.validateCreate({ ...input, maxCost: 21 }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+  await assert.rejects(
+    service.create({ ...input, maxSteps: 11 }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+  await assert.rejects(
+    service.create({ ...input, timeoutMs: 90_000 }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+});
+
 test("pause blocks advancement and resume restores the same state", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
