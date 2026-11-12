@@ -370,3 +370,30 @@ test("enqueue rejects invalid Date instances without invoking overridden methods
   assert.equal(getterCalls, 0);
   assert.equal(instance.getTask(task.id), null);
 });
+
+
+test("fencing sequence exhaustion fails closed without leasing a task", () => {
+  const instance = runtime();
+  instance.enqueue(makeTask("task-fencing-exhausted"));
+  (instance as unknown as { fencingSequence: number }).fencingSequence = Number.MAX_SAFE_INTEGER;
+  assert.throws(
+    () => instance.claim({ workerId, now: start }),
+    /worker_fencing_sequence_exhausted/,
+  );
+  const record = instance.getTask("task-fencing-exhausted");
+  assert.equal(record?.status, "queued");
+  assert.equal(record?.attempts, 0);
+  assert.equal(record?.assignment, null);
+});
+
+test("failure reporting rejects invalid reasons without changing the lease", () => {
+  const instance = runtime();
+  instance.enqueue(makeTask("task-invalid-failure-reason"));
+  const assignment = instance.claim({ workerId, now: start })!;
+  assert.throws(
+    () => instance.fail("task-invalid-failure-reason", assignment, start, "" as never),
+    /invalid_worker_error/,
+  );
+  assert.equal(instance.getTask("task-invalid-failure-reason")?.status, "leased");
+  assert.equal(instance.getTask("task-invalid-failure-reason")?.assignment?.fencingToken, assignment.fencingToken);
+});
