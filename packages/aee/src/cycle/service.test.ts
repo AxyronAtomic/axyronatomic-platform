@@ -235,14 +235,15 @@ test("timeouts and budgets force recovery, and recovery can only finish with ver
 });
 
 test("authorization and evidence failures stop the cycle before execution or completion", async () => {
-  const { harness, service } = setup(false);
+  const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
   const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0007", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
   for (const action of ["start_research", "complete_research", "request_authorization"]) {
     await advance(service, { cycleId: cycle.id, actorId: admin, action, stepKey: `step-fail-${action}` });
   }
+  const deniedService = new CycleService(harness.store, { now: harness.now, authorization: fakeAuthorization(false) });
   await assert.rejects(
-    advance(service, {
+    advance(deniedService, {
       cycleId: cycle.id, actorId: admin, action: "authorize", stepKey: "step-fail-auth",
       authorizationRequestId: "auth-request-fail", authorizationNonce: "auth-nonce-fail",
     }),
