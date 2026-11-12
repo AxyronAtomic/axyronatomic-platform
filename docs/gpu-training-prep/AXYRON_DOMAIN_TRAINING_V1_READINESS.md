@@ -39,3 +39,7 @@ The registry is a candidate inventory, not a legal determination. Before ingesti
 ## Notebook consistency correction
 
 The source registry now uses the canonical domain key `reasoning` for advanced-reasoning material. This matches `training/native/atomic_native/evaluate.py` and the Colab notebook's evaluation schema, avoiding a domain-key mismatch during evaluation.
+
+## Validation hardening completed
+
+The Colab notebook now requires each training record to declare one canonical domain key (`software_engineering`, `cybersecurity_defensive`, or `reasoning`), requires at least 100 records in each domain, and reports per-domain counts. The independent evaluation suite checks both ID overlap and exact prompt-plus-completion content overlap against the training corpus. The source registry's reasoning key was aligned with the evaluator. These are authored safeguards; they do not mean corpus records have been acquired or reviewed.
