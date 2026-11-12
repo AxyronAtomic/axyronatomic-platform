@@ -126,6 +126,46 @@ class CompactManifestTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     DataPipelineConfig(**values).validate()
 
+    def test_stream_source_batch_resume_and_packed_cache_integrity(self):
+        import torch
+        from types import SimpleNamespace
+        from atomic_native.data_pipeline import (
+            PackedCorpus, StreamBatchIterator, StreamSourceSpec,
+            load_packed_corpus, save_packed_corpus,
+        )
+
+        invalid_source = StreamSourceSpec(
+            split="train", sequence_length=True, tokenizer_hash="tokenizer",
+            manifest_hash="manifest", documents=(),
+        )
+        with self.assertRaisesRegex(ValueError, "sequence_length_must_be_at_least_two"):
+            invalid_source.validate()
+
+        class OneWindowStream:
+            spec = SimpleNamespace(sequence_length=2)
+
+            def iter_from(self, skip_windows, max_windows=None):
+                return iter(((torch.tensor([1, 2]), torch.tensor([2, 3])),))
+
+        iterator = StreamBatchIterator(
+            OneWindowStream(), batch_size=2, context_length=2, device="cpu",
+        )
+        with self.assertRaisesRegex(ValueError, "streaming_dataset_exhausted"):
+            iterator.next_batch()
+        self.assertEqual(iterator.windows_consumed, 1)
+
+        packed = PackedCorpus(
+            input_ids=torch.tensor([1, 2, 3], dtype=torch.long),
+            sequence_length=2, tokenizer_hash="tokenizer-hash",
+            document_count=1, source_manifest_hash="source-manifest-hash",
+        )
+        cache_path = os.path.join(self.td.name, "packed-cache.pt")
+        digest = save_packed_corpus(packed, cache_path)
+        restored = load_packed_corpus(cache_path, expected_sha256=digest)
+        self.assertEqual(restored.input_ids.tolist(), [1, 2, 3])
+        self.assertEqual(restored.document_count, 1)
+
+
 
     def test_verifier_rejects_record_in_wrong_seeded_split(self):
         manifest = load_compact_manifest(self.manifest_path)
