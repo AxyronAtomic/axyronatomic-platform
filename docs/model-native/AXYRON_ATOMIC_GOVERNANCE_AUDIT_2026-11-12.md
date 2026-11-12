@@ -280,3 +280,28 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - Added regression coverage proving invalid resume and missing-cycle preflights fail without invoking authorization consumption.
 - Residual concurrency limitation: preflight and authorization consumption are separate transactions. A concurrent actor/status change or competing lifecycle mutation between them can still consume authorization before the mutation is rejected. Fully eliminating that window requires a shared transactional authorization+cycle store operation or an outbox/reservation protocol; this change does not claim cross-service atomicity.
 - Changes are committed but not executed in the user's VPS or CI during this work cycle.
+
+## Follow-up audit: cycle-creation authorization boundary and engine execution (2026-11-12)
+
+This section supersedes any broader wording above that could imply all ten engines execute inside the persistent cycle.
+
+### Cycle creation authorization boundary
+- `POST /cycles` performs `CycleService.validateCreate` (read-only actor/idempotency preflight), consumes the scoped `cycle_create` authorization, then calls `CycleService.create` in a separate store transaction.
+- `create` rechecks actor status and enforces request-parameter idempotency against an existing cycle. This closes ordinary changed-payload retries and protects against a stale preflight returning an existing cycle with different budgets/timeouts.
+- The authorization consume and cycle insert are **not atomic**. A concurrent state change or persistence failure after authorization consumption can still leave an approved authorization consumed without a newly created cycle. Do not describe this as transactionally solved.
+- `allowConsumedReplay` is enabled for `cycle_create` only because the API performs exact authorization scope/payload verification and the domain enforces cycle idempotency. The two checks are complementary; neither creates a cross-service transaction.
+- A robust final solution needs a durable operation/reservation record or a store-level unit-of-work that atomically commits authorization consumption and cycle creation. It must support crash recovery, concurrent duplicate requests, exact payload binding, and both SQLite and PostgreSQL. No such protocol is implemented yet.
+
+### Engine integration: verified distinctions
+- The registry contains ten descriptors, all currently classified `base_local`; registration is not proof of execution.
+- `packages/aee/src/engines/phases.ts` implements local persistence helpers for research, optimization proposals, training proposals, evaluation, evolution/promotion requests, and recovery records.
+- `packages/aee/src/cycle/service.ts` owns a separate persistent state machine. Its transition table references atomic_core, research, memory, experiment, training, evaluation, learning, evolution, and recovery.
+- The persistent cycle transition table has **no optimization transition**. The local `createOptimizationProposal` helper is not invoked by that cycle state machine. Optimization is therefore registered and locally implemented, but not integrated into the persistent cycle execution path.
+- Several cycle transitions only record local outputs/metadata; for example training explicitly reports `realTraining: false`, learning reports `modelWeightsMutated: false`, evolution reports `promoted: false`, and recovery reports `realInfraAction: false`. These are controlled local workflow steps, not real autonomous model operations.
+- No change to the cycle state machine is made in this audit because inserting a new lifecycle state safely requires contract/schema compatibility analysis and migration planning. Do not retrofit a transition by merely changing its engine label; the intended optimization proposal must be persisted, linked to cycle/step identity, authorization-scoped, and replay-safe.
+
+### Next engineering gate
+1. Design a durable authorization-operation journal with states such as prepared, authorization_consumed, committed, and recoverable; define atomicity boundaries and crash-recovery behavior before implementation.
+2. Specify optimization proposal lifecycle and its relationship to cycle IDs, step keys, evidence, budget, and human approval.
+3. Add SQLite/PostgreSQL parity tests for duplicate concurrent create, crash between consume and insert, authorization replay with changed payload, and recovery after restart.
+4. Keep all engine capabilities explicitly local/proposal-only until actual side effects have independent evidence and governance enforcement.
