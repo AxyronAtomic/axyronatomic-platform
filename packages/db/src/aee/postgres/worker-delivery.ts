@@ -39,7 +39,20 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
       try {
         await client.query("BEGIN");
 
-        // Lock in a fixed order: receipt first, then outbox.
+        // Match claim() lock order: outbox first, then receipt, to avoid deadlocks.
+        const outboxRow = await client.query(
+          `SELECT status, lease_owner, lease_expires_at_ms, fencing_token
+           FROM aee_worker_outbox WHERE id = $1 FOR UPDATE`,
+          [outbox.id],
+        );
+        const o = outboxRow.rows[0] as Row | undefined;
+        if (!o || o.status !== "leased" || o.lease_owner !== outbox.owner
+          || Number(o.fencing_token) !== outbox.fencingToken
+          || Number(o.lease_expires_at_ms) !== outbox.expiresAt.getTime()
+          || Number(o.lease_expires_at_ms) <= current) {
+          throw new Error("stale_or_invalid_outbox_lease");
+        }
+
         const receiptRow = await client.query(
           `SELECT status, lease_owner, lease_expires_at_ms, fencing_token
            FROM aee_worker_event_receipts
@@ -53,19 +66,6 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
           || Number(r.lease_expires_at_ms) !== receipt.expiresAt.getTime()
           || Number(r.lease_expires_at_ms) <= current) {
           throw new Error("stale_or_invalid_worker_receipt_lease");
-        }
-
-        const outboxRow = await client.query(
-          `SELECT status, lease_owner, lease_expires_at_ms, fencing_token
-           FROM aee_worker_outbox WHERE id = $1 FOR UPDATE`,
-          [outbox.id],
-        );
-        const o = outboxRow.rows[0] as Row | undefined;
-        if (!o || o.status !== "leased" || o.lease_owner !== outbox.owner
-          || Number(o.fencing_token) !== outbox.fencingToken
-          || Number(o.lease_expires_at_ms) !== outbox.expiresAt.getTime()
-          || Number(o.lease_expires_at_ms) <= current) {
-          throw new Error("stale_or_invalid_outbox_lease");
         }
 
         const completed = await client.query(
