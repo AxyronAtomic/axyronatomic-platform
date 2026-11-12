@@ -3,6 +3,7 @@ import { AEE_WORKERS } from "./registry.ts";
 
 export interface AeeWorkerCatalogStore {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
+  registerWorkers?(definitions: readonly AeeWorkerDefinition[], status?: AeeWorkerStatus, now?: Date): Promise<void>;
 }
 
 export interface AeeWorkerCatalogSyncResult {
@@ -31,6 +32,7 @@ export async function registerAeeWorkerCatalog(
       throw new Error("worker_self_approval_capability_forbidden");
     }
   }
-  for (const definition of definitions) await store.registerWorker(definition, "registered", now);
+  if (store.registerWorkers) await store.registerWorkers(definitions, "registered", now);
+  else for (const definition of definitions) await store.registerWorker(definition, "registered", now);
   return { registered: definitions.length, workerIds: [...ids], status: "registered" };
 }
