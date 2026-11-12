@@ -49,3 +49,6 @@ The domain-membership assertion in the training-corpus validation cell was corre
 ## Corpus acquisition procedure
 
 Added `data/domain/ACQUISITION_GUIDE.md` with a source-by-source legal review gate, immutable provenance requirements, the canonical JSONL schema (including domain and group_id), normalization/deduplication/privacy checks, evaluation separation, and the Colab input handoff. Linked it from `data/domain/README.md`. This advances process readiness only: the source registry still has no approved sources, no real corpus/evaluation JSONL has been ingested, and training/evaluation/release remain unexecuted.
+## Domain metadata preservation
+
+The compact JSONL ingester now retains the optional `domain` value in each compact split record when present, alongside `group_id`. The T4 notebook requires both values on training rows and requires independently sourced evaluation rows to include license/provenance/authorization metadata and a distinct `group_id`; it rejects ID, group and exact-content overlap. These changes are code-level safeguards only; no dataset has been ingested and no runtime test or training run is claimed.
