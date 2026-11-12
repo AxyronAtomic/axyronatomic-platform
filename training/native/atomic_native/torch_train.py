@@ -981,7 +981,7 @@ def _validate_resume_topology(resume_path, distributed_state):
 
 def _validate_resume_rank_snapshot_preflight(
     resume_payload, distributed_state, *, device, strategy, streaming,
-    train_stream_spec, tokenizer_hash, sequence_length,
+    train_stream_spec, tokenizer_hash, sequence_length, data_parallel_size,
 ):
     """Validate the current process' saved snapshot before checkpoint state mutates.
 
@@ -1001,7 +1001,7 @@ def _validate_resume_rank_snapshot_preflight(
         "strategy": strategy_name,
         "device_type": torch.device(device).type,
         "pipeline_parallel_size": 1,
-        "data_parallel_size": int(getattr(distributed_state, "world_size", 1)),
+        "data_parallel_size": int(data_parallel_size),
     }))
     expected_stream_cursor = None
     if streaming:
@@ -1220,9 +1220,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         # mutates model, optimizer, scheduler or process RNG state.
         _validate_resume_rank_snapshot_preflight(
             resume_payload, distributed_state, device=device,
-            strategy=dconfig.strategy, streaming=streaming,
-            train_stream_spec=train_stream_spec, tokenizer_hash=tokenizer_hash,
-            sequence_length=config.context_length,
+            strategy=(distributed_state.strategy or dconfig.strategy or "none"),
+            streaming=streaming, train_stream_spec=train_stream_spec,
+            tokenizer_hash=tokenizer_hash, sequence_length=config.context_length,
+            data_parallel_size=dconfig.data_parallel_size,
         )
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
