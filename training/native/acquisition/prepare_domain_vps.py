@@ -226,20 +226,23 @@ def main() -> int:
     output = args.output.expanduser().resolve()
     if not corpus.is_file() or not evaluation.is_file():
         raise SystemExit("corpus_and_evaluation_must_be_files")
+    if not approval_ledger.is_file():
+        raise SystemExit("approval_ledger_must_be_file")
     if corpus == evaluation:
         raise SystemExit("corpus_and_evaluation_must_be_separate")
     if output.exists() and any(output.iterdir()):
         raise SystemExit("output_directory_must_be_new_or_empty")
     if output.name.lower() in {"input", "approved", "corpus"}:
         raise SystemExit("refusing_ambiguous_or_approved_output_directory")
-    output.mkdir(parents=True, exist_ok=True)
-
     report = {"format": "axyron-domain-vps-preparation-v1", "status": "PREPARING"}
     report["input_validation"] = validate_inputs(corpus, evaluation)
     report["approval_ledger_validation"] = validate_approval_ledger(approval_ledger, corpus, evaluation)
     report["input_sha256"] = {"corpus": sha256_file(corpus), "evaluation": sha256_file(evaluation),
                               "approval_ledger": sha256_file(approval_ledger)}
 
+    # Do not create output artifacts or directories until all source and approval
+    # gates have passed. A rejected input must leave the filesystem untouched.
+    output.mkdir(parents=True, exist_ok=True)
     prepared = output / "prepared"
     prepared.mkdir()
     shutil.copy2(evaluation, prepared / "axyron_domain_eval.jsonl")
