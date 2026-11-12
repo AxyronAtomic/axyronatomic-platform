@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizationService } from "@axyron/aee";
-import { completeApiAeeWorkerTask, createApiAeeWorkerGovernance, enqueueApiAeeWorkerTask, transitionApiAeeWorkerStatus } from "./aee-worker-maintenance.ts";
+import {
+  completeApiAeeWorkerTask,
+  createApiAeeWorkerDispatchAuthorizer,
+  createApiAeeWorkerGovernance,
+  enqueueApiAeeWorkerTask,
+  transitionApiAeeWorkerStatus,
+} from "./aee-worker-maintenance.ts";
 
 function fakePool(options: { failUpdate?: boolean } = {}) {
   const statements: string[] = [];
@@ -322,4 +328,87 @@ test("worker completion authorization denial prevents task completion and outbox
   assert.ok(!fixture.statements.some(sql => sql.startsWith("INSERT INTO aee_worker_outbox")));
   assert.equal(fixture.statements.at(-2), "ROLLBACK");
   assert.equal(fixture.statements.at(-1), "RELEASE");
+});
+
+test("worker dispatch consumes event-scoped approval before handler authorization", async () => {
+  const fixture = fakePool();
+  let consumedInput: unknown;
+  const authorization = {
+    async consumeForActionInTransaction(tx: { getAuthorizationRequest(id: string): Promise<unknown> }, input: unknown) {
+      await tx.getAuthorizationRequest("dispatch-auth-01");
+      consumedInput = input;
+      return { consumed: true, requestId: "dispatch-auth-01", reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const authorize = createApiAeeWorkerDispatchAuthorizer(
+    fixture.pool,
+    authorization,
+    async (input) => {
+      assert.deepEqual(input, {
+        workerId: "worker-06",
+        eventId: "event-security-01",
+        team: "security",
+        topic: "security.scan.completed",
+        requiredCapability: "aee:security_audit",
+      });
+      return { requestId: "dispatch-auth-01", actorId: "operator-1", nonce: "dispatch-consume-nonce-01" };
+    },
+  );
+  const permitted = await authorize({
+    workerId: "worker-06",
+    team: "security",
+    requiredCapability: "aee:security_audit",
+    event: {
+      id: "event-security-01", team: "security", topic: "security.scan.completed",
+      payload: { findings: 1 }, status: "leased", attempts: 1, maxAttempts: 3,
+      availableAt: new Date("2030-01-01T00:00:00.000Z"), leaseOwner: "dispatcher-1",
+      leaseExpiresAt: new Date("2030-01-01T00:00:30.000Z"), fencingToken: 2,
+      lastError: null, createdAt: new Date("2030-01-01T00:00:00.000Z"),
+    },
+  });
+  assert.equal(permitted, true);
+  assert.deepEqual(consumedInput, {
+    requestId: "dispatch-auth-01",
+    actorId: "operator-1",
+    nonce: "dispatch-consume-nonce-01",
+    engine: "atomic_core",
+    action: "worker_dispatch",
+    resource: { type: "aee_worker", id: "worker-06" },
+    payload: {
+      workerId: "worker-06",
+      eventId: "event-security-01",
+      team: "security",
+      topic: "security.scan.completed",
+      requiredCapability: "aee:security_audit",
+    },
+  });
+  assert.equal(fixture.statements[0], "BEGIN");
+  assert.equal(fixture.statements.at(-2), "COMMIT");
+  assert.equal(fixture.statements.at(-1), "RELEASE");
+});
+
+test("worker dispatch denies execution when no approved request can be resolved", async () => {
+  const fixture = fakePool();
+  let consumeCalls = 0;
+  const authorization = {
+    async consumeForActionInTransaction() { consumeCalls += 1; return { consumed: true } as never; },
+  } as unknown as AuthorizationService;
+  const authorize = createApiAeeWorkerDispatchAuthorizer(
+    fixture.pool, authorization, async () => null,
+  );
+  const permitted = await authorize({
+    workerId: "worker-06",
+    team: "security",
+    requiredCapability: "aee:security_audit",
+    event: {
+      id: "event-security-02", team: "security", topic: "security.scan.completed",
+      payload: {}, status: "leased", attempts: 1, maxAttempts: 3,
+      availableAt: new Date("2030-01-01T00:00:00.000Z"), leaseOwner: "dispatcher-1",
+      leaseExpiresAt: new Date("2030-01-01T00:00:30.000Z"), fencingToken: 3,
+      lastError: null, createdAt: new Date("2030-01-01T00:00:00.000Z"),
+    },
+  });
+  assert.equal(permitted, false);
+  assert.equal(consumeCalls, 0);
+  assert.equal(fixture.statements.length, 0);
 });
