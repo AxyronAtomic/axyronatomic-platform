@@ -129,7 +129,9 @@ export class AeeWorkerEventDispatcher {
             leaseMs: this.options.leaseMs ?? 30_000,
           });
           if (receipt.status === "completed") {
-            await this.outbox.acknowledge(lease, now);
+            await this.deliveryCoordinator.acknowledgeCompletedAndAcknowledge(
+              { eventId: event.id, workerId: registration.workerId }, lease, now,
+            );
             summary.delivered += 1;
             continue;
           }
