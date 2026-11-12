@@ -31,7 +31,18 @@ Every row in both files must additionally contain `human_approval_status` set ex
 
 Each training row requires `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, `group_id`, `human_approval_status`, and `approval_reference`. Evaluation rows require `id`, `domain`, `prompt`, `completion`, `source`, `license`, `provenance`, `authorization`, `group_id`, `human_approval_status`, and `approval_reference`.
 
-## 3. Run all CPU preparation on the VPS
+## 3. Audit the downloaded staging snapshot (read-only)
+
+Before any manual review or corpus preparation, verify the local snapshot hashes and domain coverage:
+
+```bash
+python training/native/acquisition/audit_domain_staging.py \
+  --staging-dir data/domain/staging/initial_sources_v1
+```
+
+The audit writes `staging_readiness_audit.json` in the staging directory. It is intentionally read-only and returns a non-zero exit code while blockers remain. It does not approve records or promote candidates. In the current acquisition design, GSM8K test rows are evaluation-only; independent evaluation coverage for software engineering and defensive cybersecurity must be supplied separately. Do not manufacture those evaluation cases by splitting or rewriting training candidates.
+
+## 4. Run all CPU preparation on the VPS
 
 Use a new or empty output directory. The script validates the reviewed inputs, rejects duplicates and obvious secret patterns, checks domain coverage and train/evaluation separation, writes and verifies the compact manifest, then trains ByteBPE on the train split only.
 
@@ -54,7 +65,7 @@ Expected output:
 
 A successful script run means only that CPU preparation and integrity checks completed. It does not certify legal rights, prove dataset quality, create model weights, or start GPU training.
 
-## 4. Transfer the bundle to Google Drive
+## 5. Transfer the bundle to Google Drive
 
 Upload `axyron_domain_vps_prepared.zip` to:
 
@@ -62,7 +73,7 @@ Upload `axyron_domain_vps_prepared.zip` to:
 
 Do not edit files inside the bundle after generation. Keep the VPS copy and its SHA-256 report as the source of record.
 
-## 5. Run the adapted Colab notebook
+## 6. Run the adapted Colab notebook
 
 Open `training/native/t4_test/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` in Colab, select a Tesla T4 runtime, and execute cells in order.
 
@@ -75,6 +86,6 @@ Colab now:
 
 The notebook does not re-acquire documents, revalidate/promote candidate sources, rebuild the compact manifest, or train ByteBPE. It does not automatically publish model weights; the release gate remains disabled by default.
 
-## 6. Scope and architecture guardrails
+## 7. Scope and architecture guardrails
 
 The current T4 run remains a compact experimental domain-training configuration (6 layers, width 384, 4 routed + 1 shared experts, top-2 routed experts, 512 training context / 2,048 configured maximum, 3,000 steps). It is not the future 250B/125K target architecture. This change must not be represented as completing that target or as proof of production capability.
