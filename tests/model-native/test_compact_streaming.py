@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sys
@@ -69,6 +70,37 @@ class CompactManifestTests(unittest.TestCase):
         records = list(iter_compact_split(self.manifest_path, "train"))
         self.assertEqual(len(records), manifest["counts"]["train"])
         self.assertIn("sha256", records[0])
+
+    def test_split_seed_changes_assignments_and_is_reproducible(self):
+        same_seed_dir = os.path.join(self.td.name, "same-seed")
+        other_seed_dir = os.path.join(self.td.name, "other-seed")
+        same = ingest_jsonl_compact(self.input_path, same_seed_dir, seed=5)
+        other = ingest_jsonl_compact(self.input_path, other_seed_dir, seed=6)
+
+        def assignments(manifest):
+            result = {}
+            for split, entry in manifest["splits"].items():
+                split_path = os.path.join(os.path.dirname(manifest_path), entry["path"])
+                with open(split_path, "r", encoding="utf-8") as handle:
+                    for line in handle:
+                        result[json.loads(line)["id"]] = split
+            return result
+
+        manifest_path = same["manifest_path"]
+        same_assignments = assignments(same["manifest"])
+        self.assertEqual(same_assignments, assignments(self.ingested["manifest"]))
+        manifest_path = other["manifest_path"]
+        other_assignments = assignments(other["manifest"])
+        self.assertNotEqual(same_assignments, other_assignments)
+
+    def test_input_digest_matches_exact_source_bytes(self):
+        with open(self.input_path, "rb") as handle:
+            expected = hashlib.sha256(handle.read()).hexdigest()
+        self.assertEqual(self.ingested["manifest"]["dataset"]["input_sha256"], expected)
+
+    def test_ingest_rejects_boolean_seed(self):
+        with self.assertRaisesRegex(ValueError, "compact_seed_must_be_integer"):
+            ingest_jsonl_compact(self.input_path, os.path.join(self.td.name, "bad-seed"), seed=True)
 
     def test_manifest_rejects_non_hex_digest_even_when_manifest_is_resigned(self):
         from atomic_native.config import sha256_text, stable_json

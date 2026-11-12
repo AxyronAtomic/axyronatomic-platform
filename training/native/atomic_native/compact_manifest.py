@@ -231,8 +231,8 @@ def save_compact_manifest(manifest: dict, path: str) -> str:
     return manifest["manifest_sha256"]
 
 
-def _assign_split(key: str, split: tuple[float, float, float]) -> str:
-    position = int(sha256_text(key)[:16], 16) / float(0xFFFFFFFFFFFFFFFF)
+def _assign_split(key: str, split: tuple[float, float, float], seed: int) -> str:
+    position = int(sha256_text(f"{seed}:{key}")[:16], 16) / float(0xFFFFFFFFFFFFFFFF)
     if position < split[0]:
         return "train"
     if position < split[0] + split[1]:
@@ -298,6 +298,8 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
                          dataset_name: str | None = None) -> dict:
     """Stream an authorized JSONL into compact split files and a text-free manifest."""
     split = _validate_split_config(split)
+    if not isinstance(seed, int) or isinstance(seed, bool):
+        raise ValueError("compact_seed_must_be_integer")
     defaults = defaults or {}
     os.makedirs(out_dir, exist_ok=True)
     temporary_paths = {name: os.path.join(out_dir, f".{name}.jsonl.tmp-{os.getpid()}") for name in SPLITS}
@@ -306,12 +308,14 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
     counts = {name: 0 for name in SPLITS}
     byte_counts = {name: 0 for name in SPLITS}
     input_records = 0
+    input_digest = hashlib.sha256()
     cleaned_records = 0
     dedup_path = os.path.join(out_dir, f".compact-dedup-{os.getpid()}.sqlite3")
     connection = _dedup_database(dedup_path)
     try:
         with open(path, "rb") as source:
             for line_number, raw in enumerate(source, start=1):
+                input_digest.update(raw)
                 if not raw.strip():
                     continue
                 input_records += 1
@@ -321,7 +325,7 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
                 row.pop("_declared_sha256", None)
                 _remember(connection, "id", row["id"], line_number)
                 _remember(connection, "text", row["sha256"], line_number)
-                target = _assign_split(row["id"], split)
+                target = _assign_split(row["id"], split, seed)
                 payload = (json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
                 handles[target].write(payload)
                 hashes[target].update(payload)
@@ -359,12 +363,12 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
             "split_ratios": list(split),
             "dataset": {
                 "name": dataset_name or os.path.basename(path),
-                "input_sha256": _sha256_file(path),
+                "input_sha256": input_digest.hexdigest(),
             },
             "provenance": {
                 "input_path": os.path.basename(path),
                 "ingest_tool": "atomic-native-dataset",
-                "split_policy": "sha256-id-threshold",
+                "split_policy": "sha256-seeded-id-threshold",
                 "duplicate_policy": "reject-exact-id-and-text",
                 "defaults_keys": sorted(defaults),
             },
