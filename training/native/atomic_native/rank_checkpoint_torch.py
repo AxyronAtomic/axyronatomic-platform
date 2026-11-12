@@ -10,6 +10,8 @@ import math
 from collections.abc import Mapping
 from typing import Any
 
+from .rank_checkpoint import select_rank_snapshot
+
 
 def _plain(value: Any) -> Any:
     """Convert nested tuples/lists and scalar values into JSON-safe objects."""
@@ -150,6 +152,59 @@ def capture_rank_local_snapshot(
     }
     return snapshot
 
+
+
+def prepare_rank_local_restore(
+    bundle: Mapping[str, Any],
+    *,
+    rank: int,
+    world_size: int,
+    backend: str,
+    strategy: str,
+    topology_fingerprint: str,
+    step: int,
+    expected_stream_cursor: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Validate a rank snapshot and its stream identity before any state mutation.
+
+    Returns a detached snapshot for a later restore phase. This helper does not
+    mutate model, optimizer, scheduler, RNG, generator, or dataset iterator state.
+    """
+    snapshot = select_rank_snapshot(
+        bundle,
+        rank=rank,
+        world_size=world_size,
+        backend=backend,
+        strategy=strategy,
+        topology_fingerprint=topology_fingerprint,
+        step=step,
+    )
+    cursor = snapshot.get("stream_cursor")
+    if expected_stream_cursor is None:
+        if cursor is not None:
+            raise ValueError("rank_snapshot_unexpected_stream_cursor")
+    else:
+        if not isinstance(cursor, Mapping):
+            raise ValueError("rank_snapshot_stream_cursor_missing")
+        expected = normalize_rank_stream_cursor(expected_stream_cursor)
+        actual = normalize_rank_stream_cursor(cursor)
+        for key in ("source_fingerprint", "stream_plan_hash", "tokenizer_hash", "sequence_length"):
+            if actual[key] != expected[key]:
+                raise ValueError(f"rank_snapshot_stream_identity_mismatch:{key}")
+        if actual["windows_consumed"] != expected["windows_consumed"]:
+            raise ValueError("rank_snapshot_stream_cursor_mismatch")
+    # Validate that the complete rank-local payload can be restored before
+    # exposing it to a caller that may proceed with model/optimizer mutation.
+    rng = snapshot.get("rng")
+    if not isinstance(rng, Mapping) or not isinstance(rng.get("cuda_states", []), list):
+        raise ValueError("rank_snapshot_rng_missing")
+    if not isinstance(rng.get("python_state"), list):
+        raise ValueError("rank_snapshot_python_rng_invalid")
+    if not isinstance(rng.get("numpy_state"), Mapping):
+        raise ValueError("rank_snapshot_numpy_rng_missing")
+    if not isinstance(rng.get("torch_cpu_state"), list) or not isinstance(snapshot.get("data_generator_state"), list):
+        raise ValueError("rank_snapshot_rng_or_generator_missing")
+    return dict(snapshot)
 
 def _tuplify(value: Any) -> Any:
     if isinstance(value, list):
