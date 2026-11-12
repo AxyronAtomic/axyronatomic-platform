@@ -254,6 +254,38 @@ class CompactManifestTests(unittest.TestCase):
         self.assertLess(peaks[5000], peaks[200] * 1.5 + 1_000_000)
         self.assertLess(peaks[5000], 2_000_000)
 
+    def test_streaming_resume_cursor_replays_exact_window_suffix(self):
+        import torch
+        from atomic_native.data_pipeline import StreamingTokenWindows, StreamBatchIterator
+
+        manifest = load_compact_manifest(self.manifest_path)
+        train_rows = list(iter_compact_split(self.manifest_path, "train"))
+        tokenizer = ByteBPETokenizer.train([row["text"] for row in train_rows], vocab_size=300)
+        spec = resolve_stream_source(
+            self.manifest_path, manifest, "train", tokenizer, sequence_length=8,
+        )
+        stream = StreamingTokenWindows(spec, tokenizer)
+        uninterrupted = list(stream.iter_from(0))
+        self.assertGreater(len(uninterrupted), 4)
+
+        committed_cursor = 3
+        resumed = StreamBatchIterator(
+            stream, batch_size=2, context_length=8, device="cpu",
+            skip_windows=committed_cursor,
+            max_windows=len(uninterrupted) - committed_cursor,
+        )
+        replayed = []
+        while resumed.windows_consumed < len(uninterrupted):
+            inputs, targets = resumed.next_batch(allow_partial=True)
+            replayed.extend(zip(inputs.cpu(), targets.cpu()))
+
+        expected_suffix = uninterrupted[committed_cursor:]
+        self.assertEqual(len(replayed), len(expected_suffix))
+        for (actual_x, actual_y), (expected_x, expected_y) in zip(replayed, expected_suffix):
+            self.assertTrue(torch.equal(actual_x, expected_x))
+            self.assertTrue(torch.equal(actual_y, expected_y))
+        self.assertEqual(resumed.windows_consumed, len(uninterrupted))
+
     def test_compact_training_never_materializes_legacy_manifest_or_texts(self):
         tokenizer = ByteBPETokenizer.train(
             [row["text"] for row in iter_compact_split(self.manifest_path, "train")],
