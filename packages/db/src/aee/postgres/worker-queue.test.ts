@@ -155,6 +155,8 @@ test("worker lifecycle transitions are compare-and-set and follow the allowed st
   const queue = createPostgresAeeWorkerQueue(pool as never);
   await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
   assert.equal(status, "enabled");
+  await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+  assert.equal(statements.filter((sql) => sql.startsWith("UPDATE aee_workers")).length, 1);
   await assert.rejects(
     queue.transitionWorkerStatus(worker.id, "registered", "suspended", now),
     /worker_status_conflict/,
