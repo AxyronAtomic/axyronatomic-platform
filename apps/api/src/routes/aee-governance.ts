@@ -73,6 +73,7 @@ async function consumeCycleControlAuthorization(input: {
     action: input.action,
     resource: { type: "aee_core", id: "core" },
     payload: input.payload,
+    allowConsumedReplay: input.action === "cycle_pause" || input.action === "cycle_resume" || input.action === "cycle_cancel",
   });
   if (!result.consumed) throw new AuthorizationError("request_not_pending");
 }
@@ -383,7 +384,7 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
       nonce: body.authorizationNonce, action: "cycle_pause",
       payload: { cycleId: c.req.param("id"), reason: body.reason },
     });
-    const record = await cycle.pause({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    const record = await cycle.pause({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -404,7 +405,7 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
       nonce: body.authorizationNonce, action: "cycle_resume",
       payload: { cycleId: c.req.param("id"), reason: body.reason },
     });
-    const record = await cycle.resume({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    const record = await cycle.resume({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -425,7 +426,7 @@ aeeGovernance.post("/cycles/:id/cancel", async (c) => {
       nonce: body.authorizationNonce, action: "cycle_cancel",
       payload: { cycleId: c.req.param("id"), reason: body.reason },
     });
-    const record = await cycle.cancel({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    const record = await cycle.cancel({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
