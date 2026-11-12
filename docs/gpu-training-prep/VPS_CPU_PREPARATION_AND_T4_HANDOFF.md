@@ -99,3 +99,8 @@ The current T4 run remains a compact experimental domain-training configuration 
 
 
 Filesystem safety: `prepare_domain_vps.py` requires the approval ledger to be a regular file and completes corpus, evaluation, and ledger validation before creating the output directory. Rejected inputs do not leave a partially initialized output directory.
+
+
+### Reanudación segura en Colab T4
+
+El notebook permite introducir la ruta de un `checkpoint-last.pt` anterior. Antes de reanudar verifica el manifiesto/hash del checkpoint, la huella de configuración y que el horizonte original del scheduler siga siendo 3.000 pasos. Continúa únicamente los pasos restantes y escribe los nuevos artefactos en un directorio de ejecución nuevo; no sobrescribe la ejecución anterior. Deja el campo vacío para iniciar desde cero. Los checkpoints de recuperación deben conservarse junto con su archivo `.manifest.json`. La reanudación no omite los controles de corpus, evaluación ni aprobación humana.
