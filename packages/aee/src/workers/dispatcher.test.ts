@@ -374,3 +374,47 @@ test("dispatcher rejects non-JSON event payloads before invoking handlers", asyn
   assert.equal(invoked, false);
   assert.match(calls.retryError, /invalid_worker_event_payload/);
 });
+
+
+test("authorization cannot mutate the payload delivered to the worker handler", async () => {
+  const event = makeEvent({
+    team: "training_operations",
+    topic: "training.monitor.completed",
+    payload: { nested: { approved: false } },
+  });
+  const { outbox } = fakeOutbox(event);
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+      expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    } }),
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  let handlerApproval: boolean | undefined;
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never,
+    async ({ event: authorizationEvent }) => {
+      (authorizationEvent.payload.nested as { approved: boolean }).approved = true;
+      return true;
+    },
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async (payload) => {
+      handlerApproval = (payload.nested as { approved: boolean }).approved;
+    },
+  );
+  const summary = await dispatcher.dispatchOnce("authorization-payload-isolation-test");
+  assert.equal(summary.delivered, 1);
+  assert.equal(handlerApproval, false);
+  assert.deepEqual(event.payload, { nested: { approved: false } });
+});
