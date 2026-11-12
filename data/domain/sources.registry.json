@@ -1,0 +1,24 @@
+{
+  "format": "axyron-domain-corpus-source-registry-v1",
+  "status": "SOURCE_SELECTION_REQUIRED",
+  "purpose": "Registro de datasets de dominio real antes de su adquisición e incorporación al corpus",
+  "domains": [
+    "software_engineering",
+    "defensive_cybersecurity",
+    "advanced_reasoning"
+  ],
+  "admission_policy": {
+    "require_exact_license": true,
+    "require_training_use_review": true,
+    "require_redistribution_review": true,
+    "require_source_version_and_url": true,
+    "require_independent_authorization_reference": true,
+    "reject_unknown_or_ambiguous_rights": true,
+    "scan_secrets_and_personal_data": true,
+    "deduplicate_before_split": true,
+    "group_related_records_before_split": true,
+    "keep_test_split_out_of_training": true
+  },
+  "sources": [],
+  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility."
+}
