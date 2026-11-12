@@ -58,18 +58,19 @@ test("dispatcher retries an unregistered route without invoking a handler", asyn
   assert.equal(calls.acknowledged, 0);
 });
 
-test("dispatcher retries handler failures and rejects duplicate routes", async () => {
+test("dispatcher refuses identity-free handler registration", async () => {
   const { outbox, calls } = fakeOutbox();
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
   });
-  dispatcher.register("security", "security.scan.completed", async () => {
-    throw new Error("handler_failure");
-  });
-  assert.throws(() => dispatcher.register("security", "security.scan.completed", async () => {}), /already_registered/);
+  const handler = async () => { throw new Error("handler_must_not_run"); };
+  assert.throws(
+    () => dispatcher.register("security", "security.scan.completed", handler),
+    /worker_identity_required/,
+  );
   const summary = await dispatcher.dispatchOnce("dispatcher-test");
   assert.equal(summary.retried, 1);
-  assert.match(calls.retryError, /handler_failure/);
+  assert.match(calls.retryError, /route_not_registered/);
 });
 
 test("worker-bound dispatcher route exposes only its bound memory session", async () => {
