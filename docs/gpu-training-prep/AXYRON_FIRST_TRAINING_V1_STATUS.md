@@ -809,3 +809,14 @@ The VPS synchronized commit `08511671db5efd81681e4ac044f8fddfa8636810` and succe
 The new filesystem tests confirm rejection of static symlink substitutions and visible propagation of directory-sync errors. They do not eliminate TOCTOU races against a concurrent hostile process; the checkpoint directory must remain controlled by the training account unless a stronger dirfd/lease design is implemented.
 
 **Progress accounting:** first-training preparation remains **98%**. Actual new training remains **0% / not started**. DDP/FSDP resume remains blocked. Remaining gates include a safe reader-aware retention/garbage-collection policy for immutable generations, target-hardware preflight and validation, and any production-corpus authorization/quality gates. No checkpoint data was deleted, and no training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+
+
+## Auditoría de retención de generaciones — decisión segura (2026-11-12)
+
+Se revisó el ciclo actual de publicación y lectura. Las generaciones antiguas se conservan intencionalmente y el lector valida los artefactos antes de deserializar, pero todavía no existe coordinación entre lectores y un posible limpiador. Por tanto, implementar borrado ahora podría eliminar una generación que otro proceso está leyendo.
+
+Se añadió el diseño `docs/model-native/AXYRON_CHECKPOINT_GENERATION_RETENTION_DESIGN_2026-11-12.md`. Propone un archivo de bloqueo estable por checkpoint y `flock` compartido para lectores/escritores, exclusivo para el limpiador; el limpiador deberá releer el puntero actual después de obtener el bloqueo. También define retención de la generación actual más dos anteriores, inventario dry-run por defecto y pruebas multiproceso Linux antes de habilitar borrado.
+
+**Decisión de esta revisión:** no se implementa GC, no se borran generaciones y no se activa limpieza automática. El crecimiento de disco permanece como riesgo operativo conocido hasta que el protocolo cooperativo esté implementado y validado. La protección propuesta cubre procesos cooperativos; no elimina el riesgo de un atacante no cooperativo con permisos de escritura en el almacén.
+
+**Progreso:** preparación del primer entrenamiento **98%**; entrenamiento real **0% / no iniciado**; DDP/FSDP resume **bloqueado**. La auditoría documental de retención queda completada, pero el gate de retención segura sigue abierto porque aún no hay implementación ni pruebas multiproceso. No se ejecutó entrenamiento, GPU, despliegue, Docker ni operación de servicios.
