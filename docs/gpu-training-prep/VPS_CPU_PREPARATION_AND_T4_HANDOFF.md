@@ -27,7 +27,7 @@ Inspect `acquisition_manifest.json` and every candidate. Confirm exact license s
 - `axyron_domain_corpus.jsonl`: at least 1,000 unique documents; at least 100 per canonical domain.
 - `axyron_domain_eval.jsonl`: at least 150 independent cases; at least 50 per domain. Keep its group IDs and content separate from training.
 
-Every row in both files must additionally contain `human_approval_status` set exactly to `APPROVED` and a non-empty `approval_reference` identifying the human review evidence. Candidate staging rows are deliberately rejected by the preparation script; never change their status to APPROVED without completing the actual review.
+Every row in both files must additionally contain `human_approval_status` set exactly to `APPROVED` and an `approval_reference` that matches a per-record entry in `approval_ledger.json`. The ledger binds record ID, role, content SHA-256, source/license/provenance/authorization, reviewer, timestamp and evidence URI/hash. The script verifies this linkage but cannot authenticate the reviewer, inspect private evidence, or certify legal sufficiency. Candidate staging rows are deliberately rejected; never mark them APPROVED without completing the actual review. See `docs/gpu-training-prep/HUMAN_APPROVAL_LEDGER.md` for the exact schema.
 
 Each training row requires `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, `group_id`, `human_approval_status`, and `approval_reference`. Evaluation rows require `id`, `domain`, `prompt`, `completion`, `source`, `license`, `provenance`, `authorization`, `group_id`, `human_approval_status`, and `approval_reference`.
 
