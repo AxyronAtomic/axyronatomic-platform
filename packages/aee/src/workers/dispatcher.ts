@@ -110,13 +110,13 @@ export class AeeWorkerEventDispatcher {
       const team = this.isTeam(event.team) ? event.team : null;
       const registration = team ? this.handlers.get(this.routeKey(team, event.topic)) : undefined;
       if (!registration) summary.unhandled += 1;
+      let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
         if (registration.workerId) await this.memoryStore!.assertWorker(registration.workerId, team);
         const memory = registration.workerId
           ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
           : undefined;
-        let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
         if (registration.workerId && this.receipts) {
           const receipt = await this.receipts.claim({
             eventId: event.id, workerId: registration.workerId, team, topic: event.topic,
