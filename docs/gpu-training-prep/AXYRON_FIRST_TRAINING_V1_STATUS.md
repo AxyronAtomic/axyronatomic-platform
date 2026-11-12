@@ -280,3 +280,12 @@ A deeper trace of `_train_native_impl` and its nested `save_checkpoint` found th
 - Keep FSDP resume blocked until its sharded optimizer/model state and rank-local RNG restoration are independently validated.
 
 **Status:** source-audit finding and implementation requirements only. No distributed-resume code was changed and no distributed tests were run in this turn.
+
+
+### Additional code-path detail
+
+The current `save_checkpoint` closure gathers model and optimizer state in distributed mode, then returns early on every non-zero rank; only rank 0 calls `_save_training_checkpoint`. That writer captures process-global Python/Torch/NumPy/CUDA RNG values from the caller, and its function signature has no rank-snapshot bundle or data-generator-state parameter. The rank-local `data_generator` is created before resume with a deterministic seed, but its `get_state()` is not persisted and its `set_state()` is not restored. Thus reseeding after restart is not equivalent to continuation at the saved step.
+
+The streaming cursor is also serialized through the single `current_dataset_state()` object supplied by rank 0. Although the current balanced plan and world-size checks provide useful guards, they do not prove every rank reached and committed the same cursor at the checkpoint barrier.
+
+This confirms that merely strengthening the existing rank-0 checkpoint validator cannot solve distributed resume: the save protocol itself must gather and persist rank-indexed state before rank 0 writes. Keep distributed strict resume unavailable until that protocol and its collective-failure behavior are implemented and tested.
