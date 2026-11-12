@@ -107,8 +107,8 @@ def validate_inputs(corpus_path: Path, eval_path: Path) -> dict:
         })
         if len(row["prompt"]) < 20 or len(row["completion"]) < 20:
             raise ValueError(f"evaluation_case_too_short:line={line_no}")
-        if row["group_id"] in groups:
-            raise ValueError(f"evaluation_group_overlaps_training:line={line_no}")
+        if row["group_id"] in groups or row["group_id"] in eval_groups:
+            raise ValueError(f"evaluation_group_overlaps_training_or_duplicate:line={line_no}")
         if row["id"] in ids or row["id"] in eval_ids:
             raise ValueError(f"evaluation_id_overlap_or_duplicate:line={line_no}")
         combined = normalize_text(row["prompt"] + "\n" + row["completion"])
