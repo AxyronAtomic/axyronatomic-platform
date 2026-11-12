@@ -338,7 +338,7 @@ test("PostgreSQL queue dead-letters queued tasks whose deadline has elapsed", { 
     const id = randomUUID();
     const expired = { ...makeTask(id), deadlineAt: new Date(now.getTime() + 10) };
     await queue.enqueue(expired);
-    assert.equal(await queue.claim(worker.id, new Date(now.getTime() + 10), 100), null);
+    assert.equal(await queue.reapExpired(new Date(now.getTime() + 10)), 1);
     const record = await queue.getTask(id);
     assert.equal(record?.status, "dead_letter");
     assert.equal(record?.lastError, "task_deadline_expired");
