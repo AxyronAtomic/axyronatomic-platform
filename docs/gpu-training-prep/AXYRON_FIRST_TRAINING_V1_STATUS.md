@@ -569,3 +569,8 @@ The helper now returns a deep copy of the validated snapshot. A focused adapter 
 **Boundary:** this closes an in-memory validation-to-use aliasing gap only. It does not make checkpoint files immutable against external modification, replace digest verification, restore a streaming iterator's internal state, or enable distributed resume. DDP/FSDP resume remains blocked.
 
 **Verification:** the implementation and test were authored in GitHub; neither was executed in this work block. The previous 49/49 VPS test result applies to its earlier commit and does not cover this change.
+### Deep-copy regression coverage extension (2026-11-12)
+
+The detached-restore isolation test now exercises nested NumPy key arrays and CUDA device RNG state arrays in addition to Torch CPU RNG, generator state and stream cursor metadata. It verifies object separation and mutation isolation in both directions for the nested structures.
+
+**Verification status:** test source updated only; execution is still pending. This does not change the earlier 49/49 validated result, and no new test pass is claimed.
