@@ -937,6 +937,12 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     return int(payload["step"]), payload.get("metrics") or {}, recovery
 
 
+def _validate_resume_topology(resume_path, distributed_state):
+    """Fail closed until rank-indexed checkpoint state is implemented and verified."""
+    if resume_path and bool(getattr(distributed_state, "is_distributed", False)):
+        raise NotImplementedError("distributed_resume_not_verified")
+
+
 def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, output_dir,
                        steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
                        eval_batches=10, checkpoint_interval=500, resume=None, device=None,
@@ -1125,8 +1131,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     distributed_info = distributed_state.to_dict()
     recovery_info = None
     if resume:
-        if distributed_state.is_distributed and dconfig.strategy == "fsdp":
-            raise NotImplementedError("fsdp_resume_not_verified")
+        _validate_resume_topology(resume, distributed_state)
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
             scaler=scaler, training_config=training_config, strict_resume=True)
