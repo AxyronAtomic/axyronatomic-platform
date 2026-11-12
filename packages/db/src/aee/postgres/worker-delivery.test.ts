@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createPostgresAeeOutbox } from "./outbox.ts";
+import { createPostgresAeeWorkerReceipts } from "./worker-receipts.ts";
+import { createPostgresAeeWorkerDeliveryCoordinator } from "./worker-delivery.ts";
+import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
+
+const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+
+test("worker delivery commits receipt completion and outbox acknowledgement atomically",
+  { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+    const pool = await createIsolatedPgPool(url);
+    try {
+      await migratePostgresPool(pool, loadCorePgMigrations());
+      const queue = createPostgresAeeWorkerQueue(pool);
+      const outbox = createPostgresAeeOutbox(pool);
+      const receipts = createPostgresAeeWorkerReceipts(pool);
+      const delivery = createPostgresAeeWorkerDeliveryCoordinator(pool);
+      const workerId = `worker-delivery-${randomUUID()}`;
+      const worker = {
+        id: workerId, name: "Delivery coordinator test", team: "security" as const,
+        specialty: "atomic delivery", capabilities: ["aee:read" as const, "aee:security_audit" as const],
+        risk: "read_only" as const, prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+      };
+      const now = new Date("2034-01-01T00:00:00.000Z");
+      await queue.registerWorker(worker, "enabled", now);
+
+      const eventId = randomUUID();
+      const payload = { findingCount: 3 };
+      await outbox.publish({ id: eventId, team: "security", topic: "scan.completed", payload, now });
+      const [claimed] = await outbox.claim("delivery-test", now, 5_000, 1);
+      assert.ok(claimed);
+      const receipt = await receipts.claim({
+        eventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-test", now, leaseMs: 5_000,
+      });
+      assert.equal(receipt.status, "claimed");
+      if (receipt.status !== "claimed") throw new Error("expected_receipt_claim");
+
+      await delivery.completeAndAcknowledge(receipt.lease, claimed.lease, { processed: true }, now);
+      assert.equal((await outbox.list("delivered")).some(event => event.id === eventId), true);
+      const duplicate = await receipts.claim({
+        eventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "redelivery", now: new Date(now.getTime() + 1),
+      });
+      assert.deepEqual(duplicate, { status: "completed" });
+
+      const rollbackEventId = randomUUID();
+      await outbox.publish({ id: rollbackEventId, team: "security", topic: "scan.completed", payload, now });
+      const [rollbackClaim] = await outbox.claim("delivery-test", new Date(now.getTime() + 10), 5_000, 1);
+      assert.ok(rollbackClaim);
+      const rollbackReceipt = await receipts.claim({
+        eventId: rollbackEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-test", now: new Date(now.getTime() + 10), leaseMs: 5_000,
+      });
+      assert.equal(rollbackReceipt.status, "claimed");
+      if (rollbackReceipt.status !== "claimed") throw new Error("expected_rollback_receipt_claim");
+
+      await assert.rejects(
+        delivery.completeAndAcknowledge(
+          rollbackReceipt.lease,
+          { ...rollbackClaim.lease, fencingToken: rollbackClaim.lease.fencingToken + 99 },
+          {}, new Date(now.getTime() + 11),
+        ),
+        /stale_or_invalid_outbox_lease/,
+      );
+      const stillProcessing = await receipts.claim({
+        eventId: rollbackEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "other", now: new Date(now.getTime() + 12), leaseMs: 5_000,
+      });
+      assert.deepEqual(stillProcessing, { status: "busy" });
+      await outbox.retry(rollbackClaim.lease, "test_cleanup", new Date(now.getTime() + 13), 0);
+      await receipts.release(rollbackReceipt.lease, new Date(now.getTime() + 13));
+    } finally {
+      await pool.end();
+    }
+  });
