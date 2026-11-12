@@ -1,4 +1,4 @@
-import type { AeeWorkerTask, AeeWorkerStatus } from "@axyron/aee-contracts";
+import type { AeeWorkerTask } from "@axyron/aee-contracts";
 import type { AuthorizationService, AuthorizationResult } from "../authorization/service.ts";
 
 export interface AeeWorkerGovernanceRequest {
