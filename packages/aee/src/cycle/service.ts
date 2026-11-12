@@ -133,10 +133,10 @@ export class CycleService {
     const now = this.now();
 
     return this.store.transaction(async (tx) => {
-      const existing = await tx.findCycleByIdempotency(actorId, idempotencyKey);
-      if (existing) return existing;
       const actor = await tx.getActor(actorId);
       if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
+      const existing = await tx.findCycleByIdempotency(actorId, idempotencyKey);
+      if (existing) return existing;
       const cycle: CycleRecord = {
         id: this.nextId(),
         correlationId,
