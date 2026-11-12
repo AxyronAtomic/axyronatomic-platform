@@ -254,3 +254,29 @@ A focused source audit of `training/native/atomic_native/torch_train.py` found t
 **Validation status:** no test command was run for this change. These assertions are pending the next grouped validation round. The historical CPU results above remain evidence only for their original commit and do not validate this addendum.
 
 **Remaining checkpoint/resume audit items:** per-rank RNG and data-generator state in distributed runs; optimizer/scheduler/scaler state compatibility; dataset cursor/stream-plan identity; checkpoint/manifest crash windows; signal/termination behavior; persistent-volume recovery; and storage exhaustion. Do not claim distributed reproducibility until rank-local RNG and sampler/stream state can be restored consistently.
+
+
+## Addendum 2026-11-12 — distributed resume state audit
+
+A deeper trace of `_train_native_impl` and its nested `save_checkpoint` found that distributed checkpoint persistence is not yet sufficient for reproducible multi-rank resume:
+
+1. In distributed mode, every rank participates in gathering the full model and optimizer state, but only rank 0 writes the checkpoint.
+2. The checkpoint writer captures Python, Torch CPU, NumPy and CUDA RNG state from the rank-0 process only. No per-rank RNG bundle is gathered or stored.
+3. The non-streaming distributed sampler uses a rank-specific `torch.Generator` seeded with `config.seed + rank * 1_000_003`, but the generator state is not included in the checkpoint payload or restored by `load_training_checkpoint`. After resume, each rank recreates the generator from its initial seed and can repeat earlier sampled batches.
+4. Streaming dataset state is generated on rank 0 and stored as one object. The current stream design uses equal per-rank window counts, but the checkpoint does not preserve an explicit per-rank cursor bundle or validate that each rank's consumed cursor is identical at the save barrier.
+5. FSDP resume is explicitly rejected as not verified; distributed state gathering must not be interpreted as FSDP resume support.
+
+**Impact:** the current code must not claim deterministic/reproducible distributed continuation. The strict-resume checks added in the previous addendum improve single-process completeness, but they do not close these multi-rank state gaps.
+
+### Required implementation before distributed resume can be enabled
+
+- At each checkpoint barrier, capture each rank's Python, Torch CPU, NumPy (when available), CUDA-per-local-device, data-generator and stream cursor state.
+- Gather rank snapshots in a deterministic rank-indexed structure and persist the expected world size, backend/strategy and rank/device topology fingerprint.
+- Validate exact rank coverage, unique rank IDs, compatible world size/topology and complete required RNG components before mutating model/optimizer state.
+- Restore only the matching rank's RNG and data-generator state; never broadcast rank 0's generator/RNG state to all ranks.
+- Store per-rank stream cursor state and verify the stream plan/source fingerprint on every rank.
+- Ensure every rank reaches the same checkpoint barrier and that checkpoint failure is collectively reported; do not let one rank return while peers block in collectives.
+- Add multi-process CPU/Gloo tests with deterministic sampling that compare uninterrupted training against save/restart/resume, plus missing-rank, changed-world-size, corrupt-state and interrupted-checkpoint cases.
+- Keep FSDP resume blocked until its sharded optimizer/model state and rank-local RNG restoration are independently validated.
+
+**Status:** source-audit finding and implementation requirements only. No distributed-resume code was changed and no distributed tests were run in this turn.
