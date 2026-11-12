@@ -92,6 +92,29 @@ test("governance API enforces grant, human approval, nonce replay, and immutable
   assert.equal(policies.status, 200);
   assert.equal((await policies.json()).ok, true);
 
+  const ungovernedCycleCreate = await app.request("/api/aee/governance/cycles", {
+    method: "POST",
+    headers: requester.headers,
+    body: JSON.stringify({
+      idempotencyKey: "cycle-create-unguarded",
+      maxSteps: 10,
+      maxCost: 10,
+      timeoutMs: 60_000,
+    }),
+  });
+  assert.equal(ungovernedCycleCreate.status, 400, "cycle creation must require consumed governance authorization");
+
+  for (const control of ["advance", "pause", "resume", "cancel"]) {
+    const ungoverned = await app.request(`/api/aee/governance/cycles/cycle-missing/${control}`, {
+      method: "POST",
+      headers: requester.headers,
+      body: JSON.stringify(control === "advance"
+        ? { action: "start_research", stepKey: "unguarded-step" }
+        : { reason: "unguarded control" }),
+    });
+    assert.equal(ungoverned.status, 400, `cycle ${control} must require consumed governance authorization`);
+  }
+
   const grant = await app.request("/api/aee/governance/grants", {
     method: "POST",
     headers: requester.headers,
