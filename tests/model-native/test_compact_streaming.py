@@ -257,7 +257,7 @@ class CompactManifestTests(unittest.TestCase):
             for index in range(120):
                 row = _row(index)
                 row["group_id"] = f"source-family-{index // 2}"
-                handle.write(json.dumps(row, ensure_ascii=False) + "\\n")
+                handle.write(json.dumps(row, ensure_ascii=False) + "\n")
         out_dir = os.path.join(self.td.name, "grouped-corpus")
         result = ingest_jsonl_compact(source, out_dir, seed=13)
         assignments = {}
@@ -295,7 +295,7 @@ class CompactManifestTests(unittest.TestCase):
                 row = _row(1)
                 row["group_id"] = invalid
                 with open(source, "w", encoding="utf-8") as handle:
-                    handle.write(json.dumps(row) + "\\n")
+                    handle.write(json.dumps(row) + "\n")
                 with self.assertRaisesRegex(ValueError, "corpus_group_id_must_be_non_empty_string"):
                     ingest_jsonl_compact(source, os.path.join(self.td.name, "invalid-group-out"))
 
@@ -315,7 +315,7 @@ class CompactManifestTests(unittest.TestCase):
         )
         rows[0]["group_id"] = wrong_group
         payload = "".join(
-            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n" for row in rows
+            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows
         ).encode("utf-8")
         with open(train_path, "wb") as handle:
             handle.write(payload)
