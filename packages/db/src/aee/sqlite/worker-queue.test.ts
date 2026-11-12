@@ -210,3 +210,60 @@ test("SQLite failed tasks past their deadline are dead-lettered immediately", ()
     assert.equal(record?.lastError, "handler_timeout");
   } finally { f.close(); }
 });
+
+
+test("SQLite queue rejects hostile lease shapes without leaking TypeErrors", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("hostile-lease-task"));
+    const assignment = f.queue.claim(worker.id, now, 10_000)!;
+    for (const malformed of [
+      null,
+      { ...assignment, leaseExpiresAt: undefined },
+      { ...assignment, fencingToken: Number.MAX_SAFE_INTEGER + 1 },
+      { ...assignment, workerId: "" },
+    ]) {
+      assert.throws(
+        () => f.queue.complete("hostile-lease-task", malformed as never, { ok: true }, now),
+        /stale_or_invalid_worker_lease/,
+      );
+    }
+    assert.equal(f.queue.getTask("hostile-lease-task")?.status, "leased");
+  } finally { f.close(); }
+});
+
+test("SQLite queue date validation ignores overridden Date methods", () => {
+  const f = fixture();
+  try {
+    const hostileNow = new Date(now);
+    Object.defineProperty(hostileNow, "getTime", {
+      value: () => { throw new Error("untrusted method executed"); },
+    });
+    assert.throws(() => f.queue.claim(worker.id, hostileNow, 1_000), /invalid_now/);
+    f.queue.enqueue(task("hostile-date-lease-task"));
+    const assignment = f.queue.claim(worker.id, now, 1_000)!;
+    const hostileCompletionTime = new Date(now.getTime() + 1);
+    Object.defineProperty(hostileCompletionTime, "getTime", {
+      value: () => { throw new Error("untrusted method executed"); },
+    });
+    assert.throws(
+      () => f.queue.complete("hostile-date-lease-task", assignment, { ok: true }, hostileCompletionTime),
+      /invalid_now/,
+    );
+    assert.equal(f.queue.getTask("hostile-date-lease-task")?.status, "leased");
+  } finally { f.close(); }
+});
+
+test("SQLite queue rejects lease timestamp overflow before claiming work", () => {
+  const f = fixture();
+  try {
+    const nearLimit = new Date(8_640_000_000_000_000);
+    f.queue.enqueue({
+      ...task("lease-overflow-task"),
+      createdAt: new Date(8_639_999_999_000_000),
+      deadlineAt: new Date(8_640_000_000_000_000),
+    });
+    assert.throws(() => f.queue.claim(worker.id, nearLimit, 2_000_000), /invalid_lease_ms/);
+    assert.equal(f.queue.getTask("lease-overflow-task")?.status, "queued");
+  } finally { f.close(); }
+});
