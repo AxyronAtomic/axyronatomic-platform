@@ -122,6 +122,21 @@ class RankCheckpointSchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_invalid:windows_consumed"):
             validate_rank_snapshot_bundle(value)
 
+    def test_rejects_missing_numpy_rng_state(self):
+        value = bundle()
+        value["snapshots"][0]["rng"]["numpy_state"] = None
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_numpy_rng_missing"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_malformed_python_rng_state(self):
+        for malformed in ([3, [1, 2]], [True, [1, 2, 3], None], [3, [], None], [3, [1, -1], None]):
+            value = bundle()
+            value["snapshots"][0]["rng"]["python_state"] = malformed
+            with self.subTest(malformed=malformed), self.assertRaisesRegex(
+                ValueError, "rank_snapshot_python_rng_invalid"
+            ):
+                validate_rank_snapshot_bundle(value)
+
     def test_validation_does_not_mutate_input(self):
         value = bundle()
         before = copy.deepcopy(value)
