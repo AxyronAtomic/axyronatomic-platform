@@ -228,11 +228,14 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
             "paid_compute_requested": False,
             "deployment_performed": False,
             "weights_published": False,
+            "training_execution_authorized": (
+                config.get("execution_authorization", {}).get("authorized") is True
+            ),
         },
         "next_step": (
             "Install training/native/requirements-optional.txt in an isolated Python environment, then rerun --preflight."
             if not preflight_ok else
-            "Review this report; use --execute only in a separately approved training window."
+            "Preflight is read-only. Keep training disabled; a separate owner-approved training window is required before any execution."
         ),
     }
 

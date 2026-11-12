@@ -62,6 +62,7 @@ class FirstTrainingPreflightTests(unittest.TestCase):
                 "self_declared_fixture_metadata_only_no_external_rights_check",
             )
             self.assertFalse(result["safety"]["training_started"])
+            self.assertFalse(result["safety"]["training_execution_authorized"])
             self.assertTrue(result["safety"]["read_only"])
             self.assertFalse(output_path.exists())
 
