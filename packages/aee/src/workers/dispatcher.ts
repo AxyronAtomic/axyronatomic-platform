@@ -56,13 +56,16 @@ function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknow
     if (typeof input !== "object" || Object.getPrototypeOf(input) !== Object.prototype) {
       throw new Error("invalid_worker_event_payload");
     }
+    if (Object.getOwnPropertySymbols(input).length) throw new Error("invalid_worker_event_payload");
+    const ownKeys = Reflect.ownKeys(input);
+    if (ownKeys.some((key) => typeof key !== "string")) throw new Error("invalid_worker_event_payload");
     const output: Record<string, unknown> = {};
-    for (const key of Object.keys(input)) {
+    for (const key of ownKeys as string[]) {
       if (key === "__proto__" || key === "prototype" || key === "constructor") {
         throw new Error("invalid_worker_event_payload");
       }
       const descriptor = Object.getOwnPropertyDescriptor(input, key);
-      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable || !descriptor.configurable && !descriptor.writable) {
         throw new Error("invalid_worker_event_payload");
       }
       bytes += key.length * 3;
