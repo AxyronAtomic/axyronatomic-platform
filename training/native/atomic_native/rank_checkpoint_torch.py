@@ -193,17 +193,63 @@ def prepare_rank_local_restore(
                 raise ValueError(f"rank_snapshot_stream_identity_mismatch:{key}")
         if actual["windows_consumed"] != expected["windows_consumed"]:
             raise ValueError("rank_snapshot_stream_cursor_mismatch")
-    # Validate that the complete rank-local payload can be restored before
-    # exposing it to a caller that may proceed with model/optimizer mutation.
+    # Validate the complete rank-local payload shape before exposing it to
+    # any caller that may mutate model/optimizer/scheduler or process state.
     rng = snapshot.get("rng")
-    if not isinstance(rng, Mapping) or not isinstance(rng.get("cuda_states", []), list):
+    if not isinstance(rng, Mapping):
         raise ValueError("rank_snapshot_rng_missing")
-    if not isinstance(rng.get("python_state"), list):
+    python_state = rng.get("python_state")
+    if (
+        not isinstance(python_state, list) or len(python_state) != 3
+        or isinstance(python_state[0], bool) or not isinstance(python_state[0], int)
+        or not isinstance(python_state[1], list) or not python_state[1]
+        or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in python_state[1])
+        or (python_state[2] is not None and (
+            isinstance(python_state[2], bool)
+            or not isinstance(python_state[2], (int, float))
+            or not math.isfinite(python_state[2])
+        ))
+    ):
         raise ValueError("rank_snapshot_python_rng_invalid")
-    if not isinstance(rng.get("numpy_state"), Mapping):
+    numpy_state = rng.get("numpy_state")
+    if not isinstance(numpy_state, Mapping):
         raise ValueError("rank_snapshot_numpy_rng_missing")
-    if not isinstance(rng.get("torch_cpu_state"), list) or not isinstance(snapshot.get("data_generator_state"), list):
-        raise ValueError("rank_snapshot_rng_or_generator_missing")
+    keys = numpy_state.get("keys")
+    if (
+        not isinstance(numpy_state.get("algorithm"), str) or not numpy_state["algorithm"]
+        or not isinstance(keys, list) or not keys
+        or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > 0xFFFFFFFF for v in keys)
+        or isinstance(numpy_state.get("position"), bool)
+        or not isinstance(numpy_state.get("position"), int) or numpy_state["position"] < 0
+        or isinstance(numpy_state.get("has_gauss"), bool)
+        or numpy_state.get("has_gauss") not in (0, 1)
+        or isinstance(numpy_state.get("cached_gaussian"), bool)
+        or not isinstance(numpy_state.get("cached_gaussian"), (int, float))
+        or not math.isfinite(numpy_state["cached_gaussian"])
+    ):
+        raise ValueError("rank_snapshot_numpy_rng_invalid")
+    def valid_bytes(value):
+        return (
+            isinstance(value, list) and bool(value)
+            and all(isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 255 for v in value)
+        )
+    if not valid_bytes(rng.get("torch_cpu_state")):
+        raise ValueError("rank_snapshot_torch_cpu_rng_missing")
+    if not valid_bytes(snapshot.get("data_generator_state")):
+        raise ValueError("rank_snapshot_data_generator_missing")
+    cuda_states = rng.get("cuda_states")
+    if not isinstance(cuda_states, list):
+        raise ValueError("rank_snapshot_cuda_rng_invalid")
+    seen_devices = set()
+    for item in cuda_states:
+        if (
+            not isinstance(item, Mapping)
+            or not isinstance(item.get("device"), str) or not item["device"]
+            or item["device"] in seen_devices
+            or not valid_bytes(item.get("state"))
+        ):
+            raise ValueError("rank_snapshot_cuda_rng_invalid")
+        seen_devices.add(item["device"])
     return dict(snapshot)
 
 def _tuplify(value: Any) -> Any:
