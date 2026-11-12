@@ -5,9 +5,6 @@ import type { AppDb } from "@axyron/db";
 import { evaluatePolicyGates, overallGateResult } from "../policies/gates.ts";
 
 function now() { return new Date(); }
-function event(db: AppDb, kind: string, actor: string | null, entityType: string, entityId: string, payload: unknown, severity: "info"|"warn"|"error"="info") {
-  db.insert(aeeEvents).values({ id: randomUUID(), kind, severity, actor, entityType, entityId, payloadJson: JSON.stringify(payload), createdAt: now() }).run();
-}
 
 export function createEvaluation(db: AppDb, actor: string, input: { subjectType: string; subjectId: string; suite: string; metrics?: Record<string, unknown>; score?: number }) {
   const score = input.score ?? (input.metrics && typeof input.metrics.score === "number" ? Number(input.metrics.score) : null);
