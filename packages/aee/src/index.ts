@@ -11,3 +11,4 @@ export * from "./authorization/policy.ts";
 export * from "./authorization/service.ts";
 export * from "./evidence/service.ts";
 export * from "./cycle/service.ts";
+export * from "./workers/registry.ts";
