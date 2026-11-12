@@ -74,6 +74,37 @@ test("read permission is scoped to the admin role and unknown actions are denied
   assert.equal(unknown.reason, "unknown_action_denied");
 });
 
+test("consumption is bound to the exact authorized engine, action, resource and payload", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const request = await service.authorize({
+    actorId: admin, engine: "research", action: "inspect_sources",
+    resource: { type: "aee_research", id: "artifact-1" }, payload: { query: "bounded" },
+    nonce: "bound-consume-1", idempotencyKey: "bound-consume-idem-1",
+  });
+  await assert.rejects(service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "bound-consume-wrong-1",
+    engine: "research", action: "record", resource: { type: "aee_research", id: "artifact-1" },
+    payload: { query: "bounded" },
+  }), (error: unknown) => error instanceof AuthorizationError && error.code === "scope_denied");
+  await assert.rejects(service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "bound-consume-wrong-2",
+    engine: "research", action: "inspect_sources", resource: { type: "aee_research", id: "artifact-2" },
+    payload: { query: "bounded" },
+  }), (error: unknown) => error instanceof AuthorizationError && error.code === "scope_denied");
+  await assert.rejects(service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "bound-consume-wrong-3",
+    engine: "research", action: "inspect_sources", resource: { type: "aee_research", id: "artifact-1" },
+    payload: { query: "changed" },
+  }), (error: unknown) => error instanceof AuthorizationError && error.code === "scope_denied");
+  const consumed = await service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "bound-consume-valid-1",
+    engine: "research", action: "inspect_sources", resource: { type: "aee_research", id: "artifact-1" },
+    payload: { query: "bounded" },
+  });
+  assert.equal(consumed.consumed, true);
+});
+
 test("local writes require a scoped grant and a different human approver", async () => {
   const { harness, service } = setup();
   const requester = harness.addUser(undefined, "admin");

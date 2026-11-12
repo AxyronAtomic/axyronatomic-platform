@@ -1,14 +1,34 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, initState, isPostgresRuntime } from "../lib/state.ts";
-import { contractBackedCore } from "@axyron/aee";
+import { AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
+import { getGovernanceStore } from "../lib/state.ts";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
 
+async function consumeContractAuthorization(input: {
+  requestId: string; actorId: string; nonce: string;
+  engine: "atomic_core" | "memory" | "learning" | "research" | "optimization" | "training" | "experiment" | "evaluation" | "evolution" | "recovery";
+  action: string; resource: { type: string; id: string }; payload?: Record<string, unknown>;
+}) {
+  const authorization = new AuthorizationService(await getGovernanceStore());
+  const result = await authorization.consumeForAction(input);
+  if (!result.consumed) throw new AuthorizationError("request_not_pending");
+  return result;
+}
+
+
+
 function unavailableResponse(c: any, error: unknown) {
+  if (error instanceof AuthorizationError) {
+    const status = error.code === "permission_denied" || error.code === "scope_denied" ? 403
+      : error.code === "request_not_found" ? 404 : 409;
+    return c.json({ ok: false, error: error.code }, status);
+  }
   const message = error instanceof Error ? error.message : String(error);
   if (message === "aee_core_disabled") {
     return c.json({ ok: false, error: message }, 409);
@@ -24,10 +44,20 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
   const parsed = z.object({
     mode: z.enum(["disabled", "advisory", "guarded"]),
     policyProfile: z.string().min(3).max(80).optional(),
-  }).safeParse(body);
+    authorizationRequestId: z.string().min(1).max(200),
+    authorizationNonce: z.string().min(8).max(200),
+  }).strict().safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
+    const authorizationPayload = {
+      mode: parsed.data.mode,
+      ...(parsed.data.policyProfile ? { policyProfile: parsed.data.policyProfile } : {}),
+    };
+    await consumeContractAuthorization({
+      requestId: parsed.data.authorizationRequestId, actorId: String(user.id), nonce: parsed.data.authorizationNonce,
+      engine: "atomic_core", action: "set_mode", resource: { type: "aee_core", id: "core" }, payload: authorizationPayload,
+    });
     const core = await contractBackedCore.setCoreMode(
       getAeeUnitOfWorkFactory(),
       user.id,
@@ -47,12 +77,22 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
     engine: z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]),
     action: z.string().min(2).max(80).regex(/^[a-zA-Z0-9._:-]+$/),
     payload: z.record(z.unknown()).optional(),
-  }).safeParse(body);
+    authorizationRequestId: z.string().min(1).max(200),
+    authorizationNonce: z.string().min(8).max(200),
+  }).strict().safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
+    const actionPayload = parsed.data.payload ?? {};
+    await consumeContractAuthorization({
+      requestId: parsed.data.authorizationRequestId, actorId: String(user.id), nonce: parsed.data.authorizationNonce,
+      engine: parsed.data.engine, action: parsed.data.action,
+      resource: { type: parsed.data.engine === "atomic_core" ? "aee_core" : `aee_${parsed.data.engine}`, id: "core" },
+      payload: actionPayload,
+    });
     const result = await contractBackedCore.coordinateAction(getAeeUnitOfWorkFactory(), {
       ...parsed.data,
+      payload: actionPayload,
       requestedBy: user.id,
       dryRun: true,
     });
@@ -64,6 +104,18 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
 
 aeeContracts.get("/summary", async (c) => {
   try {
+    const user = c.get("user");
+    const authorization = new AuthorizationService(await getGovernanceStore());
+    const nonce = randomUUID();
+    const request = await authorization.authorize({
+      actorId: String(user.id), engine: "atomic_core", action: "summary",
+      resource: { type: "aee_core", id: "core" }, nonce, idempotencyKey: randomUUID(),
+    });
+    if (!request.executionPermitted) throw new AuthorizationError("permission_denied");
+    await consumeContractAuthorization({
+      requestId: request.requestId, actorId: String(user.id), nonce: randomUUID(),
+      engine: "atomic_core", action: "summary", resource: { type: "aee_core", id: "core" },
+    });
     return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
   } catch (error) {
     return unavailableResponse(c, error);

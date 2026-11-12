@@ -91,62 +91,64 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(malformed.status, 400, "malformed JSON must be rejected as a client error");
 
   const update = await app.request("/api/aee/core/state", {
-    method: "POST",
-    headers: user.headers,
+    method: "POST", headers: user.headers,
     body: JSON.stringify({ mode: "advisory", policyProfile: "test-profile" }),
   });
-  assert.equal(update.status, 200);
-  const updateBody = await update.json();
-  assert.equal(updateBody.ok, true);
-  assert.equal(updateBody.core.mode, "advisory");
+  assert.equal(update.status, 400, "contract writes without central authorization must be rejected");
+  assert.equal((await update.json()).error, "invalid_request");
 
   const blockedAction = await app.request("/api/aee/core/actions", {
-    method: "POST",
-    headers: user.headers,
+    method: "POST", headers: user.headers,
     body: JSON.stringify({ engine: "training", action: "real_training", payload: { real: true } }),
   });
-  assert.equal(blockedAction.status, 200);
-  const blockedBody = await blockedAction.json();
-  assert.equal(blockedBody.status, "blocked");
-  assert.equal(blockedBody.overall, "block");
-  assert.equal(blockedBody.integration, "not_attached_to_contract_service");
+  assert.equal(blockedAction.status, 400, "actions without central authorization must be rejected");
+  assert.equal((await blockedAction.json()).error, "invalid_request");
+
+  const actionPayload = { sample: true };
+  const authorizationResponse = await app.request("/api/aee/governance/authorize", {
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources",
+      resource: { type: "aee_research", id: "core" }, payload: actionPayload,
+      nonce: "contract-read-auth-0001", idempotencyKey: "contract-read-auth-idem-0001",
+    }),
+  });
+  assert.equal(authorizationResponse.status, 200);
+  const authorizationBody = await authorizationResponse.json();
+  assert.equal(authorizationBody.authorization.executionPermitted, true);
 
   const localAction = await app.request("/api/aee/core/actions", {
-    method: "POST",
-    headers: user.headers,
-    body: JSON.stringify({ engine: "research", action: "inspect_sources", payload: { sample: true } }),
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources", payload: actionPayload,
+      authorizationRequestId: authorizationBody.authorization.requestId,
+      authorizationNonce: "contract-read-consume-0001",
+    }),
   });
   assert.equal(localAction.status, 200);
   const localBody = await localAction.json();
   assert.equal(localBody.status, "simulated_local");
   assert.equal(localBody.overall, "allow");
 
-  const approvalAction = await app.request("/api/aee/core/actions", {
-    method: "POST",
-    headers: user.headers,
-    body: JSON.stringify({ engine: "training", action: "prepare_training_plan", payload: { planOnly: true } }),
+  const replayedAction = await app.request("/api/aee/core/actions", {
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources", payload: actionPayload,
+      authorizationRequestId: authorizationBody.authorization.requestId,
+      authorizationNonce: "contract-read-consume-0002",
+    }),
   });
-  assert.equal(approvalAction.status, 200);
-  const approvalBody = await approvalAction.json();
-  assert.equal(approvalBody.status, "approval_required");
-  assert.equal(approvalBody.overall, "approval_required");
-  assert.ok(approvalBody.decisions.some((decision: { gate: string; result: string }) =>
-    decision.gate === "budget" && decision.result === "approval_required"),
-  "training-related actions must require budget approval even when no real execution is requested");
+  assert.equal(replayedAction.status, 409, "consumed authorization must not execute twice");
 
   const disable = await app.request("/api/aee/core/state", {
-    method: "POST",
-    headers: user.headers,
-    body: JSON.stringify({ mode: "disabled" }),
+    method: "POST", headers: user.headers, body: JSON.stringify({ mode: "disabled" }),
   });
-  assert.equal(disable.status, 200);
+  assert.equal(disable.status, 400, "sensitive state changes require central grant and approvals");
   const disabledAction = await app.request("/api/aee/core/actions", {
-    method: "POST",
-    headers: user.headers,
+    method: "POST", headers: user.headers,
     body: JSON.stringify({ engine: "research", action: "inspect_sources" }),
   });
-  assert.equal(disabledAction.status, 409);
-  assert.equal((await disabledAction.json()).error, "aee_core_disabled");
+  assert.equal(disabledAction.status, 400);
 
   const persistence = await app.request("/api/aee/persistence", { headers: user.headers });
   assert.equal(persistence.status, 200);

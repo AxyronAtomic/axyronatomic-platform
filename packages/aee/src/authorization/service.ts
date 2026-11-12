@@ -551,6 +551,32 @@ export class AuthorizationService {
     });
   }
 
+  async consumeForAction(input: ConsumeInput & {
+    engine: GovernanceEngineId;
+    action: string;
+    resource: ResourceScope;
+    payload?: Record<string, unknown>;
+  }): Promise<{ consumed: boolean; requestId: string; reason: string }> {
+    const requestId = requiredString(input.requestId, "request_id", 1, 200);
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const engine = requiredString(input.engine, "engine", 1, 40);
+    const action = normalizeAction(requiredString(input.action, "action", 2, 120));
+    const resourceType = requiredString(input.resource?.type, "resource_type", 1, 120);
+    const resourceId = requiredString(input.resource?.id, "resource_id", 1, 200);
+    const payloadHash = hashCanonical(input.payload ?? {});
+    const request = await this.store.transaction((tx) => tx.getAuthorizationRequest(requestId));
+    if (!request) throw new AuthorizationError("request_not_found");
+    if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
+    if (
+      request.engine !== engine ||
+      request.action !== action ||
+      request.resourceType !== resourceType ||
+      request.resourceId !== resourceId ||
+      request.payloadHash !== payloadHash
+    ) throw new AuthorizationError("scope_denied");
+    return this.consume({ requestId, actorId, nonce: input.nonce });
+  }
+
   async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
     const requestId = requiredString(input.requestId, "request_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);

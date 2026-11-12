@@ -171,3 +171,14 @@
 
 ## Status statement
 Implementation and local/controlled validation were hardened for evidence identity/provenance, PG/SQLite migration parity (including 0011→0012 upgrade), attestation reuse protection, and route bypass hardening for the legacy AEE module. This does **not** constitute production authorization, external independent evidence verification, real autonomous engine execution, or production readiness.
+
+
+## 9. Contract API central authorization integration (2026-11-12)
+
+- The AEE core action route requires a one-time authorization request created through the governance API and consumes it immediately before coordination.
+- Consumption is bound to the exact engine, normalized action, resource type/id, and canonical payload hash. A request for another operation or altered payload is rejected.
+- Core mode changes require a matching atomic_core set_mode authorization request and therefore follow the sensitive-action grant and two-approval policy.
+- The core summary records and consumes a server-generated read authorization request.
+- Missing credentials fail schema validation; mismatched scope is denied; consumed request replay is rejected. Real-effect policy remains denied centrally.
+- This integrates the contract route with the local central governance service. It does not create production IAM, external identity attestation, distributed execution authorization, or production readiness.
+- VPS validation pending: run focused authorization/API suites and full workspace checks against this commit. The GitHub editing operation did not execute tests.
