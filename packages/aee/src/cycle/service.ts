@@ -201,6 +201,23 @@ export class CycleService {
       return { kind: "advance" as const, cycle, definition };
     });
 
+    const definition = preflight.kind === "advance" ? preflight.definition : null;
+    // Validate read-only completion evidence before consuming the one-time
+    // authorization. Failed preconditions must not burn an otherwise valid grant.
+    if (definition?.action === "finalize") {
+      if (!this.evidence) throw new CycleError("evidence_verification_required");
+      const evidenceId = input.evidenceId;
+      const artifactId = input.artifactId;
+      const commitSha = input.commitSha;
+      if (!evidenceId || !artifactId || !commitSha) throw new CycleError("evidence_verification_required");
+      await this.evidence.requireVerified({
+        evidenceId,
+        targetArtifactId: artifactId,
+        targetCommitSha: commitSha,
+        minimumClass: input.minimumEvidenceClass ?? "integration",
+      });
+    }
+
     if (!this.authorization) throw new CycleError("authorization_required");
     if (!input.authorizationRequestId || !input.authorizationNonce) throw new CycleError("authorization_required");
     const authorizationPayload: Record<string, unknown> = { cycleId, action, stepKey, cost };
@@ -220,21 +237,6 @@ export class CycleService {
 
     if (preflight.kind === "recover") {
       return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, now);
-    }
-
-    const definition = preflight.definition;
-    if (definition.action === "finalize") {
-      if (!this.evidence) throw new CycleError("evidence_verification_required");
-      const evidenceId = input.evidenceId;
-      const artifactId = input.artifactId;
-      const commitSha = input.commitSha;
-      if (!evidenceId || !artifactId || !commitSha) throw new CycleError("evidence_verification_required");
-      await this.evidence.requireVerified({
-        evidenceId,
-        targetArtifactId: artifactId,
-        targetCommitSha: commitSha,
-        minimumClass: input.minimumEvidenceClass ?? "integration",
-      });
     }
 
     try {
