@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+import stat
 import time
 import tempfile
 import uuid
@@ -363,15 +364,8 @@ def _atomic_replace(path, writer):
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, path)
-        # Persist the directory entry where supported.
-        try:
-            directory_fd = os.open(directory, os.O_RDONLY)
-            try:
-                os.fsync(directory_fd)
-            finally:
-                os.close(directory_fd)
-        except OSError:
-            pass
+        # A successful return promises the directory entry was synced.
+        _fsync_directory(directory)
     except Exception:
         try:
             os.unlink(temporary_path)
@@ -380,14 +374,13 @@ def _atomic_replace(path, writer):
         raise
 
 def _fsync_directory(directory):
+    """Persist directory-entry changes; surface failures instead of claiming durability."""
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    directory_fd = os.open(directory, flags)
     try:
-        directory_fd = os.open(directory, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
-    except OSError:
-        pass
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
 
 
 def _publish_checkpoint_pointer(path, generation_path):
@@ -428,7 +421,21 @@ def _checkpoint_artifact_paths(path):
     generation_root = os.path.abspath(os.path.join(directory, expected_directory))
     if os.path.commonpath((os.path.abspath(generation_path), generation_root)) != generation_root:
         raise ValueError("checkpoint_generation_pointer_outside_store")
-    return generation_path, generation_path + ".manifest.json", normalized
+    generation_name = os.path.basename(normalized)
+    if not generation_name.startswith(os.path.basename(path) + ".") or not generation_name.endswith(".pt"):
+        raise ValueError("checkpoint_generation_filename_invalid")
+    manifest_path = generation_path + ".manifest.json"
+    try:
+        root_mode = os.lstat(generation_root).st_mode
+        payload_mode = os.lstat(generation_path).st_mode
+        manifest_mode = os.lstat(manifest_path).st_mode
+    except OSError as exc:
+        raise ValueError("checkpoint_generation_artifact_missing_or_unreadable") from exc
+    if not stat.S_ISDIR(root_mode):
+        raise ValueError("checkpoint_generation_store_must_be_directory")
+    if not stat.S_ISREG(payload_mode) or not stat.S_ISREG(manifest_mode):
+        raise ValueError("checkpoint_generation_artifact_not_regular")
+    return generation_path, manifest_path, normalized
 
 
 def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
@@ -564,6 +571,8 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
     generation_directory_name = "." + checkpoint_name + ".generations"
     generation_directory = os.path.join(checkpoint_directory, generation_directory_name)
     os.makedirs(generation_directory, exist_ok=True)
+    # Persist a newly created generation directory before publishing files inside it.
+    _fsync_directory(checkpoint_directory)
     generation_name = checkpoint_name + "." + uuid.uuid4().hex + ".pt"
     generation_path = os.path.join(generation_directory, generation_name)
 
