@@ -659,6 +659,15 @@ export function createSqliteGovernanceStore(sqlite: Database.Database): Governan
   };
 }
 
+/**
+ * Bind governance repositories to a caller-owned PostgreSQL transaction.
+ * The caller MUST have issued BEGIN and MUST commit/rollback and release the
+ * same client after all domain repositories finish their work.
+ */
+export function createPostgresGovernanceTransaction(client: pg.PoolClient): GovernanceTransaction {
+  return createTransaction(postgresConnection(client));
+}
+
 export function createPostgresGovernanceStore(pool: pg.Pool): GovernanceStore {
   return {
     transaction: async <T>(work: (tx: GovernanceTransaction) => Promise<T>) => {
