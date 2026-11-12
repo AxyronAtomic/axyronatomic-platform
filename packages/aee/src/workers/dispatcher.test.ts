@@ -100,6 +100,21 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   assert.equal(calls.acknowledged, 1);
 });
 
+test("worker route registration fails closed without durable receipt delivery", () => {
+  const { outbox } = fakeOutbox();
+  const memoryStore = {
+    assertWorker: async () => {}, put: async () => ({} as never),
+    get: async () => null, list: async () => [],
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore);
+  assert.throws(
+    () => dispatcher.registerForWorker(
+      "worker-30", "training_operations", "training.monitor.completed", async () => {},
+    ),
+    /worker_receipt_store_unavailable/,
+  );
+});
+
 test("dispatcher rejects invalid lease and retry settings before claiming events", () => {
   const { outbox } = fakeOutbox();
   assert.throws(() => new AeeWorkerEventDispatcher(outbox, { leaseMs: 0 }), /invalid_dispatcher_options/);
