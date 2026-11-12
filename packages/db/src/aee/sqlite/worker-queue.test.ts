@@ -196,3 +196,17 @@ test("expired queued SQLite tasks are dead-lettered instead of remaining permane
     assert.equal(record?.assignment, null);
   } finally { f.close(); }
 });
+
+test("SQLite failed tasks past their deadline are dead-lettered immediately", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("expired-after-handler-failure"), 3);
+    const assignment = f.queue.claim(worker.id, now, 30_000)!;
+    assert.ok(assignment);
+    f.queue.fail("expired-after-handler-failure", assignment, "handler_timeout",
+      new Date(now.getTime() + 60_001));
+    const record = f.queue.getTask("expired-after-handler-failure");
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "handler_timeout");
+  } finally { f.close(); }
+});
