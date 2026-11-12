@@ -130,6 +130,35 @@ export class CycleService {
     this.evidence = options.evidence;
   }
 
+  private assertCreateRequestMatches(existing: CycleRecord, input: CreateCycleInput, actorId: string): void {
+    const requestedCorrelationId = input.correlationId;
+    const originalTimeoutMs = existing.timeoutAt.getTime() - existing.createdAt.getTime();
+    if (existing.createdBy !== actorId
+      || existing.budget.maxSteps !== input.maxSteps
+      || existing.budget.maxCost !== input.maxCost
+      || originalTimeoutMs !== input.timeoutMs
+      || (requestedCorrelationId !== undefined && existing.correlationId !== requestedCorrelationId)) {
+      throw new CycleError("idempotency_conflict");
+    }
+  }
+
+  async validateCreate(input: CreateCycleInput): Promise<void> {
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const idempotencyKey = requiredString(input.idempotencyKey, "idempotency_key", 8, 200);
+    if (!Number.isSafeInteger(input.maxSteps) || input.maxSteps < 1 || input.maxSteps > 1000
+      || !Number.isSafeInteger(input.maxCost) || input.maxCost < 1 || input.maxCost > 1_000_000
+      || !Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1_000 || input.timeoutMs > 24 * 60 * 60_000) {
+      throw new CycleError("invalid_request");
+    }
+    if (input.correlationId) requiredString(input.correlationId, "correlation_id", 8, 200);
+    await this.store.transaction(async (tx) => {
+      const actor = await tx.getActor(actorId);
+      if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
+      const existing = await tx.findCycleByIdempotency(actorId, idempotencyKey);
+      if (existing) this.assertCreateRequestMatches(existing, input, actorId);
+    });
+  }
+
   async create(input: CreateCycleInput): Promise<CycleRecord> {
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const idempotencyKey = requiredString(input.idempotencyKey, "idempotency_key", 8, 200);
@@ -143,7 +172,10 @@ export class CycleService {
       const actor = await tx.getActor(actorId);
       if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
       const existing = await tx.findCycleByIdempotency(actorId, idempotencyKey);
-      if (existing) return existing;
+      if (existing) {
+        this.assertCreateRequestMatches(existing, input, actorId);
+        return existing;
+      }
       const cycle: CycleRecord = {
         id: this.nextId(),
         correlationId,
