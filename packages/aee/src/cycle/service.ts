@@ -280,9 +280,11 @@ export class CycleService {
       action: "cycle_advance",
       resource: { type: "aee_core", id: "core" },
       payload: authorizationPayload,
-      // The cycle's unique (cycleId, stepKey) transition is the durable
-      // idempotency boundary. This permits retry after authorization was
-      // consumed but the optimistic cycle write did not commit.
+      // This only permits the authorization service's consumed-grant replay
+      // behavior. The cycle transition is persisted in a later transaction;
+      // its unique (cycleId, stepKey) key deduplicates an already-written
+      // transition but cannot recover a crash before that write. Cross-store
+      // atomicity/journaling is required before this path can dispatch workers.
       allowConsumedReplay: true,
     });
     if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
