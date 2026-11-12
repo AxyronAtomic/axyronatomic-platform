@@ -1,5 +1,6 @@
 import {
   AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -105,6 +106,11 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
     throw new Error("invalid_worker_definition");
   }
   const descriptors = Object.getOwnPropertyDescriptors(value);
+  const expectedKeys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"];
+  if (Object.keys(descriptors).length !== expectedKeys.length
+    || Object.keys(descriptors).some((key) => !expectedKeys.includes(key))) {
+    throw new Error("invalid_worker_definition");
+  }
   const read = (key: keyof AeeWorkerDefinition): unknown => {
     const descriptor = descriptors[key];
     if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
@@ -140,7 +146,8 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
   };
   if (typeof id !== "string" || !id.trim()
     || typeof name !== "string" || !name.trim()
-    || typeof team !== "string" || !team.trim()
+    || typeof team !== "string"
+    || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
     || typeof specialty !== "string" || !specialty.trim()
     || !["read_only", "proposal", "controlled_write"].includes(String(risk))) {
     throw new Error("invalid_worker_definition");
@@ -149,7 +156,8 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
   const safeProhibited = copyList(prohibited, "invalid_worker_prohibitions");
   if (safeCapabilities.some((capability) =>
     !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
-    || REQUIRED_PROHIBITIONS.some((capability) => !safeProhibited.includes(capability))) {
+    || safeProhibited.length !== REQUIRED_PROHIBITIONS.length
+    || REQUIRED_PROHIBITIONS.some((capability, index) => safeProhibited[index] !== capability)) {
     throw new Error("invalid_worker_definition");
   }
   return {
