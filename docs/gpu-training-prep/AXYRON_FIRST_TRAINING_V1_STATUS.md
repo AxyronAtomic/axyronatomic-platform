@@ -232,3 +232,10 @@ La configuración de primera corrida usa 4 capas, ancho 256, MoE 4 routed + 1 sh
 - Added regression coverage for eight invalid input combinations in `tests/model-native/test_readiness.py`.
 - Implementation and tests are committed but intentionally not executed yet under the agreed 5–10 percentage-point validation cadence.
 - This tightens preflight correctness; it does not establish actual GPU availability, memory fit for a real model, OnlineGPU compatibility, or training readiness.
+
+## Addendum — separar preparación de entrenamiento, reanudación y publicación
+
+- La auditoría detectó que `ready_for_gpu_training` dependía de un checkpoint existente y de artefactos de publicación/evaluación. Eso impedía declarar preparado un primer entrenamiento nuevo, porque esos artefactos solo pueden existir después de entrenar.
+- El informe ahora calcula tres gates independientes: `ready_for_gpu_training` (runtime CUDA y memoria medida), `ready_for_resume` (integridad y metadatos del checkpoint) y `ready_for_publication` (métricas y artefactos de release).
+- Se añadieron pruebas para garantizar que un entorno GPU válido puede estar listo para una corrida nueva sin checkpoint ni artefactos de publicación, mientras la reanudación y publicación permanecen bloqueadas.
+- Las pruebas nuevas aún no se han ejecutado. Esto corrige la lógica del informe; no valida una GPU real, OnlineGPU, el ajuste de memoria del modelo ni autoriza entrenamiento.
