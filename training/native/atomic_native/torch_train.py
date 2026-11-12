@@ -666,6 +666,11 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     if not isinstance(step, int) or step < 0:
         raise ValueError("invalid_checkpoint_step")
 
+    # A strict training resume must restore every stateful training component.
+    # Reject an incomplete caller setup before mutating model/optimizer objects.
+    if strict_resume and optimizer is None:
+        raise ValueError("resume_requires_optimizer")
+
     # critical states - no silent continuation
     for req in ("model_state", "optimizer_state", "config"):
         _require_checkpoint_field(payload, req)
@@ -717,14 +722,23 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         raise ValueError("resume_requires_training_config_in_strict_mode")
 
     stored_precision = stored_training.get("precision", "fp32")
-    # Scheduler: required restorable state when scheduler instance provided
+    # Scheduler/scaler state is part of the checkpoint's declared critical state.
+    # Strict resume must neither silently discard a saved scheduler nor invent one
+    # when the checkpoint says that no scheduler was used.
+    critical_state = payload.get("critical_state") or {}
+    scheduler_required = bool(critical_state.get("scheduler_required"))
+    if strict_resume and scheduler_required and scheduler is None:
+        raise ValueError("resume_requires_scheduler")
     if scheduler is not None:
         if payload.get("scheduler_state") is None:
             if strict_resume:
                 raise ValueError("resume_missing_scheduler_state")
             recovery_warnings.append("scheduler_state_missing_scheduler_reinitialized")
+    elif strict_resume and payload.get("scheduler_state") is not None:
+        raise ValueError("resume_requires_scheduler")
+
     # Scaler required when precision/config requires fp16 grad scaling.
-    scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16")
+    scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16") or bool(critical_state.get("grad_scaler_required"))
     if scaler_required:
         if scaler is None:
             raise ValueError("resume_requires_grad_scaler")
