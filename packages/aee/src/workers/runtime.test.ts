@@ -94,8 +94,7 @@ test("runtime isolates queued payloads from caller and handler mutation", async 
 
 test("runtime rejects non-JSON payload values before persisting a task", () => {
   const instance = runtime();
-  const task = makeTask("task-invalid-payload");
-  task.payload = { unsafe: new Date() };
+  const task = { ...makeTask("task-invalid-payload"), payload: { unsafe: new Date() } };
   assert.throws(() => instance.enqueue(task), /invalid_task_payload/);
   assert.equal(instance.getTask("task-invalid-payload"), null);
 });
