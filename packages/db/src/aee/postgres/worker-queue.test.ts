@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AeeWorkerDefinition, AeeWorkerTask } from "@axyron/aee-contracts";
-import { createPostgresAeeWorkerQueue, transitionPostgresAeeWorkerStatusInTransaction } from "./worker-queue.ts";
+import { createPostgresAeeWorkerQueue, enqueuePostgresAeeWorkerTaskInTransaction, transitionPostgresAeeWorkerStatusInTransaction } from "./worker-queue.ts";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
 
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
@@ -55,6 +55,41 @@ test("caller-owned worker transition does not control transaction boundaries", a
   assert.ok(statements.every((sql) => !/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)/i.test(sql)));
   assert.match(statements[0], /FOR UPDATE/);
   assert.match(statements[1], /WHERE id=\$3 AND status=\$4/);
+});
+
+test("caller-owned task enqueue preserves the outer transaction boundary and exact task identity", async () => {
+  const statements: string[] = [];
+  const task = makeTask("task-transactional-enqueue");
+  const client = {
+    async query(sql: string, values?: unknown[]) {
+      statements.push(sql);
+      if (sql.startsWith("SELECT * FROM aee_worker_tasks")) {
+        return {
+          rows: [{
+            task_json: JSON.stringify(task),
+            status: "queued",
+            attempts: 0,
+            max_attempts: Number(values ? 3 : 3),
+            worker_id: null,
+            assigned_at_ms: null,
+            lease_expires_at_ms: null,
+            fencing_token: null,
+            result_json: null,
+            last_error: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+  };
+  const result = await enqueuePostgresAeeWorkerTaskInTransaction(client as never, task, 3);
+  assert.equal(result.task.id, task.id);
+  assert.equal(result.status, "queued");
+  assert.equal(statements.length, 2);
+  assert.match(statements[0], /ON CONFLICT\\(id\\) DO NOTHING/);
+  assert.match(statements[1], /FOR UPDATE/);
+  assert.ok(statements.every((sql) => !/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)/i.test(sql)));
 });
 
 test("PostgreSQL worker queue migration is present and ordered after AEE governance", () => {
