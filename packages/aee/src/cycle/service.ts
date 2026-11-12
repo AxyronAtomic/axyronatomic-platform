@@ -172,6 +172,11 @@ export class CycleService {
       if (!transition) return null;
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
+      await this.assertActor(tx, cycle, actorId);
+      if (transition.actor !== actorId) throw new CycleError("actor_not_allowed");
+      if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
+        throw new CycleError("invalid_transition");
+      }
       return { cycle, transition };
     });
     if (existing) return { cycle: existing.cycle, transition: existing.transition, idempotent: true, output: existing.transition.output };
@@ -214,7 +219,7 @@ export class CycleService {
     if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
 
     if (preflight.kind === "recover") {
-      return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, now);
+      return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, now);
     }
 
     const definition = preflight.definition;
@@ -241,10 +246,10 @@ export class CycleService {
         if (terminal(cycle)) throw new CycleError("cycle_terminal");
         if (cycle.status === "paused") throw new CycleError("cycle_paused");
         if (!["recovering", "decided"].includes(cycle.state) && now > cycle.timeoutAt) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", now);
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId, now);
         }
         if (!["recovering", "decided"].includes(cycle.state) && (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", now);
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, now);
         }
         const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, definition.output, now);
         const nextStatus = definition.to === "completed" ? "completed" as const : cycle.status;
@@ -268,7 +273,13 @@ export class CycleService {
           const transition = await tx.findCycleTransition(cycleId, stepKey);
           if (!transition) return null;
           const cycle = await tx.getCycle(cycleId);
-          return cycle ? { cycle, transition } : null;
+          if (!cycle) return null;
+          await this.assertActor(tx, cycle, actorId);
+          if (transition.actor !== actorId) throw new CycleError("actor_not_allowed");
+          if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
+            throw new CycleError("invalid_transition");
+          }
+          return { cycle, transition };
         });
         if (raced) {
           return { cycle: raced.cycle, transition: raced.transition, idempotent: true, output: raced.transition.output };
@@ -293,9 +304,10 @@ export class CycleService {
     actorId: string,
     stepKey: string,
     reason: CycleErrorCode,
+    requestedAction: string,
     now: Date,
   ): Promise<CycleResult> {
-    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, now));
+    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, requestedAction, actorId, now));
   }
 
   private async recoverInTransaction(
@@ -303,9 +315,11 @@ export class CycleService {
     cycle: CycleRecord,
     stepKey: string,
     reason: CycleErrorCode,
+    requestedAction: string,
+    actorId: string,
     now: Date,
   ): Promise<CycleResult> {
-    const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, "recovering", "failure", "recovery", cycle.createdBy, reason, { error: reason }, now);
+    const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, "recovering", "failure", "recovery", actorId, `${reason}:${requestedAction}`, { error: reason, requestedAction }, now);
     const updated = await tx.updateCycle(cycle.id, cycle.version, {
       state: "recovering", status: "active", lastError: reason, updatedAt: now,
     });
