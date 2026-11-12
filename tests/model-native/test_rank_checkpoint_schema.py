@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(ROOT, 'training', 'native'))
 from atomic_native.rank_checkpoint import (
     RANK_SNAPSHOT_FORMAT,
     validate_rank_snapshot_bundle,
+    select_rank_snapshot,
 )
 
 
@@ -136,6 +137,35 @@ class RankCheckpointSchemaTests(unittest.TestCase):
                 ValueError, "rank_snapshot_python_rng_invalid"
             ):
                 validate_rank_snapshot_bundle(value)
+
+    def test_selects_only_exact_runtime_rank_snapshot(self):
+        value = bundle()
+        selected = select_rank_snapshot(
+            value, rank=1, world_size=2, backend="gloo", strategy="ddp",
+            topology_fingerprint="a" * 64, step=12,
+        )
+        self.assertEqual(selected["rank"], 1)
+
+    def test_rejects_runtime_topology_step_and_rank_mismatch(self):
+        cases = [
+            ({"world_size": 3}, "world_size"),
+            ({"backend": "nccl"}, "backend"),
+            ({"strategy": "fsdp"}, "strategy"),
+            ({"topology_fingerprint": "f" * 64}, "topology_fingerprint"),
+            ({"step": 13}, "step"),
+            ({"rank": 2}, "invalid_rank"),
+        ]
+        for overrides, expected in cases:
+            args = {
+                "rank": 0, "world_size": 2, "backend": "gloo", "strategy": "ddp",
+                "topology_fingerprint": "a" * 64, "step": 12,
+            }
+            args.update(overrides)
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(
+                ValueError, f"rank_bundle_runtime_.*{expected}" if expected != "invalid_rank"
+                else "rank_bundle_runtime_invalid_rank"
+            ):
+                select_rank_snapshot(bundle(), **args)
 
     def test_validation_does_not_mutate_input(self):
         value = bundle()
