@@ -93,3 +93,10 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   assert.deepEqual(actors, ["worker-30", "worker-30", "worker-30"]);
   assert.equal(calls.acknowledged, 1);
 });
+
+test("dispatcher rejects invalid lease and retry settings before claiming events", () => {
+  const { outbox } = fakeOutbox();
+  assert.throws(() => new AeeWorkerEventDispatcher(outbox, { leaseMs: 0 }), /invalid_dispatcher_options/);
+  assert.throws(() => new AeeWorkerEventDispatcher(outbox, { batchSize: 101 }), /invalid_dispatcher_options/);
+  assert.throws(() => new AeeWorkerEventDispatcher(outbox, { retryMaxMs: 10, retryBaseMs: 20 }), /invalid_dispatcher_options/);
+});
