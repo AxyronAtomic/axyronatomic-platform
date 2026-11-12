@@ -48,6 +48,23 @@ test("a replay with any changed immutable binding fails closed", () => {
   }
 });
 
+test("authorization binding presence and absence cannot be substituted on replay", () => {
+  const unauthenticatedReceipt = { ...receipt, authorizationBindingHash: null };
+  const unauthenticatedIdentity = { ...identity, authorizationBindingHash: null };
+  assert.equal(
+    assertAeeOperationReplayCompatible(unauthenticatedReceipt, unauthenticatedIdentity),
+    unauthenticatedReceipt,
+  );
+  assert.throws(
+    () => assertAeeOperationReplayCompatible(receipt, unauthenticatedIdentity),
+    AeeOperationReplayConflict,
+  );
+  assert.throws(
+    () => assertAeeOperationReplayCompatible(unauthenticatedReceipt, identity),
+    AeeOperationReplayConflict,
+  );
+});
+
 test("replay validation does not mutate the receipt", () => {
   const before = structuredClone(receipt);
   assertAeeOperationReplayCompatible(receipt, identity);
