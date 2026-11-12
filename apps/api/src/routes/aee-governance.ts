@@ -57,6 +57,26 @@ async function services() {
   return { store, authorization, evidence, cycle };
 }
 
+async function consumeCycleControlAuthorization(input: {
+  authorization: AuthorizationService;
+  requestId: string;
+  actorId: string;
+  nonce: string;
+  action: "cycle_create" | "cycle_advance" | "cycle_pause" | "cycle_resume" | "cycle_cancel";
+  payload: Record<string, unknown>;
+}) {
+  const result = await input.authorization.consumeForAction({
+    requestId: input.requestId,
+    actorId: input.actorId,
+    nonce: input.nonce,
+    engine: "atomic_core",
+    action: input.action,
+    resource: { type: "aee_core", id: "core" },
+    payload: input.payload,
+  });
+  if (!result.consumed) throw new AuthorizationError("request_not_pending");
+}
+
 aeeGovernance.get("/policies", async (c) => {
   try {
     return c.json({ ok: true, policies: AuthorizationService.listPolicies() });
@@ -293,9 +313,16 @@ aeeGovernance.post("/cycles", async (c) => {
       maxSteps: z.number().int().min(1).max(1000),
       maxCost: z.number().int().min(1).max(1000000),
       timeoutMs: z.number().int().min(1000).max(86400000),
-    }).parse(await c.req.json());
-    const { cycle } = await services();
-    const record = await cycle.create({ actorId: String(user.id), ...body });
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
+    }).strict().parse(await c.req.json());
+    const { cycle, authorization } = await services();
+    const { authorizationRequestId, authorizationNonce, ...cycleInput } = body;
+    await consumeCycleControlAuthorization({
+      authorization, requestId: authorizationRequestId, actorId: String(user.id),
+      nonce: authorizationNonce, action: "cycle_create", payload: cycleInput,
+    });
+    const record = await cycle.create({ actorId: String(user.id), ...cycleInput });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -319,15 +346,21 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
       action: z.string().min(2).max(120),
       stepKey: z.string().min(8).max(200),
       cost: z.number().int().min(0).max(10000).optional(),
-      authorizationRequestId: z.string().min(1).max(200).optional(),
-      authorizationNonce: z.string().min(8).max(200).optional(),
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
       evidenceId: z.string().min(1).max(200).optional(),
       artifactId: z.string().min(1).max(200).optional(),
       commitSha: z.string().length(40).optional(),
       minimumEvidenceClass: z.enum(["unit", "integration", "production"]).optional(),
-    }).parse(await c.req.json());
-    const { cycle } = await services();
-    const result = await cycle.advance({ cycleId: c.req.param("id"), actorId: String(user.id), ...body });
+    }).strict().parse(await c.req.json());
+    const { cycle, authorization } = await services();
+    const { authorizationRequestId, authorizationNonce, ...advanceInput } = body;
+    await consumeCycleControlAuthorization({
+      authorization, requestId: authorizationRequestId, actorId: String(user.id),
+      nonce: authorizationNonce, action: "cycle_advance",
+      payload: { cycleId: c.req.param("id"), ...advanceInput },
+    });
+    const result = await cycle.advance({ cycleId: c.req.param("id"), actorId: String(user.id), ...advanceInput });
     return c.json({ ok: true, ...result });
   } catch (error) {
     return governanceError(c, error);
@@ -337,8 +370,17 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
 aeeGovernance.post("/cycles/:id/pause", async (c) => {
   try {
     const user = c.get("user") as any;
-    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
-    const { cycle } = await services();
+    const body = z.object({
+      reason: z.string().min(3).max(500),
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
+    }).strict().parse(await c.req.json());
+    const { cycle, authorization } = await services();
+    await consumeCycleControlAuthorization({
+      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
+      nonce: body.authorizationNonce, action: "cycle_pause",
+      payload: { cycleId: c.req.param("id"), reason: body.reason },
+    });
     const record = await cycle.pause({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
@@ -349,8 +391,17 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
 aeeGovernance.post("/cycles/:id/resume", async (c) => {
   try {
     const user = c.get("user") as any;
-    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
-    const { cycle } = await services();
+    const body = z.object({
+      reason: z.string().min(3).max(500),
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
+    }).strict().parse(await c.req.json());
+    const { cycle, authorization } = await services();
+    await consumeCycleControlAuthorization({
+      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
+      nonce: body.authorizationNonce, action: "cycle_resume",
+      payload: { cycleId: c.req.param("id"), reason: body.reason },
+    });
     const record = await cycle.resume({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
@@ -361,8 +412,17 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
 aeeGovernance.post("/cycles/:id/cancel", async (c) => {
   try {
     const user = c.get("user") as any;
-    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
-    const { cycle } = await services();
+    const body = z.object({
+      reason: z.string().min(3).max(500),
+      authorizationRequestId: z.string().min(1).max(200),
+      authorizationNonce: z.string().min(8).max(200),
+    }).strict().parse(await c.req.json());
+    const { cycle, authorization } = await services();
+    await consumeCycleControlAuthorization({
+      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
+      nonce: body.authorizationNonce, action: "cycle_cancel",
+      payload: { cycleId: c.req.param("id"), reason: body.reason },
+    });
     const record = await cycle.cancel({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
