@@ -72,7 +72,22 @@ Expected status: `DRY_RUN_NO_TRAINING_STARTED`. The report explicitly says not t
 start training in the current window. Do not treat the dry-run's next action as
 permission to execute.
 
-## 4. Send back the evidence
+## 4. Training execution remains locked
+
+The runner fails closed when called with `--execute` unless **both** conditions are met:
+
+1. The config contains `execution_authorization.authorized: true` and a non-empty
+   `authorization_reference` documenting the separately approved window.
+2. The operator supplies `--confirm-training-window` for that invocation.
+
+The repository config currently sets `authorized: false`. Therefore an execution
+attempt is rejected before importing the trainer or creating output artifacts.
+The additional CUDA confirmation remains separate and is still required for GPU use.
+Do not edit this authorization or pass the confirmation flag without a new,
+explicitly approved training window. This gate does not authorize paid compute,
+deployment, or weight publication.
+
+## 5. Send back the evidence
 
 Share the complete JSON output and any error text from steps 2 and 3. Do not send
 `.env`, credentials, access tokens, private keys, or other secrets.
