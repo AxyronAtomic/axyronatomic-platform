@@ -497,3 +497,14 @@ Changed selection to locate exactly one validated snapshot whose explicit `rank`
 **Boundary:** this is a pure selection correctness fix. The helper remains unconnected to the trainer's restore path; model/optimizer/scheduler preflight and rank-local RNG/generator/stream-cursor restoration are still outstanding. DDP/FSDP resume remains blocked. Test authored, not executed.
 
 **Progress accounting:** first-training experimental preparation advances from 93% to **94%** for the explicit rank-identity lookup correction and regression coverage. No training, GPU, VPS validation or deployment occurred.
+
+
+## Rank-local restore preflight helper (2026-11-12)
+
+Added `prepare_rank_local_restore` to `rank_checkpoint_torch.py`. It first delegates to the validated exact-rank selector (including step/topology identity), then checks that the checkpoint stream cursor matches the expected immutable source fingerprint, stream-plan hash, tokenizer hash and sequence length, and that the consumed-window cursor matches exactly. It rejects unexpected/missing stream cursors and malformed top-level RNG/generator payload shapes before returning a detached snapshot.
+
+Added adapter tests for a matching rank/stream preflight and rejection of a changed source fingerprint. These are authored tests only; they have not been executed.
+
+**Important limitation:** the helper is not yet called by `torch_train.py`; it does not perform framework-specific RNG tensor construction, restore the dataset iterator, or coordinate distributed restore. The trainer's current load path still restores model/optimizer/scheduler through its existing loader and distributed resume remains explicitly blocked. Do not enable DDP/FSDP resume based on this helper alone.
+
+**Progress accounting:** first-training experimental preparation advances from 94% to **95%** for the new rank-local pre-mutation preflight helper and focused regression cases. No tests were executed, no training/GPU/VPS/deployment occurred.
