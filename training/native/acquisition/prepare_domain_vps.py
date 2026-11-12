@@ -15,6 +15,7 @@ import re
 import shutil
 import sys
 import zipfile
+from datetime import datetime
 from collections import Counter
 from pathlib import Path
 
@@ -59,6 +60,71 @@ def rows(path: Path):
             if not isinstance(value, dict):
                 raise ValueError(f"jsonl_record_must_be_object:{path.name}:{line_no}")
             yield line_no, value
+
+
+
+def validate_approval_ledger(ledger_path: Path, corpus_path: Path, eval_path: Path) -> dict:
+    """Validate per-record review linkage; this does not prove reviewer identity or legal sufficiency."""
+    ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+    if not isinstance(ledger, dict) or ledger.get("format") != "axyron-human-approval-ledger-v1":
+        raise ValueError("unsupported_or_missing_approval_ledger_format")
+    entries = ledger.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError("approval_ledger_entries_must_be_list")
+    indexed = {}
+    for index, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict):
+            raise ValueError(f"approval_ledger_entry_must_be_object:{index}")
+        required = ("id", "role", "approval_reference", "decision", "reviewer", "reviewed_at",
+                    "content_sha256", "source", "license", "provenance", "authorization",
+                    "evidence_uri", "evidence_sha256")
+        missing = [key for key in required if not isinstance(entry.get(key), str) or not entry[key].strip()]
+        if missing:
+            raise ValueError(f"approval_ledger_entry_missing_fields:{index}:{missing}")
+        if entry["role"] not in {"training", "evaluation"} or entry["decision"] != "APPROVED":
+            raise ValueError(f"approval_ledger_entry_not_approved_or_invalid_role:{index}")
+        if not re.fullmatch(r"[a-f0-9]{64}", entry["content_sha256"]):
+            raise ValueError(f"approval_ledger_invalid_content_sha256:{index}")
+        if not re.fullmatch(r"[a-f0-9]{64}", entry["evidence_sha256"]):
+            raise ValueError(f"approval_ledger_invalid_evidence_sha256:{index}")
+        if not re.match(r"^(https://|urn:|record:)", entry["evidence_uri"], re.I):
+            raise ValueError(f"approval_ledger_invalid_evidence_uri:{index}")
+        try:
+            reviewed_at = datetime.fromisoformat(entry["reviewed_at"].replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"approval_ledger_invalid_reviewed_at:{index}") from exc
+        if reviewed_at.tzinfo is None:
+            raise ValueError(f"approval_ledger_reviewed_at_requires_timezone:{index}")
+        key = (entry["role"], entry["id"])
+        if key in indexed:
+            raise ValueError(f"approval_ledger_duplicate_record:{entry['role']}:{entry['id']}")
+        indexed[key] = entry
+
+    expected = {}
+    for role, input_path, text_field in (("training", corpus_path, "text"), ("evaluation", eval_path, None)):
+        for line_no, row in rows(input_path):
+            content = row[text_field] if text_field else row["prompt"] + "\n" + row["completion"]
+            digest = hashlib.sha256(normalize_text(content).encode("utf-8")).hexdigest()
+            key = (role, row.get("id"))
+            entry = indexed.get(key)
+            if entry is None:
+                raise ValueError(f"approval_ledger_entry_missing:{role}:{row.get('id')}:line={line_no}")
+            for field in ("approval_reference", "source", "license", "provenance", "authorization"):
+                if entry[field] != row.get(field):
+                    raise ValueError(f"approval_ledger_mismatch:{role}:{row.get('id')}:{field}")
+            if entry["content_sha256"] != digest:
+                raise ValueError(f"approval_ledger_content_hash_mismatch:{role}:{row.get('id')}")
+            if row.get("human_approval_status") != "APPROVED":
+                raise ValueError(f"row_approval_does_not_match_ledger:{role}:{row.get('id')}")
+            expected[key] = True
+    if set(indexed) != set(expected):
+        extras = sorted(f"{role}:{record_id}" for role, record_id in set(indexed) - set(expected))
+        raise ValueError(f"approval_ledger_contains_unmatched_entries:{extras[:10]}")
+    return {"ledger_entries": len(indexed),
+            "training_entries": sum(1 for role, _ in indexed if role == "training"),
+            "evaluation_entries": sum(1 for role, _ in indexed if role == "evaluation"),
+            "linkage": "RECORD_HASH_AND_METADATA_MATCHED",
+            "reviewer_identity_and_legal_sufficiency": "NOT_VERIFIED"}
 
 
 def validate_inputs(corpus_path: Path, eval_path: Path) -> dict:
@@ -148,6 +214,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", required=True, type=Path, help="Human-reviewed authorized corpus JSONL")
     parser.add_argument("--evaluation", required=True, type=Path, help="Independent human-reviewed evaluation JSONL")
+    parser.add_argument("--approval-ledger", required=True, type=Path, help="Per-record human approval evidence ledger JSON")
     parser.add_argument("--output", required=True, type=Path, help="New output directory; must not be input/corpus")
     parser.add_argument("--vocab-size", type=int, default=8192)
     parser.add_argument("--seed", type=int, default=42)
@@ -155,6 +222,7 @@ def main() -> int:
 
     corpus = args.corpus.expanduser().resolve(strict=True)
     evaluation = args.evaluation.expanduser().resolve(strict=True)
+    approval_ledger = args.approval_ledger.expanduser().resolve(strict=True)
     output = args.output.expanduser().resolve()
     if not corpus.is_file() or not evaluation.is_file():
         raise SystemExit("corpus_and_evaluation_must_be_files")
@@ -168,7 +236,9 @@ def main() -> int:
 
     report = {"format": "axyron-domain-vps-preparation-v1", "status": "PREPARING"}
     report["input_validation"] = validate_inputs(corpus, evaluation)
-    report["input_sha256"] = {"corpus": sha256_file(corpus), "evaluation": sha256_file(evaluation)}
+    report["approval_ledger_validation"] = validate_approval_ledger(approval_ledger, corpus, evaluation)
+    report["input_sha256"] = {"corpus": sha256_file(corpus), "evaluation": sha256_file(evaluation),
+                              "approval_ledger": sha256_file(approval_ledger)}
 
     prepared = output / "prepared"
     prepared.mkdir()
