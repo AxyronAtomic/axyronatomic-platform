@@ -261,3 +261,43 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
   assert.equal(invoked, 0);
   assert.equal(calls.acknowledged, 1);
 });
+
+
+test("dispatcher refuses to acknowledge a handler result after its outbox lease expires", async () => {
+  const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
+  let currentTime = new Date("2035-01-01T00:00:01.000Z");
+  let acknowledgements = 0;
+  let releasedAt: Date | null = null;
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+      expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    } }),
+    complete: async () => {},
+    release: async (_lease: unknown, at: Date) => { releasedAt = at; },
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => { acknowledgements += 1; },
+    acknowledgeCompletedAndAcknowledge: async () => { acknowledgements += 1; },
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, { now: () => new Date(currentTime) }, memoryStore,
+    receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => {
+      currentTime = new Date("2035-01-01T00:02:00.000Z");
+    },
+  );
+  const summary = await dispatcher.dispatchOnce("lease-expiry-test");
+  assert.equal(summary.delivered, 0);
+  assert.equal(summary.retried, 1);
+  assert.equal(acknowledgements, 0);
+  assert.equal(releasedAt?.toISOString(), "2035-01-01T00:02:00.000Z");
+  assert.match(calls.retryError, /worker_outbox_lease_expired/);
+});
