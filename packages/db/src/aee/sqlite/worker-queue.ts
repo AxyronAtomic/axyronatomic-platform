@@ -96,7 +96,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       sqlite.prepare(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES(?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET team=excluded.team, definition_json=excluded.definition_json,
-        status=excluded.status, updated_at_ms=excluded.updated_at_ms`)
+        updated_at_ms=excluded.updated_at_ms`)
         .run(definition.id, definition.team, encode(definition), status, timestamp, timestamp);
     },
     setWorkerStatus(workerId, status, now = new Date()) {
