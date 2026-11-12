@@ -32,10 +32,10 @@ DOMAINS = {"software_engineering", "cybersecurity_defensive", "reasoning"}
 CORPUS_FIELDS = ("id", "text", "source", "license", "provenance", "authorization", "domain", "group_id")
 EVAL_FIELDS = ("id", "domain", "prompt", "completion", "source", "license", "provenance", "authorization", "group_id")
 SECRET_PATTERNS = (
-    re.compile(r"(?i)api[_-]?key\\s*[:=]\\s*\\S{12,}"),
+    re.compile(r"(?i)api[_-]?key\s*[:=]\s*\S{12,}"),
     re.compile(r"(?i)-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
-    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(r"sk-[A-Za-z0-9]{20,}"),
+    re.compile(r"(?i)gh[pousr]_[A-Za-z0-9]{20,}"),
+    re.compile(r"(?i)sk-[A-Za-z0-9]{20,}"),
 )
 
 
