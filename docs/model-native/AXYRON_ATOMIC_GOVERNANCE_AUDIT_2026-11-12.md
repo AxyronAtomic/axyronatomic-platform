@@ -238,3 +238,11 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - The active-actor lookup now occurs before the idempotency lookup, so suspended/blocked actors are rejected consistently on both first creation and retries.
 - Regression coverage extends the suspended-creator scenario to resume and replaying the original create idempotency key. These tests are authored but intentionally **not executed yet**, following the agreed 5–10 percentage-point development batches.
 - No production data, deployment, training run, or GPU resource was touched.
+
+## Finalization authorization precondition hardening (follow-up)
+
+- Review found that `CycleService.advance` consumed the one-time `cycle_advance` authorization before checking whether the finalization evidence existed and was verified.
+- The finalization evidence check is read-only, so it now runs before authorization consumption. Missing or invalid evidence no longer burns a valid one-time authorization; the transition still cannot execute without both verified evidence and consumed authorization.
+- Added a regression test that advances a cycle to `decided`, attempts finalization without evidence, and verifies the authorization-consumption count does not increase and the cycle remains unchanged.
+- This test is committed but not executed yet. No production deployment or data change occurred.
+
