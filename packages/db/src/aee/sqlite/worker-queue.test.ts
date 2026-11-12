@@ -147,3 +147,23 @@ test("SQLite worker retirement refuses active leases", () => {
     assert.equal(f.queue.getTask(assignment.taskId)?.status, "leased");
   } finally { f.close(); }
 });
+
+
+test("legacy SQLite setWorkerStatus cannot bypass the guarded lifecycle graph", () => {
+  const f = fixture();
+  try {
+    f.queue.setWorkerStatus(worker.id, "suspended", now);
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+    assert.throws(
+      () => f.queue.setWorkerStatus(worker.id, "retired", now),
+      /invalid_worker_status_transition/,
+    );
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+  } finally { f.close(); }
+});
