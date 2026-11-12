@@ -109,6 +109,7 @@ test("PostgreSQL queue persists tasks, fences expired claims and rejects stale c
     assert.equal((await queue.claim(worker.id, now, 100)), null);
     const expiredAt = new Date(now.getTime() + 101);
     assert.equal(await queue.reapExpired(expiredAt), 1);
+    assert.equal(await queue.reapExpired(expiredAt), 0, "recovery is idempotent");
     const second = await queue.claim(worker.id, expiredAt, 100);
     assert.ok(second);
     assert.ok(second.fencingToken > first.fencingToken);
@@ -116,6 +117,46 @@ test("PostgreSQL queue persists tasks, fences expired claims and rejects stale c
     await queue.complete(id, second, { ok: true }, new Date(expiredAt.getTime() + 1));
     assert.equal((await queue.getTask(id))?.status, "completed");
   });
+});
+
+test("PostgreSQL queue recovery commits both reaper passes atomically", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      if (sql.startsWith("UPDATE aee_worker_tasks")) {
+        return { rows: [], rowCount: 2 };
+      }
+      return { rows: [], rowCount: null };
+    },
+    release() { statements.push("RELEASE"); },
+  };
+  const pool = { async connect() { return client; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  assert.equal(await queue.reapExpired(now), 4);
+  assert.equal(statements[0], "BEGIN");
+  assert.equal(statements.filter(sql => sql.startsWith("UPDATE aee_worker_tasks")).length, 2);
+  assert.equal(statements.at(-2), "COMMIT");
+  assert.equal(statements.at(-1), "RELEASE");
+});
+
+test("PostgreSQL queue recovery rolls back both reaper passes when the second update fails", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      if (sql.includes("task_deadline_expired")) throw new Error("simulated_deadline_reaper_failure");
+      return { rows: [], rowCount: 1 };
+    },
+    release() { statements.push("RELEASE"); },
+  };
+  const pool = { async connect() { return client; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.reapExpired(now), /simulated_deadline_reaper_failure/);
+  assert.equal(statements[0], "BEGIN");
+  assert.equal(statements.at(-2), "ROLLBACK");
+  assert.equal(statements.at(-1), "RELEASE");
+  assert.ok(!statements.includes("COMMIT"));
 });
 
 test("PostgreSQL queue respects worker suspension and retry dead-letter limits", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
