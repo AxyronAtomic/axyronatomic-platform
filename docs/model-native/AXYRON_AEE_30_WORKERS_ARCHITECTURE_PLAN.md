@@ -292,3 +292,26 @@ Therefore the repository currently has two distinct transaction abstractions. Th
 6. Add parity tests proving rollback and crash recovery across both database adapters.
 
 This finding narrows Phase 1: the audit must map transaction ownership and adapter wiring in runtime composition, not only compare interface definitions.
+
+
+## 18. Follow-up audit — runtime wiring and legacy phase persistence (2026-11-12)
+
+Inspection of `packages/aee/src/index.ts`, `packages/aee/src/engines/registry.ts`, `packages/aee/src/engines/phases.ts`, `packages/db/src/index.ts` and `packages/db/src/runtime.ts` reveals a second integration boundary beyond the separate GovernanceStore and AeeUnitOfWork contracts:
+
+- The AEE package entrypoint exports the governance/cycle services, registry and phase helpers, but does not itself construct or inject the SQLite/PostgreSQL AEE UoW factory or GovernanceStore.
+- The DB package exports both AEE UoW factories and both GovernanceStore adapters, but the inspected AEE entrypoint does not demonstrate a single runtime composition root that wires them together.
+- The legacy `phases.ts` helpers accept a synchronous Drizzle `AppDb` handle and issue direct inserts. For example, evaluation/research/optimization create a domain row and then append an event as separate statements, without an explicit transaction wrapper in those helpers.
+- These legacy helpers therefore must not be treated as implementations of the new UoW-backed worker task/event lifecycle. A process interruption between the domain insert and event insert can leave incomplete audit/event history unless the caller wraps both statements in a transaction.
+- The Optimization Engine currently has a local proposal/list surface (`createOptimizationProposal` / `listOptimizationProposals`); its registry description explicitly says proposals are local and changes are not applied automatically. This is not a persistent optimization worker/service with governed task execution.
+- `fullPhaseStatus` explicitly reports `realServiceValidated:false`, `realTraining:false`, `realDeploy:false`, `realPublish:false` and `productionPromotion:false`. Those flags correctly prevent interpreting local phase helpers as production capability.
+
+### Required Phase 1 completion items
+
+1. Locate and document every actual application composition root that instantiates AEE services, DB adapters and HTTP routes; trace whether SQLite and PostgreSQL select matching adapter pairs.
+2. Verify whether any caller wraps legacy phase domain+event writes in a shared Drizzle transaction. If not, either add an explicit transaction boundary or deprecate those helpers in favor of UoW-backed services before workers consume them.
+3. Define one canonical runtime factory that injects a matched governance store, AEE UoW and durable dispatch/outbox adapter. Reject partial or mixed-database wiring at startup.
+4. Decide whether the future worker scheduler uses a dedicated orchestration UoW or a transactional outbox. Do not dispatch from the legacy phase helper path.
+5. Implement Optimization Engine persistence through the canonical UoW, including proposal lifecycle, evidence links, policy decisions, audit/event records and human approval boundaries. Keep applying optimizations blocked until the separate authorization/evidence gates are satisfied.
+6. Add adapter parity tests for domain row + event atomicity, runtime wiring, PostgreSQL/SQLite selection, rollback and crash recovery.
+
+**Audit status:** this is source inspection, not a runtime integration test. The exact application composition root and all route callers remain to be traced; no worker runtime or optimization execution service was implemented in this step.
