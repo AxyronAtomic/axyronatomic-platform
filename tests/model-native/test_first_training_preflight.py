@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "training" / "native"))
 
 from atomic_native.config import MODEL_NAME
-from atomic_native.first_training import DEFAULT_CONFIG, DEFAULT_OUTPUT, ROOT, _plan, _preflight, _read_json
+from atomic_native.first_training import (
+    DEFAULT_CONFIG, DEFAULT_OUTPUT, ROOT, _plan, _preflight, _read_json,
+    _require_training_authorization,
+)
 
 
 class FirstTrainingPreflightTests(unittest.TestCase):
@@ -70,6 +73,27 @@ class FirstTrainingPreflightTests(unittest.TestCase):
         self.assertEqual(result["status"], "DRY_RUN_NO_TRAINING_STARTED")
         self.assertIn("No training action permitted", result["next_action"])
         self.assertNotIn("--execute", result["next_action"])
+
+    def test_execution_is_locked_without_separately_approved_window(self):
+        config = _read_json(DEFAULT_CONFIG)
+        self.assertFalse(config["execution_authorization"]["authorized"])
+        with self.assertRaisesRegex(
+            RuntimeError, "training_execution_locked_no_approved_training_window"
+        ):
+            _require_training_authorization(config, confirm_training_window=True)
+
+    def test_execution_requires_explicit_confirmation_even_when_config_is_authorized(self):
+        config = {
+            "execution_authorization": {
+                "authorized": True,
+                "authorization_reference": "owner-approved-window-2026-12",
+            }
+        }
+        with self.assertRaisesRegex(
+            RuntimeError, "training_execution_requires_explicit_window_confirmation"
+        ):
+            _require_training_authorization(config, confirm_training_window=False)
+        _require_training_authorization(config, confirm_training_window=True)
 
     def test_missing_fixture_authorization_basis_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
