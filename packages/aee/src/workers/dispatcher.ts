@@ -52,7 +52,18 @@ export class AeeWorkerEventDispatcher {
       now?: () => Date;
     } = {},
     private readonly memoryStore?: AeeWorkerMemoryStore,
-  ) {}
+  ) {
+    const leaseMs = options.leaseMs ?? 30_000;
+    const batchSize = options.batchSize ?? 20;
+    const retryBaseMs = options.retryBaseMs ?? 1_000;
+    const retryMaxMs = options.retryMaxMs ?? 60_000;
+    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+      || !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 100
+      || !Number.isSafeInteger(retryBaseMs) || retryBaseMs < 0
+      || !Number.isSafeInteger(retryMaxMs) || retryMaxMs < retryBaseMs) {
+      throw new Error("invalid_dispatcher_options");
+    }
+  }
 
   register(team: AeeWorkerTeam, topic: string, handler: AeeWorkerEventHandler): void {
     if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
@@ -84,6 +95,7 @@ export class AeeWorkerEventDispatcher {
   async dispatchOnce(owner: string): Promise<AeeWorkerDispatchSummary> {
     if (!owner.trim()) throw new Error("invalid_dispatch_owner");
     const now = this.options.now?.() ?? new Date();
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_dispatch_time");
     const leaseMs = this.options.leaseMs ?? 30_000;
     const batchSize = this.options.batchSize ?? 20;
     const claimed = await this.outbox.claim(owner, now, leaseMs, batchSize);
