@@ -107,6 +107,10 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
     seen_ids = set()
     record_count = 0
     authorization_basis = config.get("data", {}).get("authorization_basis")
+    authorization_basis_present = (
+        isinstance(authorization_basis, str) and bool(authorization_basis.strip())
+    )
+    authorization_claims_match = authorization_basis_present
     digest = hashlib.sha256()
     with corpus_path.open("rb") as handle:
         for line_number, raw in enumerate(handle, start=1):
@@ -128,8 +132,10 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
             if row["id"] in seen_ids:
                 raise ValueError(f"duplicate_corpus_document_id:{row['id']}")
             seen_ids.add(row["id"])
-            if authorization_basis and row["authorization"] != authorization_basis:
-                raise ValueError(f"corpus_authorization_basis_mismatch:{line_number}")
+            if not authorization_basis_present or row["authorization"] != authorization_basis:
+                authorization_claims_match = False
+                if authorization_basis_present:
+                    raise ValueError(f"corpus_authorization_basis_mismatch:{line_number}")
             record_count += 1
 
     if record_count < 3:
@@ -195,7 +201,12 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
             "records": record_count,
             "sha256": digest.hexdigest(),
             "authorization_basis": authorization_basis,
-            "authorization_verified": bool(authorization_basis),
+            "authorization_basis_present": authorization_basis_present,
+            "authorization_claims_match": authorization_claims_match,
+            "authorization_verified": False,
+            "authorization_verification_scope": (
+                "self_declared_fixture_metadata_only_no_external_rights_check"
+            ),
             "production_corpus": False,
         },
         "output": {"path": str(output_dir), "status": output_status},
