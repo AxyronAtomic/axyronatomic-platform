@@ -100,3 +100,26 @@ test("dispatcher rejects invalid lease and retry settings before claiming events
   assert.throws(() => new AeeWorkerEventDispatcher(outbox, { batchSize: 101 }), /invalid_dispatcher_options/);
   assert.throws(() => new AeeWorkerEventDispatcher(outbox, { retryMaxMs: 10, retryBaseMs: 20 }), /invalid_dispatcher_options/);
 });
+
+test("worker-bound dispatcher uses durable receipt and skips completed redelivery", async () => {
+  const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
+  const receiptCalls = { claim: 0, complete: 0, release: 0 };
+  const receipts = {
+    claim: async () => { receiptCalls.claim += 1; return { status: "completed" as const }; },
+    complete: async () => { receiptCalls.complete += 1; },
+    release: async () => { receiptCalls.release += 1; },
+  };
+  const memoryStore = {
+    assertWorker: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never);
+  let invoked = 0;
+  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", async () => { invoked += 1; });
+  const summary = await dispatcher.dispatchOnce("receipt-test");
+  assert.equal(summary.delivered, 1);
+  assert.equal(receiptCalls.claim, 1);
+  assert.equal(receiptCalls.complete, 0);
+  assert.equal(invoked, 0);
+  assert.equal(calls.acknowledged, 1);
+});
