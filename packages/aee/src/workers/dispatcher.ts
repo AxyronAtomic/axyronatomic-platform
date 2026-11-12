@@ -113,6 +113,7 @@ export class AeeWorkerEventDispatcher {
       let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
+        if (registration.workerId && !this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (registration.workerId) await this.memoryStore!.assertWorker(registration.workerId, team);
         const memory = registration.workerId
           ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
