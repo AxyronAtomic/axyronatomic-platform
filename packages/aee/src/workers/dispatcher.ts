@@ -47,11 +47,24 @@ function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknow
       if (Object.getPrototypeOf(input) !== Array.prototype || Object.getOwnPropertySymbols(input).length) {
         throw new Error("invalid_worker_event_payload");
       }
-      const keys = Object.keys(input);
-      if (keys.length !== input.length || keys.some((key, index) => key !== String(index))) {
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      const length = descriptors.length?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > MAX_EVENT_PAYLOAD_NODES) {
         throw new Error("invalid_worker_event_payload");
       }
-      return input.map((entry) => visit(entry, depth + 1));
+      const keys = Object.keys(descriptors).filter((key) => key !== "length");
+      if (keys.length !== length || keys.some((key) => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= length)) {
+        throw new Error("invalid_worker_event_payload");
+      }
+      const copy: unknown[] = [];
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = descriptors[String(index) as keyof typeof descriptors];
+        if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+          throw new Error("invalid_worker_event_payload");
+        }
+        copy.push(visit(descriptor.value, depth + 1));
+      }
+      return copy;
     }
     if (typeof input !== "object" || Object.getPrototypeOf(input) !== Object.prototype) {
       throw new Error("invalid_worker_event_payload");
