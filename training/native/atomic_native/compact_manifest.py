@@ -284,15 +284,25 @@ def _record_from_line(raw: bytes, line_number: int, defaults: dict) -> dict:
         if not isinstance(merged[field], str):
             raise ValueError(f"corpus_field_must_be_string:{line_number}:{field}")
     validate_corpus_metadata(merged)
+    group_id = None
+    if "group_id" in merged:
+        if not isinstance(merged["group_id"], str):
+            raise ValueError(f"corpus_group_id_must_be_non_empty_string:{line_number}")
+        group_id = merged["group_id"].strip()
+        if not group_id:
+            raise ValueError(f"corpus_group_id_must_be_non_empty_string:{line_number}")
     text = normalize_text(merged["text"])
     if len(text) < 4:
         return {}
-    return {
+    row = {
         "id": merged["id"], "text": text, "source": merged["source"],
         "license": merged["license"], "provenance": merged["provenance"],
         "authorization": merged["authorization"], "sha256": sha256_text(text),
         "_declared_sha256": merged.get("sha256"),
     }
+    if group_id is not None:
+        row["group_id"] = group_id
+    return row
 
 
 def _dedup_database(path: str) -> sqlite3.Connection:
@@ -348,7 +358,7 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
                 row.pop("_declared_sha256", None)
                 _remember(connection, "id", row["id"], line_number)
                 _remember(connection, "text", row["sha256"], line_number)
-                target = _assign_split(row["id"], split, seed)
+                target = _assign_split(row.get("group_id", row["id"]), split, seed)
                 payload = (json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
                 handles[target].write(payload)
                 hashes[target].update(payload)
@@ -391,7 +401,7 @@ def ingest_jsonl_compact(path: str, out_dir: str, *, seed: int = 42,
             "provenance": {
                 "input_path": os.path.basename(path),
                 "ingest_tool": "atomic-native-dataset",
-                "split_policy": "sha256-seeded-id-threshold",
+                "split_policy": "sha256-seeded-group-id-or-document-id-threshold",
                 "duplicate_policy": "reject-exact-id-and-text",
                 "defaults_keys": sorted(defaults),
             },
@@ -444,7 +454,7 @@ def _scan_split(manifest: dict, split: str, base_dir: str,
                 raise ValueError(f"corpus_record_hash_mismatch:{record_id}")
             _remember(connection, "id", record_id, line_number)
             _remember(connection, "text", row["sha256"], line_number)
-            expected_split = _assign_split(record_id, tuple(manifest["split_ratios"]), manifest["seed"])
+            expected_split = _assign_split(row.get("group_id", record_id), tuple(manifest["split_ratios"]), manifest["seed"])
             if expected_split != split:
                 raise ValueError(f"compact_record_assigned_to_wrong_split:{split}:{record_id}")
             records += 1
