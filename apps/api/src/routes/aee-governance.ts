@@ -32,7 +32,7 @@ function governanceError(c: any, error: unknown) {
   if (error instanceof CycleError) {
     const status = error.code === "cycle_not_found" ? 404
       : error.code === "actor_not_allowed" ? 403
-      : error.code === "invalid_transition" || error.code === "cycle_terminal" || error.code === "cycle_paused" || error.code === "cycle_canceled" || error.code === "cycle_timeout" || error.code === "cycle_budget_exhausted" || error.code === "cycle_concurrency_conflict" || error.code === "authorization_not_consumed" || error.code === "evidence_verification_required" ? 409
+      : error.code === "idempotency_conflict" || error.code === "invalid_transition" || error.code === "cycle_terminal" || error.code === "cycle_paused" || error.code === "cycle_canceled" || error.code === "cycle_timeout" || error.code === "cycle_budget_exhausted" || error.code === "cycle_concurrency_conflict" || error.code === "authorization_not_consumed" || error.code === "evidence_verification_required" ? 409
       : 400;
     return c.json({ ok: false, error: error.code }, status);
   }
