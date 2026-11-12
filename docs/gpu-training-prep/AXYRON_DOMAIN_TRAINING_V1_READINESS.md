@@ -58,3 +58,6 @@ Corrected the registry's defensive-cybersecurity key from `defensive_cybersecuri
 ## Notebook entrypoint and split audit
 
 Verified against the current native trainer that `train_from_manifest` exists in `atomic_native.torch_train`, accepts the compact manifest and supplied train-only tokenizer, and marks corpus verification only through the protected manifest flow. The compact ingester assigns records using `group_id` (or document ID when absent), and its verifier recomputes that assignment. Updated the notebook introduction to match the enforced eight-field training schema and nine-field independent evaluation schema. This is source inspection and documentation alignment, not a Colab runtime execution.
+## Per-split domain coverage gate
+
+After compact-manifest creation and integrity verification, the Colab notebook now streams each split and confirms every record retains a canonical domain and non-empty group ID. It requires at least 70 training records per domain and at least one validation and test record per domain before proceeding. This catches hash-based group assignment imbalance before tokenizer fitting or GPU training. No runtime execution or corpus acquisition is claimed.
