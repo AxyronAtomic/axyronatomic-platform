@@ -90,3 +90,6 @@ The notebook does not re-acquire documents, revalidate/promote candidate sources
 ## 7. Scope and architecture guardrails
 
 The current T4 run remains a compact experimental domain-training configuration (6 layers, width 384, 4 routed + 1 shared experts, top-2 routed experts, 512 training context / 2,048 configured maximum, 3,000 steps). It is not the future 250B/125K target architecture. This change must not be represented as completing that target or as proof of production capability.
+
+
+Filesystem safety: `prepare_domain_vps.py` requires the approval ledger to be a regular file and completes corpus, evaluation, and ledger validation before creating the output directory. Rejected inputs do not leave a partially initialized output directory.
