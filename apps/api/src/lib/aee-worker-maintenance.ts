@@ -6,7 +6,10 @@ import {
   AeeWorkerMaintenanceRunner,
   registerAeeWorkerCatalog,
   AuthorizationService,
+  type AeeWorkerDispatchAuthorizer,
 } from "@axyron/aee";
+import type { AeeWorkerCapability, AeeWorkerTeam } from "@axyron/aee-contracts";
+import type { AeeOutboxEvent } from "@axyron/db";
 import {
   createPostgresAeeOutbox,
   createPostgresAeeWorkerDeliveryCoordinator,
@@ -129,6 +132,73 @@ export async function enqueueApiAeeWorkerTask(
  * Consume the exact approved completion authorization and commit the task
  * completion plus outbox event on the same PostgreSQL transaction.
  */
+export interface AeeWorkerDispatchApprovalReference {
+  requestId: string;
+  actorId: string;
+  nonce: string;
+}
+export type ResolveAeeWorkerDispatchApproval = (input: {
+  workerId: string;
+  eventId: string;
+  team: AeeWorkerTeam;
+  topic: string;
+  requiredCapability: AeeWorkerCapability;
+}) => Promise<AeeWorkerDispatchApprovalReference | null>;
+
+/**
+ * Resolves a human-approved, event-scoped dispatch request and consumes it
+ * durably before the dispatcher may claim a worker receipt or invoke a handler.
+ * The approval payload is bound to worker, event, team, topic and capability.
+ */
+export function createApiAeeWorkerDispatchAuthorizer(
+  pool: PgPool,
+  authorization: AuthorizationService,
+  resolveApproval: ResolveAeeWorkerDispatchApproval,
+): AeeWorkerDispatchAuthorizer {
+  return async ({ workerId, event, team, requiredCapability }) => {
+    const approval = await resolveApproval({
+      workerId,
+      eventId: event.id,
+      team,
+      topic: event.topic,
+      requiredCapability,
+    });
+    if (!approval) return false;
+    const payload = {
+      workerId,
+      eventId: event.id,
+      team,
+      topic: event.topic,
+      requiredCapability,
+    };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const tx = createPostgresGovernanceTransaction(client);
+      const consumed = await authorization.consumeForActionInTransaction(tx, {
+        requestId: approval.requestId,
+        actorId: approval.actorId,
+        nonce: approval.nonce,
+        engine: "atomic_core",
+        action: "worker_dispatch",
+        resource: { type: "aee_worker", id: workerId },
+        payload,
+      });
+      if (!consumed.consumed) {
+        await client.query("ROLLBACK");
+        return false;
+      }
+      await client.query("COMMIT");
+      return true;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+}
+
 export async function completeApiAeeWorkerTask(
   pool: PgPool,
   input: PostgresAeeWorkerCompletionInput & {
