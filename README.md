@@ -29,7 +29,7 @@ Proyecto en construcción progresiva desde entorno de desarrollo VPS (sin despli
 
 ## Documentación
 
-[Auditoría y plan de portabilidad Cloud — Fase 9](./docs/PHASE9_CLOUD_PORTABILITY_AUDIT.md) · [Progreso detallado del AEE (2026-11-10)](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md) · [Política de artefactos y publicación en Hugging Face](./docs/model-native/MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [SECURITY.md](./SECURITY.md) · [DEPLOYMENT.md](./DEPLOYMENT.md) · [COSTS.md](./COSTS.md) · [DATABASE.md](./DATABASE.md) · [API.md](./API.md) · [GPU_PROVIDERS.md](./GPU_PROVIDERS.md) · [QVAPAY_INTEGRATION.md](./QVAPAY_INTEGRATION.md) · [TESTING.md](./TESTING.md) · [CHANGELOG.md](./CHANGELOG.md)
+[Auditoría y plan de portabilidad Cloud — Fase 9](./docs/PHASE9_CLOUD_PORTABILITY_AUDIT.md) · [Progreso detallado del AEE (2026-11-10)](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md) · [Arquitectura AEE de 30 trabajadores](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md) · [Política de artefactos y publicación en Hugging Face](./docs/model-native/MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [ROADMAP.md](./ROADMAP.md) · [SECURITY.md](./SECURITY.md) · [DEPLOYMENT.md](./DEPLOYMENT.md) · [COSTS.md](./COSTS.md) · [DATABASE.md](./DATABASE.md) · [API.md](./API.md) · [GPU_PROVIDERS.md](./GPU_PROVIDERS.md) · [QVAPAY_INTEGRATION.md](./QVAPAY_INTEGRATION.md) · [TESTING.md](./TESTING.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 ## Fase 11 — modelo nativo
 
