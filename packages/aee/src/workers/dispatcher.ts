@@ -4,7 +4,6 @@ import {
 } from "@axyron/aee-contracts";
 import type {
   AeeOutboxEvent,
-  AeeOutboxLease,
   PostgresAeeOutbox,
 } from "@axyron/db";
 
