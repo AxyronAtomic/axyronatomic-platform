@@ -363,3 +363,32 @@ Required architectural correction before workers:
 5. Add SQLite and PostgreSQL fault-injection tests at every boundary: after authorization consume, before journal/intent commit, after domain commit, before outbox acknowledgement, and during replay/concurrent duplicate requests.
 
 No worker execution, external side effect, model mutation, or optimization application may be triggered by the current consumed-authorization response alone.
+
+
+## 19. Cycle authorization boundary: confirmed call sequence and failure semantics (2026-11-12)
+
+A targeted source trace of `packages/aee/src/cycle/service.ts`, `packages/aee-contracts/src/governance.ts`, `packages/aee-contracts/src/unit-of-work.ts` and the SQLite/PostgreSQL adapters confirms the following sequence in `CycleService.advance`:
+
+1. Existing-transition replay lookup runs in a GovernanceStore transaction.
+2. Cycle preflight and actor/state/budget checks run in a second GovernanceStore transaction.
+3. Finalization evidence, when applicable, is verified before authorization consumption.
+4. `AuthorizationService.consumeForAction` commits through its own GovernanceStore transaction.
+5. The cycle transition insert and optimistic cycle update then run in a separate GovernanceStore transaction.
+6. A uniqueness/concurrency conflict is reconciled by looking for the already-persisted transition. This is safe for the duplicate-commit case, not for a crash after grant consumption and before transition persistence.
+
+The current `allowConsumedReplay` flag is therefore a retry aid, not a cross-operation atomicity guarantee. If step 4 commits and the process stops before step 5 commits, the grant may be consumed while no transition exists. The existing replay lookup cannot reconstruct a transition that was never durably written. The recovery branch also performs its cycle write after authorization consumption and must be included in the same failure analysis.
+
+### Required design before worker dispatch
+
+- Do not dispatch a worker, enqueue an external job, or emit a success signal on the basis of a consumed grant alone.
+- Introduce a durable operation record keyed by a stable operation/idempotency key, with explicit states such as `authorization_pending`, `authorized`, `committed`, `reconciliation_required`, and terminal denial/failure states. The exact state machine must be reviewed against existing authorization semantics before implementation.
+- Prefer one composite transaction boundary that can atomically update authorization request/grant usage, cycle state/transition, audit/event records, and an outbox row. Both SQLite and PostgreSQL implementations must use one underlying transaction/connection; calling the existing store transaction methods from inside another transaction is not acceptable.
+- If a single transaction boundary cannot be delivered safely in the current architecture, use a durable operation journal with idempotent reconciliation. The journal must make the intermediate state queryable and recoverable after process death; it must not pretend that two independent commits are atomic.
+- Dispatch only from a committed outbox record after the transaction/journal state proves that authorization and the governed operation are durably reconciled. Consumers must be idempotent and fenced against stale leases.
+- Keep evidence verification and other read-only preflight outside the write transaction where safe. Do not perform model calls, network I/O, filesystem work, GPU work or worker execution while holding database transactions.
+
+### Required failure-injection matrix
+
+Test process failure immediately before and after authorization consumption; after grant/request update; before and after cycle transition insertion; before and after cycle version update; before and after outbox insertion; and during reconciliation. Assert that every state is either fully committed and dispatchable, or explicitly recoverable and not dispatchable. Run the same semantic suite against SQLite and PostgreSQL, including concurrent duplicate requests, stale operation retries, changed payload/idempotency conflicts, and database restart between each durable boundary.
+
+**Status:** source-level audit only. No composite transaction, operation journal, outbox dispatcher, worker scheduler or distributed recovery was implemented or runtime-validated by this inspection.
