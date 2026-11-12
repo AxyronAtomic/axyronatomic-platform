@@ -533,3 +533,17 @@ The topology fingerprint inputs intentionally mirror checkpoint-save metadata, i
 Added source-level tests asserting that rank preflight runs before the checkpoint loader and does not invoke the restore mutator. These new tests are authored but have not yet been executed. The earlier 47/47 result does not include these new guardrails or validate the new preflight path at runtime.
 
 No training, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+## Single-process rank-local RNG and generator restore wiring (2026-11-12)
+
+Connected the existing validated `restore_rank_local_rng` adapter to the native trainer's checkpoint-resume path:
+
+- The trainer retains the detached rank snapshot returned by the pre-mutation rank/topology/stream preflight.
+- It first completes `load_training_checkpoint`, including model, optimizer, scheduler and legacy checkpoint RNG restoration.
+- Only after that loader returns successfully does it apply the rank-local Python, NumPy, Torch CPU/CUDA RNG and `torch.Generator` state from the validated snapshot.
+- The existing distributed topology guard still rejects distributed resume before this path; this wiring therefore applies only to currently permitted single-process resumes.
+- Legacy checkpoints without a rank snapshot continue through the prior compatibility path.
+- Added a source-level regression guard asserting that rank-local RNG restoration occurs after successful checkpoint loading.
+
+**Limitations:** this does not restore or validate an active streaming iterator's internal state beyond the existing cursor preflight and deterministic skip-from-start behavior. It does not enable DDP/FSDP resume, coordinate restore failures across ranks, or establish interrupted-vs-uninterrupted training equivalence. Runtime tests for the new ordering have not yet been executed. No training, GPU allocation, VPS validation, Docker operation or deployment was performed.
+
+**Progress accounting:** first-training experimental preparation advances from 97% to **98%** for connecting validated rank-local RNG and generator restoration to the permitted single-process resume path. This is preparation progress, not evidence of a completed training run or distributed-resume readiness.
