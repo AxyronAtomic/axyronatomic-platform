@@ -1228,13 +1228,31 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 "sequence_length": int(config.context_length),
                 "windows_consumed": int(committed_windows_consumed),
             }
-        local_snapshot = capture_rank_local_snapshot(
-            step=int(step), rank=int(distributed_state.rank),
-            world_size=int(distributed_state.world_size), backend=backend_name,
-            strategy=strategy_name, topology_fingerprint=topology_fingerprint,
-            data_generator=data_generator, stream_cursor=stream_cursor,
-        )
-        gathered_snapshots = all_gather_objects(local_snapshot)
+        try:
+            local_capture = {
+                "ok": True,
+                "snapshot": capture_rank_local_snapshot(
+                    step=int(step), rank=int(distributed_state.rank),
+                    world_size=int(distributed_state.world_size), backend=backend_name,
+                    strategy=strategy_name, topology_fingerprint=topology_fingerprint,
+                    data_generator=data_generator, stream_cursor=stream_cursor,
+                ),
+            }
+        except Exception as capture_error:
+            # Report capture failure through the same collective so healthy
+            # peers do not wait forever at all_gather_objects while one rank
+            # has already raised locally.
+            local_capture = {
+                "ok": False,
+                "rank": int(distributed_state.rank),
+                "error": f"{type(capture_error).__name__}:{capture_error}",
+            }
+        gathered_capture_results = all_gather_objects(local_capture)
+        capture_failures = [item for item in gathered_capture_results if not item.get("ok")]
+        if capture_failures:
+            failed_ranks = ",".join(str(item.get("rank")) for item in capture_failures)
+            raise RuntimeError(f"rank_snapshot_capture_failed:ranks={failed_ranks}")
+        gathered_snapshots = [item["snapshot"] for item in gathered_capture_results]
         rank_snapshot_bundle = validate_rank_snapshot_bundle({
             "format": "atomic-rank-snapshot-v1",
             "step": int(step),
