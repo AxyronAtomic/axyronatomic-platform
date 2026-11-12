@@ -12,6 +12,7 @@ import { gpuBridgeWorker } from "./routes/gpu-bridge-worker.ts";
 import { openApiLite } from "./openapi.ts";
 import { system } from "./routes/system.ts";
 import { aeeContracts } from "./routes/aee-contracts.ts";
+import { aeeGovernance } from "./routes/aee-governance.ts";
 import { rateLimit } from "./middleware/rate-limit.ts";
 
 export const app = new Hono();
@@ -32,6 +33,7 @@ app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
 app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
+app.route("/api/aee/governance", aeeGovernance);
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
   integration: (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID) ? "configured" : "pending",

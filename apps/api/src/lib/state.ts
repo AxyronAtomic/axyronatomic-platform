@@ -6,15 +6,19 @@ import {
   closeDbRuntime,
   createSqliteAeeUnitOfWorkFactory,
   createPostgresAeeUnitOfWorkFactory,
+  createSqliteGovernanceStore,
+  createPostgresGovernanceStore,
   type DbRuntime,
   type PostgresAeeUnitOfWorkFactory,
   type SqliteAeeUnitOfWorkFactory,
 } from "@axyron/db";
+import type { GovernanceStore } from "@axyron/aee-contracts";
 
 let runtime: DbRuntime | null = null;
 let initPromise: Promise<DbRuntime> | null = null;
 let sqliteState: ReturnType<typeof createDb> | null = null;
 let aeeUnitOfWorkFactory: SqliteAeeUnitOfWorkFactory | PostgresAeeUnitOfWorkFactory | null = null;
+let governanceStore: GovernanceStore | null = null;
 let runtimeManagedByDbRuntime = false;
 let closePromise: Promise<void> | null = null;
 
@@ -62,6 +66,20 @@ export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory | Postgres
   if (!runtime.sqlite) throw new Error("aee_sqlite_runtime_unavailable");
   aeeUnitOfWorkFactory = createSqliteAeeUnitOfWorkFactory(runtime.sqlite);
   return aeeUnitOfWorkFactory;
+}
+
+export async function getGovernanceStore(): Promise<GovernanceStore> {
+  if (closePromise) throw new Error("database_runtime_closing");
+  if (governanceStore) return governanceStore;
+  const rt = await initState();
+  if (rt.mode === "postgres") {
+    if (!rt.pg) throw new Error("governance_postgres_pool_unavailable");
+    governanceStore = createPostgresGovernanceStore(rt.pg);
+    return governanceStore;
+  }
+  if (!rt.sqlite) throw new Error("governance_sqlite_runtime_unavailable");
+  governanceStore = createSqliteGovernanceStore(rt.sqlite);
+  return governanceStore;
 }
 
 function getSqliteState() {
@@ -131,6 +149,7 @@ export async function closeState(): Promise<void> {
       } finally {
         if (runtime === currentRuntime) {
           aeeUnitOfWorkFactory = null;
+          governanceStore = null;
           sqliteState = null;
           runtime = null;
           runtimeManagedByDbRuntime = false;

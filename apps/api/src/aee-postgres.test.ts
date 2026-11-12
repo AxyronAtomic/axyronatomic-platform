@@ -54,7 +54,8 @@ test("AEE PostgreSQL adapter serves core state and reports persistence availabil
   const persistenceBody = await persistence.json();
   assert.equal(persistenceBody.adapter, "postgres");
   assert.equal(persistenceBody.available, true);
-  assert.equal(persistenceBody.reason, "postgres_contract_adapter_available");
+  assert.equal(persistenceBody.status, "healthy");
+  assert.equal(persistenceBody.reason, "postgres_persistence_query_succeeded");
 
   const update = await app!.request("/api/aee/core/state", {
     method: "POST",

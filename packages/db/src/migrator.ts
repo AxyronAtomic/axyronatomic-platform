@@ -250,6 +250,201 @@ CREATE INDEX IF NOT EXISTS aee_promotion_requests_paging_idx
 CREATE INDEX IF NOT EXISTS aee_recovery_records_paging_idx
   ON aee_recovery_records(created_at DESC, id DESC);
 `) },
+  { id: "0011_aee_governance", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_auth_grants (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL,
+  permission TEXT NOT NULL,
+  resource_type TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  granted_by TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  max_uses INTEGER NOT NULL CHECK (max_uses > 0 AND max_uses <= 100),
+  used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0 AND used_count <= max_uses),
+  valid_from_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  revoked_at_ms INTEGER,
+  revoked_by TEXT,
+  revoked_reason TEXT,
+  created_at_ms INTEGER NOT NULL,
+  UNIQUE (granted_by, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS aee_auth_grants_lookup_idx
+  ON aee_auth_grants(actor_id, permission, resource_type, resource_id, expires_at_ms);
+
+CREATE TABLE IF NOT EXISTS aee_auth_requests (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  action TEXT NOT NULL,
+  permission TEXT NOT NULL,
+  risk TEXT NOT NULL CHECK (risk IN ('read','local_write','sensitive','real_effect')),
+  resource_type TEXT NOT NULL,
+  resource_id TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','denied','consumed','expired')),
+  decision TEXT NOT NULL CHECK (decision IN ('allow','block','approval_required')),
+  reason TEXT NOT NULL,
+  approvals_required INTEGER NOT NULL CHECK (approvals_required >= 0 AND approvals_required <= 2),
+  approvals_received INTEGER NOT NULL DEFAULT 0 CHECK (approvals_received >= 0 AND approvals_received <= 2),
+  grant_id TEXT,
+  created_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  decided_at_ms INTEGER,
+  consumed_at_ms INTEGER,
+  meta_json TEXT,
+  UNIQUE (actor_id, nonce),
+  UNIQUE (actor_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS aee_auth_requests_actor_idx
+  ON aee_auth_requests(actor_id, created_at_ms DESC);
+
+CREATE TABLE IF NOT EXISTS aee_auth_approvals (
+  id TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL REFERENCES aee_auth_requests(id),
+  approver_id TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('approve','reject')),
+  nonce TEXT NOT NULL,
+  comment TEXT,
+  created_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  UNIQUE (request_id, approver_id),
+  UNIQUE (approver_id, nonce)
+);
+CREATE INDEX IF NOT EXISTS aee_auth_approvals_request_idx ON aee_auth_approvals(request_id);
+
+CREATE TABLE IF NOT EXISTS aee_auth_decisions (
+  id TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('allow','block','approval_required')),
+  reason TEXT NOT NULL,
+  policy_json TEXT NOT NULL,
+  previous_hash TEXT,
+  entry_hash TEXT NOT NULL UNIQUE,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_auth_decisions_created_idx
+  ON aee_auth_decisions(created_at_ms DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS aee_replay_nonces (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  UNIQUE (actor_id, scope, nonce)
+);
+CREATE INDEX IF NOT EXISTS aee_replay_nonces_expiry_idx ON aee_replay_nonces(expires_at_ms);
+
+CREATE TABLE IF NOT EXISTS aee_evidence_records (
+  id TEXT PRIMARY KEY,
+  artifact_id TEXT NOT NULL,
+  artifact_type TEXT NOT NULL,
+  commit_sha TEXT NOT NULL,
+  artifact_hash TEXT NOT NULL,
+  file_hashes_json TEXT NOT NULL,
+  provenance_json TEXT NOT NULL,
+  executor_identity TEXT NOT NULL,
+  environment_json TEXT NOT NULL,
+  command TEXT NOT NULL,
+  raw_result_json TEXT NOT NULL,
+  evidence_class TEXT NOT NULL CHECK (evidence_class IN ('unit','integration','production')),
+  generated_by TEXT NOT NULL,
+  metadata_json TEXT,
+  evidence_hash TEXT NOT NULL UNIQUE,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_evidence_artifact_idx
+  ON aee_evidence_records(artifact_id, commit_sha, created_at_ms DESC);
+
+CREATE TABLE IF NOT EXISTS aee_evidence_verifications (
+  id TEXT PRIMARY KEY,
+  evidence_id TEXT NOT NULL REFERENCES aee_evidence_records(id),
+  verifier_identity TEXT NOT NULL,
+  verifier_version TEXT NOT NULL,
+  target_artifact_id TEXT NOT NULL,
+  target_commit_sha TEXT NOT NULL,
+  expected_evidence_hash TEXT NOT NULL,
+  actual_evidence_hash TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('verified','rejected')),
+  checks_json TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  UNIQUE (evidence_id, verifier_identity, target_artifact_id, target_commit_sha)
+);
+CREATE INDEX IF NOT EXISTS aee_evidence_verification_lookup_idx
+  ON aee_evidence_verifications(evidence_id, target_artifact_id, target_commit_sha, status);
+
+CREATE TABLE IF NOT EXISTS aee_cycles (
+  id TEXT PRIMARY KEY,
+  correlation_id TEXT NOT NULL UNIQUE,
+  state TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active','paused','completed','canceled','failed')),
+  created_by TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  budget_json TEXT NOT NULL,
+  timeout_at_ms INTEGER NOT NULL,
+  pause_requested INTEGER NOT NULL DEFAULT 0,
+  cancel_requested INTEGER NOT NULL DEFAULT 0,
+  version INTEGER NOT NULL DEFAULT 1,
+  last_error TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE (created_by, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS aee_cycles_state_idx ON aee_cycles(state, updated_at_ms DESC);
+
+CREATE TABLE IF NOT EXISTS aee_cycle_transitions (
+  id TEXT PRIMARY KEY,
+  cycle_id TEXT NOT NULL REFERENCES aee_cycles(id),
+  step_key TEXT NOT NULL,
+  from_state TEXT NOT NULL,
+  to_state TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  output_json TEXT,
+  previous_hash TEXT,
+  entry_hash TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL,
+  UNIQUE (cycle_id, step_key)
+);
+CREATE INDEX IF NOT EXISTS aee_cycle_transitions_cycle_idx
+  ON aee_cycle_transitions(cycle_id, created_at_ms DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_aee_auth_decisions_no_update
+BEFORE UPDATE ON aee_auth_decisions
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_auth_decisions_no_delete
+BEFORE DELETE ON aee_auth_decisions
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_no_update
+BEFORE UPDATE ON aee_evidence_records
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_no_delete
+BEFORE DELETE ON aee_evidence_records
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_verifications_no_update
+BEFORE UPDATE ON aee_evidence_verifications
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_verifications_no_delete
+BEFORE DELETE ON aee_evidence_verifications
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_cycle_transitions_no_update
+BEFORE UPDATE ON aee_cycle_transitions
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+CREATE TRIGGER IF NOT EXISTS trg_aee_cycle_transitions_no_delete
+BEFORE DELETE ON aee_cycle_transitions
+BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

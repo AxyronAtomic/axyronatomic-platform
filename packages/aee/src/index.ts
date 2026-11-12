@@ -6,3 +6,8 @@ export * from "./memory/memory.ts";
 export * from "./integration/gpu-bridge-boundary.ts";
 export * from "./engines/registry.ts";
 export * from "./engines/phases.ts";
+export * from "./governance/canonical.ts";
+export * from "./authorization/policy.ts";
+export * from "./authorization/service.ts";
+export * from "./evidence/service.ts";
+export * from "./cycle/service.ts";

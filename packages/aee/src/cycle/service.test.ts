@@ -1,0 +1,229 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import type { AuthorizationService } from "../authorization/service.ts";
+import { EvidenceService } from "../evidence/service.ts";
+import { createGovernanceHarness, type GovernanceHarness } from "../governance/test-support.ts";
+import { CycleError, CycleService, activeCycleStates, cycleStateMachine } from "./service.ts";
+
+const harnesses: GovernanceHarness[] = [];
+const commit = "1".repeat(40);
+function fakeAuthorization(consumed = true): AuthorizationService {
+  return {
+    consume: async (input: { requestId: string }) => ({
+      consumed,
+      requestId: input.requestId,
+      reason: consumed ? "authorization_consumed" : "authorization_not_consumed",
+    }),
+  } as unknown as AuthorizationService;
+}
+function setup(consumed = true) {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const evidenceService = new EvidenceService(harness.store, { now: harness.now });
+  const service = new CycleService(harness.store, {
+    now: harness.now,
+    authorization: fakeAuthorization(consumed),
+    evidence: evidenceService,
+  });
+  return { harness, service, evidenceService };
+}
+async function verifiedEvidence(evidenceService: EvidenceService) {
+  const evidence = await evidenceService.create({
+    artifactId: "artifact-cycle",
+    artifactType: "model_checkpoint",
+    commitSha: commit,
+    artifactHash: "2".repeat(64),
+    fileHashes: { "model.bin": "3".repeat(64) },
+    provenance: { source: "cycle-test" },
+    executorIdentity: "runner-cycle",
+    environment: { os: "linux", gpu: "not_used" },
+    command: "node --test cycle",
+    rawResult: { passed: true },
+    evidenceClass: "integration",
+    generatedBy: "generator-cycle",
+  });
+  await evidenceService.verify({
+    evidenceId: evidence.id,
+    targetArtifactId: "artifact-cycle",
+    targetCommitSha: commit,
+    verifierIdentity: "verifier-cycle",
+    minimumClass: "integration",
+  });
+  return evidence;
+}
+const sequence = [
+  ["start_research", "research"],
+  ["complete_research", "memory"],
+  ["request_authorization", "atomic_core"],
+  ["authorize", "experiment"],
+  ["complete_experiment", "experiment"],
+  ["complete_execution", "training"],
+  ["complete_evaluation", "evaluation"],
+  ["complete_learning", "learning"],
+  ["finalize", "evolution"],
+] as const;
+
+test("the complete controlled cycle runs through all required engines and completes with verified evidence", async () => {
+  const { harness, service, evidenceService } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const evidence = await verifiedEvidence(evidenceService);
+  const cycle = await service.create({
+    actorId: admin, idempotencyKey: "cycle-create-0001", maxSteps: 20, maxCost: 20, timeoutMs: 60_000,
+  });
+  let current = cycle;
+  for (const [action] of sequence) {
+    const stepKey = `step-${action}-0001`;
+    const result = await service.advance({
+      cycleId: cycle.id,
+      actorId: admin,
+      action,
+      stepKey,
+      authorizationRequestId: action === "authorize" ? "auth-request-1" : undefined,
+      authorizationNonce: action === "authorize" ? "auth-nonce-0001" : undefined,
+      evidenceId: action === "finalize" ? evidence.id : undefined,
+      artifactId: action === "finalize" ? "artifact-cycle" : undefined,
+      commitSha: action === "finalize" ? commit : undefined,
+      minimumEvidenceClass: action === "finalize" ? "integration" : undefined,
+    });
+    current = result.cycle;
+    assert.equal(result.idempotent, false);
+  }
+  assert.equal(current.state, "completed");
+  assert.equal(current.status, "completed");
+  const record = await service.get(cycle.id);
+  assert.equal(record.transitions.length, sequence.length);
+  const engines = new Set(record.transitions.map((entry) => entry.engine));
+  for (const engine of ["research", "memory", "atomic_core", "experiment", "training", "evaluation", "learning", "evolution"]) {
+    assert.equal(engines.has(engine as never), true, `missing engine ${engine}`);
+  }
+});
+
+test("cycle transitions are idempotent by step key and reject invalid transitions", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0002", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  const first = await service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-idem-0001" });
+  const retry = await service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-idem-0001" });
+  assert.equal(first.idempotent, false);
+  assert.equal(retry.idempotent, true);
+  assert.equal(retry.cycle.state, "researching");
+  await assert.rejects(
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "finalize", stepKey: "step-invalid-0001" }),
+    (error: unknown) => error instanceof CycleError && error.code === "invalid_transition",
+  );
+});
+
+test("pause blocks advancement and resume restores the same state", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0003", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  await service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-pause-0001" });
+  const paused = await service.pause({ cycleId: cycle.id, actorId: admin, reason: "operator pause" });
+  assert.equal(paused.status, "paused");
+  await assert.rejects(
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "complete_research", stepKey: "step-pause-0002" }),
+    (error: unknown) => error instanceof CycleError && error.code === "cycle_paused",
+  );
+  const resumed = await service.resume({ cycleId: cycle.id, actorId: admin, reason: "operator resume" });
+  assert.equal(resumed.status, "active");
+  assert.equal(resumed.state, "researching");
+});
+
+test("cancellation and non-creator access are controlled", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const user = harness.addUser(undefined, "user");
+  const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0004", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  await assert.rejects(
+    service.advance({ cycleId: cycle.id, actorId: user, action: "start_research", stepKey: "step-user-0001" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
+  );
+  const canceled = await service.cancel({ cycleId: cycle.id, actorId: admin, reason: "operator cancel" });
+  assert.equal(canceled.status, "canceled");
+  await assert.rejects(
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-cancel-0002" }),
+    (error: unknown) => error instanceof CycleError && error.code === "cycle_terminal",
+  );
+});
+
+test("timeouts and budgets force recovery, and recovery can only finish with verified evidence", async () => {
+  const { harness, service, evidenceService } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const evidence = await verifiedEvidence(evidenceService);
+  const timed = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0005", maxSteps: 10, maxCost: 10, timeoutMs: 1_000 });
+  harness.advance(2_000);
+  const timeout = await service.advance({ cycleId: timed.id, actorId: admin, action: "start_research", stepKey: "step-timeout-0001" });
+  assert.equal(timeout.cycle.state, "recovering");
+  assert.equal(timeout.cycle.lastError, "cycle_timeout");
+  const recovered = await service.advance({ cycleId: timed.id, actorId: admin, action: "recover", stepKey: "step-recover-0001" });
+  assert.equal(recovered.cycle.state, "decided");
+  const finalized = await service.advance({
+    cycleId: timed.id, actorId: admin, action: "finalize", stepKey: "step-finalize-0001",
+    evidenceId: evidence.id, artifactId: "artifact-cycle", commitSha: commit, minimumEvidenceClass: "integration",
+  });
+  assert.equal(finalized.cycle.state, "completed");
+
+  const budget = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0006", maxSteps: 1, maxCost: 1, timeoutMs: 60_000 });
+  await service.advance({ cycleId: budget.id, actorId: admin, action: "start_research", stepKey: "step-budget-0001" });
+  const exhausted = await service.advance({ cycleId: budget.id, actorId: admin, action: "complete_research", stepKey: "step-budget-0002" });
+  assert.equal(exhausted.cycle.state, "recovering");
+  assert.equal(exhausted.cycle.lastError, "cycle_budget_exhausted");
+  const failed = await service.advance({ cycleId: budget.id, actorId: admin, action: "fail", stepKey: "step-budget-0003" });
+  assert.equal(failed.cycle.state, "failed");
+});
+
+test("authorization and evidence failures stop the cycle before execution or completion", async () => {
+  const { harness, service } = setup(false);
+  const admin = harness.addUser(undefined, "admin");
+  const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0007", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  for (const action of ["start_research", "complete_research", "request_authorization"]) {
+    await service.advance({ cycleId: cycle.id, actorId: admin, action, stepKey: `step-fail-${action}` });
+  }
+  await assert.rejects(
+    service.advance({
+      cycleId: cycle.id, actorId: admin, action: "authorize", stepKey: "step-fail-auth",
+      authorizationRequestId: "auth-request-fail", authorizationNonce: "auth-nonce-fail",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "authorization_not_consumed",
+  );
+  const { harness: harness2, service: service2 } = setup();
+  const admin2 = harness2.addUser(undefined, "admin");
+  const cycle2 = await service2.create({ actorId: admin2, idempotencyKey: "cycle-create-0008", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  for (const action of ["start_research", "complete_research", "request_authorization", "authorize", "complete_experiment", "complete_execution", "complete_evaluation", "complete_learning"]) {
+    await service2.advance({
+      cycleId: cycle2.id, actorId: admin2, action, stepKey: `step-evidence-${action}`,
+      authorizationRequestId: action === "authorize" ? "auth-request-ok" : undefined,
+      authorizationNonce: action === "authorize" ? "auth-nonce-ok" : undefined,
+    });
+  }
+  await assert.rejects(
+    service2.advance({ cycleId: cycle2.id, actorId: admin2, action: "finalize", stepKey: "step-evidence-finalize" }),
+    (error: unknown) => error instanceof CycleError && error.code === "evidence_verification_required",
+  );
+});
+
+test("concurrent advances with the same step key resolve idempotently", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const cycle = await service.create({ actorId: admin, idempotencyKey: "cycle-create-0009", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  const [a, b] = await Promise.all([
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-concurrent-0001" }),
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-concurrent-0001" }),
+  ]);
+  assert.equal([a, b].filter((result) => result.idempotent === false).length, 1);
+  assert.equal([a, b].filter((result) => result.idempotent === true).length, 1);
+  assert.equal((await service.get(cycle.id)).transitions.length, 1);
+});
+
+test("state machine exposes every engine and only known transitions", () => {
+  const machine = cycleStateMachine();
+  assert.equal(activeCycleStates().includes("completed"), false);
+  assert.equal(machine.created.includes("start_research"), true);
+  assert.equal(machine.decided.includes("finalize"), true);
+  assert.equal(machine.recovering.includes("recover"), true);
+  assert.equal(machine.completed.length, 0);
+});
+
+after(() => {
+  for (const harness of harnesses) harness.close();
+});

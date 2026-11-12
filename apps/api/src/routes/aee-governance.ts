@@ -1,0 +1,348 @@
+import { Hono } from "hono";
+import { z } from "zod/v3";
+import { AuthorizationError, AuthorizationService, CycleError, CycleService, EvidenceError, EvidenceService } from "@axyron/aee";
+import { GovernanceStoreError } from "@axyron/db";
+import type { Authed } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { getGovernanceStore } from "../lib/state.ts";
+
+export const aeeGovernance = new Hono<Authed>();
+aeeGovernance.use("*", requireAuth, requireAdmin);
+
+const resourceSchema = z.object({ type: z.string().min(1).max(120), id: z.string().min(1).max(200) });
+const engineSchema = z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]);
+
+function governanceError(c: any, error: unknown) {
+  if (error instanceof AuthorizationError) {
+    const status = error.code === "permission_denied" || error.code === "actor_not_found" || error.code === "approval_not_allowed" || error.code === "grant_not_allowed" || error.code === "scope_denied" ? 403
+      : error.code === "request_not_found" || error.code === "grant_not_found" ? 404
+      : error.code === "request_expired" ? 409
+      : error.code === "nonce_replayed" || error.code === "idempotency_conflict" || error.code === "approval_conflict" || error.code === "request_not_pending" ? 409
+      : 400;
+    return c.json({ ok: false, error: error.code }, status);
+  }
+  if (error instanceof EvidenceError) {
+    const status = error.code === "evidence_not_found" ? 404
+      : error.code === "verification_not_found" ? 409
+      : 400;
+    return c.json({ ok: false, error: error.code }, status);
+  }
+  if (error instanceof CycleError) {
+    const status = error.code === "cycle_not_found" ? 404
+      : error.code === "actor_not_allowed" ? 403
+      : error.code === "invalid_transition" || error.code === "cycle_terminal" || error.code === "cycle_paused" || error.code === "cycle_canceled" || error.code === "cycle_timeout" || error.code === "cycle_budget_exhausted" || error.code === "cycle_concurrency_conflict" || error.code === "authorization_not_consumed" || error.code === "evidence_verification_required" ? 409
+      : 400;
+    return c.json({ ok: false, error: error.code }, status);
+  }
+  if (error instanceof GovernanceStoreError) {
+    const status = error.code === "unique_violation" ? 409 : 503;
+    return c.json({ ok: false, error: error.code === "unique_violation" ? "governance_conflict" : "governance_store_unavailable" }, status);
+  }
+  if (error instanceof z.ZodError) {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  if (error instanceof Error && /not_initialized|closing|unavailable/i.test(error.message)) {
+    return c.json({ ok: false, error: "governance_store_unavailable" }, 503);
+  }
+  return c.json({ ok: false, error: "internal_error" }, 500);
+}
+
+async function services() {
+  const store = await getGovernanceStore();
+  const authorization = new AuthorizationService(store);
+  const evidence = new EvidenceService(store);
+  const cycle = new CycleService(store, { authorization, evidence });
+  return { store, authorization, evidence, cycle };
+}
+
+aeeGovernance.get("/policies", async (c) => {
+  try {
+    return c.json({ ok: true, policies: AuthorizationService.listPolicies() });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/authorize", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      engine: engineSchema,
+      action: z.string().min(2).max(120),
+      resource: resourceSchema,
+      payload: z.record(z.unknown()).optional(),
+      nonce: z.string().min(8).max(200),
+      idempotencyKey: z.string().min(8).max(200),
+    }).parse(await c.req.json());
+    const { authorization } = await services();
+    const result = await authorization.authorize({
+      actorId: String(user.id),
+      engine: body.engine,
+      action: body.action,
+      resource: body.resource,
+      payload: body.payload,
+      nonce: body.nonce,
+      idempotencyKey: body.idempotencyKey,
+    });
+    return c.json({ ok: true, authorization: result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/approve", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      requestId: z.string().min(1).max(200),
+      nonce: z.string().min(8).max(200),
+      decision: z.enum(["approve", "reject"]),
+      comment: z.string().min(1).max(500).optional(),
+    }).parse(await c.req.json());
+    const { authorization } = await services();
+    const result = await authorization.approve({
+      requestId: body.requestId,
+      approverId: String(user.id),
+      nonce: body.nonce,
+      decision: body.decision,
+      comment: body.comment,
+    });
+    return c.json({ ok: true, authorization: result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/grants", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      actorId: z.string().min(1).max(200),
+      permission: z.string().min(8).max(120),
+      resource: resourceSchema,
+      maxUses: z.number().int().min(1).max(100),
+      expiresInMs: z.number().int().min(1),
+      reason: z.string().min(3).max(500),
+      nonce: z.string().min(8).max(200),
+      idempotencyKey: z.string().min(8).max(200),
+    }).parse(await c.req.json());
+    const { authorization } = await services();
+    const grant = await authorization.grant({
+      grantedBy: String(user.id),
+      actorId: body.actorId,
+      permission: body.permission,
+      resource: body.resource,
+      maxUses: body.maxUses,
+      expiresInMs: body.expiresInMs,
+      reason: body.reason,
+      nonce: body.nonce,
+      idempotencyKey: body.idempotencyKey,
+    });
+    return c.json({ ok: true, grant });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/grants/:id/revoke", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      reason: z.string().min(3).max(500),
+      nonce: z.string().min(8).max(200),
+    }).parse(await c.req.json());
+    const { authorization } = await services();
+    const result = await authorization.revokeGrant({
+      actorId: String(user.id),
+      grantId: c.req.param("id"),
+      reason: body.reason,
+      nonce: body.nonce,
+    });
+    return c.json({ ok: true, ...result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/consume", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      requestId: z.string().min(1).max(200),
+      nonce: z.string().min(8).max(200),
+    }).parse(await c.req.json());
+    const { authorization } = await services();
+    const result = await authorization.consume({
+      requestId: body.requestId,
+      actorId: String(user.id),
+      nonce: body.nonce,
+    });
+    return c.json({ ok: true, ...result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/decisions", async (c) => {
+  try {
+    const limit = Math.max(1, Math.min(200, Number(c.req.query("limit") || 100)));
+    const { authorization } = await services();
+    const decisions = await authorization.listDecisions(limit);
+    return c.json({ ok: true, decisions });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/decisions/verify", async (c) => {
+  try {
+    const { authorization } = await services();
+    const chain = await authorization.verifyDecisionChain();
+    return c.json({ ok: true, chain });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/evidence", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      artifactId: z.string().min(1).max(200),
+      artifactType: z.string().min(1).max(120),
+      commitSha: z.string().length(40),
+      artifactHash: z.string().length(64),
+      fileHashes: z.record(z.string().length(64)).refine((v) => Object.keys(v).length > 0, "file_hashes_required"),
+      provenance: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "provenance_required"),
+      executorIdentity: z.string().min(1).max(200),
+      environment: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "environment_required"),
+      command: z.string().min(1).max(2000),
+      rawResult: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "raw_result_required"),
+      evidenceClass: z.enum(["unit", "integration", "production"]),
+      generatedBy: z.string().min(1).max(200).optional(),
+    }).parse(await c.req.json());
+    const { evidence } = await services();
+    const record = await evidence.create({ ...body, generatedBy: body.generatedBy ?? String(user.id) });
+    return c.json({ ok: true, evidence: record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/evidence/:id/verify", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      targetArtifactId: z.string().min(1).max(200),
+      targetCommitSha: z.string().length(40),
+      minimumClass: z.enum(["unit", "integration", "production"]).optional(),
+    }).parse(await c.req.json());
+    const { evidence } = await services();
+    const verification = await evidence.verify({
+      evidenceId: c.req.param("id"),
+      targetArtifactId: body.targetArtifactId,
+      targetCommitSha: body.targetCommitSha,
+      verifierIdentity: String(user.id),
+      minimumClass: body.minimumClass,
+    });
+    return c.json({ ok: true, verification });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/evidence/:id/verifications", async (c) => {
+  try {
+    const { evidence } = await services();
+    const verifications = await evidence.listVerifications(c.req.param("id"));
+    return c.json({ ok: true, verifications });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/cycles", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      correlationId: z.string().min(8).max(200).optional(),
+      idempotencyKey: z.string().min(8).max(200),
+      maxSteps: z.number().int().min(1).max(1000),
+      maxCost: z.number().int().min(1).max(1000000),
+      timeoutMs: z.number().int().min(1000).max(86400000),
+    }).parse(await c.req.json());
+    const { cycle } = await services();
+    const record = await cycle.create({ actorId: String(user.id), ...body });
+    return c.json({ ok: true, cycle: record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/cycles/:id", async (c) => {
+  try {
+    const { cycle } = await services();
+    const record = await cycle.get(c.req.param("id"));
+    return c.json({ ok: true, ...record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/cycles/:id/advance", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({
+      action: z.string().min(2).max(120),
+      stepKey: z.string().min(8).max(200),
+      cost: z.number().int().min(0).max(10000).optional(),
+      authorizationRequestId: z.string().min(1).max(200).optional(),
+      authorizationNonce: z.string().min(8).max(200).optional(),
+      evidenceId: z.string().min(1).max(200).optional(),
+      artifactId: z.string().min(1).max(200).optional(),
+      commitSha: z.string().length(40).optional(),
+      minimumEvidenceClass: z.enum(["unit", "integration", "production"]).optional(),
+    }).parse(await c.req.json());
+    const { cycle } = await services();
+    const result = await cycle.advance({ cycleId: c.req.param("id"), actorId: String(user.id), ...body });
+    return c.json({ ok: true, ...result });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/cycles/:id/pause", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
+    const { cycle } = await services();
+    const record = await cycle.pause({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    return c.json({ ok: true, cycle: record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/cycles/:id/resume", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
+    const { cycle } = await services();
+    const record = await cycle.resume({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    return c.json({ ok: true, cycle: record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.post("/cycles/:id/cancel", async (c) => {
+  try {
+    const user = c.get("user") as any;
+    const body = z.object({ reason: z.string().min(3).max(500) }).parse(await c.req.json());
+    const { cycle } = await services();
+    const record = await cycle.cancel({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason });
+    return c.json({ ok: true, cycle: record });
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
