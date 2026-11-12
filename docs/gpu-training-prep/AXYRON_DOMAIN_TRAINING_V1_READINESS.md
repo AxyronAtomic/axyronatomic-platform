@@ -19,8 +19,8 @@
 
 Place these files in Google Drive under `MyDrive/axyron_atomic_domain_v1/input/`:
 
-1. `axyron_domain_corpus.jsonl` — at least 1,000 unique documents with the six required corpus fields. Every source must have an exact license and independent authorization/provenance reference.
-2. `axyron_domain_eval.jsonl` — at least 150 independent cases, 50 per domain: `software_engineering`, `cybersecurity_defensive`, and `reasoning`.
+1. `axyron_domain_corpus.jsonl` — at least 1,000 unique documents with all eight required fields: `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, and `group_id`. Every source must have an exact license and independent authorization/provenance reference.
+2. `axyron_domain_eval.jsonl` — at least 150 independent cases, 50 per domain: `software_engineering`, `cybersecurity_defensive`, and `reasoning`. Each evaluation row also carries its own source, license, provenance, authorization reference and a `group_id` absent from the training corpus.
 
 The evaluation file must be independently curated and kept outside the training corpus. The notebook checks structure, uniqueness, a conservative secret-pattern set, and domain coverage; these checks do not replace legal review, PII review, or expert quality review.
 
@@ -52,3 +52,6 @@ Added `data/domain/ACQUISITION_GUIDE.md` with a source-by-source legal review ga
 ## Domain metadata preservation
 
 The compact JSONL ingester now retains the optional `domain` value in each compact split record when present, alongside `group_id`. The T4 notebook requires both values on training rows and requires independently sourced evaluation rows to include license/provenance/authorization metadata and a distinct `group_id`; it rejects ID, group and exact-content overlap. These changes are code-level safeguards only; no dataset has been ingested and no runtime test or training run is claimed.
+## Canonical domain and evaluation provenance corrections
+
+Corrected the registry's defensive-cybersecurity key from `defensive_cybersecurity` to the evaluator's canonical `cybersecurity_defensive`. The Colab evaluation validator now requires per-row rights/provenance metadata and a separate group ID, rejects duplicate or overlapping IDs/groups, checks exact prompt+completion overlap and scans evaluation text for the same conservative secret patterns. The compact manifest writer preserves the optional `domain` field in split rows. The README and this readiness document now describe the eight-field training schema. No runtime tests, Colab execution, corpus ingestion, training, evaluation, or release are claimed.
