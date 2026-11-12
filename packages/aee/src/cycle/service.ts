@@ -113,7 +113,7 @@ function terminal(cycle: CycleRecord): boolean {
 
 function publicTransition(transition: CycleTransitionRecord): CycleTransitionRecord {
   if (!transition.output) return transition;
-  const { _cycleRequestHash: _internal, ...output } = transition.output;
+  const { _cycleRequestHash: _cycleInternal, _cycleControlRequestHash: _controlInternal, _cycleControlAction: _controlAction, ...output } = transition.output;
   return { ...transition, output };
 }
 
@@ -352,25 +352,36 @@ export class CycleService {
     return { cycle: updated, transition: publicTransition(transition), idempotent: false, output: publicTransition(transition).output };
   }
 
-  async pause(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
+  async pause(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
     return this.control(input, "paused", "cycle_pause");
   }
 
-  async resume(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
+  async resume(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
     return this.control(input, "active", "cycle_resume");
   }
 
-  async cancel(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
+  async cancel(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
     const cycleId = requiredString(input.cycleId, "cycle_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const reason = requiredString(input.reason, "reason", 3, 500);
+    const idempotencyKey = requiredString(input.idempotencyKey ?? this.nextId(), "idempotency_key", 8, 200);
     const now = this.now();
     return this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
-      if (terminal(cycle)) throw new CycleError("cycle_terminal");
       await this.assertActor(tx, cycle, actorId);
-      await this.recordTransition(tx, cycle, `cancel:${this.nextId()}`, cycle.state, "canceled", "control", "atomic_core", actorId, reason, { canceled: true }, now);
+      const stepKey = `control:${idempotencyKey}`;
+      const requestHash = hashCanonical({ cycleId, actorId, action: "cycle_cancel", reason });
+      const prior = await tx.findCycleTransition(cycleId, stepKey);
+      if (prior) {
+        if (prior.actor !== actorId) throw new CycleError("actor_not_allowed");
+        if (prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== "cycle_cancel") throw new CycleError("idempotency_conflict");
+        return cycle;
+      }
+      if (terminal(cycle)) throw new CycleError("cycle_terminal");
+      await this.recordTransition(tx, cycle, stepKey, cycle.state, "canceled", "control", "atomic_core", actorId, reason, {
+        canceled: true, _cycleControlRequestHash: requestHash, _cycleControlAction: "cycle_cancel",
+      }, now);
       const updated = await tx.updateCycle(cycle.id, cycle.version, {
         state: "canceled", status: "canceled", cancelRequested: true, lastError: "canceled_by_actor", updatedAt: now,
       });
@@ -390,22 +401,33 @@ export class CycleService {
   }
 
   private async control(
-    input: { cycleId: string; actorId: string; reason: string },
+    input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string },
     status: "paused" | "active",
     action: string,
   ): Promise<CycleRecord> {
     const cycleId = requiredString(input.cycleId, "cycle_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const reason = requiredString(input.reason, "reason", 3, 500);
+    const idempotencyKey = requiredString(input.idempotencyKey ?? this.nextId(), "idempotency_key", 8, 200);
     const now = this.now();
     return this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
-      if (terminal(cycle)) throw new CycleError("cycle_terminal");
       await this.assertActor(tx, cycle, actorId);
+      const stepKey = `control:${idempotencyKey}`;
+      const requestHash = hashCanonical({ cycleId, actorId, action, reason });
+      const prior = await tx.findCycleTransition(cycleId, stepKey);
+      if (prior) {
+        if (prior.actor !== actorId) throw new CycleError("actor_not_allowed");
+        if (prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== action) throw new CycleError("idempotency_conflict");
+        return cycle;
+      }
+      if (terminal(cycle)) throw new CycleError("cycle_terminal");
       if (status === "paused" && cycle.status === "paused") return cycle;
       if (status === "active" && cycle.status !== "paused") throw new CycleError("invalid_transition");
-      await this.recordTransition(tx, cycle, `${action}:${this.nextId()}`, cycle.state, cycle.state, "control", "atomic_core", actorId, reason, { [action]: true }, now);
+      await this.recordTransition(tx, cycle, stepKey, cycle.state, cycle.state, "control", "atomic_core", actorId, reason, {
+        [action]: true, _cycleControlRequestHash: requestHash, _cycleControlAction: action,
+      }, now);
       const updated = await tx.updateCycle(cycle.id, cycle.version, {
         status,
         pauseRequested: status === "paused",
