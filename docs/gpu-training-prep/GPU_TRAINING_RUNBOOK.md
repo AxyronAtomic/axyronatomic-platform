@@ -11,6 +11,24 @@ Este runbook asume autorización de gasto, corpus aprobado, tokenizer y acceso a
 - [ ] Almacenamiento persistente montado y con espacio suficiente.
 - [ ] Secretos en el gestor del proveedor, nunca en el repo.
 
+## 0A. Primera etapa AXYRON V1 — Colab T4 gratuito (preflight solamente)
+
+La primera configuración dedicada es `configs/training_axyron_first_training_v1_t4.json`. Usa el fixture sintético versionado, FP16 y T4 CUDA. Su autorización de ejecución permanece desactivada y `budget_approved=false`.
+
+Desde la raíz del repositorio, validar sin crear archivos ni iniciar entrenamiento:
+
+```bash
+PYTHONPATH=training/native python3 -m atomic_native.first_training \\
+  --config configs/training_axyron_first_training_v1_t4.json \\
+  --preflight --device cuda
+```
+
+Este comando solo verifica el fixture, su autorización declarada, la configuración, PyTorch/CUDA y el destino de salida. Un resultado PASS no autoriza entrenamiento. El entrenamiento requiere una aprobación separada, una referencia de ventana autorizada en el archivo de configuración y las confirmaciones explícitas del runner. No ejecutar `--execute` durante preparación.
+
+**Política de coste:** no alquilar ni activar RTX A4000 durante esta fase. Solo se reconsiderará después de que una corrida autorizada en T4 demuestre una limitación concreta que justifique el coste y el propietario apruebe un presupuesto máximo.
+
+---
+
 ## 1. Verificar el manifiesto
 
 ```bash
