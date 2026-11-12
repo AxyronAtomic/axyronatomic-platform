@@ -690,3 +690,24 @@ Added `tests/model-native/test_checkpoint_resume_equivalence_cpu.py` with two fo
 **Known publication gap remains open:** the checkpoint payload and its JSON sidecar manifest are individually atomically replaced, but the pair is not a single atomic transaction. A process/power failure between the two replacements can leave a new payload paired with an old manifest, causing safe rejection of that checkpoint. The new single-artifact atomic-replace test does not claim to solve this two-file publication problem. A generation/pointer or equivalent recoverable publication protocol must be designed and tested before treating this failure mode as closed.
 
 **Progress accounting:** first-training preparation remains **98%**; training remains **0% / not started**. The focused test total remains **68/68** until the new two-test suite is executed successfully. DDP/FSDP resume remains blocked. No training, GPU allocation, deployment, Docker operation or VPS service modification was performed.
+
+
+## VPS verification update — deterministic CPU checkpoint/resume tests (2026-11-12)
+
+The VPS executed `test_checkpoint_resume_equivalence_cpu.py` after synchronizing the latest `main` revision in the `axyron-native` environment:
+
+```
+test_atomic_replace_writer_failure_preserves_previous_artifact ... ok
+test_continuous_and_checkpoint_resumed_cpu_updates_match ... ok
+
+Ran 2 tests in 1.304s
+OK
+```
+
+**Result: 2/2 passed.** The deterministic small-model CPU experiment found exact equality between the continuous and checkpoint-resumed update paths for the state covered by the test (model parameters, AdamW state, scheduler state, Torch/Python RNG state, and the saved interruption cursor). The injected single-artifact writer failure also preserved the prior artifact and cleaned up its temporary file.
+
+Across the six reported focused suites, the cumulative result is now **70/70 passing tests**: compact streaming 32/32, rank-checkpoint wiring 13/13, NumPy RNG restore validation 2/2, rank-checkpoint Torch adapter 15/15, checkpoint payload integrity 6/6, and CPU checkpoint/resume 2/2. This is a focused test total, not a full repository test-suite result.
+
+**Remaining limits:** the CPU experiment exercises checkpoint serialization/restoration APIs with a tiny model; it does not invoke the full `_train_native_impl`, reconstruct a real streaming iterator, or validate CUDA hardware or distributed resume. The payload-plus-manifest two-file publication gap remains open: the two files are individually atomic but not committed as one transaction. DDP/FSDP resume remains blocked.
+
+**Progress accounting:** first-training preparation remains **98%** pending the full trainer/streaming integration gate and a crash-recoverable payload/manifest publication protocol. Actual new training remains **0% / not started**. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
