@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizationService } from "@axyron/aee";
-import { transitionApiAeeWorkerStatus } from "./aee-worker-maintenance.ts";
+import { enqueueApiAeeWorkerTask, transitionApiAeeWorkerStatus } from "./aee-worker-maintenance.ts";
 
 function fakePool(options: { failUpdate?: boolean } = {}) {
   const statements: string[] = [];
@@ -9,6 +9,7 @@ function fakePool(options: { failUpdate?: boolean } = {}) {
     async query(sql: string) {
       statements.push(sql);
       if (sql.startsWith("SELECT * FROM aee_auth_requests")) return { rows: [], rowCount: 0 };
+      if (sql.startsWith("SELECT * FROM aee_worker_tasks")) return { rows: [{ task_json: JSON.stringify({ id: "task-01", type: "security.audit", payload: { scope: "repo" }, createdAt: "2030-01-01T00:00:00.000Z", deadlineAt: "2030-01-02T00:00:00.000Z" }), status: "queued", attempts: 0, max_attempts: 3, worker_id: null, assigned_at_ms: null, lease_expires_at_ms: null, fencing_token: null, result_json: null, last_error: null }], rowCount: 1 };
       if (sql.startsWith("SELECT status FROM aee_workers")) {
         return { rows: [{ status: "registered" }], rowCount: 1 };
       }
@@ -115,6 +116,80 @@ test("worker lifecycle authorization denial rolls back before changing worker st
   assert.ok(fixture.statements.some((sql) => sql.startsWith("SELECT * FROM aee_auth_requests")));
   assert.ok(!fixture.statements.some((sql) => sql.startsWith("SELECT status FROM aee_workers")));
   assert.ok(!fixture.statements.some((sql) => sql.startsWith("UPDATE aee_workers")));
+  assert.equal(fixture.statements.at(-2), "ROLLBACK");
+  assert.equal(fixture.statements.at(-1), "RELEASE");
+});
+
+
+test("worker task authorization and durable enqueue share one PostgreSQL transaction", async () => {
+  const fixture = fakePool();
+  let authorizationInput: unknown;
+  const task = {
+    id: "task-01",
+    type: "security.audit",
+    payload: { scope: "repo" },
+    createdAt: new Date("2030-01-01T00:00:00.000Z"),
+    deadlineAt: new Date("2030-01-02T00:00:00.000Z"),
+  };
+  const authorization = {
+    async consumeForActionInTransaction(tx: { getAuthorizationRequest(id: string): Promise<unknown> }, input: unknown) {
+      await tx.getAuthorizationRequest("enqueue-auth-1");
+      authorizationInput = input;
+      return { consumed: true, requestId: "enqueue-auth-1", reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const result = await enqueueApiAeeWorkerTask(fixture.pool, {
+    authorization,
+    requestId: "enqueue-auth-1",
+    actorId: "operator-1",
+    nonce: "enqueue-worker-task-nonce-1",
+    task,
+  });
+  assert.equal(result.task.id, task.id);
+  assert.equal(result.status, "queued");
+  assert.deepEqual(authorizationInput, {
+    requestId: "enqueue-auth-1",
+    actorId: "operator-1",
+    nonce: "enqueue-worker-task-nonce-1",
+    engine: "atomic_core",
+    action: "worker_task_enqueue",
+    resource: { type: "aee_worker", id: "task-01" },
+    payload: { task, maxAttempts: 3 },
+    allowConsumedReplay: true,
+  });
+  assert.equal(fixture.statements[0], "BEGIN");
+  assert.ok(fixture.statements.some((sql) => sql.startsWith("SELECT * FROM aee_auth_requests")));
+  assert.ok(fixture.statements.some((sql) => sql.startsWith("INSERT INTO aee_worker_tasks")));
+  assert.ok(fixture.statements.some((sql) => sql.startsWith("SELECT * FROM aee_worker_tasks")));
+  assert.equal(fixture.statements.at(-2), "COMMIT");
+  assert.equal(fixture.statements.at(-1), "RELEASE");
+});
+
+test("worker task authorization denial prevents task insertion", async () => {
+  const fixture = fakePool();
+  const authorization = {
+    async consumeForActionInTransaction(tx: { getAuthorizationRequest(id: string): Promise<unknown> }) {
+      await tx.getAuthorizationRequest("enqueue-auth-denied");
+      return { consumed: false, requestId: "enqueue-auth-denied", reason: "already_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  await assert.rejects(
+    enqueueApiAeeWorkerTask(fixture.pool, {
+      authorization,
+      requestId: "enqueue-auth-denied",
+      actorId: "operator-1",
+      nonce: "enqueue-worker-task-denied-1",
+      task: {
+        id: "task-denied",
+        type: "security.audit",
+        payload: {},
+        createdAt: new Date("2030-01-01T00:00:00.000Z"),
+        deadlineAt: new Date("2030-01-02T00:00:00.000Z"),
+      },
+    }),
+    /worker_enqueue_authorization_not_consumed/,
+  );
+  assert.ok(!fixture.statements.some((sql) => sql.startsWith("INSERT INTO aee_worker_tasks")));
   assert.equal(fixture.statements.at(-2), "ROLLBACK");
   assert.equal(fixture.statements.at(-1), "RELEASE");
 });
