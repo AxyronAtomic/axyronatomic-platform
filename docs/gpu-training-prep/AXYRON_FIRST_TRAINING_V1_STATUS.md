@@ -436,3 +436,20 @@ Integrated the previously isolated rank-local adapter into the native trainer's 
 **Verification:** the new tests are authored only and have not been executed. No actual distributed process group, training run, GPU, VPS validation or deployment was used. The source guardrails do not prove collective behavior or crash safety; the trainer must not claim distributed resume readiness.
 
 **Progress accounting:** first-training experimental preparation advances from 85% to **89%** for trainer capture/gather wiring, checkpoint bundle digest binding and explicit capture-failure reporting. This is not a training-completion percentage and does not mean DDP/FSDP resume works.
+
+
+## Rank snapshot integrity validation on checkpoint load (2026-11-12)
+
+Hardened `_read_verified_payload` so a persisted rank snapshot bundle is checked before any model, optimizer, scheduler or RNG restoration can begin:
+
+- The payload must contain a bundle and digest together; a manifest digest without a payload bundle (or vice versa) is rejected.
+- The canonical SHA-256 recomputed from the bundle must match the payload digest.
+- The manifest's `rank_snapshot_bundle_sha256` must match the payload digest.
+- The complete bundle is passed through `validate_rank_snapshot_bundle` again at load time, not trusted merely because it was validated during save.
+- Legacy/single-process checkpoints without any rank bundle remain compatible when both digest fields are absent.
+
+Added two focused integrity tests for absent-bundle/manifest disagreement and payload digest tampering. These tests are authored but have **not** been executed.
+
+**Boundary:** this validates the rank bundle's integrity and schema during checkpoint reading; it does not restore rank-local RNG, generator or stream iterator state, and it does not enable DDP/FSDP resume. The distributed-resume topology guard remains mandatory.
+
+**Progress accounting:** first-training experimental preparation advances from 89% to **90%** for load-time bundle digest/schema revalidation and focused test coverage. This is preparation progress only. Tests have not been executed; no distributed process group, training run, GPU, VPS validation or deployment was used.
