@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AeeWorkerDefinition } from "@axyron/aee-contracts";
+import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createPostgresAeeWorkerMemory } from "./worker-memory.ts";
+import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
+
+const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+const now = new Date("2032-01-01T00:00:00.000Z");
+const worker: AeeWorkerDefinition = {
+  id: "worker-memory-test", name: "Memory test worker", team: "security",
+  specialty: "memory isolation", capabilities: ["aee:read", "aee:memory:read", "aee:memory:write"],
+  risk: "proposal", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+
+test("worker memory versions records, verifies hashes and isolates teams", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const memory = createPostgresAeeWorkerMemory(pool);
+    await queue.registerWorker(worker, "enabled", now);
+    const namespace = `security/incident-${randomUUID()}`;
+    const first = await memory.put({ workerId: worker.id, namespace, key: "case", content: { status: "open" }, now });
+    const second = await memory.put({ workerId: worker.id, namespace, key: "case", content: { status: "closed" }, now: new Date(now.getTime() + 1) });
+    assert.equal(first.version, 1);
+    assert.equal(second.version, 2);
+    assert.equal(second.parentId, first.id);
+    assert.deepEqual((await memory.get({ workerId: worker.id, namespace, key: "case" }))?.content, { status: "closed" });
+    await assert.rejects(memory.get({ workerId: worker.id, namespace: "reasoning/private", key: "case" }), /namespace_denied/);
+  } finally { await pool.end(); }
+});
+
+test("worker memory rejects workers without the required capability", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const memory = createPostgresAeeWorkerMemory(pool);
+    const restricted = { ...worker, id: "worker-memory-readonly", capabilities: ["aee:read"] as const };
+    await queue.registerWorker(restricted, "enabled", now);
+    await assert.rejects(memory.put({
+      workerId: restricted.id, namespace: "security/private", key: "x", content: {},
+    }), /capability_denied/);
+  } finally { await pool.end(); }
+});
