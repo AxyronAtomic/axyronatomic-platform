@@ -207,6 +207,57 @@ test("pause blocks advancement and resume restores the same state", async () => 
   assert.equal(resumed.state, "researching");
 });
 
+test("pause, resume and cancel controls are idempotent and reject changed request payloads", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const cycle = await service.create({
+    actorId: admin, idempotencyKey: "cycle-control-idem-01", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+  });
+  const paused = await service.pause({
+    cycleId: cycle.id, actorId: admin, reason: "operator pause", idempotencyKey: "control-pause-request-01",
+  });
+  assert.equal(paused.status, "paused");
+  const pauseRetry = await service.pause({
+    cycleId: cycle.id, actorId: admin, reason: "operator pause", idempotencyKey: "control-pause-request-01",
+  });
+  assert.equal(pauseRetry.status, "paused");
+  await assert.rejects(
+    service.pause({
+      cycleId: cycle.id, actorId: admin, reason: "different pause reason", idempotencyKey: "control-pause-request-01",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+  const resumed = await service.resume({
+    cycleId: cycle.id, actorId: admin, reason: "operator resume", idempotencyKey: "control-resume-request-01",
+  });
+  assert.equal(resumed.status, "active");
+  const resumeRetry = await service.resume({
+    cycleId: cycle.id, actorId: admin, reason: "operator resume", idempotencyKey: "control-resume-request-01",
+  });
+  assert.equal(resumeRetry.status, "active");
+  await assert.rejects(
+    service.resume({
+      cycleId: cycle.id, actorId: admin, reason: "changed resume", idempotencyKey: "control-resume-request-01",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+  const canceled = await service.cancel({
+    cycleId: cycle.id, actorId: admin, reason: "operator cancel", idempotencyKey: "control-cancel-request-01",
+  });
+  assert.equal(canceled.status, "canceled");
+  const cancelRetry = await service.cancel({
+    cycleId: cycle.id, actorId: admin, reason: "operator cancel", idempotencyKey: "control-cancel-request-01",
+  });
+  assert.equal(cancelRetry.status, "canceled");
+  await assert.rejects(
+    service.cancel({
+      cycleId: cycle.id, actorId: admin, reason: "changed cancel", idempotencyKey: "control-cancel-request-01",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
+  assert.equal((await service.get(cycle.id)).transitions.length, 3);
+});
+
 test("cancellation and non-creator access are controlled", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
