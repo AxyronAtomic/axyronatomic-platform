@@ -41,7 +41,30 @@ function cloneBoundedRecord(
     if (nodes > MAX_DATA_NODES || depth > MAX_DATA_DEPTH) throw new Error(errorCode);
     if (entry === null || typeof entry === "string" || typeof entry === "boolean") return entry;
     if (typeof entry === "number" && Number.isFinite(entry)) return entry;
-    if (Array.isArray(entry)) return entry.map((item) => visit(item, depth + 1));
+    if (Array.isArray(entry)) {
+      if (Object.getPrototypeOf(entry) !== Array.prototype
+        || Object.getOwnPropertySymbols(entry).length) throw new Error(errorCode);
+      const descriptors = Object.getOwnPropertyDescriptors(entry);
+      const length = descriptors.length?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > MAX_DATA_NODES) {
+        throw new Error(errorCode);
+      }
+      const copy: unknown[] = [];
+      for (const key of Object.keys(descriptors)) {
+        if (key === "length") continue;
+        if (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= length) throw new Error(errorCode);
+        const descriptor = descriptors[key as keyof typeof descriptors];
+        if (!descriptor.enumerable || !("value" in descriptor)) throw new Error(errorCode);
+      }
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = descriptors[String(index) as keyof typeof descriptors];
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new Error(errorCode);
+        }
+        copy.push(visit(descriptor.value, depth + 1));
+      }
+      return copy;
+    }
     if (typeof entry !== "object" || entry === null) throw new Error(errorCode);
     const prototype = Object.getPrototypeOf(entry);
     if (prototype !== Object.prototype && prototype !== null) throw new Error(errorCode);
