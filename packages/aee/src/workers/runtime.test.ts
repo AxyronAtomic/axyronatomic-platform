@@ -72,3 +72,41 @@ test("expired lease past task deadline is dead-lettered instead of requeued", ()
   assert.equal(record?.lastError, "task_deadline_expired");
   assert.equal(record?.assignment, null);
 });
+
+test("runtime isolates queued payloads from caller and handler mutation", async () => {
+  const instance = runtime();
+  const task = makeTask("task-payload-isolation");
+  const nested = { safe: true };
+  task.payload = { nested };
+  instance.enqueue(task);
+  nested.safe = false;
+  const assignment = instance.claim({ workerId, now: start })!;
+  instance.registerHandler("other_task", async () => ({ ok: true }));
+  const result = await instance.execute("task-payload-isolation", assignment, start);
+  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(instance.getTask("task-payload-isolation")?.task.payload, {
+    nested: { safe: true },
+  });
+});
+
+test("runtime rejects non-JSON payload values before persisting a task", () => {
+  const instance = runtime();
+  const task = makeTask("task-invalid-payload");
+  task.payload = { unsafe: new Date() };
+  assert.throws(() => instance.enqueue(task), /invalid_task_payload/);
+  assert.equal(instance.getTask("task-invalid-payload"), null);
+});
+
+test("runtime rejects invalid handler results without completing the lease", async () => {
+  const instance = new AeeWorkerRuntime([worker], { defaultLeaseMs: 10_000 });
+  instance.registerHandler("unit_task", async () => ({ timestamp: new Date() }));
+  instance.setWorkerStatus(workerId, "enabled");
+  instance.enqueue(makeTask("task-invalid-result"));
+  const assignment = instance.claim({ workerId, now: start })!;
+  await assert.rejects(
+    instance.execute("task-invalid-result", assignment, start),
+    /invalid_worker_handler_result/,
+  );
+  assert.equal(instance.getTask("task-invalid-result")?.status, "leased");
+  assert.ok(instance.getTask("task-invalid-result")?.assignment);
+});
