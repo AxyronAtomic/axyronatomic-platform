@@ -136,10 +136,10 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
         raise ValueError("first_training_fixture_requires_at_least_three_records")
 
     torch_available = importlib.util.find_spec("torch") is not None
-    device_status = "not_checked"
+    if not torch_available:
+        raise RuntimeError("pytorch_required_for_first_training_preflight")
+    device_status = "cpu_selected" if device == "cpu" else "unavailable"
     if device == "cuda":
-        if not torch_available:
-            raise RuntimeError("pytorch_required_for_cuda_preflight")
         import torch
         device_status = "available" if torch.cuda.is_available() else "unavailable"
         if device_status != "available":
