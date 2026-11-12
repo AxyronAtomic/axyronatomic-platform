@@ -25,6 +25,60 @@ export type AeeWorkerHandler = (
   context: { workerId: string; fencingToken: number; leaseExpiresAt: Date },
 ) => Promise<Readonly<Record<string, unknown>>>;
 
+const MAX_DATA_BYTES = 256 * 1024;
+const MAX_DATA_DEPTH = 16;
+const MAX_DATA_NODES = 10_000;
+
+/** Copy only bounded, plain JSON data; reject accessors and prototype tricks. */
+function cloneBoundedRecord(
+  value: unknown,
+  errorCode: string,
+): Readonly<Record<string, unknown>> {
+  let nodes = 0;
+  const visit = (entry: unknown, depth: number): unknown => {
+    nodes += 1;
+    if (nodes > MAX_DATA_NODES || depth > MAX_DATA_DEPTH) throw new Error(errorCode);
+    if (entry === null || typeof entry === "string" || typeof entry === "boolean") return entry;
+    if (typeof entry === "number" && Number.isFinite(entry)) return entry;
+    if (Array.isArray(entry)) return entry.map((item) => visit(item, depth + 1));
+    if (typeof entry !== "object" || entry === null) throw new Error(errorCode);
+    const prototype = Object.getPrototypeOf(entry);
+    if (prototype !== Object.prototype && prototype !== null) throw new Error(errorCode);
+    if (Object.getOwnPropertySymbols(entry).length) throw new Error(errorCode);
+    const descriptors = Object.getOwnPropertyDescriptors(entry);
+    const copy: Record<string, unknown> = {};
+    for (const [key, descriptor] of Object.entries(descriptors)) {
+      if (key === "__proto__" || key === "prototype" || key === "constructor"
+        || !descriptor.enumerable || !("value" in descriptor)) throw new Error(errorCode);
+      Object.defineProperty(copy, key, {
+        value: visit(descriptor.value, depth + 1),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+    }
+    return copy;
+  };
+  const cloned = visit(value, 0);
+  if (cloned === null || typeof cloned !== "object" || Array.isArray(cloned)) {
+    throw new Error(errorCode);
+  }
+  if (new TextEncoder().encode(JSON.stringify(cloned)).byteLength > MAX_DATA_BYTES) {
+    throw new Error(errorCode);
+  }
+  return cloned as Readonly<Record<string, unknown>>;
+}
+
+function cloneTask(task: AeeWorkerTask): AeeWorkerTask {
+  return {
+    ...task,
+    requiredCapabilities: [...task.requiredCapabilities],
+    payload: cloneBoundedRecord(task.payload, "invalid_task_payload"),
+    createdAt: new Date(task.createdAt),
+    deadlineAt: new Date(task.deadlineAt),
+  };
+}
+
 /**
  * Process-local worker runtime with explicit leases and fencing.
  * It is intentionally not a durable or distributed scheduler. Persisted queue
@@ -77,7 +131,7 @@ export class AeeWorkerRuntime {
       || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
       || task.deadlineAt.getTime() <= task.createdAt.getTime()) throw new Error("invalid_task_window");
     const record: AeeRuntimeTaskRecord = {
-      task, status: "queued", attempts: 0, maxAttempts,
+      task: cloneTask(task), status: "queued", attempts: 0, maxAttempts,
       assignment: null, result: null, lastError: null,
     };
     this.tasks.set(task.id, record);
@@ -131,7 +185,7 @@ export class AeeWorkerRuntime {
     const record = this.requireCurrentLease(taskId, assignment, now);
     const handler = this.handlers.get(record.task.type);
     if (!handler) throw new Error("handler_not_registered");
-    const result = await handler(record.task, {
+    const result = await handler(this.snapshot(record).task, {
       workerId: assignment.workerId,
       fencingToken: assignment.fencingToken,
       leaseExpiresAt: new Date(assignment.leaseExpiresAt),
@@ -139,15 +193,16 @@ export class AeeWorkerRuntime {
     // The lease may expire or be replaced while an async handler is running.
     this.requireCurrentLease(taskId, assignment, new Date());
     record.status = "completed";
-    record.result = result;
+    const safeResult = cloneBoundedRecord(result, "invalid_worker_handler_result");
+    record.result = safeResult;
     record.assignment = null;
-    return result;
+    return safeResult;
   }
 
   complete(taskId: string, assignment: AeeWorkerAssignment, now: Date, result: Readonly<Record<string, unknown>>): void {
     const record = this.requireCurrentLease(taskId, assignment, now);
     record.status = "completed";
-    record.result = result;
+    record.result = cloneBoundedRecord(result, "invalid_worker_handler_result");
     record.assignment = null;
   }
 
@@ -201,13 +256,13 @@ export class AeeWorkerRuntime {
   private snapshot(record: AeeRuntimeTaskRecord): AeeRuntimeTaskRecord {
     return {
       ...record,
-      task: { ...record.task, requiredCapabilities: [...record.task.requiredCapabilities], payload: { ...record.task.payload } },
+      task: cloneTask(record.task),
       assignment: record.assignment ? {
         ...record.assignment,
         assignedAt: new Date(record.assignment.assignedAt),
         leaseExpiresAt: new Date(record.assignment.leaseExpiresAt),
       } : null,
-      result: record.result ? { ...record.result } : null,
+      result: record.result ? cloneBoundedRecord(record.result, "invalid_worker_handler_result") : null,
     };
   }
 }
