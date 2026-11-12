@@ -19,11 +19,11 @@ export interface AeeWorkerMaintenanceRunnerOptions {
 
 /**
  * Opt-in host-controlled maintenance loop. No timer is created until start()
- * is called, and the scheduler is injected so lifecycle and timing are owned
- * by the application host and deterministic in tests.
+ * is called. The host owns scheduling, process leadership and health reporting.
  */
 export class AeeWorkerMaintenanceRunner {
   private cancelSchedule: (() => void) | undefined;
+  private activeTick: Promise<void> | undefined;
   private running = false;
   private stopped = true;
 
@@ -45,9 +45,15 @@ export class AeeWorkerMaintenanceRunner {
   start(): void {
     if (!this.stopped) return;
     this.stopped = false;
-    this.cancelSchedule = this.options.scheduler.schedule(() => {
-      void this.tick();
-    }, this.options.intervalMs);
+    try {
+      this.cancelSchedule = this.options.scheduler.schedule(() => {
+        void this.tick();
+      }, this.options.intervalMs);
+    } catch (error) {
+      this.stopped = true;
+      this.cancelSchedule = undefined;
+      throw error;
+    }
   }
 
   stop(): void {
@@ -57,10 +63,29 @@ export class AeeWorkerMaintenanceRunner {
     this.cancelSchedule = undefined;
   }
 
+  /**
+   * Stops future ticks and waits for an in-flight pass to settle. It does not
+   * cancel a database transaction or handler already executing.
+   */
+  async stopAndWait(): Promise<void> {
+    this.stop();
+    await this.activeTick;
+  }
+
   /** Exposed for supervised hosts and deterministic tests; overlapping ticks are ignored. */
-  async tick(): Promise<void> {
-    if (this.stopped || this.running) return;
+  tick(): Promise<void> {
+    if (this.stopped || this.running) return Promise.resolve();
     this.running = true;
+    const pass = this.executeTick();
+    const tracked = pass.finally(() => {
+      this.running = false;
+      if (this.activeTick === tracked) this.activeTick = undefined;
+    });
+    this.activeTick = tracked;
+    return tracked;
+  }
+
+  private async executeTick(): Promise<void> {
     try {
       const now = this.options.now?.() ?? new Date();
       const result = await this.options.maintenance.runOnce(this.options.owner, now);
@@ -71,8 +96,6 @@ export class AeeWorkerMaintenanceRunner {
       } catch {
         // Observability callbacks must not destabilize the maintenance loop.
       }
-    } finally {
-      this.running = false;
     }
   }
 }
