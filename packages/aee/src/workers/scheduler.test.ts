@@ -38,3 +38,53 @@ test("durable scheduler installs all workers and coordinates a persisted task", 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("scheduler snapshots its catalog and rejects duplicate worker identities", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aee-scheduler-catalog-"));
+  const db = new Database(path.join(dir, "scheduler.sqlite"));
+  try {
+    migrateSchema(db);
+    const original = AEE_WORKERS[0]!;
+    const supplied = {
+      ...original,
+      capabilities: [...original.capabilities],
+      prohibited: [...original.prohibited],
+    };
+    const scheduler = new AeeWorkerScheduler(createSqliteAeeWorkerQueue(db), [supplied]);
+    supplied.name = "mutated after construction";
+    supplied.capabilities.push("aee:read");
+    scheduler.installCatalog(new Date("2030-01-01T00:00:00.000Z"));
+    const stored = db.prepare("SELECT definition_json FROM aee_workers WHERE id=?")
+      .get(original.id) as { definition_json: string };
+    const definition = JSON.parse(stored.definition_json) as { name: string; capabilities: string[] };
+    assert.equal(definition.name, original.name);
+    assert.deepEqual(definition.capabilities, original.capabilities);
+    assert.throws(
+      () => new AeeWorkerScheduler(createSqliteAeeWorkerQueue(db), [original, original]),
+      /invalid_or_duplicate_worker_id/,
+    );
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("scheduler catalog rejects accessor-backed worker definitions without invoking them", () => {
+  let invoked = false;
+  const hostile = Object.defineProperties({}, {
+    id: { enumerable: true, get() { invoked = true; return "hostile"; } },
+    name: { enumerable: true, value: "hostile" },
+    team: { enumerable: true, value: "security" },
+    specialty: { enumerable: true, value: "test" },
+    capabilities: { enumerable: true, value: ["aee:read"] },
+    risk: { enumerable: true, value: "read_only" },
+    prohibited: { enumerable: true, value: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"] },
+  });
+  const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
+  assert.throws(
+    () => new AeeWorkerScheduler(fakeQueue, [hostile as never]),
+    /invalid_worker_catalog/,
+  );
+  assert.equal(invoked, false);
+});
