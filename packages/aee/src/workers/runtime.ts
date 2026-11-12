@@ -52,7 +52,7 @@ function cloneBoundedRecord(
       const copy: unknown[] = [];
       for (const key of Object.keys(descriptors)) {
         if (key === "length") continue;
-        if (!/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= length) throw new Error(errorCode);
+        if (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= length) throw new Error(errorCode);
         const descriptor = descriptors[key as keyof typeof descriptors];
         if (!descriptor.enumerable || !("value" in descriptor)) throw new Error(errorCode);
       }
