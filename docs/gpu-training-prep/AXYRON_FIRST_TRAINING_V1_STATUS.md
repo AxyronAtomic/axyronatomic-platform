@@ -547,3 +547,15 @@ Connected the existing validated `restore_rank_local_rng` adapter to the native 
 **Limitations:** this does not restore or validate an active streaming iterator's internal state beyond the existing cursor preflight and deterministic skip-from-start behavior. It does not enable DDP/FSDP resume, coordinate restore failures across ranks, or establish interrupted-vs-uninterrupted training equivalence. Runtime tests for the new ordering have not yet been executed. No training, GPU allocation, VPS validation, Docker operation or deployment was performed.
 
 **Progress accounting:** first-training experimental preparation advances from 97% to **98%** for connecting validated rank-local RNG and generator restoration to the permitted single-process resume path. This is preparation progress, not evidence of a completed training run or distributed-resume readiness.
+## Streaming cursor replay guards (2026-11-12)
+
+Added source-level regression guards for the currently supported single-process streaming-resume behavior:
+
+- Resume derives the initial cursor from the checkpoint's committed `windows_consumed` value.
+- `StreamBatchIterator` is reconstructed with `skip_windows=initial_windows_consumed`, replaying the deterministic window stream from its beginning and skipping exactly the committed windows.
+- Checkpoint publication records the committed cursor, and rank snapshot preflight binds its stream identity/cursor to the checkpoint dataset state before model/optimizer/scheduler loading.
+- The new tests guard the ordering and cursor wiring; they do not execute a real interruption/resume or prove equivalence of model weights and optimizer state.
+
+**Known limitation:** this is deterministic replay-from-start, not serialization of the Python iterator's internal execution state. It can be expensive for large streams and depends on the source, tokenizer, stream plan, filtering and document order remaining identical. Distributed resume remains blocked.
+
+**Evidence status:** two additional source-level tests were authored. They have not yet been executed in the user's VPS environment.
