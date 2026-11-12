@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import type { AeeWorkerTask } from "@axyron/aee-contracts";
 import {
   AeeWorkerEventDispatcher,
   AeeWorkerMaintenance,
@@ -21,6 +20,7 @@ import {
 
 
 type PgPool = Parameters<typeof createPostgresAeeOutbox>[0];
+type AeeWorkerTask = Parameters<typeof enqueuePostgresAeeWorkerTaskInTransaction>[1];
 
 export interface GovernedWorkerTransitionInput {
   authorization: AuthorizationService;
