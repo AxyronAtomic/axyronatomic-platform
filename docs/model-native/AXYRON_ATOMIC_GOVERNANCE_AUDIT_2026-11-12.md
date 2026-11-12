@@ -231,3 +231,10 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - Further review found that cycle creators were implicitly trusted by `assertActor` based only on `createdBy`, even if their account later became suspended or blocked. The same creator shortcut existed in pause/resume/cancel controls.
 - `CycleService.assertActor` now always loads the actor and requires `status=active`; only after that check may the creator proceed, while non-creators additionally require the admin role. Pause, resume and cancel reuse the same check.
 - Added regression coverage proving a suspended creator cannot advance, pause, or cancel an existing cycle. This hardening is committed but has **not yet been validated on the VPS**. No production data or deployment was changed.
+
+## Idempotent cycle creation requires an active actor (follow-up)
+
+- Review of `CycleService.create` found that an existing cycle was returned for an idempotency key before the actor's current status was checked. A creator whose account had subsequently been suspended could therefore replay the create request and retrieve the existing cycle record.
+- The active-actor lookup now occurs before the idempotency lookup, so suspended/blocked actors are rejected consistently on both first creation and retries.
+- Regression coverage extends the suspended-creator scenario to resume and replaying the original create idempotency key. These tests are authored but intentionally **not executed yet**, following the agreed 5–10 percentage-point development batches.
+- No production data, deployment, training run, or GPU resource was touched.
