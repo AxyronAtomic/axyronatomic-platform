@@ -462,16 +462,50 @@ class StreamSourceSpec:
     def validate(self) -> None:
         if self.split not in ("train", "validation", "test"):
             raise ValueError("invalid_split")
-        if self.sequence_length < 2:
+        if (
+            not isinstance(self.sequence_length, int)
+            or isinstance(self.sequence_length, bool)
+            or self.sequence_length < 2
+        ):
             raise ValueError("sequence_length_must_be_at_least_two")
-        if self.world_size < 1 or not 0 <= self.rank < self.world_size:
+        if not isinstance(self.seed, int) or isinstance(self.seed, bool):
+            raise ValueError("stream_seed_must_be_integer")
+        if (
+            not isinstance(self.world_size, int)
+            or isinstance(self.world_size, bool)
+            or self.world_size < 1
+            or not isinstance(self.rank, int)
+            or isinstance(self.rank, bool)
+            or not 0 <= self.rank < self.world_size
+        ):
             raise ValueError("invalid_rank_or_world_size")
-        if not self.compact and self.path is None and self.documents is None:
-            raise ValueError("stream_source_requires_path_or_documents")
-        if self.compact and self.manifest_path is None:
-            raise ValueError("compact_stream_source_requires_manifest_path")
-        if not self.compact and self.path is not None and self.documents is not None:
-            raise ValueError("stream_source_must_not_have_path_and_documents")
+        if not isinstance(self.deduplicate, bool) or not isinstance(self.compact, bool):
+            raise ValueError("stream_source_flags_must_be_boolean")
+        if not isinstance(self.tokenizer_hash, str) or not self.tokenizer_hash:
+            raise ValueError("stream_tokenizer_hash_required")
+        if not isinstance(self.manifest_hash, str) or not self.manifest_hash:
+            raise ValueError("stream_manifest_hash_required")
+        if self.path_sha256 is not None and (
+            not isinstance(self.path_sha256, str)
+            or len(self.path_sha256) != 64
+            or any(character not in "0123456789abcdef" for character in self.path_sha256)
+        ):
+            raise ValueError("stream_path_sha256_invalid")
+        if self.compact:
+            if not isinstance(self.manifest_path, str) or not self.manifest_path:
+                raise ValueError("compact_stream_source_requires_manifest_path")
+        else:
+            if self.path is None and self.documents is None:
+                raise ValueError("stream_source_requires_path_or_documents")
+            if self.path is not None and self.documents is not None:
+                raise ValueError("stream_source_must_not_have_path_and_documents")
+            if self.path is not None and (not isinstance(self.path, str) or not self.path):
+                raise ValueError("stream_source_path_invalid")
+            if self.documents is not None:
+                if not isinstance(self.documents, (tuple, list)) or any(
+                    not isinstance(document, CorpusDocument) for document in self.documents
+                ):
+                    raise ValueError("stream_source_documents_invalid")
 
     def fingerprint(self) -> str:
         self.validate()
@@ -523,6 +557,7 @@ class StreamingTokenWindows:
         self.spec = spec
         self.tokenizer = tokenizer
         self.config = config or DataPipelineConfig(seed=spec.seed)
+        self.config.validate()
         self.separator_token_id = separator_token_id
         self.separator_ids = list(tokenizer.encode(separator_text)) if separator_text else []
 
@@ -645,6 +680,7 @@ class StreamBatchIterator:
                 items.append(next(self._iterator))
             except StopIteration as exc:
                 if not allow_partial:
+                    self.windows_consumed += len(items)
                     raise ValueError("streaming_dataset_exhausted") from exc
                 break
         if not items:
@@ -796,10 +832,14 @@ def save_packed_corpus(packed: PackedCorpus, path: str) -> str:
 
 
 def load_packed_corpus(path: str, expected_sha256: str | None = None) -> PackedCorpus:
-    digest = _sha256_file(path)
-    if expected_sha256 is not None and digest != expected_sha256:
-        raise ValueError("packed_corpus_digest_mismatch")
-    payload = torch.load(path, map_location="cpu", weights_only=True)
+    with open(path, "rb") as handle:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+        if expected_sha256 is not None and digest.hexdigest() != expected_sha256:
+            raise ValueError("packed_corpus_digest_mismatch")
+        handle.seek(0)
+        payload = torch.load(handle, map_location="cpu", weights_only=True)
     if not isinstance(payload, dict):
         raise ValueError("packed_corpus_payload_must_be_object")
     if payload.get("format") != "atomic-packed-corpus-v1":
