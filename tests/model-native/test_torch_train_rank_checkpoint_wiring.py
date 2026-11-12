@@ -63,7 +63,7 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("rank_snapshot_bundle", keywords)
 
     def test_rank_bundle_digest_is_bound_to_payload_and_manifest(self):
-        writer = find_function("_save_training_checkpoint")
+        writer = find_function("_save_training_checkpoint_unlocked")
         names = set(call_names(writer))
         self.assertIn("sha256_text", names)
         self.assertIn("stable_json", names)
@@ -71,7 +71,7 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn('"rank_snapshot_bundle": rank_snapshot_bundle', TEXT)
 
     def test_checkpoint_rank_bundle_step_is_bound_to_checkpoint_step(self):
-        reader = find_function("_read_verified_payload")
+        reader = find_function("_read_verified_payload_unlocked")
         source = ast.get_source_segment(TEXT, reader)
         self.assertIn('rank_bundle.get("step") != step', source)
         self.assertIn("checkpoint_rank_snapshot_step_mismatch", source)
