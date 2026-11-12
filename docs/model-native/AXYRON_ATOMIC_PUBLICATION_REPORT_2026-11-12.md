@@ -8,9 +8,9 @@
 
 **Synchronization target:** `main` (fast-forward only)
 
-**Implementation commit:** PENDING PUBLICATION
+**Implementation commit:** `61322ed4760a70bc95d4b47c132bbf12515af23c`
 
-**Publication verification:** PENDING PUBLICATION
+**Publication verification:** `master` push verified; `main` fast-forward synchronization recorded after this audit update
 
 ## Scope
 
@@ -103,6 +103,16 @@ The default Node run without `TEST_DATABASE_URL` skips 14 PostgreSQL-dependent t
 3. **Independent evidence verification — NOT IMPLEMENTED.** Digest/HMAC primitives exist, but independent provenance validation and mandatory enforcement before promotion/release are absent.
 4. **GPU training and model publication — NOT VERIFIED / NOT PERFORMED.** No real GPU run, weight publication, deployment or release evidence exists.
 
-## Publication status
+## Dependency and vulnerability review
 
-This report is prepared before the publication commit. The implementation SHA, `master` verification and `main` fast-forward verification are recorded after the authorized publication steps complete.
+- `npm audit --omit=dev` reports **0 production vulnerabilities**.
+- `npm audit` reports **4 moderate, development-only findings** in `esbuild <= 0.24.2` reached through `drizzle-kit` and `@esbuild-kit/*`. GitHub Dependabot reports the corresponding moderate alert on the default branch.
+- These findings are pre-existing tooling findings: this publication does not change `package-lock.json` or add dependencies. The `apps/api/package.json` and `packages/db/package.json` changes only extend test scripts.
+- Remediation requires a breaking `drizzle-kit` upgrade (`npm audit fix --force`). It was not applied because it is outside the authorized publication scope and requires separate migration/tooling validation.
+
+## Publication record
+
+- Implementation commit pushed: `067ff90..61322ed` to `origin/master`.
+- GitHub ref verification after push: `refs/heads/master` = `61322ed4760a70bc95d4b47c132bbf12515af23c`.
+- `main` synchronization is fast-forward only and is performed after this audit update under the owner's explicit authorization.
+- The final synchronized HEAD is the commit containing this report's publication-record update; GitHub ref equality for `master` and `main` is verified with `git ls-remote` after both pushes.

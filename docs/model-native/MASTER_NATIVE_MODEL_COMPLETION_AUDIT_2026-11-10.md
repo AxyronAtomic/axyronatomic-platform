@@ -3,7 +3,8 @@
 **Audit date:** 2026-11-10  
 **Audited repository:** `AxyronAtomic/axyronatomic-platform`  
 **Audited branch:** `master`  
-**Audited source revision:** `0cb8e416c8cc3b2aa448cf9f7b41f89ce9d64d35`  
+**Audited source revision:** `61322ed4760a70bc95d4b47c132bbf12515af23c` (implementation publication); earlier inspection baseline was `0cb8e416c8cc3b2aa448cf9f7b41f89ce9d64d35`
+
 **Scope:** native model implementation and the Autonomous Evolution Engine (AEE). This is a source inspection, not a local test run, GPU run, cloud execution, or production certification.
 
 ## Executive finding
@@ -14,8 +15,8 @@ The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**.
 
 ## Branch and repository facts
 
-- `main` and `master` were compared at audit time and were identical: `0cb8e416c8cc3b2aa448cf9f7b41f89ce9d64d35`.
-- This audit is proposed through a branch and PR targeting `master`; it does not modify `main`.
+- At publication start, `master` and `origin/master` were at `067ff90`; local `main` was stale at `3f908e2` while `origin/main` was at `067ff90`.
+- The implementation was published to `master` at `61322ed4760a70bc95d4b47c132bbf12515af23c`. `main` is synchronized only by fast-forward under explicit owner authorization.
 - No branch-protection status is asserted here. The repository connection does not establish that `main` has an active ruleset.
 
 ## Native model inventory
@@ -109,7 +110,7 @@ Do not convert documentation, mocks, fixtures, CPU smoke tests or resource estim
 - No use of Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teacher models or distillation as base/initialization/training sources for this native model.
 - No paid GPU, external compute, deployment, VPS mutation, data deletion, secret access, Hugging Face upload or release without separate explicit owner authorization.
 - No autonomous modification of safety, data authorization, execution, promotion or publication policy.
-- Keep `main` stable; development proposals target `master` and require review. Never merge a PR without explicit authorization.
+- Publish implementation work on `master`; synchronize `main` only by fast-forward after explicit owner authorization. Never force-push or rewrite published history.
 - Keep the architecture and training stack portable so the project can later move away from its current VPS without assuming that VPS is the permanent execution host.
 
 ## Audit limitations

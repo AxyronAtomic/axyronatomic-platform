@@ -4,7 +4,7 @@
 
 **Audited branch:** `master`
 
-**Audited source revision:** working tree based on `067ff90` (including the PostgreSQL persistence and optimization additions described below)
+**Audited source revision:** implementation commit `61322ed4760a70bc95d4b47c132bbf12515af23c`, published to `master` on 2026-11-12; this audit update is a follow-up documentation commit
 
 **Scope:** repository code and tests visible in the working tree. This is not a GPU run, deployed-service audit, or production certification.
 
