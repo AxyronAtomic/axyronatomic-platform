@@ -267,7 +267,10 @@ def _plan(config: dict, config_path: Path, corpus_path: Path, output_dir: Path,
             "no_deployment": True,
             "no_weight_publication": True,
         },
-        "next_action": "Re-run with --execute to create the experimental run artifacts and start training.",
+        "next_action": (
+            "No training action permitted in the current window. Keep this as a dry run; "
+            "wait for a separately approved training window before any execution."
+        ),
     }
 
 
