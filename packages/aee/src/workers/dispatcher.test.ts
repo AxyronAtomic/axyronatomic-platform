@@ -80,9 +80,13 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
     get: async (input: { workerId: string }) => { actors.push(input.workerId); return null; },
     list: async (input: { workerId: string }) => { actors.push(input.workerId); return []; },
   };
+  const receipts = {
+    claim: async () => ({ status: "claimed" as const, lease: { eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test", expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1 } }),
+    complete: async () => {}, release: async () => {},
+  };
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
-  }, memoryStore);
+  }, memoryStore, receipts as never);
   dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", async (_payload, context) => {
     assert.ok(context.memory);
     await context.memory.put({ namespace: "training_operations/shared", key: "last-scan", content: { ok: true } });
