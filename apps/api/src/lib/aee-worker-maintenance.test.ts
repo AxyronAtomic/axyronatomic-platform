@@ -57,6 +57,7 @@ test("worker lifecycle authorization and status update share one PostgreSQL tran
     action: "worker_enable",
     resource: { type: "aee_worker", id: "worker-01" },
     payload: { workerId: "worker-01", expected: "registered", next: "enabled" },
+    allowConsumedReplay: true,
   });
   assert.equal(fixture.statements[0], "BEGIN");
   assert.ok(fixture.statements.some((sql) => sql.startsWith("SELECT * FROM aee_auth_requests")));
