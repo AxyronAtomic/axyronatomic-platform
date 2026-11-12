@@ -294,9 +294,9 @@ export class CycleService {
     cycle: CycleRecord,
     actorId: string,
   ): Promise<void> {
-    if (cycle.createdBy === actorId) return;
     const actor = await tx.getActor(actorId);
-    if (!actor || actor.status !== "active" || actor.role !== "admin") throw new CycleError("actor_not_allowed");
+    if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
+    if (cycle.createdBy !== actorId && actor.role !== "admin") throw new CycleError("actor_not_allowed");
   }
 
   private async recover(
@@ -344,10 +344,7 @@ export class CycleService {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
       if (terminal(cycle)) throw new CycleError("cycle_terminal");
-      const actor = await tx.getActor(actorId);
-      if (cycle.createdBy !== actorId && (!actor || actor.role !== "admin" || actor.status !== "active")) {
-        throw new CycleError("actor_not_allowed");
-      }
+      await this.assertActor(tx, cycle, actorId);
       await this.recordTransition(tx, cycle, `cancel:${this.nextId()}`, cycle.state, "canceled", "control", "atomic_core", actorId, reason, { canceled: true }, now);
       const updated = await tx.updateCycle(cycle.id, cycle.version, {
         state: "canceled", status: "canceled", cancelRequested: true, lastError: "canceled_by_actor", updatedAt: now,
@@ -380,10 +377,7 @@ export class CycleService {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
       if (terminal(cycle)) throw new CycleError("cycle_terminal");
-      const actor = await tx.getActor(actorId);
-      if (cycle.createdBy !== actorId && (!actor || actor.role !== "admin" || actor.status !== "active")) {
-        throw new CycleError("actor_not_allowed");
-      }
+      await this.assertActor(tx, cycle, actorId);
       if (status === "paused" && cycle.status === "paused") return cycle;
       if (status === "active" && cycle.status !== "paused") throw new CycleError("invalid_transition");
       await this.recordTransition(tx, cycle, `${action}:${this.nextId()}`, cycle.state, cycle.state, "control", "atomic_core", actorId, reason, { [action]: true }, now);
