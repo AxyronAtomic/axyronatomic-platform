@@ -760,3 +760,21 @@ Updated `tests/model-native/test_streaming_training.py` to resolve the published
 **Verification pending:** this compatibility update has been committed but `test_streaming_training.py` has not yet been run against the VPS environment. The prior 73/73 total remains the last verified focused-test count; this new integration suite is not included yet.
 
 **Progress accounting:** first-training preparation remains **98%**. Next gate is the real streaming trainer integration suite, followed by a deliberate policy for old-generation retention. Actual training remains **0% / not started**; DDP/FSDP resume remains blocked.
+
+
+## VPS verification — native streaming trainer integration (2026-11-12)
+
+The VPS executed the updated `test_streaming_training.py` suite after synchronizing the fix for the committed-checkpoint expectation during a mid-step interrupt:
+
+```
+Ran 10 tests in 3.240s
+OK
+```
+
+**Result: 10/10 passed.** This suite exercises the real `train_from_manifest(..., streaming=True)` CPU path for deterministic streaming, bounded-memory behavior (no whole-corpus tensor materialization), uninterrupted/resumed equivalence at the tested loss/cursor level, scheduler-horizon persistence and mismatch rejection, split-file fingerprint/tamper rejection, and mid-step interruption recovery from the last durable checkpoint. The interrupt case confirms that an incomplete optimizer update does not publish a new interrupt checkpoint and that resume uses the last committed checkpoint.
+
+The prior focused result was **73/73** across the previously listed suites. Adding this distinct 10-test streaming integration suite gives a cumulative reported focused total of **83/83 passed tests**. This is an aggregate of the explicitly reported focused suite runs, not a claim that the full repository suite passed at the current revision.
+
+**Remaining limits:** these are CPU tests with small synthetic fixtures. They do not validate a production corpus, GPU/mixed-precision execution, multi-GPU/multi-node behavior, or the full AEE autonomous evolution cycle. Old immutable checkpoint generations are intentionally retained; a safe reader-aware garbage-collection policy remains open. DDP/FSDP resume remains blocked.
+
+**Progress accounting:** first-training preparation remains **98%**; this integration gate is now verified, but remaining operational gates (including safe generation retention policy and target-hardware preflight) are not closed. Actual new training remains **0% / not started**. No GPU allocation, production training, deployment, Docker operation, or VPS service modification was performed.
