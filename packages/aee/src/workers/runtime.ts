@@ -364,6 +364,9 @@ export class AeeWorkerRuntime {
         worker, status, task: record.task, now: input.now, leaseExpiresAt,
       });
       if (!decision.allowed) continue;
+      if (this.fencingSequence >= Number.MAX_SAFE_INTEGER) {
+        throw new Error("worker_fencing_sequence_exhausted");
+      }
       const assignment: AeeWorkerAssignment = {
         taskId: record.task.id,
         workerId: input.workerId,
@@ -409,6 +412,7 @@ export class AeeWorkerRuntime {
   }
 
   fail(taskId: string, assignment: AeeWorkerAssignment, now: Date, error: string): void {
+    if (typeof error !== "string" || !error.trim()) throw new Error("invalid_worker_error");
     const record = this.requireCurrentLease(taskId, assignment, now);
     record.lastError = error.slice(0, 2_000);
     record.assignment = null;
