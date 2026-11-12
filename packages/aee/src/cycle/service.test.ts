@@ -207,6 +207,36 @@ test("pause blocks advancement and resume restores the same state", async () => 
   assert.equal(resumed.state, "researching");
 });
 
+test("invalid lifecycle controls are rejected during preflight before authorization is consumed", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let consumptions = 0;
+  const authorization = {
+    consumeForAction: async () => {
+      consumptions += 1;
+      return { consumed: true, requestId: "auth", reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const service = new CycleService(harness.store, { now: harness.now, authorization });
+  const cycle = await service.create({
+    actorId: admin, idempotencyKey: "cycle-control-preflight-01", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+  });
+  await assert.rejects(
+    service.validateControl({
+      cycleId: cycle.id, actorId: admin, reason: "cannot resume active", idempotencyKey: "control-invalid-resume-01",
+    }, "cycle_resume"),
+    (error: unknown) => error instanceof CycleError && error.code === "invalid_transition",
+  );
+  await assert.rejects(
+    service.validateControl({
+      cycleId: "missing-cycle", actorId: admin, reason: "missing cycle", idempotencyKey: "control-missing-cycle-01",
+    }, "cycle_cancel"),
+    (error: unknown) => error instanceof CycleError && error.code === "cycle_not_found",
+  );
+  assert.equal(consumptions, 0);
+});
+
 test("pause, resume and cancel controls are idempotent and reject changed request payloads", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
