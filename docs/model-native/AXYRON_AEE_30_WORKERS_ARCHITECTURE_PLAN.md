@@ -410,3 +410,62 @@ Additional constraints for the proposed composite operation:
 - Add concurrent tests where two different step keys race against the same cycle version, and where the same idempotency key is retried with identical and altered payloads.
 
 **Status:** source review and design requirements only. No change to authorization semantics or CycleService behavior was made in this audit block.
+
+
+## 21. Composite cycle operation — transaction boundary and durable recovery design (2026-11-12)
+
+### Decision
+
+Do not attempt to make two independently opened store transactions "atomic" merely because both stores point to the same SQLite file or PostgreSQL database. The current `AuthorizationService.consumeForAction` opens a read transaction to validate request scope and then delegates to `consume`, which opens another transaction. `CycleService.advance` subsequently opens a separate transaction to insert the cycle transition and update the cycle. This creates a committed-authorization / missing-transition crash window.
+
+The preferred target is one transaction owner for the complete governed cycle mutation. Authorization validation/consumption, replay ledger, cycle version check, transition insert, cycle update, audit decision and outbox insert must use the *same transaction handle*. Do not nest store transactions or call a domain service that silently opens its own transaction from inside this unit of work.
+
+### Required transaction-scoped contracts
+
+Introduce a transaction-scoped authorization operation (name illustrative: `consumeForActionInTransaction(tx, input)`) that:
+- Accepts the caller's already-open governance transaction; it must never open or commit a transaction itself.
+- Loads the authorization request and validates actor, engine, normalized action, resource scope, canonical payload hash, approved decision, expiry, grant/request state and nonce semantics using that transaction.
+- Perspires no scope check to a prior read transaction. Revalidate all mutable authorization facts at the write boundary.
+- Records nonce consumption, request/grant usage, authorization decision-chain entry, and operation receipt in that same transaction.
+- Treats an exact replay as a lookup of the original durable operation receipt, not as blanket permission to accept any nonce after a request is consumed.
+- Rejects a reused operation/idempotency key if actor, cycle, action, step key, authorization request, nonce binding, canonical payload hash or request scope differs.
+
+### Single transaction operation sequence
+
+Within one transaction:
+1. Lock/read the cycle and current version; verify actor is active and owns the cycle (or has the explicit administrative scope).
+2. Look up the durable operation receipt by its unique idempotency scope. If present, compare every bound field and return the stored outcome; otherwise continue.
+3. Validate transition legality, pause/cancel/terminal state, timeout and budget using the locked/current cycle row.
+4. Validate authorization request scope and consume its one-time authorization/nonce in this same transaction. The policy for timeout/budget recovery must be explicit: either the approved action is consumed and the recovery outcome is stored, or the request is not consumed and a separately authorized recovery action is required. Do not decide this implicitly in exception handling.
+5. For finalization, re-check the verified evidence record and target artifact/commit binding in the same transaction (or use an immutable, cryptographically bound verification record whose identity/hash was validated before entering the transaction and whose immutability is enforced).
+6. Insert exactly one cycle transition, update cycle state/budget/version with optimistic compare-and-swap, append the governance/audit decision, insert a durable operation receipt and insert an outbox event.
+7. Commit. Only after successful commit may an outbox dispatcher publish/lease work for workers.
+
+### Operation receipt and outbox invariants
+
+The operation receipt is the authoritative replay result and should bind at minimum:
+- operation ID; cycle ID; step key; actor ID; action and transition outcome;
+- authorization request ID and a non-secret nonce digest/reference (never persist raw credentials unnecessarily);
+- canonical request/payload hash; expected and committed cycle versions;
+- transition ID/hash; evidence verification ID/hash when applicable;
+- created/committed timestamps and a stable outcome payload.
+
+Enforce a database unique constraint on the canonical idempotency scope (at minimum cycle ID + step key) and a separate unique operation ID. The receipt and transition must commit together. A retry with the same scope and identical hash returns the recorded result. A retry with altered scope/hash returns an idempotency conflict. A consumed authorization without a receipt must not be treated as a successful replay.
+
+The outbox row must be written in the same transaction as the receipt and transition. It needs a stable event ID, aggregate/cycle ID and version, event type/schema version, canonical payload/hash, creation time, delivery state, attempt count, lease owner/expiry and last error. Dispatch is at-least-once; consumers must deduplicate by event ID and enforce aggregate version/fencing. Never claim exactly-once delivery from a transactional outbox.
+
+### SQLite/PostgreSQL implementation constraints
+
+- SQLite: use one connection and one `BEGIN IMMEDIATE` transaction for all reads/writes in the operation. Avoid calling a service/store wrapper that starts a second transaction or takes an independent mutex.
+- PostgreSQL: use one checked-out `PoolClient`; lock the cycle row (`SELECT ... FOR UPDATE`) or use versioned compare-and-swap, and perform every mutation through that client.
+- The canonical composition root must construct one transaction-scoped unit of work that exposes authorization, cycle, audit, evidence-verification and outbox repositories over the same underlying transaction.
+- Do not solve this by sharing a pool or SQLite filename; transaction identity, not database identity, is the guarantee.
+- Keep existing store APIs compatible until both adapters, migration, wiring and tests are complete. No partial switch in which authorization is transaction-scoped but outbox or audit still commits independently.
+
+### Recovery and concurrency test matrix
+
+Add deterministic tests for: crash before transaction; crash after authorization validation but before commit; failure after nonce insert; failure after grant/request consumption; failure after transition insert; failure after cycle update; failure after receipt/outbox insert but before commit; successful commit followed by dispatcher crash; duplicate delivery; same-key exact retry; same-key altered payload; consumed request with missing receipt; two different step keys racing the same cycle version; two identical requests racing; timeout and budget recovery; actor revocation/race; expired/revoked grant; evidence verification changed/revoked before commit.
+
+Every injected failure before commit must roll back authorization consumption, nonce, transition, cycle mutation, receipt and outbox together. After commit, retries must return the persisted receipt without consuming authorization again. Outbox delivery may repeat, but worker effects must be idempotent/fenced.
+
+**Implementation status:** design only. No transaction-scoped service, schema migration, outbox, dispatcher or worker execution is implemented by this section. The current split-transaction behavior remains unchanged and must continue to block worker dispatch.
