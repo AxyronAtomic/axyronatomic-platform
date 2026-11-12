@@ -52,9 +52,42 @@ class FirstTrainingPreflightTests(unittest.TestCase):
             )
             self.assertFalse(result["pytorch_installed"])
             self.assertEqual(result["pytorch_error"], "pytorch_not_installed")
+            self.assertTrue(result["corpus"]["authorization_basis_present"])
+            self.assertTrue(result["corpus"]["authorization_claims_match"])
+            self.assertFalse(result["corpus"]["authorization_verified"])
+            self.assertEqual(
+                result["corpus"]["authorization_verification_scope"],
+                "self_declared_fixture_metadata_only_no_external_rights_check",
+            )
             self.assertFalse(result["safety"]["training_started"])
             self.assertTrue(result["safety"]["read_only"])
             self.assertFalse(output_path.exists())
+
+
+    def test_missing_fixture_authorization_basis_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            corpus_path = root / "corpus.jsonl"
+            output_path = root / "runs" / "first-training"
+            config_path.write_text("{}", encoding="utf-8")
+            row = {
+                "id": "fixture-1",
+                "text": "synthetic authorized fixture record",
+                "source": "repository-test-fixture",
+                "license": "test-only",
+                "provenance": "fixture-record-1",
+                "authorization": "record:test-authorization",
+            }
+            corpus_path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            config = {
+                "official_name": MODEL_NAME,
+                "data": {},
+            }
+
+            with patch("atomic_native.first_training.importlib.util.find_spec", return_value=None):
+                with self.assertRaisesRegex(ValueError, "corpus_authorization_basis_missing"):
+                    _preflight(config, config_path, corpus_path, output_path, "cpu")
 
 
 if __name__ == "__main__":
