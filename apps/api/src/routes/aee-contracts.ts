@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
-import { getAeeUnitOfWorkFactory, isPostgresRuntime } from "../lib/state.ts";
+import { getAeeUnitOfWorkFactory, initState, isPostgresRuntime } from "../lib/state.ts";
 import { contractBackedCore } from "@axyron/aee";
 
 export const aeeContracts = new Hono<Authed>();
@@ -70,9 +70,50 @@ aeeContracts.get("/summary", async (c) => {
   }
 });
 
-aeeContracts.get("/persistence", (c) => c.json({
-  ok: true,
-  adapter: isPostgresRuntime() ? "postgres" : "sqlite",
-  available: true,
-  reason: isPostgresRuntime() ? "postgres_contract_adapter_available" : "sqlite_contract_adapter_available",
-}));
+export async function checkAeePersistence(
+  factory: ReturnType<typeof getAeeUnitOfWorkFactory>,
+  adapter: "postgres" | "sqlite",
+) {
+  try {
+    // Execute a real read inside the adapter transaction. A configured URL or
+    // an allocated pool alone is not proof that persistence is reachable.
+    await factory.withTransaction(async (uow) => {
+      await uow.coreState.get("__aee_persistence_healthcheck__");
+    });
+    return {
+      ok: true,
+      adapter,
+      available: true,
+      status: "healthy" as const,
+      reason: `${adapter}_persistence_query_succeeded`,
+    };
+  } catch {
+    // Never expose driver messages, connection strings, or infrastructure details.
+    return {
+      ok: false,
+      adapter,
+      available: false,
+      status: "unavailable" as const,
+      reason: "persistence_health_check_failed",
+    };
+  }
+}
+
+aeeContracts.get("/persistence", async (c) => {
+  const configuredAdapter = isPostgresRuntime() ? "postgres" : "sqlite";
+  try {
+    const runtime = await initState();
+    const status = await checkAeePersistence(getAeeUnitOfWorkFactory(), runtime.mode);
+    return c.json(status, status.available ? 200 : 503);
+  } catch {
+    // Initialization/migration failures are also an unavailable persistence
+    // state; do not report healthy merely because a driver is configured.
+    return c.json({
+      ok: false,
+      adapter: configuredAdapter,
+      available: false,
+      status: "unavailable",
+      reason: "persistence_initialization_failed",
+    }, 503);
+  }
+});
