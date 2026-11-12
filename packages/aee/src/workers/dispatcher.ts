@@ -207,6 +207,7 @@ export class AeeWorkerEventDispatcher {
       const registration = team ? this.handlers.get(this.routeKey(team, event.topic)) : undefined;
       if (!registration) summary.unhandled += 1;
       let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
+      let receiptLeaseTrusted = false;
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
         if (!registration.workerId) throw new Error("worker_identity_required");
@@ -263,6 +264,7 @@ export class AeeWorkerEventDispatcher {
           || receiptLease.expiresAt.getTime() <= this.currentTime().getTime()) {
           throw new Error("worker_receipt_lease_invalid_or_expired");
         }
+        receiptLeaseTrusted = true;
         this.assertOutboxLeaseActive(lease, event.id, owner, this.currentTime());
         await registration.handler(handlerPayload, {
           idempotencyKey: event.id,
@@ -292,7 +294,7 @@ export class AeeWorkerEventDispatcher {
           // A failed handler releases only its own fenced receipt; the outbox
           // retry remains responsible for scheduling another delivery.
           const retryAt = this.currentTime();
-          if (receiptLease) await this.receipts!.release(receiptLease, retryAt);
+          if (receiptLease && receiptLeaseTrusted) await this.receipts!.release(receiptLease, retryAt);
           await this.outbox.retry(lease, message, retryAt, delay);
           summary.retried += 1;
         } catch (retryError) {
