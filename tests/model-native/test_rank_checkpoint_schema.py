@@ -1,0 +1,120 @@
+import copy
+import unittest
+
+from atomic_native.rank_checkpoint import (
+    RANK_SNAPSHOT_FORMAT,
+    validate_rank_snapshot_bundle,
+)
+
+
+def snapshot(rank=0, world_size=2, *, step=12, topology=None):
+    return {
+        "format": RANK_SNAPSHOT_FORMAT,
+        "rank": rank,
+        "step": step,
+        "world_size": world_size,
+        "backend": "gloo",
+        "strategy": "ddp",
+        "topology_fingerprint": topology or "a" * 64,
+        "rng": {
+            "python_state": [3, [1, 2, 3], None],
+            "torch_cpu_state": [0, 1, 2, 255],
+            "numpy_state": {
+                "algorithm": "MT19937",
+                "keys": [1, 2, 3],
+            },
+            "cuda_states": [],
+        },
+        "data_generator_state": [4, 5, 6],
+        "stream_cursor": {
+            "source_fingerprint": "b" * 64,
+            "stream_plan_hash": "c" * 64,
+            "tokenizer_hash": "d" * 64,
+            "sequence_length": 1024,
+            "windows_consumed": rank * 100,
+        },
+    }
+
+
+def bundle():
+    return {
+        "format": RANK_SNAPSHOT_FORMAT,
+        "step": 12,
+        "world_size": 2,
+        "backend": "gloo",
+        "strategy": "ddp",
+        "topology_fingerprint": "a" * 64,
+        "snapshots": [snapshot(0), snapshot(1)],
+    }
+
+
+class RankCheckpointSchemaTests(unittest.TestCase):
+    def test_accepts_complete_rank_bundle(self):
+        value = bundle()
+        self.assertEqual(validate_rank_snapshot_bundle(value), value)
+
+    def test_rejects_unknown_schema(self):
+        value = bundle()
+        value["format"] = "future-format"
+        with self.assertRaisesRegex(ValueError, "rank_bundle_unknown_format"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_missing_rank(self):
+        value = bundle()
+        value["snapshots"].pop()
+        with self.assertRaisesRegex(ValueError, "rank_bundle_incomplete_coverage"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_duplicate_rank(self):
+        value = bundle()
+        value["snapshots"][1]["rank"] = 0
+        with self.assertRaisesRegex(ValueError, "rank_bundle_duplicate_rank"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_topology_or_step_disagreement(self):
+        for field, replacement in (("step", 13), ("topology_fingerprint", "e" * 64)):
+            value = bundle()
+            value["snapshots"][1][field] = replacement
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, f"rank_snapshot_mismatch:{field}"):
+                validate_rank_snapshot_bundle(value)
+
+    def test_rejects_missing_rank_local_generator_state(self):
+        value = bundle()
+        value["snapshots"][1].pop("data_generator_state")
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_data_generator_missing"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_invalid_rng_bytes_and_cuda_identity(self):
+        value = bundle()
+        value["snapshots"][0]["rng"]["torch_cpu_state"] = [0, 256]
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_torch_cpu_rng_missing"):
+            validate_rank_snapshot_bundle(value)
+        value = bundle()
+        value["snapshots"][0]["rng"]["cuda_states"] = [
+            {"device": "cuda:0", "state": [1]},
+            {"device": "cuda:0", "state": [2]},
+        ]
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_cuda_device_invalid"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_rejects_incompatible_stream_fingerprints_and_cursors(self):
+        value = bundle()
+        value["snapshots"][1]["stream_cursor"]["source_fingerprint"] = "f" * 64
+        # Each rank may have a different consumed-window cursor, but all must
+        # refer to the same immutable source and stream plan.
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_invalid:source_fingerprint"):
+            validate_rank_snapshot_bundle(value)
+        value = bundle()
+        value["snapshots"][0]["stream_cursor"]["windows_consumed"] = -1
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_invalid:windows_consumed"):
+            validate_rank_snapshot_bundle(value)
+
+    def test_validation_does_not_mutate_input(self):
+        value = bundle()
+        before = copy.deepcopy(value)
+        validate_rank_snapshot_bundle(value)
+        self.assertEqual(value, before)
+
+
+if __name__ == "__main__":
+    unittest.main()
