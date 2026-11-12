@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { AeeWorkerTask } from "@axyron/aee-contracts";
 import {
   AeeWorkerEventDispatcher,
   AeeWorkerMaintenance,
@@ -14,6 +15,7 @@ import {
   createPostgresAeeWorkerQueue,
   createPostgresGovernanceTransaction,
   transitionPostgresAeeWorkerStatusInTransaction,
+  enqueuePostgresAeeWorkerTaskInTransaction,
   PostgresAeeWorkerRecovery,
 } from "@axyron/db";
 
@@ -75,6 +77,49 @@ export async function transitionApiAeeWorkerStatus(
   }
 }
 
+
+/**
+ * Atomically consume the approved enqueue request and persist the task.
+ * A replay is accepted only when the persisted task and retry budget match.
+ */
+export async function enqueueApiAeeWorkerTask(
+  pool: PgPool,
+  input: {
+    authorization: AuthorizationService;
+    requestId: string;
+    actorId: string;
+    nonce: string;
+    task: AeeWorkerTask;
+    maxAttempts?: number;
+  },
+) {
+  const maxAttempts = input.maxAttempts ?? 3;
+  const payload = { task: input.task, maxAttempts };
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const tx = createPostgresGovernanceTransaction(client);
+    const authorization = await input.authorization.consumeForActionInTransaction(tx, {
+      requestId: input.requestId,
+      actorId: input.actorId,
+      nonce: input.nonce,
+      engine: "atomic_core",
+      action: "worker_task_enqueue",
+      resource: { type: "aee_worker", id: input.task.id },
+      payload,
+      allowConsumedReplay: true,
+    });
+    if (!authorization.consumed) throw new Error("worker_enqueue_authorization_not_consumed");
+    const task = await enqueuePostgresAeeWorkerTaskInTransaction(client, input.task, maxAttempts);
+    await client.query("COMMIT");
+    return task;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
 
 /** Persist all reviewed worker definitions as registered without enabling execution. */
 export async function syncApiAeeWorkerCatalog(pool: PgPool): Promise<number> {
