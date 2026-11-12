@@ -122,6 +122,10 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         );
         const row = selected.rows[0] as Row | undefined;
         if (!row) throw new Error("worker_not_found");
+        if (row.status === next) {
+          await client.query("COMMIT");
+          return;
+        }
         if (row.status !== expected) throw new Error("worker_status_conflict");
         if (next === "retired") {
           const active = await client.query(
