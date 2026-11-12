@@ -593,3 +593,18 @@ The user executed the complete `test_torch_train_rank_checkpoint_wiring.py` suit
 The previously reported compact-streaming suite result remains **32/32 passed**. These are focused unit/source-wiring checks, not a real training run, not an interrupted-versus-uninterrupted end-to-end equivalence proof, and not distributed-resume validation. DDP/FSDP resume remains blocked. No GPU allocation, training, deployment, Docker operation or VPS service modification was performed.
 
 **Progress accounting:** the first-training preparation estimate remains **98%**. The 12/12 pass closes a validation gap; it does not justify marking the first training as executed or production-ready. The next gate is the remaining grouped preflight/acceptance verification, followed by a separately authorized training run.
+
+
+## NumPy RNG restore-boundary validation (2026-11-12)
+
+A focused source audit found that `prepare_rank_local_restore` rejected NumPy RNG keys outside the uint32 range and non-integer `has_gauss` flags, but the lower-level `restore_rank_local_rng` repeated validation without those same constraints. A malformed snapshot could therefore pass the restore function's local checks and reach NumPy array construction with a value that should have been rejected at the boundary.
+
+The restore adapter now applies the same strict constraints before importing or mutating framework RNG state:
+- every NumPy RNG key must be an integer in the uint32 range;
+- `has_gauss` must be an actual integer (not bool or float) equal to 0 or 1.
+
+Added `tests/model-native/test_rank_checkpoint_restore_validation.py` with regression cases for an out-of-range key and invalid `has_gauss` types. These tests are committed but have **not yet been executed**. The earlier 44/44 VPS result does not include this new change.
+
+**Verification boundary:** this closes a consistency gap between restore preflight and restore-time validation. It does not prove interrupted-versus-uninterrupted training equivalence, CUDA restore on real GPU hardware, or distributed resume. DDP/FSDP remains blocked. No training, GPU allocation, deployment, Docker operation, or VPS service modification occurred.
+
+**Progress accounting:** preparation remains **98%**; this is a hardening change awaiting VPS test execution, not a completed acceptance gate.
