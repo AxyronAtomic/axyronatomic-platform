@@ -9,6 +9,8 @@ import random
 import stat
 import time
 import tempfile
+import fcntl
+from contextlib import contextmanager
 import uuid
 from dataclasses import asdict, replace
 
@@ -55,6 +57,29 @@ from .rank_checkpoint_torch import (
 )
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
+
+
+@contextmanager
+def _checkpoint_store_lock(path, *, exclusive=False, nonblocking=False):
+    """Coordinate cooperative checkpoint readers/writers with future cleaners."""
+    lock_path = os.path.abspath(path) + ".lock"
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    flags = os.O_CREAT | os.O_RDWR
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    descriptor = os.open(lock_path, flags, 0o600)
+    operation = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+    if nonblocking:
+        operation |= fcntl.LOCK_NB
+    try:
+        fcntl.flock(descriptor, operation)
+        yield
+    finally:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        finally:
+            os.close(descriptor)
+
 
 
 def seed_everything(seed):
@@ -438,7 +463,7 @@ def _checkpoint_artifact_paths(path):
     return generation_path, manifest_path, normalized
 
 
-def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
+def _save_training_checkpoint_unlocked(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
                               metrics, scheduler=None, scaler=None, precision="fp32",
                               grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
@@ -606,6 +631,12 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
     return digest
 
 
+
+def _save_training_checkpoint(path, model, optimizer, **kwargs):
+    """Publish while excluding any cooperative generation cleaner."""
+    with _checkpoint_store_lock(path):
+        return _save_training_checkpoint_unlocked(path, model, optimizer, **kwargs)
+
 def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_hash, corpus_hash,
                              metrics, scheduler=None, scaler=None, precision="fp32",
                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
@@ -638,7 +669,7 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
     )
 
 
-def _read_verified_payload(path):
+def _read_verified_payload_unlocked(path):
     checkpoint_path, manifest_path, generation_target = _checkpoint_artifact_paths(path)
     if not os.path.exists(manifest_path):
         raise ValueError("checkpoint_manifest_missing")
@@ -730,6 +761,12 @@ def _read_verified_payload(path):
             raise ValueError(f"checkpoint_manifest_payload_mismatch:{key}")
     return payload, checkpoint_manifest, actual_digest
 
+
+
+def _read_verified_payload(path):
+    """Hold a shared store lock through verification and deserialization."""
+    with _checkpoint_store_lock(path):
+        return _read_verified_payload_unlocked(path)
 
 def read_training_checkpoint(path):
     payload, checkpoint_manifest, digest = _read_verified_payload(path)
