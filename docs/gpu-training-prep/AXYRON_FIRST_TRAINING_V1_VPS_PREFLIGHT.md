@@ -37,6 +37,24 @@ The report checks:
 - whether the output path is safe to use (a non-empty output directory is refused).
 
 A failed preflight must be reported as-is; do not bypass authorization or safety checks.
+If PyTorch is missing or cannot run, the command now emits a structured
+`PREFLIGHT_BLOCKED_PYTORCH_OR_DEVICE_UNAVAILABLE` report and exits with code 2.
+That is a blocked preflight, not a successful validation; it still writes no files
+and starts no training.
+
+For a CPU-only PyTorch runtime, install dependencies in an isolated environment
+outside the repository (do not install CUDA wheels on the VPS):
+
+```bash
+python3 -m venv /home/korzadi/.venvs/axyron-native
+source /home/korzadi/.venvs/axyron-native/bin/activate
+python -m pip install --upgrade pip
+python -m pip install numpy
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+```
+
+Then rerun the preflight using that same activated environment. This installs
+runtime dependencies only; it does not execute training or provision GPU compute.
 
 ## 3. Inspect the plan without training
 
