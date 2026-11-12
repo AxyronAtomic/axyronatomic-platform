@@ -86,3 +86,17 @@ Relacionar este destino con la fase de modelo nativo, la fase de Autonomous Evol
 ## Actualización Fase 11 — 2026-11-10
 
 La Fase 11 se trabaja en `phase/11-native-model`, sincronizada desde `master`. El informe M0–M10 y el cálculo de viabilidad 10B están en `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`. La base de software nativa incluye Transformer PyTorch, tokenizer byte-BPE, pipeline de corpus/manifiestos, trainer/checkpoints/evaluación y motores AEE gobernados. El objetivo final del modelo queda actualizado a 250B parámetros y 125.000 tokens de contexto (125K). La arquitectura de contexto largo aún debe diseñarse, implementarse y validarse; el límite de configuración no equivale a capacidad probada. El preset 10,39B citado en el informe es un análisis histórico/intermedio, no el objetivo final ni una prueba de viabilidad de 250B. Una T4 de 16 GB no permite entrenar ese preset con el trainer AdamW actual; 250B exige arquitectura distribuida, sharding/optimizer-state partitioning, offload y mediciones en hardware multi-GPU aún no implementados ni validados. Entrenamiento real, GPU/Colab y publicación de pesos permanecen desactivados y requieren autorizaciones separadas.
+
+
+## Nueva línea de trabajo AEE — 30 trabajadores autónomos (2026-11-12)
+
+**Prioridad: alta. Estado: dirección arquitectónica aprobada; auditoría e implementación pendientes.**
+
+El AEE conservará sus diez motores especializados y añadirá una capa de ejecución con 30 trabajadores iniciales en diez equipos funcionales. Los trabajadores no son motores adicionales. Core Engine coordinará planificación, asignación, dependencias, concurrencia, supervisión y consolidación de resultados. Se contemplan memoria y comunicación controladas, evaluación cruzada, auditoría independiente y escalado dinámico sujeto a límites de CPU, RAM, GPU, tokens, concurrencia y presupuesto.
+
+- **Primera tarea obligatoria:** completar auditoría arquitectónica y de seguridad del AEE, contratos, APIs, persistencia, eventos, motores y rutas reales de ejecución; construir matriz rol→capacidad/motor y análisis de brechas.
+- **Regla:** no comenzar implementación de workers antes de completar y revisar la auditoría y los contratos de arquitectura.
+- **Fases:** (1) auditoría; (2) contratos y arquitectura; (3) coordinación Core durable; (4) Runtime/Manager/Registry y tres trabajadores centrales; (5) otros nueve equipos/27 roles; (6) memoria y colaboración; (7) evaluación independiente; (8) escalado y distribución; (9) seguridad, resiliencia y aceptación.
+- **Requisitos no negociables:** preservar motores/contratos; mínimo privilegio; autorizaciones explícitas; no autoaprobación ni autopromoción; no modificación directa de pesos, despliegue, publicación o acciones destructivas por workers; registro durable, idempotencia, leases/fencing, recuperación y límites de recursos.
+- **Documento arquitectónico y criterios de aceptación:** `docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md`.
+- **Estado actual honesto:** el registro contiene diez motores `base_local`; la auditoría AEE del 2026-11-12 identifica coordinación end-to-end incompleta y ausencia verificada de Worker Runtime/Manager/Registry, catálogo de 30 roles, scheduler DAG durable y escalado dinámico. Esta nueva línea es planificación, no implementación funcional.
