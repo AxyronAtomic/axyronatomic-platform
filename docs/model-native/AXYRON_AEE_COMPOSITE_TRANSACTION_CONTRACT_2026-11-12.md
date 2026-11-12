@@ -55,3 +55,10 @@ The new interface is a target contract, not evidence that current persistence sa
 ## Verification state
 
 The contract file and package export were committed to `master`. No TypeScript typecheck or test suite was executed in this editing session. The API runtime and database adapters were not modified. No VPS tests, training, GPU provisioning or deployment were performed.
+## Authorization binding hardening (2026-11-12)
+
+`AeeOperationReceiptRecord` and `AeeOperationReplayIdentity` now include `authorizationBindingHash` as an immutable replay field. It is intended to bind the receipt to the authorization request and its effective scope (including nonce-derived binding where applicable) without persisting a raw nonce, bearer token, credential, or secret.
+
+Exact retries must match actor, cycle, action, step, idempotency key, canonical request hash, and authorization binding hash. A missing-vs-present or changed authorization binding is a hard replay conflict.
+
+This is a contract-level safeguard only. The composite SQLite/PostgreSQL adapters, migrations, and CycleService integration remain unimplemented; no claim of atomic authorization consumption is made.
