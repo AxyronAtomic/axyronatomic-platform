@@ -96,9 +96,9 @@ export class AeeWorkerEventDispatcher {
     this.handlers.set(key, { handler, workerId });
   }
 
-  async dispatchOnce(owner: string): Promise<AeeWorkerDispatchSummary> {
+  async dispatchOnce(owner: string, at?: Date): Promise<AeeWorkerDispatchSummary> {
     if (!owner.trim()) throw new Error("invalid_dispatch_owner");
-    const now = this.options.now?.() ?? new Date();
+    const now = at ?? this.options.now?.() ?? new Date();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_dispatch_time");
     const leaseMs = this.options.leaseMs ?? 30_000;
     const batchSize = this.options.batchSize ?? 20;
@@ -124,11 +124,11 @@ export class AeeWorkerEventDispatcher {
         if (registration.workerId && this.receipts) {
           const receipt = await this.receipts.claim({
             eventId: event.id, workerId: registration.workerId, team, topic: event.topic,
-            payload: event.payload, owner, now: this.options.now?.() ?? new Date(),
+            payload: event.payload, owner, now,
             leaseMs: this.options.leaseMs ?? 30_000,
           });
           if (receipt.status === "completed") {
-            await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
+            await this.outbox.acknowledge(lease, now);
             summary.delivered += 1;
             continue;
           }
@@ -144,7 +144,7 @@ export class AeeWorkerEventDispatcher {
         });
         if (receiptLease) {
           await this.deliveryCoordinator!.completeAndAcknowledge(
-            receiptLease, lease, {}, this.options.now?.() ?? new Date(),
+            receiptLease, lease, {}, now,
           );
           receiptLease = undefined;
         } else {
@@ -157,8 +157,8 @@ export class AeeWorkerEventDispatcher {
         try {
           // A failed handler releases only its own fenced receipt; the outbox
           // retry remains responsible for scheduling another delivery.
-          if (receiptLease) await this.receipts!.release(receiptLease, this.options.now?.() ?? new Date());
-          await this.outbox.retry(lease, message, this.options.now?.() ?? new Date(), delay);
+          if (receiptLease) await this.receipts!.release(receiptLease, now);
+          await this.outbox.retry(lease, message, now, delay);
           summary.retried += 1;
         } catch (retryError) {
           // Preserve the original delivery failure while surfacing lease/state
