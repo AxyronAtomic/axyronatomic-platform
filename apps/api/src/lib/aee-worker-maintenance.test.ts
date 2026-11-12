@@ -9,7 +9,7 @@ function fakePool(options: { failUpdate?: boolean } = {}) {
     async query(sql: string) {
       statements.push(sql);
       if (sql.startsWith("SELECT * FROM aee_auth_requests")) return { rows: [], rowCount: 0 };
-      if (sql.startsWith("SELECT * FROM aee_worker_tasks")) return { rows: [{ task_json: JSON.stringify({ id: "task-01", type: "security.audit", payload: { scope: "repo" }, createdAt: "2030-01-01T00:00:00.000Z", deadlineAt: "2030-01-02T00:00:00.000Z" }), status: "queued", attempts: 0, max_attempts: 3, worker_id: null, assigned_at_ms: null, lease_expires_at_ms: null, fencing_token: null, result_json: null, last_error: null }], rowCount: 1 };
+      if (sql.startsWith("SELECT * FROM aee_worker_tasks")) return { rows: [{ task_json: JSON.stringify({ id: "task-01", type: "security.audit", requiredCapabilities: ["aee:security_audit"], risk: "read_only", payload: { scope: "repo" }, createdAt: "2030-01-01T00:00:00.000Z", deadlineAt: "2030-01-02T00:00:00.000Z" }), status: "queued", attempts: 0, max_attempts: 3, worker_id: null, assigned_at_ms: null, lease_expires_at_ms: null, fencing_token: null, result_json: null, last_error: null }], rowCount: 1 };
       if (sql.startsWith("SELECT status FROM aee_workers")) {
         return { rows: [{ status: "registered" }], rowCount: 1 };
       }
@@ -127,6 +127,8 @@ test("worker task authorization and durable enqueue share one PostgreSQL transac
   const task = {
     id: "task-01",
     type: "security.audit",
+    requiredCapabilities: ["aee:security_audit"],
+    risk: "read_only",
     payload: { scope: "repo" },
     createdAt: new Date("2030-01-01T00:00:00.000Z"),
     deadlineAt: new Date("2030-01-02T00:00:00.000Z"),
@@ -182,6 +184,8 @@ test("worker task authorization denial prevents task insertion", async () => {
       task: {
         id: "task-denied",
         type: "security.audit",
+        requiredCapabilities: ["aee:security_audit"],
+        risk: "read_only",
         payload: {},
         createdAt: new Date("2030-01-01T00:00:00.000Z"),
         deadlineAt: new Date("2030-01-02T00:00:00.000Z"),
