@@ -8,7 +8,7 @@ test("worker transition consumes exact durable governance scope before changing 
   const calls: string[] = [];
   const governance = new AeeWorkerGovernance({
     async authorize(input) { calls.push(`authorize:${input.action}:${input.resource.id}`); return { executionPermitted: false } as never; },
-    async consumeForAction(input) { calls.push(`consume:${input.action}:${input.resource.id}`); return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" }; },
+    async consumeForAction(input) { assert.equal(input.allowConsumedReplay, true); calls.push(`consume:${input.action}:${input.resource.id}`); return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" }; },
   } as never, {
     async transitionWorkerStatus() { calls.push("transition"); },
     async enqueue() { throw new Error("unexpected_enqueue"); },
