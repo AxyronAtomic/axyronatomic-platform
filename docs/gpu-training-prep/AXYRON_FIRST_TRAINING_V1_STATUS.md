@@ -464,3 +464,14 @@ Added a source-level wiring guard for this invariant in `test_torch_train_rank_c
 **Boundary:** this is a consistency/integrity guard only. It does not restore rank-local RNG/generator/stream cursors, enable distributed resume, or prove uninterrupted-vs-resumed determinism. DDP/FSDP resume remains blocked.
 
 **Progress accounting:** first-training experimental preparation advances from 90% to **91%** for the additional checkpoint/bundle step-binding invariant and regression guard. No tests were executed; no training, GPU, VPS validation or deployment occurred.
+
+
+## Exact runtime identity selection for rank-local restore (2026-11-12)
+
+Added pure helper `select_rank_snapshot` to `rank_checkpoint.py`. Before a future caller can pass a rank snapshot to the Torch restore adapter, it must validate the complete bundle and match the current runtime's rank, world size, backend, strategy, topology fingerprint and global step exactly. A mismatch fails closed with a field-specific error.
+
+Added six parameterized runtime mismatch cases plus a successful nonzero-rank selection case to `test_rank_checkpoint_schema.py`. These tests are authored, not executed.
+
+**Boundary:** the helper is not yet wired into `torch_train.py`; it does not restore RNG/generator/stream cursor state or enable DDP/FSDP resume. The distributed-resume guard remains in place.
+
+**Progress accounting:** first-training experimental preparation advances from 91% to **92%** for the additional pure runtime-identity selection guard and focused regression coverage. No tests were executed; no training, GPU, VPS validation or deployment occurred.
