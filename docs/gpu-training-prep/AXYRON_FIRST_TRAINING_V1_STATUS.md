@@ -778,3 +778,17 @@ The prior focused result was **73/73** across the previously listed suites. Addi
 **Remaining limits:** these are CPU tests with small synthetic fixtures. They do not validate a production corpus, GPU/mixed-precision execution, multi-GPU/multi-node behavior, or the full AEE autonomous evolution cycle. Old immutable checkpoint generations are intentionally retained; a safe reader-aware garbage-collection policy remains open. DDP/FSDP resume remains blocked.
 
 **Progress accounting:** first-training preparation remains **98%**; this integration gate is now verified, but remaining operational gates (including safe generation retention policy and target-hardware preflight) are not closed. Actual new training remains **0% / not started**. No GPU allocation, production training, deployment, Docker operation, or VPS service modification was performed.
+
+
+## Checkpoint generation hardening — implementation committed, VPS verification pending (2026-11-12)
+
+A follow-up security/durability audit of immutable checkpoint publication found two gaps worth closing before treating the generation store as hardened:
+
+1. The generation pointer was constrained lexically to the expected directory, but a payload file, manifest file, or the generation directory itself could still be a symlink. The reader now uses `lstat` and accepts only a real generation directory plus regular payload and manifest files; it also enforces the generated payload filename shape.
+2. Directory `fsync` errors were silently ignored by both atomic replacement and pointer publication. The helper now propagates those errors, and atomic replacement uses the same strict helper. Creation of the generation directory is followed by a parent-directory sync before generation publication proceeds.
+
+Added four regression tests covering symlinked payload rejection, symlinked manifest rejection, symlinked generation-store rejection, and propagation of directory-fsync errors. The implementation and tests are committed on `main`; VPS execution is pending. These checks harden static filesystem-entry validation and durability reporting, but do not claim protection against a hostile process racing directory entries between validation and open. The checkpoint directory must remain controlled by the training account; a future dirfd/lease design would be needed for a stronger concurrent-adversary model.
+
+**Verification status:** the last reported focused total remains **83/83 passed** on the prior revision. The four new tests and updated checkpoint suites are not included until run on the VPS.
+
+**Progress accounting:** first-training preparation remains **98%**; actual training remains **0% / not started**. DDP/FSDP resume remains blocked. No checkpoint data was deleted, and no training, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
