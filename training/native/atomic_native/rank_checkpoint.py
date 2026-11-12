@@ -105,7 +105,9 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
             _require(isinstance(device, str) and bool(device) and device not in cuda_devices,
                      "rank_snapshot_cuda_device_invalid")
             cuda_devices.add(device)
-            _integer_bytes(cuda.get("state"), "rank_snapshot_cuda_rng_missing")
+            state = cuda.get("state")
+            _require(state is not None, "rank_snapshot_cuda_rng_missing")
+            _integer_bytes(state, "rank_snapshot_cuda_rng_invalid")
 
         _integer_bytes(snapshot.get("data_generator_state"), "rank_snapshot_data_generator_missing")
         cursor = snapshot.get("stream_cursor")
@@ -146,8 +148,10 @@ def select_rank_snapshot(
     """
     if not _is_int(rank) or rank < 0:
         raise ValueError("rank_bundle_runtime_invalid_rank")
-    if not _is_int(world_size) or world_size < 1 or rank >= world_size:
+    if not _is_int(world_size) or world_size < 1:
         raise ValueError("rank_bundle_runtime_invalid_world_size")
+    if rank >= world_size:
+        raise ValueError("rank_bundle_runtime_invalid_rank")
     if not _is_int(step) or step < 0:
         raise ValueError("rank_bundle_runtime_invalid_step")
     if not isinstance(backend, str) or not backend:
