@@ -47,6 +47,8 @@ from .distributed_train import (
     cleanup_process_group,
 )
 from .health import TrainingHealthMonitor
+from .rank_checkpoint import validate_rank_snapshot_bundle
+from .rank_checkpoint_torch import capture_rank_local_snapshot
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
@@ -381,7 +383,8 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               max_grad_norm=1.0, min_lr_ratio=0.1, corpus_verified=False,
                               include_rng=True, growth_metadata=None, grad_checkpointing=None,
                               batch_size=None, learning_rate=None, dataset_manifest_hash=None,
-                              dataset_state=None, scheduler_total_steps=None):
+                              dataset_state=None, scheduler_total_steps=None,
+                              rank_snapshot_bundle=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     m = metrics if isinstance(metrics, dict) else {}
     training_meta = {
@@ -430,6 +433,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "corpus_hash": corpus_hash,
         "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
         "dataset_state": dataset_state,
+        "rank_snapshot_bundle": rank_snapshot_bundle,
         "metrics": metrics,
         "training": training_meta,
         "lineage": {
@@ -506,6 +510,9 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "config_hash": config.config_hash(),
         "dataset_manifest_hash": payload.get("dataset_manifest_hash"),
         "dataset_state": payload.get("dataset_state"),
+        "rank_snapshot_bundle_sha256": (
+            sha256_text(stable_json(rank_snapshot_bundle)) if rank_snapshot_bundle is not None else None
+        ),
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
@@ -1199,6 +1206,43 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         }
 
     def save_checkpoint(path, step, metrics):
+        backend_name = distributed_state.backend or "single-process"
+        strategy_name = distributed_state.strategy or dconfig.strategy or "none"
+        topology_fingerprint = sha256_text(stable_json({
+            "world_size": int(distributed_state.world_size),
+            "backend": backend_name,
+            "strategy": strategy_name,
+            "device_type": torch.device(device).type,
+            "pipeline_parallel_size": int(dconfig.pipeline_parallel_size),
+            "data_parallel_size": int(dconfig.data_parallel_size),
+        }))
+        stream_cursor = None
+        if streaming:
+            stream_cursor = {
+                "source_fingerprint": train_stream_spec.fingerprint(),
+                "stream_plan_hash": stream_plan["plan_sha256"],
+                "tokenizer_hash": tokenizer_hash,
+                "sequence_length": int(config.context_length),
+                "windows_consumed": int(committed_windows_consumed),
+            }
+        local_snapshot = capture_rank_local_snapshot(
+            step=int(step), rank=int(distributed_state.rank),
+            world_size=int(distributed_state.world_size), backend=backend_name,
+            strategy=strategy_name, topology_fingerprint=topology_fingerprint,
+            data_generator=data_generator, stream_cursor=stream_cursor,
+        )
+        gathered_snapshots = all_gather_objects(local_snapshot)
+        rank_snapshot_bundle = validate_rank_snapshot_bundle({
+            "format": "atomic-rank-snapshot-v1",
+            "step": int(step),
+            "world_size": int(distributed_state.world_size),
+            "backend": backend_name,
+            "strategy": strategy_name,
+            "topology_fingerprint": topology_fingerprint,
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": gathered_snapshots,
+        })
         if distributed_state.is_distributed:
             state = gather_full_state_dict(model)
             optim_state = gather_full_optimizer_state_dict(model, optimizer)
@@ -1219,6 +1263,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             dataset_manifest_hash=corpus_manifest_hash,
             dataset_state=current_dataset_state(),
             scheduler_total_steps=int(total_steps),
+            rank_snapshot_bundle=rank_snapshot_bundle,
         )
 
     try:
