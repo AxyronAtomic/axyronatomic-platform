@@ -71,6 +71,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
   }
   return {
     async registerWorker(definition, status = "registered", now = new Date()) {
+      if (status !== "registered") throw new Error("worker_registration_must_start_registered");
       const timestamp = dateMs(now, "now");
       if (!definition.id.trim()) throw new Error("invalid_worker_id");
       await pool.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
@@ -80,6 +81,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       [definition.id, definition.team, encode(definition), status, timestamp]);
     },
     async registerWorkers(definitions, status = "registered", now = new Date()) {
+      if (status !== "registered") throw new Error("worker_registration_must_start_registered");
       const timestamp = dateMs(now, "now");
       const ids = new Set<string>();
       for (const definition of definitions) {
