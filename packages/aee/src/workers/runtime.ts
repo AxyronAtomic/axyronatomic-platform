@@ -1,0 +1,210 @@
+import {
+  evaluateAeeWorkerAssignment,
+  type AeeWorkerAssignment,
+  type AeeWorkerDefinition,
+  type AeeWorkerStatus,
+  type AeeWorkerTask,
+} from "@axyron/aee-contracts";
+
+export type AeeRuntimeTaskStatus = "queued" | "leased" | "completed" | "dead_letter";
+export interface AeeRuntimeTaskRecord {
+  task: AeeWorkerTask;
+  status: AeeRuntimeTaskStatus;
+  attempts: number;
+  maxAttempts: number;
+  assignment: AeeWorkerAssignment | null;
+  result: Readonly<Record<string, unknown>> | null;
+  lastError: string | null;
+}
+export interface AeeWorkerRuntimeOptions {
+  maxAttempts?: number;
+  defaultLeaseMs?: number;
+}
+export type AeeWorkerHandler = (
+  task: AeeWorkerTask,
+  context: { workerId: string; fencingToken: number; leaseExpiresAt: Date },
+) => Promise<Readonly<Record<string, unknown>>>;
+
+/**
+ * Process-local worker runtime with explicit leases and fencing.
+ * It is intentionally not a durable or distributed scheduler. Persisted queue
+ * adapters and governed dispatch remain separate integration steps.
+ */
+export class AeeWorkerRuntime {
+  private readonly definitions = new Map<string, AeeWorkerDefinition>();
+  private readonly statuses = new Map<string, AeeWorkerStatus>();
+  private readonly tasks = new Map<string, AeeRuntimeTaskRecord>();
+  private readonly handlers = new Map<string, AeeWorkerHandler>();
+  private readonly options: Required<AeeWorkerRuntimeOptions>;
+  private fencingSequence = 0;
+
+  constructor(
+    definitions: readonly AeeWorkerDefinition[],
+    options: AeeWorkerRuntimeOptions = {},
+  ) {
+    this.options = {
+      maxAttempts: options.maxAttempts ?? 3,
+      defaultLeaseMs: options.defaultLeaseMs ?? 30_000,
+    };
+    if (!Number.isSafeInteger(this.options.maxAttempts) || this.options.maxAttempts < 1) {
+      throw new Error("invalid_max_attempts");
+    }
+    if (!Number.isSafeInteger(this.options.defaultLeaseMs) || this.options.defaultLeaseMs < 1) {
+      throw new Error("invalid_default_lease_ms");
+    }
+    for (const definition of definitions) {
+      if (!definition.id || this.definitions.has(definition.id)) throw new Error("duplicate_worker_id");
+      this.definitions.set(definition.id, definition);
+      this.statuses.set(definition.id, "registered");
+    }
+  }
+
+  registerHandler(taskType: string, handler: AeeWorkerHandler): void {
+    if (!taskType.trim() || this.handlers.has(taskType)) throw new Error("invalid_or_duplicate_handler");
+    this.handlers.set(taskType, handler);
+  }
+
+  setWorkerStatus(workerId: string, status: AeeWorkerStatus): void {
+    if (!this.definitions.has(workerId)) throw new Error("worker_not_found");
+    this.statuses.set(workerId, status);
+  }
+
+  enqueue(task: AeeWorkerTask, maxAttempts = this.options.maxAttempts): AeeRuntimeTaskRecord {
+    if (!task.id.trim() || this.tasks.has(task.id)) throw new Error("duplicate_or_invalid_task_id");
+    if (!task.type.trim() || !Array.isArray(task.requiredCapabilities)) throw new Error("invalid_task");
+    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
+    if (!(task.createdAt instanceof Date) || !Number.isFinite(task.createdAt.getTime())
+      || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
+      || task.deadlineAt.getTime() <= task.createdAt.getTime()) throw new Error("invalid_task_window");
+    const record: AeeRuntimeTaskRecord = {
+      task, status: "queued", attempts: 0, maxAttempts,
+      assignment: null, result: null, lastError: null,
+    };
+    this.tasks.set(task.id, record);
+    return this.snapshot(record);
+  }
+
+  claim(input: {
+    workerId: string;
+    now: Date;
+    leaseMs?: number;
+  }): AeeWorkerAssignment | null {
+    const worker = this.definitions.get(input.workerId);
+    if (!worker) throw new Error("worker_not_found");
+    const status = this.statuses.get(input.workerId)!;
+    const leaseMs = input.leaseMs ?? this.options.defaultLeaseMs;
+    if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())
+      || !Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_claim_window");
+
+    const candidates = [...this.tasks.values()]
+      .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts)
+      .sort((a, b) => a.task.createdAt.getTime() - b.task.createdAt.getTime()
+        || a.task.id.localeCompare(b.task.id));
+
+    for (const record of candidates) {
+      const leaseExpiresAt = new Date(Math.min(
+        input.now.getTime() + leaseMs,
+        record.task.deadlineAt.getTime(),
+      ));
+      const decision = evaluateAeeWorkerAssignment({
+        worker, status, task: record.task, now: input.now, leaseExpiresAt,
+      });
+      if (!decision.allowed) continue;
+      const assignment: AeeWorkerAssignment = {
+        taskId: record.task.id,
+        workerId: input.workerId,
+        assignedAt: new Date(input.now),
+        leaseExpiresAt,
+        fencingToken: ++this.fencingSequence,
+      };
+      record.status = "leased";
+      record.attempts += 1;
+      record.assignment = assignment;
+      record.lastError = null;
+      return { ...assignment, assignedAt: new Date(assignment.assignedAt), leaseExpiresAt: new Date(assignment.leaseExpiresAt) };
+    }
+    return null;
+  }
+
+  async execute(taskId: string, assignment: AeeWorkerAssignment, now: Date): Promise<Readonly<Record<string, unknown>>> {
+    const record = this.requireCurrentLease(taskId, assignment, now);
+    const handler = this.handlers.get(record.task.type);
+    if (!handler) throw new Error("handler_not_registered");
+    const result = await handler(record.task, {
+      workerId: assignment.workerId,
+      fencingToken: assignment.fencingToken,
+      leaseExpiresAt: new Date(assignment.leaseExpiresAt),
+    });
+    // The lease may expire or be replaced while an async handler is running.
+    this.requireCurrentLease(taskId, assignment, new Date());
+    record.status = "completed";
+    record.result = result;
+    record.assignment = null;
+    return result;
+  }
+
+  complete(taskId: string, assignment: AeeWorkerAssignment, now: Date, result: Readonly<Record<string, unknown>>): void {
+    const record = this.requireCurrentLease(taskId, assignment, now);
+    record.status = "completed";
+    record.result = result;
+    record.assignment = null;
+  }
+
+  fail(taskId: string, assignment: AeeWorkerAssignment, now: Date, error: string): void {
+    const record = this.requireCurrentLease(taskId, assignment, now);
+    record.lastError = error.slice(0, 2_000);
+    record.assignment = null;
+    record.status = record.attempts >= record.maxAttempts ? "dead_letter" : "queued";
+  }
+
+  reapExpired(now: Date): number {
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_reap_time");
+    let reaped = 0;
+    for (const record of this.tasks.values()) {
+      if (record.status !== "leased" || !record.assignment
+        || record.assignment.leaseExpiresAt.getTime() > now.getTime()) continue;
+      record.assignment = null;
+      record.lastError = "lease_expired";
+      record.status = record.attempts >= record.maxAttempts ? "dead_letter" : "queued";
+      reaped += 1;
+    }
+    return reaped;
+  }
+
+  getTask(taskId: string): AeeRuntimeTaskRecord | null {
+    const record = this.tasks.get(taskId);
+    return record ? this.snapshot(record) : null;
+  }
+
+  listTasks(): AeeRuntimeTaskRecord[] {
+    return [...this.tasks.values()].map((record) => this.snapshot(record));
+  }
+
+  private requireCurrentLease(taskId: string, assignment: AeeWorkerAssignment, now: Date): AeeRuntimeTaskRecord {
+    const record = this.tasks.get(taskId);
+    const current = record?.assignment;
+    if (!record || record.status !== "leased" || !current
+      || current.workerId !== assignment.workerId
+      || current.fencingToken !== assignment.fencingToken
+      || current.taskId !== assignment.taskId || assignment.taskId !== taskId
+      || current.leaseExpiresAt.getTime() !== assignment.leaseExpiresAt.getTime()
+      || !(now instanceof Date) || !Number.isFinite(now.getTime())
+      || current.leaseExpiresAt.getTime() <= now.getTime()) {
+      throw new Error("stale_or_invalid_worker_lease");
+    }
+    return record;
+  }
+
+  private snapshot(record: AeeRuntimeTaskRecord): AeeRuntimeTaskRecord {
+    return {
+      ...record,
+      task: { ...record.task, requiredCapabilities: [...record.task.requiredCapabilities], payload: { ...record.task.payload } },
+      assignment: record.assignment ? {
+        ...record.assignment,
+        assignedAt: new Date(record.assignment.assignedAt),
+        leaseExpiresAt: new Date(record.assignment.leaseExpiresAt),
+      } : null,
+      result: record.result ? { ...record.result } : null,
+    };
+  }
+}
