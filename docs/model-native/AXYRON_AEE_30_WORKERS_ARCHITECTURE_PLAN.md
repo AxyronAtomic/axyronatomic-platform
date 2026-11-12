@@ -392,3 +392,21 @@ The current `allowConsumedReplay` flag is therefore a retry aid, not a cross-ope
 Test process failure immediately before and after authorization consumption; after grant/request update; before and after cycle transition insertion; before and after cycle version update; before and after outbox insertion; and during reconciliation. Assert that every state is either fully committed and dispatchable, or explicitly recoverable and not dispatchable. Run the same semantic suite against SQLite and PostgreSQL, including concurrent duplicate requests, stale operation retries, changed payload/idempotency conflicts, and database restart between each durable boundary.
 
 **Status:** source-level audit only. No composite transaction, operation journal, outbox dispatcher, worker scheduler or distributed recovery was implemented or runtime-validated by this inspection.
+
+
+## 20. Cycle advance source review — replay comment and recovery branch (2026-11-12)
+
+A follow-up line-by-line review of `CycleService.advance` identified two details that must be reflected in the implementation design:
+
+1. The inline comment beside `allowConsumedReplay: true` says the unique `(cycleId, stepKey)` transition is the durable idempotency boundary and suggests retry after authorization consumption but before the optimistic cycle write. The source only returns an idempotent result when that transition already exists. If authorization consumption commits and the process fails before transition insertion, no transition exists to replay; a retry therefore cannot rely on this unique key to recover the consumed grant. Treat the comment as an overstatement of the guarantee, not evidence of atomicity.
+2. The `preflight.kind === "recover"` branch calls `recover(...)` after authorization has already been consumed. The normal transition path also rechecks timeout/budget inside its write transaction and can call `recoverInTransaction` after consumption. The durable operation design must model recovery outcomes as governed operations with their own transition/audit/outbox semantics, not as an exceptional side path.
+
+Additional constraints for the proposed composite operation:
+
+- Bind the idempotency key to actor, cycle, action, step key, authorization request, nonce/request hash, and canonical payload. A reused key with changed scope or payload must be rejected.
+- Persist a terminal outcome for timeout/budget recovery so retry returns the same outcome without consuming another grant or executing a second recovery.
+- Define whether a grant is consumed for a recovery outcome or only for a successful requested action. Preserve current policy semantics deliberately; do not silently change authorization meaning while fixing atomicity.
+- Recheck cycle version and actor authorization in the same write transaction that consumes the grant and records transition/outbox. A preflight snapshot alone is insufficient under concurrent cycle mutation.
+- Add concurrent tests where two different step keys race against the same cycle version, and where the same idempotency key is retried with identical and altered payloads.
+
+**Status:** source review and design requirements only. No change to authorization semantics or CycleService behavior was made in this audit block.
