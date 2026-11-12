@@ -77,6 +77,29 @@ class ReadinessTests(unittest.TestCase):
         self.assertIn("metrics_validation", report["required_failures"])
         self.assertIn("release_artifacts", report["required_failures"])
 
+    def test_gpu_memory_fit_rejects_non_finite_non_positive_and_boolean_inputs(self) -> None:
+        invalid_pairs = (
+            (float("nan"), 1.0),
+            (float("inf"), 1.0),
+            (8.0, float("inf")),
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (8.0, 0.0),
+            (True, 1.0),
+            (8.0, False),
+        )
+        for measured, required in invalid_pairs:
+            with self.subTest(measured=measured, required=required):
+                report = build_readiness_report(
+                    gpu_memory_gb=measured,
+                    required_memory_gb=required,
+                    torch_module=FakeTorch(),
+                    import_probe=lambda name: (False, None, "not needed"),
+                )
+                memory_check = next(c for c in report["checks"] if c["name"] == "gpu_memory_fit")
+                self.assertFalse(memory_check["ok"])
+                self.assertIn("gpu_memory_fit", report["required_failures"])
+
     def test_report_can_be_ready_for_gpu_training_but_still_not_production_ready(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
