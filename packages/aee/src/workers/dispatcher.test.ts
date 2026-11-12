@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AeeWorkerEventDispatcher } from "./dispatcher.ts";
+import type { AeeOutboxEvent, AeeOutboxLease, PostgresAeeOutbox } from "@axyron/db";
+
+function makeEvent(overrides: Partial<AeeOutboxEvent> = {}): AeeOutboxEvent {
+  return {
+    id: "evt-1", team: "security", topic: "security.scan.completed",
+    payload: { findingCount: 2 }, status: "leased", attempts: 1, maxAttempts: 5,
+    availableAt: new Date(0), leaseOwner: "dispatcher-test",
+    leaseExpiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    lastError: null, createdAt: new Date(0), ...overrides,
+  };
+}
+const lease: AeeOutboxLease = {
+  id: "evt-1", owner: "dispatcher-test",
+  expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+};
+
+function fakeOutbox(event = makeEvent()) {
+  const calls = { acknowledged: 0, retried: 0, retryError: "" };
+  const outbox = {
+    publish: async () => {},
+    claim: async () => [{ event, lease }],
+    acknowledge: async () => { calls.acknowledged += 1; },
+    retry: async (_lease: AeeOutboxLease, error: string) => { calls.retried += 1; calls.retryError = error; },
+    reapExpired: async () => 0,
+    list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  return { outbox, calls };
+}
+
+test("dispatcher routes only registered team/topic and acknowledges success", async () => {
+  const { outbox, calls } = fakeOutbox();
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {
+    now: () => new Date("2035-01-01T00:00:01.000Z"),
+  });
+  let receivedKey = "";
+  dispatcher.register("security", "security.scan.completed", async (_payload, context) => {
+    receivedKey = context.idempotencyKey;
+  });
+  const summary = await dispatcher.dispatchOnce("dispatcher-test");
+  assert.deepEqual(summary, { claimed: 1, delivered: 1, retried: 0, unhandled: 0 });
+  assert.equal(receivedKey, "evt-1");
+  assert.equal(calls.acknowledged, 1);
+  assert.equal(calls.retried, 0);
+});
+
+test("dispatcher retries an unregistered route without invoking a handler", async () => {
+  const { outbox, calls } = fakeOutbox();
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {
+    now: () => new Date("2035-01-01T00:00:01.000Z"),
+  });
+  const summary = await dispatcher.dispatchOnce("dispatcher-test");
+  assert.deepEqual(summary, { claimed: 1, delivered: 0, retried: 1, unhandled: 1 });
+  assert.match(calls.retryError, /route_not_registered/);
+  assert.equal(calls.acknowledged, 0);
+});
+
+test("dispatcher retries handler failures and rejects duplicate routes", async () => {
+  const { outbox, calls } = fakeOutbox();
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {
+    now: () => new Date("2035-01-01T00:00:01.000Z"),
+  });
+  dispatcher.register("security", "security.scan.completed", async () => {
+    throw new Error("handler_failure");
+  });
+  assert.throws(() => dispatcher.register("security", "security.scan.completed", async () => {}), /already_registered/);
+  const summary = await dispatcher.dispatchOnce("dispatcher-test");
+  assert.equal(summary.retried, 1);
+  assert.match(calls.retryError, /handler_failure/);
+});
