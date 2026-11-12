@@ -412,3 +412,45 @@ test("worker dispatch denies execution when no approved request can be resolved"
   assert.equal(consumeCalls, 0);
   assert.equal(fixture.statements.length, 0);
 });
+
+test("worker governance facade can request event-scoped dispatch approval", async () => {
+  const fixture = fakePool();
+  let requestInput: unknown;
+  const authorization = {
+    async authorize(input: unknown) {
+      requestInput = input;
+      return { requestId: "dispatch-request-01", executionPermitted: false } as never;
+    },
+    async consumeForActionInTransaction() { return { consumed: false } as never; },
+  } as unknown as AuthorizationService;
+  const governance = createApiAeeWorkerGovernance(fixture.pool, authorization);
+  await governance.request({
+    actorId: "operator-1",
+    action: "worker_dispatch",
+    resourceId: "worker-06",
+    payload: {
+      workerId: "worker-06",
+      eventId: "event-security-01",
+      team: "security",
+      topic: "security.scan.completed",
+      requiredCapability: "aee:security_audit",
+    },
+    nonce: "dispatch-request-nonce-01",
+    idempotencyKey: "dispatch-request-idem-01",
+  });
+  assert.deepEqual(requestInput, {
+    actorId: "operator-1",
+    engine: "atomic_core",
+    action: "worker_dispatch",
+    resource: { type: "aee_worker", id: "worker-06" },
+    payload: {
+      workerId: "worker-06",
+      eventId: "event-security-01",
+      team: "security",
+      topic: "security.scan.completed",
+      requiredCapability: "aee:security_audit",
+    },
+    nonce: "dispatch-request-nonce-01",
+    idempotencyKey: "dispatch-request-idem-01",
+  });
+});
