@@ -29,6 +29,16 @@ export type AeeWorkerEventHandler = (
   payload: Readonly<Record<string, unknown>>,
   context: AeeWorkerEventContext,
 ) => Promise<void>;
+export interface AeeWorkerDispatchAuthorizationInput {
+  workerId: string;
+  event: AeeOutboxEvent;
+  team: AeeWorkerTeam;
+  requiredCapability: AeeWorkerCapability;
+}
+export type AeeWorkerDispatchAuthorizer = (
+  input: AeeWorkerDispatchAuthorizationInput,
+) => Promise<boolean>;
+
 
 export interface AeeWorkerDispatchSummary {
   claimed: number;
@@ -63,6 +73,7 @@ export class AeeWorkerEventDispatcher {
     private readonly memoryStore?: AeeWorkerMemoryStore,
     private readonly receipts?: PostgresAeeWorkerReceipts,
     private readonly deliveryCoordinator?: PostgresAeeWorkerDeliveryCoordinator,
+    private readonly authorizeDispatch?: AeeWorkerDispatchAuthorizer,
   ) {
     const leaseMs = options.leaseMs ?? 30_000;
     const batchSize = options.batchSize ?? 20;
@@ -132,6 +143,14 @@ export class AeeWorkerEventDispatcher {
         if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
         if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
+        if (!this.authorizeDispatch) throw new Error("worker_dispatch_authorizer_unavailable");
+        const permitted = await this.authorizeDispatch({
+          workerId: registration.workerId,
+          event,
+          team,
+          requiredCapability: registration.requiredCapability,
+        });
+        if (!permitted) throw new Error("worker_dispatch_authorization_denied");
         await this.memoryStore.assertWorkerCapability(
           registration.workerId, team, registration.requiredCapability,
         );
