@@ -155,7 +155,11 @@ export class AeeWorkerRuntime {
     const record = this.requireCurrentLease(taskId, assignment, now);
     record.lastError = error.slice(0, 2_000);
     record.assignment = null;
-    record.status = record.attempts >= record.maxAttempts ? "dead_letter" : "queued";
+    record.status = record.attempts >= record.maxAttempts
+      || record.task.deadlineAt.getTime() <= now.getTime() ? "dead_letter" : "queued";
+    if (record.task.deadlineAt.getTime() <= now.getTime()) {
+      record.lastError = "task_deadline_expired";
+    }
   }
 
   reapExpired(now: Date): number {
