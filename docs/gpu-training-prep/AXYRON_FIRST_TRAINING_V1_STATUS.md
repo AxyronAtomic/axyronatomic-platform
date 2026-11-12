@@ -344,3 +344,22 @@ Validation must reject unknown schema versions, missing/duplicate/out-of-range r
 The serializer/validator must be independent of distributed collectives so it can be tested on CPU with synthetic rank snapshots first. The later collective layer must gather snapshots from every rank, propagate any rank failure to all participants, and publish the checkpoint only after complete validation. Restore only the current process's snapshot. DDP resume remains blocked until CPU/Gloo restart tests pass; FSDP remains separately blocked.
 
 **Implementation status:** schema design only. No serializer, validator, rank gather, per-rank streaming iterator or distributed resume support is implemented. Existing topology guard remains mandatory.
+
+
+## Rank snapshot validator implementation checkpoint (2026-11-12)
+
+Implemented a framework-neutral, pure validator in `training/native/atomic_native/rank_checkpoint.py` for the `atomic-rank-snapshot-v1` bundle. It does not import PyTorch, capture process state, run collectives, write checkpoints or enable distributed resume.
+
+The validator currently fails closed on:
+- unknown format, invalid step/world size/backend/strategy/topology fingerprint, missing completion marker or unsupported capture protocol version;
+- incomplete, duplicate or out-of-range rank coverage;
+- rank disagreement on step, world size, backend, strategy or topology fingerprint;
+- missing/invalid Python or Torch CPU RNG representation, malformed optional NumPy state, duplicate CUDA device identities or malformed CUDA RNG bytes;
+- missing rank-local data-generator state;
+- malformed stream cursor, invalid hashes/sequence length/consumed-window count, different immutable stream identity across ranks, or inconsistent cursor presence across ranks.
+
+Added `tests/model-native/test_rank_checkpoint_schema.py` with 10 unit test cases covering valid bundle acceptance, incomplete marker, unknown format, missing/duplicate ranks, step/topology disagreement, missing generator state, malformed RNG/CUDA state, stream identity/cursor errors and input immutability.
+
+The current schema uses JSON-safe integer-byte arrays as a transport-neutral representation for Torch RNG/generator state. The eventual capture/restore adapter must convert to/from actual framework byte tensors and validate device identity; the current validator does not establish that those bytes came from a real process.
+
+**Status:** implementation and test source are committed. The tests have not been executed in this environment. No rank capture, gather, checkpoint writer integration, restore logic, DDP resume or FSDP resume has been enabled. The existing distributed-resume topology guard remains mandatory.
