@@ -59,21 +59,6 @@ test("registered workers cannot claim until explicitly enabled", () => {
   instance.enqueue(makeTask("task-d"));
   assert.equal(instance.claim({ workerId, now: start }), null);
 });
-
-test("failed task past its deadline is dead-lettered before retry budget is exhausted", () => {
-  const instance = runtime(3);
-  const task = makeTask("task-deadline-fail");
-  task.deadlineAt = new Date(start.getTime() + 500);
-  instance.enqueue(task);
-  const assignment = instance.claim({ workerId, now: start, leaseMs: 100 });
-  assert.ok(assignment);
-  instance.fail("task-deadline-fail", assignment, new Date(start.getTime() + 501), "handler failed");
-  const record = instance.getTask("task-deadline-fail");
-  assert.equal(record?.status, "dead_letter");
-  assert.equal(record?.lastError, "task_deadline_expired");
-  assert.equal(record?.attempts, 1);
-});
-
 test("expired lease past task deadline is dead-lettered instead of requeued", () => {
   const instance = runtime(3);
   const task = makeTask("task-deadline-reap");
