@@ -150,6 +150,12 @@ test("worker route registration fails closed without durable receipt delivery", 
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore);
   assert.throws(
     () => dispatcher.registerForWorker(
+      "worker-30", "training_operations", "training.monitor.completed", "infra:mutate" as never, async () => {},
+    ),
+    /worker_route_capability_invalid/,
+  );
+  assert.throws(
+    () => dispatcher.registerForWorker(
       "worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async () => {},
     ),
     /worker_receipt_store_unavailable/,
