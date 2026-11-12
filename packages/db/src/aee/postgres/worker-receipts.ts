@@ -43,6 +43,19 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       const c=await pool.connect();
       try {
         await c.query("BEGIN");
+        const source=await c.query(`SELECT o.team AS event_team,o.topic AS event_topic,o.payload_json,
+          w.team AS worker_team,w.status AS worker_status
+          FROM aee_worker_outbox o CROSS JOIN aee_workers w
+          WHERE o.id=$1 AND w.id=$2 FOR SHARE OF o,w`,[input.eventId,input.workerId]);
+        const sourceRow=source.rows[0] as Row|undefined;
+        if(!sourceRow) throw new Error("worker_receipt_source_or_worker_not_found");
+        if(sourceRow.worker_status!=="enabled"||sourceRow.worker_team!==input.team)
+          throw new Error("worker_receipt_worker_not_authorized");
+        const sourcePayload=typeof sourceRow.payload_json==="string"
+          ? JSON.parse(sourceRow.payload_json) as unknown : sourceRow.payload_json;
+        if(sourceRow.event_team!==input.team||sourceRow.event_topic!==input.topic
+          ||createHash("sha256").update(stable(sourcePayload)).digest("hex")!==hash)
+          throw new Error("worker_receipt_event_mismatch");
         const prior=await c.query("SELECT * FROM aee_worker_event_receipts WHERE event_id=$1 AND worker_id=$2 FOR UPDATE",[input.eventId,input.workerId]);
         const row=prior.rows[0] as Row|undefined;
         if(row) {
