@@ -286,7 +286,7 @@ export class AeeWorkerRuntime {
   }
 
   private handlerKey(workerId: string, taskType: string): string {
-    return `${workerId}:\\u0000${taskType}`;
+    return JSON.stringify([workerId, taskType]);
   }
 
   private requireCurrentLease(taskId: string, assignment: AeeWorkerAssignment, now: Date): AeeRuntimeTaskRecord {
