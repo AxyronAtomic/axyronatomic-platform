@@ -1,0 +1,78 @@
+# AXYRON ATOMIC — VPS CPU preparation and Colab T4 handoff
+
+This workflow moves all CPU-suitable domain-data work to the VPS. Colab is reserved for the native CUDA model-training and evaluation stages.
+
+## 1. Update the VPS from master
+
+```bash
+cd /home/korzadi/axyronatomic-platform
+git switch master
+git pull --ff-only origin master
+```
+
+Do not run a destructive reset if the working tree has local changes. Review `git status` first.
+
+## 2. Optional source acquisition into review-only staging
+
+The acquisition script downloads candidate snapshots; it does not approve them and must never write into the official `input` directory.
+
+```bash
+python -m pip install datasets
+python training/native/acquisition/acquire_initial_sources.py \
+  --output /data/axyron_domain_v1/source_staging
+```
+
+Inspect `acquisition_manifest.json` and every candidate. Confirm exact license scope, authorization, provenance, privacy, quality and suitability. Candidate rows are not approved training data. Create the two reviewed JSONL files only after this human review:
+
+- `axyron_domain_corpus.jsonl`: at least 1,000 unique documents; at least 100 per canonical domain.
+- `axyron_domain_eval.jsonl`: at least 150 independent cases; at least 50 per domain. Keep its group IDs and content separate from training.
+
+Each training row requires `id`, `text`, `source`, `license`, `provenance`, `authorization`, `domain`, and `group_id`. Evaluation rows require `id`, `domain`, `prompt`, `completion`, `source`, `license`, `provenance`, `authorization`, and `group_id`.
+
+## 3. Run all CPU preparation on the VPS
+
+Use a new or empty output directory. The script validates the reviewed inputs, rejects duplicates and obvious secret patterns, checks domain coverage and train/evaluation separation, writes and verifies the compact manifest, then trains ByteBPE on the train split only.
+
+```bash
+python training/native/acquisition/prepare_domain_vps.py \
+  --corpus /data/axyron_domain_v1/approved/axyron_domain_corpus.jsonl \
+  --evaluation /data/axyron_domain_v1/approved/axyron_domain_eval.jsonl \
+  --output /data/axyron_domain_v1/runs/vps_prepared_v1 \
+  --vocab-size 8192 \
+  --seed 42
+```
+
+Expected output:
+
+- `axyron_domain_vps_prepared.zip`
+- `prepared/corpus/manifest.json` and `train.jsonl`, `validation.jsonl`, `test.jsonl`
+- `prepared/tokenizer.json`
+- `prepared/axyron_domain_eval.jsonl`
+- `prepared/vps_preparation_report.json`
+
+A successful script run means only that CPU preparation and integrity checks completed. It does not certify legal rights, prove dataset quality, create model weights, or start GPU training.
+
+## 4. Transfer the bundle to Google Drive
+
+Upload `axyron_domain_vps_prepared.zip` to:
+
+`MyDrive/axyron_atomic_domain_v1/input/axyron_domain_vps_prepared.zip`
+
+Do not edit files inside the bundle after generation. Keep the VPS copy and its SHA-256 report as the source of record.
+
+## 5. Run the adapted Colab notebook
+
+Open `training/native/t4_test/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` in Colab, select a Tesla T4 runtime, and execute cells in order.
+
+Colab now:
+1. Unpacks the VPS bundle from Drive.
+2. Re-verifies the compact manifest and tokenizer hash.
+3. Confirms the runtime is a Tesla T4.
+4. Runs native from-scratch MoE training and independent domain evaluation on CUDA.
+5. Saves checkpoints and reports to the persistent Drive runs folder.
+
+The notebook does not re-acquire documents, revalidate/promote candidate sources, rebuild the compact manifest, or train ByteBPE. It does not automatically publish model weights; the release gate remains disabled by default.
+
+## 6. Scope and architecture guardrails
+
+The current T4 run remains a compact experimental domain-training configuration (6 layers, width 384, 4 routed + 1 shared experts, top-2 routed experts, 512 training context / 2,048 configured maximum, 3,000 steps). It is not the future 250B/125K target architecture. This change must not be represented as completing that target or as proof of production capability.
