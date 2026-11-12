@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "training" / "native"))
 from atomic_native.config import MODEL_NAME
 from atomic_native.first_training import (
     DEFAULT_CONFIG, DEFAULT_OUTPUT, ROOT, _plan, _preflight, _read_json,
-    _require_training_authorization,
+    _require_training_authorization, run,
 )
 
 
@@ -81,6 +81,19 @@ class FirstTrainingPreflightTests(unittest.TestCase):
             RuntimeError, "training_execution_locked_no_approved_training_window"
         ):
             _require_training_authorization(config, confirm_training_window=True)
+
+    def test_execute_is_rejected_before_creating_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = Path(directory) / "must-not-be-created"
+            with self.assertRaisesRegex(
+                RuntimeError, "training_execution_locked_no_approved_training_window"
+            ):
+                run(
+                    DEFAULT_CONFIG, output_path,
+                    execute=True, device="cpu",
+                    confirm_training_window=True,
+                )
+            self.assertFalse(output_path.exists())
 
     def test_execution_requires_explicit_confirmation_even_when_config_is_authorized(self):
         config = {
