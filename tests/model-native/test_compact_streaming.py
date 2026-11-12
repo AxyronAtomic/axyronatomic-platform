@@ -251,6 +251,81 @@ class CompactManifestTests(unittest.TestCase):
         self.assertFalse(result["test_split_used_for_training"])
 
 
+    def test_group_id_keeps_related_documents_in_one_split(self):
+        source = os.path.join(self.td.name, "grouped-docs.jsonl")
+        with open(source, "w", encoding="utf-8") as handle:
+            for index in range(120):
+                row = _row(index)
+                row["group_id"] = f"source-family-{index // 2}"
+                handle.write(json.dumps(row, ensure_ascii=False) + "\\n")
+        out_dir = os.path.join(self.td.name, "grouped-corpus")
+        result = ingest_jsonl_compact(source, out_dir, seed=13)
+        assignments = {}
+        for split, entry in result["manifest"]["splits"].items():
+            with open(os.path.join(out_dir, entry["path"]), "r", encoding="utf-8") as handle:
+                for line in handle:
+                    row = json.loads(line)
+                    self.assertIn("group_id", row)
+                    previous = assignments.setdefault(row["group_id"], split)
+                    self.assertEqual(previous, split, row["group_id"])
+        self.assertEqual(len(assignments), 60)
+        self.assertEqual(
+            result["manifest"]["provenance"]["split_policy"],
+            "sha256-seeded-group-id-or-document-id-threshold",
+        )
+        self.assertTrue(verify_compact_manifest(result["manifest_path"])["ok"])
+
+    def test_records_without_group_id_fall_back_to_document_id(self):
+        manifest = load_compact_manifest(self.manifest_path)
+        for split, entry in manifest["splits"].items():
+            with open(os.path.join(self.out_dir, entry["path"]), "r", encoding="utf-8") as handle:
+                for line in handle:
+                    row = json.loads(line)
+                    self.assertNotIn("group_id", row)
+                    self.assertEqual(
+                        _assign_split(row["id"], tuple(manifest["split_ratios"]), manifest["seed"]),
+                        split,
+                    )
+        self.assertTrue(verify_compact_manifest(self.manifest_path)["ok"])
+
+    def test_ingest_rejects_invalid_group_id(self):
+        for invalid in ("", "   ", 123, None, ["family"]):
+            with self.subTest(group_id=invalid):
+                source = os.path.join(self.td.name, "invalid-group.jsonl")
+                row = _row(1)
+                row["group_id"] = invalid
+                with open(source, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps(row) + "\\n")
+                with self.assertRaisesRegex(ValueError, "corpus_group_id_must_be_non_empty_string"):
+                    ingest_jsonl_compact(source, os.path.join(self.td.name, "invalid-group-out"))
+
+    def test_verifier_rejects_group_assigned_to_wrong_split(self):
+        manifest = load_compact_manifest(self.manifest_path)
+        entry = manifest["splits"]["train"]
+        train_path = os.path.join(self.out_dir, entry["path"])
+        with open(train_path, "r", encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle]
+        wrong_group = next(
+            f"tampered-family-{index}" for index in range(10000)
+            if _assign_split(
+                f"tampered-family-{index}",
+                tuple(manifest["split_ratios"]),
+                manifest["seed"],
+            ) != "train"
+        )
+        rows[0]["group_id"] = wrong_group
+        payload = "".join(
+            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n" for row in rows
+        ).encode("utf-8")
+        with open(train_path, "wb") as handle:
+            handle.write(payload)
+        entry["sha256"] = hashlib.sha256(payload).hexdigest()
+        entry["bytes"] = len(payload)
+        save_compact_manifest(manifest, self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_record_assigned_to_wrong_split:train"):
+            verify_compact_manifest(self.manifest_path)
+
+
 class CompactManifestPathSecurityTests(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
