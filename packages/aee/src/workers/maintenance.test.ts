@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AeeWorkerMaintenance } from "./maintenance.ts";
+
+test("worker maintenance recovers leases before dispatching new events", async () => {
+  const calls: string[] = [];
+  const now = new Date("2032-01-01T00:00:00.000Z");
+  const maintenance = new AeeWorkerMaintenance(
+    { async recoverExpired(value) { calls.push("recovery"); assert.equal(value, now);
+      return { receiptsReleased: 2, outboxRequeuedOrDeadLettered: 1 }; } },
+    { async dispatchOnce(owner) { calls.push("dispatch"); assert.equal(owner, "maintenance-1");
+      return { claimed: 1, delivered: 1, retried: 0, unhandled: 0 }; } },
+  );
+  assert.deepEqual(await maintenance.runOnce("maintenance-1", now), {
+    recovery: { receiptsReleased: 2, outboxRequeuedOrDeadLettered: 1 },
+    dispatch: { claimed: 1, delivered: 1, retried: 0, unhandled: 0 },
+  });
+  assert.deepEqual(calls, ["recovery", "dispatch"]);
+});
+
+test("worker maintenance never dispatches when recovery fails", async () => {
+  let dispatched = false;
+  const maintenance = new AeeWorkerMaintenance(
+    { async recoverExpired() { throw new Error("recovery_unavailable"); } },
+    { async dispatchOnce() { dispatched = true; return { claimed: 0, delivered: 0, retried: 0, unhandled: 0 }; } },
+  );
+  await assert.rejects(maintenance.runOnce("maintenance-1"), /recovery_unavailable/);
+  assert.equal(dispatched, false);
+});
+
+test("worker maintenance rejects invalid owner and timestamp", async () => {
+  let called = false;
+  const maintenance = new AeeWorkerMaintenance(
+    { async recoverExpired() { called = true; return { receiptsReleased: 0, outboxRequeuedOrDeadLettered: 0 }; } },
+    { async dispatchOnce() { called = true; return { claimed: 0, delivered: 0, retried: 0, unhandled: 0 }; } },
+  );
+  await assert.rejects(maintenance.runOnce(" "), /invalid_worker_maintenance_owner/);
+  await assert.rejects(maintenance.runOnce("maintenance-1", new Date(Number.NaN)), /invalid_worker_maintenance_time/);
+  assert.equal(called, false);
+});
