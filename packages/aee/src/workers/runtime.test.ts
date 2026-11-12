@@ -144,3 +144,24 @@ test("runtime enforces payload byte and nesting limits", () => {
   assert.equal(instance.getTask("task-oversized"), null);
   assert.equal(instance.getTask("task-too-deep"), null);
 });
+
+test("async handler cannot complete after its lease expires", async () => {
+  let currentTime = new Date(start);
+  let releaseHandler!: (value: Readonly<Record<string, unknown>>) => void;
+  const handlerResult = new Promise<Readonly<Record<string, unknown>>>((resolve) => {
+    releaseHandler = resolve;
+  });
+  const instance = new AeeWorkerRuntime([worker], {
+    defaultLeaseMs: 100,
+    clock: () => new Date(currentTime),
+  });
+  instance.registerHandler("unit_task", async () => handlerResult);
+  instance.setWorkerStatus(workerId, "enabled");
+  instance.enqueue(makeTask("task-handler-lease-expiry"));
+  const assignment = instance.claim({ workerId, now: start, leaseMs: 100 })!;
+  const execution = instance.execute("task-handler-lease-expiry", assignment, start);
+  currentTime = new Date(start.getTime() + 101);
+  releaseHandler({ ok: true });
+  await assert.rejects(execution, /stale_or_invalid_worker_lease/);
+  assert.equal(instance.getTask("task-handler-lease-expiry")?.status, "leased");
+});
