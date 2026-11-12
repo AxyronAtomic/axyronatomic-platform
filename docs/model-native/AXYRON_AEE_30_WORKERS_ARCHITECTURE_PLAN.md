@@ -268,3 +268,27 @@ The focused inspection so far establishes engine declarations, local phase helpe
 - All ten engine service implementations, distinguishing declarations/helpers from invokable services and externally observable side effects.
 
 The audit report must cite exact source paths and tests, mark each capability as implemented/partial/not implemented/not verified, and include a compatibility/migration plan. No worker runtime code should be added until this checklist and the Phase 1 gate are completed and reviewed.
+
+
+## 17. Follow-up persistence-contract audit — separate unit-of-work boundaries (2026-11-12)
+
+Further inspection of `packages/aee-contracts/src/unit-of-work.ts`, `packages/aee-contracts/src/governance.ts`, `packages/db/src/aee/sqlite/unit-of-work.ts`, `packages/db/src/aee/postgres/unit-of-work.ts` and `packages/db/src/governance/sql-store.ts` refines the atomicity finding:
+
+- The AEE `AeeUnitOfWork` contract groups core state, engine runs, events, policy decisions, audit, memory, research, evaluations, evolution and recovery repositories.
+- The governance contract separately defines `GovernanceStore` / `GovernanceTransaction` for actors, authorization requests/grants/approvals/decisions, evidence, cycles and cycle transitions.
+- The inspected `AeeUnitOfWork` interface does **not** expose governance authorization or cycle repositories.
+- The inspected `GovernanceStore` interface does **not** expose AEE engine-run/event/outbox repositories.
+- SQLite AEE UoW opens a dedicated connection and transaction; PostgreSQL AEE UoW binds a transaction to a pool client. The governance store has separate SQLite/PostgreSQL transaction factories.
+
+Therefore the repository currently has two distinct transaction abstractions. Their existence does not establish a single atomic transaction spanning authorization consumption, cycle transition, audit/event append and future worker task dispatch. A safe implementation must explicitly unify the required records under one transaction boundary, or use a durable operation journal/outbox with reconciliation and idempotent consumers. Do not assume the two existing UoWs can be nested or share a transaction merely because they target the same database.
+
+### Concrete integration design constraints
+
+1. Decide whether to extend a single driver-neutral governance transaction with the required cycle, audit, task, event and outbox records, or introduce a clearly owned orchestration UoW that composes repositories on the same physical transaction/connection.
+2. Avoid opening a second connection/transaction from inside the first transaction callback; this can deadlock or commit only part of the operation.
+3. For PostgreSQL, use one checked-out `PoolClient` for every write in the atomic operation; for SQLite, use one dedicated connection and the existing serialization/locking discipline.
+4. Keep model calls, network, filesystem, GPU and worker execution outside database transactions. Commit a durable dispatch intent/outbox record first, then deliver it asynchronously.
+5. Ensure the outbox consumer uses stable task IDs, leases/fencing, idempotent effect records and replay-safe acknowledgements.
+6. Add parity tests proving rollback and crash recovery across both database adapters.
+
+This finding narrows Phase 1: the audit must map transaction ownership and adapter wiring in runtime composition, not only compare interface definitions.
