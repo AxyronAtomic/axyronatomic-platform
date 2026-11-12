@@ -555,11 +555,11 @@ def iter_compact_split(manifest_path: str, split: str) -> Iterator[dict]:
     # This prevents partial consumers (e.g. bounded training epochs) from using
     # a prefix whose full split digest has not yet been checked.
     with handle, tempfile.TemporaryFile(mode="w+b") as verified:
-        for raw in iter(lambda: handle.read(1024 * 1024), b""):
+        for raw in handle:
             digest.update(raw)
             byte_count += len(raw)
             verified.write(raw)
-            records += raw.count(b"\\n")
+            records += 1
         if digest.hexdigest() != entry["sha256"]:
             raise ValueError(f"compact_split_digest_mismatch:{split}")
         if records != entry["records"]:
