@@ -135,15 +135,38 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
     if record_count < 3:
         raise ValueError("first_training_fixture_requires_at_least_three_records")
 
-    torch_available = importlib.util.find_spec("torch") is not None
+    torch_available = False
+    torch_version = None
+    pytorch_error = None
+    device_status = "unavailable"
+    try:
+        torch_available = importlib.util.find_spec("torch") is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        torch_available = False
+
     if not torch_available:
-        raise RuntimeError("pytorch_required_for_first_training_preflight")
-    device_status = "cpu_selected" if device == "cpu" else "unavailable"
-    if device == "cuda":
-        import torch
-        device_status = "available" if torch.cuda.is_available() else "unavailable"
-        if device_status != "available":
-            raise RuntimeError("cuda_requested_but_unavailable")
+        pytorch_error = "pytorch_not_installed"
+    else:
+        try:
+            import torch
+            torch_version = str(torch.__version__)
+            if device == "cuda":
+                if torch.cuda.is_available():
+                    device_status = "cuda_available"
+                else:
+                    pytorch_error = "cuda_requested_but_unavailable"
+            else:
+                # Exercise a tiny CPU operation so a discoverable but broken
+                # PyTorch installation cannot pass the runtime preflight.
+                probe = torch.ones((2, 2), dtype=torch.float32, device="cpu")
+                result = probe @ probe
+                expected = torch.full((2, 2), 2.0, dtype=torch.float32, device="cpu")
+                if not torch.equal(result, expected):
+                    raise RuntimeError("cpu_tensor_probe_mismatch")
+                device_status = "cpu_runtime_verified"
+        except Exception as exc:
+            pytorch_error = f"pytorch_runtime_unavailable:{type(exc).__name__}"
+
 
     output_status = "ready"
     if output_dir.exists():
@@ -154,12 +177,19 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
     elif not output_dir.parent.exists():
         output_status = "parent_directory_will_be_created_on_execute"
 
+    preflight_ok = pytorch_error is None
     return {
-        "status": "PREFLIGHT_PASSED_NO_FILES_WRITTEN_NO_TRAINING_STARTED",
+        "status": (
+            "PREFLIGHT_PASSED_NO_FILES_WRITTEN_NO_TRAINING_STARTED"
+            if preflight_ok else
+            "PREFLIGHT_BLOCKED_PYTORCH_OR_DEVICE_UNAVAILABLE"
+        ),
         "model": config["official_name"],
         "device": device,
         "device_status": device_status,
         "pytorch_installed": torch_available,
+        "pytorch_version": torch_version,
+        "pytorch_error": pytorch_error,
         "corpus": {
             "path": str(corpus_path),
             "records": record_count,
@@ -176,7 +206,11 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
             "deployment_performed": False,
             "weights_published": False,
         },
-        "next_step": "Review this report; use --execute only in a separately approved training window.",
+        "next_step": (
+            "Install training/native/requirements-optional.txt in an isolated Python environment, then rerun --preflight."
+            if not preflight_ok else
+            "Review this report; use --execute only in a separately approved training window."
+        ),
     }
 
 
@@ -443,7 +477,9 @@ def main(argv=None) -> int:
     except Exception as exc:
         parser.exit(2, f"first_training_error:{type(exc).__name__}:{exc}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
-    return 0
+    return 0 if result.get("status") == "PREFLIGHT_PASSED_NO_FILES_WRITTEN_NO_TRAINING_STARTED" else (
+        2 if str(result.get("status", "")).startswith("PREFLIGHT_BLOCKED_") else 0
+    )
 
 
 if __name__ == "__main__":
