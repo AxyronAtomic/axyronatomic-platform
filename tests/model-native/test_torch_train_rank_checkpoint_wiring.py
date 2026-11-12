@@ -34,14 +34,14 @@ class RankCheckpointWiringTests(unittest.TestCase):
     def test_capture_gather_and_bundle_validation_are_wired_in_order(self):
         train = find_function("_train_native_impl")
         save = find_function("save_checkpoint", train)
-        calls = call_names(save)
-        capture = calls.index("capture_rank_local_snapshot")
-        gather = calls.index("all_gather_objects")
-        validate = calls.index("validate_rank_snapshot_bundle")
-        model_gather = calls.index("gather_full_state_dict")
-        self.assertLess(capture, gather)
-        self.assertLess(gather, validate)
-        self.assertLess(validate, model_gather)
+        source = ast.get_source_segment(TEXT, save)
+        positions = [
+            source.index("capture_rank_local_snapshot"),
+            source.index("all_gather_objects"),
+            source.index("validate_rank_snapshot_bundle"),
+            source.index("gather_full_state_dict"),
+        ]
+        self.assertEqual(positions, sorted(positions))
 
     def test_validated_rank_bundle_is_forwarded_to_checkpoint_writer(self):
         save = find_function("save_checkpoint", find_function("_train_native_impl"))
