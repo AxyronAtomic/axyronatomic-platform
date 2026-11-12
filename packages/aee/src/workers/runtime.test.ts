@@ -192,3 +192,11 @@ test("handler registration requires a capability owned by the worker", () => {
     /invalid_worker_handler_contract/,
   );
 });
+
+test("task cannot be claimed when it omits its handler capability", () => {
+  const instance = runtime();
+  const task = { ...makeTask("task-missing-handler-capability"), requiredCapabilities: ["aee:read"] as const };
+  instance.enqueue(task);
+  assert.equal(instance.claim({ workerId, now: start }), null);
+  assert.equal(instance.getTask(task.id)?.status, "queued");
+});
