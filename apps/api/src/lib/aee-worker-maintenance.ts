@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   AeeWorkerEventDispatcher,
+  AeeWorkerGovernance,
   AeeWorkerMaintenance,
   AeeWorkerMaintenanceRunner,
   registerAeeWorkerCatalog,
@@ -119,6 +120,24 @@ export async function enqueueApiAeeWorkerTask(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Wire the AEE governance facade to the transaction-safe PostgreSQL
+ * executors. The facade has no legacy split-consume mutation path.
+ */
+export function createApiAeeWorkerGovernance(
+  pool: PgPool,
+  authorization: AuthorizationService,
+): AeeWorkerGovernance {
+  return new AeeWorkerGovernance(authorization, {
+    transition(input) {
+      return transitionApiAeeWorkerStatus(pool, { authorization, ...input }).then(() => undefined);
+    },
+    enqueue(input) {
+      return enqueueApiAeeWorkerTask(pool, { authorization, ...input });
+    },
+  });
 }
 
 /** Persist all reviewed worker definitions as registered without enabling execution. */
