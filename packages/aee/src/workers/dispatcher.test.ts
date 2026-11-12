@@ -418,3 +418,54 @@ test("authorization cannot mutate the payload delivered to the worker handler", 
   assert.equal(handlerApproval, false);
   assert.deepEqual(event.payload, { nested: { approved: false } });
 });
+
+
+test("dispatcher rejects receipt leases bound to a different event, worker, or owner", async () => {
+  for (const invalidLease of [
+    { eventId: "evt-other", workerId: "worker-30", owner: "dispatcher-test", expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1 },
+    { eventId: "evt-1", workerId: "worker-other", owner: "dispatcher-test", expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1 },
+    { eventId: "evt-1", workerId: "worker-30", owner: "other-dispatcher", expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1 },
+    { eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test", expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 0 },
+  ]) {
+    const { outbox, calls } = fakeOutbox(makeEvent({
+      team: "training_operations",
+      topic: "training.monitor.completed",
+    }));
+    let handlerCalls = 0;
+    const memoryStore = {
+      assertWorker: async () => {},
+      assertWorkerCapability: async () => {},
+      put: async () => ({} as never),
+      get: async () => null,
+      list: async () => [],
+    };
+    const receipts = {
+      claim: async () => ({ status: "claimed" as const, lease: invalidLease }),
+      complete: async () => {},
+      release: async () => {},
+    };
+    const delivery = {
+      completeAndAcknowledge: async () => {},
+      acknowledgeCompletedAndAcknowledge: async () => {},
+    };
+    const dispatcher = new AeeWorkerEventDispatcher(
+      outbox,
+      { now: () => new Date("2035-01-01T00:00:01.000Z") },
+      memoryStore,
+      receipts as never,
+      delivery as never,
+      async () => true,
+    );
+    dispatcher.registerForWorker(
+      "worker-30",
+      "training_operations",
+      "training.monitor.completed",
+      "aee:training:monitor",
+      async () => { handlerCalls += 1; },
+    );
+    const summary = await dispatcher.dispatchOnce("dispatcher-test");
+    assert.equal(summary.retried, 1);
+    assert.equal(handlerCalls, 0);
+    assert.match(calls.retryError, /worker_receipt_lease_invalid_or_expired/);
+  }
+});
