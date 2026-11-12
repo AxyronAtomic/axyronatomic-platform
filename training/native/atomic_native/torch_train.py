@@ -587,6 +587,30 @@ def _read_verified_payload(path):
         raise ValueError("checkpoint_payload_must_be_object")
     if payload.get("format") != CHECKPOINT_FORMAT:
         raise ValueError("unsupported_checkpoint_format")
+
+    # A rank snapshot bundle is integrity-critical checkpoint state. Validate
+    # its canonical digest against both the payload and sidecar manifest before
+    # any model/optimizer/RNG restoration can begin.
+    rank_bundle = payload.get("rank_snapshot_bundle")
+    payload_bundle_digest = payload.get("rank_snapshot_bundle_sha256")
+    manifest_bundle_digest = checkpoint_manifest.get("rank_snapshot_bundle_sha256")
+    if rank_bundle is None:
+        if payload_bundle_digest is not None or manifest_bundle_digest is not None:
+            raise ValueError("checkpoint_rank_snapshot_bundle_incomplete")
+    else:
+        if (
+            not isinstance(payload_bundle_digest, str)
+            or len(payload_bundle_digest) != 64
+            or any(char not in "0123456789abcdef" for char in payload_bundle_digest)
+        ):
+            raise ValueError("checkpoint_rank_snapshot_bundle_digest_missing_or_invalid")
+        actual_bundle_digest = sha256_text(stable_json(rank_bundle))
+        if actual_bundle_digest != payload_bundle_digest:
+            raise ValueError("checkpoint_rank_snapshot_bundle_digest_mismatch")
+        if manifest_bundle_digest != payload_bundle_digest:
+            raise ValueError("checkpoint_manifest_rank_snapshot_bundle_digest_mismatch")
+        validate_rank_snapshot_bundle(rank_bundle)
+
     step = payload.get("step")
     if not isinstance(step, int) or isinstance(step, bool) or step < 0:
         raise ValueError("invalid_checkpoint_step")
