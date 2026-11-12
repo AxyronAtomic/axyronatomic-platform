@@ -146,6 +146,16 @@ class RankCheckpointSchemaTests(unittest.TestCase):
         )
         self.assertEqual(selected["rank"], 1)
 
+    def test_selects_rank_by_identity_when_snapshot_array_is_reordered(self):
+        value = bundle()
+        value["snapshots"].reverse()
+        selected = select_rank_snapshot(
+            value, rank=0, world_size=2, backend="gloo", strategy="ddp",
+            topology_fingerprint="a" * 64, step=12,
+        )
+        self.assertEqual(selected["rank"], 0)
+        self.assertEqual(selected["stream_cursor"]["windows_consumed"], 0)
+
     def test_rejects_runtime_topology_step_and_rank_mismatch(self):
         cases = [
             ({"world_size": 3}, "world_size"),
