@@ -353,14 +353,16 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
       commitSha: z.string().length(40).optional(),
       minimumEvidenceClass: z.enum(["unit", "integration", "production"]).optional(),
     }).strict().parse(await c.req.json());
-    const { cycle, authorization } = await services();
+    const { cycle } = await services();
     const { authorizationRequestId, authorizationNonce, ...advanceInput } = body;
-    await consumeCycleControlAuthorization({
-      authorization, requestId: authorizationRequestId, actorId: String(user.id),
-      nonce: authorizationNonce, action: "cycle_advance",
-      payload: { cycleId: c.req.param("id"), ...advanceInput },
+    const result = await cycle.advance({
+      cycleId: c.req.param("id"),
+      actorId: String(user.id),
+      ...advanceInput,
+      cost: advanceInput.cost ?? 1,
+      authorizationRequestId,
+      authorizationNonce,
     });
-    const result = await cycle.advance({ cycleId: c.req.param("id"), actorId: String(user.id), ...advanceInput });
     return c.json({ ok: true, ...result });
   } catch (error) {
     return governanceError(c, error);
