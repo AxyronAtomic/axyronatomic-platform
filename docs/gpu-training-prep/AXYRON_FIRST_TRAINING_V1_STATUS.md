@@ -419,3 +419,20 @@ Added `tests/model-native/test_rank_checkpoint_collective.py` with five authored
 **Verification:** five new test cases are authored but not executed. No training, GPU, VPS validation or deployment was performed.
 
 **Progress accounting:** first-training experimental preparation advances from 84% to **85%** for the new fail-closed collective assembly primitive and focused tests. This remains preparation progress, not operational distributed-resume readiness. Global implementation remains 69%; functional verification remains 46%.
+
+
+## Rank-local checkpoint capture and bundle publication wiring (2026-11-12)
+
+Integrated the previously isolated rank-local adapter into the native trainer's checkpoint path:
+
+- Every participating rank captures its own Python, Torch CPU, NumPy, CUDA-device and data-generator state at the checkpoint step.
+- Each rank contributes one snapshot through the existing all_gather_objects collective. The gathered rank-ordered bundle is checked by validate_rank_snapshot_bundle before model/optimizer checkpoint gathering and before the nonzero-rank return.
+- Streaming jobs attach each rank's own cursor, including source fingerprint, stream-plan hash, tokenizer hash, sequence length and consumed-window offset. Non-streaming jobs store a null cursor consistently.
+- The complete bundle is stored in the checkpoint payload. Its canonical SHA-256 is also stored in the payload and manifest, and the checkpoint's existing atomic file publication/digest process remains in use.
+- Added tests/model-native/test_torch_train_rank_checkpoint_wiring.py with four source-level guardrails for capture/gather/validation ordering, writer forwarding, digest binding and the distributed-resume guard.
+
+**Important limits:** this is checkpoint capture and bundle publication wiring, not distributed resume. The current rank-local restore adapter is not yet called by torch_train.py; model/optimizer/scheduler restore ordering, per-rank stream iterator restoration, collective failure agreement, manifest/bundle digest revalidation on load, crash/restart integration and CPU/Gloo determinism tests remain outstanding. The distributed-resume topology guard is unchanged and must remain enabled. FSDP resume remains blocked.
+
+**Verification:** the new tests are authored only and have not been executed. No actual distributed process group, training run, GPU, VPS validation or deployment was used. A collective failure during capture/gather is not yet coordinated into a durable checkpoint outcome; the trainer must not claim distributed resume readiness.
+
+**Progress accounting:** first-training experimental preparation advances from 84% to **88%** for the concrete trainer integration and checkpoint bundle binding. This is not a training-completion percentage and does not mean DDP/FSDP resume works.
