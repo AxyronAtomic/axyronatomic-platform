@@ -30,7 +30,7 @@ export class AeeWorkerMaintenance {
       throw new Error("invalid_worker_maintenance_time");
     }
     const recovery = await this.recovery.recoverExpired(now);
-    const dispatch = await this.dispatcher.dispatchOnce(owner);
+    const dispatch = await this.dispatcher.dispatchOnce(owner, now);
     return { recovery, dispatch };
   }
 }
