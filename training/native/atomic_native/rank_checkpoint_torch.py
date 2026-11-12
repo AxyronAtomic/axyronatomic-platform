@@ -305,12 +305,16 @@ def restore_rank_local_rng(
         or not numpy_state["algorithm"]
         or not isinstance(numpy_state.get("keys"), list)
         or not numpy_state["keys"]
-        or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in numpy_state["keys"])
+        or any(
+            isinstance(v, bool) or not isinstance(v, int) or v < 0 or v > 0xFFFFFFFF
+            for v in numpy_state["keys"]
+        )
         or isinstance(numpy_state.get("position"), bool)
         or not isinstance(numpy_state.get("position"), int)
         or numpy_state["position"] < 0
-        or numpy_state.get("has_gauss") not in (0, 1)
         or isinstance(numpy_state.get("has_gauss"), bool)
+        or not isinstance(numpy_state.get("has_gauss"), int)
+        or numpy_state["has_gauss"] not in (0, 1)
         or isinstance(numpy_state.get("cached_gaussian"), bool)
         or not isinstance(numpy_state.get("cached_gaussian"), (int, float))
         or not math.isfinite(numpy_state["cached_gaussian"])
