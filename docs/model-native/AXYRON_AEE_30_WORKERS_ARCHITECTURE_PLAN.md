@@ -524,3 +524,14 @@ Detailed source findings, transaction requirements, migration constraints and th
 
 **Status:** design seam clarified; no composite adapter, migration, service integration or runtime test is implemented. The authorization-to-domain crash window remains open and continues to block worker dispatch.
 
+
+
+## 25. Immutable operation replay guard — implementation checkpoint (2026-11-12)
+
+The composite transaction contract now includes `assertAeeOperationReplayCompatible` and the stable `AeeOperationReplayConflict` error. The guard compares all immutable replay bindings: actor, cycle, action, step key, idempotency key and canonical request hash. A reused idempotency key with any changed binding fails closed; an exact retry returns the existing receipt unchanged.
+
+Added `packages/aee-contracts/test/composite-transaction.test.ts` with cases for exact replay, mismatch of every immutable field, and input immutability.
+
+This is a real contract-level implementation and test source, but it is not yet called by a persistence adapter or CycleService. It does not provide database uniqueness, atomic authorization consumption, receipts/outbox persistence or crash recovery. Those remain blocked on the composite adapter.
+
+**Progress accounting:** worker rollout estimate is now approximately **11%** (previously 10%), reflecting the implemented immutable replay guard and its focused test source within Phase 2. Audit phase remains approximately 50%; contract/architecture phase approximately 52%; worker runtime, durable scheduler and 30 worker implementations remain 0%. Tests have not been executed, so validation is not claimed.
