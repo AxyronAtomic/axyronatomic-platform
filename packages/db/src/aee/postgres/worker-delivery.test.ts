@@ -53,6 +53,24 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       });
       assert.deepEqual(duplicate, { status: "completed" });
 
+      // Recovery case: the durable receipt is already completed, but the
+      // outbox lease still needs its acknowledgement committed atomically.
+      const replayEventId = randomUUID();
+      await outbox.publish({ id: replayEventId, team: "security", topic: "scan.completed", payload, now });
+      const [replayClaim] = await outbox.claim("delivery-replay", new Date(now.getTime() + 2), 5_000, 1);
+      assert.ok(replayClaim);
+      const replayReceipt = await receipts.claim({
+        eventId: replayEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-replay", now: new Date(now.getTime() + 2), leaseMs: 5_000,
+      });
+      assert.equal(replayReceipt.status, "claimed");
+      if (replayReceipt.status !== "claimed") throw new Error("expected_replay_receipt_claim");
+      await receipts.complete(replayReceipt.lease, { processed: true }, new Date(now.getTime() + 3));
+      await delivery.acknowledgeCompletedAndAcknowledge(
+        { eventId: replayEventId, workerId }, replayClaim.lease, new Date(now.getTime() + 4),
+      );
+      assert.equal((await outbox.list("delivered")).some(event => event.id === replayEventId), true);
+
       const rollbackEventId = randomUUID();
       await outbox.publish({ id: rollbackEventId, team: "security", topic: "scan.completed", payload, now });
       const [rollbackClaim] = await outbox.claim("delivery-test", new Date(now.getTime() + 10), 5_000, 1);
