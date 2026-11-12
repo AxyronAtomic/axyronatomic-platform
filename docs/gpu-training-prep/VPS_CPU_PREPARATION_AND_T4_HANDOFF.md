@@ -78,6 +78,8 @@ Upload both files to `MyDrive/axyron_atomic_domain_v1/input/`:
 
 The notebook checks the ZIP SHA-256 against the external report before extraction. Do not edit either file after generation. Keep the VPS copies as the source of record.
 
+Before enabling the real T4 run, the notebook also requires at least 50 independent evaluation cases in each of the three domains, unique evaluation IDs/group IDs, approved evaluation metadata, and the expected compact MoE settings (4 routed experts, 1 shared expert, top-2). These checks do not replace the human approval ledger or source-rights review.
+
 ## 6. Run the adapted Colab notebook
 
 Open `training/native/t4_test/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` in Colab, select a Tesla T4 runtime, and execute cells in order.
