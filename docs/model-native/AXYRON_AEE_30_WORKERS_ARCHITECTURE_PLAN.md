@@ -229,3 +229,42 @@ Add the AEE 30-worker initiative as a high-priority, multi-phase workstream. Its
 ## 14. Decision record
 
 The owner has approved the direction of design: **10 existing engines + 30 initial specialized workers + 10 teams + Core coordination + controlled memory/communication + parallel execution + independent evaluation + quota-bounded dynamic expansion**. This approval authorizes architecture planning and documentation, not worker implementation, external provisioning, training, deployment or production autonomy.
+
+
+## 15. Follow-up source audit — durable authorization boundary (2026-11-12)
+
+A focused trace of `packages/aee/src/cycle/service.ts` and `packages/aee/src/authorization/service.ts` confirms the following sequence for cycle advancement:
+
+1. Cycle state, actor, transition, budget and timeout are checked in a read-only store transaction.
+2. Finalization evidence is checked before authorization consumption.
+3. `AuthorizationService.consumeForAction` validates the authorization request scope (actor, engine, action, resource and canonical payload hash) and then consumes the one-time grant in its own store transaction.
+4. Only after the grant is consumed does `CycleService` open a separate transaction to record the transition and update the cycle version/budget.
+5. A unique-step-key replay path can return a previously committed transition after a retry, and `allowConsumedReplay` permits a matching consumed authorization to be reused after the exact scope/payload checks.
+
+This is a useful idempotent recovery mechanism, but **it is not an atomic authorization-plus-cycle commit**. If the authorization transaction commits and the later cycle transaction fails for a non-replayable reason (database failure, process interruption before durable transition, actor/state race, or persistence error), the authorization may be consumed without a corresponding cycle transition. The current replay design handles the retry only when the same durable cycle transition was successfully committed and can be found by `(cycleId, stepKey)`; it cannot by itself prove that every failure window is recoverable.
+
+### Required design work before worker dispatch
+
+- Inspect whether the authorization service and cycle service share the same underlying transaction/store instance in every SQLite and PostgreSQL runtime configuration.
+- Inspect transaction interfaces and adapters before deciding whether a single unit-of-work can safely cover authorization consumption, cycle transition, audit decision and outbox/task creation.
+- If a single transaction is not portable, define a durable authorization-operation journal with explicit states (for example: requested, grant_consumed, domain_committed, recoverable_failure), stable operation identity, payload hash, replay policy and reconciliation worker.
+- Ensure a grant cannot be replayed for a different task, cycle, step, actor, engine, resource or payload.
+- Ensure worker dispatch occurs only after a durable domain commit/outbox record; never dispatch based only on a consumed authorization response.
+- Add fault-injection tests at every boundary: after grant validation, after grant consumption, before cycle write, during cycle write, after cycle commit and before dispatch acknowledgement.
+- Test concurrent retries and stale workers against both SQLite and PostgreSQL adapters.
+
+**Do not implement a worker scheduler on top of the current boundary without first resolving or explicitly containing this failure mode.** This follow-up is audit/design work only; it does not alter the cycle state machine or authorization behavior.
+
+## 16. Phase 1 worker audit checklist — evidence still required
+
+The focused inspection so far establishes engine declarations, local phase helpers, the persistent cycle transition table and the authorization preflight sequence. The complete Phase 1 audit is still open until the following repository surfaces are traced:
+
+- All files in `packages/aee-contracts`: transaction interfaces, record schemas, state enums, event/evidence/authorization contracts and compatibility guarantees.
+- All SQLite and PostgreSQL governance-store adapters: transaction nesting behavior, isolation levels, unique constraints, event ordering and rollback semantics.
+- All AEE API route handlers and middleware: caller identity, actor derivation, permission enforcement, request validation and error mapping.
+- All migrations affecting cycles, transitions, authorization requests, nonces, decisions, evidence, artifacts and audit logs.
+- All event/outbox/queue implementations across the monorepo that could be reused instead of introducing a competing message bus.
+- Existing test fixtures and integration tests for SQLite/PostgreSQL concurrency, crash recovery, idempotency, replay and authorization.
+- All ten engine service implementations, distinguishing declarations/helpers from invokable services and externally observable side effects.
+
+The audit report must cite exact source paths and tests, mark each capability as implemented/partial/not implemented/not verified, and include a compatibility/migration plan. No worker runtime code should be added until this checklist and the Phase 1 gate are completed and reviewed.
