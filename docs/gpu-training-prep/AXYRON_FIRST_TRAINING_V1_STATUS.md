@@ -660,3 +660,19 @@ Added a source-level regression guard for this ordering and for the absence of O
 ### VPS regression-test follow-up
 
 The first VPS run of the new committed-boundary guard reported **12 passed, 1 failed**. Investigation showed the failure was in the test assertion: it selected the initialization assignment `step_update_in_progress = False` before the loop rather than the commit assignment after `scheduler.step()`. The test now searches for the marker after the scheduler call. This is a test correction, not evidence of a trainer runtime failure; the corrected suite still requires a fresh VPS run.
+
+
+## VPS verification update — committed optimizer-boundary guard (2026-11-12)
+
+After synchronizing the corrected test assertion, the VPS executed `test_torch_train_rank_checkpoint_wiring.py` in the `axyron-native` environment:
+
+```
+Ran 13 tests in 0.021s
+OK
+```
+
+**Result: 13/13 passed.** The new regression guard confirms the source ordering around optimizer/scheduler commit and prevents interrupt/OOM handlers from publishing a checkpoint inside an incomplete optimizer update. The earlier five focused suite results remain: compact streaming 32/32, rank-checkpoint wiring now 13/13, NumPy RNG restore validation 2/2, rank-checkpoint Torch adapter 15/15, and checkpoint payload integrity 6/6 — **68/68 focused tests passed** across those reported runs.
+
+**Important boundary:** this is focused unit/source-wiring evidence. It does not establish numerical equivalence between uninterrupted and interrupted/resumed training, and it does not validate CUDA hardware or distributed resume. DDP/FSDP resume remains blocked. First-training preparation remains **98%**; actual new training remains **0% / not started**.
+
+No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed. The next engineering gate is a deterministic small-model CPU test that compares continuous training against interrupted-and-resumed training, including model, optimizer, scheduler, RNG and streaming cursor state. Checkpoint payload/manifest publication crash behavior will also be tested before raising the preparation estimate.
