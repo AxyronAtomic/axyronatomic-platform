@@ -215,3 +215,11 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - The persistent cycle state machine currently records research, memory, atomic_core, experiment, training, evaluation, learning and evolution on its normal path; recovery appears only on failure. It does not currently include an optimization transition. Therefore, the claim that one complete AEE cycle orchestrates all 10 registered engines would be inaccurate.
 - The optimization engine is implemented as local proposal/list operations through the phase layer and governance policies, but is not yet a required stage in the persistent cycle state machine. Adding it requires a versioned state-machine change and compatibility review of persisted cycle records before implementation; this audit does not silently rewrite existing cycles.
 - The coordinator's `coordinateAction` persists policy-gated local run records and explicitly marks real side effects false. It is a local coordinator, not proof of production autonomous execution.
+
+
+## Idempotency replay authorization hardening (follow-up)
+
+- The latest VPS validation passed the focused governance/cycle suite (26/26) and TypeScript checks across all nine workspaces at `d460e2391c10993120578f6ad2865b014487b6a4`.
+- A subsequent code review found that `CycleService.advance` returned an existing transition by `(cycleId, stepKey)` before checking the replaying actor or confirming that the requested action matched the original transition. The same unchecked return existed in the concurrent-conflict recovery path.
+- Both replay paths now re-check cycle access and require the original transition actor to match the replaying actor. They also require the original transition reason to match the requested action; automatic timeout/budget recovery records preserve the originating action in the transition reason/output for this comparison.
+- Added regression assertions for cross-admin replay and same-actor/different-action reuse of a step key. The fix is code-reviewed but **not yet run on the VPS**; the earlier 26/26 result applies only to the previous SHA.
