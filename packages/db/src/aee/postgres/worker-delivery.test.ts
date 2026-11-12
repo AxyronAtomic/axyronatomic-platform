@@ -43,6 +43,10 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
 
       await delivery.completeAndAcknowledge(receipt.lease, claimed.lease, { processed: true }, now);
       assert.equal((await outbox.list("delivered")).some(event => event.id === eventId), true);
+      await assert.rejects(
+        delivery.completeAndAcknowledge(receipt.lease, claimed.lease, {}, new Date(now.getTime() + 1)),
+        /stale_or_invalid_outbox_lease/,
+      );
       const duplicate = await receipts.claim({
         eventId, workerId, team: "security", topic: "scan.completed",
         payload, owner: "redelivery", now: new Date(now.getTime() + 1),
@@ -60,6 +64,13 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       assert.equal(rollbackReceipt.status, "claimed");
       if (rollbackReceipt.status !== "claimed") throw new Error("expected_rollback_receipt_claim");
 
+      await assert.rejects(
+        delivery.completeAndAcknowledge(
+          { ...rollbackReceipt.lease, fencingToken: rollbackReceipt.lease.fencingToken + 99 },
+          rollbackClaim.lease, {}, new Date(now.getTime() + 11),
+        ),
+        /stale_or_invalid_worker_receipt_lease/,
+      );
       await assert.rejects(
         delivery.completeAndAcknowledge(
           rollbackReceipt.lease,
