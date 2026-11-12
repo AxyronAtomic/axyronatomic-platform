@@ -111,9 +111,17 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
       sqlite.prepare(`INSERT INTO aee_worker_tasks
         (id,task_type,team,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
-        VALUES(?,?,NULL,'queued',?,0,?,?,?)`)
+        VALUES(?,?,NULL,'queued',?,0,?,?,?)
+        ON CONFLICT(id) DO NOTHING`)
         .run(task.id, task.type, encode(task), maxAttempts, createdAt, createdAt);
-      return this.getTask(task.id)!;
+      const existing = this.getTask(task.id);
+      if (!existing) throw new Error("worker_task_enqueue_failed");
+      // Replaying a task ID is safe only when the full immutable task and
+      // retry budget are identical to the original request.
+      if (encode(existing.task) !== encode(task) || existing.maxAttempts !== maxAttempts) {
+        throw new Error("worker_task_idempotency_conflict");
+      }
+      return existing;
     },
     claim(workerId, now = new Date(), leaseMs = 30_000) {
       const nowMs = validDate(now, "now");
