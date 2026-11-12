@@ -379,3 +379,19 @@ The required capture, barrier/gather, checkpoint publication, pre-mutation resto
 **Status:** design and source audit only. No capture adapter, gather, serialization, writer integration or restore logic is implemented. DDP/FSDP resume remains blocked by the topology guard. No tests were executed.
 
 **Progress accounting:** the previously reported experimental preparation estimate remains 82%; this design clarification is not counted as implementation or executed validation. The global implementation and functional-verification indicators remain 69% and 46% respectively until code-level deliverables and test evidence justify a change.
+
+
+## Rank-local RNG and sampler adapter implementation checkpoint (2026-11-12)
+
+Implemented `training/native/atomic_native/rank_checkpoint_torch.py` with two isolated operations:
+
+- `capture_rank_local_snapshot` captures the current process' Python RNG, Torch CPU RNG, NumPy RNG, all visible CUDA RNG states with device identities, and the rank-local `torch.Generator` state. It emits JSON-safe byte arrays and preserves the rank/topology/step metadata supplied by the caller.
+- `restore_rank_local_rng` validates required payload structure and CUDA device identity, constructs all restore values first, and only then applies Python, NumPy, Torch CPU/CUDA and data-generator RNG state. A malformed payload or CUDA topology mismatch fails before RNG mutation.
+
+Added `tests/model-native/test_rank_checkpoint_torch_adapter.py` with six authored cases covering capture, CUDA identity capture, invalid rank topology, restoration, malformed NumPy state and CUDA mismatch without partial mutation.
+
+**Scope boundary:** this adapter captures one process only. It is not wired into `torch_train.py`, does not gather rank snapshots, does not restore the streaming iterator, does not publish a checkpoint manifest, and does not implement cross-rank failure coordination. The complete bundle validator and the distributed-resume topology guard remain mandatory. DDP/FSDP resume stays disabled.
+
+**Verification:** tests are authored but not executed. No training, GPU, VPS validation or deployment was performed.
+
+**Progress accounting:** first-training experimental preparation advances from 82% to **83%** to reflect the new rank-local capture/restore adapter source. This is not a training completion percentage and does not imply distributed resume is operational. Global implementation remains 69%; functional verification remains 46%.
