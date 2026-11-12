@@ -534,15 +534,29 @@ def _read_verified_payload(path):
     manifest_path = path + ".manifest.json"
     if not os.path.exists(manifest_path):
         raise ValueError("checkpoint_manifest_missing")
-    with open(path, "rb") as checkpoint_file:
-        actual_digest = hashlib.sha256(checkpoint_file.read()).hexdigest()
-    with open(manifest_path, "r", encoding="utf-8") as manifest_file:
-        checkpoint_manifest = json.load(manifest_file)
-    if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:
-        raise ValueError("checkpoint_digest_mismatch")
-    payload = torch.load(path, map_location="cpu", weights_only=True)
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as manifest_file:
+            checkpoint_manifest = json.load(manifest_file)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("checkpoint_manifest_invalid_json") from exc
     if not isinstance(checkpoint_manifest, dict):
         raise ValueError("checkpoint_manifest_must_be_object")
+
+    # Hash and deserialize the same open file descriptor. This avoids loading a
+    # second full copy of a potentially multi-gigabyte checkpoint into RAM and
+    # prevents a path replacement between verification and deserialization.
+    with open(path, "rb") as checkpoint_file:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: checkpoint_file.read(1024 * 1024), b""):
+            digest.update(chunk)
+        actual_digest = digest.hexdigest()
+        if checkpoint_manifest.get("checkpoint_sha256") != actual_digest:
+            raise ValueError("checkpoint_digest_mismatch")
+        checkpoint_file.seek(0)
+        payload = torch.load(checkpoint_file, map_location="cpu", weights_only=True)
+
+    if not isinstance(payload, dict):
+        raise ValueError("checkpoint_payload_must_be_object")
     if payload.get("format") != CHECKPOINT_FORMAT:
         raise ValueError("unsupported_checkpoint_format")
     step = payload.get("step")
