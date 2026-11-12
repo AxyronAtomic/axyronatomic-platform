@@ -319,6 +319,10 @@ def _record_from_line(raw: bytes, line_number: int, defaults: dict) -> dict:
     }
     if group_id is not None:
         row["group_id"] = group_id
+    if "domain" in merged:
+        if not isinstance(merged["domain"], str) or not merged["domain"].strip():
+            raise ValueError(f"corpus_domain_must_be_non_empty_string:{line_number}")
+        row["domain"] = merged["domain"].strip()
     return row
 
 
