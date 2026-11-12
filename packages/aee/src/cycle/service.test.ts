@@ -308,6 +308,57 @@ test("authorization and evidence failures stop the cycle before execution or com
   );
 });
 
+test("finalize evidence preconditions do not consume one-time authorization", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  const evidenceService = new EvidenceService(harness.store, {
+    now: harness.now,
+    attestationVerifier: hmacAttestationVerifier(ATTESTATION_SECRET),
+  });
+  let authorizationConsumptions = 0;
+  const authorization = {
+    consumeForAction: async (input: { requestId: string }) => {
+      authorizationConsumptions += 1;
+      return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const service = new CycleService(harness.store, {
+    now: harness.now,
+    authorization,
+    evidence: evidenceService,
+  });
+  const cycle = await service.create({
+    actorId: admin,
+    idempotencyKey: "cycle-finalize-precondition-01",
+    maxSteps: 20,
+    maxCost: 20,
+    timeoutMs: 60_000,
+  });
+  for (const [action] of sequence.slice(0, 8)) {
+    await advance(service, {
+      cycleId: cycle.id,
+      actorId: admin,
+      action,
+      stepKey: `step-precondition-${action}`,
+      authorizationRequestId: action === "authorize" ? "auth-precondition-authorize" : undefined,
+      authorizationNonce: action === "authorize" ? "nonce-precondition-authorize" : undefined,
+    });
+  }
+  const beforeFinalize = authorizationConsumptions;
+  await assert.rejects(
+    advance(service, {
+      cycleId: cycle.id,
+      actorId: admin,
+      action: "finalize",
+      stepKey: "step-precondition-finalize",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "evidence_verification_required",
+  );
+  assert.equal(authorizationConsumptions, beforeFinalize);
+  assert.equal((await service.get(cycle.id)).cycle.state, "decided");
+});
+
 test("concurrent advances with the same step key resolve idempotently", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
