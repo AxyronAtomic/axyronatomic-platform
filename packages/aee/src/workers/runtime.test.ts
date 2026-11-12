@@ -112,3 +112,35 @@ test("runtime rejects invalid handler results without completing the lease", asy
   assert.equal(instance.getTask("task-invalid-result")?.status, "leased");
   assert.ok(instance.getTask("task-invalid-result")?.assignment);
 });
+
+test("runtime rejects arrays with custom prototypes, accessors, holes, or extra properties", () => {
+  const instance = runtime();
+  const customPrototype = Object.assign([], { 0: "unsafe" });
+  Object.setPrototypeOf(customPrototype, { inherited: true });
+  const accessor: unknown[] = [];
+  Object.defineProperty(accessor, "0", { enumerable: true, get: () => "unsafe" });
+  accessor.length = 1;
+  const sparse = new Array(1);
+  const extra = Object.assign(["safe"], { unexpected: true });
+  for (const [index, payload] of [customPrototype, accessor, sparse, extra].entries()) {
+    const task = { ...makeTask("task-invalid-array-" + index), payload: { value: payload } };
+    assert.throws(() => instance.enqueue(task), /invalid_task_payload/);
+    assert.equal(instance.getTask(task.id), null);
+  }
+});
+
+test("runtime enforces payload byte and nesting limits", () => {
+  const instance = runtime();
+  const oversized = { value: "x".repeat(256 * 1024) };
+  const tooDeep: Record<string, unknown> = {};
+  let cursor = tooDeep;
+  for (let index = 0; index < 18; index += 1) {
+    const next: Record<string, unknown> = {};
+    cursor.next = next;
+    cursor = next;
+  }
+  assert.throws(() => instance.enqueue({ ...makeTask("task-oversized"), payload: oversized }), /invalid_task_payload/);
+  assert.throws(() => instance.enqueue({ ...makeTask("task-too-deep"), payload: tooDeep }), /invalid_task_payload/);
+  assert.equal(instance.getTask("task-oversized"), null);
+  assert.equal(instance.getTask("task-too-deep"), null);
+});
