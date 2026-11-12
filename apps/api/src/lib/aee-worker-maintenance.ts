@@ -4,6 +4,7 @@ import {
   AeeWorkerMaintenance,
   AeeWorkerMaintenanceRunner,
   registerAeeWorkerCatalog,
+  AuthorizationService,
 } from "@axyron/aee";
 import {
   createPostgresAeeOutbox,
@@ -11,10 +12,69 @@ import {
   createPostgresAeeWorkerMemory,
   createPostgresAeeWorkerReceipts,
   createPostgresAeeWorkerQueue,
+  createPostgresGovernanceTransaction,
+  transitionPostgresAeeWorkerStatusInTransaction,
   PostgresAeeWorkerRecovery,
 } from "@axyron/db";
 
+
 type PgPool = Parameters<typeof createPostgresAeeOutbox>[0];
+
+export interface GovernedWorkerTransitionInput {
+  authorization: AuthorizationService;
+  requestId: string;
+  actorId: string;
+  nonce: string;
+  workerId: string;
+  expected: "registered" | "enabled" | "suspended";
+  next: "enabled" | "suspended" | "retired";
+  now?: Date;
+}
+
+/**
+ * Atomically consumes the exact approved worker-lifecycle authorization and
+ * changes the worker status on the same PostgreSQL client/transaction.
+ * No worker execution or task dispatch is started by this operation.
+ */
+export async function transitionApiAeeWorkerStatus(
+  pool: PgPool,
+  input: GovernedWorkerTransitionInput,
+): Promise<{ workerId: string; status: GovernedWorkerTransitionInput["next"] }> {
+  const actionByNext = {
+    enabled: "worker_enable",
+    suspended: "worker_suspend",
+    retired: "worker_retire",
+  } as const;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const tx = createPostgresGovernanceTransaction(client);
+    const authorization = await input.authorization.consumeForActionInTransaction(tx, {
+      requestId: input.requestId,
+      actorId: input.actorId,
+      nonce: input.nonce,
+      engine: "atomic_core",
+      action: actionByNext[input.next],
+      resource: { type: "aee_worker", id: input.workerId },
+      payload: { workerId: input.workerId, expected: input.expected, next: input.next },
+    });
+    if (!authorization.consumed) throw new Error("worker_transition_authorization_not_consumed");
+    await transitionPostgresAeeWorkerStatusInTransaction(client, {
+      workerId: input.workerId,
+      expected: input.expected,
+      next: input.next,
+      now: input.now,
+    });
+    await client.query("COMMIT");
+    return { workerId: input.workerId, status: input.next };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 
 /** Persist all reviewed worker definitions as registered without enabling execution. */
 export async function syncApiAeeWorkerCatalog(pool: PgPool): Promise<number> {
