@@ -12,7 +12,7 @@ def _atomic_write_json(path: str, value: dict, *, indent=None, sort_keys=False) 
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             json.dump(value, stream, ensure_ascii=False, indent=indent, sort_keys=sort_keys)
-            stream.write("\\n")
+            stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
