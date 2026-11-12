@@ -20,6 +20,7 @@ export interface DurableWorkerTaskRecord {
 export interface SqliteAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): void;
   setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): void;
+  transitionWorkerStatus(workerId: string, expected: AeeWorkerStatus, next: AeeWorkerStatus, now?: Date): void;
   enqueue(task: AeeWorkerTask, maxAttempts?: number): DurableWorkerTaskRecord;
   claim(workerId: string, now?: Date, leaseMs?: number): AeeWorkerAssignment | null;
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): void;
@@ -93,16 +94,41 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     registerWorker(definition, status = "registered", now = new Date()) {
       const timestamp = validDate(now, "now");
       if (!definition.id.trim()) throw new Error("invalid_worker_id");
+      if (status !== "registered") throw new Error("worker_registration_must_start_registered");
       sqlite.prepare(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES(?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET team=excluded.team, definition_json=excluded.definition_json,
-        updated_at_ms=excluded.updated_at_ms`)
+        updated_at_ms=excluded.updated_at_ms
+        WHERE aee_workers.status IN ('registered','suspended')`)
         .run(definition.id, definition.team, encode(definition), status, timestamp, timestamp);
     },
+    transitionWorkerStatus(workerId, expected, next, now = new Date()) {
+      const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
+        registered: ["enabled", "retired"],
+        enabled: ["suspended"],
+        suspended: ["enabled", "retired"],
+        retired: [],
+      };
+      if (!allowed[expected]?.includes(next)) throw new Error("invalid_worker_status_transition");
+      const timestamp = validDate(now, "now");
+      transaction(() => {
+        const current = sqlite.prepare("SELECT status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+        if (!current) throw new Error("worker_not_found");
+        if (current.status !== expected) throw new Error("worker_status_conflict");
+        if (next === "retired") {
+          const active = sqlite.prepare("SELECT 1 FROM aee_worker_tasks WHERE worker_id=? AND status='leased' LIMIT 1")
+            .get(workerId);
+          if (active) throw new Error("worker_has_active_leases");
+        }
+        const changed = sqlite.prepare("UPDATE aee_workers SET status=?,updated_at_ms=? WHERE id=? AND status=?")
+          .run(next, timestamp, workerId, expected);
+        if (changed.changes !== 1) throw new Error("worker_status_conflict");
+      });
+    },
     setWorkerStatus(workerId, status, now = new Date()) {
-      const result = sqlite.prepare("UPDATE aee_workers SET status=?, updated_at_ms=? WHERE id=?")
-        .run(status, validDate(now, "now"), workerId);
-      if (result.changes !== 1) throw new Error("worker_not_found");
+      const current = sqlite.prepare("SELECT status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+      if (!current) throw new Error("worker_not_found");
+      this.transitionWorkerStatus(workerId, String(current.status) as AeeWorkerStatus, status, now);
     },
     enqueue(task, maxAttempts = 3) {
       const createdAt = validDate(task.createdAt, "task_created_at");
