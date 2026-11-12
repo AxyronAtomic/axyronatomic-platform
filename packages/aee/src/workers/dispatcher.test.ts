@@ -143,6 +143,31 @@ test("dispatcher rejects a worker route when its required capability is missing"
   assert.match(calls.retryError, /worker_memory_capability_denied/);
 });
 
+test("dispatcher fails closed when no durable dispatch authorizer is configured", async () => {
+  const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
+  let receiptClaims = 0;
+  let handlerCalls = 0;
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => { receiptClaims += 1; return { status: "claimed" as const, lease: {} as never }; },
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never);
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => { handlerCalls += 1; },
+  );
+  const summary = await dispatcher.dispatchOnce("missing-authorizer-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(receiptClaims, 0);
+  assert.equal(handlerCalls, 0);
+  assert.match(calls.retryError, /worker_dispatch_authorizer_unavailable/);
+});
+
 test("dispatcher refuses execution when governed dispatch authorization is denied", async () => {
   const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
   let receiptClaims = 0;
