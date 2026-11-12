@@ -49,7 +49,7 @@ Use a new or empty output directory. The script validates the reviewed inputs, r
 ```bash
 python training/native/acquisition/prepare_domain_vps.py \
   --corpus data/domain/approved/axyron_domain_corpus.jsonl \
-  --evaluation data/domain/approved/axyron_domain_eval.jsonl \\
+  --evaluation data/domain/approved/axyron_domain_eval.jsonl \
   --approval-ledger data/domain/approved/approval_ledger.json \
   --output data/domain/runs/vps_prepared_v1 \
   --vocab-size 8192 \
