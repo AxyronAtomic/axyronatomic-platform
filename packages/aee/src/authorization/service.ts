@@ -486,7 +486,21 @@ export class AuthorizationService {
 
     return this.store.transaction(async (tx) => {
       const existing = await tx.findGrantByIdempotency(grantedBy, idempotencyKey);
-      if (existing) return existing;
+      if (existing) {
+        const originalTtlMs = existing.expiresAt.getTime() - existing.createdAt.getTime();
+        if (
+          existing.actorId !== actorId ||
+          existing.permission !== permission ||
+          existing.resourceType !== resourceType ||
+          existing.resourceId !== resourceId ||
+          existing.maxUses !== input.maxUses ||
+          originalTtlMs !== input.expiresInMs ||
+          existing.reason !== reason
+        ) {
+          throw new AuthorizationError("idempotency_conflict");
+        }
+        return existing;
+      }
       const granter = await tx.getActor(grantedBy);
       if (!granter || granter.status !== "active" || !roleHasPermission(granter.role, "aee:grant")) {
         throw new AuthorizationError("grant_not_allowed");
