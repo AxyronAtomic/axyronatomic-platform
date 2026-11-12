@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { AEE_WORKERS } from "./registry.ts";
+import { AeeWorkerRuntime } from "./runtime.ts";
+
+const workerId = "worker-06";
+const worker = AEE_WORKERS.find((entry) => entry.id === workerId)!;
+const start = new Date("2030-01-01T00:00:00.000Z");
+function makeTask(id: string) {
+  return {
+    id, type: "unit_task", requiredCapabilities: ["aee:security_audit"] as const,
+    risk: "read_only" as const, payload: { input: "safe" },
+    createdAt: start, deadlineAt: new Date("2030-01-01T01:00:00.000Z"),
+  };
+}
+function runtime(maxAttempts = 2) {
+  const instance = new AeeWorkerRuntime([worker], { maxAttempts, defaultLeaseMs: 1_000 });
+  instance.setWorkerStatus(workerId, "enabled");
+  return instance;
+}
+
+test("worker runtime queues and leases a task only to an enabled capable worker", () => {
+  const instance = runtime();
+  instance.enqueue(makeTask("task-a"));
+  const assignment = instance.claim({ workerId, now: start });
+  assert.equal(assignment?.taskId, "task-a");
+  assert.equal(instance.getTask("task-a")?.status, "leased");
+  assert.equal(instance.claim({ workerId, now: start }), null);
+});
+
+test("expired lease is requeued and stale fencing token cannot complete it", () => {
+  const instance = runtime();
+  instance.enqueue(makeTask("task-b"));
+  const first = instance.claim({ workerId, now: start, leaseMs: 100 })!;
+  const afterExpiry = new Date(start.getTime() + 101);
+  assert.equal(instance.reapExpired(afterExpiry), 1);
+  const second = instance.claim({ workerId, now: afterExpiry, leaseMs: 100 })!;
+  assert.ok(second.fencingToken > first.fencingToken);
+  assert.throws(
+    () => instance.complete("task-b", first, afterExpiry, { ok: true }),
+    /stale_or_invalid_worker_lease/,
+  );
+  instance.complete("task-b", second, new Date(afterExpiry.getTime() + 1), { ok: true });
+  assert.equal(instance.getTask("task-b")?.status, "completed");
+});
+
+test("failed tasks enter dead letter after the configured attempt limit", () => {
+  const instance = runtime(1);
+  instance.enqueue(makeTask("task-c"));
+  const assignment = instance.claim({ workerId, now: start })!;
+  instance.fail("task-c", assignment, new Date(start.getTime() + 1), "handler failed");
+  assert.equal(instance.getTask("task-c")?.status, "dead_letter");
+});
+
+test("registered workers cannot claim until explicitly enabled", () => {
+  const instance = new AeeWorkerRuntime([worker]);
+  instance.enqueue(makeTask("task-d"));
+  assert.equal(instance.claim({ workerId, now: start }), null);
+});
