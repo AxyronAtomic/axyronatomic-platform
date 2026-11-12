@@ -131,3 +131,64 @@ test("worker catalog bulk registration rolls back the whole batch on failure", a
   ], "registered", now), /simulated_catalog_write_failure/);
   assert.equal(statements.at(-1), "ROLLBACK");
 });
+
+test("worker lifecycle transitions are compare-and-set and follow the allowed state graph", async () => {
+  const statements: string[] = [];
+  let status = "registered";
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values?: unknown[]) {
+          statements.push(sql);
+          if (sql.startsWith("SELECT status FROM aee_workers")) return { rowCount: 1, rows: [{ status }] };
+          if (sql.startsWith("UPDATE aee_workers")) {
+            if (values?.[3] !== status) return { rowCount: 0, rows: [] };
+            status = String(values[0]);
+            return { rowCount: 1, rows: [] };
+          }
+          return { rowCount: 0, rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+  assert.equal(status, "enabled");
+  await assert.rejects(
+    queue.transitionWorkerStatus(worker.id, "registered", "suspended", now),
+    /worker_status_conflict/,
+  );
+  await assert.rejects(
+    queue.transitionWorkerStatus(worker.id, "enabled", "retired", now),
+    /invalid_worker_status_transition/,
+  );
+  assert.equal(statements.filter((sql) => sql === "COMMIT").length, 1);
+  assert.ok(statements.includes("ROLLBACK"));
+});
+
+test("worker retirement refuses to proceed while the worker has active leases", async () => {
+  const statements: string[] = [];
+  let status = "suspended";
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string, values?: unknown[]) {
+          statements.push(sql);
+          if (sql.startsWith("SELECT status FROM aee_workers")) return { rowCount: 1, rows: [{ status }] };
+          if (sql.startsWith("SELECT 1 FROM aee_worker_tasks")) return { rowCount: 1, rows: [{ "?column?": 1 }] };
+          if (sql.startsWith("UPDATE aee_workers")) { status = String(values?.[0]); return { rowCount: 1, rows: [] }; }
+          return { rowCount: 0, rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(
+    queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+    /worker_has_active_leases/,
+  );
+  assert.equal(status, "suspended");
+  assert.equal(statements.at(-1), "ROLLBACK");
+});
