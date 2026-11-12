@@ -232,3 +232,18 @@ test("runtime rejects definitions that weaken mandatory prohibitions", () => {
   const weakened = { ...worker, prohibited: ["infra:mutate"] };
   assert.throws(() => new AeeWorkerRuntime([weakened]), /invalid_worker_definition/);
 });
+
+
+test("runtime rejects unknown worker teams and extra definition fields", () => {
+  const invalidTeam = { ...worker, team: "unregistered_team" };
+  const extraField = { ...worker, unexpected: true };
+  assert.throws(() => new AeeWorkerRuntime([invalidTeam as never]), /invalid_worker_definition/);
+  assert.throws(() => new AeeWorkerRuntime([extraField as never]), /invalid_worker_definition/);
+});
+
+test("runtime requires the exact mandatory prohibition set", () => {
+  const reordered = { ...worker, prohibited: [...worker.prohibited].reverse() };
+  const extra = { ...worker, prohibited: [...worker.prohibited, "aee:admin"] };
+  assert.throws(() => new AeeWorkerRuntime([reordered as never]), /invalid_worker_definition/);
+  assert.throws(() => new AeeWorkerRuntime([extra as never]), /invalid_worker_definition/);
+});
