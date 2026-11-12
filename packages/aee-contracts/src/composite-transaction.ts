@@ -24,6 +24,8 @@ export interface AeeOperationReceiptRecord {
   idempotencyKey: string;
   /** Hash of the complete canonical request, including authorization scope. */
   requestHash: string;
+  /** Hash of the immutable authorization request/scope binding; never store a raw nonce or token. */
+  authorizationBindingHash: string | null;
   status: AeeOperationStatus;
   cycleVersion: number;
   transitionId: string | null;
@@ -92,7 +94,7 @@ export interface CompositeCycleCommit {
 
 export type AeeOperationReplayIdentity = Pick<
   AeeOperationReceiptRecord,
-  "actorId" | "cycleId" | "action" | "stepKey" | "idempotencyKey" | "requestHash"
+  "actorId" | "cycleId" | "action" | "stepKey" | "idempotencyKey" | "requestHash" | "authorizationBindingHash"
 >;
 
 export class AeeOperationReplayConflict extends Error {
@@ -119,6 +121,7 @@ export function assertAeeOperationReplayCompatible(
     "stepKey",
     "idempotencyKey",
     "requestHash",
+    "authorizationBindingHash",
   ];
   for (const field of fields) {
     if (existing[field] !== requested[field]) {
