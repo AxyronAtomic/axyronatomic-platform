@@ -94,6 +94,72 @@ function cloneBoundedRecord(
   return cloned as Readonly<Record<string, unknown>>;
 }
 
+const REQUIRED_PROHIBITIONS = [
+  "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+] as const;
+
+function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) {
+    throw new Error("invalid_worker_definition");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const read = (key: keyof AeeWorkerDefinition): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+      throw new Error("invalid_worker_definition");
+    }
+    return descriptor.value;
+  };
+  const id = read("id");
+  const name = read("name");
+  const team = read("team");
+  const specialty = read("specialty");
+  const risk = read("risk");
+  const capabilities = read("capabilities");
+  const prohibited = read("prohibited");
+  const copyList = (input: unknown, code: string): string[] => {
+    if (!Array.isArray(input) || Object.getPrototypeOf(input) !== Array.prototype
+      || Object.getOwnPropertySymbols(input).length) throw new Error(code);
+    const list: string[] = [];
+    const arrayDescriptors = Object.getOwnPropertyDescriptors(input);
+    const length = arrayDescriptors.length?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || length > 128
+      || Object.keys(arrayDescriptors).length !== length + 1) throw new Error(code);
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = arrayDescriptors[String(index) as keyof typeof arrayDescriptors];
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)
+        || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+        throw new Error(code);
+      }
+      list.push(descriptor.value);
+    }
+    if (new Set(list).size !== list.length) throw new Error(code);
+    return list;
+  };
+  if (typeof id !== "string" || !id.trim()
+    || typeof name !== "string" || !name.trim()
+    || typeof team !== "string" || !team.trim()
+    || typeof specialty !== "string" || !specialty.trim()
+    || !["read_only", "proposal", "controlled_write"].includes(String(risk))) {
+    throw new Error("invalid_worker_definition");
+  }
+  const safeCapabilities = copyList(capabilities, "invalid_worker_capabilities");
+  const safeProhibited = copyList(prohibited, "invalid_worker_prohibitions");
+  if (safeCapabilities.some((capability) =>
+    !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
+    || REQUIRED_PROHIBITIONS.some((capability) => !safeProhibited.includes(capability))) {
+    throw new Error("invalid_worker_definition");
+  }
+  return {
+    id, name, team: team as AeeWorkerDefinition["team"], specialty,
+    capabilities: safeCapabilities as AeeWorkerDefinition["capabilities"],
+    risk: risk as AeeWorkerDefinition["risk"],
+    prohibited: safeProhibited as AeeWorkerDefinition["prohibited"],
+  };
+}
+
 function cloneTask(task: AeeWorkerTask): AeeWorkerTask {
   return {
     ...task,
@@ -133,8 +199,9 @@ export class AeeWorkerRuntime {
     if (!Number.isSafeInteger(this.options.defaultLeaseMs) || this.options.defaultLeaseMs < 1) {
       throw new Error("invalid_default_lease_ms");
     }
-    for (const definition of definitions) {
-      if (!definition.id || this.definitions.has(definition.id)) throw new Error("duplicate_worker_id");
+    for (const suppliedDefinition of definitions) {
+      const definition = cloneWorkerDefinition(suppliedDefinition);
+      if (this.definitions.has(definition.id)) throw new Error("duplicate_worker_id");
       this.definitions.set(definition.id, definition);
       this.statuses.set(definition.id, "registered");
     }
