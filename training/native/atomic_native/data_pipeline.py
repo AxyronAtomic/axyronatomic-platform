@@ -53,10 +53,35 @@ class DataPipelineConfig:
     seed: int = 42
 
     def validate(self) -> None:
+        integer_fields = {
+            "min_chars": self.min_chars,
+            "max_repeated_char_run": self.max_repeated_char_run,
+            "near_dup_shingle_size": self.near_dup_shingle_size,
+            "max_near_dup_candidates": self.max_near_dup_candidates,
+            "seed": self.seed,
+        }
+        for name, value in integer_fields.items():
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError(f"invalid_{name}")
         if self.min_chars < 1:
             raise ValueError("invalid_min_chars")
-        if self.max_chars is not None and self.max_chars < self.min_chars:
-            raise ValueError("invalid_max_chars")
+        if self.max_chars is not None:
+            if not isinstance(self.max_chars, int) or isinstance(self.max_chars, bool):
+                raise ValueError("invalid_max_chars")
+            if self.max_chars < self.min_chars:
+                raise ValueError("invalid_max_chars")
+        ratio_fields = {
+            "max_non_printable_ratio": self.max_non_printable_ratio,
+            "min_unique_char_ratio": self.min_unique_char_ratio,
+            "near_dup_jaccard_threshold": self.near_dup_jaccard_threshold,
+        }
+        for name, value in ratio_fields.items():
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+            ):
+                raise ValueError(f"invalid_{name}")
         if not 0.0 <= self.max_non_printable_ratio <= 1.0:
             raise ValueError("invalid_max_non_printable_ratio")
         if self.max_repeated_char_run < 1:
@@ -588,19 +613,27 @@ class StreamBatchIterator:
     def __init__(self, stream: StreamingTokenWindows, *, batch_size: int,
                  context_length: int, device: str, skip_windows: int = 0,
                  max_windows: int | None = None):
-        if batch_size < 1:
+        if not isinstance(batch_size, int) or isinstance(batch_size, bool) or batch_size < 1:
             raise ValueError("batch_size_must_be_positive")
-        if context_length != stream.spec.sequence_length:
+        if (
+            not isinstance(context_length, int)
+            or isinstance(context_length, bool)
+            or context_length != stream.spec.sequence_length
+        ):
             raise ValueError("stream_context_length_mismatch")
+        if not isinstance(skip_windows, int) or isinstance(skip_windows, bool) or skip_windows < 0:
+            raise ValueError("invalid_skip_windows")
         if max_windows is not None and (
             not isinstance(max_windows, int) or isinstance(max_windows, bool) or max_windows < 0
         ):
             raise ValueError("invalid_max_windows")
+        if not isinstance(device, str) or not device:
+            raise ValueError("invalid_stream_device")
         self.stream = stream
         self.batch_size = batch_size
         self.context_length = context_length
         self.device = device
-        self.windows_consumed = int(skip_windows)
+        self.windows_consumed = skip_windows
         self.max_windows = max_windows
         self._iterator = stream.iter_from(skip_windows, max_windows=max_windows)
 
@@ -758,24 +791,48 @@ def save_packed_corpus(packed: PackedCorpus, path: str) -> str:
         "source_manifest_hash": packed.source_manifest_hash,
     }
     _atomic_write_bytes(path, lambda handle: torch.save(payload, handle))
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return _sha256_file(path)
 
 
 def load_packed_corpus(path: str, expected_sha256: str | None = None) -> PackedCorpus:
-    with open(path, "rb") as handle:
-        digest = hashlib.sha256(handle.read()).hexdigest()
+    digest = _sha256_file(path)
     if expected_sha256 is not None and digest != expected_sha256:
         raise ValueError("packed_corpus_digest_mismatch")
     payload = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(payload, dict):
+        raise ValueError("packed_corpus_payload_must_be_object")
     if payload.get("format") != "atomic-packed-corpus-v1":
         raise ValueError("unsupported_packed_corpus_format")
+    input_ids = payload.get("input_ids")
+    sequence_length = payload.get("sequence_length")
+    document_count = payload.get("document_count")
+    tokenizer_hash = payload.get("tokenizer_hash")
+    source_manifest_hash = payload.get("source_manifest_hash")
+    if not isinstance(input_ids, torch.Tensor) or input_ids.ndim != 1:
+        raise ValueError("packed_corpus_input_ids_must_be_1d_tensor")
+    if input_ids.dtype not in (torch.int32, torch.int64):
+        raise ValueError("packed_corpus_input_ids_dtype_invalid")
+    if (
+        not isinstance(sequence_length, int)
+        or isinstance(sequence_length, bool)
+        or sequence_length < 2
+        or input_ids.numel() < sequence_length + 1
+    ):
+        raise ValueError("packed_corpus_sequence_length_invalid")
+    if not isinstance(document_count, int) or isinstance(document_count, bool) or document_count < 1:
+        raise ValueError("packed_corpus_document_count_invalid")
+    if not isinstance(tokenizer_hash, str) or not tokenizer_hash:
+        raise ValueError("packed_corpus_tokenizer_hash_invalid")
+    if source_manifest_hash is not None and (
+        not isinstance(source_manifest_hash, str) or not source_manifest_hash
+    ):
+        raise ValueError("packed_corpus_source_manifest_hash_invalid")
     return PackedCorpus(
-        input_ids=payload["input_ids"].to(torch.long),
-        sequence_length=int(payload["sequence_length"]),
-        tokenizer_hash=payload["tokenizer_hash"],
-        document_count=int(payload["document_count"]),
-        source_manifest_hash=payload.get("source_manifest_hash"),
+        input_ids=input_ids.to(torch.long),
+        sequence_length=sequence_length,
+        tokenizer_hash=tokenizer_hash,
+        document_count=document_count,
+        source_manifest_hash=source_manifest_hash,
     )
 
 
