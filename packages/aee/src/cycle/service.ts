@@ -195,22 +195,29 @@ export class CycleService {
       }
       return { kind: "advance" as const, cycle, definition };
     });
+
+    if (!this.authorization) throw new CycleError("authorization_required");
+    if (!input.authorizationRequestId || !input.authorizationNonce) throw new CycleError("authorization_required");
+    const authorizationPayload: Record<string, unknown> = { cycleId, action, stepKey, cost };
+    for (const key of ["evidenceId", "artifactId", "commitSha", "minimumEvidenceClass"] as const) {
+      if (input[key] !== undefined) authorizationPayload[key] = input[key];
+    }
+    const authorization = await this.authorization.consumeForAction({
+      requestId: input.authorizationRequestId,
+      actorId,
+      nonce: input.authorizationNonce,
+      engine: "atomic_core",
+      action: "cycle_advance",
+      resource: { type: "aee_core", id: "core" },
+      payload: authorizationPayload,
+    });
+    if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
+
     if (preflight.kind === "recover") {
       return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, now);
     }
 
     const definition = preflight.definition;
-    if (definition.action === "authorize") {
-      if (!this.authorization) throw new CycleError("authorization_required");
-      if (!input.authorizationRequestId || !input.authorizationNonce) throw new CycleError("authorization_required");
-      const result = await this.authorization.consume({
-        requestId: input.authorizationRequestId,
-        actorId,
-        nonce: input.authorizationNonce,
-      });
-      if (!result.consumed) throw new CycleError("authorization_not_consumed");
-    }
-
     if (definition.action === "finalize") {
       if (!this.evidence) throw new CycleError("evidence_verification_required");
       const evidenceId = input.evidenceId;
