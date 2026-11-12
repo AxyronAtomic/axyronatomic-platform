@@ -168,8 +168,16 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       if (!task.id.trim() || !task.type.trim() || deadline <= created) throw new Error("invalid_task");
       if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
       await pool.query(`INSERT INTO aee_worker_tasks(id,task_type,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
-        VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5)`, [task.id, task.type, encode(task), maxAttempts, created]);
-      return (await this.getTask(task.id))!;
+        VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5)
+        ON CONFLICT(id) DO NOTHING`, [task.id, task.type, encode(task), maxAttempts, created]);
+      const existing = await this.getTask(task.id);
+      if (!existing) throw new Error("worker_task_enqueue_failed");
+      // A retry may reuse the same task ID only for the exact immutable task
+      // and retry budget. A different payload must never alias an existing ID.
+      if (encode(existing.task) !== encode(task) || existing.maxAttempts !== maxAttempts) {
+        throw new Error("worker_task_idempotency_conflict");
+      }
+      return existing;
     },
     async claim(workerId, now = new Date(), leaseMs = 30_000) {
       const nowMs = dateMs(now, "now");
