@@ -190,7 +190,7 @@ def acquire_python_docs(out: Path) -> dict:
             while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > base_indent):
                 j += 1
             block_start = i + 1
-            while block_start < j and not lines[block_start].strip():
+            while block_start < j and (not lines[block_start].strip() or re.match(r"^\s*:[A-Za-z0-9_-]+:", lines[block_start])):
                 block_start += 1
             if block_start >= j:
                 i = j
