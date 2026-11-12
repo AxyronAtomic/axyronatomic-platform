@@ -345,3 +345,16 @@ test("PostgreSQL queue dead-letters queued tasks whose deadline has elapsed", { 
     assert.equal(record?.assignment, null);
   });
 });
+
+test("PostgreSQL failed tasks past their deadline are dead-lettered immediately", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id), 3);
+    const assignment = await queue.claim(worker.id, now, 30_000);
+    assert.ok(assignment);
+    await queue.fail(id, assignment, "handler_timeout", new Date(now.getTime() + 60_001));
+    const record = await queue.getTask(id);
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "handler_timeout");
+  });
+});
