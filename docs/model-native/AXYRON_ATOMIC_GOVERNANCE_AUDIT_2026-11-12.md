@@ -198,3 +198,12 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - The authorization credentials are excluded from the business payload used for scope matching. Cycle advance retains its separate transition-level authorization fields where the state machine itself requires the `authorize` transition.
 - `apps/api/src/aee-governance.test.ts` now asserts that cycle create/advance/pause/resume/cancel reject requests without central authorization.
 - This is source-level implementation only until the user runs the focused tests. No claim of test pass, PostgreSQL validation, deployment, or production readiness is made.
+
+
+### Follow-up correction: cycle advance authorization is consumed by the domain service
+
+- During integration review, a lifecycle mismatch was found: the API route consumed the `cycle_advance` authorization before calling the cycle service, while the `authorize` state transition also expected to consume authorization internally. This could make the authorization transition attempt to consume an already-consumed request and fail.
+- The API now passes the authorization request ID and nonce into `CycleService.advance`; the domain service itself requires and consumes a `cycle_advance` authorization bound to engine `atomic_core`, resource `aee_core/core`, and the canonical payload (`cycleId`, requested transition, step key, normalized cost, and optional evidence/artifact fields).
+- The service performs this authorization before recovery or state mutation. The separate API-level authorization helper remains responsible for create, pause, resume, and cancel.
+- Added a domain test asserting missing authorization is rejected and the consumed authorization scope/payload exactly match the requested transition.
+- This closes the double-consumption path and makes direct domain-service calls fail closed. It remains unverified on the user's VPS until the updated cycle and API suites are run.
