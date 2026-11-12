@@ -574,3 +574,14 @@ The helper now returns a deep copy of the validated snapshot. A focused adapter 
 The detached-restore isolation test now exercises nested NumPy key arrays and CUDA device RNG state arrays in addition to Torch CPU RNG, generator state and stream cursor metadata. It verifies object separation and mutation isolation in both directions for the nested structures.
 
 **Verification status:** test source updated only; execution is still pending. This does not change the earlier 49/49 validated result, and no new test pass is claimed.
+## Addendum 2026-11-12 — streaming resume preflight hardening
+
+Two concrete changes move the single-process streaming resume path closer to a safe validation boundary:
+
+1. `_train_native_impl` now constructs and validates the resumed balanced stream plan, saved plan hash, balanced-window count and consumed-window bound **before** calling `load_training_checkpoint`. A stale or incompatible stream plan therefore fails before model, optimizer, scheduler or RNG state is loaded.
+2. `tests/model-native/test_compact_streaming.py` now contains a deterministic cursor-replay regression: it captures the uninterrupted window sequence, resumes from a non-zero committed cursor using `StreamBatchIterator`, and compares every input/target window in the resumed suffix, including a possible partial final batch.
+3. `tests/model-native/test_torch_train_rank_checkpoint_wiring.py` asserts the ordering `plan construction → saved-plan/cursor validation → rank snapshot preflight → checkpoint load`.
+
+**Scope:** this proves only the deterministic replay contract in source/test design. `iter_from(skip_windows)` currently replays and discards prior windows from the beginning; it is exact for an immutable fingerprinted source but is not an O(1) seek and may be expensive for long streams. No internal iterator state serialization is claimed. DDP/FSDP resume remains blocked.
+
+**Verification:** the new regression tests and reordered resume path have not yet been executed after these commits. Earlier 49/49 test evidence remains bound to its original tested SHA and does not cover these changes.
