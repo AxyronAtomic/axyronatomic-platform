@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { initState, closeState } from "./lib/state.ts";
-import { createApiAeeWorkerMaintenanceRunner } from "./lib/aee-worker-maintenance.ts";
+import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
 import {
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
@@ -17,6 +17,11 @@ async function main() {
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);
+  if (runtime.mode === "postgres" && runtime.pg
+    && /^(1|true|yes)$/i.test(process.env.AEE_WORKER_CATALOG_SYNC_ENABLED ?? "")) {
+    const registered = await syncApiAeeWorkerCatalog(runtime.pg);
+    console.info("aee_worker_catalog_sync_complete", { registered, executionEnabled: false });
+  }
   const workerMaintenance = runtime.mode === "postgres" && runtime.pg
     ? createApiAeeWorkerMaintenanceRunner(runtime.pg)
     : null;
