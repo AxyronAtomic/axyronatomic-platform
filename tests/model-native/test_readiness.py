@@ -100,6 +100,22 @@ class ReadinessTests(unittest.TestCase):
                 self.assertFalse(memory_check["ok"])
                 self.assertIn("gpu_memory_fit", report["required_failures"])
 
+    def test_fresh_gpu_training_does_not_require_checkpoint_or_release_artifacts(self) -> None:
+        report = build_readiness_report(
+            gpu_memory_gb=80.0,
+            required_memory_gb=40.0,
+            torch_module=FakeTorch(),
+            import_probe=lambda name: (True, "1.0.0", None),
+        )
+        self.assertTrue(report["ready_for_gpu_training"])
+        self.assertFalse(report["ready_for_resume"])
+        self.assertFalse(report["ready_for_publication"])
+        self.assertEqual(report["training_failures"], [])
+        self.assertIn("checkpoint_directory", report["resume_failures"])
+        self.assertIn("release_artifacts", report["publication_failures"])
+        self.assertFalse(report["real_training_executed"])
+        self.assertFalse(report["production_ready"])
+
     def test_report_can_be_ready_for_gpu_training_but_still_not_production_ready(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
