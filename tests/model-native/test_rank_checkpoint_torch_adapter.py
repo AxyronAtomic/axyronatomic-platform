@@ -1,6 +1,5 @@
 import pathlib
 import sys
-import types
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -10,6 +9,7 @@ from atomic_native.rank_checkpoint_torch import (  # noqa: E402
     capture_rank_local_snapshot,
     restore_rank_local_rng,
 )
+from atomic_native.rank_checkpoint import validate_rank_snapshot_bundle  # noqa: E402
 
 
 class FakeGenerator:
@@ -130,6 +130,21 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot["rng"]["numpy_state"]["keys"], [1, 2, 3])
         self.assertEqual(snapshot["data_generator_state"], [7, 8, 9])
         self.assertEqual(snapshot["rank"], 0)
+
+    def test_captured_snapshot_matches_versioned_bundle_schema(self):
+        snapshot = self.capture()
+        bundle = {
+            "format": "atomic-rank-snapshot-v1",
+            "step": snapshot["step"],
+            "world_size": snapshot["world_size"],
+            "backend": snapshot["backend"],
+            "strategy": snapshot["strategy"],
+            "topology_fingerprint": snapshot["topology_fingerprint"],
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": [snapshot],
+        }
+        self.assertEqual(validate_rank_snapshot_bundle(bundle)["snapshots"][0], snapshot)
 
     def test_captures_rank_local_cuda_device_identity_and_state(self):
         self.torch.cuda.enabled = True
