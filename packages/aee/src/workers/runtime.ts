@@ -168,10 +168,35 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
   };
 }
 
+function cloneRequiredCapabilities(value: unknown): AeeWorkerTask["requiredCapabilities"] {
+  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype
+    || Object.getOwnPropertySymbols(value).length) {
+    throw new Error("invalid_task_capabilities");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const length = descriptors.length?.value;
+  if (!Number.isSafeInteger(length) || length < 1 || length > AEE_WORKER_CAPABILITIES.length
+    || Object.keys(descriptors).length !== length + 1) {
+    throw new Error("invalid_task_capabilities");
+  }
+  const capabilities: string[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const descriptor = descriptors[String(index) as keyof typeof descriptors];
+    if (!descriptor || !descriptor.enumerable || !("value" in descriptor)
+      || typeof descriptor.value !== "string"
+      || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(descriptor.value)
+      || capabilities.includes(descriptor.value)) {
+      throw new Error("invalid_task_capabilities");
+    }
+    capabilities.push(descriptor.value);
+  }
+  return capabilities as AeeWorkerTask["requiredCapabilities"];
+}
+
 function cloneTask(task: AeeWorkerTask): AeeWorkerTask {
   return {
     ...task,
-    requiredCapabilities: [...task.requiredCapabilities],
+    requiredCapabilities: cloneRequiredCapabilities(task.requiredCapabilities),
     payload: cloneBoundedRecord(task.payload, "invalid_task_payload"),
     createdAt: new Date(task.createdAt),
     deadlineAt: new Date(task.deadlineAt),
@@ -241,16 +266,17 @@ export class AeeWorkerRuntime {
       throw new Error("invalid_worker_status");
     }
     const current = this.statuses.get(workerId);
+    if (!current) throw new Error("worker_not_found");
+    if (current === status) return;
     const allowed: Readonly<Record<AeeWorkerStatus, readonly AeeWorkerStatus[]>> = {
       registered: ["enabled", "retired"],
       enabled: ["suspended", "retired"],
       suspended: ["enabled", "retired"],
       retired: [],
     };
-    if (!current || !allowed[current].includes(status)) {
+    if (!allowed[current].includes(status)) {
       throw new Error("invalid_worker_status_transition");
     }
-    if (current === status) return;
     this.statuses.set(workerId, status);
   }
 
