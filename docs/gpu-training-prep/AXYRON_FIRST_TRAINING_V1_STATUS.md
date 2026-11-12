@@ -711,3 +711,23 @@ Across the six reported focused suites, the cumulative result is now **70/70 pas
 **Remaining limits:** the CPU experiment exercises checkpoint serialization/restoration APIs with a tiny model; it does not invoke the full `_train_native_impl`, reconstruct a real streaming iterator, or validate CUDA hardware or distributed resume. The payload-plus-manifest two-file publication gap remains open: the two files are individually atomic but not committed as one transaction. DDP/FSDP resume remains blocked.
 
 **Progress accounting:** first-training preparation remains **98%** pending the full trainer/streaming integration gate and a crash-recoverable payload/manifest publication protocol. Actual new training remains **0% / not started**. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+
+
+## Checkpoint payload/manifest crash-consistent publication implemented — VPS tests pending (2026-11-12)
+
+The previous audit identified that replacing the checkpoint payload and its sidecar manifest as two independent files could leave a mismatched pair after a crash. The native trainer now uses immutable checkpoint generations and a single atomic symlink publication point:
+
+1. Write a uniquely named payload generation under a checkpoint-specific hidden generation directory.
+2. Compute its SHA-256 and atomically write that generation's manifest beside it.
+3. Only after both artifacts are durable, atomically replace the public checkpoint path with a relative symlink to the completed generation.
+4. The reader resolves and validates the relative generation pointer, checks that the manifest names the same generation, then hashes and deserializes that immutable payload. Legacy regular-file checkpoints with their existing sidecar manifest remain readable.
+
+This protocol has the required crash ordering: a failure before pointer replacement leaves the previous published generation selected; a failure after replacement selects the complete new payload/manifest pair. The generation pointer is constrained to the checkpoint's own generation directory to reject path traversal.
+
+Added `tests/model-native/test_checkpoint_generation_publication.py` with three fault/security cases: failure before pointer switch preserves the prior generation, failure immediately after pointer switch exposes a complete new generation, and an out-of-store symlink target is rejected.
+
+**Important operational boundary:** this implementation uses filesystem symlinks, matching the Linux training target. Old immutable generations are intentionally retained rather than deleted during publication, so a future explicit garbage-collection step must prune them only when no checkpoint readers are active. This avoids introducing a reader race, but means repeated updates to a fixed checkpoint name consume additional disk until safe cleanup is implemented. Legacy regular-file checkpoint reads remain supported.
+
+**Verification status:** implementation and the three new tests are committed; they have **not yet been executed** on the VPS. The existing 70/70 focused test result predates this change and must not be counted as verification of this publication protocol.
+
+**Progress accounting:** first-training preparation remains **98%**; training remains **0% / not started**. DDP/FSDP resume remains blocked. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
