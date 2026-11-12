@@ -39,11 +39,35 @@ def main() -> int:
         raise SystemExit("refusing_nonempty_output_directory:" + str(out))
     out.mkdir(parents=True, exist_ok=True)
 
-    tree_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{COMMIT}?recursive=1")
-    tree = json.loads(tree_bytes)
-    if tree.get("truncated") is not False:
-        raise SystemExit("github_tree_truncated_or_missing; refusing_incomplete_inventory")
-    entries = tree.get("tree", [])
+    # A recursive Git Trees response can be truncated for large repositories.
+    # Walk each subtree separately; reject any individual truncated response.
+    root_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{COMMIT}")
+    root = json.loads(root_bytes)
+    if root.get("truncated") is not False:
+        raise SystemExit("root_git_tree_truncated_or_missing")
+    stack = [root]
+    visited_trees = set()
+    entries = []
+    while stack:
+        node = stack.pop()
+        tree_sha = node.get("sha")
+        if not tree_sha or tree_sha in visited_trees:
+            continue
+        visited_trees.add(tree_sha)
+        if node is not root:
+            subtree_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{tree_sha}")
+            node = json.loads(subtree_bytes)
+            if node.get("truncated") is not False:
+                raise SystemExit("subtree_git_tree_truncated:" + str(tree_sha))
+        for item in node.get("tree", []):
+            item_path = item.get("path", "")
+            item_type = item.get("type")
+            if item_type == "tree":
+                # Preserve the full repository-relative path while traversing.
+                stack.append({"sha": item.get("sha"), "prefix": (node.get("prefix", "") + item_path + "/")})
+            else:
+                full_path = node.get("prefix", "") + item_path
+                entries.append({**item, "path": full_path})
     candidates = []
     excluded = {"test", "tests", "example", "examples", "benchmark", "benchmarks"}
     for item in entries:
@@ -72,8 +96,8 @@ def main() -> int:
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
-        "tree_sha": tree.get("sha"), "tree_truncated": False,
-        "tree_entry_count": len(entries),
+        "tree_sha": root.get("sha"), "tree_truncated": False,
+        "tree_entry_count": len(entries),\n        "subtree_count": len(visited_trees),
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
