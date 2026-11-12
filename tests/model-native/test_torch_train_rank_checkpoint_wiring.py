@@ -43,6 +43,13 @@ class RankCheckpointWiringTests(unittest.TestCase):
         ]
         self.assertEqual(positions, sorted(positions))
 
+    def test_rank_local_capture_errors_are_reported_through_the_collective(self):
+        save = find_function("save_checkpoint", find_function("_train_native_impl"))
+        source = ast.get_source_segment(TEXT, save)
+        self.assertIn("gathered_capture_results", source)
+        self.assertIn("capture_failures", source)
+        self.assertIn("rank_snapshot_capture_failed", source)
+
     def test_validated_rank_bundle_is_forwarded_to_checkpoint_writer(self):
         save = find_function("save_checkpoint", find_function("_train_native_impl"))
         writer_calls = [
