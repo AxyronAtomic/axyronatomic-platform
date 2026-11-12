@@ -559,3 +559,13 @@ Added source-level regression guards for the currently supported single-process 
 **Known limitation:** this is deterministic replay-from-start, not serialization of the Python iterator's internal execution state. It can be expensive for large streams and depends on the source, tokenizer, stream plan, filtering and document order remaining identical. Distributed resume remains blocked.
 
 **Evidence status:** two additional source-level tests were authored. They have not yet been executed in the user's VPS environment.
+
+## Deep-detached rank restore preflight (2026-11-12)
+
+A source review found that `prepare_rank_local_restore` returned `dict(snapshot)`, which detached only the outer mapping. Nested RNG arrays, generator bytes and stream-cursor metadata still aliased the original checkpoint payload after validation. A caller or later processing step could therefore mutate nested values between preflight and restore.
+
+The helper now returns a deep copy of the validated snapshot. A focused adapter regression test checks both directions of isolation: mutating the original bundle after preflight cannot change the prepared restore state, and mutating the prepared state cannot change the original bundle.
+
+**Boundary:** this closes an in-memory validation-to-use aliasing gap only. It does not make checkpoint files immutable against external modification, replace digest verification, restore a streaming iterator's internal state, or enable distributed resume. DDP/FSDP resume remains blocked.
+
+**Verification:** the implementation and test were authored in GitHub; neither was executed in this work block. The previous 49/49 VPS test result applies to its earlier commit and does not cover this change.
