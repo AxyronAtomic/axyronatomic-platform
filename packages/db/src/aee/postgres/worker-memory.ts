@@ -68,6 +68,13 @@ export function createPostgresAeeWorkerMemory(pool: Pool) {
     async assertWorker(workerId: string, team: AeeWorkerTeam): Promise<void> {
       await authorize(workerId, "aee:read", team);
     },
+    async assertWorkerCapability(
+      workerId: string,
+      team: AeeWorkerTeam,
+      capability: AeeWorkerCapability,
+    ): Promise<void> {
+      await authorize(workerId, capability, team);
+    },
     async put(input: {
       workerId: string; namespace: string; key: string; content: unknown; now?: Date;
     }): Promise<AeeWorkerMemoryRecord> {
