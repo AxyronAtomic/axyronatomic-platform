@@ -656,3 +656,7 @@ Added a source-level regression guard for this ordering and for the absence of O
 **Verification status:** implementation and regression test are committed; the updated trainer-wiring suite has not yet been executed on the VPS. This guard improves crash consistency but does not itself prove interrupted-versus-uninterrupted numerical equivalence. The previously recorded 67/67 focused test total applies to the earlier revision and excludes this new test/change.
 
 **Progress accounting:** first-training preparation remains **98%** pending VPS execution of the new guard and a real deterministic interrupted/resumed-versus-continuous comparison. Training remains not started; DDP/FSDP resume remains blocked. No training run, GPU allocation, deployment, Docker operation or VPS service modification was performed.
+
+### VPS regression-test follow-up
+
+The first VPS run of the new committed-boundary guard reported **12 passed, 1 failed**. Investigation showed the failure was in the test assertion: it selected the initialization assignment `step_update_in_progress = False` before the loop rather than the commit assignment after `scheduler.step()`. The test now searches for the marker after the scheduler call. This is a test correction, not evidence of a trainer runtime failure; the corrected suite still requires a fresh VPS run.
