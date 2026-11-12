@@ -252,7 +252,13 @@ export class AeeWorkerEventDispatcher {
           if (receipt.status === "busy") throw new Error("worker_event_receipt_busy");
           receiptLease = receipt.lease;
         }
-        if (!receiptLease || !(receiptLease.expiresAt instanceof Date)
+        if (!receiptLease
+          || receiptLease.eventId !== event.id
+          || receiptLease.workerId !== registration.workerId
+          || receiptLease.owner !== owner
+          || !Number.isSafeInteger(receiptLease.fencingToken)
+          || receiptLease.fencingToken < 1
+          || !(receiptLease.expiresAt instanceof Date)
           || !Number.isFinite(receiptLease.expiresAt.getTime())
           || receiptLease.expiresAt.getTime() <= this.currentTime().getTime()) {
           throw new Error("worker_receipt_lease_invalid_or_expired");
