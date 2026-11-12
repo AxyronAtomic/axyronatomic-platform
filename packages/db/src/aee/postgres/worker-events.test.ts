@@ -59,11 +59,14 @@ test("outbox insert failure rolls back the task completion", { skip: !enabled &&
     await queue.enqueue(task(taskId));
     const lease = await queue.claim(worker.id, now, 30_000);
     assert.ok(lease);
+    const duplicateEventId = randomUUID();
+    const outbox = createPostgresAeeOutbox(pool);
+    await outbox.publish({ id: duplicateEventId, team: "security", topic: "existing", payload: {}, now });
     await assert.rejects(coordinator.completeAndPublish({
       taskId, assignment: lease, result: { ok: true },
-      event: { id: "", team: "security", topic: "invalid", payload: {} },
+      event: { id: duplicateEventId, team: "security", topic: "duplicate", payload: {} },
       now: new Date(now.getTime() + 1),
-    }), /invalid_worker_completion_event/);
+    }));
     assert.equal((await queue.getTask(taskId))?.status, "leased");
   } finally { await pool.end(); }
 });
