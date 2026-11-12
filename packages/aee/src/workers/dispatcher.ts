@@ -6,6 +6,11 @@ import type {
   AeeOutboxEvent,
   PostgresAeeOutbox,
 } from "@axyron/db";
+import {
+  createAeeWorkerMemorySession,
+  type AeeWorkerMemorySession,
+  type AeeWorkerMemoryStore,
+} from "./memory-session.ts";
 
 export interface AeeWorkerEventContext {
   /** Stable event ID. Handlers must use it as their idempotency key. */
@@ -13,6 +18,7 @@ export interface AeeWorkerEventContext {
   eventId: string;
   team: AeeWorkerTeam;
   topic: string;
+  memory?: AeeWorkerMemorySession;
 }
 export type AeeWorkerEventHandler = (
   payload: Readonly<Record<string, unknown>>,
@@ -34,7 +40,7 @@ export interface AeeWorkerDispatchSummary {
  * publication actions.
  */
 export class AeeWorkerEventDispatcher {
-  private readonly handlers = new Map<string, AeeWorkerEventHandler>();
+  private readonly handlers = new Map<string, { handler: AeeWorkerEventHandler; workerId?: string }>();
 
   constructor(
     private readonly outbox: PostgresAeeOutbox,
@@ -45,6 +51,7 @@ export class AeeWorkerEventDispatcher {
       retryMaxMs?: number;
       now?: () => Date;
     } = {},
+    private readonly memoryStore?: AeeWorkerMemoryStore,
   ) {}
 
   register(team: AeeWorkerTeam, topic: string, handler: AeeWorkerEventHandler): void {
@@ -54,7 +61,24 @@ export class AeeWorkerEventDispatcher {
     }
     const key = this.routeKey(team, topic);
     if (this.handlers.has(key)) throw new Error("worker_event_route_already_registered");
-    this.handlers.set(key, handler);
+    this.handlers.set(key, { handler });
+  }
+
+  /** Registers a route bound to a worker identity and its capability-scoped memory. */
+  registerForWorker(
+    workerId: string,
+    team: AeeWorkerTeam,
+    topic: string,
+    handler: AeeWorkerEventHandler,
+  ): void {
+    if (!workerId.trim() || !this.memoryStore) throw new Error("worker_memory_store_unavailable");
+    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+      || !topic.trim() || typeof handler !== "function") {
+      throw new Error("invalid_worker_event_route");
+    }
+    const key = this.routeKey(team, topic);
+    if (this.handlers.has(key)) throw new Error("worker_event_route_already_registered");
+    this.handlers.set(key, { handler, workerId });
   }
 
   async dispatchOnce(owner: string): Promise<AeeWorkerDispatchSummary> {
@@ -70,15 +94,19 @@ export class AeeWorkerEventDispatcher {
     for (const item of claimed) {
       const { event, lease } = item;
       const team = this.isTeam(event.team) ? event.team : null;
-      const handler = team ? this.handlers.get(this.routeKey(team, event.topic)) : undefined;
-      if (!handler) summary.unhandled += 1;
+      const registration = team ? this.handlers.get(this.routeKey(team, event.topic)) : undefined;
+      if (!registration) summary.unhandled += 1;
       try {
-        if (!handler || !team) throw new Error("worker_event_route_not_registered");
-        await handler(event.payload, {
+        if (!registration || !team) throw new Error("worker_event_route_not_registered");
+        const memory = registration.workerId
+          ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
+          : undefined;
+        await registration.handler(event.payload, {
           idempotencyKey: event.id,
           eventId: event.id,
           team,
           topic: event.topic,
+          ...(memory ? { memory } : {}),
         });
         await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
         summary.delivered += 1;
