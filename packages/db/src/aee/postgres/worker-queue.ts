@@ -105,6 +105,32 @@ export async function transitionPostgresAeeWorkerStatusInTransaction(
   if (updated.rowCount !== 1) throw new Error("worker_status_conflict");
 }
 
+/**
+ * Insert or return an exactly matching worker task inside a caller-owned
+ * PostgreSQL transaction. This lets authorization consumption and enqueue
+ * commit or roll back as one atomic operation.
+ */
+export async function enqueuePostgresAeeWorkerTaskInTransaction(
+  client: Pick<PoolClient, "query">,
+  task: AeeWorkerTask,
+  maxAttempts = 3,
+): Promise<DurableWorkerTaskRecord> {
+  const created = dateMs(task.createdAt, "task_created_at");
+  const deadline = dateMs(task.deadlineAt, "task_deadline_at");
+  if (!task.id.trim() || !task.type.trim() || deadline <= created) throw new Error("invalid_task");
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
+  await client.query(`INSERT INTO aee_worker_tasks(id,task_type,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
+    VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5)
+    ON CONFLICT(id) DO NOTHING`, [task.id, task.type, encode(task), maxAttempts, created]);
+  const existing = await client.query("SELECT * FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [task.id]);
+  if (!existing.rows[0]) throw new Error("worker_task_enqueue_failed");
+  const record = mapTask(existing.rows[0] as Row);
+  if (encode(record.task) !== encode(task) || record.maxAttempts !== maxAttempts) {
+    throw new Error("worker_task_idempotency_conflict");
+  }
+  return record;
+}
+
 /** PostgreSQL durable queue. Claims use row locks with SKIP LOCKED and monotonic fencing tokens. */
 export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue {
   async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number) {
