@@ -28,7 +28,8 @@ function fixture() {
   const db = new Database(filename);
   migrateSchema(db);
   const queue = createSqliteAeeWorkerQueue(db);
-  queue.registerWorker(worker, "enabled", now);
+  queue.registerWorker(worker, "registered", now);
+  queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
   return {
     db, queue, filename,
     close() { db.close(); fs.rmSync(dir, { recursive: true, force: true }); },
@@ -100,5 +101,49 @@ test("SQLite task enqueue replays only the exact immutable task and retry budget
       /worker_task_idempotency_conflict/,
     );
     assert.equal(f.queue.listTasks().length, 1);
+  } finally { f.close(); }
+});
+
+
+test("SQLite worker lifecycle uses compare-and-set transitions and blocks direct enablement", () => {
+  const f = fixture();
+  try {
+    assert.throws(
+      () => f.queue.registerWorker({ ...worker, id: "direct-enabled" }, "enabled", now),
+      /worker_registration_must_start_registered/,
+    );
+    f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now),
+      /worker_status_conflict/,
+    );
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+      /worker_status_conflict/,
+    );
+    f.queue.transitionWorkerStatus(worker.id, "suspended", "enabled", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "enabled", "retired", now),
+      /invalid_worker_status_transition/,
+    );
+  } finally { f.close(); }
+});
+
+test("SQLite worker retirement refuses active leases", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("active-lease-retirement"));
+    const assignment = f.queue.claim(worker.id, now, 30_000)!;
+    f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+      /worker_has_active_leases/,
+    );
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+    // Lease remains intact; retirement did not invalidate active work.
+    assert.equal(f.queue.getTask(assignment.taskId)?.status, "leased");
   } finally { f.close(); }
 });
