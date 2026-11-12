@@ -130,8 +130,6 @@ class NativeTorchModelTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    with self.assertRaisesRegex(ValueError,"validation_tokens_must_exceed_context_length"):
     train_native(cfg,tokenizer,texts,["tiny"],output_dir=td,steps=1,batch_size=1,device="cpu")
-if __name__ == '__main__':
-    unittest.main()
 
 class DistributedResumeSafetyTests(unittest.TestCase):
  def test_distributed_resume_is_blocked_until_rank_local_state_is_supported(self):
@@ -145,3 +143,5 @@ class DistributedResumeSafetyTests(unittest.TestCase):
   _validate_resume_topology("checkpoint.pt",SimpleNamespace(is_distributed=False))
   _validate_resume_topology(None,SimpleNamespace(is_distributed=True))
 
+if __name__ == '__main__':
+    unittest.main()
