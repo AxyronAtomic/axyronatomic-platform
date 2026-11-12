@@ -30,20 +30,21 @@ function fakeOutbox(event = makeEvent()) {
   return { outbox, calls };
 }
 
-test("dispatcher routes only registered team/topic and acknowledges success", async () => {
+test("dispatcher rejects identity-free registration and retries the unbound event", async () => {
   const { outbox, calls } = fakeOutbox();
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
   });
-  let receivedKey = "";
-  dispatcher.register("security", "security.scan.completed", async (_payload, context) => {
-    receivedKey = context.idempotencyKey;
-  });
+  let invoked = false;
+  assert.throws(
+    () => dispatcher.register("security", "security.scan.completed", async () => { invoked = true; }),
+    /worker_identity_required/,
+  );
   const summary = await dispatcher.dispatchOnce("dispatcher-test");
-  assert.deepEqual(summary, { claimed: 1, delivered: 1, retried: 0, unhandled: 0 });
-  assert.equal(receivedKey, "evt-1");
-  assert.equal(calls.acknowledged, 1);
-  assert.equal(calls.retried, 0);
+  assert.deepEqual(summary, { claimed: 1, delivered: 0, retried: 1, unhandled: 1 });
+  assert.equal(invoked, false);
+  assert.equal(calls.acknowledged, 0);
+  assert.equal(calls.retried, 1);
 });
 
 test("dispatcher retries an unregistered route without invoking a handler", async () => {
