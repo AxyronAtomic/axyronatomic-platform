@@ -327,3 +327,20 @@ A direct review of the current training checkpoint path confirms why the distrib
 6. Keep FSDP resume independently blocked until sharded model and optimizer state, rank-local RNG and topology changes have their own validated save/restore protocol.
 
 **Status:** source-level confirmation and implementation plan only. No rank snapshot schema, gather protocol or distributed checkpoint implementation was added in this block; tests remain unexecuted.
+
+
+## Rank-local checkpoint schema decision (2026-11-12)
+
+The next implementation unit is a pure, versioned schema/validator, not distributed resume activation. Define a rank snapshot bundle with an explicit format version (proposed `atomic-rank-snapshot-v1`) and strict typed fields:
+
+- `rank`, `world_size`, `backend`, `strategy`, and a canonical topology fingerprint covering world size, rank mapping, device type/identity policy, backend and parallelism strategy.
+- Python RNG state; Torch CPU RNG byte state; NumPy RNG state when NumPy is present; CUDA RNG states indexed by local device identity when CUDA is active.
+- Data sampler/generator state (including the exact `torch.Generator.get_state()` bytes for the existing rank-seeded non-streaming sampler).
+- Streaming cursor state per rank, including source fingerprint, stream-plan hash, tokenizer hash, sequence length, and consumed-window count. Do not reuse the current single rank-0 cursor as if it represented all workers.
+- Capture metadata: checkpoint step, capture protocol version, and a completeness marker. A bundle is valid only if every rank from 0 through world_size-1 appears exactly once and all snapshots agree on the shared topology/checkpoint fields.
+
+Validation must reject unknown schema versions, missing/duplicate/out-of-range ranks, mismatched world size/backend/strategy/topology, missing required RNG or generator state, incompatible stream fingerprints, negative/invalid cursors, and checkpoint-step disagreement. Validate the entire bundle before loading or mutating model, optimizer, scheduler, scaler or process RNG state.
+
+The serializer/validator must be independent of distributed collectives so it can be tested on CPU with synthetic rank snapshots first. The later collective layer must gather snapshots from every rank, propagate any rank failure to all participants, and publish the checkpoint only after complete validation. Restore only the current process's snapshot. DDP resume remains blocked until CPU/Gloo restart tests pass; FSDP remains separately blocked.
+
+**Implementation status:** schema design only. No serializer, validator, rank gather, per-rank streaming iterator or distributed resume support is implemented. Existing topology guard remains mandatory.
