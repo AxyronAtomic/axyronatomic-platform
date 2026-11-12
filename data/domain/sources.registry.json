@@ -109,6 +109,16 @@
       "source_url": "https://huggingface.co/datasets/irds/codesearchnet",
       "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
       "status": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE"
+    },
+    {
+      "id": "owasp-benchmark-java-python",
+      "source_url": "https://github.com/OWASP-Benchmark",
+      "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark repository under GPL-3.0. Excluded from the proprietary AXYRON training corpus under the current admission policy; do not ingest source code or derived examples unless a separate legal review approves the exact scope.",
+      "status": "EXCLUDED_GPL_LICENSE_INCOMPATIBLE_WITH_CURRENT_CORPUS_POLICY",
+      "evidence": [
+        "https://owasp.org/projects/benchmark",
+        "https://github.com/orgs/OWASP-Benchmark/repositories"
+      ]
     }
   ],
   "audit": {
