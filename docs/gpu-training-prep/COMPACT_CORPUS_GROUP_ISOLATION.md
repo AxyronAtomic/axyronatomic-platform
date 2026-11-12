@@ -8,7 +8,7 @@ The compact JSONL ingester accepts an optional top-level `group_id` string on ea
 - A supplied value must be a non-empty string. It is trimmed before it is stored and hashed.
 - If `group_id` is absent, the document `id` is used as the grouping key. This preserves compatibility with existing JSONL inputs.
 - The compact split files preserve an explicitly supplied `group_id`.
-- The verifier recomputes the expected split from `group_id` (or `id` for legacy records), so moving a record or changing its group assignment without changing the manifest policy is rejected.
+- The verifier recomputes the expected split from `group_id` (or `id` for legacy records) and rejects records stored in a different split. It does not authenticate who supplied the group metadata or prevent an actor who can rewrite the corpus and regenerate all hashes from changing it.
 - Group assignment is deterministic for a fixed seed and split-ratio configuration.
 
 ## Producer requirements
