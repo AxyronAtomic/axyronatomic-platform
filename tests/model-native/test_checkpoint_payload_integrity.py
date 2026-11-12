@@ -51,6 +51,34 @@ class CheckpointPayloadIntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checkpoint_payload_must_be_object"):
             _read_verified_payload(self.path)
 
+    def test_rejects_rank_bundle_manifest_binding_when_payload_bundle_is_absent(self):
+        self._write_checkpoint({
+            "format": CHECKPOINT_FORMAT,
+            "rank_snapshot_bundle": None,
+            "rank_snapshot_bundle_sha256": None,
+        })
+        with open(self.manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        manifest["rank_snapshot_bundle_sha256"] = "0" * 64
+        with open(self.manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle)
+        with self.assertRaisesRegex(ValueError, "checkpoint_rank_snapshot_bundle_incomplete"):
+            _read_verified_payload(self.path)
+
+    def test_rejects_rank_bundle_payload_digest_mismatch(self):
+        self._write_checkpoint({
+            "format": CHECKPOINT_FORMAT,
+            "rank_snapshot_bundle": {"format": "atomic-rank-snapshot-v1"},
+            "rank_snapshot_bundle_sha256": "0" * 64,
+        })
+        with open(self.manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        manifest["rank_snapshot_bundle_sha256"] = "0" * 64
+        with open(self.manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle)
+        with self.assertRaisesRegex(ValueError, "checkpoint_rank_snapshot_bundle_digest_mismatch"):
+            _read_verified_payload(self.path)
+
     def test_rejects_digest_mismatch_before_deserialization(self):
         self._write_checkpoint({"format": CHECKPOINT_FORMAT})
         with open(self.manifest_path, "w", encoding="utf-8") as handle:
