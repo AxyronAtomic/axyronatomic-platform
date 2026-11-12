@@ -4,6 +4,8 @@ import type { AuthorizationService } from "../authorization/service.ts";
 import { EvidenceService, hmacAttestationVerifier } from "../evidence/service.ts";
 import { canonicalJson, hashCanonical } from "../governance/canonical.ts";
 import { createHmac } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { users } from "@axyron/db";
 import { createGovernanceHarness, type GovernanceHarness } from "../governance/test-support.ts";
 import { CycleError, CycleService, activeCycleStates, cycleStateMachine, type AdvanceCycleInput } from "./service.ts";
 
@@ -214,6 +216,27 @@ test("cancellation and non-creator access are controlled", async () => {
   await assert.rejects(
     advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-cancel-0002" }),
     (error: unknown) => error instanceof CycleError && error.code === "cycle_terminal",
+  );
+});
+
+test("suspended cycle creators cannot advance, pause, resume or cancel", async () => {
+  const { harness, service } = setup();
+  const creator = harness.addUser(undefined, "user");
+  const cycle = await service.create({
+    actorId: creator, idempotencyKey: "cycle-suspended-creator-01", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+  });
+  harness.db.update(users).set({ status: "suspended" }).where(eq(users.id, creator)).run();
+  await assert.rejects(
+    advance(service, { cycleId: cycle.id, actorId: creator, action: "start_research", stepKey: "step-suspended-creator-01" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
+  );
+  await assert.rejects(
+    service.pause({ cycleId: cycle.id, actorId: creator, reason: "suspended actor" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
+  );
+  await assert.rejects(
+    service.cancel({ cycleId: cycle.id, actorId: creator, reason: "suspended actor" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
   );
 });
 
