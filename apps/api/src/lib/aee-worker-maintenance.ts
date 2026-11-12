@@ -60,6 +60,7 @@ export async function transitionApiAeeWorkerStatus(
       action: actionByNext[input.next],
       resource: { type: "aee_worker", id: input.workerId },
       payload: { workerId: input.workerId, expected: input.expected, next: input.next },
+      allowConsumedReplay: true,
     });
     if (!authorization.consumed) throw new Error("worker_transition_authorization_not_consumed");
     await transitionPostgresAeeWorkerStatusInTransaction(client, {
