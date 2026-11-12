@@ -239,3 +239,18 @@ La configuración de primera corrida usa 4 capas, ancho 256, MoE 4 routed + 1 sh
 - El informe ahora calcula tres gates independientes: `ready_for_gpu_training` (runtime CUDA y memoria medida), `ready_for_resume` (integridad y metadatos del checkpoint) y `ready_for_publication` (métricas y artefactos de release).
 - Se añadieron pruebas para garantizar que un entorno GPU válido puede estar listo para una corrida nueva sin checkpoint ni artefactos de publicación, mientras la reanudación y publicación permanecen bloqueadas.
 - Las pruebas nuevas aún no se han ejecutado. Esto corrige la lógica del informe; no valida una GPU real, OnlineGPU, el ajuste de memoria del modelo ni autoriza entrenamiento.
+
+
+## Addendum 2026-11-12 — strict checkpoint-resume completeness
+
+A focused source audit of `training/native/atomic_native/torch_train.py` found that strict resume required the checkpoint's optimizer payload but did not require the caller to supply an optimizer object. Likewise, when a checkpoint recorded a scheduler state, strict resume could proceed without a scheduler object and silently leave the saved scheduler state unused. This weakened the advertised complete-resume contract.
+
+**Code correction now committed (tests written, not yet executed):**
+- Strict resume rejects a missing optimizer object with `resume_requires_optimizer`.
+- Strict resume reads the checkpoint's declared critical-state metadata and requires a scheduler object when the checkpoint declares a scheduler required or contains scheduler state (`resume_requires_scheduler`).
+- The checks occur before loading model/optimizer state, so these incomplete caller configurations are rejected before mutating the supplied model.
+- Added regression assertions to `tests/model-native/test_phase11_torch.py` using the existing tiny CPU checkpoint fixture.
+
+**Validation status:** no test command was run for this change. These assertions are pending the next grouped validation round. The historical CPU results above remain evidence only for their original commit and do not validate this addendum.
+
+**Remaining checkpoint/resume audit items:** per-rank RNG and data-generator state in distributed runs; optimizer/scheduler/scaler state compatibility; dataset cursor/stream-plan identity; checkpoint/manifest crash windows; signal/termination behavior; persistent-volume recovery; and storage exhaustion. Do not claim distributed reproducibility until rank-local RNG and sampler/stream state can be restored consistently.
