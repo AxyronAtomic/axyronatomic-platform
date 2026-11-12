@@ -453,3 +453,14 @@ Added two focused integrity tests for absent-bundle/manifest disagreement and pa
 **Boundary:** this validates the rank bundle's integrity and schema during checkpoint reading; it does not restore rank-local RNG, generator or stream iterator state, and it does not enable DDP/FSDP resume. The distributed-resume topology guard remains mandatory.
 
 **Progress accounting:** first-training experimental preparation advances from 89% to **90%** for load-time bundle digest/schema revalidation and focused test coverage. This is preparation progress only. Tests have not been executed; no distributed process group, training run, GPU, VPS validation or deployment was used.
+
+
+## Checkpoint global-step binding (2026-11-12)
+
+Added a load-time consistency check requiring the validated rank snapshot bundle's global step to equal the enclosing checkpoint payload step. This prevents a structurally valid and correctly hashed bundle from being replayed alongside model/optimizer weights from a different training step.
+
+Added a source-level wiring guard for this invariant in `test_torch_train_rank_checkpoint_wiring.py`. The test is authored, not executed.
+
+**Boundary:** this is a consistency/integrity guard only. It does not restore rank-local RNG/generator/stream cursors, enable distributed resume, or prove uninterrupted-vs-resumed determinism. DDP/FSDP resume remains blocked.
+
+**Progress accounting:** first-training experimental preparation advances from 90% to **91%** for the additional checkpoint/bundle step-binding invariant and regression guard. No tests were executed; no training, GPU, VPS validation or deployment occurred.
