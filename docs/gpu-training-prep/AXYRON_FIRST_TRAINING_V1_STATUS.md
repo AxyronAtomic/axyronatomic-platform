@@ -585,3 +585,11 @@ Two concrete changes move the single-process streaming resume path closer to a s
 **Scope:** this proves only the deterministic replay contract in source/test design. `iter_from(skip_windows)` currently replays and discards prior windows from the beginning; it is exact for an immutable fingerprinted source but is not an O(1) seek and may be expensive for long streams. No internal iterator state serialization is claimed. DDP/FSDP resume remains blocked.
 
 **Verification:** the new regression tests and reordered resume path have not yet been executed after these commits. Earlier 49/49 test evidence remains bound to its original tested SHA and does not cover these changes.
+
+## VPS verification update — rank-checkpoint wiring (2026-11-12)
+
+The user executed the complete `test_torch_train_rank_checkpoint_wiring.py` suite in the `axyron-native` environment after synchronizing the corrected source-level assertions. Result: **12/12 tests passed**. This covers capture/gather/bundle-validation ordering, checkpoint-step binding, the distributed-resume block, payload/manifest digest binding, collective error reporting, restore ordering, validation-only preflight, pre-loader ordering, stream-cursor binding, stream-plan/cursor validation ordering, deterministic committed-window cursor replay wiring, and forwarding the validated bundle to the checkpoint writer.
+
+The previously reported compact-streaming suite result remains **32/32 passed**. These are focused unit/source-wiring checks, not a real training run, not an interrupted-versus-uninterrupted end-to-end equivalence proof, and not distributed-resume validation. DDP/FSDP resume remains blocked. No GPU allocation, training, deployment, Docker operation or VPS service modification was performed.
+
+**Progress accounting:** the first-training preparation estimate remains **98%**. The 12/12 pass closes a validation gap; it does not justify marking the first training as executed or production-ready. The next gate is the remaining grouped preflight/acceptance verification, followed by a separately authorized training run.
