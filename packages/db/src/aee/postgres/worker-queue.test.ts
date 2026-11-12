@@ -27,7 +27,8 @@ async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof 
   try {
     await migratePostgresPool(pool, loadCorePgMigrations());
     const queue = createPostgresAeeWorkerQueue(pool);
-    await queue.registerWorker(worker, "enabled", now);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
     await fn(pool, queue);
   } finally { await pool.end(); }
 }
@@ -193,4 +194,48 @@ test("worker retirement refuses to proceed while the worker has active leases", 
   );
   assert.equal(status, "suspended");
   assert.equal(statements.at(-1), "ROLLBACK");
+});
+
+
+test("worker registration cannot create an enabled worker directly", async () => {
+  const pool = { async query() { return { rowCount: 1, rows: [] }; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(
+    queue.registerWorker(worker, "enabled", now),
+    /worker_registration_must_start_registered/,
+  );
+  await assert.rejects(
+    queue.registerWorkers([worker], "enabled", now),
+    /worker_registration_must_start_registered/,
+  );
+});
+
+test("legacy setWorkerStatus delegates to the guarded transition graph", async () => {
+  const statements: string[] = [];
+  let status = "registered";
+  const pool = {
+    async query(sql: string) {
+      statements.push(sql);
+      return { rowCount: 1, rows: [{ status }] };
+    },
+    async connect() {
+      return {
+        async query(sql: string, values?: unknown[]) {
+          statements.push(sql);
+          if (sql.startsWith("SELECT status FROM aee_workers")) return { rowCount: 1, rows: [{ status }] };
+          if (sql.startsWith("UPDATE aee_workers")) {
+            if (values?.[3] !== status) return { rowCount: 0, rows: [] };
+            status = String(values[0]);
+            return { rowCount: 1, rows: [] };
+          }
+          return { rowCount: 0, rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await queue.setWorkerStatus(worker.id, "enabled", now);
+  assert.equal(status, "enabled");
+  await assert.rejects(queue.setWorkerStatus(worker.id, "retired", now), /invalid_worker_status_transition/);
 });
