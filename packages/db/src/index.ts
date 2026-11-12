@@ -18,3 +18,5 @@ export { createPostgresAeeWorkerQueue, type PostgresAeeWorkerQueue } from "./aee
 export { createPostgresAeeOutbox, type PostgresAeeOutbox, type AeeOutboxEvent, type AeeOutboxLease, type AeeOutboxStatus } from "./aee/postgres/outbox.ts";
 
 export { createPostgresAeeWorkerEventCoordinator } from "./aee/postgres/worker-events.ts";
+
+export { createPostgresAeeWorkerMemory, type AeeWorkerMemoryRecord } from "./aee/postgres/worker-memory.ts";
