@@ -70,6 +70,8 @@ class CheckpointResumeEquivalenceCpuTests(unittest.TestCase):
         continuous = self._new_training_state()
         self._train_steps(*continuous, 0, 5)
         continuous_model, continuous_optimizer, continuous_scheduler = continuous
+        continuous_torch_rng = torch.random.get_rng_state().clone()
+        continuous_python_rng = random.getstate()
 
         torch.manual_seed(991)
         random.seed(992)
@@ -100,7 +102,8 @@ class CheckpointResumeEquivalenceCpuTests(unittest.TestCase):
                 else:
                     self.assertEqual(actual_state[key], value)
         self.assertEqual(resumed_scheduler.state_dict(), continuous_scheduler.state_dict())
-        self.assertEqual(torch.random.get_rng_state().tolist(), torch.random.get_rng_state().tolist())
+        self.assertTrue(torch.equal(torch.random.get_rng_state(), continuous_torch_rng))
+        self.assertEqual(random.getstate(), continuous_python_rng)
 
     def test_atomic_replace_writer_failure_preserves_previous_artifact(self):
         with open(self.path, "wb") as handle:
