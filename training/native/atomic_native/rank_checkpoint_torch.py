@@ -6,6 +6,7 @@ rank snapshots and validate the complete bundle before publishing it.
 """
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -250,7 +251,10 @@ def prepare_rank_local_restore(
         ):
             raise ValueError("rank_snapshot_cuda_rng_invalid")
         seen_devices.add(item["device"])
-    return dict(snapshot)
+    # The validated snapshot crosses the preflight/restore boundary. A shallow
+    # copy would leave nested RNG arrays and stream metadata aliased to the
+    # untrusted checkpoint payload, allowing post-validation mutation.
+    return copy.deepcopy(dict(snapshot))
 
 def _tuplify(value: Any) -> Any:
     if isinstance(value, list):
