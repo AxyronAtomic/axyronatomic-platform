@@ -65,6 +65,9 @@ export function createPostgresAeeWorkerMemory(pool: Pool) {
   }
 
   return {
+    async assertWorker(workerId: string, team: AeeWorkerTeam): Promise<void> {
+      await authorize(workerId, "aee:read", team);
+    },
     async put(input: {
       workerId: string; namespace: string; key: string; content: unknown; now?: Date;
     }): Promise<AeeWorkerMemoryRecord> {
