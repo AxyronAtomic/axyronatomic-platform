@@ -246,3 +246,10 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - Added a regression test that advances a cycle to `decided`, attempts finalization without evidence, and verifies the authorization-consumption count does not increase and the cycle remains unchanged.
 - This test is committed but not executed yet. No production deployment or data change occurred.
 
+## Cycle authorization retry safety (follow-up)
+
+- Review found a failure window: cycle advancement consumes its one-time authorization in a separate transaction before the optimistic cycle-state transaction. If the latter loses a concurrency race or fails before persisting the transition, retrying the same step would encounter an already-consumed authorization and could not complete.
+- Added an opt-in `allowConsumedReplay` mode to `consumeForAction`. It is disabled by default for all callers. It only reports an already-consumed request as reusable after actor, engine, action, resource and canonical payload hash have matched the original immutable authorization request.
+- The cycle domain service opts in because its durable `(cycleId, stepKey)` transition key is the idempotency boundary: a committed transition is returned as an idempotent replay; an uncommitted transition can safely retry the exact same authorized action. Different actions/payloads remain scope-denied, and other consumers retain one-time behavior.
+- Added authorization-service regression coverage for ordinary one-time behavior, exact-scope replay, and changed-payload rejection; the cycle scope test asserts the opt-in is used only by this boundary.
+- Changes are committed but not executed yet. This does not eliminate all distributed transaction failure modes and does not establish production readiness.
