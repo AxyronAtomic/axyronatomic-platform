@@ -105,6 +105,22 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("rank_restore_snapshot = _validate_resume_rank_snapshot_preflight(", source)
         self.assertIn("restore_rank_local_rng(rank_restore_snapshot, data_generator=data_generator)", source)
 
+    def test_streaming_resume_replays_exact_committed_window_cursor(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        self.assertIn("skip_windows=initial_windows_consumed", source)
+        self.assertIn("initial_windows_consumed = resume_dataset_state.get(\"windows_consumed\")", source)
+        self.assertIn("committed_windows_consumed = windows_consumed", source)
+        self.assertIn("\"windows_consumed\": int(committed_windows_consumed)", source)
+
+    def test_stream_cursor_is_bound_to_rank_snapshot_before_checkpoint_load(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        preflight = source.index("_validate_resume_rank_snapshot_preflight(")
+        loader = source.index("load_training_checkpoint(")
+        self.assertLess(preflight, loader)
+        self.assertIn("stream_plan_hash: dataset_state.get(\"stream_plan_sha256\")", TEXT)
+        self.assertIn("windows_consumed: dataset_state.get(\"windows_consumed\")", TEXT)
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
