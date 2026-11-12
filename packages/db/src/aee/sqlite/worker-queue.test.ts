@@ -180,3 +180,19 @@ test("SQLite catalog re-registration cannot overwrite an enabled worker definiti
     assert.equal(JSON.parse(row.definition_json).name, worker.name);
   } finally { f.close(); }
 });
+
+test("expired queued SQLite tasks are dead-lettered instead of remaining permanently queued", () => {
+  const f = fixture();
+  try {
+    const expired = {
+      ...task("expired-queued-task"),
+      deadlineAt: new Date(now.getTime() + 10),
+    };
+    f.queue.enqueue(expired);
+    assert.equal(f.queue.claim(worker.id, new Date(now.getTime() + 10), 100), null);
+    const record = f.queue.getTask(expired.id);
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "task_deadline_expired");
+    assert.equal(record?.assignment, null);
+  } finally { f.close(); }
+});
