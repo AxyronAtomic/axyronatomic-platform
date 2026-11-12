@@ -731,3 +731,21 @@ Added `tests/model-native/test_checkpoint_generation_publication.py` with three 
 **Verification status:** implementation and the three new tests are committed; they have **not yet been executed** on the VPS. The existing 70/70 focused test result predates this change and must not be counted as verification of this publication protocol.
 
 **Progress accounting:** first-training preparation remains **98%**; training remains **0% / not started**. DDP/FSDP resume remains blocked. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+
+
+## VPS verification — immutable checkpoint generation publication (2026-11-12)
+
+The VPS synchronized the generation-publication implementation and ran all six requested focused suites successfully:
+
+- `test_checkpoint_generation_publication.py`: **3/3 passed**.
+- `test_checkpoint_payload_integrity.py`: **6/6 passed**.
+- `test_checkpoint_resume_equivalence_cpu.py`: **2/2 passed**.
+- `test_torch_train_rank_checkpoint_wiring.py`: **13/13 passed**.
+- `test_rank_checkpoint_torch_adapter.py`: **15/15 passed**.
+- `test_rank_checkpoint_restore_validation.py`: **2/2 passed**.
+
+The combined result from this VPS run is **41/41 passed**. Including the previously reported compact-streaming suite (**32/32**, from the earlier verification), the cumulative focused-test record is **73/73 passed**. These are targeted suites, not the full repository test suite.
+
+The new publication fault-injection tests confirm that a simulated failure before pointer replacement preserves the previous published generation, a simulated failure immediately after replacement exposes a complete new generation, and an out-of-store symlink is rejected.
+
+**Progress accounting:** first-training preparation remains **98%**. The crash-consistent generation publication gate is now implemented and its focused tests pass. Remaining gates include an end-to-end run through the real native trainer and actual streaming iterator/cursor, safe retention/garbage-collection policy for old generations, and final validation on the intended training hardware. Actual training remains **0% / not started**. DDP/FSDP resume remains blocked. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
