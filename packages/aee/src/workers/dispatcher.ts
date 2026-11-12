@@ -1,5 +1,6 @@
 import {
   AEE_WORKER_TEAMS,
+  type AeeWorkerCapability,
   type AeeWorkerTeam,
 } from "@axyron/aee-contracts";
 import type {
@@ -21,6 +22,7 @@ export interface AeeWorkerEventContext {
   team: AeeWorkerTeam;
   topic: string;
   memory?: AeeWorkerMemorySession;
+  requiredCapability: AeeWorkerCapability;
 }
 export type AeeWorkerEventHandler = (
   payload: Readonly<Record<string, unknown>>,
@@ -42,7 +44,11 @@ export interface AeeWorkerDispatchSummary {
  * publication actions.
  */
 export class AeeWorkerEventDispatcher {
-  private readonly handlers = new Map<string, { handler: AeeWorkerEventHandler; workerId?: string }>();
+  private readonly handlers = new Map<string, {
+    handler: AeeWorkerEventHandler;
+    workerId: string;
+    requiredCapability: AeeWorkerCapability;
+  }>();
 
   constructor(
     private readonly outbox: PostgresAeeOutbox,
@@ -82,9 +88,11 @@ export class AeeWorkerEventDispatcher {
     workerId: string,
     team: AeeWorkerTeam,
     topic: string,
+    requiredCapability: AeeWorkerCapability,
     handler: AeeWorkerEventHandler,
   ): void {
     if (!workerId.trim()) throw new Error("invalid_worker_id");
+    if (!requiredCapability.trim()) throw new Error("worker_route_capability_required");
     if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
     if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
     if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
@@ -94,7 +102,7 @@ export class AeeWorkerEventDispatcher {
     }
     const key = this.routeKey(team, topic);
     if (this.handlers.has(key)) throw new Error("worker_event_route_already_registered");
-    this.handlers.set(key, { handler, workerId });
+    this.handlers.set(key, { handler, workerId, requiredCapability });
   }
 
   async dispatchOnce(owner: string, at?: Date): Promise<AeeWorkerDispatchSummary> {
@@ -120,7 +128,9 @@ export class AeeWorkerEventDispatcher {
         if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
         if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
-        await this.memoryStore.assertWorker(registration.workerId, team);
+        await this.memoryStore.assertWorkerCapability(
+          registration.workerId, team, registration.requiredCapability,
+        );
         const memory = createAeeWorkerMemorySession(this.memoryStore, registration.workerId);
         {
           const receipt = await this.receipts.claim({
@@ -144,6 +154,7 @@ export class AeeWorkerEventDispatcher {
           team,
           topic: event.topic,
           ...(memory ? { memory } : {}),
+          requiredCapability: registration.requiredCapability,
         });
         if (!receiptLease) throw new Error("worker_receipt_lease_missing");
         await this.deliveryCoordinator.completeAndAcknowledge(
