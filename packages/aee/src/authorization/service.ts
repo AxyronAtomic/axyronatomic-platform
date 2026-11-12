@@ -607,13 +607,21 @@ export class AuthorizationService {
     return { consumed, requestId, reason: consumed ? "authorization_consumed" : "authorization_already_consumed" };
   }
 
-  async consumeForAction(input: ConsumeInput & {
-    engine: GovernanceEngineId;
-    action: string;
-    resource: ResourceScope;
-    payload?: Record<string, unknown>;
-    allowConsumedReplay?: boolean;
-  }): Promise<{ consumed: boolean; requestId: string; reason: string }> {
+  /**
+   * Consume an already scope-bound authorization inside a caller-owned
+   * GovernanceTransaction. The caller is responsible for committing or
+   * rolling back every related domain write on that same physical transaction.
+   */
+  async consumeForActionInTransaction(
+    tx: GovernanceTransaction,
+    input: ConsumeInput & {
+      engine: GovernanceEngineId;
+      action: string;
+      resource: ResourceScope;
+      payload?: Record<string, unknown>;
+      allowConsumedReplay?: boolean;
+    },
+  ): Promise<{ consumed: boolean; requestId: string; reason: string }> {
     const requestId = requiredString(input.requestId, "request_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const engine = requiredString(input.engine, "engine", 1, 40);
@@ -621,7 +629,6 @@ export class AuthorizationService {
     const resourceType = requiredString(input.resource?.type, "resource_type", 1, 120);
     const resourceId = requiredString(input.resource?.id, "resource_id", 1, 200);
     const payloadHash = hashCanonical(input.payload ?? {});
-    return this.store.transaction(async (tx) => {
       const request = await tx.getAuthorizationRequest(requestId);
       if (!request) throw new AuthorizationError("request_not_found");
       if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
@@ -637,7 +644,16 @@ export class AuthorizationService {
       return this.consumeWithinTransaction(tx, {
         requestId, actorId, nonce: input.nonce, allowConsumedReplay: input.allowConsumedReplay,
       });
-    });
+  }
+
+  async consumeForAction(input: ConsumeInput & {
+    engine: GovernanceEngineId;
+    action: string;
+    resource: ResourceScope;
+    payload?: Record<string, unknown>;
+    allowConsumedReplay?: boolean;
+  }): Promise<{ consumed: boolean; requestId: string; reason: string }> {
+    return this.store.transaction((tx) => this.consumeForActionInTransaction(tx, input));
   }
 
   async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
