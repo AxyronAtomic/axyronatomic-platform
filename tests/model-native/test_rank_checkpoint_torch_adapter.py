@@ -175,6 +175,30 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
                 "windows_consumed": 17,
             })
 
+    def test_streaming_snapshot_passes_complete_bundle_validator(self):
+        snapshot = self.capture(stream_cursor={
+            "source_fingerprint": "1" * 64,
+            "stream_plan_sha256": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+            "rank": 0,
+            "world_size": 1,
+            "split": "train",
+        })
+        bundle = {
+            "format": "atomic-rank-snapshot-v1",
+            "step": snapshot["step"],
+            "world_size": snapshot["world_size"],
+            "backend": snapshot["backend"],
+            "strategy": snapshot["strategy"],
+            "topology_fingerprint": snapshot["topology_fingerprint"],
+            "complete": True,
+            "capture_protocol_version": 1,
+            "snapshots": [snapshot],
+        }
+        self.assertEqual(validate_rank_snapshot_bundle(bundle)["snapshots"][0]["stream_cursor"]["stream_plan_hash"], "2" * 64)
+
     def test_captures_rank_local_cuda_device_identity_and_state(self):
         self.torch.cuda.enabled = True
         snapshot = self.capture()
