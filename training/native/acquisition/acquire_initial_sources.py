@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,7 +94,7 @@ def acquire_gsm8k(out: Path) -> dict:
     try:
         from datasets import load_dataset
     except ImportError as exc:
-        raise RuntimeError("Install datasets in Colab: pip install -q datasets") from exc
+        raise RuntimeError("Install datasets on the VPS: python -m pip install datasets") from exc
     dataset = load_dataset(HF_DATASET, "main", revision=revision)
     train_rows = []
     eval_rows = []
