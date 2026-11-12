@@ -81,3 +81,24 @@ test("disabled workers cannot claim and failed work is retried then dead-lettere
     assert.equal(f.queue.getTask("retry-task")?.status, "dead_letter");
   } finally { f.close(); }
 });
+
+
+test("SQLite task enqueue replays only the exact immutable task and retry budget", () => {
+  const f = fixture();
+  try {
+    const original = task("enqueue-idempotency-task");
+    const first = f.queue.enqueue(original, 3);
+    const replay = f.queue.enqueue(original, 3);
+    assert.equal(first.task.id, replay.task.id);
+    assert.equal(replay.status, "queued");
+    assert.throws(
+      () => f.queue.enqueue({ ...original, payload: { target: "different-target" } }, 3),
+      /worker_task_idempotency_conflict/,
+    );
+    assert.throws(
+      () => f.queue.enqueue(original, 4),
+      /worker_task_idempotency_conflict/,
+    );
+    assert.equal(f.queue.listTasks().length, 1);
+  } finally { f.close(); }
+});
