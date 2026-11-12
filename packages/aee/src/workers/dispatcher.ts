@@ -122,7 +122,7 @@ export class AeeWorkerEventDispatcher {
 
   async dispatchOnce(owner: string, at?: Date): Promise<AeeWorkerDispatchSummary> {
     if (!owner.trim()) throw new Error("invalid_dispatch_owner");
-    const now = at ?? this.options.now?.() ?? new Date();
+    const now = at ?? this.currentTime();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_dispatch_time");
     const leaseMs = this.options.leaseMs ?? 30_000;
     const batchSize = this.options.batchSize ?? 20;
@@ -162,8 +162,10 @@ export class AeeWorkerEventDispatcher {
             leaseMs: this.options.leaseMs ?? 30_000,
           });
           if (receipt.status === "completed") {
+            const acknowledgedAt = this.currentTime();
+            this.assertOutboxLeaseActive(lease, acknowledgedAt);
             await this.deliveryCoordinator.acknowledgeCompletedAndAcknowledge(
-              { eventId: event.id, workerId: registration.workerId }, lease, now,
+              { eventId: event.id, workerId: registration.workerId }, lease, acknowledgedAt,
             );
             summary.delivered += 1;
             continue;
@@ -180,8 +182,13 @@ export class AeeWorkerEventDispatcher {
           requiredCapability: registration.requiredCapability,
         });
         if (!receiptLease) throw new Error("worker_receipt_lease_missing");
+        const completedAt = this.currentTime();
+        this.assertOutboxLeaseActive(lease, completedAt);
+        if (receiptLease.expiresAt.getTime() <= completedAt.getTime()) {
+          throw new Error("worker_receipt_lease_expired");
+        }
         await this.deliveryCoordinator.completeAndAcknowledge(
-          receiptLease, lease, {}, now,
+          receiptLease, lease, {}, completedAt,
         );
         receiptLease = undefined;
         summary.delivered += 1;
@@ -191,8 +198,9 @@ export class AeeWorkerEventDispatcher {
         try {
           // A failed handler releases only its own fenced receipt; the outbox
           // retry remains responsible for scheduling another delivery.
-          if (receiptLease) await this.receipts!.release(receiptLease, now);
-          await this.outbox.retry(lease, message, now, delay);
+          const retryAt = this.currentTime();
+          if (receiptLease) await this.receipts!.release(receiptLease, retryAt);
+          await this.outbox.retry(lease, message, retryAt, delay);
           summary.retried += 1;
         } catch (retryError) {
           // Preserve the original delivery failure while surfacing lease/state
@@ -202,6 +210,21 @@ export class AeeWorkerEventDispatcher {
       }
     }
     return summary;
+  }
+
+  private currentTime(): Date {
+    const value = this.options.now?.() ?? new Date();
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+      throw new Error("invalid_dispatch_time");
+    }
+    return new Date(value);
+  }
+
+  private assertOutboxLeaseActive(lease: { expiresAt: Date }, now: Date): void {
+    if (!(lease.expiresAt instanceof Date) || !Number.isFinite(lease.expiresAt.getTime())
+      || lease.expiresAt.getTime() <= now.getTime()) {
+      throw new Error("worker_outbox_lease_expired");
+    }
   }
 
   private isTeam(value: string): value is AeeWorkerTeam {
