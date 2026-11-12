@@ -20,7 +20,7 @@ function fakeAuthorization(consumed = true): AuthorizationService {
 }
 const ATTESTATION_SECRET = "cycle-attestation-secret";
 function advance(service: CycleService, input: AdvanceCycleInput) {
-  return advance(service, {
+  return service.advance({
     ...input,
     authorizationRequestId: input.authorizationRequestId ?? `auth-${input.stepKey}`,
     authorizationNonce: input.authorizationNonce ?? `nonce-${input.stepKey}`,
