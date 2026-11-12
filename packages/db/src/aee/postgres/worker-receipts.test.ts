@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createPostgresAeeOutbox } from "./outbox.ts";
+import { createPostgresAeeWorkerReceipts } from "./worker-receipts.ts";
+import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
+
+const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+
+const worker = {
+  id: "worker-receipt-test", name: "Receipt test", team: "security" as const,
+  specialty: "idempotency", capabilities: ["aee:read" as const, "aee:security_audit" as const],
+  risk: "read_only" as const, prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+const now = new Date("2032-01-01T00:00:00.000Z");
+
+test("worker receipt migration is loaded exactly once", () => {
+  const ids = loadCorePgMigrations().map(x => x.id);
+  assert.equal(ids.filter(x => x === "0017_aee_worker_event_receipts").length, 1);
+});
+
+test("worker receipts fence claims, reject conflicts and suppress completed redelivery",
+  { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+    const pool = await createIsolatedPgPool(url);
+    try {
+      await migratePostgresPool(pool, loadCorePgMigrations());
+      const queue = createPostgresAeeWorkerQueue(pool);
+      const outbox = createPostgresAeeOutbox(pool);
+      const receipts = createPostgresAeeWorkerReceipts(pool);
+      await queue.registerWorker(worker, "enabled", now);
+      const eventId = randomUUID();
+      const payload = { taskId: "task-1", value: 42 };
+      await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+
+      const first = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-a", now, leaseMs: 1_000 });
+      assert.equal(first.status, "claimed");
+      if (first.status !== "claimed") throw new Error("expected_receipt_claim");
+      const busy = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 100), leaseMs: 1_000 });
+      assert.equal(busy.status, "busy");
+      await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload: { taskId: "tampered" }, owner: "consumer-b", now }), /payload_conflict/);
+
+      const reclaimed = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 1_001), leaseMs: 1_000 });
+      assert.equal(reclaimed.status, "claimed");
+      if (reclaimed.status !== "claimed") throw new Error("expected_reclaimed_receipt");
+      assert.ok(reclaimed.lease.fencingToken > first.lease.fencingToken);
+      await assert.rejects(receipts.complete(first.lease, {}, new Date(now.getTime() + 1_002)), /stale_or_invalid/);
+      await receipts.complete(reclaimed.lease, { accepted: true }, new Date(now.getTime() + 1_002));
+      const duplicate = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-c", now: new Date(now.getTime() + 1_003) });
+      assert.deepEqual(duplicate, { status: "completed" });
+    } finally {
+      await pool.end();
+    }
+  });
