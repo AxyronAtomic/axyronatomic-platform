@@ -16,11 +16,75 @@ import { AEE_WORKERS } from "./registry.ts";
  * and leases: no task handler, model, filesystem, network, deployment, GPU or
  * publication action is executed by this component.
  */
+function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly AeeWorkerDefinition[] {
+  if (!Array.isArray(definitions) || Object.getPrototypeOf(definitions) !== Array.prototype) {
+    throw new Error("invalid_worker_catalog");
+  }
+  const snapshots: AeeWorkerDefinition[] = [];
+  const ids = new Set<string>();
+  for (const supplied of definitions) {
+    if (!supplied || typeof supplied !== "object" || Array.isArray(supplied)
+      || (Object.getPrototypeOf(supplied) !== Object.prototype && Object.getPrototypeOf(supplied) !== null)
+      || Object.getOwnPropertySymbols(supplied).length) {
+      throw new Error("invalid_worker_catalog");
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(supplied);
+    const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"];
+    if (Object.keys(descriptors).length !== keys.length
+      || Object.keys(descriptors).some((key) => !keys.includes(key))
+      || keys.some((key) => !descriptors[key]?.enumerable || !("value" in descriptors[key]!))) {
+      throw new Error("invalid_worker_catalog");
+    }
+    const read = (key: string): unknown => descriptors[key]!.value;
+    const id = read("id");
+    const capabilities = read("capabilities");
+    const prohibited = read("prohibited");
+    const copyList = (value: unknown): string[] => {
+      if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype
+        || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_catalog");
+      const items: string[] = [];
+      const listDescriptors = Object.getOwnPropertyDescriptors(value);
+      const length = listDescriptors.length?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || Object.keys(listDescriptors).length !== length + 1) {
+        throw new Error("invalid_worker_catalog");
+      }
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = listDescriptors[String(index) as keyof typeof listDescriptors];
+        if (!descriptor?.enumerable || !("value" in descriptor)
+          || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+          throw new Error("invalid_worker_catalog");
+        }
+        items.push(descriptor.value);
+      }
+      if (new Set(items).size !== items.length) throw new Error("invalid_worker_catalog");
+      return items;
+    };
+    if (typeof id !== "string" || !id.trim() || ids.has(id)) {
+      throw new Error("invalid_or_duplicate_worker_id");
+    }
+    ids.add(id);
+    snapshots.push({
+      id,
+      name: read("name") as string,
+      team: read("team") as AeeWorkerDefinition["team"],
+      specialty: read("specialty") as string,
+      capabilities: copyList(capabilities) as AeeWorkerDefinition["capabilities"],
+      risk: read("risk") as AeeWorkerDefinition["risk"],
+      prohibited: copyList(prohibited) as AeeWorkerDefinition["prohibited"],
+    });
+  }
+  return snapshots;
+}
+
 export class AeeWorkerScheduler {
+  private readonly definitions: readonly AeeWorkerDefinition[];
+
   constructor(
     private readonly queue: SqliteAeeWorkerQueue,
-    private readonly definitions: readonly AeeWorkerDefinition[] = AEE_WORKERS,
-  ) {}
+    definitions: readonly AeeWorkerDefinition[] = AEE_WORKERS,
+  ) {
+    this.definitions = snapshotCatalog(definitions);
+  }
 
   installCatalog(now = new Date()): void {
     for (const definition of this.definitions) {
