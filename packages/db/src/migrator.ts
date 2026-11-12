@@ -492,6 +492,44 @@ BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
     sqlite.exec(`CREATE INDEX IF NOT EXISTS aee_evidence_trust_idx ON aee_evidence_records(trust_level, evidence_class, created_at_ms DESC)`);
     sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS aee_evidence_attestation_hash_unique ON aee_evidence_records(attestation_hash) WHERE attestation_hash IS NOT NULL`);
   }}
+  { id: "0013_aee_workers_queue", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_workers (
+  id TEXT PRIMARY KEY,
+  team TEXT NOT NULL,
+  definition_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('registered','enabled','suspended','retired')),
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aee_worker_tasks (
+  id TEXT PRIMARY KEY,
+  task_type TEXT NOT NULL,
+  team TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued','leased','completed','dead_letter')),
+  task_json TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  max_attempts INTEGER NOT NULL CHECK (max_attempts > 0),
+  worker_id TEXT REFERENCES aee_workers(id),
+  assigned_at_ms INTEGER,
+  lease_expires_at_ms INTEGER,
+  fencing_token INTEGER,
+  result_json TEXT,
+  last_error TEXT,
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  CHECK (
+    (status = 'leased' AND worker_id IS NOT NULL AND lease_expires_at_ms IS NOT NULL AND fencing_token IS NOT NULL)
+    OR (status != 'leased' AND worker_id IS NULL AND lease_expires_at_ms IS NULL AND fencing_token IS NULL)
+  )
+);
+CREATE INDEX IF NOT EXISTS aee_worker_tasks_queue_idx ON aee_worker_tasks(status, created_at_ms, id);
+CREATE INDEX IF NOT EXISTS aee_worker_tasks_lease_idx ON aee_worker_tasks(status, lease_expires_at_ms);
+CREATE TABLE IF NOT EXISTS aee_worker_runtime_sequence (
+  id TEXT PRIMARY KEY CHECK (id = 'global'),
+  fencing_token INTEGER NOT NULL CHECK (fencing_token >= 0)
+);
+INSERT OR IGNORE INTO aee_worker_runtime_sequence(id, fencing_token) VALUES ('global', 0);
+`) },
 
 ];
 
