@@ -3,16 +3,25 @@ import {
   AeeWorkerEventDispatcher,
   AeeWorkerMaintenance,
   AeeWorkerMaintenanceRunner,
+  registerAeeWorkerCatalog,
 } from "@axyron/aee";
 import {
   createPostgresAeeOutbox,
   createPostgresAeeWorkerDeliveryCoordinator,
   createPostgresAeeWorkerMemory,
   createPostgresAeeWorkerReceipts,
+  createPostgresAeeWorkerQueue,
   PostgresAeeWorkerRecovery,
 } from "@axyron/db";
 
 type PgPool = Parameters<typeof createPostgresAeeOutbox>[0];
+
+/** Persist all reviewed worker definitions as registered without enabling execution. */
+export async function syncApiAeeWorkerCatalog(pool: PgPool): Promise<number> {
+  const queue = createPostgresAeeWorkerQueue(pool);
+  const result = await registerAeeWorkerCatalog(queue);
+  return result.registered;
+}
 
 function enabled(value: string | undefined): boolean {
   return /^(1|true|yes)$/i.test(value ?? "");
