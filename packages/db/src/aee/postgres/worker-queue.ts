@@ -1,0 +1,170 @@
+import type { Pool } from "pg";
+import {
+  evaluateAeeWorkerAssignment,
+  type AeeWorkerAssignment,
+  type AeeWorkerDefinition,
+  type AeeWorkerStatus,
+  type AeeWorkerTask,
+} from "@axyron/aee-contracts";
+import type {
+  DurableWorkerTaskRecord,
+  DurableWorkerTaskStatus,
+} from "../sqlite/worker-queue.ts";
+
+type Row = Record<string, unknown>;
+function dateMs(value: Date, label: string): number {
+  const n = value instanceof Date ? value.getTime() : Number.NaN;
+  if (!Number.isSafeInteger(n)) throw new Error(`invalid_${label}`);
+  return n;
+}
+function encode(value: unknown): string {
+  const s = JSON.stringify(value);
+  if (s === undefined) throw new Error("invalid_json_value");
+  return s;
+}
+function decode<T>(value: unknown): T {
+  if (typeof value === "string") return JSON.parse(value) as T;
+  if (value && typeof value === "object") return value as T;
+  throw new Error("invalid_persisted_json");
+}
+function mapTask(row: Row): DurableWorkerTaskRecord {
+  const task = decode<AeeWorkerTask>(row.task_json);
+  task.createdAt = new Date(task.createdAt);
+  task.deadlineAt = new Date(task.deadlineAt);
+  const assignment = row.worker_id == null ? null : {
+    taskId: task.id, workerId: String(row.worker_id),
+    assignedAt: new Date(Number(row.assigned_at_ms)),
+    leaseExpiresAt: new Date(Number(row.lease_expires_at_ms)),
+    fencingToken: Number(row.fencing_token),
+  };
+  return {
+    task, status: String(row.status) as DurableWorkerTaskStatus,
+    attempts: Number(row.attempts), maxAttempts: Number(row.max_attempts),
+    assignment, result: row.result_json == null ? null : decode(row.result_json),
+    lastError: row.last_error == null ? null : String(row.last_error),
+  };
+}
+export interface PostgresAeeWorkerQueue {
+  registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
+  setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): Promise<void>;
+  enqueue(task: AeeWorkerTask, maxAttempts?: number): Promise<DurableWorkerTaskRecord>;
+  claim(workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
+  complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
+  fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
+  reapExpired(now?: Date): Promise<number>;
+  getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
+  listTasks(status?: DurableWorkerTaskStatus, limit?: number): Promise<DurableWorkerTaskRecord[]>;
+}
+/** PostgreSQL durable queue. Claims use row locks with SKIP LOCKED and monotonic fencing tokens. */
+export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue {
+  async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number) {
+    const result = await client.query("SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
+    const row = result.rows[0] as Row | undefined;
+    if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
+      || Number(row.fencing_token) !== assignment.fencingToken
+      || Number(row.lease_expires_at_ms) !== assignment.leaseExpiresAt.getTime()
+      || assignment.taskId !== taskId || Number(row.lease_expires_at_ms) <= nowMs) {
+      throw new Error("stale_or_invalid_worker_lease");
+    }
+  }
+  return {
+    async registerWorker(definition, status = "registered", now = new Date()) {
+      const timestamp = dateMs(now, "now");
+      if (!definition.id.trim()) throw new Error("invalid_worker_id");
+      await pool.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
+        VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
+        team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms`,
+      [definition.id, definition.team, encode(definition), status, timestamp]);
+    },
+    async setWorkerStatus(workerId, status, now = new Date()) {
+      const r = await pool.query("UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3", [status, dateMs(now, "now"), workerId]);
+      if (r.rowCount !== 1) throw new Error("worker_not_found");
+    },
+    async enqueue(task, maxAttempts = 3) {
+      const created = dateMs(task.createdAt, "task_created_at");
+      const deadline = dateMs(task.deadlineAt, "task_deadline_at");
+      if (!task.id.trim() || !task.type.trim() || deadline <= created) throw new Error("invalid_task");
+      if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
+      await pool.query(`INSERT INTO aee_worker_tasks(id,task_type,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
+        VALUES($1,$2,'queued',$3::jsonb,0,$4,$5,$5)`, [task.id, task.type, encode(task), maxAttempts, created]);
+      return (await this.getTask(task.id))!;
+    },
+    async claim(workerId, now = new Date(), leaseMs = 30_000) {
+      const nowMs = dateMs(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_lease_ms");
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const wr = await client.query("SELECT definition_json,status FROM aee_workers WHERE id=$1 FOR UPDATE", [workerId]);
+        if (!wr.rows[0]) throw new Error("worker_not_found");
+        const worker = wr.rows[0] as Row;
+        const definition = decode<AeeWorkerDefinition>(worker.definition_json);
+        const candidates = await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id FOR UPDATE SKIP LOCKED LIMIT 100");
+        for (const raw of candidates.rows as Row[]) {
+          const task = decode<AeeWorkerTask>(raw.task_json);
+          task.createdAt = new Date(task.createdAt);
+          task.deadlineAt = new Date(task.deadlineAt);
+          const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+          const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
+          if (!decision.allowed) continue;
+          const seq = await client.query("UPDATE aee_worker_runtime_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
+          const fencingToken = Number((seq.rows[0] as Row).fencing_token);
+          const changed = await client.query(`UPDATE aee_worker_tasks SET status='leased',attempts=attempts+1,
+            worker_id=$1,assigned_at_ms=$2,lease_expires_at_ms=$3,fencing_token=$4,last_error=NULL,updated_at_ms=$2
+            WHERE id=$5 AND status='queued'`, [workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, task.id]);
+          if (changed.rowCount === 1) {
+            await client.query("COMMIT");
+            return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
+          }
+        }
+        await client.query("COMMIT");
+        return null;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally { client.release(); }
+    },
+    async complete(taskId, assignment, result, now = new Date()) {
+      const nowMs = dateMs(now, "now"); const client = await pool.connect();
+      try {
+        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
+        const r = await client.query(`UPDATE aee_worker_tasks SET status='completed',result_json=$1::jsonb,
+          worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
+          WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
+        [encode(result), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
+        await client.query("COMMIT");
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+    },
+    async fail(taskId, assignment, error, now = new Date()) {
+      const nowMs = dateMs(now, "now"); const client = await pool.connect();
+      try {
+        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
+        const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
+          last_error=$1,worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
+          WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
+        [error.slice(0,2000), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
+        await client.query("COMMIT");
+      } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+    },
+    async reapExpired(now = new Date()) {
+      const nowMs = dateMs(now, "now");
+      const r = await pool.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
+        last_error='lease_expired',worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
+        WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
+      return r.rowCount ?? 0;
+    },
+    async getTask(taskId) {
+      const r = await pool.query("SELECT * FROM aee_worker_tasks WHERE id=$1", [taskId]);
+      return r.rows[0] ? mapTask(r.rows[0] as Row) : null;
+    },
+    async listTasks(status, limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const r = status === undefined
+        ? await pool.query("SELECT * FROM aee_worker_tasks ORDER BY created_at_ms,id LIMIT $1", [limit])
+        : await pool.query("SELECT * FROM aee_worker_tasks WHERE status=$1 ORDER BY created_at_ms,id LIMIT $2", [status, limit]);
+      return (r.rows as Row[]).map(mapTask);
+    },
+  };
+}
