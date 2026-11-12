@@ -134,6 +134,25 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("resume_stream_balanced_windows_mismatch", source)
         self.assertIn("resume_windows_exceed_balanced_stream", source)
 
+
+    def test_interrupt_and_oom_never_checkpoint_a_partial_optimizer_step(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        begin = source.index("step_update_in_progress = True")
+        optimizer_step = source.index("optimizer.step()")
+        scheduler_step = source.index("scheduler.step()")
+        commit = source.index("step_update_in_progress = False")
+        interrupt = source.index("except KeyboardInterrupt:")
+        self.assertLess(begin, optimizer_step)
+        self.assertLess(optimizer_step, scheduler_step)
+        self.assertLess(scheduler_step, commit)
+        self.assertLess(commit, interrupt)
+        interrupt_source = source[interrupt:]
+        self.assertIn("not step_update_in_progress", interrupt_source)
+        oom_start = source.index("except torch.cuda.OutOfMemoryError as oom:")
+        oom_end = source.index("scheduler.step()", oom_start)
+        self.assertNotIn("save_checkpoint(", source[oom_start:oom_end])
+
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
