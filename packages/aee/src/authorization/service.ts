@@ -102,6 +102,11 @@ export interface ConsumeInput {
   requestId: string;
   actorId: string;
   nonce: string;
+  /**
+   * Permit replay only for callers that enforce their own durable idempotency
+   * key after consumeForAction has verified the exact immutable request scope.
+   */
+  allowConsumedReplay?: boolean;
 }
 
 const UNKNOWN_POLICY: AuthorizationActionPolicy = {
@@ -556,6 +561,7 @@ export class AuthorizationService {
     action: string;
     resource: ResourceScope;
     payload?: Record<string, unknown>;
+    allowConsumedReplay?: boolean;
   }): Promise<{ consumed: boolean; requestId: string; reason: string }> {
     const requestId = requiredString(input.requestId, "request_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
@@ -574,7 +580,7 @@ export class AuthorizationService {
       request.resourceId !== resourceId ||
       request.payloadHash !== payloadHash
     ) throw new AuthorizationError("scope_denied");
-    return this.consume({ requestId, actorId, nonce: input.nonce });
+    return this.consume({ requestId, actorId, nonce: input.nonce, allowConsumedReplay: input.allowConsumedReplay });
   }
 
   async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
@@ -586,7 +592,11 @@ export class AuthorizationService {
       const request = await tx.getAuthorizationRequest(requestId);
       if (!request) throw new AuthorizationError("request_not_found");
       if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
-      if (request.status === "consumed") return { consumed: false, requestId, reason: "already_consumed" };
+      if (request.status === "consumed") {
+        return input.allowConsumedReplay
+          ? { consumed: true, requestId, reason: "already_consumed_idempotent_scope" }
+          : { consumed: false, requestId, reason: "already_consumed" };
+      }
       if (request.status !== "approved" || request.decision !== "allow") {
         throw new AuthorizationError("request_not_pending");
       }
