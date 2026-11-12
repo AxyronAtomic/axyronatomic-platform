@@ -110,7 +110,9 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
     authorization_basis_present = (
         isinstance(authorization_basis, str) and bool(authorization_basis.strip())
     )
-    authorization_claims_match = authorization_basis_present
+    if not authorization_basis_present:
+        raise ValueError("corpus_authorization_basis_missing")
+    authorization_claims_match = True
     digest = hashlib.sha256()
     with corpus_path.open("rb") as handle:
         for line_number, raw in enumerate(handle, start=1):
