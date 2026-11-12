@@ -225,8 +225,8 @@ function cloneTask(value: unknown): AeeWorkerTask {
   let createdAtMs: number;
   let deadlineAtMs: number;
   try {
-    createdAtMs = Date.prototype.getTime.call(createdAt);
-    deadlineAtMs = Date.prototype.getTime.call(deadlineAt);
+    createdAtMs = Date.prototype.getTime.call(createdAt as Date);
+    deadlineAtMs = Date.prototype.getTime.call(deadlineAt as Date);
   } catch {
     throw new Error("invalid_task_window");
   }
