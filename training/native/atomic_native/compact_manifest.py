@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sqlite3
 import tempfile
@@ -32,7 +33,17 @@ def _sha256_file(path: str) -> str:
 
 
 def _validate_split_config(split) -> tuple[float, float, float]:
-    if len(split) != 3 or any(value < 0 for value in split) or round(sum(split), 6) != 1.0:
+    if (
+        len(split) != 3
+        or any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0
+            for value in split
+        )
+        or round(sum(split), 6) != 1.0
+    ):
         raise ValueError("split_must_contain_three_non_negative_values_summing_to_1")
     if split[0] <= 0 or split[1] <= 0:
         raise ValueError("compact_manifest_requires_non_empty_train_and_validation")
