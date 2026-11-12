@@ -73,6 +73,8 @@ export function evaluateAeeWorkerAssignment(input: {
     return { allowed: false, reason: "missing_capability" };
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())
+    || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
+    || task.deadlineAt.getTime() <= now.getTime()
     || !(leaseExpiresAt instanceof Date) || !Number.isFinite(leaseExpiresAt.getTime())
     || leaseExpiresAt.getTime() <= now.getTime()
     || leaseExpiresAt.getTime() > task.deadlineAt.getTime()) {
