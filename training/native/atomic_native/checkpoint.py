@@ -4,6 +4,10 @@ from .config import AtomicModelConfig, sha256_text, stable_json
 from .train import load_checkpoint, save_checkpoint
 
 def resume_from(path: str):
+    # Resume is a state-changing training operation: fail closed unless the
+    # checkpoint has a matching integrity manifest and native lineage.
+    if not verify_checkpoint_manifest(path):
+        raise ValueError("checkpoint_integrity_or_lineage_verification_failed")
     model, payload = load_checkpoint(path)
     return {"model": model, "step": int(payload.get("step") or 0), "metrics": payload.get("metrics") or {}, "payload": payload}
 
