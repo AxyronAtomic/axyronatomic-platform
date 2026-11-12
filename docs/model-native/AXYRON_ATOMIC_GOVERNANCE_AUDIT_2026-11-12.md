@@ -223,3 +223,11 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - A subsequent code review found that `CycleService.advance` returned an existing transition by `(cycleId, stepKey)` before checking the replaying actor or confirming that the requested action matched the original transition. The same unchecked return existed in the concurrent-conflict recovery path.
 - Both replay paths now re-check cycle access and require the original transition actor to match the replaying actor. They also require the original transition reason to match the requested action; automatic timeout/budget recovery records preserve the originating action in the transition reason/output for this comparison.
 - Added regression assertions for cross-admin replay and same-actor/different-action reuse of a step key. The fix is code-reviewed but **not yet run on the VPS**; the earlier 26/26 result applies only to the previous SHA.
+
+
+## Suspended-actor lifecycle hardening (follow-up)
+
+- VPS validation received for baseline `2be32a7894494834dfadce4299e2362d78aacafe`: focused cycle/governance/API/authorization suite **26/26 passed**, and TypeScript checks completed without errors in all nine workspaces.
+- Further review found that cycle creators were implicitly trusted by `assertActor` based only on `createdBy`, even if their account later became suspended or blocked. The same creator shortcut existed in pause/resume/cancel controls.
+- `CycleService.assertActor` now always loads the actor and requires `status=active`; only after that check may the creator proceed, while non-creators additionally require the admin role. Pause, resume and cancel reuse the same check.
+- Added regression coverage proving a suspended creator cannot advance, pause, or cancel an existing cycle. This hardening is committed but has **not yet been validated on the VPS**. No production data or deployment was changed.
