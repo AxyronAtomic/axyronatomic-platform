@@ -1,0 +1,199 @@
+import type Database from "better-sqlite3";
+import {
+  evaluateAeeWorkerAssignment,
+  type AeeWorkerAssignment,
+  type AeeWorkerDefinition,
+  type AeeWorkerStatus,
+  type AeeWorkerTask,
+} from "@axyron/aee-contracts";
+
+export type DurableWorkerTaskStatus = "queued" | "leased" | "completed" | "dead_letter";
+export interface DurableWorkerTaskRecord {
+  task: AeeWorkerTask;
+  status: DurableWorkerTaskStatus;
+  attempts: number;
+  maxAttempts: number;
+  assignment: AeeWorkerAssignment | null;
+  result: Readonly<Record<string, unknown>> | null;
+  lastError: string | null;
+}
+export interface SqliteAeeWorkerQueue {
+  registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): void;
+  setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): void;
+  enqueue(task: AeeWorkerTask, maxAttempts?: number): DurableWorkerTaskRecord;
+  claim(workerId: string, now?: Date, leaseMs?: number): AeeWorkerAssignment | null;
+  complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): void;
+  fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): void;
+  reapExpired(now?: Date): number;
+  getTask(taskId: string): DurableWorkerTaskRecord | null;
+  listTasks(status?: DurableWorkerTaskStatus, limit?: number): DurableWorkerTaskRecord[];
+}
+
+type Row = Record<string, unknown>;
+function validDate(value: Date, label: string): number {
+  const time = value instanceof Date ? value.getTime() : Number.NaN;
+  if (!Number.isSafeInteger(time)) throw new Error(`invalid_${label}`);
+  return time;
+}
+function encode(value: unknown): string {
+  const result = JSON.stringify(value);
+  if (result === undefined) throw new Error("invalid_json_value");
+  return result;
+}
+function decode<T>(value: unknown): T {
+  if (typeof value !== "string") throw new Error("invalid_persisted_json");
+  return JSON.parse(value) as T;
+}
+function mapTask(row: Row): DurableWorkerTaskRecord {
+  const task = decode<AeeWorkerTask>(row.task_json);
+  task.createdAt = new Date(task.createdAt);
+  task.deadlineAt = new Date(task.deadlineAt);
+  const assignedAt = row.assigned_at_ms === null ? null : new Date(Number(row.assigned_at_ms));
+  const leaseExpiresAt = row.lease_expires_at_ms === null ? null : new Date(Number(row.lease_expires_at_ms));
+  const assignment = row.worker_id === null ? null : {
+    taskId: task.id,
+    workerId: String(row.worker_id),
+    assignedAt: assignedAt!,
+    leaseExpiresAt: leaseExpiresAt!,
+    fencingToken: Number(row.fencing_token),
+  };
+  return {
+    task,
+    status: String(row.status) as DurableWorkerTaskStatus,
+    attempts: Number(row.attempts),
+    maxAttempts: Number(row.max_attempts),
+    assignment,
+    result: row.result_json === null ? null : decode(row.result_json),
+    lastError: row.last_error === null ? null : String(row.last_error),
+  };
+}
+
+/**
+ * Durable SQLite queue. All claims and state transitions run in BEGIN IMMEDIATE
+ * transactions. This adapter does not execute handlers or perform external
+ * side effects; callers must apply authorization before dispatch.
+ */
+export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAeeWorkerQueue {
+  if (!sqlite.open) throw new Error("sqlite_database_closed");
+  const transaction = <T>(work: () => T): T => sqlite.transaction(work).immediate();
+  const requireLease = (taskId: string, assignment: AeeWorkerAssignment, now: Date): number => {
+    const nowMs = validDate(now, "now");
+    const row = sqlite.prepare(`SELECT status, worker_id, lease_expires_at_ms, fencing_token
+      FROM aee_worker_tasks WHERE id=?`).get(taskId) as Row | undefined;
+    if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
+      || Number(row.fencing_token) !== assignment.fencingToken
+      || Number(row.lease_expires_at_ms) !== assignment.leaseExpiresAt.getTime()
+      || assignment.taskId !== taskId || Number(row.lease_expires_at_ms) <= nowMs) {
+      throw new Error("stale_or_invalid_worker_lease");
+    }
+    return nowMs;
+  };
+
+  return {
+    registerWorker(definition, status = "registered", now = new Date()) {
+      const timestamp = validDate(now, "now");
+      if (!definition.id.trim()) throw new Error("invalid_worker_id");
+      sqlite.prepare(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
+        VALUES(?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET team=excluded.team, definition_json=excluded.definition_json,
+        status=excluded.status, updated_at_ms=excluded.updated_at_ms`)
+        .run(definition.id, definition.team, encode(definition), status, timestamp, timestamp);
+    },
+    setWorkerStatus(workerId, status, now = new Date()) {
+      const result = sqlite.prepare("UPDATE aee_workers SET status=?, updated_at_ms=? WHERE id=?")
+        .run(status, validDate(now, "now"), workerId);
+      if (result.changes !== 1) throw new Error("worker_not_found");
+    },
+    enqueue(task, maxAttempts = 3) {
+      const createdAt = validDate(task.createdAt, "task_created_at");
+      const deadlineAt = validDate(task.deadlineAt, "task_deadline_at");
+      if (!task.id.trim() || !task.type.trim() || deadlineAt <= createdAt) throw new Error("invalid_task");
+      if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
+      sqlite.prepare(`INSERT INTO aee_worker_tasks
+        (id,task_type,team,status,task_json,attempts,max_attempts,created_at_ms,updated_at_ms)
+        VALUES(?,?,NULL,'queued',?,0,?,?,?)`)
+        .run(task.id, task.type, encode(task), maxAttempts, createdAt, createdAt);
+      return this.getTask(task.id)!;
+    },
+    claim(workerId, now = new Date(), leaseMs = 30_000) {
+      const nowMs = validDate(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_lease_ms");
+      return transaction(() => {
+        const workerRow = sqlite.prepare("SELECT definition_json,status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+        if (!workerRow) throw new Error("worker_not_found");
+        const definition = decode<AeeWorkerDefinition>(workerRow.definition_json);
+        const candidates = sqlite.prepare(`SELECT * FROM aee_worker_tasks
+          WHERE status='queued' AND attempts < max_attempts AND task_type IN (
+            SELECT DISTINCT task_type FROM aee_worker_tasks WHERE status='queued'
+          ) ORDER BY created_at_ms ASC, id ASC LIMIT 100`).all() as Row[];
+        for (const candidate of candidates) {
+          const task = decode<AeeWorkerTask>(candidate.task_json);
+          task.createdAt = new Date(task.createdAt);
+          task.deadlineAt = new Date(task.deadlineAt);
+          const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+          const decision = evaluateAeeWorkerAssignment({
+            worker: definition,
+            status: String(workerRow.status) as AeeWorkerStatus,
+            task, now, leaseExpiresAt,
+          });
+          if (!decision.allowed) continue;
+          const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
+            SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token`).get() as Row;
+          const fencingToken = Number(sequence.fencing_token);
+          const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
+            worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
+            WHERE id=? AND status='queued'`).run(
+              workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, nowMs, task.id,
+            );
+          if (changed.changes !== 1) continue;
+          return { taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken };
+        }
+        return null;
+      });
+    },
+    complete(taskId, assignment, result, now = new Date()) {
+      transaction(() => {
+        const nowMs = requireLease(taskId, assignment, now);
+        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='completed', result_json=?,
+          worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=?
+          WHERE id=? AND status='leased' AND worker_id=? AND fencing_token=?`)
+          .run(encode(result), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+        if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
+      });
+    },
+    fail(taskId, assignment, error, now = new Date()) {
+      transaction(() => {
+        const nowMs = requireLease(taskId, assignment, now);
+        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
+          status=CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
+          last_error=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
+          fencing_token=NULL, updated_at_ms=? WHERE id=? AND status='leased'
+          AND worker_id=? AND fencing_token=?`)
+          .run(error.slice(0, 2_000), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+        if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
+      });
+    },
+    reapExpired(now = new Date()) {
+      const nowMs = validDate(now, "now");
+      return transaction(() => {
+        const result = sqlite.prepare(`UPDATE aee_worker_tasks SET
+          status=CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
+          last_error='lease_expired', worker_id=NULL, assigned_at_ms=NULL,
+          lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=?
+          WHERE status='leased' AND lease_expires_at_ms <= ?`).run(nowMs, nowMs);
+        return result.changes;
+      });
+    },
+    getTask(taskId) {
+      const row = sqlite.prepare("SELECT * FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+      return row ? mapTask(row) : null;
+    },
+    listTasks(status, limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const rows = status === undefined
+        ? sqlite.prepare("SELECT * FROM aee_worker_tasks ORDER BY created_at_ms,id LIMIT ?").all(limit) as Row[]
+        : sqlite.prepare("SELECT * FROM aee_worker_tasks WHERE status=? ORDER BY created_at_ms,id LIMIT ?").all(status, limit) as Row[];
+      return rows.map(mapTask);
+    },
+  };
+}
