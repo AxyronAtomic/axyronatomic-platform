@@ -140,12 +140,15 @@ export class AeeWorkerRuntime {
     }
   }
 
-  registerHandler(taskType: string, handler: AeeWorkerHandler): void {
+  registerHandler(workerId: string, taskType: string, handler: AeeWorkerHandler): void {
+    if (!this.definitions.has(workerId)) throw new Error("worker_not_found");
     if (typeof taskType !== "string" || !taskType.trim()
-      || typeof handler !== "function" || this.handlers.has(taskType)) {
-      throw new Error("invalid_or_duplicate_handler");
+      || typeof handler !== "function") {
+      throw new Error("invalid_worker_handler");
     }
-    this.handlers.set(taskType, handler);
+    const key = this.handlerKey(workerId, taskType);
+    if (this.handlers.has(key)) throw new Error("worker_handler_already_registered");
+    this.handlers.set(key, handler);
   }
 
   setWorkerStatus(workerId: string, status: AeeWorkerStatus): void {
@@ -195,7 +198,7 @@ export class AeeWorkerRuntime {
 
     const candidates = [...this.tasks.values()]
       .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts
-        && this.handlers.has(record.task.type))
+        && this.handlers.has(this.handlerKey(input.workerId, record.task.type)))
       .sort((a, b) => a.task.createdAt.getTime() - b.task.createdAt.getTime()
         || a.task.id.localeCompare(b.task.id));
 
@@ -226,7 +229,7 @@ export class AeeWorkerRuntime {
 
   async execute(taskId: string, assignment: AeeWorkerAssignment, now: Date): Promise<Readonly<Record<string, unknown>>> {
     const record = this.requireCurrentLease(taskId, assignment, now);
-    const handler = this.handlers.get(record.task.type);
+    const handler = this.handlers.get(this.handlerKey(assignment.workerId, record.task.type));
     if (!handler) throw new Error("handler_not_registered");
     const result = await handler(this.snapshot(record).task, {
       workerId: assignment.workerId,
@@ -280,6 +283,10 @@ export class AeeWorkerRuntime {
 
   listTasks(): AeeRuntimeTaskRecord[] {
     return [...this.tasks.values()].map((record) => this.snapshot(record));
+  }
+
+  private handlerKey(workerId: string, taskType: string): string {
+    return `${workerId}:\\u0000${taskType}`;
   }
 
   private requireCurrentLease(taskId: string, assignment: AeeWorkerAssignment, now: Date): AeeRuntimeTaskRecord {
