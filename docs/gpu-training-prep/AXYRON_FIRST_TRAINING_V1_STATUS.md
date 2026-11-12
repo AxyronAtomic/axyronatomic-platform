@@ -225,3 +225,10 @@ Se añadió el runner dedicado `training/native/atomic_native/first_training.py`
 - **NO REPETIDO:** no se lanzaron nuevas pruebas ni GitHub Actions para estos commits. Se añadió `[skip ci]` a los mensajes de commit para evitar consumir el presupuesto de Actions.
 
 La configuración de primera corrida usa 4 capas, ancho 256, MoE 4 routed + 1 shared, top-2, contexto 32, cinco pasos FP32 y un fixture sintético pequeño. Es una primera ejecución experimental del pipeline, no el entrenamiento de producción, no prueba calidad ni especialización y no valida 250B/125K.
+
+## Addendum — fail-closed GPU memory input validation
+
+- GPU memory readiness now rejects booleans, zero, negative, NaN and infinite values for both measured and required memory. Previously, negative requirements or non-finite values could be treated as valid numeric inputs.
+- Added regression coverage for eight invalid input combinations in `tests/model-native/test_readiness.py`.
+- Implementation and tests are committed but intentionally not executed yet under the agreed 5–10 percentage-point validation cadence.
+- This tightens preflight correctness; it does not establish actual GPU availability, memory fit for a real model, OnlineGPU compatibility, or training readiness.
