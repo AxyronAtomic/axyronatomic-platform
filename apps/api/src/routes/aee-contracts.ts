@@ -3,9 +3,8 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
-import { getAeeUnitOfWorkFactory, initState, isPostgresRuntime } from "../lib/state.ts";
+import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
 import { AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
-import { getGovernanceStore } from "../lib/state.ts";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
@@ -20,7 +19,6 @@ async function consumeContractAuthorization(input: {
   if (!result.consumed) throw new AuthorizationError("request_not_pending");
   return result;
 }
-
 
 
 function unavailableResponse(c: any, error: unknown) {
@@ -83,15 +81,16 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
 
   try {
-    const actionPayload = parsed.data.payload ?? {};
+    const { authorizationRequestId, authorizationNonce, ...actionData } = parsed.data;
+    const actionPayload = actionData.payload ?? {};
     await consumeContractAuthorization({
-      requestId: parsed.data.authorizationRequestId, actorId: String(user.id), nonce: parsed.data.authorizationNonce,
-      engine: parsed.data.engine, action: parsed.data.action,
-      resource: { type: parsed.data.engine === "atomic_core" ? "aee_core" : `aee_${parsed.data.engine}`, id: "core" },
+      requestId: authorizationRequestId, actorId: String(user.id), nonce: authorizationNonce,
+      engine: actionData.engine, action: actionData.action,
+      resource: { type: actionData.engine === "atomic_core" ? "aee_core" : `aee_${actionData.engine}`, id: "core" },
       payload: actionPayload,
     });
     const result = await contractBackedCore.coordinateAction(getAeeUnitOfWorkFactory(), {
-      ...parsed.data,
+      ...actionData,
       payload: actionPayload,
       requestedBy: user.id,
       dryRun: true,

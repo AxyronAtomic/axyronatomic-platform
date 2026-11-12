@@ -182,3 +182,10 @@ Implementation and local/controlled validation were hardened for evidence identi
 - Missing credentials fail schema validation; mismatched scope is denied; consumed request replay is rejected. Real-effect policy remains denied centrally.
 - This integrates the contract route with the local central governance service. It does not create production IAM, external identity attestation, distributed execution authorization, or production readiness.
 - VPS validation pending: run focused authorization/API suites and full workspace checks against this commit. The GitHub editing operation did not execute tests.
+
+
+### Contract route request binding
+
+For /api/aee/core/actions, clients first call /api/aee/governance/authorize with the same engine, action, resource type (aee_<engine>, or aee_core for atomic_core), resource id core, and payload that will be sent to the contract route. The response requestId and a fresh authorizationNonce are then supplied to the contract action request. The contract route removes authorization credentials before forwarding the action to the core coordinator.
+
+For /api/aee/core/state, the authorization request must use engine atomic_core, action set_mode, resource { type: aee_core, id: core }, and payload containing the exact mode and optional policyProfile. This is a sensitive operation and requires a scoped grant plus two independent approvals before consumption.
