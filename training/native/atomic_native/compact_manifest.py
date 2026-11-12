@@ -244,13 +244,30 @@ def save_compact_manifest(manifest: dict, path: str) -> str:
     body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
     manifest["manifest_sha256"] = _manifest_digest(body)
     _validate_compact_structure(manifest)
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    temporary = f"{path}.tmp-{os.getpid()}"
-    with open(temporary, "w", encoding="utf-8") as handle:
-        json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temporary, path)
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=".compact-manifest-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+        try:
+            directory_fd = os.open(directory, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            # Directory fsync is not available on every supported platform.
+            pass
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
     return manifest["manifest_sha256"]
 
 
@@ -533,10 +550,24 @@ def iter_compact_split(manifest_path: str, split: str) -> Iterator[dict]:
     digest = hashlib.sha256()
     records = 0
     byte_count = 0
-    with handle:
-        for line_number, raw in enumerate(handle, start=1):
+    # Snapshot the opened file to a disk-backed temporary stream and validate
+    # the complete snapshot before exposing its first record to a consumer.
+    # This prevents partial consumers (e.g. bounded training epochs) from using
+    # a prefix whose full split digest has not yet been checked.
+    with handle, tempfile.TemporaryFile(mode="w+b") as verified:
+        for raw in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(raw)
             byte_count += len(raw)
+            verified.write(raw)
+            records += raw.count(b"\\n")
+        if digest.hexdigest() != entry["sha256"]:
+            raise ValueError(f"compact_split_digest_mismatch:{split}")
+        if records != entry["records"]:
+            raise ValueError(f"compact_split_record_count_mismatch:{split}")
+        if byte_count != entry["bytes"]:
+            raise ValueError(f"compact_split_byte_count_mismatch:{split}")
+        verified.seek(0)
+        for line_number, raw in enumerate(verified, start=1):
             row = _record_from_line(raw, line_number, {})
             if not row:
                 raise ValueError(f"compact_record_too_short:{split}:{line_number}")
@@ -544,14 +575,7 @@ def iter_compact_split(manifest_path: str, split: str) -> Iterator[dict]:
             declared = row.pop("_declared_sha256", None)
             if not declared or declared != row["sha256"]:
                 raise ValueError(f"corpus_record_hash_mismatch:{record_id}")
-            records += 1
             yield row
-    if digest.hexdigest() != entry["sha256"]:
-        raise ValueError(f"compact_split_digest_mismatch:{split}")
-    if records != entry["records"]:
-        raise ValueError(f"compact_split_record_count_mismatch:{split}")
-    if byte_count != entry["bytes"]:
-        raise ValueError(f"compact_split_byte_count_mismatch:{split}")
 
 
 def is_compact_manifest(path: str) -> bool:
