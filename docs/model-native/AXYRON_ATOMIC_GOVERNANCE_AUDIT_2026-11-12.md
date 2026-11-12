@@ -305,3 +305,10 @@ This section supersedes any broader wording above that could imply all ten engin
 2. Specify optimization proposal lifecycle and its relationship to cycle IDs, step keys, evidence, budget, and human approval.
 3. Add SQLite/PostgreSQL parity tests for duplicate concurrent create, crash between consume and insert, authorization replay with changed payload, and recovery after restart.
 4. Keep all engine capabilities explicitly local/proposal-only until actual side effects have independent evidence and governance enforcement.
+## Replay authorization-binding hardening — 2026-11-12
+
+The composite operation receipt contract now treats `authorizationBindingHash` as part of the immutable replay identity, alongside actor, cycle, action, step, idempotency key and canonical request hash. This prevents an idempotency retry from being accepted if the authorization binding differs or is omitted.
+
+Only a hash is retained by the receipt contract; raw authorization nonces and bearer credentials must not be persisted in receipts or outbox payloads.
+
+**Scope limitation:** this hardens the contract and its unit tests only. No composite database transaction, migration, durable receipt repository, or atomic authorization/cycle write has been delivered. The consume-then-persist crash window remains open.
