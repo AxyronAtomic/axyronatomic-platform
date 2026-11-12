@@ -144,6 +144,19 @@ def select_rank_snapshot(
     This is a pure pre-restore guard. It deliberately does not apply RNG state,
     touch a data iterator, or make distributed resume available by itself.
     """
+    if not _is_int(rank) or rank < 0:
+        raise ValueError("rank_bundle_runtime_invalid_rank")
+    if not _is_int(world_size) or world_size < 1 or rank >= world_size:
+        raise ValueError("rank_bundle_runtime_invalid_world_size")
+    if not _is_int(step) or step < 0:
+        raise ValueError("rank_bundle_runtime_invalid_step")
+    if not isinstance(backend, str) or not backend:
+        raise ValueError("rank_bundle_runtime_invalid_backend")
+    if not isinstance(strategy, str) or not strategy:
+        raise ValueError("rank_bundle_runtime_invalid_strategy")
+    if not _sha256(topology_fingerprint):
+        raise ValueError("rank_bundle_runtime_invalid_topology_fingerprint")
+
     validated = validate_rank_snapshot_bundle(bundle)
     expected = {
         "world_size": world_size,
@@ -155,8 +168,6 @@ def select_rank_snapshot(
     for field, value in expected.items():
         if validated.get(field) != value:
             raise ValueError(f"rank_bundle_runtime_mismatch:{field}")
-    if not _is_int(rank) or rank < 0 or rank >= world_size:
-        raise ValueError("rank_bundle_runtime_invalid_rank")
     snapshot = validated["snapshots"][rank]
     if snapshot.get("rank") != rank:
         raise ValueError("rank_bundle_runtime_rank_mismatch")
