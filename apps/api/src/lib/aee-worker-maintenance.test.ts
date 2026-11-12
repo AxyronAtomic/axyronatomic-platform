@@ -381,6 +381,7 @@ test("worker dispatch consumes event-scoped approval before handler authorizatio
       topic: "security.scan.completed",
       requiredCapability: "aee:security_audit",
     },
+    allowConsumedReplay: true,
   });
   assert.equal(fixture.statements[0], "BEGIN");
   assert.equal(fixture.statements.at(-2), "COMMIT");
