@@ -167,6 +167,24 @@ class RankCheckpointSchemaTests(unittest.TestCase):
             ):
                 select_rank_snapshot(bundle(), **args)
 
+    def test_runtime_selector_rejects_malformed_expected_identity_types(self):
+        cases = [
+            ({"rank": True}, "rank_bundle_runtime_invalid_rank"),
+            ({"world_size": True}, "rank_bundle_runtime_invalid_world_size"),
+            ({"step": True}, "rank_bundle_runtime_invalid_step"),
+            ({"backend": ""}, "rank_bundle_runtime_invalid_backend"),
+            ({"strategy": ""}, "rank_bundle_runtime_invalid_strategy"),
+            ({"topology_fingerprint": "not-a-sha256"}, "rank_bundle_runtime_invalid_topology_fingerprint"),
+        ]
+        for overrides, expected in cases:
+            args = {
+                "rank": 0, "world_size": 2, "backend": "gloo", "strategy": "ddp",
+                "topology_fingerprint": "a" * 64, "step": 12,
+            }
+            args.update(overrides)
+            with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, expected):
+                select_rank_snapshot(bundle(), **args)
+
     def test_validation_does_not_mutate_input(self):
         value = bundle()
         before = copy.deepcopy(value)
