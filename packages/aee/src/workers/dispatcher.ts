@@ -143,6 +143,9 @@ export class AeeWorkerEventDispatcher {
         if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
         if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
+        await this.memoryStore.assertWorkerCapability(
+          registration.workerId, team, registration.requiredCapability,
+        );
         if (!this.authorizeDispatch) throw new Error("worker_dispatch_authorizer_unavailable");
         const permitted = await this.authorizeDispatch({
           workerId: registration.workerId,
@@ -151,9 +154,6 @@ export class AeeWorkerEventDispatcher {
           requiredCapability: registration.requiredCapability,
         });
         if (!permitted) throw new Error("worker_dispatch_authorization_denied");
-        await this.memoryStore.assertWorkerCapability(
-          registration.workerId, team, registration.requiredCapability,
-        );
         const memory = createAeeWorkerMemorySession(this.memoryStore, registration.workerId);
         {
           const receipt = await this.receipts.claim({
