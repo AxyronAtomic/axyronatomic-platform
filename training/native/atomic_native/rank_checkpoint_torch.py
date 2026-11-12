@@ -56,6 +56,31 @@ def _numpy_state(np_module: Any) -> dict[str, Any]:
     }
 
 
+def normalize_rank_stream_cursor(cursor: Mapping[str, Any]) -> dict[str, Any]:
+    """Normalize the training dataset checkpoint into the versioned rank schema."""
+    if not isinstance(cursor, Mapping):
+        raise ValueError("rank_snapshot_stream_cursor_invalid")
+    source = cursor.get("source_fingerprint")
+    plan = cursor.get("stream_plan_hash", cursor.get("stream_plan_sha256"))
+    tokenizer = cursor.get("tokenizer_hash")
+    sequence_length = cursor.get("sequence_length")
+    windows_consumed = cursor.get("windows_consumed")
+    for name, value in (("source_fingerprint", source), ("stream_plan_hash", plan), ("tokenizer_hash", tokenizer)):
+        if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"rank_snapshot_stream_invalid:{name}")
+    if isinstance(sequence_length, bool) or not isinstance(sequence_length, int) or sequence_length < 1:
+        raise ValueError("rank_snapshot_stream_invalid:sequence_length")
+    if isinstance(windows_consumed, bool) or not isinstance(windows_consumed, int) or windows_consumed < 0:
+        raise ValueError("rank_snapshot_stream_invalid:windows_consumed")
+    return {
+        "source_fingerprint": source,
+        "stream_plan_hash": plan,
+        "tokenizer_hash": tokenizer,
+        "sequence_length": sequence_length,
+        "windows_consumed": windows_consumed,
+    }
+
+
 def capture_rank_local_snapshot(
     *,
     step: int,
@@ -121,7 +146,7 @@ def capture_rank_local_snapshot(
             "cuda_states": cuda_states,
         },
         "data_generator_state": generator_state,
-        "stream_cursor": _plain(dict(stream_cursor)) if stream_cursor is not None else None,
+        "stream_cursor": normalize_rank_stream_cursor(stream_cursor) if stream_cursor is not None else None,
     }
     return snapshot
 
