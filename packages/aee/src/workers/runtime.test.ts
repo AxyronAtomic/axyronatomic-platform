@@ -15,7 +15,7 @@ function makeTask(id: string) {
 }
 function runtime(maxAttempts = 2) {
   const instance = new AeeWorkerRuntime([worker], { maxAttempts, defaultLeaseMs: 1_000 });
-  instance.registerHandler(workerId, "unit_task", async () => ({ ok: true }));
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => ({ ok: true }));
   instance.setWorkerStatus(workerId, "enabled");
   return instance;
 }
@@ -55,7 +55,7 @@ test("failed tasks enter dead letter after the configured attempt limit", () => 
 
 test("registered workers cannot claim until explicitly enabled", () => {
   const instance = new AeeWorkerRuntime([worker]);
-  instance.registerHandler(workerId, "unit_task", async () => ({ ok: true }));
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => ({ ok: true }));
   instance.enqueue(makeTask("task-d"));
   assert.equal(instance.claim({ workerId, now: start }), null);
 });
@@ -77,7 +77,7 @@ test("runtime isolates queued payloads from caller and handler mutation", async 
   const instance = new AeeWorkerRuntime([worker], { defaultLeaseMs: 10_000 });
   const nested = { safe: true };
   const task = { ...makeTask("task-payload-isolation"), payload: { nested } };
-  instance.registerHandler(workerId, "unit_task", async (received) => {
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async (received) => {
     (received.payload.nested as { safe: boolean }).safe = false;
     return { ok: true };
   });
@@ -101,7 +101,7 @@ test("runtime rejects non-JSON payload values before persisting a task", () => {
 
 test("runtime rejects invalid handler results without completing the lease", async () => {
   const instance = new AeeWorkerRuntime([worker], { defaultLeaseMs: 10_000 });
-  instance.registerHandler(workerId, "unit_task", async () => ({ timestamp: new Date() }));
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => ({ timestamp: new Date() }));
   instance.setWorkerStatus(workerId, "enabled");
   instance.enqueue(makeTask("task-invalid-result"));
   const assignment = instance.claim({ workerId, now: start })!;
@@ -155,7 +155,7 @@ test("async handler cannot complete after its lease expires", async () => {
     defaultLeaseMs: 100,
     clock: () => new Date(currentTime),
   });
-  instance.registerHandler(workerId, "unit_task", async () => handlerResult);
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => handlerResult);
   instance.setWorkerStatus(workerId, "enabled");
   instance.enqueue(makeTask("task-handler-lease-expiry"));
   const assignment = instance.claim({ workerId, now: start, leaseMs: 100 })!;
@@ -169,14 +169,26 @@ test("async handler cannot complete after its lease expires", async () => {
 test("worker handlers are bound to one registered worker identity", () => {
   const secondWorker = AEE_WORKERS.find((entry) => entry.id === "worker-07")!;
   const instance = new AeeWorkerRuntime([worker, secondWorker]);
-  instance.registerHandler(workerId, "unit_task", async () => ({ owner: workerId }));
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => ({ owner: workerId }));
   instance.setWorkerStatus(workerId, "enabled");
   instance.setWorkerStatus(secondWorker.id, "enabled");
   instance.enqueue(makeTask("task-worker-bound-handler"));
   assert.equal(instance.claim({ workerId: secondWorker.id, now: start }), null);
   assert.equal(instance.claim({ workerId, now: start })?.taskId, "task-worker-bound-handler");
   assert.throws(
-    () => instance.registerHandler("worker-unknown", "unit_task", async () => ({})),
+    () => instance.registerHandler("worker-unknown", "unit_task", "aee:security_audit", async () => ({})),
     /worker_not_found/,
+  );
+});
+
+test("handler registration requires a capability owned by the worker", () => {
+  const instance = new AeeWorkerRuntime([worker]);
+  assert.throws(
+    () => instance.registerHandler(workerId, "unit_task", "aee:gpu:provision", async () => ({})),
+    /invalid_worker_handler_contract/,
+  );
+  assert.throws(
+    () => instance.registerHandler(workerId, "unit_task", "unknown:capability", async () => ({})),
+    /invalid_worker_handler_contract/,
   );
 });
