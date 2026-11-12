@@ -749,3 +749,14 @@ The combined result from this VPS run is **41/41 passed**. Including the previou
 The new publication fault-injection tests confirm that a simulated failure before pointer replacement preserves the previous published generation, a simulated failure immediately after replacement exposes a complete new generation, and an out-of-store symlink is rejected.
 
 **Progress accounting:** first-training preparation remains **98%**. The crash-consistent generation publication gate is now implemented and its focused tests pass. Remaining gates include an end-to-end run through the real native trainer and actual streaming iterator/cursor, safe retention/garbage-collection policy for old generations, and final validation on the intended training hardware. Actual training remains **0% / not started**. DDP/FSDP resume remains blocked. No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+
+
+## Follow-up compatibility audit — streaming integration tests adapted (2026-11-12)
+
+After the 41/41 VPS run, a repository-level compatibility audit found that the existing native streaming integration tests still opened the old fixed sidecar path (`checkpoint.pt.manifest.json`). Under immutable generations, the manifest correctly lives beside the generation payload instead. This was a test-consumer mismatch, not a failure in the generation reader.
+
+Updated `tests/model-native/test_streaming_training.py` to resolve the published checkpoint generation through the same checkpoint artifact resolver, then read or mutate the corresponding generation manifest. The tests continue to exercise the full `train_from_manifest(..., streaming=True)` path, including deterministic resume, scheduler horizon, committed stream cursor, interrupted optimizer step, and tamper rejection.
+
+**Verification pending:** this compatibility update has been committed but `test_streaming_training.py` has not yet been run against the VPS environment. The prior 73/73 total remains the last verified focused-test count; this new integration suite is not included yet.
+
+**Progress accounting:** first-training preparation remains **98%**. Next gate is the real streaming trainer integration suite, followed by a deliberate policy for old-generation retention. Actual training remains **0% / not started**; DDP/FSDP resume remains blocked.
