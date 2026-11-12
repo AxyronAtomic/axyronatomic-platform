@@ -4,7 +4,7 @@
   "purpose": "Registro de datasets de dominio real antes de su adquisición e incorporación al corpus",
   "domains": [
     "software_engineering",
-    "defensive_cybersecurity",
+    "cybersecurity_defensive",
     "reasoning"
   ],
   "admission_policy": {
