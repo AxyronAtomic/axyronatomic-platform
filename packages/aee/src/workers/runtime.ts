@@ -113,7 +113,7 @@ export class AeeWorkerRuntime {
   private readonly definitions = new Map<string, AeeWorkerDefinition>();
   private readonly statuses = new Map<string, AeeWorkerStatus>();
   private readonly tasks = new Map<string, AeeRuntimeTaskRecord>();
-  private readonly handlers = new Map<string, AeeWorkerHandler>();
+  private readonly handlers = new Map<string, { handler: AeeWorkerHandler; requiredCapability: string }>();
   private readonly options: Required<Pick<AeeWorkerRuntimeOptions, "maxAttempts" | "defaultLeaseMs">>;
   private readonly clock: () => Date;
   private fencingSequence = 0;
@@ -140,15 +140,24 @@ export class AeeWorkerRuntime {
     }
   }
 
-  registerHandler(workerId: string, taskType: string, handler: AeeWorkerHandler): void {
-    if (!this.definitions.has(workerId)) throw new Error("worker_not_found");
+  registerHandler(
+    workerId: string,
+    taskType: string,
+    requiredCapability: string,
+    handler: AeeWorkerHandler,
+  ): void {
+    const worker = this.definitions.get(workerId);
+    if (!worker) throw new Error("worker_not_found");
     if (typeof taskType !== "string" || !taskType.trim()
+      || typeof requiredCapability !== "string"
+      || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(requiredCapability)
+      || !worker.capabilities.includes(requiredCapability as typeof worker.capabilities[number])
       || typeof handler !== "function") {
-      throw new Error("invalid_worker_handler");
+      throw new Error("invalid_worker_handler_contract");
     }
     const key = this.handlerKey(workerId, taskType);
     if (this.handlers.has(key)) throw new Error("worker_handler_already_registered");
-    this.handlers.set(key, handler);
+    this.handlers.set(key, { handler, requiredCapability });
   }
 
   setWorkerStatus(workerId: string, status: AeeWorkerStatus): void {
@@ -198,7 +207,10 @@ export class AeeWorkerRuntime {
 
     const candidates = [...this.tasks.values()]
       .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts
-        && this.handlers.has(this.handlerKey(input.workerId, record.task.type)))
+        && this.handlers.get(this.handlerKey(input.workerId, record.task.type)) !== undefined
+        && record.task.requiredCapabilities.includes(
+          this.handlers.get(this.handlerKey(input.workerId, record.task.type))!.requiredCapability as typeof record.task.requiredCapabilities[number],
+        ))
       .sort((a, b) => a.task.createdAt.getTime() - b.task.createdAt.getTime()
         || a.task.id.localeCompare(b.task.id));
 
@@ -229,9 +241,11 @@ export class AeeWorkerRuntime {
 
   async execute(taskId: string, assignment: AeeWorkerAssignment, now: Date): Promise<Readonly<Record<string, unknown>>> {
     const record = this.requireCurrentLease(taskId, assignment, now);
-    const handler = this.handlers.get(this.handlerKey(assignment.workerId, record.task.type));
-    if (!handler) throw new Error("handler_not_registered");
-    const result = await handler(this.snapshot(record).task, {
+    const registration = this.handlers.get(this.handlerKey(assignment.workerId, record.task.type));
+    if (!registration || !record.task.requiredCapabilities.includes(
+      registration.requiredCapability as typeof record.task.requiredCapabilities[number],
+    )) throw new Error("handler_capability_contract_mismatch");
+    const result = await registration.handler(this.snapshot(record).task, {
       workerId: assignment.workerId,
       fencingToken: assignment.fencingToken,
       leaseExpiresAt: new Date(assignment.leaseExpiresAt),
