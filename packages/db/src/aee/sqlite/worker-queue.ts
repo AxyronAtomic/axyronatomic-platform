@@ -205,11 +205,12 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       transaction(() => {
         const nowMs = requireLease(taskId, assignment, now);
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
-          status=CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
+          status=CASE WHEN attempts >= max_attempts
+            OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,
           last_error=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
           fencing_token=NULL, updated_at_ms=? WHERE id=? AND status='leased'
           AND worker_id=? AND fencing_token=?`)
-          .run(error.slice(0, 2_000), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+          .run(new Date(nowMs).toISOString(), error.slice(0, 2_000), nowMs, taskId, assignment.workerId, assignment.fencingToken);
         if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
       });
     },
