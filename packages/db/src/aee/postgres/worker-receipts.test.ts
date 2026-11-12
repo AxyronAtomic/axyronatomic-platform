@@ -35,6 +35,8 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
       const payload = { taskId: "task-1", value: 42 };
       await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
 
+      await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "forged.topic", payload, owner: "consumer-x", now }), /event_mismatch/);
       const first = await receipts.claim({ eventId, workerId: worker.id, team: "security",
         topic: "task.completed", payload, owner: "consumer-a", now, leaseMs: 1_000 });
       assert.equal(first.status, "claimed");
