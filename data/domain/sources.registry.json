@@ -101,6 +101,24 @@
         "Generated Python snippets improve defensive Python coverage but do not establish real-repository generalization or broad cybersecurity coverage."
       ],
       "audit_status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING"
+    },
+    {
+      "id": "code-security-vulnerability-dataset",
+      "domain": "cybersecurity_defensive",
+      "dataset": "ayshajavd/code-security-vulnerability-dataset",
+      "source_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+      "immutable_revision": "NOT_PINNED",
+      "license": "Apache-2.0 declared by dataset card; upstream rights unresolved",
+      "license_evidence_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+      "provenance_policy": "Before acquisition, pin exact dataset commit and inspect every source tier; require upstream license and redistribution/derivative-training clearance per row; preserve source, split, record ID, code hash, and label provenance.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Dataset card reports 175,419 samples and train/validation/test splits, with source tiers including BigVul and enriched BigVul/PrimeVul.",
+        "Do not treat the dataset-level Apache-2.0 label as proof that all upstream code is relicensed or cleared.",
+        "No acquisition until per-source and per-record rights are resolved and exact files are hashed.",
+        "Audit label quality, duplicates, language distribution, vulnerable/fixed pairing, and test leakage independently."
+      ],
+      "audit_status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW"
     }
   ],
   "excluded_sources": [
@@ -119,6 +137,24 @@
         "https://owasp.org/projects/benchmark",
         "https://github.com/orgs/OWASP-Benchmark/repositories"
       ]
+    },
+    {
+      "id": "securecode-cc-by-nc-sa",
+      "source_url": "https://huggingface.co/datasets/scthornton/securecode",
+      "reason": "Dataset declares CC BY-NC-SA 4.0. Non-commercial and share-alike terms are incompatible with the current proprietary/commercial AXYRON corpus policy.",
+      "status": "EXCLUDED_NONCOMMERCIAL_SHAREALIKE_LICENSE_INCOMPATIBLE"
+    },
+    {
+      "id": "patchwork-cve",
+      "source_url": "https://github.com/TayR-D/patchwork-cve",
+      "reason": "Although the publisher declares CC-BY-4.0 for data and MIT for code, the dataset states that its analysis layer was generated with Google Gemini via Vertex AI and passes through Google's Service Specific Terms restricting use of model output to create or improve models similar to a Google model. Excluded from AXYRON model training pending a separate legal/compatibility review; do not acquire or train on it.",
+      "status": "EXCLUDED_THIRD_PARTY_MODEL_OUTPUT_TERMS_CONFLICT"
+    },
+    {
+      "id": "morefixes-cve-fix-commits",
+      "source_url": "https://zenodo.org/records/11110595",
+      "reason": "The publisher explicitly states that mined repositories have different licenses and users are responsible for licensing issues. No blanket license clears all source code/patches for proprietary model training.",
+      "status": "EXCLUDED_FROM_BULK_INGESTION_PER_REPOSITORY_LICENSE_CLEARANCE_REQUIRED"
     }
   ],
   "audit": {
@@ -169,6 +205,39 @@
           "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/README.md",
           "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/tree/1cd330c",
           "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE"
+        ]
+      },
+      "code-security-vulnerability-dataset": {
+        "status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW",
+        "verified_scope": "Hugging Face card declares Apache-2.0 and reports 175,419 samples with 140,335 train, 17,542 validation, and 17,542 test rows; the viewer exposes multiple source tiers including BigVul and enriched BigVul/PrimeVul.",
+        "acquisition_limit": "The dataset-level license declaration does not resolve underlying source-code rights. Pin exact revision and clear each source tier/row before acquisition; no files acquired.",
+        "evidence": [
+          "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+          "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset/blob/main/README.md"
+        ]
+      },
+      "patchwork-cve": {
+        "status": "EXCLUDED_THIRD_PARTY_MODEL_OUTPUT_TERMS_CONFLICT",
+        "verified_scope": "Publisher describes 16,597 CVE records, 15,107 train and 1,490 eval; declares CC-BY-4.0 data and MIT code. Its README says analyses were generated with Gemini via Vertex AI and Google's Service Specific Terms restrict model-output use to creating or improving models similar to a Google model.",
+        "acquisition_limit": "Do not acquire for AXYRON training absent separate legal review of the incorporated Vertex AI terms. The stated restriction is material to AXYRON's independent-model objective.",
+        "evidence": [
+          "https://github.com/TayR-D/patchwork-cve"
+        ]
+      },
+      "securecode-cc-by-nc-sa": {
+        "status": "EXCLUDED_NONCOMMERCIAL_SHAREALIKE_LICENSE_INCOMPATIBLE",
+        "verified_scope": "Dataset card declares CC BY-NC-SA 4.0 for its 2,372 defensive secure-code examples.",
+        "acquisition_limit": "Do not ingest into the proprietary/commercial corpus under the current policy.",
+        "evidence": [
+          "https://huggingface.co/datasets/scthornton/securecode"
+        ]
+      },
+      "morefixes-cve-fix-commits": {
+        "status": "EXCLUDED_FROM_BULK_INGESTION_PER_REPOSITORY_LICENSE_CLEARANCE_REQUIRED",
+        "verified_scope": "Zenodo describes 26,617 CVEs and associated fix commits; publisher explicitly warns mined repositories have different licenses and users must handle licensing.",
+        "acquisition_limit": "Do not ingest wholesale. Any future use requires per-repository and per-file clearance, immutable source snapshots, and patch provenance.",
+        "evidence": [
+          "https://zenodo.org/records/11110595"
         ]
       }
     }
