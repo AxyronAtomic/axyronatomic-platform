@@ -5,6 +5,7 @@ import {
 import type {
   AeeOutboxEvent,
   PostgresAeeOutbox,
+  PostgresAeeWorkerReceipts,
 } from "@axyron/db";
 import {
   createAeeWorkerMemorySession,
@@ -52,6 +53,7 @@ export class AeeWorkerEventDispatcher {
       now?: () => Date;
     } = {},
     private readonly memoryStore?: AeeWorkerMemoryStore,
+    private readonly receipts?: PostgresAeeWorkerReceipts,
   ) {
     const leaseMs = options.leaseMs ?? 30_000;
     const batchSize = options.batchSize ?? 20;
@@ -114,6 +116,21 @@ export class AeeWorkerEventDispatcher {
         const memory = registration.workerId
           ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
           : undefined;
+        let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
+        if (registration.workerId && this.receipts) {
+          const receipt = await this.receipts.claim({
+            eventId: event.id, workerId: registration.workerId, team, topic: event.topic,
+            payload: event.payload, owner, now: this.options.now?.() ?? new Date(),
+            leaseMs: this.options.leaseMs ?? 30_000,
+          });
+          if (receipt.status === "completed") {
+            await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
+            summary.delivered += 1;
+            continue;
+          }
+          if (receipt.status === "busy") throw new Error("worker_event_receipt_busy");
+          receiptLease = receipt.lease;
+        }
         await registration.handler(event.payload, {
           idempotencyKey: event.id,
           eventId: event.id,
@@ -121,12 +138,16 @@ export class AeeWorkerEventDispatcher {
           topic: event.topic,
           ...(memory ? { memory } : {}),
         });
+        if (receiptLease) await this.receipts!.complete(receiptLease, {}, this.options.now?.() ?? new Date());
         await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
         summary.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "worker_event_handler_failed";
         const delay = this.retryDelay(event);
         try {
+          // A failed handler releases only its own fenced receipt; the outbox
+          // retry remains responsible for scheduling another delivery.
+          if (receiptLease) await this.receipts!.release(receiptLease, this.options.now?.() ?? new Date());
           await this.outbox.retry(lease, message, this.options.now?.() ?? new Date(), delay);
           summary.retried += 1;
         } catch (retryError) {
