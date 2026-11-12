@@ -247,3 +247,39 @@ test("runtime requires the exact mandatory prohibition set", () => {
   assert.throws(() => new AeeWorkerRuntime([reordered as never]), /invalid_worker_definition/);
   assert.throws(() => new AeeWorkerRuntime([extra as never]), /invalid_worker_definition/);
 });
+
+
+test("worker status transitions prevent reactivation after retirement", () => {
+  const instance = runtime();
+  assert.throws(
+    () => instance.setWorkerStatus(workerId, "registered"),
+    /invalid_worker_status_transition/,
+  );
+  instance.setWorkerStatus(workerId, "suspended");
+  instance.setWorkerStatus(workerId, "enabled");
+  instance.setWorkerStatus(workerId, "retired");
+  assert.throws(
+    () => instance.setWorkerStatus(workerId, "enabled"),
+    /invalid_worker_status_transition/,
+  );
+  assert.throws(
+    () => instance.setWorkerStatus(workerId, "suspended"),
+    /invalid_worker_status_transition/,
+  );
+  assert.equal(instance.claim({ workerId, now: start }), null);
+});
+
+test("runtime rejects malformed lease assignments without leaking type errors", () => {
+  const instance = runtime();
+  instance.enqueue(makeTask("task-malformed-lease"));
+  const assignment = instance.claim({ workerId, now: start })!;
+  const malformed = { ...assignment, leaseExpiresAt: undefined };
+  assert.throws(
+    () => instance.complete("task-malformed-lease", malformed as never, start, { ok: true }),
+    /stale_or_invalid_worker_lease/,
+  );
+  assert.throws(
+    () => instance.complete("task-malformed-lease", null as never, start, { ok: true }),
+    /stale_or_invalid_worker_lease/,
+  );
+});
