@@ -1378,6 +1378,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             rank_snapshot_bundle=rank_snapshot_bundle,
         )
 
+    # A checkpoint may only be published at a committed optimizer/scheduler
+    # boundary. KeyboardInterrupt during a microbatch or optimizer update must
+    # leave the previous durable checkpoint untouched.
+    step_update_in_progress = False
     try:
         for step in range(start_step + 1, start_step + steps + 1):
             if max_wall_clock_seconds is not None and any_rank_true(
@@ -1389,6 +1393,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                                     max(start_step, last_step),
                                     {"interrupted": True, "reason": "max_wall_clock_seconds"})
                 break
+            step_update_in_progress = True
             model.train()
             optimizer.zero_grad(set_to_none=True)
             accumulated_loss = 0.0
@@ -1433,16 +1438,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 else:
                     optimizer.step()
             except torch.cuda.OutOfMemoryError as oom:
-                # Checkpoint gathering is collective under DDP/FSDP. A rank-local
-                # OOM must never enter those collectives while peers may be stuck
-                # in forward/backward; fail closed for distributed jobs.
-                if not distributed_state.is_distributed and save_interrupt and save_interrupt_on_oom:
-                    try:
-                        save_checkpoint(os.path.join(output_dir, "checkpoint-oom.pt"),
-                                        max(start_step, last_step),
-                                        {"interrupted": True, "reason": "cuda_out_of_memory"})
-                    except Exception:
-                        pass
+                # The current optimizer step may be only partially executed.
+                # Never publish it under the previous global-step/cursor metadata;
+                # recovery must use the last checkpoint from a committed boundary.
                 raise RuntimeError(
                     "cuda_out_of_memory:reduce_batch_size_or_sequence_length_or_enable_grad_checkpointing:"
                     f"{oom}"
@@ -1451,6 +1449,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             last_step = step
             if streaming:
                 committed_windows_consumed = windows_consumed
+            step_update_in_progress = False
             raw_mean = accumulated_loss / grad_accum_steps
             mean_loss = all_reduce_mean_value(raw_mean) if distributed_state.is_distributed else raw_mean
             if health is not None:
@@ -1519,11 +1518,15 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         interrupted = True
         # In distributed mode this save performs state-dict collectives. A
         # rank-local interrupt cannot safely assume every peer reached them.
-        if save_interrupt and not distributed_state.is_distributed:
+        if save_interrupt and not distributed_state.is_distributed and not step_update_in_progress:
             save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), max(start_step, last_step),
                             {"interrupted": True, "grad_checkpointing": grad_checkpointing,
                              "batch_size": batch_size, "sequence_length": config.context_length,
                              "learning_rate_config": learning_rate})
+        elif step_update_in_progress:
+            # Do not serialize a partially consumed batch/optimizer update. The
+            # last committed checkpoint is the only safe resume point.
+            interrupted = True
     if distributed_state.rank == 0:
         write_lineage(os.path.join(output_dir, "lineage.json"), config_hash=config.config_hash(),
             tokenizer_hash=tokenizer_hash, corpus_manifest_hash=corpus_manifest_hash or corpus_hash,
