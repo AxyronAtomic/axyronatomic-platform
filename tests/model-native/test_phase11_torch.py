@@ -112,10 +112,10 @@ class NativeTorchModelTests(unittest.TestCase):
    # Strict resume must not silently discard optimizer or scheduler state.
    incomplete_model=AtomicTorchDecoder(cfg)
    with self.assertRaisesRegex(ValueError,"resume_requires_optimizer"):
-    load_training_checkpoint(checkpoint,incomplete_model,None,tokenizer_hash=tokenizer.hash(),corpus_hash=sha256_text("test-manifest\\n"+"\\n".join(texts)+"\\n--VALIDATION--\\n"+"\\n".join(validation)),config=cfg,device="cpu",training_config=result["training_config"],strict_resume=True)
+    load_training_checkpoint(checkpoint,incomplete_model,None,tokenizer_hash=tokenizer.hash(),corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation)),config=cfg,device="cpu",training_config=result["training_config"],strict_resume=True)
    incomplete_optimizer=torch.optim.AdamW(incomplete_model.parameters())
    with self.assertRaisesRegex(ValueError,"resume_requires_scheduler"):
-    load_training_checkpoint(checkpoint,incomplete_model,incomplete_optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=sha256_text("test-manifest\\n"+"\\n".join(texts)+"\\n--VALIDATION--\\n"+"\\n".join(validation)),config=cfg,device="cpu",training_config=result["training_config"],strict_resume=True)
+    load_training_checkpoint(checkpoint,incomplete_model,incomplete_optimizer,tokenizer_hash=tokenizer.hash(),corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation)),config=cfg,device="cpu",training_config=result["training_config"],strict_resume=True)
    changed=AtomicModelConfig(vocab_size=len(tokenizer),context_length=16,n_layers=1,d_model=16,n_heads=2,d_ff=32,seed=11)
    changed_model=AtomicTorchDecoder(changed); optimizer=torch.optim.AdamW(changed_model.parameters())
    corpus_hash=sha256_text("test-manifest\n"+"\n".join(texts)+"\n--VALIDATION--\n"+"\n".join(validation))
