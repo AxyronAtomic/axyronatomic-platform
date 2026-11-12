@@ -75,6 +75,16 @@ def _validate_config(config: dict) -> None:
     gates = config.get("gates", {})
     if gates.get("no_paid_gpu") is not True or gates.get("no_weight_publication") is not True:
         raise ValueError("first_training_safety_gates_must_remain_enabled")
+    execution_policy = config.get("execution_authorization")
+    if not isinstance(execution_policy, dict) or not isinstance(execution_policy.get("authorized"), bool):
+        raise ValueError("first_training_execution_authorization_policy_required")
+    authorization_reference = execution_policy.get("authorization_reference")
+    if authorization_reference is not None and not isinstance(authorization_reference, str):
+        raise ValueError("first_training_authorization_reference_must_be_string_or_null")
+    if execution_policy["authorized"] and not (
+        isinstance(authorization_reference, str) and authorization_reference.strip()
+    ):
+        raise ValueError("first_training_authorized_window_requires_reference")
     ratios = config.get("data", {}).get("split_ratios")
     if not isinstance(ratios, list) or len(ratios) != 3:
         raise ValueError("three_data_split_ratios_required")
