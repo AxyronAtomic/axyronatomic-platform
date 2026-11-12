@@ -82,6 +82,60 @@ class CheckpointGenerationPublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checkpoint_generation_pointer_invalid"):
             torch_train._read_verified_payload(self.path)
 
+    def _point_to_generation(self, generation_path):
+        relative_target = os.path.relpath(generation_path, self.temp_dir.name)
+        os.symlink(relative_target, self.path)
+
+    def test_reader_rejects_symlinked_generation_payload(self):
+        generation_dir = os.path.join(self.temp_dir.name, ".checkpoint.pt.generations")
+        os.makedirs(generation_dir)
+        outside_payload = os.path.join(self.temp_dir.name, "outside.pt")
+        with open(outside_payload, "wb") as handle:
+            handle.write(b"outside")
+        generation_path = os.path.join(generation_dir, "checkpoint.pt.attack.pt")
+        os.symlink(os.path.relpath(outside_payload, generation_dir), generation_path)
+        with open(generation_path + ".manifest.json", "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        self._point_to_generation(generation_path)
+
+        with self.assertRaisesRegex(ValueError, "checkpoint_generation_artifact_not_regular"):
+            torch_train._read_verified_payload(self.path)
+
+    def test_reader_rejects_symlinked_generation_manifest(self):
+        generation_dir = os.path.join(self.temp_dir.name, ".checkpoint.pt.generations")
+        os.makedirs(generation_dir)
+        generation_path = os.path.join(generation_dir, "checkpoint.pt.attack.pt")
+        with open(generation_path, "wb") as handle:
+            handle.write(b"payload")
+        outside_manifest = os.path.join(self.temp_dir.name, "outside.manifest.json")
+        with open(outside_manifest, "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        os.symlink(os.path.relpath(outside_manifest, generation_dir), generation_path + ".manifest.json")
+        self._point_to_generation(generation_path)
+
+        with self.assertRaisesRegex(ValueError, "checkpoint_generation_artifact_not_regular"):
+            torch_train._read_verified_payload(self.path)
+
+    def test_reader_rejects_symlinked_generation_store_directory(self):
+        outside_dir = os.path.join(self.temp_dir.name, "outside-generations")
+        os.makedirs(outside_dir)
+        generation_path = os.path.join(outside_dir, "checkpoint.pt.attack.pt")
+        with open(generation_path, "wb") as handle:
+            handle.write(b"payload")
+        with open(generation_path + ".manifest.json", "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        generation_dir = os.path.join(self.temp_dir.name, ".checkpoint.pt.generations")
+        os.symlink(outside_dir, generation_dir)
+        self._point_to_generation(os.path.join(generation_dir, "checkpoint.pt.attack.pt"))
+
+        with self.assertRaisesRegex(ValueError, "checkpoint_generation_store_must_be_directory"):
+            torch_train._read_verified_payload(self.path)
+
+    def test_directory_fsync_errors_are_not_silently_ignored(self):
+        with mock.patch.object(torch_train.os, "fsync", side_effect=OSError("simulated_fsync_failure")):
+            with self.assertRaisesRegex(OSError, "simulated_fsync_failure"):
+                torch_train._fsync_directory(self.temp_dir.name)
+
 
 if __name__ == "__main__":
     unittest.main()
