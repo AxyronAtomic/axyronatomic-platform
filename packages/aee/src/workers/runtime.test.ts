@@ -283,3 +283,36 @@ test("runtime rejects malformed lease assignments without leaking type errors", 
     /stale_or_invalid_worker_lease/,
   );
 });
+
+
+test("task capabilities reject sparse, accessor, duplicate, and extended arrays", () => {
+  const instance = runtime();
+  const sparse = new Array(1);
+  const accessor = ["aee:security_audit"];
+  Object.defineProperty(accessor, "0", {
+    enumerable: true,
+    configurable: true,
+    get: () => "aee:security_audit",
+  });
+  const duplicate = ["aee:security_audit", "aee:security_audit"];
+  const extra = Object.assign(["aee:security_audit"], { unexpected: true });
+  const customPrototype = ["aee:security_audit"];
+  Object.setPrototypeOf(customPrototype, { inherited: true });
+  for (const [index, capabilities] of [sparse, accessor, duplicate, extra, customPrototype].entries()) {
+    const task = { ...makeTask("task-invalid-capabilities-" + index), requiredCapabilities: capabilities };
+    assert.throws(() => instance.enqueue(task as never), /invalid_task_capabilities/);
+    assert.equal(instance.getTask(task.id), null);
+  }
+});
+
+test("setting the current worker status is idempotent", () => {
+  const instance = new AeeWorkerRuntime([worker]);
+  instance.setWorkerStatus(workerId, "registered");
+  instance.setWorkerStatus(workerId, "enabled");
+  instance.setWorkerStatus(workerId, "enabled");
+  assert.equal(instance.claim({ workerId, now: start }), null);
+  assert.throws(
+    () => instance.setWorkerStatus(workerId, "registered"),
+    /invalid_worker_status_transition/,
+  );
+});
