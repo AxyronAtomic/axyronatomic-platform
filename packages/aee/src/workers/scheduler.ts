@@ -1,4 +1,6 @@
 import {
+  AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
   type AeeWorkerStatus,
@@ -37,6 +39,10 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
     }
     const read = (key: string): unknown => descriptors[key]!.value;
     const id = read("id");
+    const name = read("name");
+    const team = read("team");
+    const specialty = read("specialty");
+    const risk = read("risk");
     const capabilities = read("capabilities");
     const prohibited = read("prohibited");
     const copyList = (value: unknown): string[] => {
@@ -62,15 +68,32 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
     if (typeof id !== "string" || !id.trim() || ids.has(id)) {
       throw new Error("invalid_or_duplicate_worker_id");
     }
+    if (typeof name !== "string" || !name.trim()
+      || typeof specialty !== "string" || !specialty.trim()
+      || typeof team !== "string" || !AEE_WORKER_TEAMS.includes(team as typeof AEE_WORKER_TEAMS[number])
+      || (risk !== "read_only" && risk !== "proposal" && risk !== "controlled_write")) {
+      throw new Error("invalid_worker_catalog");
+    }
+    const capabilityList = copyList(capabilities);
+    const prohibitedList = copyList(prohibited);
+    if (capabilityList.length === 0
+      || capabilityList.some((capability) => !AEE_WORKER_CAPABILITIES.includes(
+        capability as typeof AEE_WORKER_CAPABILITIES[number],
+      ))
+      || prohibitedList.join("\\0") !== [
+        "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+      ].join("\\0")) {
+      throw new Error("invalid_worker_catalog");
+    }
     ids.add(id);
     snapshots.push({
       id,
-      name: read("name") as string,
-      team: read("team") as AeeWorkerDefinition["team"],
-      specialty: read("specialty") as string,
-      capabilities: copyList(capabilities) as AeeWorkerDefinition["capabilities"],
-      risk: read("risk") as AeeWorkerDefinition["risk"],
-      prohibited: copyList(prohibited) as AeeWorkerDefinition["prohibited"],
+      name,
+      team: team as AeeWorkerDefinition["team"],
+      specialty,
+      capabilities: capabilityList as AeeWorkerDefinition["capabilities"],
+      risk: risk as AeeWorkerDefinition["risk"],
+      prohibited: prohibitedList as AeeWorkerDefinition["prohibited"],
     });
   }
   return snapshots;
