@@ -90,3 +90,31 @@ test("worker lifecycle update failure rolls back the consumed authorization", as
   assert.equal(fixture.statements.at(-1), "RELEASE");
   assert.ok(!fixture.statements.includes("COMMIT"));
 });
+
+
+test("worker lifecycle authorization denial rolls back before changing worker status", async () => {
+  const fixture = fakePool();
+  const authorization = {
+    async consumeForActionInTransaction(tx: { getAuthorizationRequest(id: string): Promise<unknown> }) {
+      await tx.getAuthorizationRequest("auth-denied");
+      return { consumed: false, requestId: "auth-denied", reason: "already_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  await assert.rejects(
+    transitionApiAeeWorkerStatus(fixture.pool, {
+      authorization,
+      requestId: "auth-denied",
+      actorId: "operator-1",
+      nonce: "worker-enable-denied-1",
+      workerId: "worker-03",
+      expected: "registered",
+      next: "enabled",
+    }),
+    /worker_transition_authorization_not_consumed/,
+  );
+  assert.ok(fixture.statements.some((sql) => sql.startsWith("SELECT * FROM aee_auth_requests")));
+  assert.ok(!fixture.statements.some((sql) => sql.startsWith("SELECT status FROM aee_workers")));
+  assert.ok(!fixture.statements.some((sql) => sql.startsWith("UPDATE aee_workers")));
+  assert.equal(fixture.statements.at(-2), "ROLLBACK");
+  assert.equal(fixture.statements.at(-1), "RELEASE");
+});
