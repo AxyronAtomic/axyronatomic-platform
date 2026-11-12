@@ -74,14 +74,17 @@ test("expired lease past task deadline is dead-lettered instead of requeued", ()
 });
 
 test("runtime isolates queued payloads from caller and handler mutation", async () => {
-  const instance = runtime();
-  const task = makeTask("task-payload-isolation");
+  const instance = new AeeWorkerRuntime([worker], { defaultLeaseMs: 10_000 });
   const nested = { safe: true };
-  task.payload = { nested };
+  const task = { ...makeTask("task-payload-isolation"), payload: { nested } };
+  instance.registerHandler("unit_task", async (received) => {
+    (received.payload.nested as { safe: boolean }).safe = false;
+    return { ok: true };
+  });
+  instance.setWorkerStatus(workerId, "enabled");
   instance.enqueue(task);
   nested.safe = false;
   const assignment = instance.claim({ workerId, now: start })!;
-  instance.registerHandler("other_task", async () => ({ ok: true }));
   const result = await instance.execute("task-payload-isolation", assignment, start);
   assert.deepEqual(result, { ok: true });
   assert.deepEqual(instance.getTask("task-payload-isolation")?.task.payload, {
