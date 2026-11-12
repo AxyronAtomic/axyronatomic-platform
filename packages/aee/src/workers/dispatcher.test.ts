@@ -70,3 +70,25 @@ test("dispatcher retries handler failures and rejects duplicate routes", async (
   assert.equal(summary.retried, 1);
   assert.match(calls.retryError, /handler_failure/);
 });
+
+test("worker-bound dispatcher route exposes only its bound memory session", async () => {
+  const { outbox, calls } = fakeOutbox();
+  const actors: string[] = [];
+  const memoryStore = {
+    put: async (input: { workerId: string }) => { actors.push(input.workerId); return {} as never; },
+    get: async (input: { workerId: string }) => { actors.push(input.workerId); return null; },
+    list: async (input: { workerId: string }) => { actors.push(input.workerId); return []; },
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {
+    now: () => new Date("2035-01-01T00:00:01.000Z"),
+  }, memoryStore);
+  dispatcher.registerForWorker("worker-30", "security", "security.scan.completed", async (_payload, context) => {
+    assert.ok(context.memory);
+    await context.memory.put({ namespace: "security/shared", key: "last-scan", content: { ok: true } });
+    await context.memory.get({ namespace: "security/shared", key: "last-scan" });
+  });
+  const summary = await dispatcher.dispatchOnce("dispatcher-test");
+  assert.equal(summary.delivered, 1);
+  assert.deepEqual(actors, ["worker-30", "worker-30"]);
+  assert.equal(calls.acknowledged, 1);
+});
