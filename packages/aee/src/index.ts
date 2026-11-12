@@ -13,3 +13,4 @@ export * from "./evidence/service.ts";
 export * from "./cycle/service.ts";
 export * from "./workers/registry.ts";
 export * from "./workers/runtime.ts";
+export * from "./workers/scheduler.ts";
