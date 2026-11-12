@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 import tempfile
 import unittest
@@ -87,7 +86,7 @@ class FirstTrainingPreflightTests(unittest.TestCase):
                 "provenance": "fixture-record-1",
                 "authorization": "record:test-authorization",
             }
-            corpus_path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+            corpus_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
             config = {
                 "official_name": MODEL_NAME,
                 "data": {},
