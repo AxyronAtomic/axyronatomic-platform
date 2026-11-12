@@ -88,3 +88,46 @@ test("PostgreSQL concurrent claims never lease the same task twice", { skip: !en
     assert.equal((await queue.getTask(id))?.status, "leased");
   });
 });
+
+test("worker catalog bulk registration is atomic and never overwrites enabled definitions", async () => {
+  const statements: string[] = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) { statements.push(sql); return { rowCount: 1, rows: [] }; },
+        release() {},
+      };
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await queue.registerWorkers([worker], "registered", now);
+  assert.equal(statements[0], "BEGIN");
+  assert.match(statements[1], /INSERT INTO aee_workers/);
+  assert.match(statements[1], /WHERE aee_workers.status IN \('registered','suspended'\)/);
+  assert.equal(statements.at(-1), "COMMIT");
+});
+
+test("worker catalog bulk registration rolls back the whole batch on failure", async () => {
+  const statements: string[] = [];
+  let inserts = 0;
+  const pool = {
+    async connect() {
+      return {
+        async query(sql: string) {
+          statements.push(sql);
+          if (sql.startsWith("INSERT INTO aee_workers") && ++inserts === 2) {
+            throw new Error("simulated_catalog_write_failure");
+          }
+          return { rowCount: 1, rows: [] };
+        },
+        release() {},
+      };
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(() => queue.registerWorkers([
+    worker,
+    { ...worker, id: "worker-pg-test-security-2" },
+  ], "registered", now), /simulated_catalog_write_failure/);
+  assert.equal(statements.at(-1), "ROLLBACK");
+});
