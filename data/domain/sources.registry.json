@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility. Canonical evaluation domain key for advanced reasoning is `reasoning`, matching `atomic_native.evaluate.DOMAINS`.",
+  "note": "Public source links have been reviewed. No source is marked APPROVED and no corpus records have been acquired yet; snapshot pinning, exact-record review where applicable, and owner approval remain required.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -34,7 +34,8 @@
       "constraints": [
         "Only documentation examples and recipes within the documented dual-license scope.",
         "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software."
-      ]
+      ],
+      "audit_status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING"
     },
     {
       "id": "cyberset-code-filtered",
@@ -49,7 +50,8 @@
         "Never ingest the full mixed-license dataset blindly.",
         "Exclude GPL tier, unknown-license records, and rows whose upstream repository license cannot be verified.",
         "Keep source attribution and license metadata per row."
-      ]
+      ],
+      "audit_status": "BLOCKED_FOR_INITIAL_INGESTION_MIXED_LICENSES"
     },
     {
       "id": "cisa-kev",
@@ -63,7 +65,8 @@
       "constraints": [
         "Defensive vulnerability metadata only; does not replace secure-code examples or expert-authored mitigations.",
         "Recheck current terms and official download format before acquisition."
-      ]
+      ],
+      "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_ACQUISITION_PENDING"
     },
     {
       "id": "openai-gsm8k",
@@ -77,7 +80,8 @@
       "constraints": [
         "Narrow grade-school mathematics coverage; only a small reasoning baseline, not a complete advanced-reasoning corpus.",
         "Keep benchmark evaluation records separate from training records to prevent contamination."
-      ]
+      ],
+      "audit_status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING"
     }
   ],
   "excluded_sources": [
@@ -87,5 +91,47 @@
       "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
       "status": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE"
     }
-  ]
+  ],
+  "audit": {
+    "audit_date": "2026-11-12",
+    "method": "Public primary-source license and dataset-card review; not legal advice and not a substitute for human approval of the exact snapshot and intended use.",
+    "findings": {
+      "python-docs-examples": {
+        "status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING",
+        "verified_scope": "Python documentation examples, recipes and other code in documentation starting with Python 3.8.6 are dual-licensed under PSF License Version 2 and Zero-Clause BSD.",
+        "acquisition_limit": "Do not ingest general documentation prose or files containing third-party material under different terms. Pin CPython revision and review every selected file's notices.",
+        "evidence": [
+          "https://docs.python.org/3/license.html",
+          "https://github.com/python/cpython/blob/main/Doc/license.rst"
+        ]
+      },
+      "cisa-kev": {
+        "status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_ACQUISITION_PENDING",
+        "verified_scope": "The official CISA KEV database is distributed under CC0 1.0. Third-party links, CISA logo and DHS seal are not included in this permission.",
+        "acquisition_limit": "Acquire only the official JSON feed and retain its exact download timestamp, SHA-256, schema version and source URL.",
+        "evidence": [
+          "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+          "https://github.com/CISAGov/kev-data"
+        ]
+      },
+      "cyberset-code-filtered": {
+        "status": "BLOCKED_FOR_INITIAL_INGESTION_MIXED_LICENSES",
+        "verified_scope": "Dataset declares mixed per-row upstream licenses; code rows preserve upstream project licenses. Some subsets are GPL-3.0, some are non-commercial/research-only, and some sources have no redistribution license.",
+        "acquisition_limit": "Do not ingest the dataset wholesale. Any later use requires per-row source_license, upstream repository and exact license evidence, and exclusion of GPL, non-commercial, unknown and unverified records.",
+        "evidence": [
+          "https://huggingface.co/datasets/mvd001/cyberset",
+          "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md"
+        ]
+      },
+      "openai-gsm8k": {
+        "status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING",
+        "verified_scope": "The Hugging Face dataset card identifies the dataset license as MIT and provides main/socratic configurations with train/test splits.",
+        "acquisition_limit": "Pin exact dataset revision. Keep benchmark test records out of training; decide whether GSM8K is training material or evaluation only before acquisition to avoid benchmark contamination.",
+        "evidence": [
+          "https://huggingface.co/datasets/openai/gsm8k",
+          "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md"
+        ]
+      }
+    }
+  }
 }
