@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "Public source links have been reviewed. No source is marked APPROVED and no corpus records have been acquired yet; snapshot pinning, exact-record review where applicable, and owner approval remain required.",
+  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K is gated and remains blocked until the owner accepts access terms and the exact pinned license/evidence is reviewed.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -82,6 +82,25 @@
         "Keep benchmark evaluation records separate from training records to prevent contamination."
       ],
       "audit_status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING"
+    },
+    {
+      "id": "pysecpatch-72k",
+      "domain": "cybersecurity_defensive",
+      "dataset": "abkmystery/PySecPatch-72K",
+      "source_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+      "immutable_revision": "1cd330c",
+      "license": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review)",
+      "license_evidence_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE",
+      "provenance_policy": "Pin the immutable Hugging Face dataset revision and preserve dataset config, split, record ID, family, CWE, source_license, file SHA-256, and exact row provenance. Acquire only after the account owner accepts the dataset access conditions and verifies their scope.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Gated dataset: owner must personally review and accept Hugging Face access conditions before any file access or acquisition.",
+        "Apache-2.0 is declared by the dataset card; retain the exact LICENSE file and verify it at the pinned revision before any use.",
+        "Never use Stage A/B test or holdout splits for training; keep family-disjoint evaluation partitions intact.",
+        "Review generated-content quality, CWE correctness, secure patch validity, privacy, and any embedded third-party references.",
+        "Generated Python snippets improve defensive Python coverage but do not establish real-repository generalization or broad cybersecurity coverage."
+      ],
+      "audit_status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING"
     }
   ],
   "excluded_sources": [
@@ -130,6 +149,16 @@
         "evidence": [
           "https://huggingface.co/datasets/openai/gsm8k",
           "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md"
+        ]
+      },
+      "pysecpatch-72k": {
+        "status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING",
+        "verified_scope": "Dataset card declares Apache-2.0, 72,000 generated Python defensive vulnerability triage/repair records, two stages, family-based split isolation, and explicitly disclosed cross-stage shared abstract structures.",
+        "acquisition_limit": "No data files acquired. Owner must accept gated terms, exact LICENSE must be inspected at immutable revision 1cd330c, and quality/provenance/evaluation separation must be audited before any record-level approval.",
+        "evidence": [
+          "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/README.md",
+          "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/tree/1cd330c",
+          "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE"
         ]
       }
     }
