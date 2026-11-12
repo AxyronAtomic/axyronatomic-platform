@@ -239,3 +239,37 @@ test("legacy setWorkerStatus delegates to the guarded transition graph", async (
   assert.equal(status, "enabled");
   await assert.rejects(queue.setWorkerStatus(worker.id, "retired", now), /invalid_worker_status_transition/);
 });
+
+
+test("PostgreSQL task enqueue is idempotent only for the exact immutable payload", async () => {
+  let persisted: Record<string, unknown> | null = null;
+  const pool = {
+    async query(sql: string, values?: unknown[]) {
+      if (sql.startsWith("INSERT INTO aee_worker_tasks")) {
+        if (!persisted) {
+          persisted = {
+            id: values?.[0], task_type: values?.[1], status: "queued",
+            task_json: values?.[2], attempts: 0, max_attempts: values?.[3],
+            created_at_ms: values?.[4], updated_at_ms: values?.[4],
+            worker_id: null, result_json: null, last_error: null,
+          };
+        }
+        return { rowCount: persisted ? 1 : 0, rows: [] };
+      }
+      if (sql.startsWith("SELECT * FROM aee_worker_tasks WHERE id=$1")) {
+        return { rowCount: persisted ? 1 : 0, rows: persisted ? [persisted] : [] };
+      }
+      throw new Error("unexpected_test_query");
+    },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  const task = makeTask("enqueue-idempotency-fixture");
+  const first = await queue.enqueue(task, 3);
+  const replay = await queue.enqueue(task, 3);
+  assert.equal(first.task.id, replay.task.id);
+  await assert.rejects(
+    queue.enqueue({ ...task, payload: { target: "different-target" } }, 3),
+    /worker_task_idempotency_conflict/,
+  );
+  await assert.rejects(queue.enqueue(task, 4), /worker_task_idempotency_conflict/);
+});
