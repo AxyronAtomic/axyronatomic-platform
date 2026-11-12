@@ -77,7 +77,7 @@ class CompactManifestTests(unittest.TestCase):
         same = ingest_jsonl_compact(self.input_path, same_seed_dir, seed=5)
         other = ingest_jsonl_compact(self.input_path, other_seed_dir, seed=6)
 
-        def assignments(manifest):
+        def assignments(manifest_path, manifest):
             result = {}
             for split, entry in manifest["splits"].items():
                 split_path = os.path.join(os.path.dirname(manifest_path), entry["path"])
@@ -86,11 +86,10 @@ class CompactManifestTests(unittest.TestCase):
                         result[json.loads(line)["id"]] = split
             return result
 
-        manifest_path = same["manifest_path"]
-        same_assignments = assignments(same["manifest"])
-        self.assertEqual(same_assignments, assignments(self.ingested["manifest"]))
-        manifest_path = other["manifest_path"]
-        other_assignments = assignments(other["manifest"])
+        same_assignments = assignments(same["manifest_path"], same["manifest"])
+        original_assignments = assignments(self.manifest_path, self.ingested["manifest"])
+        self.assertEqual(same_assignments, original_assignments)
+        other_assignments = assignments(other["manifest_path"], other["manifest"])
         self.assertNotEqual(same_assignments, other_assignments)
 
     def test_input_digest_matches_exact_source_bytes(self):
