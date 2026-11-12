@@ -7,6 +7,7 @@ the primary control.
 """
 from __future__ import annotations
 
+import hashlib
 import heapq
 from collections import defaultdict, OrderedDict
 from typing import Iterable, Mapping
@@ -32,7 +33,7 @@ def _bounded_shingles(text: str, size: int, limit: int) -> set[str]:
     selected: set[int] = set()
     for offset in range(len(normalized) - size + 1):
         digest = int.from_bytes(
-            __import__("hashlib").sha256(
+            hashlib.sha256(
                 normalized[offset:offset + size].encode("utf-8")
             ).digest(),
             "big",
@@ -95,9 +96,8 @@ def audit_cross_split_near_duplicates(
         for document in splits.get(split, ()):
             if not isinstance(document, CorpusDocument):
                 raise ValueError("split_item_must_be_corpus_document")
-            text = normalize_text(document.text)
             current = _bounded_shingles(
-                text, config.near_dup_shingle_size, shingle_sample_limit
+                document.text, config.near_dup_shingle_size, shingle_sample_limit
             )
             keys = tuple(sorted(current)[:8]) or ("empty",)
             candidate_ids: set[int] = set()
