@@ -111,6 +111,12 @@ function terminal(cycle: CycleRecord): boolean {
   return TERMINAL_STATUSES.has(cycle.status) || ["completed", "canceled", "failed"].includes(cycle.state);
 }
 
+function publicTransition(transition: CycleTransitionRecord): CycleTransitionRecord {
+  if (!transition.output) return transition;
+  const { _cycleRequestHash: _internal, ...output } = transition.output;
+  return { ...transition, output };
+}
+
 export class CycleService {
   private readonly now: () => Date;
   private readonly nextId: () => string;
@@ -176,12 +182,6 @@ export class CycleService {
     });
     const withRequestHash = (output: Record<string, unknown> | null): Record<string, unknown> | null =>
       output ? { ...output, _cycleRequestHash: requestHash } : { _cycleRequestHash: requestHash };
-    const publicOutput = (output: Record<string, unknown> | null): Record<string, unknown> | null => {
-      if (!output) return null;
-      const { _cycleRequestHash: _internal, ...visible } = output;
-      return visible;
-    };
-
     const existing = await this.store.transaction(async (tx) => {
       const transition = await tx.findCycleTransition(cycleId, stepKey);
       if (!transition) return null;
@@ -195,7 +195,7 @@ export class CycleService {
       if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
       return { cycle, transition };
     });
-    if (existing) return { cycle: existing.cycle, transition: existing.transition, idempotent: true, output: publicOutput(existing.transition.output) };
+    if (existing) return { cycle: existing.cycle, transition: publicTransition(existing.transition), idempotent: true, output: publicTransition(existing.transition).output };
 
     // Domain services own their own transactions. Resolve authorization and
     // evidence before opening the cycle mutation transaction so SQLite cannot
@@ -287,7 +287,7 @@ export class CycleService {
           updatedAt: now,
         });
         if (!updated) throw new CycleError("cycle_concurrency_conflict");
-        return { cycle: updated, transition, idempotent: false, output: publicOutput(transition.output) };
+        return { cycle: updated, transition: publicTransition(transition), idempotent: false, output: publicTransition(transition).output };
       });
     } catch (error) {
       if ((error as { code?: string }).code === "unique_violation" || (error as { code?: string }).code === "cycle_concurrency_conflict") {
@@ -305,7 +305,7 @@ export class CycleService {
           return { cycle, transition };
         });
         if (raced) {
-          return { cycle: raced.cycle, transition: raced.transition, idempotent: true, output: publicOutput(raced.transition.output) };
+          return { cycle: raced.cycle, transition: publicTransition(raced.transition), idempotent: true, output: publicTransition(raced.transition).output };
         }
       }
       throw error;
@@ -349,8 +349,7 @@ export class CycleService {
       state: "recovering", status: "active", lastError: reason, updatedAt: now,
     });
     if (!updated) throw new CycleError("cycle_concurrency_conflict");
-    const { _cycleRequestHash: _internal, ...visibleOutput } = transition.output ?? {};
-    return { cycle: updated, transition, idempotent: false, output: transition.output ? visibleOutput : null };
+    return { cycle: updated, transition: publicTransition(transition), idempotent: false, output: publicTransition(transition).output };
   }
 
   async pause(input: { cycleId: string; actorId: string; reason: string }): Promise<CycleRecord> {
