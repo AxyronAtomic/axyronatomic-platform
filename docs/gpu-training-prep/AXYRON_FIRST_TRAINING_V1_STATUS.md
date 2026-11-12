@@ -519,3 +519,17 @@ Added two focused regression cases for malformed Python RNG state and out-of-ran
 **Boundary:** the preflight helper remains unconnected to `torch_train.py`. It validates serialized shapes, not actual compatibility with installed PyTorch/CUDA. It does not stage model/optimizer/scheduler state, restore the data iterator, or coordinate ranks. DDP/FSDP resume remains blocked.
 
 **Progress accounting:** first-training experimental preparation advances from 95% to **96%** for strict validation of serialized rank-local RNG/generator payload components and focused negative coverage. No tests, training, GPU, VPS validation or deployment were run.
+
+
+
+## Resume rank-snapshot preflight wiring (2026-11-12)
+
+After the first VPS test round exposed two validation error-code mismatches, both were corrected. The user reran the affected suites on commit `447a0e048afe90a1ff1859c71355e4ca5da34236`: schema validation **16/16 passed** and Torch adapter validation **14/14 passed**. In the preceding run, collective assembly passed 5/5, checkpoint payload integrity passed 6/6, and trainer source-wiring guardrails passed 6/6. Across those five suites, the reported result is 47/47 passing tests over the two runs (the two corrected suites were rerun after the fix).
+
+Added `_validate_resume_rank_snapshot_preflight` to `torch_train.py` and connected it to the resume path immediately before `load_training_checkpoint`. For checkpoints containing a rank bundle, it selects and validates the current rank against the runtime world size, backend, strategy, topology fingerprint and checkpoint step, and validates the streaming cursor against the current source, stream plan, tokenizer and sequence length. Legacy checkpoints without a rank bundle remain on the existing compatibility path.
+
+The topology fingerprint inputs intentionally mirror checkpoint-save metadata, including data-parallel size and device type. The preflight is validation-only: it does not apply RNG/generator state, restore the stream iterator, or mutate model/optimizer/scheduler state. Distributed resume remains blocked by `_validate_resume_topology`; FSDP resume remains blocked as well. This wiring must not be described as distributed resume support.
+
+Added source-level tests asserting that rank preflight runs before the checkpoint loader and does not invoke the restore mutator. These new tests are authored but have not yet been executed. The earlier 47/47 result does not include these new guardrails or validate the new preflight path at runtime.
+
+No training, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
