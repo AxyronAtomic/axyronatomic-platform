@@ -608,3 +608,21 @@ Added `tests/model-native/test_rank_checkpoint_restore_validation.py` with regre
 **Verification boundary:** this closes a consistency gap between restore preflight and restore-time validation. It does not prove interrupted-versus-uninterrupted training equivalence, CUDA restore on real GPU hardware, or distributed resume. DDP/FSDP remains blocked. No training, GPU allocation, deployment, Docker operation, or VPS service modification occurred.
 
 **Progress accounting:** preparation remains **98%**; this is a hardening change awaiting VPS test execution, not a completed acceptance gate.
+
+
+## VPS result — NumPy RNG restore validation (2026-11-12)
+
+The VPS executed the newly added regression suite after fast-forwarding `main` to `e86c786`:
+
+```
+test_rejects_boolean_or_non_integer_has_gauss_flag ... ok
+test_rejects_numpy_rng_key_outside_uint32_range ... ok
+Ran 2 tests in 0.001s
+OK
+```
+
+**Result: 2/2 passed.** This verifies the two newly introduced malformed-payload cases against the updated restore adapter. It does not replace the broader rank-checkpoint adapter, checkpoint integrity, or end-to-end resume tests.
+
+The next verification batch is to rerun the existing rank-checkpoint adapter and checkpoint-payload integrity suites against this exact revision, then inspect interrupted/resumed versus uninterrupted training equivalence. The latter remains unproven and distributed resume remains blocked.
+
+No training run or deployment was started.
