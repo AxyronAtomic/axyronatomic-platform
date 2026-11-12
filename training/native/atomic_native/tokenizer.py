@@ -377,14 +377,39 @@ class ByteBPETokenizer:
         return sha256_text(stable_json(payload))
 
     def save(self, path):
-        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        directory = os.path.dirname(os.path.abspath(path)) or "."
+        os.makedirs(directory, exist_ok=True)
         payload = {"format": self.FORMAT, "vocab_size": len(self),
                    "merges": [[a.hex(), b.hex()] for a, b in self.merges],
                    "tokenizer_hash": self.hash()}
         if self.special_tokens:
             payload["special_tokens"] = list(self.special_tokens)
-        with open(path, "w", encoding="utf-8") as stream:
-            json.dump(payload, stream, sort_keys=True)
+
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=".atomic-tokenizer-", suffix=".tmp", dir=directory,
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                json.dump(payload, stream, sort_keys=True)
+                stream.write("\\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            try:
+                directory_fd = os.open(directory, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError:
+                # Directory fsync is unavailable on some supported platforms.
+                pass
+        except Exception:
+            try:
+                os.unlink(temporary)
+            except FileNotFoundError:
+                pass
+            raise
         return self.hash()
 
     @classmethod
