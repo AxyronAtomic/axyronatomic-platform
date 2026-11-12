@@ -16,6 +16,73 @@ import {
   type AeeWorkerMemoryStore,
 } from "./memory-session.ts";
 
+
+const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
+const MAX_EVENT_PAYLOAD_DEPTH = 16;
+const MAX_EVENT_PAYLOAD_NODES = 10_000;
+
+/** Copies event data into bounded JSON-only values before exposing it to a handler. */
+function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknown>> {
+  let nodes = 0;
+  let bytes = 0;
+  const visit = (input: unknown, depth: number): unknown => {
+    nodes += 1;
+    if (nodes > MAX_EVENT_PAYLOAD_NODES || depth > MAX_EVENT_PAYLOAD_DEPTH) {
+      throw new Error("invalid_worker_event_payload");
+    }
+    if (input === null || typeof input === "boolean") {
+      bytes += input === null ? 4 : 5;
+      return input;
+    }
+    if (typeof input === "number") {
+      if (!Number.isFinite(input)) throw new Error("invalid_worker_event_payload");
+      bytes += 16;
+      return input;
+    }
+    if (typeof input === "string") {
+      bytes += input.length * 3;
+      return input;
+    }
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype || Object.getOwnPropertySymbols(input).length) {
+        throw new Error("invalid_worker_event_payload");
+      }
+      const keys = Object.keys(input);
+      if (keys.length !== input.length || keys.some((key, index) => key !== String(index))) {
+        throw new Error("invalid_worker_event_payload");
+      }
+      return input.map((entry) => visit(entry, depth + 1));
+    }
+    if (typeof input !== "object" || Object.getPrototypeOf(input) !== Object.prototype) {
+      throw new Error("invalid_worker_event_payload");
+    }
+    const output: Record<string, unknown> = {};
+    for (const key of Object.keys(input)) {
+      if (key === "__proto__" || key === "prototype" || key === "constructor") {
+        throw new Error("invalid_worker_event_payload");
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        throw new Error("invalid_worker_event_payload");
+      }
+      bytes += key.length * 3;
+      output[key] = visit(descriptor.value, depth + 1);
+    }
+    return output;
+  };
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)
+      || Object.getPrototypeOf(value) !== Object.prototype) {
+      throw new Error("invalid_worker_event_payload");
+    }
+    const copy = visit(value, 0) as Record<string, unknown>;
+    if (bytes > MAX_EVENT_PAYLOAD_BYTES) throw new Error("invalid_worker_event_payload");
+    return copy;
+  } catch {
+    throw new Error("invalid_worker_event_payload");
+  }
+}
+
 export interface AeeWorkerEventContext {
   /** Stable event ID. Handlers must use it as their idempotency key. */
   idempotencyKey: string;
@@ -173,7 +240,8 @@ export class AeeWorkerEventDispatcher {
           if (receipt.status === "busy") throw new Error("worker_event_receipt_busy");
           receiptLease = receipt.lease;
         }
-        await registration.handler(event.payload, {
+        const handlerPayload = cloneWorkerEventPayload(event.payload);
+        await registration.handler(handlerPayload, {
           idempotencyKey: event.id,
           eventId: event.id,
           team,
