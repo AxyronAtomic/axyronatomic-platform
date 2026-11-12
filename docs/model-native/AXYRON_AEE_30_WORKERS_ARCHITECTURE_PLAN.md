@@ -331,3 +331,35 @@ Scope and limitations:
 - Runtime composition roots and route callers still require tracing.
 
 Treat this as a narrow consistency improvement, not completion of Phase 1 or production-ready persistence.
+
+
+## 20. API composition root and effective AEE route surface — verified (2026-11-12)
+
+The earlier open question about whether the API has a composition root is now resolved. `apps/api/src/lib/state.ts` is the effective database composition root:
+- `initState()` calls `initDbRuntime()` once and shares the resulting runtime.
+- `getAeeUnitOfWorkFactory()` lazily creates the SQLite or PostgreSQL AEE unit-of-work factory against that runtime's SQLite handle or PostgreSQL pool.
+- `getGovernanceStore()` lazily creates the corresponding SQLite or PostgreSQL GovernanceStore against the same runtime handle/pool.
+- Shutdown closes the AEE factory before closing the shared runtime and resets cached references.
+
+This confirms common underlying database resources, **not a common transaction**. Each factory/store still owns its own transaction boundary and connection acquisition. The separate-unit-of-work atomicity finding in sections 15–17 therefore remains open.
+
+The effective API mount table is in `apps/api/src/app.ts`: it mounts `/api/aee` to `aeeContracts` and `/api/aee/governance` to `aeeGovernance`. The legacy `apps/api/src/routes/aee.ts` module is not mounted. It contains a first middleware returning HTTP 410 for every request, before its legacy handlers; those handlers are unreachable through the current app mount table. Therefore the direct Drizzle helpers in `packages/aee/src/engines/phases.ts` are not exposed through the current API surface found in this audit. Their bounded transaction fix is still useful for any internal caller, but it must not be mistaken for the current governed API's persistence implementation.
+
+## 21. Remaining authorization-to-domain commit gap across governed API (2026-11-12)
+
+Inspection of `apps/api/src/routes/aee-contracts.ts`, `apps/api/src/routes/aee-governance.ts`, `packages/aee/src/authorization/service.ts` and `packages/aee/src/cycle/service.ts` confirms the authorization/domain boundary is broader than cycle advancement:
+- `/api/aee/core/state` consumes authorization through GovernanceStore, then mutates core state through AeeUnitOfWork.
+- `/api/aee/core/actions` consumes authorization, then records/co-ordinates the action through AeeUnitOfWork.
+- Cycle creation and pause/resume/cancel controls consume authorization before the separate cycle mutation transaction.
+- Cycle advancement consumes authorization before its cycle transition transaction. The durable `(cycleId, stepKey)` transition supports replay only when that transition was committed; it does not repair the case where authorization was consumed and the process failed before the domain transaction committed.
+
+The API's current routes require authentication and admin authorization; mutating contract routes additionally require `admin:write`. Do not bypass these routes or dispatch work directly from a consumed grant.
+
+Required architectural correction before workers:
+1. Introduce a single governed operation coordinator that records the immutable authorization decision/consumption and a domain operation intent under one atomic persistence boundary, or a separately durable operation journal with deterministic reconciliation.
+2. Persist operation identity, actor, exact scope/payload hash, authorization request/grant, idempotency key, intended domain mutation, and lifecycle state.
+3. Make the domain transition and dispatch outbox visible only after the operation's durable commit.
+4. Reconcile pending/incomplete operations after restart without reusing authorization for a different payload or actor.
+5. Add SQLite and PostgreSQL fault-injection tests at every boundary: after authorization consume, before journal/intent commit, after domain commit, before outbox acknowledgement, and during replay/concurrent duplicate requests.
+
+No worker execution, external side effect, model mutation, or optimization application may be triggered by the current consumed-authorization response alone.
