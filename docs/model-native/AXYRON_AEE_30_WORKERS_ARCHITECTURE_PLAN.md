@@ -315,3 +315,19 @@ Inspection of `packages/aee/src/index.ts`, `packages/aee/src/engines/registry.ts
 6. Add adapter parity tests for domain row + event atomicity, runtime wiring, PostgreSQL/SQLite selection, rollback and crash recovery.
 
 **Audit status:** this is source inspection, not a runtime integration test. The exact application composition root and all route callers remain to be traced; no worker runtime or optimization execution service was implemented in this step.
+
+
+## 19. Legacy phase write atomicity — first bounded remediation (2026-11-12)
+
+A bounded SQLite/Drizzle remediation has now been implemented in `packages/aee/src/engines/phases.ts`: each legacy phase helper that writes a domain record and its corresponding event now places those writes inside one synchronous Drizzle transaction. The promotion-request path groups its promotion row, audit-log row and event row in the same transaction. Covered paths are evaluation, research, optimization proposal, training proposal, evolution version, promotion request and recovery record.
+
+A regression test in `packages/aee/src/phases.test.ts` creates a SQLite trigger that deliberately aborts event insertion, then asserts the optimization proposal row is also rolled back. This test is authored but has **not** been executed.
+
+Scope and limitations:
+- This fixes the domain+event partial-write window for these legacy synchronous helpers when called with the SQLite `AppDb` handle.
+- It does not make the helpers PostgreSQL-compatible; the current `AppDb` legacy path is SQLite-backed and PostgreSQL runtime exposes no synchronous Drizzle handle.
+- It does not unify GovernanceStore and AeeUnitOfWork transactions, create an outbox, or make authorization consumption atomic with cycle advancement.
+- It does not authorize worker dispatch or optimization application.
+- Runtime composition roots and route callers still require tracing.
+
+Treat this as a narrow consistency improvement, not completion of Phase 1 or production-ready persistence.
