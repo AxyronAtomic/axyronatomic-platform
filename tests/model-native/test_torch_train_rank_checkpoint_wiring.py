@@ -76,6 +76,26 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn('rank_bundle.get("step") != step', source)
         self.assertIn("checkpoint_rank_snapshot_step_mismatch", source)
 
+    def test_rank_snapshot_preflight_runs_before_checkpoint_loader(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        preflight = source.index("_validate_resume_rank_snapshot_preflight(")
+        loader = source.index("load_training_checkpoint(")
+        self.assertLess(preflight, loader)
+        helper = find_function("_validate_resume_rank_snapshot_preflight")
+        helper_source = ast.get_source_segment(TEXT, helper)
+        self.assertIn("prepare_rank_local_restore(", helper_source)
+        self.assertIn("expected_stream_cursor", helper_source)
+        self.assertIn("return None", helper_source)  # legacy checkpoints remain supported
+
+    def test_rank_snapshot_preflight_is_validation_only(self):
+        helper = find_function("_validate_resume_rank_snapshot_preflight")
+        names = set(call_names(helper))
+        self.assertIn("prepare_rank_local_restore", names)
+        self.assertNotIn("restore_rank_local_rng", names)
+        source = ast.get_source_segment(TEXT, helper)
+        self.assertIn("preflight only", source)
+
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
