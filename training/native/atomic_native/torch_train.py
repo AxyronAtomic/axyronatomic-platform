@@ -48,7 +48,7 @@ from .distributed_train import (
 )
 from .health import TrainingHealthMonitor
 from .rank_checkpoint import validate_rank_snapshot_bundle
-from .rank_checkpoint_torch import capture_rank_local_snapshot
+from .rank_checkpoint_torch import capture_rank_local_snapshot, prepare_rank_local_restore
 
 CHECKPOINT_FORMAT = "axyron-atomic2-torch-checkpoint-v1"
 
@@ -979,6 +979,54 @@ def _validate_resume_topology(resume_path, distributed_state):
         raise NotImplementedError("distributed_resume_not_verified")
 
 
+def _validate_resume_rank_snapshot_preflight(
+    resume_payload, distributed_state, *, device, strategy, streaming,
+    train_stream_spec, tokenizer_hash, sequence_length,
+):
+    """Validate the current process' saved snapshot before checkpoint state mutates.
+
+    This is preflight only: it deliberately does not restore RNG, generator or
+    iterator state. Distributed resume remains blocked by the topology guard.
+    """
+    if not isinstance(resume_payload, dict):
+        raise ValueError("resume_payload_must_be_object")
+    bundle = resume_payload.get("rank_snapshot_bundle")
+    if bundle is None:
+        return None  # explicitly supported legacy/single-process checkpoint
+    backend_name = getattr(distributed_state, "backend", None) or "single-process"
+    strategy_name = strategy or "none"
+    topology_fingerprint = sha256_text(stable_json({
+        "world_size": int(distributed_state.world_size),
+        "backend": backend_name,
+        "strategy": strategy_name,
+        "device_type": torch.device(device).type,
+        "pipeline_parallel_size": 1,
+        "data_parallel_size": int(getattr(distributed_state, "world_size", 1)),
+    }))
+    expected_stream_cursor = None
+    if streaming:
+        dataset_state = resume_payload.get("dataset_state")
+        if not isinstance(dataset_state, dict):
+            raise ValueError("resume_missing_dataset_state_for_streaming")
+        expected_stream_cursor = {
+            "source_fingerprint": train_stream_spec.fingerprint(),
+            "stream_plan_hash": dataset_state.get("stream_plan_sha256"),
+            "tokenizer_hash": tokenizer_hash,
+            "sequence_length": int(sequence_length),
+            "windows_consumed": dataset_state.get("windows_consumed"),
+        }
+    return prepare_rank_local_restore(
+        bundle,
+        rank=int(distributed_state.rank),
+        world_size=int(distributed_state.world_size),
+        backend=backend_name,
+        strategy=strategy_name,
+        topology_fingerprint=topology_fingerprint,
+        step=int(resume_payload.get("step", -1)),
+        expected_stream_cursor=expected_stream_cursor,
+    )
+
+
 def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, output_dir,
                        steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
                        eval_batches=10, checkpoint_interval=500, resume=None, device=None,
@@ -1168,6 +1216,14 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     recovery_info = None
     if resume:
         _validate_resume_topology(resume, distributed_state)
+        # Validate rank-indexed RNG/generator/stream metadata before the loader
+        # mutates model, optimizer, scheduler or process RNG state.
+        _validate_resume_rank_snapshot_preflight(
+            resume_payload, distributed_state, device=device,
+            strategy=dconfig.strategy, streaming=streaming,
+            train_stream_spec=train_stream_spec, tokenizer_hash=tokenizer_hash,
+            sequence_length=config.context_length,
+        )
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
             scaler=scaler, training_config=training_config, strict_resume=True)
