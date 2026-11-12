@@ -5,7 +5,7 @@
   "domains": [
     "software_engineering",
     "defensive_cybersecurity",
-    "advanced_reasoning"
+    "reasoning"
   ],
   "admission_policy": {
     "require_exact_license": true,
@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility.",
+  "note": "No sources are pre-approved by this template. Add a source only after verifying its current license, terms, provenance, and intended-use scope. Never infer permission from public accessibility. Canonical evaluation domain key for advanced reasoning is `reasoning`, matching `atomic_native.evaluate.DOMAINS`.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -67,7 +67,7 @@
     },
     {
       "id": "openai-gsm8k",
-      "domain": "advanced_reasoning",
+      "domain": "reasoning",
       "dataset": "GSM8K main configuration",
       "source_url": "https://huggingface.co/datasets/openai/gsm8k",
       "license": "MIT",
