@@ -286,6 +286,7 @@ def main() -> int:
         "model_weights_created": False,
         "human_rights_review_still_required": True,
     })
+    report["bundle_report_location"] = "output_root_external_report_not_in_archive_to_avoid_self_referential_hash"
     (prepared / "vps_preparation_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -295,7 +296,7 @@ def main() -> int:
             if path.is_file():
                 archive.write(path, path.relative_to(prepared))
     report["bundle"] = {"path": bundle.name, "sha256": sha256_file(bundle), "bytes": bundle.stat().st_size}
-    (prepared / "vps_preparation_report.json").write_text(
+    (output / "vps_preparation_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
