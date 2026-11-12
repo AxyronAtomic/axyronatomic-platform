@@ -1,4 +1,5 @@
 import {
+  AEE_WORKER_CAPABILITIES,
   AEE_WORKER_TEAMS,
   type AeeWorkerCapability,
   type AeeWorkerTeam,
@@ -92,7 +93,10 @@ export class AeeWorkerEventDispatcher {
     handler: AeeWorkerEventHandler,
   ): void {
     if (!workerId.trim()) throw new Error("invalid_worker_id");
-    if (!requiredCapability.trim()) throw new Error("worker_route_capability_required");
+    if (typeof requiredCapability !== "string"
+      || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(requiredCapability)) {
+      throw new Error("worker_route_capability_invalid");
+    }
     if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
     if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
     if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
