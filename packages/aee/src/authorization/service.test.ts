@@ -322,6 +322,38 @@ test("closed persistence fails closed rather than allowing an action", async () 
   await assert.rejects(service.authorize(readInput(admin)));
 });
 
+test("grant idempotency keys are bound to the complete immutable grant scope", async () => {
+  const { harness, service } = setup();
+  const granter = harness.addUser(undefined, "admin");
+  const actor = harness.addUser(undefined, "admin");
+  const grantInput = {
+    grantedBy: granter,
+    actorId: actor,
+    permission: "aee:research:local_write",
+    resource: { type: "aee_research", id: "grant-idem-resource" },
+    maxUses: 2,
+    expiresInMs: 60_000,
+    reason: "exact scoped grant",
+    nonce: "grant-idem-nonce-1",
+    idempotencyKey: "grant-idem-exact-scope-1",
+  };
+  const first = await service.grant(grantInput);
+  const replay = await service.grant({ ...grantInput, nonce: "grant-idem-nonce-2" });
+  assert.equal(replay.id, first.id);
+  await assert.rejects(
+    service.grant({ ...grantInput, nonce: "grant-idem-nonce-3", maxUses: 3 }),
+    (error: unknown) => error instanceof AuthorizationError && error.code === "idempotency_conflict",
+  );
+  await assert.rejects(
+    service.grant({
+      ...grantInput,
+      nonce: "grant-idem-nonce-4",
+      resource: { type: "aee_research", id: "different-resource" },
+    }),
+    (error: unknown) => error instanceof AuthorizationError && error.code === "idempotency_conflict",
+  );
+});
+
 after(() => {
   for (const harness of harnesses) harness.close();
 });
