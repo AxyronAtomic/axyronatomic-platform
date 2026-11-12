@@ -2,6 +2,11 @@ import type { AeeWorkerMemoryRecord } from "@axyron/db";
 
 export interface AeeWorkerMemoryStore {
   assertWorker(workerId: string, team: import("@axyron/aee-contracts").AeeWorkerTeam): Promise<void>;
+  assertWorkerCapability(
+    workerId: string,
+    team: import("@axyron/aee-contracts").AeeWorkerTeam,
+    capability: import("@axyron/aee-contracts").AeeWorkerCapability,
+  ): Promise<void>;
   put(input: { workerId: string; namespace: string; key: string; content: unknown; now?: Date }): Promise<AeeWorkerMemoryRecord>;
   get(input: { workerId: string; namespace: string; key: string }): Promise<AeeWorkerMemoryRecord | null>;
   list(input: { workerId: string; namespace?: string; limit?: number }): Promise<AeeWorkerMemoryRecord[]>;
