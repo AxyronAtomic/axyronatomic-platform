@@ -70,6 +70,13 @@ class CompactManifestTests(unittest.TestCase):
         self.assertEqual(len(records), manifest["counts"]["train"])
         self.assertIn("sha256", records[0])
 
+    def test_manifest_rejects_non_hex_digest_even_when_manifest_is_resigned(self):
+        manifest = load_compact_manifest(self.manifest_path)
+        manifest["splits"]["train"]["sha256"] = "g" * 64
+        save_compact_manifest(manifest, self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_split_sha256_invalid:train"):
+            load_compact_manifest(self.manifest_path)
+
     def test_digest_detects_untracked_jsonl_modification(self):
         train_path = os.path.join(self.out_dir, "train.jsonl")
         with open(train_path, "ab") as handle:

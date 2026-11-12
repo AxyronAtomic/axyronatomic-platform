@@ -177,8 +177,13 @@ def _validate_compact_structure(manifest: dict) -> None:
             raise ValueError(f"compact_split_metadata_required:{split}")
         if not isinstance(entry.get("path"), str) or not entry["path"]:
             raise ValueError(f"compact_split_path_required:{split}")
-        if not isinstance(entry.get("sha256"), str) or len(entry["sha256"]) != 64:
-            raise ValueError(f"compact_split_sha256_required:{split}")
+        split_digest = entry.get("sha256")
+        if (
+            not isinstance(split_digest, str)
+            or len(split_digest) != 64
+            or any(character not in "0123456789abcdef" for character in split_digest)
+        ):
+            raise ValueError(f"compact_split_sha256_invalid:{split}")
         for field in ("records", "bytes"):
             value = entry.get(field)
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
@@ -203,8 +208,13 @@ def _validate_compact_structure(manifest: dict) -> None:
         raise ValueError("compact_input_count_below_cleaned")
     if counts["train"] < 1 or counts["validation"] < 1:
         raise ValueError("compact_train_and_validation_must_be_non_empty")
-    if not isinstance(manifest.get("manifest_sha256"), str) or len(manifest["manifest_sha256"]) != 64:
-        raise ValueError("compact_manifest_sha256_required")
+    manifest_digest = manifest.get("manifest_sha256")
+    if (
+        not isinstance(manifest_digest, str)
+        or len(manifest_digest) != 64
+        or any(character not in "0123456789abcdef" for character in manifest_digest)
+    ):
+        raise ValueError("compact_manifest_sha256_invalid")
 
 
 def save_compact_manifest(manifest: dict, path: str) -> str:
