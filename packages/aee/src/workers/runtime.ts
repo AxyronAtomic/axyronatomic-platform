@@ -97,7 +97,8 @@ export class AeeWorkerRuntime {
       || !Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_claim_window");
 
     const candidates = [...this.tasks.values()]
-      .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts)
+      .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts
+        && this.handlers.has(record.task.type))
       .sort((a, b) => a.task.createdAt.getTime() - b.task.createdAt.getTime()
         || a.task.id.localeCompare(b.task.id));
 
