@@ -301,3 +301,76 @@ test("dispatcher refuses to acknowledge a handler result after its outbox lease 
   assert.equal(releasedAt?.toISOString(), "2035-01-01T00:02:00.000Z");
   assert.match(calls.retryError, /worker_outbox_lease_expired/);
 });
+
+
+test("dispatcher gives handlers an isolated copy of the event payload", async () => {
+  const payload = { nested: { approved: false } };
+  const event = makeEvent({
+    team: "training_operations",
+    topic: "training.monitor.completed",
+    payload,
+  });
+  const { outbox } = fakeOutbox(event);
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+      expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    } }),
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async (received) => {
+      (received.nested as { approved: boolean }).approved = true;
+    },
+  );
+  const summary = await dispatcher.dispatchOnce("payload-isolation-test");
+  assert.equal(summary.delivered, 1);
+  assert.deepEqual(event.payload, { nested: { approved: false } });
+});
+
+test("dispatcher rejects non-JSON event payloads before invoking handlers", async () => {
+  const event = makeEvent({
+    team: "training_operations",
+    topic: "training.monitor.completed",
+    payload: { unsafe: new Date() } as never,
+  });
+  const { outbox, calls } = fakeOutbox(event);
+  let invoked = false;
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => { throw new Error("receipt_must_not_be_claimed"); },
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => { invoked = true; },
+  );
+  const summary = await dispatcher.dispatchOnce("invalid-payload-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(invoked, false);
+  assert.match(calls.retryError, /invalid_worker_event_payload/);
+});
