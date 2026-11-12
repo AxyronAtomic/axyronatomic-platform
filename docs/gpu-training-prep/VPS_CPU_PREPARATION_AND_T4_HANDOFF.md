@@ -62,7 +62,10 @@ Expected output:
 - `prepared/corpus/manifest.json` and `train.jsonl`, `validation.jsonl`, `test.jsonl`
 - `prepared/tokenizer.json`
 - `prepared/axyron_domain_eval.jsonl`
-- `prepared/vps_preparation_report.json`
+- `prepared/vps_preparation_report.json` (included in the ZIP; records preparation details but intentionally omits the ZIP's own hash)
+- `vps_preparation_report.json` (outside the ZIP; records the final ZIP SHA-256 and byte size)
+
+The external report is the authoritative bundle-integrity record. Keeping the ZIP hash outside the ZIP avoids a self-referential archive hash and ensures the archived preparation report is not silently changed after the archive is created.
 
 A successful script run means only that CPU preparation and integrity checks completed. It does not certify legal rights, prove dataset quality, create model weights, or start GPU training.
 
