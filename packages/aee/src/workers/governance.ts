@@ -16,8 +16,8 @@ export interface AeeWorkerGovernedExecutor {
     actorId: string;
     nonce: string;
     workerId: string;
-    expected: AeeWorkerStatus;
-    next: AeeWorkerStatus;
+    expected: "registered" | "enabled" | "suspended";
+    next: "enabled" | "suspended" | "retired";
   }): Promise<void>;
   enqueue(input: {
     requestId: string;
@@ -49,8 +49,8 @@ export class AeeWorkerGovernance {
 
   async transition(input: AeeWorkerGovernanceRequest & {
     action: "worker_enable" | "worker_suspend" | "worker_retire";
-    expected: AeeWorkerStatus;
-    next: AeeWorkerStatus;
+    expected: "registered" | "enabled" | "suspended";
+    next: "enabled" | "suspended" | "retired";
     requestId: string;
     consumeNonce: string;
   }): Promise<void> {
