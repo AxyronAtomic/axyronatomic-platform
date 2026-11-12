@@ -50,6 +50,9 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
     _require(isinstance(bundle.get("backend"), str) and bool(bundle["backend"]), "rank_bundle_invalid_backend")
     _require(isinstance(bundle.get("strategy"), str) and bool(bundle["strategy"]), "rank_bundle_invalid_strategy")
     _require(_sha256(bundle.get("topology_fingerprint")), "rank_bundle_invalid_topology_fingerprint")
+    _require(bundle.get("complete") is True, "rank_bundle_incomplete_marker")
+    _require(_is_int(bundle.get("capture_protocol_version")) and bundle["capture_protocol_version"] == 1,
+             "rank_bundle_invalid_capture_protocol")
     snapshots = bundle.get("snapshots")
     _require(
         isinstance(snapshots, Sequence)
@@ -60,6 +63,8 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
 
     seen: set[int] = set()
     shared = ("step", "world_size", "backend", "strategy", "topology_fingerprint")
+    common_stream: tuple[str, str, str, int] | None = None
+    stream_presence: set[bool] = set()
     for snapshot in snapshots:
         _require(isinstance(snapshot, Mapping), "rank_snapshot_invalid")
         _require(snapshot.get("format") == RANK_SNAPSHOT_FORMAT, "rank_snapshot_unknown_format")
@@ -96,6 +101,7 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
 
         _integer_bytes(snapshot.get("data_generator_state"), "rank_snapshot_data_generator_missing")
         cursor = snapshot.get("stream_cursor")
+        stream_presence.add(cursor is not None)
         if cursor is not None:
             _require(isinstance(cursor, Mapping), "rank_snapshot_stream_cursor_invalid")
             for field in ("source_fingerprint", "stream_plan_hash", "tokenizer_hash"):
@@ -104,6 +110,12 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
                      "rank_snapshot_stream_invalid:sequence_length")
             _require(_is_int(cursor.get("windows_consumed")) and cursor["windows_consumed"] >= 0,
                      "rank_snapshot_stream_invalid:windows_consumed")
+            stream_identity = (cursor["source_fingerprint"], cursor["stream_plan_hash"], cursor["tokenizer_hash"], cursor["sequence_length"])
+            if common_stream is None:
+                common_stream = stream_identity
+            else:
+                _require(stream_identity == common_stream, "rank_bundle_stream_identity_mismatch")
 
     _require(seen == set(range(world_size)), "rank_bundle_incomplete_coverage")
+    _require(len(stream_presence) <= 1, "rank_bundle_stream_cursor_coverage_mismatch")
     return dict(bundle)
