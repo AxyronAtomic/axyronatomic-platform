@@ -98,9 +98,34 @@ class CompactManifestTests(unittest.TestCase):
             expected = hashlib.sha256(handle.read()).hexdigest()
         self.assertEqual(self.ingested["manifest"]["dataset"]["input_sha256"], expected)
 
+    def test_compact_split_digest_is_verified_before_first_record_is_yielded(self):
+        train_path = os.path.join(self.out_dir, self.ingested["manifest"]["splits"]["train"]["path"])
+        with open(train_path, "ab") as handle:
+            handle.write(b"tampered-after-first-record")
+        iterator = iter_compact_split(self.manifest_path, "train")
+        with self.assertRaisesRegex(ValueError, "compact_split_digest_mismatch:train"):
+            next(iterator)
+
+
     def test_ingest_rejects_boolean_seed(self):
         with self.assertRaisesRegex(ValueError, "compact_seed_must_be_integer"):
             ingest_jsonl_compact(self.input_path, os.path.join(self.td.name, "bad-seed"), seed=True)
+
+    def test_pipeline_config_rejects_invalid_numeric_types_and_non_finite_values(self):
+        from atomic_native.data_pipeline import DataPipelineConfig
+
+        invalid_configs = (
+            {"min_chars": True},
+            {"near_dup_shingle_size": 2.5},
+            {"max_near_dup_candidates": False},
+            {"near_dup_jaccard_threshold": float("nan")},
+            {"max_non_printable_ratio": float("inf")},
+        )
+        for values in invalid_configs:
+            with self.subTest(values=values):
+                with self.assertRaises(ValueError):
+                    DataPipelineConfig(**values).validate()
+
 
     def test_verifier_rejects_record_in_wrong_seeded_split(self):
         manifest = load_compact_manifest(self.manifest_path)
