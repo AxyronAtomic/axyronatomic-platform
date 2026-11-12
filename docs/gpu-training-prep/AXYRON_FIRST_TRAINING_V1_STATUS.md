@@ -486,3 +486,14 @@ Added six focused malformed-input cases to `test_rank_checkpoint_schema.py`. Tog
 **Boundary:** selection remains a pure pre-restore operation and is not wired into `torch_train.py`. It does not restore RNG/generator/stream cursors, and distributed resume remains blocked. All tests are authored only and have not been executed.
 
 **Progress accounting:** first-training experimental preparation advances from 92% to **93%** for strict runtime identity input validation and regression coverage. No training, GPU, VPS validation or deployment occurred.
+
+
+## Rank identity lookup independent of bundle array order (2026-11-12)
+
+A final source review found that `select_rank_snapshot` validated complete rank coverage but then selected `snapshots[rank]`. The bundle schema does not require the array to be ordered, so a valid reordered bundle could select the wrong process snapshot or fail its final rank check.
+
+Changed selection to locate exactly one validated snapshot whose explicit `rank` equals the current process rank. It now rejects zero or multiple matches instead of assuming positional ordering. Added a regression test that reverses the snapshot array and confirms rank 0 still receives rank 0's stream cursor.
+
+**Boundary:** this is a pure selection correctness fix. The helper remains unconnected to the trainer's restore path; model/optimizer/scheduler preflight and rank-local RNG/generator/stream-cursor restoration are still outstanding. DDP/FSDP resume remains blocked. Test authored, not executed.
+
+**Progress accounting:** first-training experimental preparation advances from 93% to **94%** for the explicit rank-identity lookup correction and regression coverage. No training, GPU, VPS validation or deployment occurred.
