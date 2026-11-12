@@ -14,6 +14,7 @@ export interface PostgresAeeWorkerReceipts {
     payload: Readonly<Record<string, unknown>>; owner: string; now?: Date; leaseMs?: number }): Promise<AeeWorkerReceiptClaim>;
   complete(lease: AeeWorkerReceiptLease, result?: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   release(lease: AeeWorkerReceiptLease, now?: Date): Promise<void>;
+  reapExpired(now?: Date): Promise<number>;
 }
 function stable(value: unknown): string {
   if (value === null || typeof value !== "object") {
@@ -94,6 +95,14 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
         if(r.rowCount!==1) throw new Error("stale_or_invalid_worker_receipt_lease");
         await c.query("COMMIT");
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
+    },
+    async reapExpired(now=new Date()) {
+      const n=time(now);
+      const r=await pool.query(
+        "UPDATE aee_worker_event_receipts SET lease_owner=NULL,lease_expires_at_ms=NULL,updated_at_ms=$1 WHERE status='processing' AND lease_expires_at_ms<=$1",
+        [n],
+      );
+      return r.rowCount??0;
     },
   };
 }
