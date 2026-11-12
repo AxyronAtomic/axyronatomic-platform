@@ -88,3 +88,20 @@ test("scheduler catalog rejects accessor-backed worker definitions without invok
   );
   assert.equal(invoked, false);
 });
+
+test("scheduler catalog rejects unknown teams, risks, capabilities and altered prohibitions", () => {
+  const valid = AEE_WORKERS[0]!;
+  const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
+  const invalidDefinitions = [
+    { ...valid, team: "unknown_team" },
+    { ...valid, risk: "unrestricted" },
+    { ...valid, capabilities: ["aee:root"] },
+    { ...valid, prohibited: ["infra:mutate"] },
+  ];
+  for (const definition of invalidDefinitions) {
+    assert.throws(
+      () => new AeeWorkerScheduler(fakeQueue, [definition as never]),
+      /invalid_worker_catalog/,
+    );
+  }
+});
