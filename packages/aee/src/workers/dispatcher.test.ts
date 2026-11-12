@@ -469,3 +469,66 @@ test("dispatcher rejects receipt leases bound to a different event, worker, or o
     assert.match(calls.retryError, /worker_receipt_lease_invalid_or_expired/);
   }
 });
+
+
+test("dispatcher rejects an outbox lease owned by another dispatcher", async () => {
+  const event = makeEvent({
+    team: "training_operations",
+    topic: "training.monitor.completed",
+  });
+  const calls = { acknowledged: 0, retried: 0, retryError: "" };
+  const invalidOutboxLease = {
+    id: "evt-1",
+    owner: "different-owner",
+    expiresAt: new Date("2035-01-01T00:01:00.000Z"),
+    fencingToken: 1,
+  };
+  const outbox = {
+    publish: async () => {},
+    claim: async () => [{ event, lease: invalidOutboxLease }],
+    acknowledge: async () => { calls.acknowledged += 1; },
+    retry: async (_lease: unknown, error: string) => {
+      calls.retried += 1;
+      calls.retryError = error;
+    },
+    reapExpired: async () => 0,
+    list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  const memoryStore = {
+    assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
+    put: async () => ({} as never),
+    get: async () => null,
+    list: async () => [],
+  };
+  const receipts = {
+    claim: async () => { throw new Error("receipt_must_not_be_claimed"); },
+    complete: async () => {},
+    release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  let handlerCalls = 0;
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox,
+    { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore,
+    receipts as never,
+    delivery as never,
+    async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30",
+    "training_operations",
+    "training.monitor.completed",
+    "aee:training:monitor",
+    async () => { handlerCalls += 1; },
+  );
+  const summary = await dispatcher.dispatchOnce("dispatcher-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(handlerCalls, 0);
+  assert.equal(calls.acknowledged, 0);
+  assert.match(calls.retryError, /worker_outbox_lease_invalid_or_expired/);
+});
