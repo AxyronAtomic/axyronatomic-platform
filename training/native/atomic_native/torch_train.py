@@ -387,6 +387,9 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
                               rank_snapshot_bundle=None):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     m = metrics if isinstance(metrics, dict) else {}
+    rank_snapshot_bundle_sha256 = (
+        sha256_text(stable_json(rank_snapshot_bundle)) if rank_snapshot_bundle is not None else None
+    )
     training_meta = {
         "precision": precision,
         "grad_accum_steps": int(grad_accum_steps),
@@ -434,6 +437,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "dataset_manifest_hash": training_meta.get("dataset_manifest_hash"),
         "dataset_state": dataset_state,
         "rank_snapshot_bundle": rank_snapshot_bundle,
+        "rank_snapshot_bundle_sha256": rank_snapshot_bundle_sha256,
         "metrics": metrics,
         "training": training_meta,
         "lineage": {
@@ -460,6 +464,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
             "has_rng_cuda": False,
             "scheduler_required": scheduler is not None,
             "grad_scaler_required": scaler is not None,
+            "has_rank_snapshot_bundle": rank_snapshot_bundle is not None,
         },
     }
     if include_rng:
@@ -510,9 +515,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "config_hash": config.config_hash(),
         "dataset_manifest_hash": payload.get("dataset_manifest_hash"),
         "dataset_state": payload.get("dataset_state"),
-        "rank_snapshot_bundle_sha256": (
-            sha256_text(stable_json(rank_snapshot_bundle)) if rank_snapshot_bundle is not None else None
-        ),
+        "rank_snapshot_bundle_sha256": rank_snapshot_bundle_sha256,
         "checkpoint_sha256": digest, "metrics": metrics, "lineage": payload["lineage"],
         "training": payload["training"], "authenticity": payload["authenticity"],
         "growth": payload["growth"],
