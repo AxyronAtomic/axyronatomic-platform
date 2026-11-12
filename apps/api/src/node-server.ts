@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { app } from "./app.ts";
 import { initState, closeState } from "./lib/state.ts";
+import { createApiAeeWorkerMaintenanceRunner } from "./lib/aee-worker-maintenance.ts";
 import {
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
@@ -16,7 +17,11 @@ async function main() {
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);
+  const workerMaintenance = runtime.mode === "postgres" && runtime.pg
+    ? createApiAeeWorkerMaintenanceRunner(runtime.pg)
+    : null;
   const server = serve({ fetch: app.fetch, port });
+  workerMaintenance?.start();
   console.log(`AXYRON ATOMIC API listening on http://localhost:${port}`);
 
   let shuttingDown = false;
@@ -24,14 +29,20 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`api_shutdown_started signal=${signal}`);
-    server.close(() => {
-      void closeState().then(() => {
-        console.log("api_shutdown_complete");
-        process.exit(0);
-      }).catch((error) => {
-        console.error("api_shutdown_failed", error);
-        process.exit(1);
+    void (async () => {
+      // Stop scheduling first and let the active pass settle before closing
+      // the PostgreSQL pool it uses.
+      await workerMaintenance?.stopAndWait();
+      await new Promise<void>((resolve, reject) => {
+        server.close((error?: Error) => error ? reject(error) : resolve());
       });
+      await closeState();
+    })().then(() => {
+      console.log("api_shutdown_complete");
+      process.exit(0);
+    }).catch((error) => {
+      console.error("api_shutdown_failed", error);
+      process.exit(1);
     });
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
