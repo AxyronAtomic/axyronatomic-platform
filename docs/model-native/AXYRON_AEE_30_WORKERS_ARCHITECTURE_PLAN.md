@@ -507,3 +507,20 @@ The following percentage is a conservative planning estimate for the **30-worker
 - **Validation: not yet established for the new work.** Source review and design documents are not runtime test evidence.
 
 Method: the 10% overall figure is a rounded, phase-weighted estimate across the nine delivery phases; it deliberately gives no implementation credit to unbuilt runtime, workers, scheduler, memory collaboration or distributed execution. It must be revised only when concrete phase gates are met.
+
+
+## 24. Composite adapter connection ownership audit — 2026-11-12
+
+A source-level trace of `packages/db/src/governance/sql-store.ts` and both AEE UoW adapters confirms why a service wrapper cannot provide atomicity:
+
+- SQLite GovernanceStore runs `BEGIN IMMEDIATE` on the supplied handle; SQLite AEE UoW opens its own dedicated connection to the same file and owns a separate transaction.
+- PostgreSQL GovernanceStore checks out a PoolClient per transaction; PostgreSQL AEE UoW independently checks out another PoolClient.
+- Both public factory APIs own transaction acquisition and do not expose transaction-bound repository builders. Calling one from the other's callback creates independent transactions.
+- The new composite contract is therefore not implementable safely by nesting current public factories.
+
+The required refactor is to extract internal repository builders that accept a caller-owned SQLite connection or PostgreSQL PoolClient, then construct a composite factory that begins/commits exactly once. Existing public factories should remain backward compatible. Add transaction-lifetime guards and prove all repositories use the same connection before migrating cycle writes.
+
+Detailed source findings, transaction requirements, migration constraints and the adapter acceptance matrix are recorded in `docs/model-native/AXYRON_AEE_COMPOSITE_ADAPTER_CONNECTION_AUDIT_2026-11-12.md`.
+
+**Status:** design seam clarified; no composite adapter, migration, service integration or runtime test is implemented. The authorization-to-domain crash window remains open and continues to block worker dispatch.
+
