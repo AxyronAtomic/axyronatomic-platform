@@ -1,0 +1,74 @@
+"""Source-level guardrails for rank snapshot checkpoint wiring.
+
+These tests verify call ordering and fail-closed resume policy only. They do
+not exercise torch.distributed collectives or prove crash-safe resume.
+"""
+import ast
+import pathlib
+import unittest
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "training" / "native" / "atomic_native" / "torch_train.py"
+TEXT = SOURCE.read_text(encoding="utf-8")
+TREE = ast.parse(TEXT)
+
+
+def find_function(name, parent= TREE):
+    for node in ast.walk(parent):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    raise AssertionError(f"function_not_found:{name}")
+
+
+def call_names(node):
+    return [
+        item.func.id if isinstance(item.func, ast.Name)
+        else item.func.attr if isinstance(item.func, ast.Attribute)
+        else ""
+        for item in ast.walk(node) if isinstance(item, ast.Call)
+    ]
+
+
+class RankCheckpointWiringTests(unittest.TestCase):
+    def test_capture_gather_and_bundle_validation_are_wired_in_order(self):
+        train = find_function("_train_native_impl")
+        save = find_function("save_checkpoint", train)
+        calls = call_names(save)
+        capture = calls.index("capture_rank_local_snapshot")
+        gather = calls.index("all_gather_objects")
+        validate = calls.index("validate_rank_snapshot_bundle")
+        model_gather = calls.index("gather_full_state_dict")
+        self.assertLess(capture, gather)
+        self.assertLess(gather, validate)
+        self.assertLess(validate, model_gather)
+
+    def test_validated_rank_bundle_is_forwarded_to_checkpoint_writer(self):
+        save = find_function("save_checkpoint", find_function("_train_native_impl"))
+        writer_calls = [
+            node for node in ast.walk(save)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "_save_training_checkpoint"
+        ]
+        self.assertEqual(len(writer_calls), 1)
+        keywords = {item.arg for item in writer_calls[0].keywords}
+        self.assertIn("rank_snapshot_bundle", keywords)
+
+    def test_rank_bundle_digest_is_bound_to_payload_and_manifest(self):
+        writer = find_function("_save_training_checkpoint")
+        names = set(call_names(writer))
+        self.assertIn("sha256_text", names)
+        self.assertIn("stable_json", names)
+        self.assertIn('"rank_snapshot_bundle_sha256"', TEXT)
+        self.assertIn('"rank_snapshot_bundle": rank_snapshot_bundle', TEXT)
+
+    def test_distributed_resume_remains_blocked(self):
+        guard = find_function("_validate_resume_topology")
+        source = ast.get_source_segment(TEXT, guard)
+        self.assertIn("distributed_resume_not_verified", source)
+        self.assertIn("NotImplementedError", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
