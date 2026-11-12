@@ -626,3 +626,16 @@ OK
 The next verification batch is to rerun the existing rank-checkpoint adapter and checkpoint-payload integrity suites against this exact revision, then inspect interrupted/resumed versus uninterrupted training equivalence. The latter remains unproven and distributed resume remains blocked.
 
 No training run or deployment was started.
+
+## VPS verification update — rank restore adapter and checkpoint integrity (2026-11-12)
+
+The user executed two additional suites on the VPS in the `axyron-native` environment:
+
+- `test_rank_checkpoint_torch_adapter.py`: **15/15 passed**.
+- `test_checkpoint_payload_integrity.py`: **6/6 passed**.
+
+Together with the previously recorded focused results (compact streaming 32/32, rank-checkpoint wiring 12/12, and NumPy RNG restore validation 2/2), the currently reported focused verification total is **67/67 passing tests** across these five suites. This is a sum of the reported suite runs, not a claim that the entire repository test suite has been run at this revision.
+
+**Scope and limits:** these tests cover adapter capture/preflight/restore behavior, source-level trainer wiring, streaming cursor logic, NumPy RNG payload rejection, and checkpoint manifest/payload integrity. They do not prove real interrupted-versus-uninterrupted training equivalence, restore behavior on physical CUDA hardware, or distributed resume. DDP/FSDP resume remains blocked. The first-training preparation estimate remains **98%**; actual new training remains **not started (0%)**.
+
+No training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
