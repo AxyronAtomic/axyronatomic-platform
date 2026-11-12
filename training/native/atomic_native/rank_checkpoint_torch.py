@@ -40,8 +40,12 @@ def _byte_list(value: Any) -> list[int]:
 
 def _numpy_state(np_module: Any) -> dict[str, Any]:
     algorithm, keys, position, has_gauss, cached_gaussian = np_module.random.get_state()
-    key_values = keys.tolist() if hasattr(keys, "tolist") else list(keys)
-    if not key_values or any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in key_values):
+    raw_keys = keys.tolist() if hasattr(keys, "tolist") else list(keys)
+    try:
+        key_values = [int(value) for value in raw_keys]
+    except (TypeError, ValueError, OverflowError) as error:
+        raise ValueError("rank_snapshot_numpy_rng_invalid") from error
+    if not key_values or any(value < 0 for value in key_values):
         raise ValueError("rank_snapshot_numpy_rng_invalid")
     return {
         "algorithm": str(algorithm),
