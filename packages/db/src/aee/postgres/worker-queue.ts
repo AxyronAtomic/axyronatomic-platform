@@ -74,7 +74,8 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       if (!definition.id.trim()) throw new Error("invalid_worker_id");
       await pool.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
-        team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms`,
+        team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
+        WHERE aee_workers.status IN ('registered','suspended')`,
       [definition.id, definition.team, encode(definition), status, timestamp]);
     },
     async registerWorkers(definitions, status = "registered", now = new Date()) {
