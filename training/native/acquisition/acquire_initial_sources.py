@@ -146,6 +146,86 @@ def acquire_gsm8k(out: Path) -> dict:
     }
 
 
+
+PYTHON_REPO_API = "https://api.github.com/repos/python/cpython"
+PYTHON_LICENSE = "https://github.com/python/cpython/blob/{revision}/Doc/license.rst"
+PYTHON_LICENSE_PAGE = "https://docs.python.org/3/license.html"
+
+
+def acquire_python_docs(out: Path) -> dict:
+    """Extract only explicitly Python-labelled documentation code blocks from a pinned CPython tree."""
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    def github_json(url: str) -> dict:
+        request = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(request, timeout=90) as response:
+            return json.loads(response.read())
+    commit = github_json(f"{PYTHON_REPO_API}/commits/ main".replace(" ", ""))
+    revision = commit.get("sha")
+    if not isinstance(revision, str) or len(revision) != 40:
+        raise ValueError("Could not resolve immutable CPython commit")
+    tree = github_json(f"{PYTHON_REPO_API}/git/trees/{revision}?recursive=1")
+    if tree.get("truncated"):
+        raise RuntimeError("CPython tree response is truncated; refusing incomplete extraction")
+    candidates = []
+    file_count = 0
+    for entry in tree.get("tree", []):
+        path = entry.get("path", "")
+        if entry.get("type") != "blob" or not path.startswith("Doc/") or not path.endswith(".rst"):
+            continue
+        file_count += 1
+        raw_url = f"https://raw.githubusercontent.com/python/cpython/{revision}/{path}"
+        source = fetch(raw_url).decode("utf-8", errors="replace")
+        # Files with explicit third-party/copyright notices are not ingested automatically.
+        suspicious = bool(re.search(r"(?i)(copyright|all rights reserved|third[- ]party|license notice)", source))
+        lines = source.splitlines()
+        i = 0
+        while i < len(lines):
+            match = re.match(r"^(\s*)\.\.\s+code-block::\s*python\s*$", lines[i], re.I)
+            if not match:
+                i += 1
+                continue
+            base_indent = len(match.group(1).expandtabs(8))
+            directive_line = i + 1
+            j = i + 1
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > base_indent):
+                j += 1
+            block_start = i + 1
+            while block_start < j and not lines[block_start].strip():
+                block_start += 1
+            if block_start >= j:
+                i = j
+                continue
+            code_indent = min(len(lines[k]) - len(lines[k].lstrip()) for k in range(block_start, j) if lines[k].strip())
+            code = "\n".join(line[code_indent:] if line.strip() else "" for line in lines[block_start:j]).strip()
+            end_line = j
+            if len(code) >= 80:
+                candidates.append({
+                    "id": f"cpython-doc-{hashlib.sha256((path+':'+str(directive_line)).encode()).hexdigest()[:20]}",
+                    "text": code,
+                    "source": "CPython official documentation Python code examples",
+                    "license": "PSF-2.0 AND 0BSD (code examples only; Python >= 3.8.6)",
+                    "provenance": f"https://github.com/python/cpython/blob/{revision}/{path}#L{directive_line}-L{end_line}",
+                    "authorization": PYTHON_LICENSE.format(revision=revision) + "; " + PYTHON_LICENSE_PAGE,
+                    "domain": "software_engineering",
+                    "group_id": f"cpython-doc-file-{path}",
+                    "review_status": "CANDIDATE_HUMAN_REVIEW_REQUIRED" if not suspicious else "CANDIDATE_BLOCKED_FILE_NOTICE_REVIEW",
+                })
+            i = j
+    target = out / "python_docs_examples_candidate.jsonl"
+    write_jsonl(target, candidates)
+    return {
+        "source": "python/cpython Doc/**/*.rst",
+        "revision": revision,
+        "scanned_rst_files": file_count,
+        "candidate_blocks": len(candidates),
+        "review_required_blocks": sum(r["review_status"] == "CANDIDATE_HUMAN_REVIEW_REQUIRED" for r in candidates),
+        "blocked_notice_blocks": sum(r["review_status"] == "CANDIDATE_BLOCKED_FILE_NOTICE_REVIEW" for r in candidates),
+        "candidate_jsonl": target.name,
+        "candidate_sha256": sha256(target.read_bytes()),
+        "license_scope": "Only Python code examples in documentation from Python 3.8.6 onward; PSF-2.0 and Zero-Clause BSD. File-level third-party/copyright indicators are flagged for manual review.",
+        "status": "STAGING_ONLY_NOT_APPROVED",
+    }
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True, help="Review staging directory; must not be the approved corpus directory")
@@ -158,7 +238,7 @@ def main() -> None:
         "format": "axyron-domain-source-staging-v1",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "warning": "Candidate snapshots only. Human legal, privacy, provenance and quality approval is required before conversion into the official corpus.",
-        "sources": [acquire_cisa(out), acquire_gsm8k(out)],
+        "sources": [acquire_cisa(out), acquire_gsm8k(out), acquire_python_docs(out)],
     }
     report_path = out / "acquisition_manifest.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
