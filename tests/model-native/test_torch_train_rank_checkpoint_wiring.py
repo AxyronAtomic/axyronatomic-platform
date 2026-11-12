@@ -121,6 +121,19 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertLess(preflight, loader)
         self.assertIn("stream_plan_hash: dataset_state.get(\"stream_plan_sha256\")", TEXT)
         self.assertIn("windows_consumed: dataset_state.get(\"windows_consumed\")", TEXT)
+    def test_stream_plan_and_cursor_validation_precede_checkpoint_mutation(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        plan = source.index("plan_balanced_streams(")
+        stored_plan_check = source.index("resume_stream_plan_mismatch")
+        preflight = source.index("_validate_resume_rank_snapshot_preflight(")
+        loader = source.index("load_training_checkpoint(")
+        self.assertLess(plan, stored_plan_check)
+        self.assertLess(stored_plan_check, preflight)
+        self.assertLess(preflight, loader)
+        self.assertIn("resume_stream_balanced_windows_mismatch", source)
+        self.assertIn("resume_windows_exceed_balanced_stream", source)
+
     def test_distributed_resume_remains_blocked(self):
         guard = find_function("_validate_resume_topology")
         source = ast.get_source_segment(TEXT, guard)
