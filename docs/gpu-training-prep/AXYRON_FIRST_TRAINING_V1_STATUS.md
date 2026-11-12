@@ -296,3 +296,12 @@ This confirms that merely strengthening the existing rank-0 checkpoint validator
 Until rank-indexed RNG, data-generator and stream-cursor checkpoint capture/restore is implemented, `_train_native_impl` now rejects **all distributed resume attempts** with `distributed_resume_not_verified`. Previously only FSDP resume was explicitly rejected, which left DDP resume able to restore rank 0's process RNG state on every rank and recreate rank-local data generators from their initial seeds. That behavior could silently repeat samples and was not reproducible.
 
 Single-process resume remains on the existing strict validation path. Two focused regression tests were added for the distributed rejection and single-process allowance. They are authored but have **not** been executed. This guard is intentionally conservative; distributed fresh training is not changed by this check.
+
+
+## Addendum — distributed resume guard integration trace (2026-11-12)
+
+A source trace of `training/native/atomic_native/torch_train.py` confirms that `_validate_resume_topology(resume, distributed_state)` is called in the resume path immediately before `load_training_checkpoint(...)`. Therefore a distributed resume request is rejected before checkpoint deserialization and before the loader mutates model, optimizer, scheduler or RNG state. The guard is conditional on both a non-empty resume path and `distributed_state.is_distributed`; fresh distributed training remains allowed by this guard.
+
+The current regression tests in `tests/model-native/test_phase11_torch.py` cover the helper's distributed rejection, single-process allowance, and the no-resume case. They do not yet exercise the full `_train_native_impl` resume path or assert that the checkpoint loader is never invoked after a distributed-resume rejection. Add an integration-level test that supplies a distributed state and resume path, spies on or replaces the checkpoint loader, and asserts the loader is not called. Also retain a fresh-distributed-training test so the safety guard cannot accidentally disable new distributed runs.
+
+This is a source-level ordering verification, not an executed test. Rank-local RNG/data-generator/stream-cursor checkpoint capture, collective gathering, topology fingerprints and restore remain unimplemented; DDP/FSDP resume must remain blocked until those pieces and CPU/Gloo fault/restart tests are complete.
