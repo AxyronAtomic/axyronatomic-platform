@@ -141,7 +141,7 @@ class RankCheckpointWiringTests(unittest.TestCase):
         begin = source.index("step_update_in_progress = True")
         optimizer_step = source.index("optimizer.step()")
         scheduler_step = source.index("scheduler.step()")
-        commit = source.index("step_update_in_progress = False")
+        commit = source.index("step_update_in_progress = False", scheduler_step)
         interrupt = source.index("except KeyboardInterrupt:")
         self.assertLess(begin, optimizer_step)
         self.assertLess(optimizer_step, scheduler_step)
