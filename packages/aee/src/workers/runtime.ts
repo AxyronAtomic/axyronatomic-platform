@@ -343,8 +343,19 @@ export class AeeWorkerRuntime {
     if (!worker) throw new Error("worker_not_found");
     const status = this.statuses.get(input.workerId)!;
     const leaseMs = input.leaseMs ?? this.options.defaultLeaseMs;
-    if (!(input.now instanceof Date) || !Number.isFinite(input.now.getTime())
-      || !Number.isSafeInteger(leaseMs) || leaseMs < 1) throw new Error("invalid_claim_window");
+    let nowMs: number;
+    try {
+      nowMs = Date.prototype.getTime.call(input.now);
+    } catch {
+      throw new Error("invalid_claim_window");
+    }
+    if (!Number.isFinite(nowMs) || !Number.isSafeInteger(leaseMs) || leaseMs < 1) {
+      throw new Error("invalid_claim_window");
+    }
+    const leaseEndMs = nowMs + leaseMs;
+    if (!Number.isFinite(leaseEndMs) || !Number.isSafeInteger(leaseEndMs)) {
+      throw new Error("invalid_claim_window");
+    }
 
     const candidates = [...this.tasks.values()]
       .filter((record) => record.status === "queued" && record.attempts < record.maxAttempts
@@ -357,11 +368,11 @@ export class AeeWorkerRuntime {
 
     for (const record of candidates) {
       const leaseExpiresAt = new Date(Math.min(
-        input.now.getTime() + leaseMs,
+        leaseEndMs,
         record.task.deadlineAt.getTime(),
       ));
       const decision = evaluateAeeWorkerAssignment({
-        worker, status, task: record.task, now: input.now, leaseExpiresAt,
+        worker, status, task: record.task, now: new Date(nowMs), leaseExpiresAt,
       });
       if (!decision.allowed) continue;
       if (this.fencingSequence >= Number.MAX_SAFE_INTEGER) {
@@ -370,7 +381,7 @@ export class AeeWorkerRuntime {
       const assignment: AeeWorkerAssignment = {
         taskId: record.task.id,
         workerId: input.workerId,
-        assignedAt: new Date(input.now),
+        assignedAt: new Date(nowMs),
         leaseExpiresAt,
         fencingToken: ++this.fencingSequence,
       };
@@ -420,16 +431,22 @@ export class AeeWorkerRuntime {
   }
 
   reapExpired(now: Date): number {
-    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_reap_time");
+    let nowMs: number;
+    try {
+      nowMs = Date.prototype.getTime.call(now);
+    } catch {
+      throw new Error("invalid_reap_time");
+    }
+    if (!Number.isFinite(nowMs)) throw new Error("invalid_reap_time");
     let reaped = 0;
     for (const record of this.tasks.values()) {
       if (record.status !== "leased" || !record.assignment
-        || record.assignment.leaseExpiresAt.getTime() > now.getTime()) continue;
+        || record.assignment.leaseExpiresAt.getTime() > nowMs) continue;
       record.assignment = null;
-      record.lastError = record.task.deadlineAt.getTime() <= now.getTime()
+      record.lastError = record.task.deadlineAt.getTime() <= nowMs
         ? "task_deadline_expired" : "lease_expired";
       record.status = record.attempts >= record.maxAttempts
-        || record.task.deadlineAt.getTime() <= now.getTime() ? "dead_letter" : "queued";
+        || record.task.deadlineAt.getTime() <= nowMs ? "dead_letter" : "queued";
       reaped += 1;
     }
     return reaped;
