@@ -283,8 +283,24 @@ def build_readiness_report(
     if gpu_memory_gb is None and required_memory_gb is None:
         checks.append(_check("gpu_memory_fit", False, "gpu", True, "GPU memory requirements must be measured before training.", measured_gb=gpu_memory_gb, required_gb=required_memory_gb))
     elif gpu_memory_gb is not None and required_memory_gb is not None:
-        ok = float(gpu_memory_gb) >= float(required_memory_gb)
-        checks.append(_check("gpu_memory_fit", ok, "gpu", True, "Available GPU memory must meet the model/training requirement.", measured_gb=float(gpu_memory_gb), required_gb=float(required_memory_gb)))
+        values_valid = all(
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and 0 < float(value) < float("inf")
+            and float(value) == float(value)
+            for value in (gpu_memory_gb, required_memory_gb)
+        )
+        if values_valid:
+            measured = float(gpu_memory_gb)
+            required = float(required_memory_gb)
+            ok = measured >= required
+            detail = "Available GPU memory must meet the model/training requirement."
+        else:
+            measured = gpu_memory_gb
+            required = required_memory_gb
+            ok = False
+            detail = "Measured and required GPU memory must be finite positive numbers; booleans are invalid."
+        checks.append(_check("gpu_memory_fit", ok, "gpu", True, detail, measured_gb=measured, required_gb=required))
     else:
         checks.append(_check("gpu_memory_fit", False, "gpu", True, "Both measured and required GPU memory are needed for a valid fit check.", measured_gb=gpu_memory_gb, required_gb=required_memory_gb))
 
