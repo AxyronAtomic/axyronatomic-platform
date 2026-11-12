@@ -614,6 +614,8 @@ def _read_verified_payload(path):
     step = payload.get("step")
     if not isinstance(step, int) or isinstance(step, bool) or step < 0:
         raise ValueError("invalid_checkpoint_step")
+    if rank_bundle is not None and rank_bundle.get("step") != step:
+        raise ValueError("checkpoint_rank_snapshot_step_mismatch")
     for field in ("tokenizer_hash", "corpus_hash"):
         value = payload.get(field)
         if not isinstance(value, str) or len(value) != 64 or any(char not in "0123456789abcdef" for char in value.lower()):
