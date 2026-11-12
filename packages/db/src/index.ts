@@ -14,7 +14,7 @@ export { createPostgresAeeUnitOfWorkFactory, type PostgresAeeUnitOfWorkFactory }
 export { createSqliteGovernanceStore, createPostgresGovernanceStore, createPostgresGovernanceTransaction, GovernanceStoreError, type GovernanceStoreErrorCode } from "./governance/sql-store.ts";
 export { createSqliteAeeWorkerQueue, type SqliteAeeWorkerQueue, type DurableWorkerTaskRecord, type DurableWorkerTaskStatus } from "./aee/sqlite/worker-queue.ts";
 
-export { createPostgresAeeWorkerQueue, type PostgresAeeWorkerQueue } from "./aee/postgres/worker-queue.ts";
+export { createPostgresAeeWorkerQueue, transitionPostgresAeeWorkerStatusInTransaction, type PostgresAeeWorkerQueue } from "./aee/postgres/worker-queue.ts";
 export { createPostgresAeeOutbox, type PostgresAeeOutbox, type AeeOutboxEvent, type AeeOutboxLease, type AeeOutboxStatus } from "./aee/postgres/outbox.ts";
 
 export { createPostgresAeeWorkerEventCoordinator } from "./aee/postgres/worker-events.ts";
