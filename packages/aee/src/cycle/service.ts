@@ -352,6 +352,32 @@ export class CycleService {
     return { cycle: updated, transition: publicTransition(transition), idempotent: false, output: publicTransition(transition).output };
   }
 
+  async validateControl(input: {
+    cycleId: string; actorId: string; reason: string; idempotencyKey: string;
+  }, action: "cycle_pause" | "cycle_resume" | "cycle_cancel"): Promise<void> {
+    const cycleId = requiredString(input.cycleId, "cycle_id", 1, 200);
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const reason = requiredString(input.reason, "reason", 3, 500);
+    const idempotencyKey = requiredString(input.idempotencyKey, "idempotency_key", 8, 200);
+    await this.store.transaction(async (tx) => {
+      const cycle = await tx.getCycle(cycleId);
+      if (!cycle) throw new CycleError("cycle_not_found");
+      await this.assertActor(tx, cycle, actorId);
+      const stepKey = `control:${idempotencyKey}`;
+      const requestHash = hashCanonical({ cycleId, actorId, action, reason });
+      const prior = await tx.findCycleTransition(cycleId, stepKey);
+      if (prior) {
+        if (prior.actor !== actorId) throw new CycleError("actor_not_allowed");
+        if (prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== action) {
+          throw new CycleError("idempotency_conflict");
+        }
+        return;
+      }
+      if (terminal(cycle)) throw new CycleError("cycle_terminal");
+      if (action === "cycle_resume" && cycle.status !== "paused") throw new CycleError("invalid_transition");
+    });
+  }
+
   async pause(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
     return this.control(input, "paused", "cycle_pause");
   }
@@ -423,7 +449,6 @@ export class CycleService {
         return cycle;
       }
       if (terminal(cycle)) throw new CycleError("cycle_terminal");
-      if (status === "paused" && cycle.status === "paused") return cycle;
       if (status === "active" && cycle.status !== "paused") throw new CycleError("invalid_transition");
       await this.recordTransition(tx, cycle, stepKey, cycle.state, cycle.state, "control", "atomic_core", actorId, reason, {
         [action]: true, _cycleControlRequestHash: requestHash, _cycleControlAction: action,
