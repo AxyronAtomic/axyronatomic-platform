@@ -7,8 +7,10 @@
 
 The native AEE is still under construction. Its components are local, approval-gated primitives; they do not constitute a fully autonomous or production-ready system.
 
-- Core orchestration, memory and research have initial controlled primitives.
-- Learning proposals require approved, provenance-bound memory/research sources and explicit operator review.
+- Core orchestration has a deterministic work-queue planner and contract-backed API core.
+- Memory, research and learning have local, provenance-bound, approval-gated implementations.
+- Optimization has a local constrained campaign planner and cost-aware ranking; it does not execute a search.
+- PostgreSQL and SQLite both implement the AEE persistence contract.
 - Dataset candidate manifests now bind an approved Learning proposal to source IDs, revisions, rights states and evidence hashes. Their SHA-256 digest is immutable; candidate approval revalidates every source and requires a separate operator approval.
 - Dataset candidates are **provenance manifests only**. They do not copy text, create a training corpus, export examples, launch training or modify weights.
 - Experiment, validation/evaluation, evolution and recovery controls remain local and approval-gated.

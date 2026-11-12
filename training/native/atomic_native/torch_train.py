@@ -397,6 +397,7 @@ def _save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer
         "learning_rate": float(learning_rate if learning_rate is not None else m.get("learning_rate_config", m.get("learning_rate", 0.0)) or 0.0),
         "dataset_manifest_hash": dataset_manifest_hash or m.get("dataset_manifest_hash"),
         "scheduler_total_steps": scheduler_total_steps,
+        "total_steps": scheduler_total_steps,
         "corpus_verified": bool(corpus_verified),
         "attention_backend_requested": getattr(model, "attention_backend_requested", None),
         "attention_backend_selected": getattr(model, "attention_backend_selected", None),
@@ -520,12 +521,22 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
                              grad_accum_steps=1, warmup_steps=0, scheduler_type="cosine",
                              max_grad_norm=1.0, min_lr_ratio=0.1, include_rng=True,
                              grad_checkpointing=None, batch_size=None, learning_rate=None, dataset_manifest_hash=None,
-                             dataset_state=None, scheduler_total_steps=None, **kwargs):
-    """Public low-level checkpoint save. It cannot mark a corpus as verified."""
+                             dataset_state=None, scheduler_total_steps=None, total_steps=None, **kwargs):
+    """Public low-level checkpoint save. It cannot mark a corpus as verified.
+
+    ``total_steps`` is accepted as the historical name of the scheduler horizon
+    and is stored alongside ``scheduler_total_steps`` for backward compatibility.
+    """
     if "corpus_verified" in kwargs:
         raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
     if kwargs:
         raise TypeError(f"save_training_checkpoint_got_unexpected_arguments:{','.join(sorted(kwargs))}")
+    if total_steps is not None:
+        if (not isinstance(total_steps, int) or isinstance(total_steps, bool) or total_steps < 1):
+            raise ValueError("invalid_total_steps")
+        if scheduler_total_steps is not None and scheduler_total_steps != total_steps:
+            raise ValueError("conflicting_total_steps_and_scheduler_total_steps")
+        scheduler_total_steps = total_steps
     return _save_training_checkpoint(
         path, model, optimizer, step=step, config=config, tokenizer_hash=tokenizer_hash,
         corpus_hash=corpus_hash, metrics=metrics, scheduler=scheduler, scaler=scaler,
@@ -683,6 +694,20 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
                 if strict_resume:
                     raise ValueError(f"resume_training_config_mismatch:{key}:expected={stored_training[key]}:got={training_config[key]}")
                 recovery_warnings.append(f"training_config_mismatch:{key}")
+        # Scheduler horizon is critical for reproducible LR schedules, but older
+        # checkpoints stored it as scheduler_total_steps instead of total_steps.
+        if "total_steps" in training_config:
+            stored_total = stored_training.get("total_steps", stored_training.get("scheduler_total_steps"))
+            if stored_total is not None and stored_total != training_config["total_steps"]:
+                if strict_resume:
+                    raise ValueError(
+                        f"resume_training_config_mismatch:total_steps:expected={stored_total}:got={training_config['total_steps']}"
+                    )
+                recovery_warnings.append("training_config_mismatch:total_steps")
+            elif stored_total is None:
+                # Legacy checkpoints may not have recorded the horizon. The
+                # scheduler state itself still has to load successfully.
+                recovery_warnings.append("training_config_missing_in_checkpoint:total_steps")
         for required in critical_keys:
             if required in training_config and required not in stored_training:
                 if strict_resume:

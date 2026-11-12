@@ -158,7 +158,7 @@ class DistributedStreamingTests(unittest.TestCase):
         self.td = tempfile.TemporaryDirectory()
         path = os.path.join(self.td.name, "docs.jsonl")
         with open(path, "w", encoding="utf-8") as handle:
-            for index in range(30):
+            for index in range(120):
                 handle.write(json.dumps(_row(index), ensure_ascii=False) + "\n")
         corpus = os.path.join(self.td.name, "corpus")
         ingest_jsonl_compact(path, corpus, seed=5)

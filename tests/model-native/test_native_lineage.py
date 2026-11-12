@@ -29,7 +29,9 @@ class NativeLineageTests(unittest.TestCase):
                     self.assertNotIn(token, source)
         with open(os.path.join(package, "torch_model.py"), encoding="utf-8") as handle:
             model_source = handle.read()
-        self.assertIn("torch.manual_seed(config.seed)", model_source)
+        self.assertIn("manual_seed(config.seed)", model_source)
+        self.assertIn("get_rng_state", model_source)
+        self.assertIn("set_rng_state", model_source)
         self.assertIn("nn.init.normal_", model_source)
         self.assertIn("self.native_random_init = True", model_source)
 

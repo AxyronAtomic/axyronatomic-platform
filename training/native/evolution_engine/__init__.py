@@ -44,6 +44,12 @@ from .research import (
 from .recovery import (
     CheckpointStatus, RecoveryAction, RecoveryPlan, plan_recovery,
 )
+from .optimization import (
+    OptimizationCampaign, OptimizationCandidate, OptimizationCandidateError,
+    OptimizationEngine, OptimizationError, OptimizationMeasurement,
+    OptimizationPolicy, OptimizationPolicyError, OptimizationTrial,
+    RankedTrial,
+)
 
 __all__ = [
     "MODEL_NAME", "EVOLUTION_ENGINE_NAME", "MODEL_ID",
@@ -68,6 +74,10 @@ __all__ = [
     "EvidenceClaims", "SignedEvidence", "VerifiedEvidence",
     "EvidenceVerificationError", "sign_evidence", "verify_evidence",
     "CheckpointStatus", "RecoveryAction", "RecoveryPlan", "plan_recovery",
+    "OptimizationEngine", "OptimizationPolicy", "OptimizationCandidate",
+    "OptimizationCampaign", "OptimizationTrial", "OptimizationMeasurement",
+    "OptimizationError", "OptimizationPolicyError", "OptimizationCandidateError",
+    "RankedTrial",
     "ResearchRegistry", "ResearchRecord", "ResearchReview", "ResearchError",
     "ResearchNotFoundError", "ResearchRevisionConflictError", "ResearchRightsError",
     "MemoryStore", "MemoryEntry", "MemoryEvent", "MemoryStatus",

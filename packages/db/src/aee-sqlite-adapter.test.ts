@@ -128,9 +128,10 @@ test("SQLite AEE keyset pagination is stable for equal timestamps", async () => 
   }
 });
 
-test("SQLite AEE memory version writes fail closed until the unique index exists", async () => {
+test("SQLite AEE memory version writes fail closed if the unique index is absent", async () => {
   const env = setup();
   try {
+    env.sqlite.exec("DROP INDEX IF EXISTS aee_memory_version_uniq");
     await assert.rejects(env.factory.withTransaction(async (uow) => {
       await uow.memory.createNextVersion({
         id: "memory-1", namespace: "test", kind: "note", key: "one",
@@ -149,9 +150,6 @@ test("SQLite AEE memory version writes fail closed until the unique index exists
 test("SQLite AEE memory version allocation is serialized and checks expected versions", async () => {
   const env = setup();
   try {
-    env.sqlite.exec(`CREATE UNIQUE INDEX aee_memory_version_unique
-      ON aee_memory_items(namespace, kind, key, version)`);
-
     const secondSource = createDb(env.dbPath);
     const secondFactory = createSqliteAeeUnitOfWorkFactory(secondSource.sqlite);
     try {

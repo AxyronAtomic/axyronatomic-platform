@@ -5,14 +5,16 @@ import {
   resolveDbMode,
   closeDbRuntime,
   createSqliteAeeUnitOfWorkFactory,
+  createPostgresAeeUnitOfWorkFactory,
   type DbRuntime,
+  type PostgresAeeUnitOfWorkFactory,
   type SqliteAeeUnitOfWorkFactory,
 } from "@axyron/db";
 
 let runtime: DbRuntime | null = null;
 let initPromise: Promise<DbRuntime> | null = null;
 let sqliteState: ReturnType<typeof createDb> | null = null;
-let aeeUnitOfWorkFactory: SqliteAeeUnitOfWorkFactory | null = null;
+let aeeUnitOfWorkFactory: SqliteAeeUnitOfWorkFactory | PostgresAeeUnitOfWorkFactory | null = null;
 let runtimeManagedByDbRuntime = false;
 let closePromise: Promise<void> | null = null;
 
@@ -46,18 +48,19 @@ export async function initState(): Promise<DbRuntime> {
   }
 }
 
-export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory {
+export function getAeeUnitOfWorkFactory(): SqliteAeeUnitOfWorkFactory | PostgresAeeUnitOfWorkFactory {
   if (closePromise) throw new Error("database_runtime_closing");
   if (!runtime) {
-    const mode = resolveDbMode(process.env as any);
-    if (mode === "postgres") throw new Error("aee_postgres_adapter_not_implemented");
     throw new Error("database_runtime_not_initialized");
   }
-  if (runtime.mode === "postgres") throw new Error("aee_postgres_adapter_not_implemented");
-  if (!runtime.sqlite) throw new Error("aee_sqlite_runtime_unavailable");
-  if (!aeeUnitOfWorkFactory) {
-    aeeUnitOfWorkFactory = createSqliteAeeUnitOfWorkFactory(runtime.sqlite);
+  if (aeeUnitOfWorkFactory) return aeeUnitOfWorkFactory;
+  if (runtime.mode === "postgres") {
+    if (!runtime.pg) throw new Error("aee_postgres_pool_unavailable");
+    aeeUnitOfWorkFactory = createPostgresAeeUnitOfWorkFactory(runtime.pg);
+    return aeeUnitOfWorkFactory;
   }
+  if (!runtime.sqlite) throw new Error("aee_sqlite_runtime_unavailable");
+  aeeUnitOfWorkFactory = createSqliteAeeUnitOfWorkFactory(runtime.sqlite);
   return aeeUnitOfWorkFactory;
 }
 

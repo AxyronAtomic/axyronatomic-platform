@@ -1,9 +1,9 @@
-ARG CUDA_BASE_IMAGE=nvidia/cuda:12.6.3-cudnn-devel-ubuntu24.04
+ARG CUDA_BASE_IMAGE=nvidia/cuda:12.9.1-cudnn-devel-ubuntu24.04
 FROM ${CUDA_BASE_IMAGE}
 
 ARG GIT_SHA=unknown
 ARG TORCH_VERSION=2.14.1
-ARG TORCH_CUDA_VERSION=12.6
+ARG TORCH_CUDA_VERSION=12.8
 
 LABEL org.opencontainers.image.title="axyron-atomic-native-training"
 LABEL org.opencontainers.image.revision="${GIT_SHA}"

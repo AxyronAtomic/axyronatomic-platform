@@ -51,10 +51,10 @@ The existing AEE implementation audit and source inspection establish the follow
 | Engine | Current state | Completion gap |
 |---|---|---|
 | Core | Partial | No integrated coordinator, dependency graph, lifecycle supervisor or end-to-end cycle |
-| Memory | Not implemented | No persistent episodic/semantic memory, provenance, retrieval, retention or deletion/expiry policy |
-| Learning | Partial | Trainer exists; no validated feedback-to-learning-plan loop or continual-learning/forgetting controls |
-| Research | Not implemented | No source-grounded research pipeline, provenance/citation capture, licensing checks or human review |
-| Optimization | Partial | Context/depth growth exists; no constrained architecture/hyperparameter search controller |
+| Memory | Local implementation | Provenance-bound persistent memory, immutable events, approval/revocation, retrieval, retention and expiry exist; no distributed service or backup/restore drill |
+| Learning | Local implementation | Approval-gated proposals from approved memory/research sources exist; no continual-learning/forgetting validation |
+| Research | Local implementation | Source-grounded registry with excerpt hashes, rights/authorization review and approved-only retrieval exists; no automated collection or source-authenticity verification |
+| Optimization | Local planner | Deterministic bounded/cost-capped campaign planning and cost-aware ranking exist; no search executor or automatic experiment approval |
 | Training | Partial | Local trainer and manual T4 workflow exist; no verified cloud worker, job supervision or GPU campaign |
 | Experiment | Partial | Deterministic specs, lifecycle and local SQLite registry exist; no scheduler/queue integration |
 | Evaluation | Partial | Validation policy/comparison exists; benchmark coverage, trusted report producer and signed evidence are missing |
@@ -63,14 +63,30 @@ The existing AEE implementation audit and source inspection establish the follow
 
 **Conclusion:** do not describe the AEE as fully autonomous or self-improving yet. The implemented components are useful controlled building blocks, not a complete autonomous system.
 
+## Progress after this audit (2026-11-12)
+
+- The AEE now has local Memory, Research and Learning implementations with provenance, rights review and approval revalidation.
+- A local Optimization Engine plans deterministic, bounded, cost-capped campaigns and ranks measured trials by objective per cost unit; it does not execute them.
+- AEE persistence now supports PostgreSQL in addition to SQLite: transactional unit of work, serializable isolation, guarded core-state updates, concurrent-safe memory versioning, keyset pagination and a unique memory-version migration.
+- The API runtime selects the PostgreSQL adapter instead of failing with `aee_postgres_adapter_not_implemented`.
+- Focused PostgreSQL integration tests and the full Python and Node test suites pass locally.
+- The integrated ten-engine autonomous cycle, production authorization service, enforced independent evidence verification, real GPU campaign and release evidence are still absent.
+
+### Four unresolved production gaps
+
+1. **Integrated autonomous cycle — NOT IMPLEMENTED.** No production scheduler/state machine coordinates all ten engines end to end.
+2. **Production authorization — NOT IMPLEMENTED.** No scoped, expiring, replay-protected authorization service with full decision audit.
+3. **Independent evidence verification — NOT IMPLEMENTED.** No mandatory independent provenance/signature verification before promotion or release.
+4. **GPU training and model release — NOT VERIFIED / NOT PERFORMED.** No real GPU campaign, weight publication, deployment or production validation.
+
 ## Priority implementation sequence
 
 1. **Freeze architecture decisions:** write ADRs for positional encoding, normalization, attention, FFN, weight tying, initialization/scaling, parameter-count accounting and target parameter tiers. Compare small random-initialized configurations before selecting a final architecture.
 2. **Harden tokenizer and data pipeline:** add large-corpus throughput/memory benchmarks, tokenizer round-trip/property tests, corpus source/license/permission review workflow, near-duplicate detection and reproducible dataset manifests. Never infer permission from public availability or a license label alone.
 3. **Complete native architecture growth:** support and test width, head count, FFN and vocabulary/tokenizer evolution with explicit tensor-mapping rules, optimizer reset policy, preservation tests and lineage manifests. If a transformation cannot preserve semantics, require a new independent random-initialized experiment rather than pretending continuity.
 4. **Establish measured training strategy:** benchmark memory, throughput, loss curves and checkpoint recovery on approved hardware at progressively larger sizes. Separate parameter, optimizer, activation and communication costs. Do not promise feasibility at 250B until a distributed training design is implemented and measured. The existing 10B preset is only an intermediate scaling experiment.
-5. **Implement Memory Engine:** start with a local, typed, provenance-bound store for experiment observations and approved lessons—not hidden model-weight updates. Add retention/deletion, access controls, retrieval evaluation and immutable event history.
-6. **Implement Research Engine:** source-grounded task records with URLs/references, captured excerpts/hashes, license/authorization status, confidence, review status and explicit prohibition on unreviewed research entering training data.
+5. **Harden Memory Engine:** the local provenance-bound store, immutable events, approval/revocation, retention and retrieval now exist. Add retrieval-quality evaluation, encrypted storage, access-control review and tested backup/restore.
+6. **Harden Research Engine:** source-grounded records, excerpt hashes, rights/authorization review and approved-only retrieval now exist. Add automated collection, citation-quality scoring and source-authenticity checks before scaling intake.
 7. **Implement the Core Orchestrator:** connect the ten engines through typed contracts and an explicit state machine. Keep proposal, approval, execution, evaluation, promotion and release as distinct states.
 8. **Harden evidence and permissions:** signed evidence bundles, trusted report verification, authenticated scoped execution grants, expiry/replay protection and independent checkpoint verification.
 9. **Complete Evaluation and Recovery:** versioned domain benchmarks for software engineering, defensive cybersecurity and reasoning; adversarial/safety suites; isolated final test set; recovery drills and verified rollback.

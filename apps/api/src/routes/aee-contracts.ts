@@ -10,9 +10,6 @@ aeeContracts.use("*", requireAuth, requireAdmin);
 
 function unavailableResponse(c: any, error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
-  if (message === "aee_postgres_adapter_not_implemented") {
-    return c.json({ ok: false, error: message, persistence: "postgres", retryable: false }, 503);
-  }
   if (message === "aee_core_disabled") {
     return c.json({ ok: false, error: message }, 409);
   }
@@ -76,6 +73,6 @@ aeeContracts.get("/summary", async (c) => {
 aeeContracts.get("/persistence", (c) => c.json({
   ok: true,
   adapter: isPostgresRuntime() ? "postgres" : "sqlite",
-  available: !isPostgresRuntime(),
-  reason: isPostgresRuntime() ? "aee_postgres_adapter_not_implemented" : "sqlite_contract_adapter_available",
+  available: true,
+  reason: isPostgresRuntime() ? "postgres_contract_adapter_available" : "sqlite_contract_adapter_available",
 }));

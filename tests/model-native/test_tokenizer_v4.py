@@ -215,7 +215,7 @@ class TokenizerV4BoundedMemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             src = os.path.join(td, "docs.jsonl")
             with open(src, "w", encoding="utf-8") as h:
-                for i in range(40):
+                for i in range(120):
                     h.write(json.dumps({
                         "id": f"d{i}", "text": f"document {i} authorized text for tokenizer " + "x" * 20,
                         "source": "s", "license": "CC-BY-4.0", "provenance": "p", "authorization": "record:fixture-permission"

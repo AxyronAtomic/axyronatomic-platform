@@ -240,7 +240,7 @@ class NativeArchitectureTests(unittest.TestCase):
         ):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaisesRegex(ValueError, error):
-                    model.generate(ids, **kwargs)
+                    model.generate(prompt, **kwargs)
 
 
 class NativeResourceTests(unittest.TestCase):
