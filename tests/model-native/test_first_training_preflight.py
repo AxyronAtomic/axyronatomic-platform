@@ -53,7 +53,7 @@ class FirstTrainingPreflightTests(unittest.TestCase):
             self.assertFalse(result["pytorch_installed"])
             self.assertEqual(result["pytorch_error"], "pytorch_not_installed")
             self.assertFalse(result["safety"]["training_started"])
-            self.assertFalse(result["safety"]["read_only"] is False)
+            self.assertTrue(result["safety"]["read_only"])
             self.assertFalse(output_path.exists())
 
 
