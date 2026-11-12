@@ -235,7 +235,18 @@ test("suspended cycle creators cannot advance, pause, resume or cancel", async (
     (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
   );
   await assert.rejects(
+    service.resume({ cycleId: cycle.id, actorId: creator, reason: "suspended actor" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
+  );
+  await assert.rejects(
     service.cancel({ cycleId: cycle.id, actorId: creator, reason: "suspended actor" }),
+    (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
+  );
+  await assert.rejects(
+    service.create({
+      actorId: creator, idempotencyKey: "cycle-suspended-creator-01",
+      maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+    }),
     (error: unknown) => error instanceof CycleError && error.code === "actor_not_allowed",
   );
 });
