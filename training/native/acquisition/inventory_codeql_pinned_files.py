@@ -99,7 +99,8 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": root.get("sha"), "tree_truncated": False,
-        "tree_entry_count": len(entries),\n        "subtree_count": len(visited_trees),
+        "tree_entry_count": len(entries),
+        "subtree_count": len(visited_trees),
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
