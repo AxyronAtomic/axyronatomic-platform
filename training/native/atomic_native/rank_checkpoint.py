@@ -127,3 +127,37 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
     _require(seen == set(range(world_size)), "rank_bundle_incomplete_coverage")
     _require(len(stream_presence) <= 1, "rank_bundle_stream_cursor_coverage_mismatch")
     return dict(bundle)
+
+
+def select_rank_snapshot(
+    bundle: object,
+    *,
+    rank: int,
+    world_size: int,
+    backend: str,
+    strategy: str,
+    topology_fingerprint: str,
+    step: int,
+) -> dict:
+    """Return one local rank snapshot only when runtime identity matches exactly.
+
+    This is a pure pre-restore guard. It deliberately does not apply RNG state,
+    touch a data iterator, or make distributed resume available by itself.
+    """
+    validated = validate_rank_snapshot_bundle(bundle)
+    expected = {
+        "world_size": world_size,
+        "backend": backend,
+        "strategy": strategy,
+        "topology_fingerprint": topology_fingerprint,
+        "step": step,
+    }
+    for field, value in expected.items():
+        if validated.get(field) != value:
+            raise ValueError(f"rank_bundle_runtime_mismatch:{field}")
+    if not _is_int(rank) or rank < 0 or rank >= world_size:
+        raise ValueError("rank_bundle_runtime_invalid_rank")
+    snapshot = validated["snapshots"][rank]
+    if snapshot.get("rank") != rank:
+        raise ValueError("rank_bundle_runtime_rank_mismatch")
+    return dict(snapshot)
