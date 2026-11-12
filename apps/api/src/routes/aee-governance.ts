@@ -379,6 +379,10 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(await c.req.json());
     const { cycle, authorization } = await services();
+    await cycle.validateControl({
+      cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
+      idempotencyKey: body.authorizationRequestId,
+    }, "cycle_pause");
     await consumeCycleControlAuthorization({
       authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
       nonce: body.authorizationNonce, action: "cycle_pause",
@@ -400,6 +404,10 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(await c.req.json());
     const { cycle, authorization } = await services();
+    await cycle.validateControl({
+      cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
+      idempotencyKey: body.authorizationRequestId,
+    }, "cycle_resume");
     await consumeCycleControlAuthorization({
       authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
       nonce: body.authorizationNonce, action: "cycle_resume",
@@ -421,6 +429,10 @@ aeeGovernance.post("/cycles/:id/cancel", async (c) => {
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(await c.req.json());
     const { cycle, authorization } = await services();
+    await cycle.validateControl({
+      cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
+      idempotencyKey: body.authorizationRequestId,
+    }, "cycle_cancel");
     await consumeCycleControlAuthorization({
       authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
       nonce: body.authorizationNonce, action: "cycle_cancel",
