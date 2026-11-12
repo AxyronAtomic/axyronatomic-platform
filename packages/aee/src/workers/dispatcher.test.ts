@@ -129,8 +129,12 @@ test("dispatcher rejects a worker route when its required capability is missing"
     completeAndAcknowledge: async () => {},
     acknowledgeCompletedAndAcknowledge: async () => {},
   };
+  let authorizationCalls = 0;
   const dispatcher = new AeeWorkerEventDispatcher(
-    outbox, {}, memoryStore, receipts as never, delivery as never, async () => true,
+    outbox, {}, memoryStore, receipts as never, delivery as never, async () => {
+      authorizationCalls += 1;
+      return true;
+    },
   );
   dispatcher.registerForWorker(
     "worker-30", "training_operations", "training.monitor.completed",
@@ -139,6 +143,7 @@ test("dispatcher rejects a worker route when its required capability is missing"
   const summary = await dispatcher.dispatchOnce("capability-denial-test");
   assert.equal(summary.retried, 1);
   assert.equal(receiptClaims, 0);
+  assert.equal(authorizationCalls, 0);
   assert.equal(handlerCalls, 0);
   assert.match(calls.retryError, /worker_memory_capability_denied/);
 });
