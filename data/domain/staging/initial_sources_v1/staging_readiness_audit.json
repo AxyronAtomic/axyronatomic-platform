@@ -1,0 +1,127 @@
+{
+  "format": "axyron-domain-staging-audit-v1",
+  "created_at_utc": "2026-11-12T22:41:44.383401+00:00",
+  "mode": "READ_ONLY_NO_APPROVAL_NO_PROMOTION_NO_TRAINING",
+  "staging_dir": "/home/korzadi/axyronatomic-platform/data/domain/staging/initial_sources_v1",
+  "source_snapshot_checks": [
+    {
+      "role": "train_candidate",
+      "file": "cisa_kev_candidate.jsonl",
+      "exists": true,
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "expected_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "hash_ok": true,
+      "records": 1779,
+      "domain_counts": {
+        "cybersecurity_defensive": 1779
+      },
+      "approval_counts": {
+        "MISSING": 1779
+      }
+    },
+    {
+      "role": "raw_snapshot",
+      "file": "cisa_kev_source.json",
+      "exists": true,
+      "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "expected_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "hash_ok": true
+    },
+    {
+      "role": "train_candidate",
+      "file": "gsm8k_train_candidate.jsonl",
+      "exists": true,
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "expected_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "hash_ok": true,
+      "records": 7473,
+      "domain_counts": {
+        "reasoning": 7473
+      },
+      "approval_counts": {
+        "MISSING": 7473
+      }
+    },
+    {
+      "role": "evaluation_candidate",
+      "file": "gsm8k_test_eval_candidate.jsonl",
+      "exists": true,
+      "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "expected_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "hash_ok": true,
+      "records": 1319,
+      "domain_counts": {
+        "reasoning": 1319
+      },
+      "approval_counts": {
+        "MISSING": 1319
+      }
+    },
+    {
+      "role": "train_candidate",
+      "file": "python_docs_examples_candidate.jsonl",
+      "exists": true,
+      "sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+      "expected_sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+      "hash_ok": true,
+      "records": 49,
+      "domain_counts": {
+        "software_engineering": 49
+      },
+      "approval_counts": {
+        "MISSING": 49
+      }
+    }
+  ],
+  "candidate_totals": {
+    "training_candidates": 9301,
+    "training_domain_counts": {
+      "software_engineering": 49,
+      "cybersecurity_defensive": 1779,
+      "reasoning": 7473
+    },
+    "evaluation_candidates": 1319,
+    "evaluation_domain_counts": {
+      "software_engineering": 0,
+      "cybersecurity_defensive": 0,
+      "reasoning": 1319
+    }
+  },
+  "blockers": [
+    {
+      "code": "HUMAN_APPROVAL_NOT_PRESENT",
+      "files": [
+        "cisa_kev_candidate.jsonl",
+        "gsm8k_train_candidate.jsonl",
+        "gsm8k_test_eval_candidate.jsonl",
+        "python_docs_examples_candidate.jsonl"
+      ]
+    },
+    {
+      "code": "TRAIN_DOMAIN_COVERAGE_BELOW_MINIMUM",
+      "domain": "software_engineering",
+      "actual": 49,
+      "required": 100
+    },
+    {
+      "code": "EVALUATION_DOMAIN_COVERAGE_BELOW_MINIMUM",
+      "domain": "software_engineering",
+      "actual": 0,
+      "required": 50
+    },
+    {
+      "code": "EVALUATION_DOMAIN_COVERAGE_BELOW_MINIMUM",
+      "domain": "cybersecurity_defensive",
+      "actual": 0,
+      "required": 50
+    }
+  ],
+  "ready_for_corpus_preparation": false,
+  "notes": [
+    "Candidate records are not approved merely because their source has a public license.",
+    "Human approval and its evidence reference must be recorded before preparation.",
+    "GSM8K test candidates remain evaluation-only and must not be copied into training.",
+    "Missing evaluation domains require independently authored or cleared evaluation cases; do not derive them from training candidates.",
+    "This report does not certify legal rights, privacy, technical correctness, or dataset quality."
+  ]
+}

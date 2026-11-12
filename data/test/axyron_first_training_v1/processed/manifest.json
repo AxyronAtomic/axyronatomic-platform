@@ -1,0 +1,126 @@
+{
+  "counts": {
+    "cleaned": 12,
+    "input": 12,
+    "test": 2,
+    "train": 9,
+    "validation": 1
+  },
+  "manifest_sha256": "542a38d64e6369244620dc74155fac2558c79569fed10a922abdbc07f84dcd06",
+  "seed": 42,
+  "test": [
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-002",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "8552c88a3d10bb5d42b19929b083af897ea33f499aa35308df486bb0985e2957",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "SQL injection prevention: use parameterized queries, avoid string concatenation, validate input types, apply least privilege database accounts."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-011",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "847c55819256d189f6a41c3a05a382275c0ca8a098e34065b00156183619418e",
+      "source": "synthetic-test:software-engineering",
+      "text": "Algorithm complexity: binary search runs in O(log n) time on sorted arrays and O(1) extra space."
+    }
+  ],
+  "train": [
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-008",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "7e117edadd0d5a4e371755f3decebf4dc36a24b6fddf368ba3d353931d17d6d8",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "Network defense: segment networks, restrict inbound ports, monitor anomalies, patch systems, maintain incident response runbooks."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-006",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "564d0d460ff176d655039cf4d9ec9e55740d255efc24b01554e1f7d66f2a09c2",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "Password storage: hash with Argon2id or bcrypt, use unique salts, never store plaintext, enforce MFA where possible."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-003",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "e3bcbbde591e164fcc02b0af8a0d256d1d7d25854c2681129069ef65325002ae",
+      "source": "synthetic-test:software-engineering",
+      "text": "Unit test example: assert add(2,3)==5; cover edge cases including zero, negatives, and large values."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-009",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "970b1d9a54eda1d584484dbe94baff0cc4f0bbb7689fc26e78ad970e67a76a64",
+      "source": "synthetic-test:software-engineering",
+      "text": "API design: define clear contracts, version endpoints, validate requests, return consistent errors, document authentication."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-010",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "d4eea5b7e508a708e1fdd13d6cc7ebb7084cc5e7ad13e2cc26e5e00e82876231",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "Secure logging: avoid secrets in logs, include timestamps and correlation IDs, protect log integrity, retain per policy."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-007",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "45e758cf97246f0c3b482f4d015c9bef7842513fcb002d342281477ac06b3759",
+      "source": "synthetic-test:software-engineering",
+      "text": "Debugging: reproduce issue, inspect logs, form hypothesis, add targeted test, fix root cause, verify regression."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-012",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "043a5db6c24b0652dcc3f3397032965488877506b887d8e2510cc5ed86211e4f",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "Incident response: prepare, detect, contain, eradicate, recover, and document lessons learned after security events."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-004",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "3561ce796f8194b9f1e20b9f7db148ec50d6c90e64105b30f4f7f878160c1349",
+      "source": "synthetic-test:cybersecurity-defensive",
+      "text": "XSS defense: encode output by context, use Content-Security-Policy, sanitize untrusted HTML with allowlists, avoid inline scripts."
+    },
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-005",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "25cc1d1eee9371925937f035b5772ce8adab81b9a7b369d959b1de7f1741b29f",
+      "source": "synthetic-test:software-engineering",
+      "text": "Git workflow: create feature branch, commit small changes, run tests, open pull request, review before merge."
+    }
+  ],
+  "validation": [
+    {
+      "authorization": "record:test-authorization-axyron-first-training-v1",
+      "id": "ft1-001",
+      "license": "internal-test-data-pipeline-validation",
+      "provenance": "repo-generated-test-fixture:axyron_first_training_v1",
+      "sha256": "9dad75ceaafb1693e834677f962c3d3f44abce0b209976e95df565af822147f0",
+      "source": "synthetic-test:software-engineering",
+      "text": "Python def factorial(n): returns 1 if n <= 1 else n * factorial(n-1). Use iteration for deep recursion limits."
+    }
+  ],
+  "version": "atomic-corpus-manifest-v1"
+}

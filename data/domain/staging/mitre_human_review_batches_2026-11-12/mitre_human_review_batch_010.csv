@@ -1,0 +1,624 @@
+﻿batch_number,record_number,source_domain,source_dataset,source_stix_id,source_stix_type,name,description,source_object_sha256,attack_external_ids,external_reference_count,external_reference_source_names,object_marking_refs,review_priority,reviewer,reviewed_at,human_decision,rights_basis,quality_notes,approval_reference,evidence_uri,evidence_sha256
+10,901,enterprise,enterprise-attack-20.1.json,campaign--8a7c55ea-f363-4a03-b4c5-fa3fdb132d8f,campaign,Operation AkaiRyū,"[Operation AkaiRyū](https://attack.mitre.org/campaigns/C0060) (Japanese for RedDragon) was a cyberespionage spearphishing campaign conducted by [MirrorFace](https://attack.mitre.org/groups/G1054) between June and September 2024 against entities in Japan and Central Europe. [Operation AkaiRyū](https://attack.mitre.org/campaigns/C0060) notably included the first reported targeting of a European entity by [MirrorFace](https://attack.mitre.org/groups/G1054), as well as their use of [UPPERCUT](https://attack.mitre.org/software/S0275), which was thought to be exclusive to [menuPass](https://attack.mitre.org/groups/G0045).(Citation: ESET MirrorFace 2025)(Citation: Trend Micro Earth Kasha Anel NOV 2024)",5a8b817fb5e6e53497f12ced6601c6b556c9d97f7d2ff56598eba1bf7f41498a,"[""C0060""]",3,"[""ESET MirrorFace 2025"", ""Trend Micro Earth Kasha Anel NOV 2024"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,902,enterprise,enterprise-attack-20.1.json,campaign--8d2bc130-89fe-466e-a4f9-6bce6129c2b8,campaign,FunnyDream,"[FunnyDream](https://attack.mitre.org/campaigns/C0007) was a suspected Chinese cyber espionage campaign that targeted government and foreign organizations in Malaysia, the Philippines, Taiwan, Vietnam, and other parts of Southeast Asia. Security researchers linked the [FunnyDream](https://attack.mitre.org/campaigns/C0007) campaign to possible Chinese-speaking threat actors through the use of the [Chinoxy](https://attack.mitre.org/software/S1041) backdoor and noted infrastructure overlap with the TAG-16 threat group.(Citation: Bitdefender FunnyDream Campaign November 2020)(Citation: Kaspersky APT Trends Q1 2020)(Citation: Recorded Future Chinese Activity in Southeast Asia December 2021)",c6ec2805e509fbf8a9938f94c0e7a1846821c8867e8b5f4ac28f5e7ada879511,"[""C0007""]",4,"[""Bitdefender FunnyDream Campaign November 2020"", ""Kaspersky APT Trends Q1 2020"", ""Recorded Future Chinese Activity in Southeast Asia December 2021"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,903,enterprise,enterprise-attack-20.1.json,campaign--93c23946-49af-41f4-ac03-40f9ffc7419b,campaign,Operation CuckooBees,"[Operation CuckooBees](https://attack.mitre.org/campaigns/C0012) was a cyber espionage campaign targeting technology and manufacturing companies in East Asia, Western Europe, and North America since at least 2019. Security researchers noted the goal of [Operation CuckooBees](https://attack.mitre.org/campaigns/C0012), which was still ongoing as of May 2022, was likely the theft of proprietary information, research and development documents, source code, and blueprints for various technologies. Researchers assessed [Operation CuckooBees](https://attack.mitre.org/campaigns/C0012) was conducted by actors affiliated with [Winnti Group](https://attack.mitre.org/groups/G0044), [APT41](https://attack.mitre.org/groups/G0096), and BARIUM.(Citation: Cybereason OperationCuckooBees May 2022)",6149a2b013a5021c17c317195b71991c782ddab25577741dbc5012e68503a4b7,"[""C0012""]",2,"[""Cybereason OperationCuckooBees May 2022"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,904,enterprise,enterprise-attack-20.1.json,campaign--9cea8bec-07c5-422b-84b8-99d3128ce570,campaign,Salesforce Data Exfiltration,"The [Salesforce Data Exfiltration](https://attack.mitre.org/campaigns/C0059) campaign began in October 2024 with financially-motivated threat actor UNC6040 using [Spearphishing Voice](https://attack.mitre.org/techniques/T1598/004) (vishing) to compromise corporate Salesforce instances for large-scale data theft and extortion. Following the initial data theft, victim organizations received extortion demands from a separate threat actor, UNC6240, who claimed to be the “ShinyHunters” group. The observed infrastructure and TTPs used during the [Salesforce Data Exfiltration](https://attack.mitre.org/campaigns/C0059) campaign overlap with those used by threat groups with suspected ties to the broader collective known as ""The Com.” These overlaps could plausibly be the result of associated actors operating within the same communities and are not necessarily an indication of a direct operational relationship.(Citation: FBI Salesforce Data Theft SEP 2025)(Citation: Google Salesforce JUN 2025)",14ac6cc15c4dd965cd35a93e5f1936951e9a13604e82abdcbab4faf2d221f485,"[""C0059""]",3,"[""FBI Salesforce Data Theft SEP 2025"", ""Google Salesforce JUN 2025"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,905,enterprise,enterprise-attack-20.1.json,campaign--a010610e-22cb-437e-bfde-b78861bdca7a,campaign,APT28 Nearest Neighbor Campaign,"[APT28 Nearest Neighbor Campaign](https://attack.mitre.org/campaigns/C0051) was conducted by [APT28](https://attack.mitre.org/groups/G0007) from early February 2022 to November 2024 against organizations and individuals with expertise on Ukraine. APT28 primarily leveraged living-off-the-land techniques, while leveraging the zero-day exploitation of CVE-2022-38028. Notably, APT28 leveraged Wi-Fi networks in close proximity to the intended target to gain initial access to the victim environment. By daisy-chaining multiple compromised organizations nearby the intended target, APT28 discovered dual-homed systems (with both a wired and wireless network connection) to enable Wi-Fi and use compromised credentials to connect to the victim network.(Citation: Nearest Neighbor Volexity)",1c90673d22f7c4324c7a0a8e97902a89dea97e19712107a5821b0adaf9ab3c85,"[""C0051""]",2,"[""Nearest Neighbor Volexity"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,906,enterprise,enterprise-attack-20.1.json,campaign--a1f5df89-ec82-45ef-b229-4ca6a407dc4f,campaign,Outer Space,[Outer Space](https://attack.mitre.org/campaigns/C0042) was a campaign conducted by [OilRig](https://attack.mitre.org/groups/G0049) throughout 2021 that used the [SampleCheck5000](https://attack.mitre.org/software/S1168) downloader and [Solar](https://attack.mitre.org/software/S1166) backdoor to target Israeli organizations.(Citation: ESET OilRig Campaigns Sep 2023),894439b7f668d992ad243ae3d765ab32945f34eaf923ff5f2447120d4251968a,"[""C0042""]",2,"[""ESET OilRig Campaigns Sep 2023"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,907,enterprise,enterprise-attack-20.1.json,campaign--a543ef15-91ea-4aa9-9c10-267d56e1ee82,campaign,ArcaneDoor,"[ArcaneDoor](https://attack.mitre.org/campaigns/C0046) is a campaign targeting networking devices from Cisco and other vendors between July 2023 and April 2024, primarily focused on government and critical infrastructure networks. [ArcaneDoor](https://attack.mitre.org/campaigns/C0046) is associated with the deployment of the custom backdoors [Line Runner](https://attack.mitre.org/software/S1188) and [Line Dancer](https://attack.mitre.org/software/S1186). [ArcaneDoor](https://attack.mitre.org/campaigns/C0046) is attributed to a group referred to as UAT4356 or STORM-1849, and is assessed to be a state-sponsored campaign.(Citation: Cisco ArcaneDoor 2024)(Citation: CCCS ArcaneDoor 2024)",c2baae9b60bacdc96dd10a17638147c31b91eff6352559dbea295679a3b33c9b,"[""C0046""]",3,"[""CCCS ArcaneDoor 2024"", ""Cisco ArcaneDoor 2024"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,908,enterprise,enterprise-attack-20.1.json,campaign--a6aba167-5ada-4812-9da1-912c0e73335d,campaign,2025 Poland Wiper Attacks,"[2025 Poland Wiper Attacks](https://attack.mitre.org/campaigns/C0063) is a Russian state-sponsored campaign that conducted destructive cyberattacks against Polish energy infrastructure in December 2025. Targets included more than 30 wind and photovoltaic farms, a combined heat and power (CHP) plant, and a manufacturing sector company. The attacks on the distributed energy resources (DER) disrupted communications between affected facilities and the distribution system operator, but did not impact electricity generation or heat supply. Across the campaign, threat actors deployed two previously undocumented wiper tools, [DynoWiper](https://attack.mitre.org/software/S9038), a Windows-based wiper and [LazyWiper](https://attack.mitre.org/software/S9039), a PowerShell wiper, distributed via malicious Group Policy Objects. At the CHP plant, threat actors had maintained access since at least March 2025, using that foothold to obtain credentials and move laterally before attempting wiper deployment. Some reporting has assessed the activity to be consistent with Russian Federal Security Service (FSB) threat activity group [Dragonfly](https://attack.mitre.org/groups/G0035), also tracked as STATIC TUNDRA, while other reporting attributes the destructive wiper activities to the Russian General Staff Main Intelligence Directorate (GRU) threat activity group ELECTRUM, also tracked as [Sandworm Team](https://attack.mitre.org/groups/G0034).(Citation: CERT Polska)(Citation: Dragos ELECTRUM JAN 2026)(Citation: ESET DynoWiper JAN 2026)(Citation: ESET DynoWiper Update JAN 2026)",2a4e31a6e59d576d8a5cd3b63aa7eb26fddd9ecd3002dd54e80f0d4605f8fd31,"[""C0063""]",5,"[""CERT Polska"", ""Dragos ELECTRUM JAN 2026"", ""ESET DynoWiper JAN 2026"", ""ESET DynoWiper Update JAN 2026"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,909,enterprise,enterprise-attack-20.1.json,campaign--a82bc5ad-5f95-4c6a-9f25-aaf6f476a3c4,campaign,C0033,"[C0033](https://attack.mitre.org/campaigns/C0033) was a [PROMETHIUM](https://attack.mitre.org/groups/G0056) campaign during which they used [StrongPity](https://attack.mitre.org/software/S0491) to target Android users. [C0033](https://attack.mitre.org/campaigns/C0033) was the first publicly documented mobile campaign for [PROMETHIUM](https://attack.mitre.org/groups/G0056), who previously used Windows-based techniques.(Citation: welivesec_strongpity)",64c9f704b1e29387ca01fa68919fbaac774b3a400e2e05703d5205bb93f6cd9a,"[""C0033""]",3,"[""mitre-attack"", ""securelist_strongpity"", ""welivesec_strongpity""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,910,enterprise,enterprise-attack-20.1.json,campaign--aa73efef-1418-4dbe-b43c-87a498e97234,campaign,2016 Ukraine Electric Power Attack,[2016 Ukraine Electric Power Attack](https://attack.mitre.org/campaigns/C0025) was a [Sandworm Team](https://attack.mitre.org/groups/G0034) campaign during which they used [Industroyer](https://attack.mitre.org/software/S0604) malware to target and disrupt distribution substations within the Ukrainian power grid. This campaign was the second major public attack conducted against Ukraine by [Sandworm Team](https://attack.mitre.org/groups/G0034).(Citation: ESET Industroyer)(Citation: Dragos Crashoverride 2018),6fcd40ee165440fa64b28ef9fa0ae3e364ed3720a885cf08790a2394f3041cb9,"[""C0025""]",3,"[""Dragos Crashoverride 2018"", ""ESET Industroyer"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,911,enterprise,enterprise-attack-20.1.json,campaign--ab747e62-1bcb-479f-a26b-1cd39d413d81,campaign,C0010,"[C0010](https://attack.mitre.org/campaigns/C0010) was a cyber espionage campaign conducted by UNC3890 that targeted Israeli shipping, government, aviation, energy, and healthcare organizations. Security researcher assess UNC3890 conducts operations in support of Iranian interests, and noted several limited technical connections to Iran, including PDB strings and Farsi language artifacts. [C0010](https://attack.mitre.org/campaigns/C0010) began by at least late 2020, and was still ongoing as of mid-2022.(Citation: Mandiant UNC3890 Aug 2022)",432d796ff9af3b07c8c9779ddaeaa6ea914c564258ab9b752e241c994ef33320,"[""C0010""]",2,"[""Mandiant UNC3890 Aug 2022"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,912,enterprise,enterprise-attack-20.1.json,campaign--add4d9de-1256-4166-83b8-57087288dced,campaign,APT41 DUST,"[APT41 DUST](https://attack.mitre.org/campaigns/C0040) was conducted by [APT41](https://attack.mitre.org/groups/G0096) from 2023 to July 2024 against entities in Europe, Asia, and the Middle East. [APT41 DUST](https://attack.mitre.org/campaigns/C0040) targeted sectors such as shipping, logistics, and media for information gathering purposes. [APT41](https://attack.mitre.org/groups/G0096) used previously-observed malware such as [DUSTPAN](https://attack.mitre.org/software/S1158) as well as newly observed tools such as [DUSTTRAP](https://attack.mitre.org/software/S1159) in [APT41 DUST](https://attack.mitre.org/campaigns/C0040).(Citation: Google Cloud APT41 2024)",1171d433ed2c54183dd2d3906f8b2528c3a5298c2d01452aa54d970d444a5074,"[""C0040""]",2,"[""Google Cloud APT41 2024"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,913,enterprise,enterprise-attack-20.1.json,campaign--ae407e32-87e0-4d92-8705-3ae25d504d8a,campaign,Night Dragon,"[Night Dragon](https://attack.mitre.org/campaigns/C0002) was a cyber espionage campaign that targeted oil, energy, and petrochemical companies, along with individuals and executives in Kazakhstan, Taiwan, Greece, and the United States. The unidentified threat actors searched for information related to oil and gas field production systems, financials, and collected data from SCADA systems. Based on the observed techniques, tools, and network activities, security researchers assessed the campaign involved a threat group based in China.(Citation: McAfee Night Dragon)",04e84a8aeecd1969c396fef38fed9c89e02c6f50a41b5c6a27044a405c3bb552,"[""C0002""]",2,"[""McAfee Night Dragon"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,914,enterprise,enterprise-attack-20.1.json,campaign--af0ec65a-caa9-40ef-b1c7-21b71fbf3a10,campaign,Versa Director Zero Day Exploitation,"[Versa Director Zero Day Exploitation](https://attack.mitre.org/campaigns/C0039) was conducted by [Volt Typhoon](https://attack.mitre.org/groups/G1017) from early June through August 2024 as zero-day exploitation of Versa Director servers controlling software-defined wide area network (SD-WAN) applications. Since tracked as CVE-2024-39717, exploitation focused on credential capture from compromised Versa Director servers at managed service providers (MSPs) and internet service providers (ISPs) to enable follow-on access to service provider clients. [Versa Director Zero Day Exploitation](https://attack.mitre.org/campaigns/C0039) was followed by the delivery of the [VersaMem](https://attack.mitre.org/software/S1154) web shell for both credential theft and follow-on code execution.(Citation: Lumen Versa 2024)",a9cad6034d6062eff9d17a4d4adfa470dae2fb85ffda5a0bc2c3200051832ae4,"[""C0039""]",2,"[""Lumen Versa 2024"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,915,enterprise,enterprise-attack-20.1.json,campaign--b03d5112-e23a-4ac8-add0-be7502d24eff,campaign,Operation Wocao,"[Operation Wocao](https://attack.mitre.org/campaigns/C0014) was a cyber espionage campaign that targeted organizations around the world, including in Brazil, China, France, Germany, Italy, Mexico, Portugal, Spain, the United Kingdom, and the United States. The suspected China-based actors compromised government organizations and managed service providers, as well as aviation, construction, energy, finance, health care, insurance, offshore engineering, software development, and transportation companies.(Citation: FoxIT Wocao December 2019)
+
+Security researchers assessed the [Operation Wocao](https://attack.mitre.org/campaigns/C0014) actors used similar TTPs and tools as APT20, suggesting a possible overlap. [Operation Wocao](https://attack.mitre.org/campaigns/C0014) was named after an observed command line entry by one of the threat actors, possibly out of frustration from losing webshell access.(Citation: FoxIT Wocao December 2019)",3d709b954cedb8814ff11e54c0468f60a0e7fd766492e7fbb5bdd8a880faf951,"[""C0014""]",2,"[""FoxIT Wocao December 2019"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,916,enterprise,enterprise-attack-20.1.json,campaign--b4e5a4a9-f3be-4631-ba8f-da6ebb067fac,campaign,C0011,"[C0011](https://attack.mitre.org/campaigns/C0011) was a suspected cyber espionage campaign conducted by [Transparent Tribe](https://attack.mitre.org/groups/G0134) that targeted students at universities and colleges in India. Security researchers noted this campaign against students was a significant shift from [Transparent Tribe](https://attack.mitre.org/groups/G0134)'s historic targeting Indian government, military, and think tank personnel, and assessed it was still ongoing as of July 2022.(Citation: Cisco Talos Transparent Tribe Education Campaign July 2022) ",4591a0368f473884878179669042925723f877ba0b415b6fca6992f242b38c8d,"[""C0011""]",2,"[""Cisco Talos Transparent Tribe Education Campaign July 2022"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,917,enterprise,enterprise-attack-20.1.json,campaign--b66bc597-399c-4e4d-828a-1ed4a7f1fb15,campaign,Leviathan Australian Intrusions,"[Leviathan Australian Intrusions](https://attack.mitre.org/campaigns/C0049) consisted of at least two long-term intrusions against victims in Australia by [Leviathan](https://attack.mitre.org/groups/G0065), relying on similar tradecraft such as external service exploitation followed by extensive credential capture and re-use to enable privilege escalation and lateral movement. [Leviathan Australian Intrusions](https://attack.mitre.org/campaigns/C0049) were focused on exfiltrating sensitive data including valid credentials for the victim organizations.(Citation: CISA Leviathan 2024)",2bb0c8d600f264b4f9c4f088dc83ff65e0f3fa63048f26fbee5dec34a93816c7,"[""C0049""]",2,"[""CISA Leviathan 2024"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,918,enterprise,enterprise-attack-20.1.json,campaign--ba6dfa37-f401-4140-88b0-8938f2895e61,campaign,C0017,"[C0017](https://attack.mitre.org/campaigns/C0017) was an [APT41](https://attack.mitre.org/groups/G0096) campaign conducted between May 2021 and February 2022 that successfully compromised at least six U.S. state government networks through the exploitation of vulnerable Internet facing web applications. During [C0017](https://attack.mitre.org/campaigns/C0017), [APT41](https://attack.mitre.org/groups/G0096) was quick to adapt and use publicly-disclosed as well as zero-day vulnerabilities for initial access, and in at least two cases re-compromised victims following remediation efforts. The goals of [C0017](https://attack.mitre.org/campaigns/C0017) are unknown, however [APT41](https://attack.mitre.org/groups/G0096) was observed exfiltrating Personal Identifiable Information (PII).(Citation: Mandiant APT41)",61caf3040a94c27a26d196af77f48850435c0eb369b3113c8b5bf112d96dec80,"[""C0017""]",2,"[""Mandiant APT41"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,919,enterprise,enterprise-attack-20.1.json,campaign--c89fa3ff-4773-4daf-8aec-d8f43f10116e,campaign,C0026,[C0026](https://attack.mitre.org/campaigns/C0026) was a campaign identified in September 2022 that included the selective distribution of [KOPILUWAK](https://attack.mitre.org/software/S1075) and [QUIETCANARY](https://attack.mitre.org/software/S1076) malware to previous [ANDROMEDA](https://attack.mitre.org/software/S1074) malware victims in Ukraine through re-registered [ANDROMEDA](https://attack.mitre.org/software/S1074) C2 domains. Several tools and tactics used during [C0026](https://attack.mitre.org/campaigns/C0026) were consistent with historic [Turla](https://attack.mitre.org/groups/G0010) operations.(Citation: Mandiant Suspected Turla Campaign February 2023),a87bbfca466067b3c7f00259303da33d9632433d93c224ae77e494a5a9c7e918,"[""C0026""]",2,"[""Mandiant Suspected Turla Campaign February 2023"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,920,enterprise,enterprise-attack-20.1.json,campaign--df74f7ad-b10d-431c-9f1d-a2bc18dadefa,campaign,C0027,"[C0027](https://attack.mitre.org/campaigns/C0027) was a financially-motivated campaign linked to [Scattered Spider](https://attack.mitre.org/groups/G1015) that targeted telecommunications and business process outsourcing (BPO) companies from at least June through December of 2022. During [C0027](https://attack.mitre.org/campaigns/C0027) [Scattered Spider](https://attack.mitre.org/groups/G1015) used various forms of social engineering, performed SIM swapping, and attempted to leverage access from victim environments to mobile carrier networks.(Citation: Crowdstrike TELCO BPO Campaign December 2022)
+",a7e0e2fc1bd01090e5d54425c79ed0b90344a786bfb1ead21c9e46a8682afa2b,"[""C0027""]",2,"[""Crowdstrike TELCO BPO Campaign December 2022"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,921,enterprise,enterprise-attack-20.1.json,campaign--df8eb785-70f8-4300-b444-277ba849083d,campaign,2022 Ukraine Electric Power Attack,"The [2022 Ukraine Electric Power Attack](https://attack.mitre.org/campaigns/C0034) was a [Sandworm Team](https://attack.mitre.org/groups/G0034) campaign that used a combination of GOGETTER, Neo-REGEORG, [CaddyWiper](https://attack.mitre.org/software/S0693), and living of the land (LotL) techniques to gain access to a Ukrainian electric utility to send unauthorized commands from their SCADA system.(Citation: Mandiant-Sandworm-Ukraine-2022)(Citation: Dragos-Sandworm-Ukraine-2022) ",5aebd504ef2e3ba9f176ab87569b598e39171c033d823603f4ae4475cb1323ba,"[""C0034""]",3,"[""Dragos-Sandworm-Ukraine-2022"", ""Mandiant-Sandworm-Ukraine-2022"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,922,enterprise,enterprise-attack-20.1.json,campaign--e7511089-1076-4a3b-984d-1a0a8afe31e9,campaign,Quad7 Activity," Quad7 Activity, also known as CovertNetwork-1658 or the 7777 Botnet, is a network of compromised small office/home office (SOHO) routers. (Citation: Bitsight 7777 Botnet) (Citation: Microsoft Storm-0940) The botnet was initially composed primarily of TP-Link routers and was named Quad7 due to compromised devices exposing TCP port 7777 with the distinctive banner <code>xlogin</code>. Later activity showed a significant increase in compromised Asus routers and the addition of new ports and banners, including TCP port 63256 displaying <code>alogin</code>. Quad7 infrastructure functions as a collection of egress IPs that various China-affiliated threat actors have used to conduct password-spraying and brute-force operations. (Citation: Bitsight 7777 Botnet)(Citation: Medium 777-Botnet) Microsoft has reported that Storm-0940 leveraged credentials obtained through Quad7 Activity to target organizations in North America and Europe, including government agencies, non-governmental organizations, think tanks, law firms, energy firms, IT providers, and defense industrial base entities. (Citation: Microsoft Storm-0940)",d97a7a134b60d5242ec6b7e8264026e46a1884bf026da7b924a9f23e1ba6849a,"[""C0055""]",5,"[""Bitsight 7777 Botnet"", ""Medium 777-Botnet"", ""Microsoft Storm-0940"", ""TP-Link Quad 7 AUG 2025"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,923,enterprise,enterprise-attack-20.1.json,campaign--f494272a-c110-4574-be90-42c4957f7ae7,campaign,FLORAHOX Activity,"[FLORAHOX Activity](https://attack.mitre.org/campaigns/C0053) is conducted using a hybrid operational relay box (ORB) network, which combines two types of infrastructure: compromised devices and leased Virtual Private Servers (VPS). The compromised devices include end-of-life routers and IoT devices, while VPS space is commercially leased and managed by ORB network administrators. This hybrid ORB network allows adversaries to proxy and obscure malicious traffic, making the source of the traffic more difficult to trace.
+
+The FLORAHOX ORB network has been leveraged by multiple cyber threat actors, including China-nexus actors like [ZIRCONIUM](https://attack.mitre.org/groups/G0128). These adversaries conduct espionage campaigns through [FLORAHOX Activity](https://attack.mitre.org/campaigns/C0053), relying on the ORB network's ability to funnel traffic through [Tor](https://attack.mitre.org/software/S0183) nodes, provisioned VPS servers, and compromised routers to obfuscate malicious traffic.(Citation: ORB Mandiant)",2911069a7b0b7bb6e05ead755a98bce0ad9a3d168e247ac297355a8a7639cd4a,"[""C0053""]",2,"[""ORB Mandiant"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,924,enterprise,enterprise-attack-20.1.json,campaign--f9cc545e-b0ef-4b92-8884-a3a4427609f6,campaign,CostaRicto,"[CostaRicto](https://attack.mitre.org/campaigns/C0004) was a suspected hacker-for-hire cyber espionage campaign that targeted multiple industries worldwide, with a large number being financial institutions. [CostaRicto](https://attack.mitre.org/campaigns/C0004) actors targeted organizations in Europe, the Americas, Asia, Australia, and Africa, with a large concentration in South Asia (especially India, Bangladesh, and Singapore), using custom malware, open source tools, and a complex network of proxies and SSH tunnels.(Citation: BlackBerry CostaRicto November 2020)",b1a7ddeb1050ca55547e1604c4613bba8c4520df0c07244f90507b9489ad2d30,"[""C0004""]",2,"[""BlackBerry CostaRicto November 2020"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,925,enterprise,enterprise-attack-20.1.json,course-of-action--00d7d21b-69d6-4797-88a2-c86f3fc97651,course-of-action,Password Filter DLL Mitigation,Ensure only valid password filters are registered. Filter DLLs must be present in Windows installation directory (<code>C:\Windows\System32\</code> by default) of a domain controller and/or local computer with a corresponding entry in <code>HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Lsa\Notification Packages</code>. (Citation: Microsoft Install Password Filter n.d),5aed163afc38f2fff1c0a35279d74d0bd2c376a95797beeb4429df48d23e7442,"[""T1174""]",2,"[""Microsoft Install Password Filter n.d"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,926,enterprise,enterprise-attack-20.1.json,course-of-action--02f0f92a-0a51-4c94-9bda-6437b9a93f22,course-of-action,Space after Filename Mitigation,Prevent files from having a trailing space after the extension.,130ac1580f0584a9aaabc526ae5a84591ba7cdacdb7672297907ab526a2ff3e0,"[""T1151""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,927,enterprise,enterprise-attack-20.1.json,course-of-action--03c0c586-50ed-45a7-95f4-f496d7eb5330,course-of-action,HISTCONTROL Mitigation,"Prevent users from changing the <code>HISTCONTROL</code> environment variable (Citation: Securing bash history). Also, make sure that the <code>HISTCONTROL</code> environment variable is set to “ignoredup” instead of “ignoreboth” or “ignorespace”.",8ea14590957980e5159926635e2539a44160fe942a22082343785abf8d4d69cc,"[""T1148""]",2,"[""Securing bash history"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,928,enterprise,enterprise-attack-20.1.json,course-of-action--0472af99-f25c-4abe-9fce-010fa3450e72,course-of-action,Credentials in Files Mitigation,Establish an organizational policy that prohibits password storage in files. Ensure that developers and system administrators are aware of the risk associated with having plaintext passwords in software configuration files that may be left on endpoint systems or servers. Preemptively search for files containing passwords and remove when found. Restrict file shares to specific directories with access only to necessary users. Remove vulnerable Group Policy Preferences. (Citation: Microsoft MS14-025),e92ea858ba7d7d3e62fca7e365ceb9eee73688b074db4bae1106a1ca986da70d,"[""T1081""]",2,"[""Microsoft MS14-025"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,929,enterprise,enterprise-attack-20.1.json,course-of-action--06160d81-62be-46e5-aa37-4b9c645ffa31,course-of-action,Exploitation for Credential Access Mitigation,"Update software regularly by employing patch management for internal enterprise endpoints and servers. Develop a robust cyber threat intelligence capability to determine what types and levels of threat may use software exploits and 0-days against a particular organization. Make it difficult for adversaries to advance their operation through exploitation of undiscovered or unpatched vulnerabilities by using sandboxing, if available. Other types of virtualization and application microsegmentation may also mitigate the impact of some types of exploitation. The risks of additional exploits and weaknesses in implementation may still exist. (Citation: Ars Technica Pwn2Own 2017 VM Escape)
+
+Security applications that look for behavior used during exploitation such as Windows Defender Exploit Guard (WDEG) and the Enhanced Mitigation Experience Toolkit (EMET) can be used to mitigate some exploitation behavior. (Citation: TechNet Moving Beyond EMET) Control flow integrity checking is another way to potentially identify and stop a software exploit from occurring. (Citation: Wikipedia Control Flow Integrity) Many of these protections depend on the architecture and target application binary for compatibility and may not work for software targeted for defense evasion.",510777fa5b2d96b01b7d21b22f5cd63754846a16a86a65f69794b955549c07de,"[""T1212""]",4,"[""Ars Technica Pwn2Own 2017 VM Escape"", ""TechNet Moving Beyond EMET"", ""Wikipedia Control Flow Integrity"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,930,enterprise,enterprise-attack-20.1.json,course-of-action--0640214c-95af-4c04-a574-2a1ba6dda00b,course-of-action,Query Registry Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to acquire information within the Registry, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",b08354dafdf8e0973881cd0316e1a4d86e4e23347f2e25b767029cdccf2e74ec,"[""T1012""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,931,enterprise,enterprise-attack-20.1.json,course-of-action--06824aa2-94a5-474c-97f6-57c2e983d885,course-of-action,Login Item Mitigation,"Restrict users from being able to create their own login items. Additionally, holding the shift key during login prevents apps from opening automatically (Citation: Re-Open windows on Mac).",c15ba689c2df89826c30775b00ff346a445e9b6e7ea7c1981e79f021b15fbfa5,"[""T1162""]",2,"[""Re-Open windows on Mac"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,932,enterprise,enterprise-attack-20.1.json,course-of-action--073cc04d-ac46-4f5a-85d7-83a91ecd6a19,course-of-action,Setuid and Setgid Mitigation,"Applications with known vulnerabilities or known shell escapes should not have the setuid or setgid bits set to reduce potential damage if an application is compromised. Additionally, the number of programs with setuid or setgid bits set should be minimized across a system.",3e6dca4090153037ca3fdb5e6af0735171304bfa6d8d9acd34935c23da36b16c,"[""T1166""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,933,enterprise,enterprise-attack-20.1.json,course-of-action--08e02f67-ea09-4f77-a70b-414963c29fc2,course-of-action,Compiled HTML File Mitigation,"Consider blocking download/transfer and execution of potentially uncommon file types known to be used in adversary campaigns, such as CHM files. (Citation: PaloAlto Preventing Opportunistic Attacks Apr 2016) Also consider using application whitelisting to prevent execution of hh.exe if it is not required for a given system or network to prevent potential misuse by adversaries.",13e3be9ee131509f02dfdf8d2ade1ae61817757e62523857f4051e1c772eddab,"[""T1223""]",2,"[""PaloAlto Preventing Opportunistic Attacks Apr 2016"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,934,enterprise,enterprise-attack-20.1.json,course-of-action--0b3ee33e-430b-476f-9525-72d120c90f8d,course-of-action,Data Destruction Mitigation,"Consider implementing IT disaster recovery plans that contain procedures for taking regular data backups that can be used to restore organizational data.(Citation: Ready.gov IT DRP) Ensure backups are stored off system and is protected from common methods adversaries may use to gain access and destroy the backups to prevent recovery.
+
+Identify potentially malicious software and audit and/or block it by using whitelisting(Citation: Beechey 2010) tools, like AppLocker,(Citation: Windows Commands JPCERT)(Citation: NSA MS AppLocker) or Software Restriction Policies(Citation: Corio 2008) where appropriate.(Citation: TechNet Applocker vs SRP)",f72b1689aea681a3a4d7dbc573ac8588f0ce3392b695ad57e30060d86c7eb94a,"[""T1488""]",7,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""Ready.gov IT DRP"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,935,enterprise,enterprise-attack-20.1.json,course-of-action--0bc3ce00-83bc-4a92-a042-79ffbc6af259,course-of-action,Windows Management Instrumentation Event Subscription Mitigation,"Disabling WMI services may cause system instability and should be evaluated to assess the impact to a network. By default, only administrators are allowed to connect remotely using WMI; restrict other users that are allowed to connect, or disallow all users from connecting remotely to WMI. Prevent credential overlap across systems of administrator and privileged accounts. (Citation: FireEye WMI 2015)",99254f280b7be001621b29ebd1284cd9526fc941be4250064ad3f99d090a9668,"[""T1084""]",2,"[""FireEye WMI 2015"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,936,enterprise,enterprise-attack-20.1.json,course-of-action--1022138b-497c-40e6-b53a-13351cbd4090,course-of-action,File System Permissions Weakness Mitigation,"Use auditing tools capable of detecting file system permissions abuse opportunities on systems within an enterprise and correct them. Limit privileges of user accounts and groups so that only authorized administrators can interact with service changes and service binary target path locations. Toolkits like the PowerSploit framework contain PowerUp modules that can be used to explore systems for service file system permissions weaknesses. (Citation: Powersploit)
+
+Identify and block potentially malicious software that may be executed through abuse of file, directory, and service permissions by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) that are capable of auditing and/or blocking unknown programs. Deny execution from user directories such as file download directories and temp directories where able. (Citation: Seclists Kanthak 7zip Installer)
+
+Turn off UAC's privilege elevation for standard users <code>[HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System]</code>to automatically deny elevation requests, add: <code>""ConsentPromptBehaviorUser""=dword:00000000</code> (Citation: Seclists Kanthak 7zip Installer). Consider enabling installer detection for all users by adding: <code>""EnableInstallerDetection""=dword:00000001</code>. This will prompt for a password for installation and also log the attempt. To disable installer detection, instead add: <code>""EnableInstallerDetection""=dword:00000000</code>. This may prevent potential elevation of privileges through exploitation during the process of UAC detecting the installer, but will allow the installation process to continue without being logged.",f492c3f5341f15bd1ad187b76c86fedc70b8e7ea8f3f14210fcff1f34dcbf25d,"[""T1044""]",6,"[""Beechey 2010"", ""NSA MS AppLocker"", ""Powersploit"", ""Seclists Kanthak 7zip Installer"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,937,enterprise,enterprise-attack-20.1.json,course-of-action--10571bf2-8073-4edf-a71c-23bad225532e,course-of-action,AppInit DLLs Mitigation,"Upgrade to Windows 8 or later and enable secure boot.
+
+Identify and block potentially malicious software that may be executed through AppInit DLLs by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) that are capable of auditing and/or blocking unknown DLLs.",24cd65131a4cc400f876a415040311cc2d7491b110c811d57bac55878d38bcbf,"[""T1103""]",4,"[""Beechey 2010"", ""NSA MS AppLocker"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,938,enterprise,enterprise-attack-20.1.json,course-of-action--121b2863-5b97-4538-acb3-f8aae070ec13,course-of-action,Launch Agent Mitigation,Restrict user's abilities to create Launch Agents with group policy.,826425f863829252de3d10a74766dd60ccfc826586452c3c16c7b36bc237888a,"[""T1159""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,939,enterprise,enterprise-attack-20.1.json,course-of-action--12241367-a8b7-49b4-b86e-2236901ba50c,course-of-action,Network Intrusion Prevention,Use intrusion detection signatures to block traffic at network boundaries.,a9dc9a72e7ccd57b79cdc4ee0e05875e44dbe3344ef826df600c675684363a4e,"[""M1031""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,940,enterprise,enterprise-attack-20.1.json,course-of-action--12c13879-b7bd-4bc5-8def-aacec386d432,course-of-action,Regsvr32 Mitigation,Microsoft's Enhanced Mitigation Experience Toolkit (EMET) Attack Surface Reduction (ASR) feature can be used to block regsvr32.exe from being used to bypass whitelisting. (Citation: Secure Host Baseline EMET),47cf29c58a19bd6460833584bd1e4a470dda3f77686c8765336e379f6dddcbe4,"[""T1117""]",2,"[""Secure Host Baseline EMET"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,941,enterprise,enterprise-attack-20.1.json,course-of-action--12cba7de-0a22-4a56-b51e-c514c67c3b43,course-of-action,Hidden Users Mitigation,"If the computer is domain joined, then group policy can help restrict the ability to create or hide users. Similarly, preventing the modification of the <code>/Library/Preferences/com.apple.loginwindow</code> <code>Hide500Users</code> value will force all users to be visible.",c718ce071e2114d890662c18c4281a478f72f978b4e0245d9cafff96dd0229e5,"[""T1147""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,942,enterprise,enterprise-attack-20.1.json,course-of-action--13cad982-35e3-4340-9095-7124b653df4b,course-of-action,Data from Information Repositories Mitigation,"To mitigate adversary access to information repositories for collection:
+
+* Develop and publish policies that define acceptable information to be stored
+* Appropriate implementation of access control mechanisms that include both authentication and appropriate authorization
+* Enforce the principle of least-privilege
+* Periodic privilege review of accounts
+* Mitigate access to [Valid Accounts](https://attack.mitre.org/techniques/T1078) that may be used to access repositories",16255635585663c18810089d81582f75e55b766a51f7cc76ca0592bc7ec5b49f,"[""T1213""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,943,enterprise,enterprise-attack-20.1.json,course-of-action--14b63e6b-7531-4476-9e60-02cc5db48b62,course-of-action,Exploitation of Remote Services Mitigation,"Segment networks and systems appropriately to reduce access to critical systems and services to controlled methods. Minimize available services to only those that are necessary. Regularly scan the internal network for available services to identify new and potentially vulnerable services. Minimize permissions and access for service accounts to limit impact of exploitation.
+
+Update software regularly by employing patch management for internal enterprise endpoints and servers. Develop a robust cyber threat intelligence capability to determine what types and levels of threat may use software exploits and 0-days against a particular organization. Make it difficult for adversaries to advance their operation through exploitation of undiscovered or unpatched vulnerabilities by using sandboxing, if available. Other types of virtualization and application microsegmentation may also mitigate the impact of some types of exploitation. The risks of additional exploits and weaknesses in implementation may still exist. (Citation: Ars Technica Pwn2Own 2017 VM Escape)
+
+Security applications that look for behavior used during exploitation such as Windows Defender Exploit Guard (WDEG) and the Enhanced Mitigation Experience Toolkit (EMET) can be used to mitigate some exploitation behavior. (Citation: TechNet Moving Beyond EMET) Control flow integrity checking is another way to potentially identify and stop a software exploit from occurring. (Citation: Wikipedia Control Flow Integrity) Many of these protections depend on the architecture and target application binary for compatibility and may not work for all software or services targeted.",0f70b3656fb9d2f93c811fcd40398b1107771284fbc5def7f4e9f26d3482cd20,"[""T1210""]",4,"[""Ars Technica Pwn2Own 2017 VM Escape"", ""TechNet Moving Beyond EMET"", ""Wikipedia Control Flow Integrity"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,944,enterprise,enterprise-attack-20.1.json,course-of-action--15437c6d-b998-4a36-be41-4ace3d54d266,course-of-action,Vulnerability Scanning,"Vulnerability scanning involves the automated or manual assessment of systems, applications, and networks to identify misconfigurations, unpatched software, or other security weaknesses. The process helps prioritize remediation efforts by classifying vulnerabilities based on risk and impact, reducing the likelihood of exploitation by adversaries. This mitigation can be implemented through the following measures: 
+
+Proactive Identification of Vulnerabilities
+
+- Implementation: Use tools like Nessus or OpenVAS to scan endpoints, servers, and applications for missing patches and configuration issues. Schedule regular scans to ensure timely identification of vulnerabilities introduced by new deployments or updates.
+- Use Case: A scan identifies unpatched software, such as outdated Apache servers, which could be exploited via CVE-XXXX-XXXX. The server is promptly patched, mitigating the risk.
+
+Cloud Environment Scanning
+
+- Implementation: Use cloud-specific vulnerability management tools like AWS Inspector, Azure Security Center, or GCP Security Command Center to identify issues like open S3 buckets or overly permissive IAM roles.
+- Use Case: The scan detects a misconfigured S3 bucket with public read access, which is remediated to prevent potential data leakage.
+
+Network Device Scanning
+
+- Implementation: Use tools to scan network devices for vulnerabilities, such as weak SNMP strings or outdated firmware. Correlate scan results with vendor advisories to prioritize updates.
+- Use Case: Scanning detects a router running outdated firmware vulnerable to CVE-XXXX-YYYY. The firmware is updated to a secure version.
+
+Web Application Scanning
+
+- Implementation: Use dynamic application security testing (DAST) tools such as OWASP ZAP or Burp Suite to scan for common vulnerabilities like SQL injection or cross-site scripting (XSS). Perform regular scans post-deployment to identify newly introduced vulnerabilities.
+- Use Case: A scan identifies a cross-site scripting vulnerability in a form input field, which is promptly remediated by developers.
+
+Prioritizing Vulnerabilities
+
+- Implementation: Use vulnerability scoring frameworks like CVSS to assess severity.
+Integrate vulnerability scanning tools with ticketing systems to assign remediation tasks based on criticality.
+- Use Case: A critical vulnerability with a CVSS score of 9.8 affecting remote access servers is prioritized and patched first.
+
+*Tools for Implementation*
+
+Open Source Tools:
+
+- OpenVAS: Comprehensive network and system vulnerability scanning.
+- OWASP ZAP: Dynamic scanning of web applications for vulnerabilities.
+- Nmap with NSE Scripts: Network scanning with scripts to detect vulnerabilities.",1478b55e320a2eb6ff5935fd018c8bd4e5046f8ee181bafe2fbb0aca0906ffd2,"[""M1016""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,945,enterprise,enterprise-attack-20.1.json,course-of-action--159b4ee4-8fa1-44a5-b095-2973f3c7e25e,course-of-action,Domain Trust Discovery Mitigation,Map the trusts within existing domains/forests and keep trust relationships to a minimum. Employ network segmentation for sensitive domains.(Citation: Harmj0y Domain Trusts),fceddba8e6955a5b3dbf5a3ff34a8e60668c91bc692f97f6a09bd19e975c676a,"[""T1482""]",2,"[""Harmj0y Domain Trusts"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,946,enterprise,enterprise-attack-20.1.json,course-of-action--160af6af-e733-4b6a-a04a-71c620ac0930,course-of-action,Third-party Software Mitigation,"Evaluate the security of third-party software that could be used in the enterprise environment. Ensure that access to management systems for third-party systems is limited, monitored, and secure. Have a strict approval policy for use of third-party systems.
+
+Grant access to Third-party systems only to a limited number of authorized administrators. Ensure proper system and access isolation for critical network systems through use of firewalls, account privilege separation, group policy, and multi-factor authentication. Verify that account credentials that may be used to access third-party systems are unique and not used throughout the enterprise network. Ensure that any accounts used by third-party providers to access these systems are traceable to the third-party and are not used throughout the network or used by other third-party providers in the same environment. Ensure third-party systems are regularly patched by users or the provider to prevent potential remote access through [Exploitation for Privilege Escalation](https://attack.mitre.org/techniques/T1068). 
+
+Ensure there are regular reviews of accounts provisioned to these systems to verify continued business need, and ensure there is governance to trace de-provisioning of access that is no longer required.
+
+Where the third-party system is used for deployment services, ensure that it can be configured to deploy only signed binaries, then ensure that the trusted signing certificates are not co-located with the third-party system and are instead located on a system that cannot be accessed remotely or to which remote access is tightly controlled.",a67b1e513cb7ed72be20b07047852284fbc21a95b0a32e7abda62212ae7e0bd3,"[""T1072""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,947,enterprise,enterprise-attack-20.1.json,course-of-action--16a8ac85-a06f-460f-ad22-910167bd7332,course-of-action,Binary Padding Mitigation,"Identify potentially malicious software that may be executed from a padded or otherwise obfuscated binary, and audit and/or block it by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",e8f9bdbcf6f3962a52eb4e561a947f573e049399a912f889458a5b1304f3f067,"[""T1009""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,948,enterprise,enterprise-attack-20.1.json,course-of-action--16dd03c6-0dfb-4d77-89cd-9ff3ee6e533d,course-of-action,Audio Capture Mitigation,"Mitigating this technique specifically may be difficult as it requires fine-grained API control. Efforts should be focused on preventing unwanted or unknown code from executing on a system.
+
+Identify and block potentially malicious software that may be used to record audio by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",b4ad65f1d02cc67db819e665b497910f4aa39aa4963c4750018b07df9248af47,"[""T1123""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,949,enterprise,enterprise-attack-20.1.json,course-of-action--16f144e4-c780-4ed2-98b4-55d14e2dfa44,course-of-action,System Owner/User Discovery Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to acquire information about system users, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",0f4669f802fdb1169d3e9e6ec14bbabea0d9fd5398152ad487885505095c29c1,"[""T1033""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,950,enterprise,enterprise-attack-20.1.json,course-of-action--1881da33-fdf2-4eea-afd0-e04caf9c000f,course-of-action,Peripheral Device Discovery Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to acquire information about peripheral devices, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",22e0557454d2c4a80154944ccfab8f89448989c7eb718f6e864493a4228505f2,"[""T1120""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,951,enterprise,enterprise-attack-20.1.json,course-of-action--19edfa02-1a5f-47e4-ad82-3288f57f64cf,course-of-action,Clipboard Data Mitigation,"Instead of blocking software based on clipboard capture behavior, identify potentially malicious software that may contain this functionality, and audit and/or block it by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",223a93f7cf8c2aabd425f35ab62b57923c97de4b62fe907c77c4ebd3e0de977a,"[""T1115""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,952,enterprise,enterprise-attack-20.1.json,course-of-action--1a7f5bd3-f6ee-4bd7-b949-2f3632ad6158,course-of-action,Gatekeeper Bypass Mitigation,"Other tools should be used to supplement Gatekeeper's functionality. Additionally, system settings can prevent applications from running that haven't been downloaded through the Apple Store which can help mitigate some of these issues.",2dc34122b3384c4de5ab8eb74090cf6aea9b0edd6fa33b3ab08cf34a9718d577,"[""T1144""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,953,enterprise,enterprise-attack-20.1.json,course-of-action--1c0711c8-2a73-48a1-893d-ff88bcd23824,course-of-action,Scheduled Transfer Mitigation,"Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary command and control infrastructure and malware can be used to mitigate activity at the network level. Signatures are often for unique indicators within protocols and may be based on the specific obfuscation technique used by a particular adversary or tool, and will likely be different across various malware families and versions. Adversaries will likely change tool command and control signatures over time or construct protocols in such a way to avoid detection by common defensive tools. (Citation: University of Birmingham C2)",05ee28ae34cde7a4cb50f929949f99c023240d003809a6666fe65942b695844c,"[""T1029""]",2,"[""University of Birmingham C2"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,954,enterprise,enterprise-attack-20.1.json,course-of-action--1c0b39f9-a0c5-42b2-abd8-dc8f1eb74e67,course-of-action,Browser Bookmark Discovery Mitigation,"File system activity is a common part of an operating system, so it is unlikely that mitigation would be appropriate for this technique. For example, mitigating accesses to browser bookmark files will likely have unintended side effects such as preventing legitimate software from operating properly. Efforts should be focused on preventing adversary tools from running earlier in the chain of activity and on identification of subsequent malicious behavior. It may still be beneficial to identify and block unnecessary system utilities or potentially malicious software by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",e8cb7105c72888ef11780caf933cca02b418c34c5cae6e959df5eeca15540b6d,"[""T1217""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,955,enterprise,enterprise-attack-20.1.json,course-of-action--1c6bc7f3-d517-4971-aed4-8f939090846b,course-of-action,Port Monitors Mitigation,Identify and block potentially malicious software that may persist in this manner by using whitelisting (Citation: Beechey 2010) tools capable of monitoring DLL loads by processes running under SYSTEM permissions.,7b75740abbe6283a34c328dfb5de6f0ae4dfb3e7e9848ef23e5dbbfccf95302d,"[""T1013""]",2,"[""Beechey 2010"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,956,enterprise,enterprise-attack-20.1.json,course-of-action--1dcaeb21-9348-42ea-950a-f842aaf1ae1f,course-of-action,Limit Access to Resource Over Network,"Restrict access to network resources, such as file shares, remote systems, and services, to only those users, accounts, or systems with a legitimate business requirement. This can include employing technologies like network concentrators, RDP gateways, and zero-trust network access (ZTNA) models, alongside hardening services and protocols. This mitigation can be implemented through the following measures:
+
+Audit and Restrict Access:
+
+- Regularly audit permissions for file shares, network services, and remote access tools.
+- Remove unnecessary access and enforce least privilege principles for users and services.
+- Use Active Directory and IAM tools to restrict access based on roles and attributes.
+
+Deploy Secure Remote Access Solutions:
+
+- Use RDP gateways, VPN concentrators, and ZTNA solutions to aggregate and secure remote access connections.
+- Configure access controls to restrict connections based on time, device, and user identity.
+- Enforce MFA for all remote access mechanisms.
+
+Disable Unnecessary Services:
+
+- Identify running services using tools like netstat (Windows/Linux) or Nmap.
+- Disable unused services, such as Telnet, FTP, and legacy SMB, to reduce the attack surface.
+- Use firewall rules to block traffic on unused ports and protocols.
+
+Network Segmentation and Isolation:
+
+- Use VLANs, firewalls, or micro-segmentation to isolate critical network resources from general access.
+- Restrict communication between subnets to prevent lateral movement.
+
+Monitor and Log Access:
+
+- Monitor access attempts to file shares, RDP, and remote network resources using SIEM tools.
+- Enable auditing and logging for successful and failed attempts to access restricted resources.
+
+*Tools for Implementation*
+
+File Share Management:
+
+- Microsoft Active Directory Group Policies
+- Samba (Linux/Unix file share management)
+- AccessEnum (Windows access auditing tool)
+
+Secure Remote Access:
+
+- Microsoft Remote Desktop Gateway
+- Apache Guacamole (open-source RDP/VNC gateway)
+- Zero Trust solutions: Tailscale, Cloudflare Zero Trust
+
+Service and Protocol Hardening:
+
+- Nmap or Nessus for network service discovery
+- Windows Group Policy Editor for disabling SMBv1, Telnet, and legacy protocols
+- iptables or firewalld (Linux) for blocking unnecessary traffic
+
+Network Segmentation:
+
+- pfSense for open-source network isolation",f67f3a4051b5abf0bf135a49df5d06843d65c1b3a831b1c8849a5643f9a17a4a,"[""M1035""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,957,enterprise,enterprise-attack-20.1.json,course-of-action--1e4ef2c7-ee96-4484-9baa-3b5777561301,course-of-action,AppleScript Mitigation,Require that all AppleScript be signed by a trusted developer ID before being executed - this will prevent random AppleScript code from executing  (Citation: applescript signing). This subjects AppleScript code to the same scrutiny as other .app files passing through Gatekeeper.,80216d3cb1e370572d3d986107d2ae83489366685eeeb25ec9bc453a121be83e,"[""T1155""]",2,"[""applescript signing"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,958,enterprise,enterprise-attack-20.1.json,course-of-action--1e614ba5-2fc5-4464-b512-2ceafb14d76d,course-of-action,Indirect Command Execution Mitigation,"Identify or block potentially malicious software that may contain abusive functionality by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP). These mechanisms can also be used to disable and/or limit user access to Windows utilities and file types/locations used to invoke malicious execution.(Citation: SpectorOPs SettingContent-ms Jun 2018)",3c1360a7e494be97f1baf769aef7a59dcbb7521f4ec1c26344fd4282dbabe753,"[""T1202""]",7,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""SpectorOPs SettingContent-ms Jun 2018"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,959,enterprise,enterprise-attack-20.1.json,course-of-action--1f34230d-b6ae-4dc7-8599-78c18820bd21,course-of-action,Network Share Discovery Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to acquire network share information, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",60064e76af99dcc08198aaf9aafeb5babdb2e6d582defd5593ac12cd9d525415,"[""T1135""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,960,enterprise,enterprise-attack-20.1.json,course-of-action--20a2baeb-98c2-4901-bad7-dc62d0a03dea,course-of-action,Remote Data Storage,"Remote Data Storage focuses on moving critical data, such as security logs and sensitive files, to secure, off-host locations to minimize unauthorized access, tampering, or destruction by adversaries. By leveraging remote storage solutions, organizations enhance the protection of forensic evidence, sensitive information, and monitoring data. This mitigation can be implemented through the following measures:
+
+Centralized Log Management:
+
+- Configure endpoints to forward security logs to a centralized log collector or SIEM.
+- Use tools like Splunk Graylog, or Security Onion to aggregate and store logs.
+- Example command (Linux): `sudo auditd | tee /var/log/audit/audit.log | nc <remote-log-server> 514`
+
+Remote File Storage Solutions:
+
+- Utilize cloud storage solutions like AWS S3, Google Cloud Storage, or Azure Blob Storage for sensitive data.
+- Ensure proper encryption at rest and access control policies (IAM roles, ACLs).
+
+Intrusion Detection Log Forwarding:
+
+- Forward logs from IDS/IPS systems (e.g., Zeek/Suricata) to a remote security information system.
+- Example for Suricata log forwarding:
+`outputs:
+  - type: syslog
+    protocol: tls
+    address: <remote-syslog-server>`
+
+Immutable Backup Configurations:
+
+- Enable immutable storage settings for backups to prevent adversaries from modifying or deleting data.
+- Example: AWS S3 Object Lock.
+
+Data Encryption:
+
+- Ensure encryption for sensitive data using AES-256 at rest and TLS 1.2+ for data in transit.
+Tools: OpenSSL, BitLocker, LUKS for Linux.",56842f1db61bc1430f945c78e2498216b0b2f6732b3ea3d24d91716a9f393bb8,"[""M1029""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,961,enterprise,enterprise-attack-20.1.json,course-of-action--20f6a9df-37c4-4e20-9e47-025983b1b39d,course-of-action,Filter Network Traffic,"Employ network appliances and endpoint software to filter ingress, egress, and lateral network traffic. This includes protocol-based filtering, enforcing firewall rules, and blocking or restricting traffic based on predefined conditions to limit adversary movement and data exfiltration. This mitigation can be implemented through the following measures:
+
+Ingress Traffic Filtering:
+
+- Use Case: Configure network firewalls to allow traffic only from authorized IP addresses to public-facing servers.
+- Implementation: Limit SSH (port 22) and RDP (port 3389) traffic to specific IP ranges.
+
+Egress Traffic Filtering:
+
+- Use Case: Use firewalls or endpoint security software to block unauthorized outbound traffic to prevent data exfiltration and command-and-control (C2) communications.
+- Implementation: Block outbound traffic to known malicious IPs or regions where communication is unexpected.
+
+Protocol-Based Filtering:
+
+- Use Case: Restrict the use of specific protocols that are commonly abused by adversaries, such as SMB, RPC, or Telnet, based on business needs.
+- Implementation: Disable SMBv1 on endpoints to prevent exploits like EternalBlue.
+
+Network Segmentation:
+
+- Use Case: Create network segments for critical systems and restrict communication between segments unless explicitly authorized.
+- Implementation: Implement VLANs to isolate IoT devices or guest networks from core business systems.
+
+Application Layer Filtering:
+
+- Use Case: Use proxy servers or Web Application Firewalls (WAFs) to inspect and block malicious HTTP/S traffic.
+- Implementation: Configure a WAF to block SQL injection attempts or other web application exploitation techniques.",97cecbb7fb1a5535b4b040316dd5aa7709167ee7a32441defd4cf4fa76b83995,"[""M1037""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,962,enterprise,enterprise-attack-20.1.json,course-of-action--21da4fd4-27ad-4e9c-b93d-0b9b14d02c96,course-of-action,Restrict Web-Based Content,"Restricting web-based content involves enforcing policies and technologies that limit access to potentially malicious websites, unsafe downloads, and unauthorized browser behaviors. This can include URL filtering, download restrictions, script blocking, and extension control to protect against exploitation, phishing, and malware delivery. This mitigation can be implemented through the following measures:
+
+Deploy Web Proxy Filtering:
+
+- Use solutions to filter web traffic based on categories, reputation, and content types.
+- Enforce policies that block unsafe websites or file types at the gateway level.
+
+Enable DNS-Based Filtering:
+
+- Implement tools to restrict access to domains associated with malware or phishing campaigns.
+- Use public DNS filtering services to enhance protection.
+
+Enforce Content Security Policies (CSP):
+
+- Configure CSP headers on internal and external web applications to restrict script execution, iframe embedding, and cross-origin requests.
+
+Control Browser Features:
+
+- Disable unapproved browser features like automatic downloads, developer tools, or unsafe scripting.
+- Enforce policies through tools like Group Policy Management to control browser settings.
+
+Monitor and Alert on Web-Based Threats:
+
+- Use SIEM tools to collect and analyze web proxy logs for signs of anomalous or malicious activity.
+- Configure alerts for access attempts to blocked domains or repeated file download failures.",c5b398a33fca15d2a17bc9acdbe380ebf5c26a5df2d4a4c9379f9702cb0ceeef,"[""M1021""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,963,enterprise,enterprise-attack-20.1.json,course-of-action--23061b40-a7b6-454f-8950-95d5ff80331c,course-of-action,Install Root Certificate Mitigation,"HTTP Public Key Pinning (HPKP) is one method to mitigate potential man-in-the-middle situations where and adversary uses a mis-issued or fraudulent certificate to intercept encrypted communications by enforcing use of an expected certificate. (Citation: Wikipedia HPKP)
+
+Windows Group Policy can be used to manage root certificates and the <code>Flags</code> value of <code>HKLM\SOFTWARE\Policies\Microsoft\SystemCertificates\Root\ProtectedRoots</code> can be set to 1 to prevent non-administrator users from making further root installations into their own HKCU certificate store. (Citation: SpectorOps Code Signing Dec 2017)",224f77c9a47281df4021c32a08eb96a66231fdd2698edd412a5b428c5379e07a,"[""T1130""]",3,"[""SpectorOps Code Signing Dec 2017"", ""Wikipedia HPKP"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,964,enterprise,enterprise-attack-20.1.json,course-of-action--23843cff-f7b9-4659-a7b7-713ef347f547,course-of-action,Limit Software Installation,"Prevent users or groups from installing unauthorized or unapproved software to reduce the risk of introducing malicious or vulnerable applications. This can be achieved through allowlists, software restriction policies, endpoint management tools, and least privilege access principles. This mitigation can be implemented through the following measures:
+
+Application Whitelisting
+
+- Implement Microsoft AppLocker or Windows Defender Application Control (WDAC) to create and enforce allowlists for approved software.
+- Whitelist applications based on file hash, path, or digital signatures.
+
+Restrict User Permissions
+
+- Remove local administrator rights for all non-IT users.
+- Use Role-Based Access Control (RBAC) to restrict installation permissions to privileged accounts only.
+
+Software Restriction Policies (SRP)
+
+- Use GPO to configure SRP to deny execution of binaries from directories such as `%AppData%`, `%Temp%`, and external drives.
+- Restrict specific file types (`.exe`, `.bat`, `.msi`, `.js`, `.vbs`) to trusted directories only.
+
+Endpoint Management Solutions
+
+- Deploy tools like Microsoft Intune, SCCM, or Jamf for centralized software management.
+- Maintain a list of approved software, versions, and updates across the enterprise.
+
+Monitor Software Installation Events
+
+- Enable logging of software installation events and monitor Windows Event ID 4688 and Event ID 11707 for software installs.
+- Use SIEM or EDR tools to alert on attempts to install unapproved software.
+
+Implement Software Inventory Management
+
+- Use tools like OSQuery or Wazuh to scan for unauthorized software on endpoints and servers.
+- Conduct regular audits to detect and remove unapproved software.
+
+*Tools for Implementation*
+
+Application Whitelisting:
+
+- Microsoft AppLocker
+- Windows Defender Application Control (WDAC)
+
+Endpoint Management:
+
+- Microsoft Intune
+- SCCM (System Center Configuration Manager)
+- Jamf Pro (macOS)
+- Puppet or Ansible for automation
+
+Software Restriction Policies:
+
+- Group Policy Object (GPO)
+- Microsoft Software Restriction Policies (SRP)
+
+Monitoring and Logging:
+
+- Splunk
+- OSQuery
+- Wazuh (open-source SIEM and XDR)
+- EDRs
+
+Inventory Management and Auditing:
+
+- OSQuery
+- Wazuh",a60e1bceb384c34ff0df93e9ae119bbcaa4f43199dfc983f27d7be17f59de470,"[""M1033""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,965,enterprise,enterprise-attack-20.1.json,course-of-action--23bff3ce-021c-4e7a-9aee-60fd40bc7c6c,course-of-action,Sudo Mitigation,"The sudoers file should be strictly edited such that passwords are always required and that users can’t spawn risky processes as users with higher privilege. By requiring a password, even if an adversary can get terminal access, they must know the password to run anything in the sudoers file.",7fdb81f9906d49062fd9ad419a3ed29f0dc98f097ff144af0834e61492332f13,"[""T1169""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,966,enterprise,enterprise-attack-20.1.json,course-of-action--24478001-2eb3-4b06-a02e-96b3d61d27ec,course-of-action,Multilayer Encryption Mitigation,"Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary malware can be used to mitigate activity at the network level. Use of encryption protocols may make typical network-based C2 detection more difficult due to a reduced ability to signature the traffic. Prior knowledge of adversary C2 infrastructure may be useful for domain and IP address blocking, but will likely not be an effective long-term solution because adversaries can change infrastructure often. (Citation: University of Birmingham C2)",7811fd2a554b2e432c5c85d3663e2e259e71e5251549dae506d6e714221ff52c,"[""T1079""]",2,"[""University of Birmingham C2"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,967,enterprise,enterprise-attack-20.1.json,course-of-action--245075bc-f992-4d89-af8c-834c53d403f4,course-of-action,Transmitted Data Manipulation Mitigation,Identify critical business and system processes that may be targeted by adversaries and work to secure communications related to those processes against tampering. Encrypt all important data flows to reduce the impact of tailored modifications on data in transit.,9b888ad410586088e05edf3576c574325b584247034350c79d462a9361920387,"[""T1493""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,968,enterprise,enterprise-attack-20.1.json,course-of-action--2497ac92-e751-4391-82c6-1b86e34d0294,course-of-action,Automated Exfiltration Mitigation,"Identify unnecessary system utilities, scripts, or potentially malicious software that may be used to transfer data outside of a network, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",a2df42d4b09c4bcba050ad81e4fdcc238dd11bdfca2bfa3cece7a2170923a6d9,"[""T1020""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,969,enterprise,enterprise-attack-20.1.json,course-of-action--25d5e1d8-c6fb-4735-bc57-115a21222f4b,course-of-action,Application Window Discovery Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to acquire information, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",b76473ca4835061da5c884f5c56cf4c158d2fa27cdc687ab73e8fb014f2ca108,"[""T1010""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,970,enterprise,enterprise-attack-20.1.json,course-of-action--25dc1ce8-eb55-4333-ae30-a7cb4f5894a1,course-of-action,Application Developer Guidance,"Application Developer Guidance focuses on providing developers with the knowledge, tools, and best practices needed to write secure code, reduce vulnerabilities, and implement secure design principles. By integrating security throughout the software development lifecycle (SDLC), this mitigation aims to prevent the introduction of exploitable weaknesses in applications, systems, and APIs. This mitigation can be implemented through the following measures:
+ 
+Preventing SQL Injection (Secure Coding Practice):
+
+- Implementation: Train developers to use parameterized queries or prepared statements instead of directly embedding user input into SQL queries.
+- Use Case: A web application accepts user input to search a database. By sanitizing and validating user inputs, developers can prevent attackers from injecting malicious SQL commands.
+
+Cross-Site Scripting (XSS) Mitigation:
+
+- Implementation: Require developers to implement output encoding for all user-generated content displayed on a web page.
+- Use Case: An e-commerce site allows users to leave product reviews. Properly encoding and escaping user inputs prevents malicious scripts from being executed in other users’ browsers.
+
+Secure API Design:
+
+- Implementation: Train developers to authenticate all API endpoints and avoid exposing sensitive information in API responses.
+- Use Case: A mobile banking application uses APIs for account management. By enforcing token-based authentication for every API call, developers reduce the risk of unauthorized access.
+
+Static Code Analysis in the Build Pipeline:
+
+- Implementation: Incorporate tools into CI/CD pipelines to automatically scan for vulnerabilities during the build process.
+- Use Case: A fintech company integrates static analysis tools to detect hardcoded credentials in their source code before deployment.
+
+Threat Modeling in the Design Phase:
+
+- Implementation: Use frameworks like STRIDE (Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, Elevation of Privilege) to assess threats during application design.
+- Use Case: Before launching a customer portal, a SaaS company identifies potential abuse cases, such as session hijacking, and designs mitigations like secure session management.
+
+**Tools for Implementation**:
+
+- Static Code Analysis Tools: Use tools that can scan for known vulnerabilities in source code.
+- Dynamic Application Security Testing (DAST): Use tools like Burp Suite or OWASP ZAP to simulate runtime attacks and identify vulnerabilities.
+- Secure Frameworks: Recommend secure-by-default frameworks (e.g., Django for Python, Spring Security for Java) that enforce security best practices.",a509158c279ea6514c476cdf5dfbc2b36b0cfba5736744e05e44311cc2eb4dd4,"[""M1013""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,971,enterprise,enterprise-attack-20.1.json,course-of-action--25e53928-6f33-49b7-baee-8180578286f6,course-of-action,System Firmware Mitigation,Prevent adversary access to privileged accounts or access necessary to perform this technique. Check the integrity of the existing BIOS or EFI to determine if it is vulnerable to modification. Patch the BIOS and EFI as necessary. Use Trusted Platform Module technology. (Citation: TCG Trusted Platform Module),e2740b16d71265169bb032192d71716ae83d7bddbfbfcdaa98bf305dfcc3724a,"[""T1019""]",2,"[""TCG Trusted Platform Module"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,972,enterprise,enterprise-attack-20.1.json,course-of-action--28adf6fd-ab6c-4553-9aa7-cef18a191f33,course-of-action,Data Compressed Mitigation,"Identify unnecessary system utilities, third-party tools, or potentially malicious software that may be used to compress files, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)
+
+If network intrusion prevention or data loss prevention tools are set to block specific file types from leaving the network over unencrypted channels, then an adversary may move to an encrypted channel.",6f9e02a3f0c36aaedb98890dd8695e5882fa2fc2f20f315e94fc99601b0db43f,"[""T1002""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,973,enterprise,enterprise-attack-20.1.json,course-of-action--2995bc22-2851-4345-ad19-4e7e295be264,course-of-action,Limit Hardware Installation,"Prevent unauthorized users or groups from installing or using hardware, such as external drives, peripheral devices, or unapproved internal hardware components, by enforcing hardware usage policies and technical controls. This includes disabling USB ports, restricting driver installation, and implementing endpoint security tools to monitor and block unapproved devices. This mitigation can be implemented through the following measures:
+
+Disable USB Ports and Hardware Installation Policies:
+
+- Use Group Policy Objects (GPO) to disable USB mass storage devices:
+     - Navigate to Computer Configuration > Administrative Templates > System > Removable Storage Access.
+     - Deny write and read access to USB devices.
+- Whitelist approved devices using unique serial numbers via Windows Device Installation Policies.
+
+Deploy Endpoint Protection and Device Control Solutions:
+
+- Use tools like Microsoft Defender for Endpoint, Symantec Endpoint Protection, or Tanium to monitor and block unauthorized hardware.
+- Implement device control policies to allow specific hardware types (e.g., keyboards, mice) and block others.
+
+Harden BIOS/UEFI and System Firmware:
+
+- Set strong passwords for BIOS/UEFI access.
+- Enable Secure Boot to prevent rogue hardware components from loading unauthorized firmware.
+
+Restrict Peripheral Devices and Drivers:
+
+- Use Windows Device Manager Policies to block installation of unapproved drivers.
+- Monitor hardware installation attempts through endpoint monitoring tools.
+
+Disable Bluetooth and Wireless Hardware:
+
+- Use GPO or MDM tools to disable Bluetooth and Wi-Fi interfaces across systems.
+- Restrict hardware pairing to approved devices only.
+
+Logging and Monitoring:
+
+- Enable logging for hardware installation events in Windows Event Logs (Event ID 20001 for Device Setup Manager).
+- Use SIEM solutions (e.g., Splunk, Elastic Stack) to detect unauthorized hardware installation activities.
+
+*Tools for Implementation*
+
+USB and Device Control:
+
+- Microsoft Group Policy Objects (GPO)
+- Microsoft Defender for Endpoint
+- Symantec Endpoint Protection
+- McAfee Device Control
+
+Endpoint Monitoring:
+
+- EDRs
+- OSSEC (open-source host-based IDS)
+
+Hardware Whitelisting:
+
+- BitLocker for external drives (Windows)
+- Windows Device Installation Policies
+- Device Control 
+
+BIOS/UEFI Security:
+
+- Secure Boot (Windows/Linux)
+Firmware management tools like Dell Command Update or HP Sure Start",41e58cdaceaa8389e64608f2c74626ac6c416c5a4acba43671a46be5cbfc456f,"[""M1034""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,974,enterprise,enterprise-attack-20.1.json,course-of-action--2a4f6c11-a4a7-4cb9-b0ef-6ae1bb3a718a,course-of-action,User Training,"User Training involves educating employees and contractors on recognizing, reporting, and preventing cyber threats that rely on human interaction, such as phishing, social engineering, and other manipulative techniques. Comprehensive training programs create a human firewall by empowering users to be an active component of the organization's cybersecurity defenses. This mitigation can be implemented through the following measures:
+
+Create Comprehensive Training Programs:
+
+- Design training modules tailored to the organization's risk profile, covering topics such as phishing, password management, and incident reporting.
+- Provide role-specific training for high-risk employees, such as helpdesk staff or executives.
+
+Use Simulated Exercises:
+
+- Conduct phishing simulations to measure user susceptibility and provide targeted follow-up training.
+- Run social engineering drills to evaluate employee responses and reinforce protocols.
+
+Leverage Gamification and Engagement:
+
+- Introduce interactive learning methods such as quizzes, gamified challenges, and rewards for successful detection and reporting of threats.
+
+Incorporate Security Policies into Onboarding:
+
+- Include cybersecurity training as part of the onboarding process for new employees.
+- Provide easy-to-understand materials outlining acceptable use policies and reporting procedures.
+
+Regular Refresher Courses:
+
+- Update training materials to include emerging threats and techniques used by adversaries.
+- Ensure all employees complete periodic refresher courses to stay informed.
+
+Emphasize Real-World Scenarios:
+
+- Use case studies of recent attacks to demonstrate the consequences of successful phishing or social engineering.
+- Discuss how specific employee actions can prevent or mitigate such attacks.",6f145e0bd5e35d52e9c0d4a692392c201863c75c5648f5e4423171b5ccd73069,"[""M1017""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,975,enterprise,enterprise-attack-20.1.json,course-of-action--2a8de25c-f743-4348-b101-3ee33ab5871b,course-of-action,Data Encrypted Mitigation,"Identify unnecessary system utilities, third-party tools, or potentially malicious software that may be used to encrypt files, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",b55dcca3ee59fc374efd7fe67e54613984252d1c8f98b65709a0bb0db9ff199c,"[""T1022""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,976,enterprise,enterprise-attack-20.1.json,course-of-action--2ace01f8-67c8-43eb-b7b1-a7b9f1fe67e1,course-of-action,File and Directory Discovery Mitigation,"File system activity is a common part of an operating system, so it is unlikely that mitigation would be appropriate for this technique. It may still be beneficial to identify and block unnecessary system utilities or potentially malicious software by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",0d4f3723fbd439d825948d849bbe0e34365316000608ec6d53a51e1160282362,"[""T1083""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,977,enterprise,enterprise-attack-20.1.json,course-of-action--2c2ad92a-d710-41ab-a996-1db143bb4808,course-of-action,User Account Control,"User Account Control (UAC) is a security feature in Microsoft Windows that prevents unauthorized changes to the operating system. UAC prompts users to confirm or provide administrator credentials when an action requires elevated privileges. Proper configuration of UAC reduces the risk of privilege escalation attacks. This mitigation can be implemented through the following measures:
+
+Enable UAC Globally:
+
+- Ensure UAC is enabled through Group Policy by setting `User Account Control: Run all administrators in Admin Approval Mode` to `Enabled`.
+
+Require Credential Prompt:
+
+- Use Group Policy to configure UAC to prompt for administrative credentials instead of just confirmation (`User Account Control: Behavior of the elevation prompt`).
+
+Restrict Built-in Administrator Account:
+
+Set `Admin Approval Mode` for the built-in Administrator account to `Enabled` in Group Policy.
+
+Secure the UAC Prompt:
+
+- Configure UAC prompts to display on the secure desktop (`User Account Control: Switch to the secure desktop when prompting for elevation`).
+
+Prevent UAC Bypass:
+
+- Block untrusted applications from triggering UAC prompts by configuring `User Account Control: Only elevate executables that are signed and validated`.
+- Use EDR tools to detect and block known UAC bypass techniques.
+
+Monitor UAC-Related Events:
+
+- Use Windows Event Viewer to monitor for event ID 4688 (process creation) and look for suspicious processes attempting to invoke UAC elevation.
+
+*Tools for Implementation*
+
+Built-in Windows Tools:
+
+- Group Policy Editor: Configure UAC settings centrally for enterprise environments.
+- Registry Editor: Modify UAC-related settings directly, such as `EnableLUA` and `ConsentPromptBehaviorAdmin`.
+
+Endpoint Security Solutions:
+
+- Microsoft Defender for Endpoint: Detects and blocks UAC bypass techniques.
+- Sysmon: Logs process creations and monitors UAC elevation attempts for suspicious activity.
+
+Third-Party Security Tools:
+
+- Process Monitor (Sysinternals): Tracks real-time processes interacting with UAC.
+- EventSentry: Monitors Windows Event Logs for UAC-related alerts.",3c266f77964b99b98b887c2afd04f2dabe82199394a676588e0654e37a1723dc,"[""M1052""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,978,enterprise,enterprise-attack-20.1.json,course-of-action--2c3ce852-06a2-40ee-8fe6-086f6402a739,course-of-action,Hypervisor Mitigation,Prevent adversary access to privileged accounts necessary to install a hypervisor.,1b9eba45c140b7f140d46b5d4f19a8d25c44181133f2b451f0b62f04ad47aa77,"[""T1062""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,979,enterprise,enterprise-attack-20.1.json,course-of-action--2d704e56-e689-4011-b989-bf4e025a8727,course-of-action,Plist Modification Mitigation,Prevent plist files from being modified by users by making them read-only.,15b5e9ff11a020a065382403e62c502af387250658724bf62346899237d74dc8,"[""T1150""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,980,enterprise,enterprise-attack-20.1.json,course-of-action--2f316f6c-ae42-44fe-adf8-150989e0f6d3,course-of-action,Operating System Configuration,"Operating System Configuration involves adjusting system settings and hardening the default configurations of an operating system (OS) to mitigate adversary exploitation and prevent abuse of system functionality. Proper OS configurations address security vulnerabilities, limit attack surfaces, and ensure robust defense against a wide range of techniques. This mitigation can be implemented through the following measures: 
+
+Disable Unused Features:
+
+- Turn off SMBv1, LLMNR, and NetBIOS where not needed.
+- Disable remote registry and unnecessary services.
+
+Enforce OS-level Protections:
+
+- Enable Data Execution Prevention (DEP), Address Space Layout Randomization (ASLR), and Control Flow Guard (CFG) on Windows.
+- Use AppArmor or SELinux on Linux for mandatory access controls.
+
+Secure Access Settings:
+
+- Enable User Account Control (UAC) for Windows.
+- Restrict root/sudo access on Linux/macOS and enforce strong permissions using sudoers files.
+
+File System Hardening:
+
+- Implement least-privilege access for critical files and system directories.
+- Audit permissions regularly using tools like icacls (Windows) or getfacl/chmod (Linux/macOS).
+
+Secure Remote Access:
+
+- Restrict RDP, SSH, and VNC to authorized IPs using firewall rules.
+- Enable NLA for RDP and enforce strong password/lockout policies.
+
+Harden Boot Configurations:
+
+- Enable Secure Boot and enforce UEFI/BIOS password protection.
+- Use BitLocker or LUKS to encrypt boot drives.
+
+Regular Audits:
+
+- Periodically audit OS configurations using tools like CIS Benchmarks or SCAP tools.
+
+*Tools for Implementation*
+
+Windows:
+
+- Microsoft Group Policy Objects (GPO): Centrally enforce OS security settings.
+- Windows Defender Exploit Guard: Built-in OS protection against exploits.
+- CIS-CAT Pro: Audit Windows security configurations based on CIS Benchmarks.
+
+Linux/macOS:
+
+- AppArmor/SELinux: Enforce mandatory access controls.
+- Lynis: Perform comprehensive security audits.
+- SCAP Security Guide: Automate configuration hardening using Security Content Automation Protocol.
+
+Cross-Platform:
+
+- Ansible or Chef/Puppet: Automate configuration hardening at scale.
+- OpenSCAP: Perform compliance and configuration checks.",54c66983a65ee2ea702406fbc66187fcc697b5b59e371e28f87d1872fe2538ff,"[""M1028""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,981,enterprise,enterprise-attack-20.1.json,course-of-action--308855d1-078b-47ad-8d2a-8f9b2713ffb5,course-of-action,Windows Admin Shares Mitigation,"Do not reuse local administrator account passwords across systems. Ensure password complexity and uniqueness such that the passwords cannot be cracked or guessed. Deny remote use of local admin credentials to log into systems. Do not allow domain user accounts to be in the local Administrators group multiple systems.
+
+Identify unnecessary system utilities or potentially malicious software that may be used to leverage SMB and the Windows admin shares, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",96942bebde09582841644be93eec574cad4a05a7c9d9899a1a3e71c5df1e9e81,"[""T1077""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,982,enterprise,enterprise-attack-20.1.json,course-of-action--313c8b20-4d49-40c1-9ac0-4c573aca28f3,course-of-action,Winlogon Helper DLL Mitigation,"Limit the privileges of user accounts so that only authorized administrators can perform Winlogon helper changes.
+
+Identify and block potentially malicious software that may be executed through the Winlogon helper process by using whitelisting (Citation: Beechey 2010) tools like AppLocker (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) that are capable of auditing and/or blocking unknown DLLs.",4ae3fe23f05fadb7bbaeb14c9d1ba0692284acaf672e164fdf85c0036f22c527,"[""T1004""]",4,"[""Beechey 2010"", ""NSA MS AppLocker"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,983,enterprise,enterprise-attack-20.1.json,course-of-action--337172b1-b003-4034-8a3f-1d89a71da628,course-of-action,Runtime Data Manipulation Mitigation,"Identify critical business and system processes that may be targeted by adversaries and work to secure those systems against tampering. Prevent critical business and system processes from being replaced, overwritten, or reconfigured to load potentially malicious code. Identify potentially malicious software and audit and/or block it by using whitelisting(Citation: Beechey 2010) tools, like AppLocker,(Citation: Windows Commands JPCERT)(Citation: NSA MS AppLocker) or Software Restriction Policies(Citation: Corio 2008) where appropriate.(Citation: TechNet Applocker vs SRP)",b9b1cdc4245b19e7686a623ccd76b2c64a39a35db8916daaa8b37ae966ab7d47,"[""T1494""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,984,enterprise,enterprise-attack-20.1.json,course-of-action--33f76731-b840-446f-bee0-53687dad24d9,course-of-action,Image File Execution Options Injection Mitigation,"This type of attack technique cannot be easily mitigated with preventive controls since it is based on the abuse of operating system design features. For example, mitigating all IFEO will likely have unintended side effects, such as preventing legitimate software (i.e., security products) from operating properly. (Citation: Microsoft IFEOorMalware July 2015) Efforts should be focused on preventing adversary tools from running earlier in the chain of activity and on identifying subsequent malicious behavior.
+
+Identify and block potentially malicious software that may be executed through IFEO by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) that are capable of auditing and/or blocking unknown executables.",9ca4abad04a8936d61254586027f2361f7d8f0e1c46d5556e74a638f68eaa8f7,"[""T1183""]",5,"[""Beechey 2010"", ""Microsoft IFEOorMalware July 2015"", ""NSA MS AppLocker"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,985,enterprise,enterprise-attack-20.1.json,course-of-action--34d6a2ef-370e-4d21-a34b-6208b7c78f31,course-of-action,Process Doppelgänging Mitigation,"This type of attack technique cannot be easily mitigated with preventive controls or patched since it is based on the abuse of operating system design features. For example, mitigating specific API calls will likely have unintended side effects, such as preventing legitimate process-loading mechanisms from operating properly. Efforts should be focused on preventing adversary tools from running earlier in the chain of activity and on identifying subsequent malicious behavior.
+
+Although Process Doppelgänging may be used to evade certain types of defenses, it is still good practice to identify potentially malicious software that may be used to perform adversarial actions and audit and/or block it by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",e1a71225c83f97e40142939f0655dba1404f547d01deff1c11a620a118632b49,"[""T1186""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,986,enterprise,enterprise-attack-20.1.json,course-of-action--34efb2fd-4dc2-40d4-a564-0c147c85034d,course-of-action,File Deletion Mitigation,"Identify unnecessary system utilities, third-party tools, or potentially malicious software that may be used to delete files, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools like AppLocker (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",3748ea00fd673412a381458dd34a571dd81d81d926ef6c313be49579cd1fc3e5,"[""T1107""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,987,enterprise,enterprise-attack-20.1.json,course-of-action--37a3f3f5-76e6-43fe-b935-f1f494c95725,course-of-action,Exploitation for Defense Evasion Mitigation,"Update software regularly by employing patch management for internal enterprise endpoints and servers. Develop a robust cyber threat intelligence capability to determine what types and levels of threat may use software exploits and 0-days against a particular organization. Make it difficult for adversaries to advance their operation through exploitation of undiscovered or unpatched vulnerabilities by using sandboxing, if available. Other types of virtualization and application microsegmentation may also mitigate the impact of some types of exploitation. The risks of additional exploits and weaknesses in implementation may still exist. (Citation: Ars Technica Pwn2Own 2017 VM Escape)
+
+Security applications that look for behavior used during exploitation such as Windows Defender Exploit Guard (WDEG) and the Enhanced Mitigation Experience Toolkit (EMET) can be used to mitigate some exploitation behavior. (Citation: TechNet Moving Beyond EMET) Control flow integrity checking is another way to potentially identify and stop a software exploit from occurring. (Citation: Wikipedia Control Flow Integrity) Many of these protections depend on the architecture and target application binary for compatibility and may not work for software targeted for defense evasion.",97295e45bb30112bbcf704091fd79642df6c20a85f4e68c47d53d3055ab15dd1,"[""T1211""]",4,"[""Ars Technica Pwn2Own 2017 VM Escape"", ""TechNet Moving Beyond EMET"", ""Wikipedia Control Flow Integrity"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,988,enterprise,enterprise-attack-20.1.json,course-of-action--383caaa3-c46a-4f61-b2e3-653eb132f0e7,course-of-action,Email Collection Mitigation,"Use of encryption provides an added layer of security to sensitive information sent over email. Encryption using public key cryptography requires the adversary to obtain the private certificate along with an encryption key to decrypt messages.
+
+Use of two-factor authentication for public-facing webmail servers is also a recommended best practice to minimize the usefulness of user names and passwords to adversaries.
+
+Identify unnecessary system utilities or potentially malicious software that may be used to collect email data files or access the corporate email server, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",d767b38c122fad7f7aee2cbab99cead3d0760bfdc48cec5eedb77b73a547585b,"[""T1114""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,989,enterprise,enterprise-attack-20.1.json,course-of-action--388606d3-f38f-45bf-885d-a9dc9df3c8a8,course-of-action,Disabling Security Tools Mitigation,"Ensure proper process, registry, and file permissions are in place to prevent adversaries from disabling or interfering with security services.",98dd815b986c3cb2551050edb6d78cdeb2ae724ef719bfd175168d618a1b5f8e,"[""T1089""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,990,enterprise,enterprise-attack-20.1.json,course-of-action--39706d54-0d06-4a25-816a-78cc43455100,course-of-action,Data from Removable Media Mitigation,"Identify unnecessary system utilities or potentially malicious software that may be used to collect data from removable media, and audit and/or block them by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",0dac727614e473b830a25c39e0f5a85c8526cb48191c0a78cf0393379566a826,"[""T1025""]",6,"[""Beechey 2010"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,991,enterprise,enterprise-attack-20.1.json,course-of-action--399d9038-b100-43ef-b28d-a5065106b935,course-of-action,Standard Non-Application Layer Protocol Mitigation,"Properly configure firewalls and proxies to limit outgoing traffic to only necessary ports and through proper network gateway systems. Also ensure hosts are only provisioned to communicate over authorized interfaces.
+
+Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary malware can be used to mitigate activity at the network level. Signatures are often for unique indicators within protocols and may be based on the specific obfuscation technique used by a particular adversary or tool, and will likely be different across various malware families and versions. Adversaries will likely change tool C2 signatures over time or construct protocols in such a way as to avoid detection by common defensive tools. (Citation: University of Birmingham C2)",b7be3d9da8c0e9162d8ad0d8a42db6a2e1400c24a80e6104081a9e94f215b97b,"[""T1095""]",2,"[""University of Birmingham C2"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,992,enterprise,enterprise-attack-20.1.json,course-of-action--3a41b366-cfd6-4af2-a6e7-3c6e3c4ebcef,course-of-action,Control Panel Items Mitigation,"This type of attack technique cannot be easily mitigated with preventive controls since it is based on the abuse of operating system design features. For example, mitigating specific Windows API calls and/or execution of particular file extensions will likely have unintended side effects, such as preventing legitimate software (i.e., drivers and configuration tools) from operating properly. Efforts should be focused on preventing adversary tools from running earlier in the chain of activity and on identification of subsequent malicious behavior.
+
+Restrict storage and execution of Control Panel items to protected directories, such as <code>C:\Windows</code>, rather than user directories.
+
+Index known safe Control Panel items and block potentially malicious software using whitelisting (Citation: Beechey 2010) tools like AppLocker (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) that are capable of auditing and/or blocking unknown executable files.
+
+Consider fully enabling User Account Control (UAC) to impede system-wide changes from illegitimate administrators. (Citation: Microsoft UAC)",9b2592097e3e2d8ee98fdfd105e3e4cf7f8608ddaa8d4e6dd9267fb93f4eebf3,"[""T1196""]",5,"[""Beechey 2010"", ""Microsoft UAC"", ""NSA MS AppLocker"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,993,enterprise,enterprise-attack-20.1.json,course-of-action--3a476d83-43eb-4fad-9b75-b1febd834e3d,course-of-action,Pass the Ticket Mitigation,"Monitor domains for unusual credential logons. Limit credential overlap across systems to prevent the damage of credential compromise. Ensure that local administrator accounts have complex, unique passwords. Do not allow a user to be a local administrator for multiple systems. Limit domain admin account permissions to domain controllers and limited servers. Delegate other admin functions to separate accounts. (Citation: ADSecurity AD Kerberos Attacks)
+
+For containing the impact of a previously generated golden ticket, reset the built-in KRBTGT account password twice, which will invalidate any existing golden tickets that have been created with the KRBTGT hash and other Kerberos tickets derived from it. (Citation: CERT-EU Golden Ticket Protection)
+
+Attempt to identify and block unknown or malicious software that could be used to obtain Kerberos tickets and use them to authenticate by using whitelisting (Citation: Beechey 2010) tools, like AppLocker, (Citation: Windows Commands JPCERT) (Citation: NSA MS AppLocker) or Software Restriction Policies (Citation: Corio 2008) where appropriate. (Citation: TechNet Applocker vs SRP)",a97fa80166bba767a076d65a9b95f0c633cf7d35ec3eb33b58638804d1d91f40,"[""T1097""]",8,"[""ADSecurity AD Kerberos Attacks"", ""Beechey 2010"", ""CERT-EU Golden Ticket Protection"", ""Corio 2008"", ""NSA MS AppLocker"", ""TechNet Applocker vs SRP"", ""Windows Commands JPCERT"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,994,enterprise,enterprise-attack-20.1.json,course-of-action--3bd2cf87-1ceb-4317-9aee-3e7dc713261b,course-of-action,Domain Generation Algorithms Mitigation,"This technique may be difficult to mitigate since the domains can be registered just before they are used, and disposed shortly after. Malware researchers can reverse-engineer malware variants that use DGAs and determine future domains that the malware will attempt to contact, but this is a time and resource intensive effort.(Citation: Cybereason Dissecting DGAs)(Citation: Cisco Umbrella DGA Brute Force) Malware is also increasingly incorporating seed values that can be unique for each instance, which would then need to be determined to extract future generated domains. In some cases, the seed that a particular sample uses can be extracted from DNS traffic.(Citation: Akamai DGA Mitigation) Even so, there can be thousands of possible domains generated per day; this makes it impractical for defenders to preemptively register all possible C2 domains due to the cost. In some cases a local DNS sinkhole may be used to help prevent DGA-based command and control at a reduced cost.
+
+Network intrusion detection and prevention systems that use network signatures to identify traffic for specific adversary malware can be used to mitigate activity at the network level. Signatures are often for unique indicators within protocols and may be based on the specific protocol used by a particular adversary or tool, and will likely be different across various malware families and versions. Adversaries will likely change tool C2 signatures over time or construct protocols in such a way as to avoid detection by common defensive tools. (Citation: University of Birmingham C2)",220fbc60aa41744a67f01e9176fe8f7a1d33869549739f8a121c82b228a44099,"[""T1483""]",5,"[""Akamai DGA Mitigation"", ""Cisco Umbrella DGA Brute Force"", ""Cybereason Dissecting DGAs"", ""University of Birmingham C2"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,995,enterprise,enterprise-attack-20.1.json,course-of-action--3e7018e9-7389-48e7-9208-0bdbcbba9483,course-of-action,Clear Command History Mitigation,"Preventing users from deleting or writing to certain files can stop adversaries from maliciously altering their <code>~/.bash_history</code> files. Additionally, making these environment variables readonly can make sure that the history is preserved   (Citation: Securing bash history).",09f0644c70d90dddfb42cbaa940e75c361bd642b5b90f6987d51c7cff3a63268,"[""T1146""]",2,"[""Securing bash history"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,996,enterprise,enterprise-attack-20.1.json,course-of-action--3e9f8875-d2f7-4380-a578-84393bd3b025,course-of-action,Windows Remote Management Mitigation,"Disable the WinRM service. If the service is necessary, lock down critical enclaves with separate WinRM infrastructure, accounts, and permissions. Follow WinRM best practices on configuration of authentication methods and use of host firewalls to restrict WinRM access to allow communication only to/from specific devices. (Citation: NSA Spotting)",64b6e850484e7f0c0c3133e068a9dd4a0cdedb7f818ccfd01882ce6b45b30cb1,"[""T1028""]",2,"[""NSA Spotting"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,997,enterprise,enterprise-attack-20.1.json,course-of-action--3efe43d1-6f3f-4fcb-ab39-4a730971f70b,course-of-action,Data Backup,"Data Backup involves taking and securely storing backups of data from end-user systems and critical servers. It ensures that data remains available in the event of system compromise, ransomware attacks, or other disruptions. Backup processes should include hardening backup systems, implementing secure storage solutions, and keeping backups isolated from the corporate network to prevent compromise during active incidents. This mitigation can be implemented through the following measures:
+
+Regular Backup Scheduling:
+- Use Case: Ensure timely and consistent backups of critical data.
+- Implementation: Schedule daily incremental backups and weekly full backups for all critical servers and systems.
+
+Immutable Backups:
+- Use Case: Protect backups from modification or deletion, even by attackers.
+- Implementation: Use write-once-read-many (WORM) storage for backups, preventing ransomware from encrypting or deleting backup files.
+
+Backup Encryption:
+- Use Case: Protect data integrity and confidentiality during transit and storage.
+- Implementation: Encrypt backups using strong encryption protocols (e.g., AES-256) before storing them in local, cloud, or remote locations.
+
+Offsite Backup Storage:
+- Use Case: Ensure data availability during physical disasters or onsite breaches.
+- Implementation: Use cloud-based solutions like AWS S3, Azure Backup, or physical offsite storage to maintain a copy of critical data.
+
+Backup Testing:
+- Use Case: Validate backup integrity and ensure recoverability.
+- Implementation: Regularly test data restoration processes to ensure that backups are not corrupted and can be recovered quickly.",97da36ee12f753085aeeae7ca483ea25ede6934821aabb7ada65db41704a2500,"[""M1053""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,998,enterprise,enterprise-attack-20.1.json,course-of-action--402e92cd-5608-4f4b-9a34-a2c962e4bcd7,course-of-action,Launch Daemon Mitigation,Limit privileges of user accounts and remediate Privilege Escalation vectors so only authorized administrators can create new Launch Daemons.,c955f0b8817e6d0cb89299e9006b3b2a2c37e1aff705921133b5451beb558112,"[""T1160""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,999,enterprise,enterprise-attack-20.1.json,course-of-action--417fed8c-bd76-48b5-90a2-a88882a95241,course-of-action,Service Stop Mitigation,"Ensure proper process, registry, and file permissions are in place to inhibit adversaries from disabling or interfering with critical services. Limit privileges of user accounts and groups so that only authorized administrators can interact with service changes and service configurations. Harden systems used to serve critical network, business, and communications functions. Operate intrusion detection, analysis, and response systems on a separate network from the production environment to lessen the chances that an adversary can see and interfere with critical response functions.",3480bdff2fc3ceacc017408a63791a6f431a21335073a739e078462dbe2a81b0,"[""T1489""]",1,"[""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,
+10,1000,enterprise,enterprise-attack-20.1.json,course-of-action--41cff8e9-fd05-408e-b3d5-d98c54c20bcf,course-of-action,SSH Hijacking Mitigation,Ensure SSH key pairs have strong passwords and refrain from using key-store technologies such as ssh-agent unless they are properly protected. Ensure that all private keys are stored securely in locations where only the legitimate owner has access to with strong passwords and are rotated frequently. Ensure proper file permissions are set and harden system to prevent root privilege escalation opportunities. Do not allow remote access via SSH as root or other privileged accounts. Ensure that agent forwarding is disabled on systems that do not explicitly require this feature to prevent misuse. (Citation: Symantec SSH and ssh-agent),1deb2f46909bf835baacab99aed2678c39bc37413511e9c56e0c9af26ffbb1b0,"[""T1184""]",2,"[""Symantec SSH and ssh-agent"", ""mitre-attack""]","[""marking-definition--fa42a846-8d90-4e51-bc29-71d5b4802168""]",CONTENT_WITH_EXTERNAL_REFERENCES_REQUIRES_SEPARATE_REVIEW,,,,,,,,

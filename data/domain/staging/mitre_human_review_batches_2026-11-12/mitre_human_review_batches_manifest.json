@@ -1,0 +1,536 @@
+{
+  "format": "axyron-mitre-human-review-batches-v1",
+  "created_at_utc": "2026-11-12T23:39:37.421502+00:00",
+  "purpose": "HUMAN_REVIEW_WORK_PACKETS_ONLY",
+  "input_queue": "/home/korzadi/axyronatomic-platform/data/domain/staging/mitre_content_review_queue_2026-11-12/mitre_content_review_queue.jsonl",
+  "input_queue_sha256": "8888fe87082c15abcc19688f638c7eaecc9547e84142b13fd6e5958d3f41840e",
+  "input_records": 6364,
+  "batch_size": 100,
+  "batch_count": 64,
+  "batches": [
+    {
+      "batch_number": 1,
+      "file": "mitre_human_review_batch_001.csv",
+      "records": 100,
+      "sha256": "cd29078802e8228f88ad73bb9b42b146451e53207ca9401d3d208edc6cecc462",
+      "first_record_number": 1,
+      "last_record_number": 100
+    },
+    {
+      "batch_number": 2,
+      "file": "mitre_human_review_batch_002.csv",
+      "records": 100,
+      "sha256": "2e000d39c835e5e21fb0e98dcfaa602aed4d719d15a59d473b4851a2b289afeb",
+      "first_record_number": 101,
+      "last_record_number": 200
+    },
+    {
+      "batch_number": 3,
+      "file": "mitre_human_review_batch_003.csv",
+      "records": 100,
+      "sha256": "f57b4810753188318a9b5ce6e20b13c873e19e2e4575ffe3b2eaf78ee4b59386",
+      "first_record_number": 201,
+      "last_record_number": 300
+    },
+    {
+      "batch_number": 4,
+      "file": "mitre_human_review_batch_004.csv",
+      "records": 100,
+      "sha256": "d7d59be19f99d7431a603ae5aaa8b54c70b1bd83c42be898d917f3b1dc50bc70",
+      "first_record_number": 301,
+      "last_record_number": 400
+    },
+    {
+      "batch_number": 5,
+      "file": "mitre_human_review_batch_005.csv",
+      "records": 100,
+      "sha256": "91927552557a7db55c6bc5b36043f5a9af2dcd24ddfb7690007ce65e88c857ef",
+      "first_record_number": 401,
+      "last_record_number": 500
+    },
+    {
+      "batch_number": 6,
+      "file": "mitre_human_review_batch_006.csv",
+      "records": 100,
+      "sha256": "4753b24848778b9be61ad0f896c8648e6f7ed9bc04b3ca3eea6247aea64fc858",
+      "first_record_number": 501,
+      "last_record_number": 600
+    },
+    {
+      "batch_number": 7,
+      "file": "mitre_human_review_batch_007.csv",
+      "records": 100,
+      "sha256": "86d35211b99051c1e7eb7ca4ae19e54de1ede3ca0e7e11dfb18e6edfab1cfa71",
+      "first_record_number": 601,
+      "last_record_number": 700
+    },
+    {
+      "batch_number": 8,
+      "file": "mitre_human_review_batch_008.csv",
+      "records": 100,
+      "sha256": "618e725a3ede99c8b58fe985a1067d3066a65994e262b8f46bc01885900c469d",
+      "first_record_number": 701,
+      "last_record_number": 800
+    },
+    {
+      "batch_number": 9,
+      "file": "mitre_human_review_batch_009.csv",
+      "records": 100,
+      "sha256": "cc18a8d2baa7b4842b73bbf7ea472c2d6837ee526508d9def99697ac70564a33",
+      "first_record_number": 801,
+      "last_record_number": 900
+    },
+    {
+      "batch_number": 10,
+      "file": "mitre_human_review_batch_010.csv",
+      "records": 100,
+      "sha256": "47db4a4dfc9a99874d69560e495b0d7efd987963337d78cee7ef8d4d6f56acda",
+      "first_record_number": 901,
+      "last_record_number": 1000
+    },
+    {
+      "batch_number": 11,
+      "file": "mitre_human_review_batch_011.csv",
+      "records": 100,
+      "sha256": "26e67d6389ebd0ffcd3296175696497e165638406b67844b70d6513265dadb9e",
+      "first_record_number": 1001,
+      "last_record_number": 1100
+    },
+    {
+      "batch_number": 12,
+      "file": "mitre_human_review_batch_012.csv",
+      "records": 100,
+      "sha256": "4f4050bdeaec8773b1a050e9a3499e888fec113ff5679b5c59c3c435123e8b90",
+      "first_record_number": 1101,
+      "last_record_number": 1200
+    },
+    {
+      "batch_number": 13,
+      "file": "mitre_human_review_batch_013.csv",
+      "records": 100,
+      "sha256": "2409fd3a8971a8984587e332f31b5d80a9c8178002af0119b0fd8053ac4e84c8",
+      "first_record_number": 1201,
+      "last_record_number": 1300
+    },
+    {
+      "batch_number": 14,
+      "file": "mitre_human_review_batch_014.csv",
+      "records": 100,
+      "sha256": "27e7d3775eb6bbc3001f5da25519e57205ef6c10a2cbdffac966ad25c8e46c93",
+      "first_record_number": 1301,
+      "last_record_number": 1400
+    },
+    {
+      "batch_number": 15,
+      "file": "mitre_human_review_batch_015.csv",
+      "records": 100,
+      "sha256": "67789e81a517df609d16aa5cd4ff8b9272b66bdcc65c08bda32b8f366b6ccb70",
+      "first_record_number": 1401,
+      "last_record_number": 1500
+    },
+    {
+      "batch_number": 16,
+      "file": "mitre_human_review_batch_016.csv",
+      "records": 100,
+      "sha256": "9564d05d573b65c049ba14a51f0c8d392041f185eb46143c945d4899116fd0ff",
+      "first_record_number": 1501,
+      "last_record_number": 1600
+    },
+    {
+      "batch_number": 17,
+      "file": "mitre_human_review_batch_017.csv",
+      "records": 100,
+      "sha256": "78b153c895328c6b5556c27e2e1dd537dd9ec9dbb527c5d17cf08e7d01953d25",
+      "first_record_number": 1601,
+      "last_record_number": 1700
+    },
+    {
+      "batch_number": 18,
+      "file": "mitre_human_review_batch_018.csv",
+      "records": 100,
+      "sha256": "2f686413158c475a8b11cf3760e973ab36c7af9941d4de669bfe7e52d5d10bfa",
+      "first_record_number": 1701,
+      "last_record_number": 1800
+    },
+    {
+      "batch_number": 19,
+      "file": "mitre_human_review_batch_019.csv",
+      "records": 100,
+      "sha256": "6d24704d515af778832fee61a1cea63718db917b5e0ce9f94bdcfaab2b1a4636",
+      "first_record_number": 1801,
+      "last_record_number": 1900
+    },
+    {
+      "batch_number": 20,
+      "file": "mitre_human_review_batch_020.csv",
+      "records": 100,
+      "sha256": "89fb27887af9eec5f10bde379f77154ea4dc0f3c9a898bde8c666ed443096547",
+      "first_record_number": 1901,
+      "last_record_number": 2000
+    },
+    {
+      "batch_number": 21,
+      "file": "mitre_human_review_batch_021.csv",
+      "records": 100,
+      "sha256": "23d58f00ccf34210a052b2e7c869a4cfa32e091450c2ae7a6ad8cb15df429b4f",
+      "first_record_number": 2001,
+      "last_record_number": 2100
+    },
+    {
+      "batch_number": 22,
+      "file": "mitre_human_review_batch_022.csv",
+      "records": 100,
+      "sha256": "5083ec6c8bb89fdf75c1e24261cf3c269da8f2efa5368b1121c708e1ffc4aea3",
+      "first_record_number": 2101,
+      "last_record_number": 2200
+    },
+    {
+      "batch_number": 23,
+      "file": "mitre_human_review_batch_023.csv",
+      "records": 100,
+      "sha256": "5c73fe7a7d1d8802241bc983e7f1b658eaedd394ae207fa51dc743187d0132b4",
+      "first_record_number": 2201,
+      "last_record_number": 2300
+    },
+    {
+      "batch_number": 24,
+      "file": "mitre_human_review_batch_024.csv",
+      "records": 100,
+      "sha256": "f43db9a80b470f3eee53da68602cdaa02664295644f20df133e032b588a8a9af",
+      "first_record_number": 2301,
+      "last_record_number": 2400
+    },
+    {
+      "batch_number": 25,
+      "file": "mitre_human_review_batch_025.csv",
+      "records": 100,
+      "sha256": "a5acccec51fa3e8bb9acdd73b8a44a38565fb05eaf3eee0f70f8cdc264c098c4",
+      "first_record_number": 2401,
+      "last_record_number": 2500
+    },
+    {
+      "batch_number": 26,
+      "file": "mitre_human_review_batch_026.csv",
+      "records": 100,
+      "sha256": "e83c9fd680e57e570e51f31ce6c861261034ac6579a87f472601bca0ccce1fe6",
+      "first_record_number": 2501,
+      "last_record_number": 2600
+    },
+    {
+      "batch_number": 27,
+      "file": "mitre_human_review_batch_027.csv",
+      "records": 100,
+      "sha256": "b244cf56fab7cfb1b98fc488850636e8b2c6a80a2384b58653cd5e4b291b4bc6",
+      "first_record_number": 2601,
+      "last_record_number": 2700
+    },
+    {
+      "batch_number": 28,
+      "file": "mitre_human_review_batch_028.csv",
+      "records": 100,
+      "sha256": "54f8fa7ed72df3f7406b65b31a6af3bcd2b525e09397a891a98fbdfde68a3368",
+      "first_record_number": 2701,
+      "last_record_number": 2800
+    },
+    {
+      "batch_number": 29,
+      "file": "mitre_human_review_batch_029.csv",
+      "records": 100,
+      "sha256": "b2e9da1ae0b43b9c4cb1ee8557799e2b8beaee1e6b9a1b47ce0ea4bebcac1b5a",
+      "first_record_number": 2801,
+      "last_record_number": 2900
+    },
+    {
+      "batch_number": 30,
+      "file": "mitre_human_review_batch_030.csv",
+      "records": 100,
+      "sha256": "1fe8c2fca78288a07d6bcc904f082b517e33b31d53bf3fe31b571a0e57d9cf21",
+      "first_record_number": 2901,
+      "last_record_number": 3000
+    },
+    {
+      "batch_number": 31,
+      "file": "mitre_human_review_batch_031.csv",
+      "records": 100,
+      "sha256": "07f7e62fd3d62d9f57f83088939e1dfe8f74ba811e8e1590811c32c667bd427f",
+      "first_record_number": 3001,
+      "last_record_number": 3100
+    },
+    {
+      "batch_number": 32,
+      "file": "mitre_human_review_batch_032.csv",
+      "records": 100,
+      "sha256": "a2ebb9678dcc7edc73f5ce3b09233f153c46d5207c81375dc2fd3195c793a2c8",
+      "first_record_number": 3101,
+      "last_record_number": 3200
+    },
+    {
+      "batch_number": 33,
+      "file": "mitre_human_review_batch_033.csv",
+      "records": 100,
+      "sha256": "1eef04bc1a95ef5c0b4cef952096e9e55699ccbca52f87c11ced9cce62da50c3",
+      "first_record_number": 3201,
+      "last_record_number": 3300
+    },
+    {
+      "batch_number": 34,
+      "file": "mitre_human_review_batch_034.csv",
+      "records": 100,
+      "sha256": "f4a69edaae04cfcecbcee094c025b51574a91b631ae5645619df9ca7b0143f1b",
+      "first_record_number": 3301,
+      "last_record_number": 3400
+    },
+    {
+      "batch_number": 35,
+      "file": "mitre_human_review_batch_035.csv",
+      "records": 100,
+      "sha256": "6746abd931582ada121edbd945e069bda445a56070f37a682504b561809745b7",
+      "first_record_number": 3401,
+      "last_record_number": 3500
+    },
+    {
+      "batch_number": 36,
+      "file": "mitre_human_review_batch_036.csv",
+      "records": 100,
+      "sha256": "697448fb5295e43f43cc251e3800ce95b70422d50b78a487b24b8a648825084a",
+      "first_record_number": 3501,
+      "last_record_number": 3600
+    },
+    {
+      "batch_number": 37,
+      "file": "mitre_human_review_batch_037.csv",
+      "records": 100,
+      "sha256": "21cb6e4b9cc9f8d9384b39e154a1823eb39f50d896cc4a5c4ee8b333ae5eda20",
+      "first_record_number": 3601,
+      "last_record_number": 3700
+    },
+    {
+      "batch_number": 38,
+      "file": "mitre_human_review_batch_038.csv",
+      "records": 100,
+      "sha256": "41721c4d3c0b20b7b892baf9c376359d4ee5e78b69f78e346f571dea19fd3635",
+      "first_record_number": 3701,
+      "last_record_number": 3800
+    },
+    {
+      "batch_number": 39,
+      "file": "mitre_human_review_batch_039.csv",
+      "records": 100,
+      "sha256": "98e276f51377af06f0ac455e35302aba9d5e49f2e5a6b9aeeae69c923b8f02bb",
+      "first_record_number": 3801,
+      "last_record_number": 3900
+    },
+    {
+      "batch_number": 40,
+      "file": "mitre_human_review_batch_040.csv",
+      "records": 100,
+      "sha256": "efcfcf02fc093cafa3d2f8421ebc873dae5321afe1543be9cf90fbd2cd5eae29",
+      "first_record_number": 3901,
+      "last_record_number": 4000
+    },
+    {
+      "batch_number": 41,
+      "file": "mitre_human_review_batch_041.csv",
+      "records": 100,
+      "sha256": "3bc87a02a99695ce2d6bd7194ca0a4383041a73bd5ead2c59d1f9ffffda11207",
+      "first_record_number": 4001,
+      "last_record_number": 4100
+    },
+    {
+      "batch_number": 42,
+      "file": "mitre_human_review_batch_042.csv",
+      "records": 100,
+      "sha256": "cb4925668ebc68f09e3dc10b280abf3e3445c7a763e2e70ca9b041490153fd39",
+      "first_record_number": 4101,
+      "last_record_number": 4200
+    },
+    {
+      "batch_number": 43,
+      "file": "mitre_human_review_batch_043.csv",
+      "records": 100,
+      "sha256": "824a40e089aa385e0cb2522837d80711f96e514aff616b22bc1eab5169eb2514",
+      "first_record_number": 4201,
+      "last_record_number": 4300
+    },
+    {
+      "batch_number": 44,
+      "file": "mitre_human_review_batch_044.csv",
+      "records": 100,
+      "sha256": "56c83b728779f8158b388afb632213a458949640e730be13998f9bbc0d7fc785",
+      "first_record_number": 4301,
+      "last_record_number": 4400
+    },
+    {
+      "batch_number": 45,
+      "file": "mitre_human_review_batch_045.csv",
+      "records": 100,
+      "sha256": "75fd564bbfb67abfcf2b96a0a4dc168f2f91814b004bb0584bc833c527bb156f",
+      "first_record_number": 4401,
+      "last_record_number": 4500
+    },
+    {
+      "batch_number": 46,
+      "file": "mitre_human_review_batch_046.csv",
+      "records": 100,
+      "sha256": "c793a94c45cee1a8955f9556f43a4edca95f75c3657c81eebbef51834e27c3cb",
+      "first_record_number": 4501,
+      "last_record_number": 4600
+    },
+    {
+      "batch_number": 47,
+      "file": "mitre_human_review_batch_047.csv",
+      "records": 100,
+      "sha256": "6874e8594788ab65a6b9881cd0c6c6430019926d41ff028f6dd51e19444e738d",
+      "first_record_number": 4601,
+      "last_record_number": 4700
+    },
+    {
+      "batch_number": 48,
+      "file": "mitre_human_review_batch_048.csv",
+      "records": 100,
+      "sha256": "7a2e4f30ecdb766b83ef5bc493fa85de7157c0476dd5ada2648c41f5c3c0f863",
+      "first_record_number": 4701,
+      "last_record_number": 4800
+    },
+    {
+      "batch_number": 49,
+      "file": "mitre_human_review_batch_049.csv",
+      "records": 100,
+      "sha256": "06e466b7b1cb4e22a3cb4caf836b3b75b55eb40ecfcb9c35fa7ddfb55ef276db",
+      "first_record_number": 4801,
+      "last_record_number": 4900
+    },
+    {
+      "batch_number": 50,
+      "file": "mitre_human_review_batch_050.csv",
+      "records": 100,
+      "sha256": "5b41a1cad66c0876fd77a334f8ab00b20fb94c72ee24e390e41925536047d862",
+      "first_record_number": 4901,
+      "last_record_number": 5000
+    },
+    {
+      "batch_number": 51,
+      "file": "mitre_human_review_batch_051.csv",
+      "records": 100,
+      "sha256": "2dec6181de2ede89db90d22b6e749b1323d2cb5acddc6cebdd34ba63836bfd54",
+      "first_record_number": 5001,
+      "last_record_number": 5100
+    },
+    {
+      "batch_number": 52,
+      "file": "mitre_human_review_batch_052.csv",
+      "records": 100,
+      "sha256": "3b8e0de253fd32106d85f3baf07683f4da4bef5e6be3bbc6d8a3839300f34c14",
+      "first_record_number": 5101,
+      "last_record_number": 5200
+    },
+    {
+      "batch_number": 53,
+      "file": "mitre_human_review_batch_053.csv",
+      "records": 100,
+      "sha256": "b2a3e16b180f909bbef26220a1a360c7ef3a38d8a95e51f017c43a87fb6db27b",
+      "first_record_number": 5201,
+      "last_record_number": 5300
+    },
+    {
+      "batch_number": 54,
+      "file": "mitre_human_review_batch_054.csv",
+      "records": 100,
+      "sha256": "39983950520826bcce275a6651a7599eec56674df735008df1270008832ab807",
+      "first_record_number": 5301,
+      "last_record_number": 5400
+    },
+    {
+      "batch_number": 55,
+      "file": "mitre_human_review_batch_055.csv",
+      "records": 100,
+      "sha256": "bff56eeaee1350ad1ba3f1ab7456dc5df0816e29457f02119cb864e459c1b4a5",
+      "first_record_number": 5401,
+      "last_record_number": 5500
+    },
+    {
+      "batch_number": 56,
+      "file": "mitre_human_review_batch_056.csv",
+      "records": 100,
+      "sha256": "c7e5868daeb75326b7efd7b5e1d343410b0ed7efd509456a9cea498d48868e86",
+      "first_record_number": 5501,
+      "last_record_number": 5600
+    },
+    {
+      "batch_number": 57,
+      "file": "mitre_human_review_batch_057.csv",
+      "records": 100,
+      "sha256": "5bb19a1d34534b4b4057971ae6dc830e54a168ffd8185e1764ffb5149e923280",
+      "first_record_number": 5601,
+      "last_record_number": 5700
+    },
+    {
+      "batch_number": 58,
+      "file": "mitre_human_review_batch_058.csv",
+      "records": 100,
+      "sha256": "13631f7a2c5519614ab33ffb8a4d2eb7aa846f716be3e54d5f136bb5df7abc98",
+      "first_record_number": 5701,
+      "last_record_number": 5800
+    },
+    {
+      "batch_number": 59,
+      "file": "mitre_human_review_batch_059.csv",
+      "records": 100,
+      "sha256": "d51b79a9eeadf92fcbc628f2d69823c3e8afed745d7893545a8d3e2ab5f89a68",
+      "first_record_number": 5801,
+      "last_record_number": 5900
+    },
+    {
+      "batch_number": 60,
+      "file": "mitre_human_review_batch_060.csv",
+      "records": 100,
+      "sha256": "d1d749edae35785d1f32a1c23cf11ac07626e3e569ab9c751e2fda0ae697b5ff",
+      "first_record_number": 5901,
+      "last_record_number": 6000
+    },
+    {
+      "batch_number": 61,
+      "file": "mitre_human_review_batch_061.csv",
+      "records": 100,
+      "sha256": "c6fb98da0c40be851a67d39c1b5055d08cb178f7c372ee380a24fee18ec78603",
+      "first_record_number": 6001,
+      "last_record_number": 6100
+    },
+    {
+      "batch_number": 62,
+      "file": "mitre_human_review_batch_062.csv",
+      "records": 100,
+      "sha256": "032a1fd80df4d6e30d8a6631688e3e6a044fae2ad1c7882b11d33e387826c1f3",
+      "first_record_number": 6101,
+      "last_record_number": 6200
+    },
+    {
+      "batch_number": 63,
+      "file": "mitre_human_review_batch_063.csv",
+      "records": 100,
+      "sha256": "d9b9d814214c777adfbf710973e375d1bca3f0ce400f8ca4dfb4b4aee2f4a300",
+      "first_record_number": 6201,
+      "last_record_number": 6300
+    },
+    {
+      "batch_number": 64,
+      "file": "mitre_human_review_batch_064.csv",
+      "records": 64,
+      "sha256": "765dd843c6ab40bfb2829af77ff54b16a358645b946a4bad7ecc002af703b390",
+      "first_record_number": 6301,
+      "last_record_number": 6364
+    }
+  ],
+  "human_decisions_populated": false,
+  "approval_ledger_created": false,
+  "training_authorized": false,
+  "corpus_modified": false,
+  "decision": "REVIEW_PACKETS_CREATED_NOT_APPROVED",
+  "instructions": [
+    "Review every record against the exact MITRE license and preserved copyright designation.",
+    "Resolve markings and review every external reference under its own rights basis.",
+    "Evaluate defensive relevance, correctness, duplication, privacy, and quality.",
+    "Only a real reviewer may fill decision and evidence fields after completing the review.",
+    "Do not treat completed CSVs as an approval ledger; independently validate genuine evidence before any corpus preparation."
+  ]
+}

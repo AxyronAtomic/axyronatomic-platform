@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "cleaned": 12,
+    "input": 12,
+    "test": 2,
+    "train": 9,
+    "validation": 1
+  },
+  "manifest_sha256": "542a38d64e6369244620dc74155fac2558c79569fed10a922abdbc07f84dcd06",
+  "splits": {
+    "test": {
+      "path": "data/test/axyron_first_training_v1/processed/test.jsonl",
+      "sha256": "0448629240f063b4f8051be614e473563d2d675ab3a6fab19c01798e8b8afcd4"
+    },
+    "train": {
+      "path": "data/test/axyron_first_training_v1/processed/train.jsonl",
+      "sha256": "37e1893cb123343a95840d9702231708d7e04e77a2ff1afdab70a4afd071c664"
+    },
+    "validation": {
+      "path": "data/test/axyron_first_training_v1/processed/validation.jsonl",
+      "sha256": "9f3ecfbe8612d9613a4b588308901f97359d1a1db9489cdffef9647b48cc152e"
+    }
+  }
+}

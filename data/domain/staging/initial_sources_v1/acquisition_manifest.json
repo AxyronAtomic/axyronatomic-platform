@@ -1,0 +1,44 @@
+{
+  "format": "axyron-domain-source-staging-v1",
+  "created_at_utc": "2026-11-12T22:36:17.397607+00:00",
+  "warning": "Candidate snapshots only. Human legal, privacy, provenance and quality approval is required before conversion into the official corpus.",
+  "sources": [
+    {
+      "source": "cisa-kev",
+      "revision": "2026.11.10",
+      "download_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      "downloaded_at_utc": "2026-11-12T22:36:19.574556+00:00",
+      "raw_file": "cisa_kev_source.json",
+      "raw_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "candidate_jsonl": "cisa_kev_candidate.jsonl",
+      "candidate_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "records": 1779,
+      "status": "STAGING_ONLY_NOT_APPROVED",
+      "license_evidence": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt"
+    },
+    {
+      "source": "openai/gsm8k",
+      "revision": "740312add88f781978c0658806c59bc2815b9866",
+      "license": "MIT (dataset card; exact snapshot still requires review)",
+      "train_candidate": "gsm8k_train_candidate.jsonl",
+      "train_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "train_records": 7473,
+      "test_evaluation_candidate": "gsm8k_test_eval_candidate.jsonl",
+      "test_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "test_records": 1319,
+      "status": "STAGING_ONLY_NOT_APPROVED"
+    },
+    {
+      "source": "python/cpython Doc/**/*.rst",
+      "revision": "78a70f862e3b7f28c62bd9352af83920678f399a",
+      "scanned_rst_files": 404,
+      "candidate_blocks": 49,
+      "review_required_blocks": 30,
+      "blocked_notice_blocks": 19,
+      "candidate_jsonl": "python_docs_examples_candidate.jsonl",
+      "candidate_sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+      "license_scope": "Only Python code examples in documentation from Python 3.8.6 onward; PSF-2.0 and Zero-Clause BSD. File-level third-party/copyright indicators are flagged for manual review.",
+      "status": "STAGING_ONLY_NOT_APPROVED"
+    }
+  ]
+}
