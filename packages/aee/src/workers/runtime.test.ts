@@ -15,6 +15,7 @@ function makeTask(id: string) {
 }
 function runtime(maxAttempts = 2) {
   const instance = new AeeWorkerRuntime([worker], { maxAttempts, defaultLeaseMs: 1_000 });
+  instance.registerHandler("unit_task", async () => ({ ok: true }));
   instance.setWorkerStatus(workerId, "enabled");
   return instance;
 }
@@ -54,6 +55,7 @@ test("failed tasks enter dead letter after the configured attempt limit", () => 
 
 test("registered workers cannot claim until explicitly enabled", () => {
   const instance = new AeeWorkerRuntime([worker]);
+  instance.registerHandler("unit_task", async () => ({ ok: true }));
   instance.enqueue(makeTask("task-d"));
   assert.equal(instance.claim({ workerId, now: start }), null);
 });
