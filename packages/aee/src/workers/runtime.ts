@@ -20,6 +20,7 @@ export interface AeeRuntimeTaskRecord {
 export interface AeeWorkerRuntimeOptions {
   maxAttempts?: number;
   defaultLeaseMs?: number;
+  clock?: () => Date;
 }
 export type AeeWorkerHandler = (
   task: AeeWorkerTask,
@@ -113,7 +114,8 @@ export class AeeWorkerRuntime {
   private readonly statuses = new Map<string, AeeWorkerStatus>();
   private readonly tasks = new Map<string, AeeRuntimeTaskRecord>();
   private readonly handlers = new Map<string, AeeWorkerHandler>();
-  private readonly options: Required<AeeWorkerRuntimeOptions>;
+  private readonly options: Required<Pick<AeeWorkerRuntimeOptions, "maxAttempts" | "defaultLeaseMs">>;
+  private readonly clock: () => Date;
   private fencingSequence = 0;
 
   constructor(
@@ -124,6 +126,7 @@ export class AeeWorkerRuntime {
       maxAttempts: options.maxAttempts ?? 3,
       defaultLeaseMs: options.defaultLeaseMs ?? 30_000,
     };
+    this.clock = options.clock ?? (() => new Date());
     if (!Number.isSafeInteger(this.options.maxAttempts) || this.options.maxAttempts < 1) {
       throw new Error("invalid_max_attempts");
     }
@@ -231,7 +234,7 @@ export class AeeWorkerRuntime {
       leaseExpiresAt: new Date(assignment.leaseExpiresAt),
     });
     // The lease may expire or be replaced while an async handler is running.
-    this.requireCurrentLease(taskId, assignment, new Date());
+    this.requireCurrentLease(taskId, assignment, this.clock());
     const safeResult = cloneBoundedRecord(result, "invalid_worker_handler_result");
     record.status = "completed";
     record.result = safeResult;
