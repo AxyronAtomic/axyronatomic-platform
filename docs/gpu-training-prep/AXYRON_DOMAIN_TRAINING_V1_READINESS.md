@@ -71,3 +71,8 @@ After compact-manifest creation and integrity verification, the Colab notebook n
 - The Colab notebook invokes this staging acquisition after cloning the repository. It does not automatically promote candidate records, certify legal rights, or start training.
 - Python documentation examples and CyberSet remain pending their narrower per-file/per-record review.
 - No acquisition run has been executed in Colab yet; no approved corpus exists yet.
+
+
+## CPython documentation example staging
+
+The acquisition script now resolves and pins the current CPython commit, scans only `Doc/**/*.rst`, and extracts explicitly labelled `code-block:: python` examples. Every candidate retains its exact source file, line range, immutable commit URL, per-file grouping key, and the documented PSF-2.0 + Zero-Clause BSD scope (Python 3.8.6 onward). Files containing copyright, third-party, or license-notice indicators are separately flagged for manual review. Outputs remain in `source_staging`; no candidate is approved or promoted automatically. This extractor has been authored but has not yet been executed in Colab, and the legal scope still requires human review.
