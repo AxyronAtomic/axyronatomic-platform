@@ -105,6 +105,46 @@ test("consumption is bound to the exact authorized engine, action, resource and 
   assert.equal(consumed.consumed, true);
 });
 
+test("consumed authorization replay is opt-in and remains bound to the exact request scope", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const request = await service.authorize({
+    actorId: admin,
+    engine: "research",
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "replay-resource-1" },
+    payload: { cycleId: "cycle-1", action: "start_research", stepKey: "step-replay-1", cost: 1 },
+    nonce: "replay-request-nonce-1",
+    idempotencyKey: "replay-request-idem-1",
+  });
+  const scope = {
+    requestId: request.requestId,
+    actorId: admin,
+    engine: "research" as const,
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "replay-resource-1" },
+    payload: { cycleId: "cycle-1", action: "start_research", stepKey: "step-replay-1", cost: 1 },
+  };
+  const first = await service.consumeForAction({ ...scope, nonce: "replay-consume-first-1" });
+  assert.equal(first.consumed, true);
+  const ordinaryRetry = await service.consumeForAction({ ...scope, nonce: "replay-consume-ordinary-1" });
+  assert.equal(ordinaryRetry.consumed, false);
+  const idempotentRetry = await service.consumeForAction({
+    ...scope, nonce: "replay-consume-idempotent-1", allowConsumedReplay: true,
+  });
+  assert.equal(idempotentRetry.consumed, true);
+  assert.equal(idempotentRetry.reason, "already_consumed_idempotent_scope");
+  await assert.rejects(
+    service.consumeForAction({
+      ...scope,
+      nonce: "replay-consume-changed-1",
+      payload: { cycleId: "cycle-1", action: "complete_research", stepKey: "step-replay-1", cost: 1 },
+      allowConsumedReplay: true,
+    }),
+    (error: unknown) => error instanceof AuthorizationError && error.code === "scope_denied",
+  );
+});
+
 test("local writes require a scoped grant and a different human approver", async () => {
   const { harness, service } = setup();
   const requester = harness.addUser(undefined, "admin");
