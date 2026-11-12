@@ -255,7 +255,12 @@ test("pause, resume and cancel controls are idempotent and reject changed reques
     }),
     (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
   );
-  assert.equal((await service.get(cycle.id)).transitions.length, 3);
+  const transitions = (await service.get(cycle.id)).transitions;
+  assert.equal(transitions.length, 3);
+  for (const transition of transitions) {
+    assert.equal(transition.output?._cycleControlRequestHash, undefined);
+    assert.equal(transition.output?._cycleControlAction, undefined);
+  }
 });
 
 test("cancellation and non-creator access are controlled", async () => {
