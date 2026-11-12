@@ -395,3 +395,14 @@ Added `tests/model-native/test_rank_checkpoint_torch_adapter.py` with seven auth
 **Verification:** tests are authored but not executed. No training, GPU, VPS validation or deployment was performed.
 
 **Progress accounting:** first-training experimental preparation advances from 82% to **83%** to reflect the new rank-local capture/restore adapter source. This is not a training completion percentage and does not imply distributed resume is operational. Global implementation remains 69%; functional verification remains 46%.
+
+
+## Streaming cursor schema alignment (2026-11-12)
+
+A source-to-schema incompatibility was identified before wiring the adapter into the trainer: the existing streaming dataset checkpoint uses `stream_plan_sha256`, while the versioned rank-bundle validator requires `stream_plan_hash`. Passing the raw dataset state would therefore fail bundle validation.
+
+Implemented `normalize_rank_stream_cursor` in `rank_checkpoint_torch.py`. It converts the existing dataset-state shape into the exact versioned rank cursor fields and rejects malformed or missing SHA-256 identities, invalid sequence lengths and negative/non-integer window offsets. The normalized cursor deliberately excludes duplicated rank/world-size metadata because those values are bound at the rank-snapshot level.
+
+Added three focused cases: field normalization, fail-closed validation, and acceptance of a streaming rank snapshot by the complete bundle validator. The adapter test file now contains **10 authored test cases** in total.
+
+**Progress accounting:** first-training experimental preparation advances from 83% to **84%** for this concrete schema-compatibility implementation. The adapter remains unintegrated; rank gather, manifest-bound checkpoint publication, stream iterator restore and CPU/Gloo fault tests remain outstanding. DDP/FSDP resume remains blocked. Tests have not been executed.
