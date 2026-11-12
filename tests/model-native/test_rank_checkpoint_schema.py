@@ -44,6 +44,8 @@ def bundle():
         "backend": "gloo",
         "strategy": "ddp",
         "topology_fingerprint": "a" * 64,
+        "capture_protocol_version": 1,
+        "complete": True,
         "snapshots": [snapshot(0), snapshot(1)],
     }
 
@@ -52,6 +54,12 @@ class RankCheckpointSchemaTests(unittest.TestCase):
     def test_accepts_complete_rank_bundle(self):
         value = bundle()
         self.assertEqual(validate_rank_snapshot_bundle(value), value)
+
+    def test_rejects_incomplete_capture_marker(self):
+        value = bundle()
+        value["complete"] = False
+        with self.assertRaisesRegex(ValueError, "rank_bundle_incomplete_marker"):
+            validate_rank_snapshot_bundle(value)
 
     def test_rejects_unknown_schema(self):
         value = bundle()
@@ -102,7 +110,7 @@ class RankCheckpointSchemaTests(unittest.TestCase):
         value["snapshots"][1]["stream_cursor"]["source_fingerprint"] = "f" * 64
         # Each rank may have a different consumed-window cursor, but all must
         # refer to the same immutable source and stream plan.
-        with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_invalid:source_fingerprint"):
+        with self.assertRaisesRegex(ValueError, "rank_bundle_stream_identity_mismatch"):
             validate_rank_snapshot_bundle(value)
         value = bundle()
         value["snapshots"][0]["stream_cursor"]["windows_consumed"] = -1
