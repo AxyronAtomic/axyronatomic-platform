@@ -96,12 +96,13 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   }, memoryStore, receipts as never, delivery as never);
   dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async (_payload, context) => {
     assert.ok(context.memory);
+    assert.equal(context.requiredCapability, "aee:training:monitor");
     await context.memory.put({ namespace: "training_operations/shared", key: "last-scan", content: { ok: true } });
     await context.memory.get({ namespace: "security/shared", key: "last-scan" });
   });
   const summary = await dispatcher.dispatchOnce("dispatcher-test");
   assert.equal(summary.delivered, 1);
-  assert.deepEqual(actors, ["worker-30", "worker-30", "worker-30"]);
+  assert.deepEqual(actors, ["worker-30", "worker-30", "aee:training:monitor", "worker-30", "worker-30"]);
   assert.equal(calls.acknowledged, 1);
 });
 
