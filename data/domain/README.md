@@ -19,7 +19,9 @@ Crear `data/domain/axyron_domain_corpus.jsonl`, una fila JSON por documento:
   "source": "nombre-del-dataset-o-repositorio",
   "license": "identificador-exacto-de-la-licencia",
   "provenance": "URL-o-identificador-de-la-versión-y-el-registro-de-origen",
-  "authorization": "https://.../license-or-permission-record"
+  "authorization": "https://.../independent-permission-evidence",
+  "domain": "software_engineering",
+  "group_id": "grupo-de-origen-relacionado"
 }
 ```
 
