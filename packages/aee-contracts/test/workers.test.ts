@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  evaluateAeeWorkerAssignment,
+  type AeeWorkerDefinition,
+  type AeeWorkerTask,
+} from "../src/workers.ts";
+
+const worker: AeeWorkerDefinition = {
+  id: "worker-test",
+  name: "Test worker",
+  team: "security",
+  specialty: "security review",
+  capabilities: ["aee:read", "aee:security_audit"],
+  risk: "read_only",
+  prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+const now = new Date("2026-11-12T12:00:00.000Z");
+const task: AeeWorkerTask = {
+  id: "task-1",
+  type: "security_review",
+  requiredCapabilities: ["aee:security_audit"],
+  risk: "read_only",
+  payload: {},
+  createdAt: now,
+  deadlineAt: new Date("2026-11-12T13:00:00.000Z"),
+};
+const leaseExpiresAt = new Date("2026-11-12T12:15:00.000Z");
+
+test("allows enabled worker when capability, risk and lease are within bounds", () => {
+  assert.deepEqual(evaluateAeeWorkerAssignment({ worker, status: "enabled", task, now, leaseExpiresAt }), {
+    allowed: true, reason: "capabilities_satisfied", workerId: "worker-test",
+  });
+});
+
+test("rejects a worker that is not enabled", () => {
+  assert.deepEqual(evaluateAeeWorkerAssignment({ worker, status: "registered", task, now, leaseExpiresAt }), {
+    allowed: false, reason: "worker_not_enabled",
+  });
+});
+
+test("rejects missing capabilities", () => {
+  const restricted = { ...task, requiredCapabilities: ["aee:code_review" as const] };
+  assert.deepEqual(evaluateAeeWorkerAssignment({ worker, status: "enabled", task: restricted, now, leaseExpiresAt }), {
+    allowed: false, reason: "missing_capability",
+  });
+});
+
+test("rejects risk escalation", () => {
+  const elevated = { ...task, risk: "controlled_write" as const };
+  assert.deepEqual(evaluateAeeWorkerAssignment({ worker, status: "enabled", task: elevated, now, leaseExpiresAt }), {
+    allowed: false, reason: "risk_escalation",
+  });
+});
+
+test("rejects expired or over-deadline leases", () => {
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task, now, leaseExpiresAt: now,
+  }), { allowed: false, reason: "invalid_lease" });
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task, now, leaseExpiresAt: new Date("2026-11-12T13:01:00.000Z"),
+  }), { allowed: false, reason: "invalid_lease" });
+});
