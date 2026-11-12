@@ -320,16 +320,42 @@ def build_readiness_report(
         release_enforcement=RELEASE_ENFORCEMENT,
     ))
 
-    required_failures = [c.name for c in checks if c.required and not c.ok]
+    # Fresh GPU training, checkpoint resume, and release publication are
+    # separate gates. A new run must not require a checkpoint or post-training
+    # evaluation/weight artifacts that cannot exist before the first run.
+    training_gate_names = {"python_runtime", "pytorch_installed", "cuda_runtime", "gpu_memory_fit"}
+    resume_gate_names = {"checkpoint_directory", "checkpoint_files", "checkpoint_metadata", "safe_resume"}
+    publication_gate_names = {
+        "metrics_validation", "release_artifacts", "independent_evaluation_evidence",
+        "weight_hashes", "publication_requirements",
+    }
+    by_name = {check.name: check for check in checks}
+    training_failures = sorted(
+        name for name in training_gate_names if name not in by_name or not by_name[name].ok
+    )
+    resume_failures = sorted(
+        name for name in resume_gate_names if name not in by_name or not by_name[name].ok
+    )
+    publication_failures = sorted(
+        name for name in publication_gate_names if name not in by_name or not by_name[name].ok
+    )
+    required_failures = sorted(set(training_failures + resume_failures + publication_failures))
     return {
-        "ready_for_gpu_training": not required_failures,
+        "ready_for_gpu_training": not training_failures,
+        "ready_for_resume": not resume_failures,
+        "ready_for_publication": not publication_failures,
         "real_training_executed": False,
         "production_ready": False,
         "cuda_available": next((c.evidence.get("cuda_available") for c in checks if c.name == "cuda_runtime"), False),
+        "training_failures": training_failures,
+        "resume_failures": resume_failures,
+        "publication_failures": publication_failures,
         "required_failures": required_failures,
         "checks": [asdict(c) for c in checks],
         "release_enforcement": RELEASE_ENFORCEMENT,
         "notes": [
+            "Fresh GPU training, checkpoint resume, and release publication are evaluated independently.",
+            "A fresh run does not require an existing checkpoint or post-training release artifacts.",
             "This is preparation only; no real training, deployment, or publication was performed.",
             "Production authorization and independent evidence verification remain separate requirements.",
         ],
