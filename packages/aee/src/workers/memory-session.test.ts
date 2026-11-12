@@ -5,6 +5,7 @@ import { createAeeWorkerMemorySession, type AeeWorkerMemoryStore } from "./memor
 test("memory session binds every operation to its worker identity", async () => {
   const actors: string[] = [];
   const store = {
+    assertWorker: async (workerId: string) => { actors.push(workerId); },
     put: async (input: { workerId: string }) => { actors.push(input.workerId); return {} as never; },
     get: async (input: { workerId: string }) => { actors.push(input.workerId); return null; },
     list: async (input: { workerId: string }) => { actors.push(input.workerId); return []; },
