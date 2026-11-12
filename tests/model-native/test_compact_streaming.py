@@ -71,9 +71,14 @@ class CompactManifestTests(unittest.TestCase):
         self.assertIn("sha256", records[0])
 
     def test_manifest_rejects_non_hex_digest_even_when_manifest_is_resigned(self):
+        from atomic_native.config import sha256_text, stable_json
+
         manifest = load_compact_manifest(self.manifest_path)
         manifest["splits"]["train"]["sha256"] = "g" * 64
-        save_compact_manifest(manifest, self.manifest_path)
+        body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+        manifest["manifest_sha256"] = sha256_text(stable_json(body))
+        with open(self.manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, ensure_ascii=False, indent=2, sort_keys=True)
         with self.assertRaisesRegex(ValueError, "compact_split_sha256_invalid:train"):
             load_compact_manifest(self.manifest_path)
 
