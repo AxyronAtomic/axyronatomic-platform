@@ -38,6 +38,10 @@ function policy(
 const POLICIES: AuthorizationActionPolicy[] = [
   ...policy("atomic_core", ["inspect", "status", "summary", "list"], "read", "aee_core", "Read core state."),
   ...policy("atomic_core", ["set_mode", "coordinate", "cycle_create", "cycle_advance", "cycle_pause", "cycle_resume", "cycle_cancel"], "sensitive", "aee_core", "Change or coordinate the AEE core."),
+  ...policy("atomic_core", [
+    "worker_register", "worker_enable", "worker_suspend", "worker_retire",
+    "worker_task_enqueue", "worker_dispatch",
+  ], "sensitive", "aee_worker", "Change worker lifecycle or authorize worker task execution."),
   ...policy("memory", ["inspect", "read", "list", "get"], "read", "aee_memory", "Read local memory."),
   ...policy("memory", ["put", "write"], "local_write", "aee_memory", "Write local memory."),
   ...policy("learning", ["inspect", "list"], "read", "aee_learning", "Read learning state."),
