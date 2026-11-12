@@ -148,7 +148,7 @@ export class AeeWorkerEventDispatcher {
           );
           receiptLease = undefined;
         } else {
-          await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
+          await this.outbox.acknowledge(lease, now);
         }
         summary.delivered += 1;
       } catch (error) {
