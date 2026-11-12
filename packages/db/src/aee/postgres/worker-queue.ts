@@ -292,13 +292,25 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
     },
     async reapExpired(now = new Date()) {
       const nowMs = dateMs(now, "now");
-      const leases = await pool.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
-        last_error='lease_expired',worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
-        WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
-      const queued = await pool.query(`UPDATE aee_worker_tasks SET status='dead_letter',
-        last_error='task_deadline_expired',updated_at_ms=$1
-        WHERE status='queued' AND (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)`, [nowMs]);
-      return (leases.rowCount ?? 0) + (queued.rowCount ?? 0);
+      // Both recovery passes must commit together: a partial reaper could
+      // otherwise release leases while leaving expired queued tasks behind.
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const leases = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
+          last_error='lease_expired',worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
+          WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
+        const queued = await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+          last_error='task_deadline_expired',updated_at_ms=$1
+          WHERE status='queued' AND (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)`, [nowMs]);
+        await client.query("COMMIT");
+        return (leases.rowCount ?? 0) + (queued.rowCount ?? 0);
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async getTask(taskId) {
       const r = await pool.query("SELECT * FROM aee_worker_tasks WHERE id=$1", [taskId]);
