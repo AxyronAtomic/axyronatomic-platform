@@ -1,1 +1,36 @@
-import type { AeeWorkerDefinition, AeeWorkerStatus } from "@axyron/aee-contracts";\nimport { AEE_WORKERS } from "./registry.ts";\n\nexport interface AeeWorkerCatalogStore {\n  registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;\n}\n\nexport interface AeeWorkerCatalogSyncResult {\n  registered: number;\n  workerIds: string[];\n  status: "registered";\n}\n\n/** Idempotently synchronizes the reviewed catalogue; new workers remain registered, never enabled. */\nexport async function registerAeeWorkerCatalog(\n  store: AeeWorkerCatalogStore,\n  definitions: readonly AeeWorkerDefinition[] = AEE_WORKERS,\n  now = new Date(),\n): Promise<AeeWorkerCatalogSyncResult> {\n  if (!(now instanceof Date) || !Number.isSafeInteger(now.getTime())) throw new Error("invalid_worker_catalog_time");\n  if (definitions.length !== 30) throw new Error("invalid_worker_catalog_size");\n  const ids = new Set<string>();\n  for (const definition of definitions) {\n    if (!definition.id.trim() || ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");\n    ids.add(definition.id);\n    const prohibited = definition.prohibited;\n    if (prohibited.length !== 4 || !prohibited.includes("infra:mutate")\n      || !prohibited.includes("gpu:provision") || !prohibited.includes("production:deploy")\n      || !prohibited.includes("model:publish")) throw new Error("worker_prohibited_capabilities_missing");\n    if (definition.capabilities.includes("aee:governance:approve")) {\n      throw new Error("worker_self_approval_capability_forbidden");\n    }\n  }\n  for (const definition of definitions) await store.registerWorker(definition, "registered", now);\n  return { registered: definitions.length, workerIds: [...ids], status: "registered" };\n}\n
+import type { AeeWorkerDefinition, AeeWorkerStatus } from "@axyron/aee-contracts";
+import { AEE_WORKERS } from "./registry.ts";
+
+export interface AeeWorkerCatalogStore {
+  registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
+}
+
+export interface AeeWorkerCatalogSyncResult {
+  registered: number;
+  workerIds: string[];
+  status: "registered";
+}
+
+/** Idempotently synchronizes the reviewed catalogue; new workers remain registered, never enabled. */
+export async function registerAeeWorkerCatalog(
+  store: AeeWorkerCatalogStore,
+  definitions: readonly AeeWorkerDefinition[] = AEE_WORKERS,
+  now = new Date(),
+): Promise<AeeWorkerCatalogSyncResult> {
+  if (!(now instanceof Date) || !Number.isSafeInteger(now.getTime())) throw new Error("invalid_worker_catalog_time");
+  if (definitions.length !== 30) throw new Error("invalid_worker_catalog_size");
+  const ids = new Set<string>();
+  for (const definition of definitions) {
+    if (!definition.id.trim() || ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
+    ids.add(definition.id);
+    const prohibited = definition.prohibited;
+    if (prohibited.length !== 4 || !prohibited.includes("infra:mutate")
+      || !prohibited.includes("gpu:provision") || !prohibited.includes("production:deploy")
+      || !prohibited.includes("model:publish")) throw new Error("worker_prohibited_capabilities_missing");
+    if (definition.capabilities.includes("aee:governance:approve")) {
+      throw new Error("worker_self_approval_capability_forbidden");
+    }
+  }
+  for (const definition of definitions) await store.registerWorker(definition, "registered", now);
+  return { registered: definitions.length, workerIds: [...ids], status: "registered" };
+}
