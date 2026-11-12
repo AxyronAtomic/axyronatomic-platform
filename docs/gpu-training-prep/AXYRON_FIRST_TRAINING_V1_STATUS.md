@@ -508,3 +508,14 @@ Added adapter tests for a matching rank/stream preflight and rejection of a chan
 **Important limitation:** the helper is not yet called by `torch_train.py`; it does not perform framework-specific RNG tensor construction, restore the dataset iterator, or coordinate distributed restore. The trainer's current load path still restores model/optimizer/scheduler through its existing loader and distributed resume remains explicitly blocked. Do not enable DDP/FSDP resume based on this helper alone.
 
 **Progress accounting:** first-training experimental preparation advances from 94% to **95%** for the new rank-local pre-mutation preflight helper and focused regression cases. No tests were executed, no training/GPU/VPS/deployment occurred.
+
+
+## Strict rank-local RNG payload preflight (2026-11-12)
+
+Hardened `prepare_rank_local_restore` so it validates the Python RNG tuple structure and integer contents, NumPy algorithm/key/position/Gaussian fields and numeric ranges, Torch CPU and data-generator byte arrays, and CUDA device identifiers/state byte arrays (including duplicate device rejection). These checks are pure and do not mutate runtime state.
+
+Added two focused regression cases for malformed Python RNG state and out-of-range CUDA RNG bytes. The adapter suite now contains 13 authored test methods/cases in this file; tests have not been executed in this workflow.
+
+**Boundary:** the preflight helper remains unconnected to `torch_train.py`. It validates serialized shapes, not actual compatibility with installed PyTorch/CUDA. It does not stage model/optimizer/scheduler state, restore the data iterator, or coordinate ranks. DDP/FSDP resume remains blocked.
+
+**Progress accounting:** first-training experimental preparation advances from 95% to **96%** for strict validation of serialized rank-local RNG/generator payload components and focused negative coverage. No tests, training, GPU, VPS validation or deployment were run.
