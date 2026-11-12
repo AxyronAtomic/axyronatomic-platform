@@ -181,6 +181,34 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         self.assertEqual(selected["rank"], 0)
         self.assertEqual(selected["stream_cursor"]["windows_consumed"], 17)
 
+    def test_restore_preparation_rejects_malformed_python_rng(self):
+        snapshot = self.capture()
+        snapshot["rng"]["python_state"] = [3, "not-a-state", None]
+        bundle = {
+            "format": "atomic-rank-snapshot-v1", "step": 9, "world_size": 1,
+            "backend": "gloo", "strategy": "ddp", "topology_fingerprint": "a" * 64,
+            "complete": True, "capture_protocol_version": 1, "snapshots": [snapshot],
+        }
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_python_rng_invalid"):
+            prepare_rank_local_restore(
+                bundle, rank=0, world_size=1, backend="gloo", strategy="ddp",
+                topology_fingerprint="a" * 64, step=9,
+            )
+
+    def test_restore_preparation_rejects_malformed_cuda_rng(self):
+        snapshot = self.capture()
+        snapshot["rng"]["cuda_states"] = [{"device": "cuda:0:Fake GPU", "state": [256]}]
+        bundle = {
+            "format": "atomic-rank-snapshot-v1", "step": 9, "world_size": 1,
+            "backend": "gloo", "strategy": "ddp", "topology_fingerprint": "a" * 64,
+            "complete": True, "capture_protocol_version": 1, "snapshots": [snapshot],
+        }
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_cuda_rng_invalid"):
+            prepare_rank_local_restore(
+                bundle, rank=0, world_size=1, backend="gloo", strategy="ddp",
+                topology_fingerprint="a" * 64, step=9,
+            )
+
     def test_restore_preparation_rejects_stream_mismatch(self):
         snapshot = self.capture(stream_cursor={
             "source_fingerprint": "1" * 64,
