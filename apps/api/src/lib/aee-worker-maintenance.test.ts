@@ -4,6 +4,7 @@ import type { AuthorizationService } from "@axyron/aee";
 import {
   completeApiAeeWorkerTask,
   createApiAeeWorkerDispatchAuthorizer,
+  createApiAeeWorkerDispatchRuntime,
   createApiAeeWorkerGovernance,
   enqueueApiAeeWorkerTask,
   transitionApiAeeWorkerStatus,
@@ -454,4 +455,40 @@ test("worker governance facade can request event-scoped dispatch approval", asyn
     nonce: "dispatch-request-nonce-01",
     idempotencyKey: "dispatch-request-idem-01",
   });
+});
+
+test("API dispatch runtime requires reviewed routes and composes durable dependencies", () => {
+  const fixture = fakePool();
+  const authorization = {} as AuthorizationService;
+  const resolveApproval = async () => null;
+  assert.throws(
+    () => createApiAeeWorkerDispatchRuntime(fixture.pool, authorization, resolveApproval, []),
+    /worker_dispatch_routes_required/,
+  );
+  const dispatcher = createApiAeeWorkerDispatchRuntime(
+    fixture.pool,
+    authorization,
+    resolveApproval,
+    [{
+      workerId: "worker-06",
+      team: "security",
+      topic: "security.scan.completed",
+      requiredCapability: "aee:security_audit",
+      handler: async () => {},
+    }],
+  );
+  assert.ok(dispatcher);
+  assert.throws(
+    () => createApiAeeWorkerDispatchRuntime(
+      fixture.pool, authorization, resolveApproval,
+      [{
+        workerId: "worker-06",
+        team: "security",
+        topic: "security.scan.completed",
+        requiredCapability: "infra:mutate" as never,
+        handler: async () => {},
+      }],
+    ),
+    /worker_route_capability_invalid/,
+  );
 });
