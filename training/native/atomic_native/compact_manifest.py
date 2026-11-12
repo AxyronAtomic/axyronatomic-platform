@@ -158,14 +158,26 @@ def _validate_compact_structure(manifest: dict) -> None:
         raise ValueError("unsupported_compact_manifest")
     if manifest.get("format_version") != COMPACT_FORMAT_VERSION:
         raise ValueError("unsupported_compact_manifest_version")
-    if not isinstance(manifest.get("dataset"), dict):
+    dataset = manifest.get("dataset")
+    if not isinstance(dataset, dict):
         raise ValueError("compact_dataset_metadata_required")
+    input_digest = dataset.get("input_sha256")
+    if (
+        not isinstance(input_digest, str)
+        or len(input_digest) != 64
+        or any(character not in "0123456789abcdef" for character in input_digest)
+    ):
+        raise ValueError("compact_input_sha256_invalid")
     if not isinstance(manifest.get("provenance"), dict):
         raise ValueError("compact_provenance_required")
     if manifest.get("tokenizer") is not None and not isinstance(manifest.get("tokenizer"), dict):
         raise ValueError("compact_tokenizer_config_must_be_object_or_null")
     if not isinstance(manifest.get("seed"), int) or isinstance(manifest.get("seed"), bool):
         raise ValueError("compact_seed_must_be_integer")
+    try:
+        _validate_split_config(tuple(manifest.get("split_ratios", ())))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("compact_split_ratios_invalid") from exc
     splits = manifest.get("splits")
     if not isinstance(splits, dict) or set(splits) != set(SPLITS):
         raise ValueError("compact_splits_must_contain_train_validation_test")
@@ -421,6 +433,9 @@ def _scan_split(manifest: dict, split: str, base_dir: str,
                 raise ValueError(f"corpus_record_hash_mismatch:{record_id}")
             _remember(connection, "id", record_id, line_number)
             _remember(connection, "text", row["sha256"], line_number)
+            expected_split = _assign_split(record_id, tuple(manifest["split_ratios"]), manifest["seed"])
+            if expected_split != split:
+                raise ValueError(f"compact_record_assigned_to_wrong_split:{split}:{record_id}")
             records += 1
     if digest.hexdigest() != entry["sha256"]:
         raise ValueError(f"compact_split_digest_mismatch:{split}")

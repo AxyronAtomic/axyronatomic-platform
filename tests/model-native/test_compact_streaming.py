@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 from atomic_native.config import AtomicModelConfig
 from atomic_native.compact_manifest import (
     COMPACT_MANIFEST_FORMAT,
+    _assign_split,
     ingest_jsonl_compact,
     iter_compact_split,
     load_compact_manifest,
@@ -100,6 +101,36 @@ class CompactManifestTests(unittest.TestCase):
     def test_ingest_rejects_boolean_seed(self):
         with self.assertRaisesRegex(ValueError, "compact_seed_must_be_integer"):
             ingest_jsonl_compact(self.input_path, os.path.join(self.td.name, "bad-seed"), seed=True)
+
+    def test_verifier_rejects_record_in_wrong_seeded_split(self):
+        manifest = load_compact_manifest(self.manifest_path)
+        entry = manifest["splits"]["train"]
+        train_path = os.path.join(self.out_dir, entry["path"])
+        with open(train_path, "r", encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle]
+        replacement_id = next(
+            f"tampered-{index}" for index in range(10000)
+            if _assign_split(f"tampered-{index}", tuple(manifest["split_ratios"]), manifest["seed"]) != "train"
+        )
+        rows[0]["id"] = replacement_id
+        payload = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows).encode("utf-8")
+        with open(train_path, "wb") as handle:
+            handle.write(payload)
+        entry["sha256"] = hashlib.sha256(payload).hexdigest()
+        entry["bytes"] = len(payload)
+        save_compact_manifest(manifest, self.manifest_path)
+        with self.assertRaisesRegex(ValueError, "compact_record_assigned_to_wrong_split:train"):
+            verify_compact_manifest(self.manifest_path)
+
+    def test_manifest_rejects_invalid_input_digest_and_split_ratios(self):
+        manifest = load_compact_manifest(self.manifest_path)
+        manifest["dataset"]["input_sha256"] = "z" * 64
+        with self.assertRaisesRegex(ValueError, "compact_input_sha256_invalid"):
+            save_compact_manifest(manifest, self.manifest_path)
+        manifest = load_compact_manifest(self.manifest_path)
+        manifest["split_ratios"] = [0.8, 0.2, 0.2]
+        with self.assertRaisesRegex(ValueError, "compact_split_ratios_invalid"):
+            save_compact_manifest(manifest, self.manifest_path)
 
     def test_manifest_rejects_non_hex_digest_even_when_manifest_is_resigned(self):
         from atomic_native.config import sha256_text, stable_json
