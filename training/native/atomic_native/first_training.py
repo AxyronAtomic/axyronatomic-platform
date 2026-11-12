@@ -20,7 +20,8 @@ from .compact_manifest import (
     load_compact_manifest,
     verify_compact_manifest,
 )
-from .config import AtomicModelConfig, MODEL_NAME
+from .config import AtomicModelConfig, MODEL_NAME, sha256_text
+from .corpus import normalize_text, validate_corpus_metadata
 from .tokenizer import ByteBPETokenizer
 
 
@@ -115,6 +116,7 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
 
     required = ("id", "text", "source", "license", "provenance", "authorization")
     seen_ids = set()
+    seen_text_hashes = set()
     record_count = 0
     authorization_basis = config.get("data", {}).get("authorization_basis")
     authorization_basis_present = (
@@ -141,9 +143,14 @@ def _preflight(config: dict, config_path: Path, corpus_path: Path,
                 raise ValueError(
                     f"corpus_record_missing_required_fields:{line_number}:{','.join(missing)}"
                 )
+            validate_corpus_metadata(row)
             if row["id"] in seen_ids:
                 raise ValueError(f"duplicate_corpus_document_id:{row['id']}")
             seen_ids.add(row["id"])
+            text_hash = sha256_text(normalize_text(row["text"]))
+            if text_hash in seen_text_hashes:
+                raise ValueError(f"duplicate_corpus_document_text:{text_hash}")
+            seen_text_hashes.add(text_hash)
             if not authorization_basis_present or row["authorization"] != authorization_basis:
                 authorization_claims_match = False
                 if authorization_basis_present:

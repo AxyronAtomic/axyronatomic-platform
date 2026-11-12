@@ -109,6 +109,63 @@ class FirstTrainingPreflightTests(unittest.TestCase):
             _require_training_authorization(config, confirm_training_window=False)
         _require_training_authorization(config, confirm_training_window=True)
 
+    def test_preflight_rejects_invalid_authorization_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            corpus_path = root / "corpus.jsonl"
+            config_path.write_text("{}", encoding="utf-8")
+            rows = [
+                {
+                    "id": f"fixture-{index}",
+                    "text": f"synthetic authorized fixture record {index}",
+                    "source": "repository-test-fixture",
+                    "license": "test-only",
+                    "provenance": f"fixture-record-{index}",
+                    "authorization": "public",
+                }
+                for index in range(3)
+            ]
+            corpus_path.write_text(
+                "".join(json.dumps(row) + "\n" for row in rows),
+                encoding="utf-8",
+            )
+            config = {
+                "official_name": MODEL_NAME,
+                "data": {"authorization_basis": "public"},
+            }
+            with self.assertRaisesRegex(ValueError, "authorization_must_not_be_a_license_label"):
+                _preflight(config, config_path, corpus_path, root / "out", "cpu")
+
+    def test_preflight_rejects_duplicate_normalized_document_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            corpus_path = root / "corpus.jsonl"
+            config_path.write_text("{}", encoding="utf-8")
+            rows = [
+                {
+                    "id": f"fixture-{index}",
+                    "text": "same synthetic document text" if index < 2 else f"unique fixture document {index}",
+                    "source": "repository-test-fixture",
+                    "license": "test-only",
+                    "provenance": f"fixture-record-{index}",
+                    "authorization": "record:test-authorization",
+                }
+                for index in range(3)
+            ]
+            rows[1]["text"] = "  same synthetic document text  "
+            corpus_path.write_text(
+                "".join(json.dumps(row) + "\n" for row in rows),
+                encoding="utf-8",
+            )
+            config = {
+                "official_name": MODEL_NAME,
+                "data": {"authorization_basis": "record:test-authorization"},
+            }
+            with self.assertRaisesRegex(ValueError, "duplicate_corpus_document_text"):
+                _preflight(config, config_path, corpus_path, root / "out", "cpu")
+
     def test_missing_fixture_authorization_basis_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
