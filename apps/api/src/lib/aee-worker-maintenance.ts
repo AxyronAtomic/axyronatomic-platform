@@ -13,7 +13,10 @@ import {
   createPostgresAeeWorkerMemory,
   createPostgresAeeWorkerReceipts,
   createPostgresAeeWorkerQueue,
+  createPostgresAeeWorkerEventCoordinator,
+  completePostgresAeeWorkerTaskAndPublishInTransaction,
   createPostgresGovernanceTransaction,
+  type PostgresAeeWorkerCompletionInput,
   transitionPostgresAeeWorkerStatusInTransaction,
   enqueuePostgresAeeWorkerTaskInTransaction,
   PostgresAeeWorkerRecovery,
@@ -115,6 +118,55 @@ export async function enqueueApiAeeWorkerTask(
     const task = await enqueuePostgresAeeWorkerTaskInTransaction(client, input.task, maxAttempts);
     await client.query("COMMIT");
     return task;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Consume the exact approved completion authorization and commit the task
+ * completion plus outbox event on the same PostgreSQL transaction.
+ */
+export async function completeApiAeeWorkerTask(
+  pool: PgPool,
+  input: PostgresAeeWorkerCompletionInput & {
+    authorization: AuthorizationService;
+    requestId: string;
+    actorId: string;
+    nonce: string;
+  },
+): Promise<void> {
+  const { authorization, requestId, actorId, nonce, ...completion } = input;
+  const { taskId, assignment, result, event } = completion;
+  const authorizationPayload = {
+    taskId,
+    workerId: assignment.workerId,
+    fencingToken: assignment.fencingToken,
+    leaseExpiresAt: assignment.leaseExpiresAt.toISOString(),
+    result,
+    event,
+    now: completion.now?.toISOString() ?? null,
+  };
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const tx = createPostgresGovernanceTransaction(client);
+    const consumed = await authorization.consumeForActionInTransaction(tx, {
+      requestId,
+      actorId,
+      nonce,
+      engine: "atomic_core",
+      action: "worker_task_complete",
+      resource: { type: "aee_worker", id: taskId },
+      payload: authorizationPayload,
+      allowConsumedReplay: true,
+    });
+    if (!consumed.consumed) throw new Error("worker_completion_authorization_not_consumed");
+    await completePostgresAeeWorkerTaskAndPublishInTransaction(client, completion);
+    await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
     throw error;
