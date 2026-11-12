@@ -271,3 +271,12 @@ For /api/aee/core/state, the authorization request must use engine atomic_core, 
 - Transition output metadata used for replay matching is stripped from service/API results, including cycle history reads; the persisted transition remains hash-chained.
 - Added service regression coverage for successful retries, changed-payload rejection, and private internal metadata.
 - Code and tests are committed but not executed yet. This improves retry safety but does not make authorization consumption and cycle mutation a single cross-service transaction.
+
+### Lifecycle authorization preflight follow-up
+
+- Pause/resume/cancel routes now call a read-only CycleService.validateControl preflight before consuming the one-time authorization. It validates cycle existence, active actor/creator-or-admin access, terminal state, resume state, and any prior idempotency key/payload.
+- The mutation transaction repeats the relevant checks after authorization, so a stale preflight cannot bypass domain validation.
+- A pause requested for a cycle already paused now records its own stable idempotent control transition instead of returning without a durable key; retries can therefore resolve consistently.
+- Added regression coverage proving invalid resume and missing-cycle preflights fail without invoking authorization consumption.
+- Residual concurrency limitation: preflight and authorization consumption are separate transactions. A concurrent actor/status change or competing lifecycle mutation between them can still consume authorization before the mutation is rejected. Fully eliminating that window requires a shared transactional authorization+cycle store operation or an outbox/reservation protocol; this change does not claim cross-service atomicity.
+- Changes are committed but not executed in the user's VPS or CI during this work cycle.
