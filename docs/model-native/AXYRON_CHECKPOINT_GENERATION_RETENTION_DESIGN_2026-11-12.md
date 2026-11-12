@@ -1,7 +1,7 @@
 # AXYRON — diseño de retención segura de generaciones de checkpoints
 
 **Fecha:** 2026-11-12  
-**Estado:** diseño/auditoría; no implementado  
+**Estado:** bloqueo cooperativo parcial implementado; limpiador y borrado siguen sin implementar  
 **Alcance:** checkpoints locales publicados mediante generaciones inmutables en Linux.  
 **Restricción:** este documento no autoriza borrar checkpoints ni activar limpieza automática.
 
@@ -66,3 +66,14 @@ La política de dos anteriores es un punto inicial conservador, no una garantía
 ## 7. Límites
 
 Este protocolo protege frente a carreras entre procesos cooperativos. No convierte un directorio de checkpoints modificable por un atacante hostil en un almacén seguro. La propiedad del directorio y sus permisos siguen siendo parte del límite de confianza. La validación dirfd/`O_NOFOLLOW` puede ser necesaria si el modelo de amenaza incluye procesos no cooperativos con permisos de escritura sobre el almacén.
+
+
+## 8. Implementación inicial de coordinación — pruebas VPS pendientes
+
+Se añadió a `training/native/atomic_native/torch_train.py` un archivo de bloqueo lateral estable (`<checkpoint>.lock`), ubicado junto al checkpoint y fuera del almacén de generaciones. Los caminos de lectura mantienen un bloqueo compartido durante la resolución del puntero, lectura del manifiesto, hash y deserialización. Los publicadores mantienen un bloqueo compartido durante la escritura y publicación de la generación. El diseño reserva el bloqueo exclusivo para un futuro limpiador.
+
+Se añadieron dos pruebas multiproceso Linux: un lector activo impide adquirir el bloqueo exclusivo no bloqueante, y la terminación del proceso lector libera el bloqueo en el kernel. Estas pruebas deben ejecutarse en el VPS antes de considerar validado el protocolo.
+
+**Límites actuales:** todavía no existe limpiador, inventario dry-run, retención configurable ni borrado. La coordinación solo protege procesos que respetan el mismo archivo de bloqueo. Los archivos `.lock` son persistentes intencionalmente y no deben eliminarse/recrearse. Un fallo al adquirir o usar el bloqueo debe abortar la operación; no debe recurrirse a acceso sin bloqueo.
+
+**Estado de verificación:** pendiente de ejecutar `test_checkpoint_generation_publication.py` y las suites de checkpoint/streaming en Linux VPS. No se ha borrado ninguna generación.
