@@ -138,7 +138,10 @@ export class AeeWorkerEventDispatcher {
           topic: event.topic,
           ...(memory ? { memory } : {}),
         });
-        if (receiptLease) await this.receipts!.complete(receiptLease, {}, this.options.now?.() ?? new Date());
+        if (receiptLease) {
+          await this.receipts!.complete(receiptLease, {}, this.options.now?.() ?? new Date());
+          receiptLease = undefined;
+        }
         await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
         summary.delivered += 1;
       } catch (error) {
