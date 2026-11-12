@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createApiAeeWorkerMaintenanceRunner } from "./lib/aee-worker-maintenance.ts";
+import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
 
 test("API worker maintenance is disabled unless explicitly enabled", () => {
   const runner = createApiAeeWorkerMaintenanceRunner({} as never, {});
@@ -28,4 +28,18 @@ test("API worker maintenance rejects unsafe timer intervals", () => {
     ),
     /invalid_aee_worker_maintenance_interval/,
   );
+});
+
+test("API catalog sync persists all workers as registered without enabling them", async () => {
+  const writes: unknown[][] = [];
+  const pool = {
+    async query(_sql: string, values: unknown[]) {
+      writes.push(values);
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const count = await syncApiAeeWorkerCatalog(pool as never);
+  assert.equal(count, 30);
+  assert.equal(writes.length, 30);
+  assert.ok(writes.every((values) => values[3] === "registered"));
 });
