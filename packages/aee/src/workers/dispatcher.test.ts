@@ -534,3 +534,55 @@ test("dispatcher rejects an outbox lease owned by another dispatcher", async () 
   assert.equal(calls.acknowledged, 0);
   assert.match(calls.retryError, /worker_outbox_lease_invalid_or_expired/);
 });
+
+test("dispatcher rejects arrays with overridden methods without invoking them", async () => {
+  const values = ["safe"];
+  let methodCalls = 0;
+  Object.defineProperty(values, "map", {
+    configurable: true,
+    get: () => { methodCalls += 1; return Array.prototype.map; },
+  });
+  const event = makeEvent({
+    team: "training_operations",
+    topic: "training.monitor.completed",
+    payload: { values },
+  });
+  const { outbox, calls } = fakeOutbox(event);
+  let handlerCalls = 0;
+  const memoryStore = {
+    assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
+    put: async () => ({} as never),
+    get: async () => null,
+    list: async () => [],
+  };
+  const receipts = {
+    claim: async () => { throw new Error("receipt_must_not_be_claimed"); },
+    complete: async () => {},
+    release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox,
+    { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore,
+    receipts as never,
+    delivery as never,
+    async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30",
+    "training_operations",
+    "training.monitor.completed",
+    "aee:training:monitor",
+    async () => { handlerCalls += 1; },
+  );
+  const summary = await dispatcher.dispatchOnce("array-method-override-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(handlerCalls, 0);
+  assert.equal(methodCalls, 0);
+  assert.match(calls.retryError, /invalid_worker_event_payload/);
+});
