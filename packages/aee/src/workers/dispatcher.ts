@@ -6,6 +6,7 @@ import type {
   AeeOutboxEvent,
   PostgresAeeOutbox,
   PostgresAeeWorkerReceipts,
+  PostgresAeeWorkerDeliveryCoordinator,
 } from "@axyron/db";
 import {
   createAeeWorkerMemorySession,
@@ -54,6 +55,7 @@ export class AeeWorkerEventDispatcher {
     } = {},
     private readonly memoryStore?: AeeWorkerMemoryStore,
     private readonly receipts?: PostgresAeeWorkerReceipts,
+    private readonly deliveryCoordinator?: PostgresAeeWorkerDeliveryCoordinator,
   ) {
     const leaseMs = options.leaseMs ?? 30_000;
     const batchSize = options.batchSize ?? 20;
@@ -114,6 +116,7 @@ export class AeeWorkerEventDispatcher {
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
         if (registration.workerId && !this.receipts) throw new Error("worker_receipt_store_unavailable");
+        if (registration.workerId && !this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
         if (registration.workerId) await this.memoryStore!.assertWorker(registration.workerId, team);
         const memory = registration.workerId
           ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
@@ -140,10 +143,13 @@ export class AeeWorkerEventDispatcher {
           ...(memory ? { memory } : {}),
         });
         if (receiptLease) {
-          await this.receipts!.complete(receiptLease, {}, this.options.now?.() ?? new Date());
+          await this.deliveryCoordinator!.completeAndAcknowledge(
+            receiptLease, lease, {}, this.options.now?.() ?? new Date(),
+          );
           receiptLease = undefined;
+        } else {
+          await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
         }
-        await this.outbox.acknowledge(lease, this.options.now?.() ?? new Date());
         summary.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "worker_event_handler_failed";
