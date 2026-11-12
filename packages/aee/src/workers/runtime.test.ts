@@ -316,3 +316,57 @@ test("setting the current worker status is idempotent", () => {
     /invalid_worker_status_transition/,
   );
 });
+
+
+test("enqueue snapshots task descriptors without invoking accessors", () => {
+  const instance = runtime();
+  let getterCalls = 0;
+  const accessorTask = { ...makeTask("task-accessor") };
+  Object.defineProperty(accessorTask, "id", {
+    enumerable: true,
+    configurable: true,
+    get: () => { getterCalls += 1; return "task-accessor"; },
+  });
+  assert.throws(() => instance.enqueue(accessorTask as never), /invalid_task/);
+  assert.equal(getterCalls, 0);
+  assert.equal(instance.getTask("task-accessor"), null);
+});
+
+test("enqueue rejects task objects with custom prototypes, symbols, and extra fields", () => {
+  const instance = runtime();
+  const customPrototype = { ...makeTask("task-custom-prototype") };
+  Object.setPrototypeOf(customPrototype, { inherited: true });
+  const symbolTask = { ...makeTask("task-symbol") };
+  Object.defineProperty(symbolTask, Symbol("hidden"), { value: true });
+  const extraField = { ...makeTask("task-extra-field"), unexpected: true };
+  for (const task of [customPrototype, symbolTask, extraField]) {
+    assert.throws(() => instance.enqueue(task as never), /invalid_task/);
+    assert.equal(instance.getTask(task.id), null);
+  }
+});
+
+test("enqueue stores a detached snapshot of task fields and dates", () => {
+  const instance = runtime();
+  const task = makeTask("task-detached-snapshot");
+  const accepted = instance.enqueue(task);
+  task.payload.input = "mutated";
+  task.requiredCapabilities[0] = "aee:read";
+  task.createdAt.setUTCFullYear(2040);
+  task.deadlineAt.setUTCFullYear(2041);
+  assert.deepEqual(accepted.task.payload, { input: "safe" });
+  assert.deepEqual(accepted.task.requiredCapabilities, ["aee:security_audit"]);
+  assert.equal(accepted.task.createdAt.toISOString(), "2030-01-01T00:00:00.000Z");
+  assert.equal(accepted.task.deadlineAt.toISOString(), "2030-01-01T01:00:00.000Z");
+});
+
+test("enqueue rejects invalid Date instances without invoking overridden methods", () => {
+  const instance = runtime();
+  const task = makeTask("task-invalid-date");
+  let getterCalls = 0;
+  Object.defineProperty(task.createdAt, "getTime", {
+    value: () => { getterCalls += 1; return start.getTime(); },
+  });
+  assert.throws(() => instance.enqueue(task), /invalid_task_window/);
+  assert.equal(getterCalls, 0);
+  assert.equal(instance.getTask(task.id), null);
+});
