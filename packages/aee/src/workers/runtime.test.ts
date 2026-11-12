@@ -200,3 +200,35 @@ test("task cannot be claimed when it omits its handler capability", () => {
   assert.equal(instance.claim({ workerId, now: start }), null);
   assert.equal(instance.getTask(task.id)?.status, "queued");
 });
+
+
+test("runtime rejects duplicate worker identifiers", () => {
+  assert.throws(() => new AeeWorkerRuntime([worker, { ...worker }]), /duplicate_worker_id/);
+});
+
+test("runtime snapshots worker definitions and their permission arrays", () => {
+  const supplied = {
+    ...worker,
+    capabilities: [...worker.capabilities],
+    prohibited: [...worker.prohibited],
+  };
+  const instance = new AeeWorkerRuntime([supplied]);
+  supplied.capabilities.splice(0, supplied.capabilities.length, "aee:read");
+  supplied.prohibited.splice(0, supplied.prohibited.length);
+  instance.registerHandler(workerId, "unit_task", "aee:security_audit", async () => ({ ok: true }));
+  instance.setWorkerStatus(workerId, "enabled");
+  instance.enqueue(makeTask("task-definition-snapshot"));
+  assert.equal(instance.claim({ workerId, now: start })?.taskId, "task-definition-snapshot");
+});
+
+test("runtime rejects unknown and duplicate worker capabilities", () => {
+  const unknown = { ...worker, capabilities: ["aee:read", "aee:unknown"] };
+  const duplicate = { ...worker, capabilities: ["aee:read", "aee:read"] };
+  assert.throws(() => new AeeWorkerRuntime([unknown]), /invalid_worker_definition|invalid_worker_capabilities/);
+  assert.throws(() => new AeeWorkerRuntime([duplicate]), /invalid_worker_capabilities/);
+});
+
+test("runtime rejects definitions that weaken mandatory prohibitions", () => {
+  const weakened = { ...worker, prohibited: ["infra:mutate"] };
+  assert.throws(() => new AeeWorkerRuntime([weakened]), /invalid_worker_definition/);
+});
