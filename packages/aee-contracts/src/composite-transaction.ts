@@ -89,3 +89,41 @@ export interface CompositeCycleCommit {
   transition: CycleTransitionRecord;
   receipt: AeeOperationReceiptRecord;
 }
+
+export type AeeOperationReplayIdentity = Pick<
+  AeeOperationReceiptRecord,
+  "actorId" | "cycleId" | "action" | "stepKey" | "idempotencyKey" | "requestHash"
+>;
+
+export class AeeOperationReplayConflict extends Error {
+  readonly code = "aee_operation_replay_conflict";
+
+  constructor() {
+    super("aee_operation_replay_conflict");
+    this.name = "AeeOperationReplayConflict";
+  }
+}
+
+/**
+ * A receipt may satisfy a retry only when every immutable operation binding
+ * matches. A matching idempotency key alone is never sufficient.
+ */
+export function assertAeeOperationReplayCompatible(
+  existing: AeeOperationReceiptRecord,
+  requested: AeeOperationReplayIdentity,
+): AeeOperationReceiptRecord {
+  const fields: (keyof AeeOperationReplayIdentity)[] = [
+    "actorId",
+    "cycleId",
+    "action",
+    "stepKey",
+    "idempotencyKey",
+    "requestHash",
+  ];
+  for (const field of fields) {
+    if (existing[field] !== requested[field]) {
+      throw new AeeOperationReplayConflict();
+    }
+  }
+  return existing;
+}
