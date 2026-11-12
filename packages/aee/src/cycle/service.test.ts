@@ -172,6 +172,10 @@ test("cycle transitions are idempotent by step key and reject invalid transition
   assert.equal(first.idempotent, false);
   assert.equal(retry.idempotent, true);
   assert.equal(retry.cycle.state, "researching");
+  await assert.rejects(
+    advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-idem-0001", cost: 2 }),
+    (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
+  );
   const otherAdmin = harness.addUser(undefined, "admin");
   await assert.rejects(
     advance(service, { cycleId: cycle.id, actorId: otherAdmin, action: "start_research", stepKey: "step-idem-0001" }),
