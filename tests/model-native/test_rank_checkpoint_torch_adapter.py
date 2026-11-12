@@ -162,6 +162,26 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
         self.assertEqual(self.torch.random.state, [31, 32, 33])
         self.assertEqual(self.generator.state, [7, 8, 9])
 
+    def test_malformed_numpy_state_fails_before_any_rng_mutation(self):
+        snapshot = self.capture()
+        snapshot["rng"]["numpy_state"]["cached_gaussian"] = float("nan")
+        before_python = self.python_random.state
+        before_numpy = self.numpy.random.state
+        before_torch = self.torch.random.state
+        before_generator = self.generator.state
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_numpy_rng_invalid"):
+            restore_rank_local_rng(
+                snapshot,
+                data_generator=self.generator,
+                torch_module=self.torch,
+                numpy_module=self.numpy,
+                random_module=self.python_random,
+            )
+        self.assertEqual(self.python_random.state, before_python)
+        self.assertEqual(self.numpy.random.state, before_numpy)
+        self.assertEqual(self.torch.random.state, before_torch)
+        self.assertEqual(self.generator.state, before_generator)
+
     def test_cuda_topology_mismatch_fails_before_any_rng_mutation(self):
         snapshot = self.capture()
         snapshot["rng"]["cuda_states"] = [{"device": "cuda:0:Different GPU", "state": [1]}]
