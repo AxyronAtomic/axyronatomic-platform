@@ -129,6 +129,38 @@ test("the complete controlled cycle runs through all required engines and comple
   }
 });
 
+test("cycle advance requires and consumes an exact scoped governance authorization", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let captured: { engine: string; action: string; resource: { type: string; id: string }; payload?: Record<string, unknown> } | undefined;
+  const authorization = {
+    consumeForAction: async (input: typeof captured extends never ? never : any) => {
+      captured = input;
+      return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+    },
+  } as unknown as AuthorizationService;
+  const service = new CycleService(harness.store, { now: harness.now, authorization });
+  const cycle = await service.create({
+    actorId: admin, idempotencyKey: "cycle-auth-scope-0001", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+  });
+  await assert.rejects(
+    service.advance({ cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-auth-scope-0001" }),
+    (error: unknown) => error instanceof CycleError && error.code === "authorization_required",
+  );
+  await service.advance({
+    cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-auth-scope-0001",
+    authorizationRequestId: "auth-cycle-scope-0001", authorizationNonce: "nonce-cycle-scope-0001",
+  });
+  assert.equal(captured?.engine, "atomic_core");
+  assert.equal(captured?.action, "cycle_advance");
+  assert.deepEqual(captured?.resource, { type: "aee_core", id: "core" });
+  assert.deepEqual(captured?.payload, {
+    cycleId: cycle.id, action: "start_research", stepKey: "step-auth-scope-0001", cost: 1,
+  });
+  harness.close();
+});
+
 test("cycle transitions are idempotent by step key and reject invalid transitions", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
