@@ -78,6 +78,7 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   const actors: string[] = [];
   const memoryStore = {
     assertWorker: async (workerId: string) => { actors.push(workerId); },
+    assertWorkerCapability: async (workerId: string, _team: string, capability: string) => { actors.push(workerId); actors.push(capability); },
     put: async (input: { workerId: string }) => { actors.push(input.workerId); return {} as never; },
     get: async (input: { workerId: string }) => { actors.push(input.workerId); return null; },
     list: async (input: { workerId: string }) => { actors.push(input.workerId); return []; },
@@ -93,7 +94,7 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
   }, memoryStore, receipts as never, delivery as never);
-  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", async (_payload, context) => {
+  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async (_payload, context) => {
     assert.ok(context.memory);
     await context.memory.put({ namespace: "training_operations/shared", key: "last-scan", content: { ok: true } });
     await context.memory.get({ namespace: "security/shared", key: "last-scan" });
@@ -107,13 +108,13 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
 test("worker route registration fails closed without durable receipt delivery", () => {
   const { outbox } = fakeOutbox();
   const memoryStore = {
-    assertWorker: async () => {}, put: async () => ({} as never),
+    assertWorker: async () => {}, assertWorkerCapability: async () => {}, put: async () => ({} as never),
     get: async () => null, list: async () => [],
   };
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore);
   assert.throws(
     () => dispatcher.registerForWorker(
-      "worker-30", "training_operations", "training.monitor.completed", async () => {},
+      "worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async () => {},
     ),
     /worker_receipt_store_unavailable/,
   );
@@ -136,6 +137,7 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
   };
   const memoryStore = {
     assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
     put: async () => ({} as never), get: async () => null, list: async () => [],
   };
   const delivery = {
@@ -144,7 +146,7 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
   };
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never);
   let invoked = 0;
-  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", async () => { invoked += 1; });
+  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", "aee:training:monitor", async () => { invoked += 1; });
   const summary = await dispatcher.dispatchOnce("receipt-test");
   assert.equal(summary.delivered, 1);
   assert.equal(receiptCalls.claim, 1);
