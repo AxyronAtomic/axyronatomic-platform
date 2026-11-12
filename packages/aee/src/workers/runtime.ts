@@ -1,4 +1,5 @@
 import {
+  AEE_WORKER_CAPABILITIES,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -114,18 +115,34 @@ export class AeeWorkerRuntime {
   }
 
   registerHandler(taskType: string, handler: AeeWorkerHandler): void {
-    if (!taskType.trim() || this.handlers.has(taskType)) throw new Error("invalid_or_duplicate_handler");
+    if (typeof taskType !== "string" || !taskType.trim()
+      || typeof handler !== "function" || this.handlers.has(taskType)) {
+      throw new Error("invalid_or_duplicate_handler");
+    }
     this.handlers.set(taskType, handler);
   }
 
   setWorkerStatus(workerId: string, status: AeeWorkerStatus): void {
     if (!this.definitions.has(workerId)) throw new Error("worker_not_found");
+    if (!["registered", "enabled", "suspended", "retired"].includes(status)) {
+      throw new Error("invalid_worker_status");
+    }
     this.statuses.set(workerId, status);
   }
 
   enqueue(task: AeeWorkerTask, maxAttempts = this.options.maxAttempts): AeeRuntimeTaskRecord {
-    if (!task.id.trim() || this.tasks.has(task.id)) throw new Error("duplicate_or_invalid_task_id");
-    if (!task.type.trim() || !Array.isArray(task.requiredCapabilities)) throw new Error("invalid_task");
+    if (!task || typeof task !== "object" || typeof task.id !== "string"
+      || !task.id.trim() || this.tasks.has(task.id)) {
+      throw new Error("duplicate_or_invalid_task_id");
+    }
+    if (typeof task.type !== "string" || !task.type.trim()
+      || !Array.isArray(task.requiredCapabilities)
+      || task.requiredCapabilities.some((capability) =>
+        typeof capability !== "string"
+        || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
+      || !["read_only", "proposal", "controlled_write"].includes(task.risk)) {
+      throw new Error("invalid_task");
+    }
     if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) throw new Error("invalid_max_attempts");
     if (!(task.createdAt instanceof Date) || !Number.isFinite(task.createdAt.getTime())
       || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
