@@ -136,6 +136,8 @@ export async function enqueuePostgresAeeWorkerTaskInTransaction(
 export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue {
   async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number) {
     let leaseExpiresAtMs = Number.NaN;
+    let leaseWorkerId = "";
+    let fencingToken = 0;
     try {
       if (!assignment || typeof assignment !== "object"
         || typeof assignment.workerId !== "string" || !assignment.workerId.trim()
@@ -143,14 +145,16 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         || !Number.isSafeInteger(assignment.fencingToken) || assignment.fencingToken <= 0) {
         throw new Error("stale_or_invalid_worker_lease");
       }
+      leaseWorkerId = assignment.workerId;
+      fencingToken = assignment.fencingToken;
       leaseExpiresAtMs = dateMs(assignment.leaseExpiresAt, "lease_expires_at");
     } catch {
       throw new Error("stale_or_invalid_worker_lease");
     }
     const result = await client.query("SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
     const row = result.rows[0] as Row | undefined;
-    if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
-      || Number(row.fencing_token) !== assignment.fencingToken
+    if (!row || row.status !== "leased" || row.worker_id !== leaseWorkerId
+      || Number(row.fencing_token) !== fencingToken
       || Number(row.lease_expires_at_ms) !== leaseExpiresAtMs
       || Number(row.lease_expires_at_ms) <= nowMs) {
       throw new Error("stale_or_invalid_worker_lease");
