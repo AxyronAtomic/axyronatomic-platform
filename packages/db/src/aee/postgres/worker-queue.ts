@@ -48,6 +48,7 @@ export interface PostgresAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
   registerWorkers(definitions: readonly AeeWorkerDefinition[], status?: AeeWorkerStatus, now?: Date): Promise<void>;
   setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): Promise<void>;
+  transitionWorkerStatus(workerId: string, expected: AeeWorkerStatus, next: AeeWorkerStatus, now?: Date): Promise<void>;
   enqueue(task: AeeWorkerTask, maxAttempts?: number): Promise<DurableWorkerTaskRecord>;
   claim(workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
@@ -100,6 +101,47 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         await client.query("ROLLBACK").catch(() => {});
         throw error;
       } finally { client.release(); }
+    },
+    async transitionWorkerStatus(workerId, expected, next, now = new Date()) {
+      const nowMs = dateMs(now, "now");
+      const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
+        registered: ["enabled", "retired"],
+        enabled: ["suspended"],
+        suspended: ["enabled", "retired"],
+        retired: [],
+      };
+      if (!workerId.trim() || !allowed[expected].includes(next)) {
+        throw new Error("invalid_worker_status_transition");
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const selected = await client.query(
+          "SELECT status FROM aee_workers WHERE id=$1 FOR UPDATE",
+          [workerId],
+        );
+        const row = selected.rows[0] as Row | undefined;
+        if (!row) throw new Error("worker_not_found");
+        if (row.status !== expected) throw new Error("worker_status_conflict");
+        if (next === "retired") {
+          const active = await client.query(
+            "SELECT 1 FROM aee_worker_tasks WHERE worker_id=$1 AND status='leased' LIMIT 1",
+            [workerId],
+          );
+          if (active.rows.length > 0) throw new Error("worker_has_active_leases");
+        }
+        const updated = await client.query(
+          "UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3 AND status=$4",
+          [next, nowMs, workerId, expected],
+        );
+        if (updated.rowCount !== 1) throw new Error("worker_status_conflict");
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async setWorkerStatus(workerId, status, now = new Date()) {
       const r = await pool.query("UPDATE aee_workers SET status=$1,updated_at_ms=$2 WHERE id=$3", [status, dateMs(now, "now"), workerId]);
