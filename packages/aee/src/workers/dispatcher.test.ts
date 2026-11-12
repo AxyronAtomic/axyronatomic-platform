@@ -432,6 +432,7 @@ test("dispatcher rejects receipt leases bound to a different event, worker, or o
       topic: "training.monitor.completed",
     }));
     let handlerCalls = 0;
+    let releaseCalls = 0;
     const memoryStore = {
       assertWorker: async () => {},
       assertWorkerCapability: async () => {},
@@ -442,7 +443,7 @@ test("dispatcher rejects receipt leases bound to a different event, worker, or o
     const receipts = {
       claim: async () => ({ status: "claimed" as const, lease: invalidLease }),
       complete: async () => {},
-      release: async () => {},
+      release: async () => { releaseCalls += 1; },
     };
     const delivery = {
       completeAndAcknowledge: async () => {},
@@ -466,6 +467,7 @@ test("dispatcher rejects receipt leases bound to a different event, worker, or o
     const summary = await dispatcher.dispatchOnce("dispatcher-test");
     assert.equal(summary.retried, 1);
     assert.equal(handlerCalls, 0);
+    assert.equal(releaseCalls, 0);
     assert.match(calls.retryError, /worker_receipt_lease_invalid_or_expired/);
   }
 });
