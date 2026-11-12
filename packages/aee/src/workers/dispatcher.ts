@@ -219,9 +219,15 @@ export class AeeWorkerEventDispatcher {
           registration.workerId, team, registration.requiredCapability,
         );
         if (!this.authorizeDispatch) throw new Error("worker_dispatch_authorizer_unavailable");
+        // Authorization receives its own payload snapshot: a custom authorizer
+        // cannot mutate the payload that will later reach the registered handler.
+        const authorizationEvent: AeeOutboxEvent = {
+          ...event,
+          payload: cloneWorkerEventPayload(handlerPayload),
+        };
         const permitted = await this.authorizeDispatch({
           workerId: registration.workerId,
-          event,
+          event: authorizationEvent,
           team,
           requiredCapability: registration.requiredCapability,
         });
