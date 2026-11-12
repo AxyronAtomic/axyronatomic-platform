@@ -4,20 +4,20 @@
 **Estado:** DISEÑO DOCUMENTAL; pendiente de preflight en hardware real.  
 **Entrenamiento real:** NO INICIADO.  
 **Autorización de gasto:** NO CONCEDIDA.  
-**Alcance:** preparar una ruta portable para experimentos pequeños y reanudación verificable entre una NVIDIA T4 de Google Colab y una NVIDIA RTX A4000 de 16 GB en OnlineGPU.
+**Alcance:** preparar primero la validación y el primer experimento gratuito en NVIDIA T4 de Google Colab. La RTX A4000 queda expresamente aplazada hasta que el proyecto llegue a una fase de entrenamiento que demuestre necesitarla y el propietario autorice su coste.
 
 ## 1. Decisión de hardware
 
 | Etapa | Dispositivo | VRAM nominal | Arquitectura | Precisión inicial recomendada |
 |---|---|---:|---|---|
 | 1 | NVIDIA T4 (Colab, si está disponible) | 16 GB | Turing, compute capability 7.5 | FP16; no asumir BF16 |
-| 2 | NVIDIA RTX A4000 | 16 GB | Ampere, compute capability 8.6 | FP16 como modo común; BF16 solo tras detección y prueba |
+| FUTURO, NO CONTRATAR AHORA | NVIDIA RTX A4000 | 16 GB | Ampere, compute capability 8.6 | Solo evaluar si una necesidad real de entrenamiento lo exige y el coste se aprueba |
 
 **Importante:** ambas tarjetas tienen 16 GB nominales. La RTX A4000 puede ofrecer mayor capacidad de cómputo y funciones más recientes, pero no debe describirse como una ampliación de VRAM. El presupuesto real disponible será menor que 16 GB por el runtime, kernels, fragmentación y otros procesos. No se fija batch, contexto ni tamaño de modelo definitivo sin medición.
 
 ## 2. Objetivo realista de la T4
 
-La T4 se utilizará para comprobar CUDA/PyTorch, ejecutar un smoke test corto y autorizado, medir memoria pico y estabilidad, y realizar experimentos pequeños con inicialización aleatoria y corpus de prueba autorizado.
+La T4 gratuita de Colab es la única GPU prevista para esta etapa. Se utilizará para completar preflight, validar FP16/SDPA y, únicamente tras autorización separada, ejecutar el primer experimento sintético acotado. No se reservará ni pagará una RTX para preparación, pruebas de documentación o validaciones que la T4 pueda realizar.
 
 No se presupone que una T4 permita entrenar un modelo grande completo, 7B desde cero, MoE 250B ni contexto 125K. La disponibilidad de T4 en Colab gratuito, la duración de sesión y los límites de uso dependen de Google y no están garantizados.
 
@@ -63,11 +63,11 @@ La reanudación entre T4 y RTX A4000 se considera **condicional**, no garantizad
 - Verificar equivalencia de configuración, tokenizer, splits y horizonte de scheduler.
 - Si el destino no puede restaurar, detenerse; no convertir ni sobrescribir automáticamente.
 
-### Gate D — RTX A4000
-- Confirmar que la oferta contratada es exactamente RTX A4000 de 16 GB, disponibilidad, coste/hora, almacenamiento persistente y política de facturación.
-- No reservar, iniciar ni pagar una instancia desde este repositorio.
-- Repetir mediciones reales de memoria/precisión; no reutilizar como medición los valores de T4.
-- Ejecutar primero restauración y smoke test autorizado; solo después considerar continuación.
+### Gate D — RTX A4000 (APLAZADO)
+- No buscar, reservar, iniciar ni pagar una RTX durante la preparación actual.
+- Solo reabrir este gate cuando una corrida autorizada en T4 aporte mediciones que demuestren una limitación concreta de capacidad o rendimiento que justifique el gasto.
+- Antes de cualquier contratación, presentar precio/hora, duración estimada, almacenamiento y coste máximo; exigir aprobación expresa del propietario.
+- Si se aprueba en el futuro, validar primero el hardware exacto y la restauración del checkpoint. La T4 y la A4000 tienen 16 GB nominales; no asumir más VRAM.
 
 ## 6. Reglas de seguridad y operación
 
@@ -87,7 +87,7 @@ La reanudación entre T4 y RTX A4000 se considera **condicional**, no garantizad
 | Perfil de hardware y precisión | DOCUMENTADO; pendiente de medición |
 | Preflight de corpus/configuración existente | IMPLEMENTADO; falta ejecutarlo sobre corpus autorizado y GPU real |
 | Compatibilidad CUDA/FP16 en T4 | PENDIENTE |
-| Compatibilidad CUDA/FP16 en RTX A4000 | PENDIENTE |
+| Compatibilidad CUDA/FP16 en RTX A4000 | APLAZADA; no contratar durante preparación |
 | Portabilidad y restore T4 → A4000 | PENDIENTE DE PRUEBA |
 | Corpus de producción autorizado | PENDIENTE |
 | Entrenamiento real | 0% / NO INICIADO |
