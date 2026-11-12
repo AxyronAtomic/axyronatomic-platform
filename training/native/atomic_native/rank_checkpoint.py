@@ -77,17 +77,25 @@ def validate_rank_snapshot_bundle(bundle: object) -> dict:
 
         rng = snapshot.get("rng")
         _require(isinstance(rng, Mapping), "rank_snapshot_rng_missing")
-        _require(isinstance(rng.get("python_state"), list) and len(rng["python_state"]) >= 2,
-                 "rank_snapshot_python_rng_missing")
+        python_state = rng.get("python_state")
+        _require(
+            isinstance(python_state, list)
+            and len(python_state) == 3
+            and _is_int(python_state[0])
+            and isinstance(python_state[1], list)
+            and len(python_state[1]) > 0
+            and all(_is_int(v) and v >= 0 for v in python_state[1])
+            and (python_state[2] is None or isinstance(python_state[2], (int, float))),
+            "rank_snapshot_python_rng_invalid",
+        )
         _integer_bytes(rng.get("torch_cpu_state"), "rank_snapshot_torch_cpu_rng_missing")
         numpy_state = rng.get("numpy_state")
-        if numpy_state is not None:
-            _require(isinstance(numpy_state, Mapping), "rank_snapshot_numpy_rng_invalid")
-            _require(isinstance(numpy_state.get("algorithm"), str) and bool(numpy_state["algorithm"]),
-                     "rank_snapshot_numpy_rng_invalid")
-            _require(isinstance(numpy_state.get("keys"), list) and len(numpy_state["keys"]) > 0
-                     and all(_is_int(v) and v >= 0 for v in numpy_state["keys"]),
-                     "rank_snapshot_numpy_rng_invalid")
+        _require(isinstance(numpy_state, Mapping), "rank_snapshot_numpy_rng_missing")
+        _require(isinstance(numpy_state.get("algorithm"), str) and bool(numpy_state["algorithm"]),
+                 "rank_snapshot_numpy_rng_invalid")
+        _require(isinstance(numpy_state.get("keys"), list) and len(numpy_state["keys"]) > 0
+                 and all(_is_int(v) and v >= 0 for v in numpy_state["keys"]),
+                 "rank_snapshot_numpy_rng_invalid")
         cuda_states = rng.get("cuda_states", [])
         _require(isinstance(cuda_states, list), "rank_snapshot_cuda_rng_invalid")
         cuda_devices: set[str] = set()
