@@ -1,5 +1,6 @@
 import os
 import sys
+import multiprocessing
 import tempfile
 import unittest
 from unittest import mock
@@ -10,6 +11,13 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 import torch
 from atomic_native.config import AtomicModelConfig
 from atomic_native import torch_train
+
+
+
+def _hold_shared_checkpoint_lock(path, ready, release):
+    with torch_train._checkpoint_store_lock(path):
+        ready.set()
+        release.wait(10)
 
 
 class CheckpointGenerationPublicationTests(unittest.TestCase):
@@ -135,6 +143,51 @@ class CheckpointGenerationPublicationTests(unittest.TestCase):
         with mock.patch.object(torch_train.os, "fsync", side_effect=OSError("simulated_fsync_failure")):
             with self.assertRaisesRegex(OSError, "simulated_fsync_failure"):
                 torch_train._fsync_directory(self.temp_dir.name)
+
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "flock process semantics require Linux")
+    def test_shared_reader_lock_blocks_exclusive_cleaner_lock(self):
+        context = multiprocessing.get_context("fork")
+        ready = context.Event()
+        release = context.Event()
+        process = context.Process(
+            target=_hold_shared_checkpoint_lock,
+            args=(self.path, ready, release),
+        )
+        process.start()
+        try:
+            self.assertTrue(ready.wait(5), "reader process did not acquire its lock")
+            with self.assertRaises(BlockingIOError):
+                with torch_train._checkpoint_store_lock(
+                    self.path, exclusive=True, nonblocking=True,
+                ):
+                    pass
+        finally:
+            release.set()
+            process.join(5)
+            if process.is_alive():
+                process.terminate()
+                process.join(5)
+        self.assertEqual(process.exitcode, 0)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "flock process semantics require Linux")
+    def test_kernel_releases_shared_lock_after_reader_process_exit(self):
+        context = multiprocessing.get_context("fork")
+        ready = context.Event()
+        release = context.Event()
+        process = context.Process(
+            target=_hold_shared_checkpoint_lock,
+            args=(self.path, ready, release),
+        )
+        process.start()
+        self.assertTrue(ready.wait(5), "reader process did not acquire its lock")
+        process.terminate()
+        process.join(5)
+        self.assertFalse(process.is_alive())
+        with torch_train._checkpoint_store_lock(
+            self.path, exclusive=True, nonblocking=True,
+        ):
+            self.assertTrue(os.path.exists(self.path + ".lock"))
 
 
 if __name__ == "__main__":
