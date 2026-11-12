@@ -192,8 +192,8 @@ export class AeeWorkerRuntime {
     });
     // The lease may expire or be replaced while an async handler is running.
     this.requireCurrentLease(taskId, assignment, new Date());
-    record.status = "completed";
     const safeResult = cloneBoundedRecord(result, "invalid_worker_handler_result");
+    record.status = "completed";
     record.result = safeResult;
     record.assignment = null;
     return safeResult;
@@ -201,8 +201,9 @@ export class AeeWorkerRuntime {
 
   complete(taskId: string, assignment: AeeWorkerAssignment, now: Date, result: Readonly<Record<string, unknown>>): void {
     const record = this.requireCurrentLease(taskId, assignment, now);
+    const safeResult = cloneBoundedRecord(result, "invalid_worker_handler_result");
     record.status = "completed";
-    record.result = cloneBoundedRecord(result, "invalid_worker_handler_result");
+    record.result = safeResult;
     record.assignment = null;
   }
 
