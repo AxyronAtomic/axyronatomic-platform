@@ -75,6 +75,7 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   const { outbox, calls } = fakeOutbox();
   const actors: string[] = [];
   const memoryStore = {
+    assertWorker: async (workerId: string) => { actors.push(workerId); },
     put: async (input: { workerId: string }) => { actors.push(input.workerId); return {} as never; },
     get: async (input: { workerId: string }) => { actors.push(input.workerId); return null; },
     list: async (input: { workerId: string }) => { actors.push(input.workerId); return []; },
@@ -89,6 +90,6 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   });
   const summary = await dispatcher.dispatchOnce("dispatcher-test");
   assert.equal(summary.delivered, 1);
-  assert.deepEqual(actors, ["worker-30", "worker-30"]);
+  assert.deepEqual(actors, ["worker-30", "worker-30", "worker-30"]);
   assert.equal(calls.acknowledged, 1);
 });
