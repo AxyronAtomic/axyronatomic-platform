@@ -341,3 +341,35 @@ export const aeeRecoveryRecords = sqliteTable("aee_recovery_records", {
   id: text("id").primaryKey(), sourceType: text("source_type").notNull(), sourceId: text("source_id").notNull(), status: text("status").notNull(),
   diagnosisJson: text("diagnosis_json"), actionPlanJson: text("action_plan_json"), executed: integer("executed", { mode: "boolean" }).notNull().default(false), createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+export const aeeWorkers = sqliteTable("aee_workers", {
+  id: text("id").primaryKey(),
+  team: text("team").notNull(),
+  definitionJson: text("definition_json").notNull(),
+  status: text("status", { enum: ["registered", "enabled", "suspended", "retired"] }).notNull(),
+  createdAt: integer("created_at_ms").notNull(),
+  updatedAt: integer("updated_at_ms").notNull(),
+});
+
+export const aeeWorkerTasks = sqliteTable("aee_worker_tasks", {
+  id: text("id").primaryKey(),
+  taskType: text("task_type").notNull(),
+  team: text("team"),
+  status: text("status", { enum: ["queued", "leased", "completed", "dead_letter"] }).notNull(),
+  taskJson: text("task_json").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull(),
+  workerId: text("worker_id").references(() => aeeWorkers.id),
+  assignedAtMs: integer("assigned_at_ms"),
+  leaseExpiresAtMs: integer("lease_expires_at_ms"),
+  fencingToken: integer("fencing_token"),
+  resultJson: text("result_json"),
+  lastError: text("last_error"),
+  createdAtMs: integer("created_at_ms").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+});
+
+export const aeeWorkerRuntimeSequence = sqliteTable("aee_worker_runtime_sequence", {
+  id: text("id").primaryKey(),
+  fencingToken: integer("fencing_token").notNull().default(0),
+});
