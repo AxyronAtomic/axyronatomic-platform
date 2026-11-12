@@ -189,7 +189,7 @@ test("expired queued SQLite tasks are dead-lettered instead of remaining permane
       deadlineAt: new Date(now.getTime() + 10),
     };
     f.queue.enqueue(expired);
-    assert.equal(f.queue.claim(worker.id, new Date(now.getTime() + 10), 100), null);
+    assert.equal(f.queue.reapExpired(new Date(now.getTime() + 10)), 1);
     const record = f.queue.getTask(expired.id);
     assert.equal(record?.status, "dead_letter");
     assert.equal(record?.lastError, "task_deadline_expired");
