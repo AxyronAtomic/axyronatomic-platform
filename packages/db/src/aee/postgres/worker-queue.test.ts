@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AeeWorkerDefinition, AeeWorkerTask } from "@axyron/aee-contracts";
-import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createPostgresAeeWorkerQueue, transitionPostgresAeeWorkerStatusInTransaction } from "./worker-queue.ts";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
 
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
@@ -32,6 +32,30 @@ async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof 
     await fn(pool, queue);
   } finally { await pool.end(); }
 }
+
+test("caller-owned worker transition does not control transaction boundaries", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      if (sql.startsWith("SELECT status FROM aee_workers")) {
+        return { rows: [{ status: "registered" }], rowCount: 1 };
+      }
+      if (sql.startsWith("UPDATE aee_workers")) return { rows: [], rowCount: 1 };
+      throw new Error("unexpected_query");
+    },
+  };
+  await transitionPostgresAeeWorkerStatusInTransaction(client as never, {
+    workerId: worker.id,
+    expected: "registered",
+    next: "enabled",
+    now,
+  });
+  assert.equal(statements.length, 2);
+  assert.ok(statements.every((sql) => !/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)/i.test(sql)));
+  assert.match(statements[0], /FOR UPDATE/);
+  assert.match(statements[1], /WHERE id=\$3 AND status=\$4/);
+});
 
 test("PostgreSQL worker queue migration is present and ordered after AEE governance", () => {
   const migrations = loadCorePgMigrations();
