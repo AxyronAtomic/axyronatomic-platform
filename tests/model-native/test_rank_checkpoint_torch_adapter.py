@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT / "training" / "native"))
 from atomic_native.rank_checkpoint_torch import (  # noqa: E402
     capture_rank_local_snapshot,
     restore_rank_local_rng,
+    normalize_rank_stream_cursor,
 )
 from atomic_native.rank_checkpoint import validate_rank_snapshot_bundle  # noqa: E402
 
@@ -145,6 +146,34 @@ class RankCheckpointTorchAdapterTests(unittest.TestCase):
             "snapshots": [snapshot],
         }
         self.assertEqual(validate_rank_snapshot_bundle(bundle)["snapshots"][0], snapshot)
+
+    def test_stream_cursor_maps_training_checkpoint_fields_to_bundle_schema(self):
+        cursor = normalize_rank_stream_cursor({
+            "source_fingerprint": "1" * 64,
+            "stream_plan_sha256": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+            "rank": 0,
+            "world_size": 2,
+            "split": "train",
+        })
+        self.assertEqual(cursor, {
+            "source_fingerprint": "1" * 64,
+            "stream_plan_hash": "2" * 64,
+            "tokenizer_hash": "3" * 64,
+            "sequence_length": 2048,
+            "windows_consumed": 17,
+        })
+
+    def test_stream_cursor_rejects_missing_or_invalid_hashes(self):
+        with self.assertRaisesRegex(ValueError, "rank_snapshot_stream_invalid:stream_plan_hash"):
+            normalize_rank_stream_cursor({
+                "source_fingerprint": "1" * 64,
+                "tokenizer_hash": "3" * 64,
+                "sequence_length": 2048,
+                "windows_consumed": 17,
+            })
 
     def test_captures_rank_local_cuda_device_identity_and_state(self):
         self.torch.cuda.enabled = True
