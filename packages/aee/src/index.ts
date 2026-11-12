@@ -17,5 +17,6 @@ export * from "./workers/scheduler.ts";
 
 export * from "./workers/dispatcher.ts";
 export * from "./workers/maintenance.ts";
+export * from "./workers/maintenance-runner.ts";
 
 export * from "./workers/memory-session.ts";
