@@ -266,6 +266,9 @@ def _plan(config: dict, config_path: Path, corpus_path: Path, output_dir: Path,
             "no_paid_gpu_provisioning": True,
             "no_deployment": True,
             "no_weight_publication": True,
+            "training_execution_authorized": (
+                config.get("execution_authorization", {}).get("authorized") is True
+            ),
         },
         "next_action": (
             "No training action permitted in the current window. Keep this as a dry run; "
@@ -274,8 +277,20 @@ def _plan(config: dict, config_path: Path, corpus_path: Path, output_dir: Path,
     }
 
 
+def _require_training_authorization(config: dict, confirm_training_window: bool) -> None:
+    policy = config.get("execution_authorization")
+    if not isinstance(policy, dict) or policy.get("authorized") is not True:
+        raise RuntimeError("training_execution_locked_no_approved_training_window")
+    reference = policy.get("authorization_reference")
+    if not isinstance(reference, str) or not reference.strip():
+        raise RuntimeError("training_execution_locked_authorization_reference_missing")
+    if not confirm_training_window:
+        raise RuntimeError("training_execution_requires_explicit_window_confirmation")
+
+
 def run(config_path: Path, output_dir: Path, *, execute: bool,
-        device: str, confirm_free_gpu: bool = False) -> dict:
+        device: str, confirm_free_gpu: bool = False,
+        confirm_training_window: bool = False) -> dict:
     config_path = config_path.resolve()
     root = ROOT
     config = _read_json(config_path)
@@ -287,6 +302,9 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
 
     if not execute:
         return _plan(config, config_path, corpus_path, output_dir, device)
+
+    # Fail closed before importing the trainer or creating any output artifacts.
+    _require_training_authorization(config, confirm_training_window)
 
     if device == "cuda":
         try:
@@ -473,6 +491,8 @@ def main(argv=None) -> int:
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--confirm-free-gpu", action="store_true",
                         help="Acknowledge that the selected CUDA device is free or already approved.")
+    parser.add_argument("--confirm-training-window", action="store_true",
+                        help="Confirm a separately approved training window; config authorization is also required.")
     args = parser.parse_args(argv)
     if args.preflight and args.execute:
         parser.error("--preflight and --execute are mutually exclusive")
@@ -489,6 +509,7 @@ def main(argv=None) -> int:
             result = run(
                 args.config, args.out_dir, execute=args.execute,
                 device=args.device, confirm_free_gpu=args.confirm_free_gpu,
+                confirm_training_window=args.confirm_training_window,
             )
     except Exception as exc:
         parser.exit(2, f"first_training_error:{type(exc).__name__}:{exc}\n")
