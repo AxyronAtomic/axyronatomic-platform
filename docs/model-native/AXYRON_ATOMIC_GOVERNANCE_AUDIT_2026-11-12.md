@@ -189,3 +189,12 @@ Implementation and local/controlled validation were hardened for evidence identi
 For /api/aee/core/actions, clients first call /api/aee/governance/authorize with the same engine, action, resource type (aee_<engine>, or aee_core for atomic_core), resource id core, and payload that will be sent to the contract route. The response requestId and a fresh authorizationNonce are then supplied to the contract action request. The contract route removes authorization credentials before forwarding the action to the core coordinator.
 
 For /api/aee/core/state, the authorization request must use engine atomic_core, action set_mode, resource { type: aee_core, id: core }, and payload containing the exact mode and optional policyProfile. This is a sensitive operation and requires a scoped grant plus two independent approvals before consumption.
+
+
+## Follow-up hardening: cycle lifecycle authorization (2026-11-12)
+
+- Finding: cycle creation, advancement, pause, resume, and cancellation endpoints were authenticated/admin-only, but did not consistently consume the central AEE authorization request. The policy catalog already declared `cycle_create`, `cycle_advance`, `cycle_pause`, `cycle_resume`, and `cycle_cancel` as sensitive atomic-core actions; endpoint enforcement was missing.
+- Fix on `master`: `apps/api/src/routes/aee-governance.ts` now requires `authorizationRequestId` and `authorizationNonce` for every cycle lifecycle mutation and consumes the request through `AuthorizationService.consumeForAction` against the exact engine (`atomic_core`), action, resource (`aee_core/core`), and canonical payload before invoking the cycle service.
+- The authorization credentials are excluded from the business payload used for scope matching. Cycle advance retains its separate transition-level authorization fields where the state machine itself requires the `authorize` transition.
+- `apps/api/src/aee-governance.test.ts` now asserts that cycle create/advance/pause/resume/cancel reject requests without central authorization.
+- This is source-level implementation only until the user runs the focused tests. No claim of test pass, PostgreSQL validation, deployment, or production readiness is made.
