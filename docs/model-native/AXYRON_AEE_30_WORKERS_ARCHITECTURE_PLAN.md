@@ -1,0 +1,231 @@
+# AXYRON ATOMIC — AEE 30-worker architecture and integration plan
+
+**Decision date:** 2026-11-12  
+**Decision status:** Approved architectural direction; implementation pending audit, design and phased delivery.  
+**Audited branch:** `master`  
+**Baseline source revision:** `09d793e2df6d0696bc4c966fc6085db700d8390b`  
+**Scope:** Architecture, repository inspection and work backlog only. This document does not claim a worker runtime exists.
+
+## 1. Binding architectural decision
+
+The AEE will retain its **10 existing specialized engines** and add a separate worker-execution layer with **30 initial autonomous AI Workers distributed across 10 functional teams**.
+
+Workers are execution identities/instances that invoke capabilities exposed by existing engines and governed services. They are **not additional engines**, must not duplicate or rename the ten engines, and must not bypass their contracts, policies, persistence or authorization boundaries.
+
+The Core Engine is the central coordinator. The design must support task decomposition, assignment, dependencies, parallel execution, supervision, retries, independent review, controlled knowledge exchange and dynamic worker scaling. Thirty is the initial configured capacity, not a permanent ceiling. Workers need not all be running simultaneously.
+
+This is an architectural target, not a statement that 30 workers, autonomous execution or distributed scaling are currently implemented.
+
+## 2. Existing ten-engine baseline
+
+The current `packages/aee/src/engines/registry.ts` declares these ten engine IDs, all with status `base_local`:
+
+| Engine ID | Existing responsibility | Worker-layer relationship |
+|---|---|---|
+| `atomic_core` | Coordination, state and gates | Plans, schedules, dispatches and supervises worker tasks |
+| `memory` | Local auditable memory/versioning | Provides scoped memory operations and provenance |
+| `learning` | Learning proposals and evaluation/memory integration | Supports learning analysis and controlled knowledge integration |
+| `research` | Governed local research records | Supports research, technical and scientific investigation |
+| `optimization` | Local bounded optimization proposals | Supports architecture/code optimization proposals |
+| `training` | Training proposals and GPU Bridge boundary | Supports training planning/authorized operation/monitoring |
+| `experiment` | Experiment and GPU Bridge references | Supports experiment design, authorized runs and analysis |
+| `evaluation` | Local evaluation/evidence records | Supports benchmarks, quality and regression evaluation |
+| `evolution` | Version/lineage/promotion requests | Supports evolution planning; cannot self-promote |
+| `recovery` | Local diagnosis and recovery plans | Supports recovery diagnosis and authorized recovery workflows |
+
+**Important status qualification:** the registry labels are `base_local`; registry presence is not proof of full engine execution. The 2026-11-12 AEE implementation audit classifies Core, Training, Evaluation, Evolution and Recovery as partial; Memory, Learning, Research, Experiment and the Optimization planner have local implementations with the limitations recorded in that audit. The current persistent cycle state machine does not yet integrate an Optimization transition, and several cycle outputs explicitly state that training, weight mutation, promotion and infrastructure recovery are not real effects.
+
+## 3. Initial worker catalogue
+
+The following catalogue preserves all 30 proposed roles and the ten-team coverage. Assignment to engines is a design-level capability mapping, not a claim of one-to-one implementation.
+
+| Team | Initial workers | Main engine capabilities |
+|---|---|---|
+| 1. Coordination and central intelligence (3) | Task Planner; Orchestrator; Supervisor | Core, with policy/evidence services |
+| 2. Memory and knowledge (3) | Memory Manager; Knowledge Curator; Memory Auditor | Memory, Research, Evaluation |
+| 3. Research (3) | Researcher; Technical Analyst; Scientific Researcher | Research, Memory, Evaluation |
+| 4. Autonomous learning (4) | Learning Analyst; Data Curator; Learning Strategist; Knowledge Integrator | Learning, Memory, Research, Evaluation |
+| 5. Model training (3) | Training Planner; Training Operator; Training Monitor | Training, Experiment, Recovery |
+| 6. Experimentation (3) | Experiment Designer; Experiment Runner; Experiment Analyst | Experiment, Optimization, Evaluation, Recovery |
+| 7. Evaluation (3) | Benchmark Engineer; Quality Evaluator; Regression Detector | Evaluation, Experiment, Memory |
+| 8. Evolution and optimization (3) | Architecture Optimizer; Code Optimizer; Evolution Planner | Optimization, Evolution, Research, Evaluation |
+| 9. Cybersecurity (3) | Security Auditor; Vulnerability Analyst; Defense Engineer | Research, Optimization, Evaluation, Core policy controls |
+| 10. Recovery and audit (2) | Recovery Specialist; Independent Auditor | Recovery, Core, Evidence, Authorization, Evaluation |
+
+The Cybersecurity team is a worker specialization, not an eleventh engine. The Independent Auditor must have a separate identity and review path from the worker/task being audited. It cannot approve its own work or acquire privileged mutation powers.
+
+## 4. Worker platform components to design
+
+Before implementation, specify and review:
+
+1. **Worker Runtime:** isolated execution context, identity, capability set, lifecycle and cancellation.
+2. **Worker Manager:** desired/active capacity, start/stop/drain, health and resource accounting.
+3. **Worker Registry:** versioned worker definitions, team, skills, engine capabilities, model/runtime compatibility and status.
+4. **Task/Message Contracts:** typed task envelopes, messages, results, errors, provenance, correlation IDs, idempotency keys and schema versions.
+5. **Core Scheduler:** decomposition, dependency DAG, priorities, fairness, concurrency limits, leases, deadlines and retry policy.
+6. **Policy and Authorization Adapter:** scoped permissions for every sensitive action; workers never mint or widen their own authority.
+7. **Memory Adapter:** per-worker scratch memory, team-scoped shared memory and persistent AEE memory with provenance, versioning, access checks and retention.
+8. **Evaluation and Audit Adapter:** independent review assignments, evidence requirements, immutable decision/event history and reproducible result references.
+9. **Resource Governor:** CPU, RAM, GPU, token/context, concurrency, storage and budget limits; global and per-team ceilings.
+10. **Portable Worker Host:** local and remote execution adapters without binding the architecture permanently to the current VPS or one GPU provider.
+
+Prefer durable task state and an outbox/inbox or equivalent delivery design. Message delivery must tolerate retries and duplicates. A worker must not be considered complete merely because it emitted a success message; the scheduler must validate a persisted terminal result and required evidence.
+
+## 5. Coordination and execution model
+
+A proposed task lifecycle is:
+
+`requested → planned → authorized (when required) → queued → leased → running → review_pending → completed`
+
+Alternative terminal or recovery states must include `blocked`, `failed`, `canceled`, `expired` and `recoverable`. Exact states and transitions are subject to contract/schema audit.
+
+- Core creates a versioned plan with task IDs, dependencies, owner/team constraints, budgets, deadlines and required evidence.
+- Scheduler dispatches only tasks whose dependencies and policy preconditions are satisfied.
+- Independent tasks may run concurrently; dependent tasks wait for verified upstream results.
+- Leases/fencing prevent stale workers from committing after reassignment.
+- Retry policy distinguishes transient failures from permanent validation/policy failures.
+- Every task and message is correlated to a parent objective, cycle, worker identity and idempotency scope.
+- Results are persisted before downstream tasks are unblocked.
+- Independent review is required for code, security, training, learning and evolution changes according to risk.
+- A failed or interrupted worker can be replaced without losing the durable task history.
+
+## 6. Memory, communication and knowledge controls
+
+Memory is tiered, not globally writable:
+
+- **Worker scratch memory:** private, short-lived execution context.
+- **Team memory:** scoped to team/approved collaborators.
+- **AEE persistent memory:** governed, versioned and provenance-bound.
+- **Project/task context:** references to immutable artifacts, decisions and evidence rather than unbounded copying.
+
+Every shared item needs an owner/source, creation time, version, classification, permitted audience, integrity digest and review/expiry state where applicable. Knowledge Integrator may propose incorporation, but cannot silently promote unreviewed information into trusted persistent memory. Memory Auditor checks duplicates, conflicts, stale items and provenance. Secrets must never be copied into worker prompts or shared memory; secret access must use explicit short-lived capability grants and audited secret references.
+
+## 7. Dynamic scaling and resource governance
+
+Thirty workers are the initial logical catalogue/capacity target. The scheduler may activate only a subset. Additional instances may be created for a skill/team when queue depth, latency or service objectives justify it, and must be drained after work completes.
+
+Scaling is bounded by configurable global, team and task limits for CPU, RAM, GPU, tokens, context, concurrency, storage, wall time and spend. Each worker instance receives a bounded lease and capability set. Scale-up must fail closed when quotas, authorization, budget or capacity reservations are unavailable. No paid GPU provisioning, external account creation or cloud deployment is authorized by this design decision.
+
+## 8. Security and governance invariants
+
+- Least privilege and deny-by-default worker identities.
+- Worker identity is distinct from human owner/approver identity.
+- No self-approval, self-promotion or self-expansion of permissions.
+- No direct mutation of primary model weights by ordinary workers.
+- No worker can change security policy, access secrets, delete persistent data, publish weights, deploy production or perform destructive infrastructure operations without explicit scoped authorization and required human approval.
+- Training/experiment execution requires the existing authorization and resource gates.
+- Evolution/promotion requires independently verified evidence and an authorized human approval path.
+- Independent Auditor must be isolated from the implementation identity and must not be able to alter the evidence it reviews.
+- Append-only audit events, canonical payload hashes, replay protection, concurrency controls and durable recovery are required.
+- Worker-generated claims are untrusted input until independently checked; workers cannot supply their own trusted attestation.
+- Prompt injection, tool misuse, data exfiltration, cross-tenant/team access and poisoned memory are explicit threat-model cases.
+
+## 9. Repository audit findings and integration constraints (2026-11-12)
+
+The initial repository inspection was performed before changing code for this initiative:
+
+- `packages/aee/src/engines/registry.ts` contains the ten engine descriptors listed above; all are marked `base_local`.
+- `packages/aee/src/engines/phases.ts` contains local record/proposal helpers for research, optimization, training, evaluation, evolution/promotion and recovery. These helpers do not establish 30 worker runtimes or a distributed scheduler.
+- `packages/aee/src/cycle/service.ts` contains a persistent cycle state machine and authorization/evidence preflight. Its current transition table uses Core, Research, Memory, Experiment, Training, Evaluation, Learning, Evolution and Recovery; there is no Optimization transition. Its outputs explicitly mark simulated training, no weight mutation, no promotion and plan-only recovery.
+- `packages/aee/src/authorization/service.ts` and `packages/aee-contracts` provide authorization and governance contracts that must be reused/extended rather than bypassed. Recent audit work identified a non-atomic boundary between consuming authorization and mutating cycle state; durable operation recovery/atomicity remains a prerequisite for reliable worker dispatch.
+- The current AEE implementation audit identifies no integrated end-to-end autonomous scheduler/state machine coordinating all ten engines. It also records gaps in independent evidence trust, production authorization, recovery execution and operational validation.
+- No worker runtime/manager/registry, 30-role catalogue, team-scoped message bus, durable task DAG scheduler or resource-based dynamic worker scaler was verified in the inspected paths.
+
+This is a focused source inspection, not a complete security audit of every API, database adapter, event handler or deployment runtime. Phase 1 must complete that deeper audit before implementation begins.
+
+## 10. Phased delivery plan
+
+### Phase 1 — Complete architectural and security audit
+- Read all AEE documentation, package contracts, migrations, adapters, API routes, authorization/evidence/policy services, event handling, tests and existing engine integrations.
+- Trace actual execution paths for all ten engines; separate registry declarations, local helpers, persistent transitions and real side effects.
+- Inventory task/event/message primitives already available outside `packages/aee`.
+- Map each proposed worker role to reusable engine capabilities and identify missing interfaces.
+- Audit transaction boundaries, concurrency, idempotency, replay, worker identity, isolation and recovery.
+- Deliver architecture map, gap register, threat model, migration compatibility assessment and reviewed implementation plan.
+- **Gate:** no worker implementation before the audit report and contracts are reviewed.
+
+### Phase 2 — Worker contracts and architecture
+- Define versioned worker, team, task, message, result, lease, capability and resource contracts.
+- Define worker lifecycle, state machine, identity model and compatibility/version policy.
+- Define task dependency DAG and idempotent dispatch/commit semantics.
+- Define memory scopes and independent-audit boundaries.
+- Produce ADRs and migration strategy; prove SQLite/PostgreSQL contract parity in design.
+
+### Phase 3 — Durable Core coordination
+- Extend Core with durable planning, dependency tracking, assignment, priorities and scheduling.
+- Implement durable task journal, leases/fencing, outbox/inbox or equivalent, retries and crash recovery.
+- Integrate authorization consumption and task/cycle mutation through a safe unit-of-work or recoverable operation protocol.
+- Add bounded parallelism and cancellation.
+- Do not start real compute without explicit scoped authorization.
+
+### Phase 4 — Worker platform and first central team
+- Implement Worker Runtime, Manager and Registry.
+- Introduce Task Planner, Orchestrator and Supervisor first.
+- Validate lifecycle, dispatch, dependencies, idempotency, cancellation, failure and restart.
+- Workers initially invoke only existing local, non-destructive capabilities.
+
+### Phase 5 — Remaining specialist teams
+- Add the other nine teams and their 27 roles.
+- Integrate roles through engine adapters; do not create replacement engines.
+- Add cybersecurity-specific isolation and adversarial review.
+- Maintain a role-to-engine capability matrix and per-role acceptance tests.
+
+### Phase 6 — Controlled memory and collaboration
+- Add worker/team/project memory scopes, provenance, versioning, review and retention.
+- Add typed inter-worker messaging and controlled context sharing.
+- Add knowledge curation, conflict/duplicate checks and approval-gated integration.
+
+### Phase 7 — Evaluation and independent audit
+- Add cross-worker review policies and reviewer independence checks.
+- Require reproducible artifacts and evidence for high-risk results.
+- Add quality, security, regression and benchmark review workflows.
+- Ensure audit workers cannot approve their own work or rewrite evidence.
+
+### Phase 8 — Dynamic scaling and distributed execution
+- Add quota-aware worker activation/deactivation and scale policies.
+- Add CPU/RAM/GPU/token/concurrency/storage/time/budget enforcement.
+- Add portable local/remote worker hosts, health monitoring and recovery.
+- Validate multi-process and multi-host behavior before any production claim.
+
+### Phase 9 — Security, resilience and acceptance
+- Threat-model and test privilege escalation, spoofed worker identity, replay, duplicate delivery, stale leases, poisoned memory, prompt injection, data leakage and reviewer collusion.
+- Run concurrency, crash/restart, fault-injection, resource exhaustion and recovery tests.
+- Validate SQLite/PostgreSQL consistency and migrations.
+- Measure throughput, queue latency, worker utilization, cost per task and scaling behavior.
+- Complete an independent security and architecture review.
+
+## 11. Acceptance criteria
+
+The 30-worker capability is not complete until all applicable criteria are evidenced:
+
+1. All ten existing engines remain present and their existing contracts/tests remain compatible.
+2. Exactly 30 initial role definitions exist across the ten approved teams; dynamic instances are separately counted from role definitions.
+3. Every role declares skills, allowed engine capabilities, input/output schemas, resource ceilings and permission profile.
+4. Core can persist a plan and dependency DAG, dispatch eligible tasks, and recover after process interruption without losing or duplicating committed effects.
+5. Parallel independent tasks execute concurrently while dependent tasks remain blocked until prerequisites are durably verified.
+6. Duplicate messages, retries and stale workers cannot commit duplicate or out-of-scope effects.
+7. Worker and team memory scopes enforce access control and provenance; secrets are not exposed through shared memory.
+8. Sensitive operations are denied without the required explicit scoped authorization and human approval.
+9. Independent review is enforced for designated risk classes and reviewer independence is machine-verifiable.
+10. Dynamic scaling respects every configured quota and cannot exceed approved spend or provision resources without authorization.
+11. Local and distributed adapters have reproducible integration tests; production claims require real environment evidence.
+12. Observability and audit trails link objective, plan, task, worker, engine invocation, authorization, artifacts, review and final result.
+13. No worker can directly promote model weights, publish, deploy or change security policy.
+14. Documentation, runbooks, threat model, migrations, rollback plan and operational limits are complete.
+
+## 12. Non-goals and explicit exclusions
+
+- Do not replace the ten engines with 30 new engines.
+- Do not assume all 30 workers run continuously.
+- Do not equate a worker definition, registry entry or mocked handler with an autonomous worker.
+- Do not claim production autonomy from local tests or simulated execution.
+- Do not enable self-modifying model weights, automatic promotion, production deployment or destructive operations.
+- Do not provision paid compute, create external accounts, deploy, train or publish as part of this architectural documentation task.
+
+## 13. Work backlog entry
+
+Add the AEE 30-worker initiative as a high-priority, multi-phase workstream. Its first actionable item is **Phase 1 complete architectural/security audit and role-to-engine mapping**. Implementation phases remain blocked until that audit and the contract design are reviewed. Continue the existing AEE reliability/governance work in parallel; do not discard or reorder existing safety prerequisites merely to accelerate worker delivery.
+
+## 14. Decision record
+
+The owner has approved the direction of design: **10 existing engines + 30 initial specialized workers + 10 teams + Core coordination + controlled memory/communication + parallel execution + independent evaluation + quota-bounded dynamic expansion**. This approval authorizes architecture planning and documentation, not worker implementation, external provisioning, training, deployment or production autonomy.
