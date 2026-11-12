@@ -129,7 +129,9 @@ test("dispatcher rejects a worker route when its required capability is missing"
     completeAndAcknowledge: async () => {},
     acknowledgeCompletedAndAcknowledge: async () => {},
   };
-  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never);
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, {}, memoryStore, receipts as never, delivery as never, async () => true,
+  );
   dispatcher.registerForWorker(
     "worker-30", "training_operations", "training.monitor.completed",
     "aee:training:monitor", async () => { handlerCalls += 1; },
@@ -139,6 +141,37 @@ test("dispatcher rejects a worker route when its required capability is missing"
   assert.equal(receiptClaims, 0);
   assert.equal(handlerCalls, 0);
   assert.match(calls.retryError, /worker_memory_capability_denied/);
+});
+
+test("dispatcher refuses execution when governed dispatch authorization is denied", async () => {
+  const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
+  let receiptClaims = 0;
+  let handlerCalls = 0;
+  const memoryStore = {
+    assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = {
+    claim: async () => { receiptClaims += 1; return { status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+      expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    } }; },
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox, {}, memoryStore, receipts as never, delivery as never, async () => false,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => { handlerCalls += 1; },
+  );
+  const summary = await dispatcher.dispatchOnce("authorization-denial-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(receiptClaims, 0);
+  assert.equal(handlerCalls, 0);
+  assert.match(calls.retryError, /worker_dispatch_authorization_denied/);
 });
 
 test("worker route registration fails closed without durable receipt delivery", () => {
