@@ -240,7 +240,6 @@ test("worker completion authorization and task/outbox writes share one transacti
   const assignment = {
     taskId: "task-complete-01",
     workerId: "worker-01",
-    owner: "worker-runner-1",
     assignedAt: new Date("2030-01-01T00:00:00.000Z"),
     leaseExpiresAt: new Date("2030-01-01T00:00:05.000Z"),
     fencingToken: 7,
