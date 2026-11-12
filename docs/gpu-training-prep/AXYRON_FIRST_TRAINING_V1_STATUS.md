@@ -833,3 +833,18 @@ Added two Linux multiprocess regression tests: an active shared reader blocks a 
 **Scope boundary:** no cleaner, dry-run inventory, retention deletion or automatic garbage collection has been implemented. Old generations remain untouched. The lock protocol protects cooperative processes only; it is not a defense against a hostile process that ignores the lock and can mutate the checkpoint directory.
 
 **Progress:** first-training preparation remains **98%**; actual training remains **0% / not started**; DDP/FSDP resume remains blocked. No training, GPU allocation, deployment, Docker operation or VPS service modification was performed.
+
+
+## Continuidad de hardware — Google Colab T4 → OnlineGPU RTX A4000 16 GB (2026-11-12)
+
+Se documentó la ruta de dos etapas en [AXYRON_T4_TO_RTX_A4000_16GB_CONTINUATION_PLAN_2026-11-12.md](AXYRON_T4_TO_RTX_A4000_16GB_CONTINUATION_PLAN_2026-11-12.md).
+
+- Primera etapa objetivo: NVIDIA T4 en Google Colab, si la GPU gratuita está disponible.
+- Segunda etapa objetivo: NVIDIA RTX A4000 de 16 GB en OnlineGPU.
+- Ambas GPU tienen 16 GB nominales; la A4000 no supone más VRAM. El perfil FP16 es el punto común inicial. BF16 no se asumirá en T4 y solo se habilitará en A4000 tras detección y prueba.
+- La transferencia exige checkpoint durable, estado de optimizer/scheduler/RNG/dataset, tokenizer, lineage, hashes SHA-256 y restauración verificada en destino. El checkpoint original debe conservarse hasta validar el restore.
+- El plan no contrata GPU, no contacta proveedores y no inicia entrenamiento.
+
+**Evidencia de pruebas focalizadas actualizada por el operador:** tras sincronizar el commit `2d0b7c1646535a6931fca3412400444f71601197`, la suite `test_torch_train_rank_checkpoint_wiring.py` reportó **13/13 OK**. El agregado acumulado de pruebas focalizadas distintas reportado queda en **89/89 aprobadas**. Este número no equivale a la suite completa del repositorio ni a pruebas GPU.
+
+**Progreso:** preparación técnica del primer entrenamiento permanece en **98%**; entrenamiento real **0% / no iniciado**; T4 y RTX A4000 todavía no detectadas ni probadas en hardware real; portabilidad T4→A4000 pendiente de prueba; DDP/FSDP resume sigue bloqueado. La documentación de la ruta no incrementa el porcentaje hasta que existan resultados reproducibles de hardware y restore.
