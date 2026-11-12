@@ -3,7 +3,7 @@ import type { AuthorizationService, AuthorizationResult } from "../authorization
 
 export interface AeeWorkerGovernanceRequest {
   actorId: string;
-  action: "worker_enable" | "worker_suspend" | "worker_retire" | "worker_task_enqueue";
+  action: "worker_enable" | "worker_suspend" | "worker_retire" | "worker_task_enqueue" | "worker_dispatch";
   resourceId: string;
   payload: Record<string, unknown>;
   nonce: string;
