@@ -23,7 +23,9 @@ function governanceError(c: any, error: unknown) {
   }
   if (error instanceof EvidenceError) {
     const status = error.code === "evidence_not_found" ? 404
-      : error.code === "verification_not_found" ? 409
+      : error.code === "verification_not_found" || error.code === "verification_conflict" || error.code === "attestation_reused" ? 409
+      : error.code === "identity_unverified" || error.code === "attestation_required" || error.code === "attestation_invalid" ? 422
+      : error.code === "independent_verification_required" ? 403
       : 400;
     return c.json({ ok: false, error: error.code }, status);
   }
@@ -207,22 +209,41 @@ aeeGovernance.get("/decisions/verify", async (c) => {
 aeeGovernance.post("/evidence", async (c) => {
   try {
     const user = c.get("user") as any;
+    const sessionId = String(c.get("sessionId") || "");
+    const attestationSchema = z.object({
+      origin: z.string().min(1).max(200),
+      version: z.string().min(1).max(120),
+      payload: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "attestation_payload_required"),
+      signature: z.string().min(16).max(4096).optional().nullable(),
+    });
     const body = z.object({
       artifactId: z.string().min(1).max(200),
       artifactType: z.string().min(1).max(120),
       commitSha: z.string().length(40),
       artifactHash: z.string().length(64),
       fileHashes: z.record(z.string().length(64)).refine((v) => Object.keys(v).length > 0, "file_hashes_required"),
-      provenance: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "provenance_required"),
-      executorIdentity: z.string().min(1).max(200),
+      // Declared metadata only: never treated as verified identity/provenance.
+      declaredProvenance: z.record(z.unknown()).optional().nullable(),
+      declaredExecutorIdentity: z.string().min(1).max(200).optional().nullable(),
+      declaredGeneratedBy: z.string().min(1).max(200).optional().nullable(),
       environment: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "environment_required"),
       command: z.string().min(1).max(2000),
       rawResult: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "raw_result_required"),
       evidenceClass: z.enum(["unit", "integration", "production"]),
-      generatedBy: z.string().min(1).max(200).optional(),
-    }).parse(await c.req.json());
+      attestation: attestationSchema.optional().nullable(),
+      metadata: z.record(z.unknown()).optional().nullable(),
+    }).strict().parse(await c.req.json());
     const { evidence } = await services();
-    const record = await evidence.create({ ...body, generatedBy: body.generatedBy ?? String(user.id) });
+    const record = await evidence.create({
+      ...body,
+      declaredProvenance: body.declaredProvenance ?? null,
+      declaredExecutorIdentity: body.declaredExecutorIdentity ?? null,
+      declaredGeneratedBy: body.declaredGeneratedBy ?? null,
+      attestation: body.attestation ?? null,
+      metadata: body.metadata ?? null,
+      createdByActorId: String(user.id),
+      createdBySessionId: sessionId,
+    });
     return c.json({ ok: true, evidence: record });
   } catch (error) {
     return governanceError(c, error);
@@ -232,17 +253,19 @@ aeeGovernance.post("/evidence", async (c) => {
 aeeGovernance.post("/evidence/:id/verify", async (c) => {
   try {
     const user = c.get("user") as any;
+    const sessionId = String(c.get("sessionId") || "");
     const body = z.object({
       targetArtifactId: z.string().min(1).max(200),
       targetCommitSha: z.string().length(40),
       minimumClass: z.enum(["unit", "integration", "production"]).optional(),
-    }).parse(await c.req.json());
+    }).strict().parse(await c.req.json());
     const { evidence } = await services();
     const verification = await evidence.verify({
       evidenceId: c.req.param("id"),
       targetArtifactId: body.targetArtifactId,
       targetCommitSha: body.targetCommitSha,
-      verifierIdentity: String(user.id),
+      verifierActorId: String(user.id),
+      verifierSessionId: sessionId,
       minimumClass: body.minimumClass,
     });
     return c.json({ ok: true, verification });

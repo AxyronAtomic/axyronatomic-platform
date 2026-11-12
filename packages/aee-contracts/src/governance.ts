@@ -113,7 +113,25 @@ export interface ReplayNonceRecord {
 }
 
 export type EvidenceClass = "unit" | "integration" | "production";
+export type EvidenceTrustLevel = "local_untrusted" | "attested_unverified" | "attested_verified";
 export type EvidenceVerificationStatus = "verified" | "rejected";
+
+export interface EvidenceAttestation {
+  /** Declared or verified source of the attestation/execution environment. */
+  origin: string;
+  /** Attestation format or verifier version. */
+  version: string;
+  /** SHA-256 hash of the canonical attestation payload. */
+  hash: string;
+  /** Optional detached signature; cannot be trusted without external verification. */
+  signature?: string | null;
+  /** Canonical payload covered by hash/signature when available. */
+  payload?: Record<string, unknown> | null;
+  /** Whether the signature/provenance was cryptographically verified by a trusted verifier. */
+  verified: boolean;
+  /** Human/machine reason for the current verification state. */
+  reason: string;
+}
 
 export interface EvidenceRecord {
   id: string;
@@ -122,13 +140,28 @@ export interface EvidenceRecord {
   commitSha: string;
   artifactHash: string;
   fileHashes: Record<string, string>;
-  provenance: Record<string, unknown>;
-  executorIdentity: string;
+  /** Declared provenance metadata supplied with the evidence; never sufficient alone. */
+  declaredProvenance: Record<string, unknown>;
+  /** Verified/derived provenance recorded by the system. */
+  verifiedProvenance: Record<string, unknown>;
+  /** Client-declared executor label; never treated as accredited identity. */
+  declaredExecutorIdentity: string | null;
+  /** Executor identity verified by attestation; null when unverifiable. */
+  verifiedExecutorIdentity: string | null;
   environment: Record<string, unknown>;
   command: string;
   rawResult: Record<string, unknown>;
   evidenceClass: EvidenceClass;
-  generatedBy: string;
+  /** Authenticated creator derived from session; never client-authoritative. */
+  createdByActorId: string;
+  createdBySessionId: string;
+  /** Client-declared generator label kept for audit only. */
+  declaredGeneratedBy: string | null;
+  /** Execution/provenance attestation; absence means local/untrusted evidence. */
+  attestation: EvidenceAttestation | null;
+  trustLevel: EvidenceTrustLevel;
+  /** Hash of attestation payload/hash material for audit traceability. */
+  attestationHash: string | null;
   metadata: Record<string, unknown> | null;
   evidenceHash: string;
   createdAt: Date;
@@ -137,7 +170,9 @@ export interface EvidenceRecord {
 export interface EvidenceVerificationRecord {
   id: string;
   evidenceId: string;
-  verifierIdentity: string;
+  /** Authenticated verifier actor derived from session. */
+  verifierActorId: string;
+  verifierSessionId: string;
   verifierVersion: string;
   targetArtifactId: string;
   targetCommitSha: string;
@@ -258,6 +293,12 @@ export interface GovernanceTransaction {
     targetArtifactId: string;
     targetCommitSha: string;
     minimumClass: EvidenceClass;
+  }): Promise<EvidenceVerificationRecord | null>;
+  findEvidenceVerification(input: {
+    evidenceId: string;
+    verifierActorId: string;
+    targetArtifactId: string;
+    targetCommitSha: string;
   }): Promise<EvidenceVerificationRecord | null>;
 
   insertCycle(record: CycleRecord): Promise<void>;

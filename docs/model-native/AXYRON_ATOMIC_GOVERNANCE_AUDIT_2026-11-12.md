@@ -1,122 +1,173 @@
-# AXYRON ATOMIC Governance, Evidence, Cycle and GPU Readiness Audit (2026-11-12)
+# AXYRON ATOMIC Governance, Evidence, Cycle and GPU Readiness Audit (2026-11-12, hardening update)
 
-## Scope and limits
-- Baseline verified remote SHA before this work: `063edd97e018ed2542c3eb28413566429fd839e9` (`master` = `main`).
-- Work performed on local `master` only, in controlled local/test contexts (SQLite and explicit isolated PostgreSQL when requested).
-- No real GPU training, distributed training, deployment, production DB migration, weight publication, data deletion, secret handling, or production claim is made.
-- "Authorization", "evidence verification", and "autonomous cycle" in this document refer to local/controlled implementations and tests, not production authorization or production verification infrastructure.
+## Scope, baseline and limits
+- Baseline verified at start of this cycle: `c087666d57e30b7a832d8add083d2d40595cb95d` on local/remote `master` and `main` (same SHA). Working tree at audit time: **uncommitted local hardening on `master` at `c087666`** (8 modified files + untracked `packages/db/migrations/sql/0012_aee_evidence_provenance.sql`); no staged changes; `.env` not modified; remote refs unchanged until explicit authorized publish.
+- Controlled local/test contexts only (SQLite, isolated temporary PostgreSQL via dev container/admin DB `postgresql://axyron:axyron_dev@127.0.0.1:54329/postgres` creating/dropping temp DBs). No production DB migration, no deployment, no real GPU/training, no weight publication, no secret exposure.
+- **Not claimed:** production authorization, external/production-grade independent evidence verification, integrated real autonomous execution of all engines, real GPU/distributed validation, model release, or “AXYRON ATOMIC complete/production-ready”.
 
-## 1. AEE persistence endpoint validation
-**Implemented/verified**
-- `apps/api/src/routes/aee-contracts.ts` reports adapter health from runtime initialization and an actual PostgreSQL `SELECT 1` read; SQLite reports local driver-only storage with `adapter_integrity: unknown`.
-- `apps/api/src/aee-persistence-health.test.ts` (3 tests): real SQLite read succeeds, closed runtime fails closed, and internal error details are not exposed.
-- `apps/api/src/aee-contracts.test.ts` (2 tests): adapter state reported; guarded authorization still blocks real side effects.
-- `apps/api/src/aee-postgres.test.ts` stale expectation corrected to `healthy` / `postgres_persistence_query_succeeded` (PostgreSQL run requires explicit `TEST_DATABASE_URL`).
+## Critical fix: PostgreSQL/SQLite migration 0012 evidence provenance parity
 
-**Not production validation**
-- PostgreSQL endpoint health depends on environment/runtime configuration and was not validated against production infrastructure.
+### Discrepancy investigated
+- Concern: `attestation_hash` possibly missing in `aee_evidence_verifications` while storage expects it.
+- Finding: contracts/service/store do **not** model or persist `attestation_hash` on `aee_evidence_verifications`; it is correctly stored on `aee_evidence_records` (`attestationHash`) for single-use attestation traceability/reuse prevention. Fresh isolated PG schema inspection confirms `aee_evidence_verifications` columns include `id,evidence_id,verifier_actor_id,verifier_version,target_artifact_id,target_commit_sha,expected_evidence_hash,actual_evidence_hash,status,checks_json,reason,created_at_ms,verifier_session_id` (no `attestation_hash`, by design). `aee_evidence_records` includes `attestation_hash`, `trust_level`, `created_by_session_id`, declared/verified identity/provenance/attestation fields.
 
-## 2. Authorization service (local/controlled)
-**Implemented**
-- Contracts: `packages/aee-contracts/src/governance.ts`.
-- Persistent stores: `packages/db/src/governance/sql-store.ts`, SQLite migration `0011_aee_governance`, PostgreSQL migration `packages/db/migrations/sql/0011_aee_governance.sql`.
-- Policy: `packages/aee/src/authorization/policy.ts` covers all 10 engines with deny-by-default for unknown actions and blocked `real_effect` actions.
-- Service: `packages/aee/src/authorization/service.ts`.
-- API: `apps/api/src/routes/aee-governance.ts` mounted at `/api/aee/governance`.
+### Blocking issue found and corrected
+- Root cause: migration `0011` installs immutability triggers on evidence/verification tables (`aee_reject_immutable_mutation` in PG; `trg_aee_evidence_*`/`trg_aee_evidence_verifications_*` in SQLite). `0012` upgrades/backfills existing rows (rename columns, set `created_by_session_id`, `verified_provenance_json`, `trust_level`, verifier session columns), which triggered `aee_immutable_record` on PG upgrade path.
+- Fix implemented:
+  - `packages/db/migrations/sql/0012_aee_evidence_provenance.sql`: temporarily drops evidence/verification immutability triggers before backfill DDL/DML, performs additive/rename/backfill operations idempotently, recreates immutability function/triggers after migration.
+  - `packages/db/src/migrator.ts` (`0012_aee_evidence_provenance`): drops/recreates SQLite immutability triggers around backfill updates; fresh `0011` schema updated to hardened 0012-compatible shape (including unique attestation hash index) for new DBs.
+  - `packages/db/src/governance/sql-store.ts`: evidence mapping/insert/query aligned to declared/verified fields, attestation/trust/session columns, `findEvidenceVerification`, fail-closed SQLite tx wrapping, and verification unique-violation handling.
+  - `packages/db/src/db.test.ts`: migration expectation updated through `0012_aee_evidence_provenance`.
 
-**Controls implemented**
-- Identity from authenticated actor and DB user lookup; active status required.
-- Scoped temporary grants with expiration, max uses, revocation, and idempotent creation.
-- Human approvals required for mutating actions (1 for `local_write`, 2 for `sensitive`), no self-approval.
-- Nonce/idempotency guards for requests, approvals, grants, revocations, and consumption.
-- Hash-chained append-only decision records with verification endpoint.
-- Explicit `consume` step required before execution permission is used by the cycle.
-- Read actions require `aee:read`; unknown actions, missing grants, expired/revoked grants, nonce replay, idempotency conflicts, out-of-scope requests, and real effects are denied.
-- Fail-closed storage error mapping in API (`503 governance_store_unavailable` / `409 governance_conflict`).
+### Verified migration behavior (isolated temp PG/SQLite)
+- Fresh PG: all core migrations `0001_core`..`0012_aee_evidence_provenance` apply and rerun idempotently; schema probe confirms expected evidence/verification columns and unique index `aee_evidence_attestation_hash_unique` on `aee_evidence_records(attestation_hash) WHERE attestation_hash IS NOT NULL`.
+- Existing PG upgraded from 0011→0012 with legacy `aee_evidence_records` row: migration succeeds and rerun is idempotent; legacy row backfilled to `created_by_actor_id` preserved, `created_by_session_id='legacy-unverified-session'`, `trust_level='local_untrusted'`, `declared_provenance_json` preserved, `verified_provenance_json='{}'`, declared executor preserved; immutability trigger restored (post-migration `UPDATE` rejected `aee_immutable_record`/P0001).
+- Parity scenarios (isolated PG temp DB vs fresh SQLite): local-untrusted evidence creation parity (`trust_level=local_untrusted`), attested+verified evidence parity, and same-attestation reuse across different records rejected as `attestation_reused` on both stores. Verification records remain append-only/immutable after migration.
 
-**Verified by tests**
-- `packages/aee/src/authorization/service.test.ts` (9/9): read allow, local write without grant denied, sensitive approvals/grant/consume, revocation, nonce replay/idempotency, scope/escalation denial, immutable/verifiable decision chain, closed persistence fails closed.
-- `apps/api/src/aee-governance.test.ts` (2/2): grant+approval+consume flow through API, self-approval denied, replay/idempotency behavior, decision chain, fail-closed on unavailable persistence.
+## Identity, provenance and attestation hardening (local model)
 
-**Incomplete / risks**
-- Not a production IAM/authorization platform; admin-only API surface and local DB trust model.
-- Grant creation is allowed for admins with `aee:grant`; separation of duties relies on approval requirements and local policy, not external HSM/workflow systems.
-- No cross-service distributed lock beyond DB transactions/unique constraints.
-- Rate limiting, key management, external identity providers, and production audit retention are not implemented here.
+### Implemented (code)
+- `packages/aee-contracts/src/governance.ts`: `EvidenceAttestation`, `EvidenceTrustLevel` (`local_untrusted|attested_unverified|attested_verified`), declared vs verified identity/provenance, authenticated creator/session (`createdByActorId`, `createdBySessionId`), verifier actor/session on verifications, `findEvidenceVerification`.
+- `packages/aee/src/evidence/service.ts`: session-derived creator required; client-declared generator/executor/provenance stored audit-only; `noTrustedAttestationVerifier` default fail-closed; `hmacAttestationVerifier` available as local/test verifier only; attestation hash/signature-bound envelope checked via verifier hook, trust level assigned (`attested_unverified` when attestation present but not trusted-verified, `attested_verified` only on trusted verification), verified executor/provenance populated only from verifier result, production evidence creation requires trusted attestation, attestation reuse rejected (`attestation_reused`) on unique attestation hash, verification checks hash/artifact/commit/file hashes/environment/command/result/creator auth, rejects self-verification by creator/executor/session, requires attested+verified trust and verified executor/provenance for pass/production eligibility, idempotent verification lookup and unique-conflict handling.
+- `packages/aee/src/cycle/service.test.ts`: cycle finalize uses HMAC-attested verified evidence fixture consistent with hardened rules.
+- `apps/api/src/routes/aee-governance.ts`: strict schemas, creator from `c.get("user").id` + `c.get("sessionId")`, verifier from authenticated session, safe governance error mapping/fail-closed behavior.
 
-## 3. Integrated autonomous cycle (local controlled)
-**Implemented**
-- Service: `packages/aee/src/cycle/service.ts`.
-- Persistent tables: `aee_cycles`, `aee_cycle_transitions` (append-only transitions).
-- States/transitions cover `created -> researching -> planning -> awaiting_authorization -> experimenting -> executing -> evaluating -> learning -> decided -> completed`, plus `paused`, `canceled`, `failed`, and `recovering`.
-- Engines represented: `research`, `memory`, `atomic_core`, `experiment`, `training`, `evaluation`, `learning`, `evolution`; `recovery` used for timeout/budget/failure recovery paths.
-- Controls: correlation/idempotency keys, step keys, optimistic versioning, budgets, timeout, pause/resume/cancel, recovery/fail, explicit authorization consume on `authorize`, mandatory verified evidence on `finalize`.
+### Classification (explicit)
+- **Declared evidence:** client-supplied labels/provenance/attestation fields recorded for audit only; never identity proof.
+- **Local/untrusted evidence:** `trust_level=local_untrusted`, no trusted attestation; may be stored for local audit but cannot satisfy independent/production verification gates.
+- **Attested-unverified evidence:** attestation present but not verified by trusted verifier/signature binding; not eligible as independent/production proof.
+- **Attested-verified (local trusted-verifier) evidence:** verified by configured trusted verifier (HMAC in tests/local harness) with verified executor/provenance; can pass local independent verification checks only when verifier is distinct from creator/executor/session and evidence is complete/tamper-free.
+- **Independent external evidence:** **not implemented/validated** (no external TEE/sigstore/CI/OIDC/notary infrastructure integrated).
+- **Production-valid evidence:** **not established**. Hardened code rejects production evidence without trusted attestation and requires verified trust for gates, but no external production attestation custody/verification exists.
 
-**Verified by tests**
-- `packages/aee/src/cycle/service.test.ts` (8/8): complete controlled cycle, idempotent step keys, invalid transitions, pause/resume, access control/cancel, timeout/budget recovery, authorization and evidence failures stop progress, concurrent same-step idempotency, state machine coverage.
+### Adversarial/security coverage (implemented tests)
+- Creator spoofing: client-declared generator/executor remain audit-only; authenticated creator/session enforced; creator cannot verify own evidence.
+- Executor/verifier identity: verified executor cannot self-verify as third party; verifier session same as creator session rejected by evaluation logic; verifier identity derived from session.
+- Attestation/signature/hash/content: missing/untrusted attestation rejected for independent/production paths; production evidence without trusted attestation rejected; tampered attestation payload/hash/content causes rejection/mismatch; wrong commit/artifact rejected.
+- Reuse/idempotency/concurrency: same attestation hash reused for different evidence record rejected (`attestation_reused`, PG/SQLite parity checked); concurrent same verification idempotent/safe (single verification record).
+- Persistence/integrity fail-closed: closed/unavailable persistence rejected; evidence/verification/decision/transition tables append-only/immutable by triggers/constraints in covered stores; DB failure during operations fails closed in tests.
+- Authorization adversarial cases (existing/validated): unknown actions denied, read/write/sensitive scope controls, self-approval rejected, incomplete approvals remain pending, expired/revoked grants unusable, nonce replay/idempotency conflict rejected, scope/privilege escalation/real effects denied, decision chain append-only/verifiable, closed persistence fails closed.
 
-**Incomplete / risks**
-- Local deterministic/simulated cycle only; no real research crawling, real training execution, real deployment, or autonomous code/policy/permission/model-weight mutation.
-- "All 10 engines integrated" means the controlled cycle references and records engine phases/gates; it does not prove production engine behavior.
+### Known limitation
+- HMAC verification is a **local symmetric trust mechanism** for controlled tests/integration, not external independent identity. No HMAC secrets are logged/exposed by audited code paths; tests use local fixtures. External attestation verifiers/keys/infrastructure remain absent.
 
-## 4. Independent evidence verification (local controlled)
-**Implemented**
-- Service: `packages/aee/src/evidence/service.ts`.
-- Persistent tables: `aee_evidence_records`, `aee_evidence_verifications` (append-only).
-- Evidence requires artifact identity, commit SHA, artifact hash, file hashes, provenance, executor identity, environment, command, raw result, evidence class, and creator identity.
-- Verification rejects incomplete/tampered hash mismatches, wrong artifact/commit, self-verification by generator/executor, insufficient evidence class, and missing verification records.
-- `requireVerified` is the mandatory gate used by cycle finalization.
+## 10-engine audit matrix (code-inspected)
 
-**Verified by tests**
-- `packages/aee/src/evidence/service.test.ts` (6/6): exact artifact/commit verification, generator/executor independence, tamper/incomplete/hash mismatch rejection, unit evidence cannot satisfy promotion, missing/wrong-commit verification rejected, append-only records.
+| Engine | Real files/classes | Implemented functions (representative) | Persistence/deps | Coordinator/cycle integration | Auth/evidence/recovery | Side effects | Tests (representative) | Classification |
+|---|---|---|---|---|---|---|---|---|
+| `atomic_core` | `packages/aee/src/core/atomic-core.ts`, `atomic-core-contracts.ts`, `engines/registry.ts` | `ensureCoreState`, `getSummary`, `setCoreMode`, `coordinateAction` | AEE core/runs/events/decisions tables, audit log, DB tx; policy gates | Registered; referenced by cycle phases (`planning`, `awaiting_authorization`, control transitions) and governance policies | Legacy/local gates; governed API path via `/api/aee/governance` + cycle auth consume | Coordination records only, `realSideEffects:false`, no real infra/model mutation | `core/atomic-core-contracts.test.ts`, cycle/auth/governance tests | Registered, partially implemented/local, cycle-referenced, locally validated; **not** production-prepared |
+| `memory` | `memory/memory.ts`, governance memory write policies, phase usage | memory put/list/versioning helpers, governed local write authorization | `aee_memory_items`/related local storage, governance grants/approvals for writes in governed flow | Registered; cycle `complete_research -> memory_record` local record | Governed write requires auth where enforced; no external vector/service | Local DB writes only | memory/DB/governance/cycle tests | Registered, implemented local, integrated in controlled cycle metadata, locally validated; **not** production-prepared |
+| `learning` | `engines/registry.ts`, cycle definitions, policies | learning phase transition/output recording | cycle/audit/event persistence only in controlled flow | Registered; cycle `learning` phase to `decided` | Requires prior authorized/evaluated path in cycle; no weight mutation | Local state/output only, no model mutation | cycle/authorization policy tests | Registered, phase-implemented, controlled-cycle integrated, locally validated; **not** production-prepared |
+| `research` | `engines/phases.ts`, registry, policies | `createResearchItem`, `listResearchItems`, `inspect_sources/record` policies | `aee_research_items`, local events | Registered; cycle start/research transitions | Local governed/admin controls on governed routes; legacy route disabled | Local record only, no crawling/external publish/validation automation | phase/governance/cycle tests | Registered, implemented local, cycle-integrated (controlled), locally validated; **not** production-prepared |
+| `optimization` | `engines/phases.ts`, registry, policies | `createOptimizationProposal`, `listOptimizationProposals` | `aee_optimization_proposals`, events | Registered; policy-covered sensitive/local actions | Approval/grant controls in governance model where used | Proposal records only, not auto-applied | phase/authorization tests | Registered, implemented local, policy-covered, locally validated; **not** production-prepared |
+| `training` | `engines/phases.ts`, registry, policies, readiness module in training tree | `createTrainingProposal`, list proposals, boundary refs; readiness preflight/report | `aee_training_proposals`, optional GPU bridge refs, readiness artifacts/checks | Registered; cycle `executing` records simulated training (`realTraining:false`) | `real_training` denied as real effect; proposal-only in AEE | No real training execution from AEE | phase/cycle/readiness tests (`tests/model-native/test_readiness.py`) | Registered, proposal/readiness implemented, cycle-referenced, locally validated; **not** executable as real training / **not** production-prepared |
+| `experiment` | registry, policies, cycle transitions, GPU boundary helpers | experiment phase/action policies, cycle `experimenting` transition | cycle records, boundary read-only refs | Registered; cycle experiment phase recorded | Governed/blocked for real effects; read-only boundary intent | No real experiment execution | cycle/policy tests | Registered, phase/control implemented, controlled-cycle integrated, locally validated; **not** production-prepared |
+| `evaluation` | `engines/phases.ts`, registry, evidence/cycle gates | `createEvaluation`, `listEvaluations`, local verdicts; cycle finalize depends on verified evidence | `aee_evaluations`, evidence records/verifications | Registered; cycle `evaluating` and `finalize` evidence gate | `requireVerified` enforced in cycle finalize path; evidence trust rules hardened | Local evaluation records; no invented external benchmarks | evaluation/phase, evidence, cycle tests | Registered, implemented local, evidence-gated in controlled cycle, locally validated; **not** independent/production evaluation |
+| `evolution` | `engines/phases.ts`, registry, policies | `createEvolutionVersion`, `requestPromotion`, list versions/promotions | `aee_evolution_versions`, `aee_promotion_requests`, audit/events | Registered; cycle `decided/finalize` records local decision only | Production promotion blocked by immutable gates/policy; sensitive approvals modeled | Local lineage/promotion requests only, no production promotion | phase/policy/cycle tests | Registered, implemented local, policy-gated, locally validated; **not** production-prepared |
+| `recovery` | `engines/phases.ts`, registry, policies, cycle recovery | `createRecoveryRecord`, list records, cycle timeout/budget/fail recovery transitions | `aee_recovery_records`, cycle transitions/state | Registered; cycle enters/acts in `recovering` on timeout/budget/error paths | Controlled transitions, fail-closed persistence; no real infra actions | Diagnosis/plan/state transitions only, `realInfraAction:false` | phase/cycle/DB tests | Registered, implemented local, integrated in controlled cycle recovery paths, locally validated; **not** production-prepared |
 
-**Incomplete / risks**
-- Hash/provenance checks are local cryptographic and record checks, not external attestation, reproducible build verification, or production artifact custody.
-- Unit/integration evidence remains local test evidence only.
+**Cycle integration determination:** the 10 engines are **registered and represented in local coordination/policy/cycle metadata and controlled transitions**, with simulated/local outputs and evidence/authorization gates where applicable. They are **not** demonstrated as a fully autonomous, real-world integrated execution system performing real research/training/deployment/publication with external verification.
 
-## 5. GPU/release preparation
-**Implemented**
-- `training/native/atomic_native/readiness.py`: deterministic preflight/report for Python, PyTorch/CUDA visibility, optional dependency probes, distributed preparation signals, checkpoint completeness/hash/metadata, safe resume readiness, GPU memory fit inputs, metrics validation, release artifact presence/hashes, and publication requirements.
-- Mandatory publication checks include model card, training manifest, architecture manifest, architecture diagram, repo links, independent evaluation evidence, weight hashes, and license.
+## Routes and authorization/bypass matrix
 
-**Verified by tests**
-- `tests/model-native/test_readiness.py` (3/3): checkpoint fail-closed, report blocks training/publication without evidence, report can be training-ready (inputs satisfied) but never marks `production_ready` or `real_training_executed`.
+| Route module | Mounted path(s) in `apps/api/src/app.ts` | Auth/role middleware | Central governance/evidence gate | Executable behavior | Classification/risk |
+|---|---|---|---|---|---|
+| `apps/api/src/routes/aee-contracts.ts` | `/api/aee` | `requireAuth`, `requireAdmin` on router | Contract-backed core coordination/policy gates (`@axyron/aee` contract core), **not** mediated by new `AuthorizationService` grants/approvals/consume/nonces API | Admin local contract operations, summary/persistence health; blocks real side effects per core/policy behavior | **Mounted/admin-controlled**, partial local controls, **not** centrally governed by new auth service; no production execution path |
+| `apps/api/src/routes/aee-governance.ts` | `/api/aee/governance` | `requireAuth`, `requireAdmin` on router | Uses `AuthorizationService`, `EvidenceService`, `CycleService` with session-derived identities, nonces/idempotency, approvals/grants, evidence verification, safe error mapping/fail-closed store errors | Governance control plane (local/controlled): authorize/approve/grant/revoke/consume, decisions, evidence create/verify/list, cycle create/advance/control/get | **Mounted/admin-controlled, centrally governed local control plane**; not production IAM/evidence infra |
+| `apps/api/src/routes/aee.ts` (legacy) | **Not mounted** | Legacy handlers included `requireAuth`, `requireAdmin`, but module now returns `410 legacy_aee_route_disabled` before any handler logic and cannot perform operations | None (legacy direct DB/service calls) | **Disabled:** all requests rejected `410 legacy_aee_route_disabled` even if accidentally mounted | **Unmounted and execution-hardened**; residual risk only if future code removes guard/mounts incorrectly (should be covered by regression test/review) |
+| `system`, `auth`, `billing`, `chat`, `inference`, `admin`, `gpu-bridge*`, `webhooks` | various | route-specific | outside AEE governance scope except existing controls | existing app behavior | out of scope of this hardening, unchanged except not modified |
 
-**Incomplete / external prerequisites**
-- Real CUDA devices, distributed GPU environment, real training run, metrics from executed training, real checkpoints/weights, independent external evaluation, and publication are not performed.
+**Bypass conclusion:** no active mounted route provides non-governed AEE execution through `aee-governance`; legacy AEE route is not mounted and explicitly disabled. Legacy/contract AEE admin surfaces remain local and not equivalent to production authorization; real effects remain blocked by policy/design but consolidation into central authorization is a follow-up.
 
-## 6. Security and quality notes
-**Reviewed/kept**
-- No `.env`/secrets printed; `.env.example` remains template only.
-- API route validation with Zod; governance routes return safe error codes, not internal exception details.
-- SQL uses parameterized queries in governance stores.
-- Immutable DB triggers protect ledger, evidence, verification, decision, and cycle transition records.
-- State/cycle persistence closed/fails closed on unavailable runtime in covered tests.
+## Evidence and attestation matrix
 
-**Residual risks / bypass surface (documented)**
-- New central governance service is exposed at `/api/aee/governance` and enforces grants/approvals/nonces/idempotency/consume/evidence gates for that API. Pre-existing AEE surfaces (`/api/aee/*` contract routes and legacy `/api/aee` route module where mounted) retain their own local/gated behavior and are **not automatically mediated** by the new central authorization service; they must not be treated as production-authorized execution paths. Real-effect actions remain blocked by existing gates and by service policy, but route consolidation/hardening remains a follow-up.
-- Existing Drizzle ORM and legacy AEE routes may leak internal error strings in some paths; new governance routes map known errors to safe codes.
-- Dev dependency chain `drizzle-kit`/`@esbuild-kit/*`/`esbuild` remains a known moderate dev-only audit issue (pre-existing).
+| Aspect | State | Evidence |
+|---|---|---|
+| Creator identity | **Hardened local**: derived from authenticated actor/session, not client-declared | `EvidenceService.create`, API route, evidence tests |
+| Declared generator/executor/provenance | **Audit-only** | stored fields, never elevate trust/verification |
+| Attestation presence/hash/signature envelope | **Implemented local contract/checks** | `EvidenceAttestation`, `computeAttestationHash`, verifier hook, tamper/reuse tests |
+| Trusted attestation verification | **Local only** (`hmacAttestationVerifier`), default fail-closed (`noTrustedAttestationVerifier`) | service options, production-evidence rejection, attested-verified tests |
+| External independent attestation | **Not available** | no TEE/OIDC/sigstore/CI/notary verifier or infra |
+| Verification independence | **Local rule-based**: verifier != creator, != verified executor, session distinct; evidence must be complete/untampered/attested-verified for pass | `evaluateEvidence`, verification tests |
+| Reuse protection | **Implemented**: unique attestation hash on evidence records, `attestation_reused` | migrator/PG migration, PG+SQLite parity checks, service tests |
+| Production evidence validity | **Not established**; local gates reject untrusted production evidence | service/API/cycle gates, but no external custody/proof |
 
-**Residual risks**
-- Existing Drizzle ORM and legacy AEE routes may have different error-handling/detail characteristics; this audit focuses on new/modified governance paths and targeted existing checks.
-- Dev dependency chain `drizzle-kit`/`@esbuild-kit/*`/`esbuild` remains a known moderate dev-only audit issue (pre-existing).
+## SQLite/PostgreSQL parity and integrity
 
-## 7. Test evidence (executed in this audit)
-- `npm run typecheck --workspaces --if-present` — **PASS** (all 9 workspaces).
-- `npm run test --workspaces --if-present` — **PASS** (exit 0). Workspace totals: `@axyron/api` 45 pass / 0 fail / 2 skipped; `@axyron/web` 1/0/0; `@axyron/aee` 45/0/0; `@axyron/aee-contracts` 3/0/0; `@axyron/db` 40/0/11 skipped; `@axyron/gpu-bridge` 53/0/1 skipped; `@axyron/gpu-orchestrator` 14/0/0; `@axyron/payments` 9/0/0; `@axyron/shared` 1/0/0.
-- `PYTHONPATH=. python3 -m unittest discover -v -s tests/model-native -p 'test_*.py'` — **PASS**: 407 tests, 0 failures/errors (after fixing `readiness.py` to avoid a lineage-test forbidden-token string literal; readiness probes remain behavioral).
-- Targeted governance/persistence suites: `authorization/service.test.ts` 9/0/0; `evidence/service.test.ts` 6/0/0; `cycle/service.test.ts` 8/0/0; `db.test.ts` 18/0/0; `aee-persistence-health`+`aee-contracts` API tests 5/0/0; `aee-governance.test.ts` 2/0/0; `test_readiness.py` 3/0/0.
-- Isolated PostgreSQL (dev container `127.0.0.1:54329`, temp DBs/explicit `TEST_DATABASE_URL`): `apps/api/src/aee-postgres.test.ts` **1/0/0**; `tests/integration/postgres.integration.test.ts`+`tests/integration/inference-pg.integration.test.ts` **11/0/0**; `packages/db/src/postgres-ledger.integration.test.ts`+`packages/gpu-bridge/src/persistence/postgres-idempotency.integration.test.ts` **12/0/0**. Generic PG integration files run without `TEST_DATABASE_URL` report expected skips in workspace runs.
-- Dependency audit: `npm audit --omit=dev` — **0 vulnerabilities** (PASS). `npm audit` (full) — **4 moderate dev-only** via `drizzle-kit`/`@esbuild-kit/*`/`esbuild` (pre-existing; fix requires breaking upgrade, not applied). No lint script defined in root workspaces.
+| Area | Result |
+|---|---|
+| Fresh schema migration (SQLite) | PASS: `0012_aee_evidence_provenance` present/applied in db tests and sanity migration |
+| Fresh schema migration (isolated PG) | PASS: `0001`..`0012` applied and idempotent rerun; expected columns/indexes present |
+| Existing PG 0011→0012 upgrade | PASS on isolated temp DB with legacy row: no data loss, backfill correct, idempotent rerun, immutability restored |
+| Evidence create/verify/reuse behavior parity | PASS for checked scenarios (local untrusted create, attested verified create, attestation reuse rejection, verification/immutability semantics in targeted suites) |
+| Transactions/constraints/immutability/idempotency | PASS in targeted governance/db suites and PG contract/integration suites; append-only triggers/unique constraints enforced |
+| Concurrency | PASS in targeted auth/evidence/cycle/db/ledger/idempotency tests (SQLite serialized governance tx, PG tx/unique/index/locking semantics in covered suites) |
+| Production DB migration/validation | **NOT RUN** (prohibited) |
 
-**Not run / blocked**
-- Production database migrations and production-environment validation — **NOT RUN** (prohibited / requires external environment).
-- Real CUDA/GPU hardware validation, distributed training, real training execution, weight publication — **BLOCKED / NOT RUN** (no authorized GPU hardware/window).
+## Cycle audit (controlled)
 
-## 8. Remaining gaps
-- Integrated autonomous cycle is local/controlled; not production autonomy.
-- Production authorization is not implemented.
-- Independent evidence verification is not external/production-grade.
-- Real GPU training/model release is not executed or validated.
-- External validation required: PostgreSQL runtime in target environment, real GPU/CUDA hardware, distributed training, external independent evaluation, and authorized release process.
+| Aspect | State |
+|---|---|
+| State machine/transitions | Implemented and tested (`cycleStateMachine`, valid/invalid transitions, terminal states) |
+| Authorization by phase | `authorize` step requires `AuthorizationService.consume` with request/nonce; failures stop progress |
+| Evidence gate | `finalize` requires `EvidenceService.requireVerified` (integration+ by default, trusted attestation/verified identity required by evidence rules) |
+| Budgets/timeouts/pause/resume/cancel/recovery | Implemented and tested, including timeout/budget recovery and fail paths |
+| Idempotency/concurrency/persistence | Step-key idempotency and optimistic concurrency/version handling tested; transitions append-only |
+| Real autonomy/integration | **Partial/controlled only**: local recorded/simulated phases and outputs; no real external research, no real training/deploy/publish, no autonomous weight/policy/permission mutation |
+
+## GPU and native training readiness
+
+| Aspect | State |
+|---|---|
+| Readiness/preflight/reporting | Implemented in `training/native/atomic_native/readiness.py`; deterministic checks for deps/probes metadata, checkpoint completeness/hash/metadata, safe resume readiness, memory/metrics inputs, required release artifacts/hashes and independent-evaluation requirement |
+| Tests | PASS: `tests/model-native/test_readiness.py` (3/3), full model-native suite 407/0 |
+| Real GPU/CUDA/distributed validation | **BLOCKED/NOT RUN** (no authorized hardware) |
+| Real training/checkpoints/weights/metrics from execution | **NOT RUN** |
+| External independent evaluation/publication | **NOT AVAILABLE/NOT RUN** |
+| 250B target | Future architectural objective only; no claim of available capability, training, or validation |
+
+## Security review summary
+
+| Area | Status | Notes |
+|---|---|---|
+| AuthN/AuthZ (governed AEE control plane) | Local hardened | Session-derived creator/verifier, admin+auth routes, scoped grants, approvals, nonces/idempotency, consume-before-use, deny-by-default/real effects blocked |
+| Input validation | Improved | Strict Zod schemas for governed evidence/requests; rejects missing required attestation/evidence fields |
+| SQL safety | Good in audited stores | Parameterized queries in governance stores and PG helpers; no dynamic SQL from raw user fragments observed in changed paths |
+| Error exposure | Improved on governed routes | Safe error codes for governance store/domain errors; legacy surfaces may differ (not expanded) |
+| Secrets | No exposure found in changes | `.env` ignored/unmodified; diff scan shows only test secret names/fixture strings (`trusted-secret`, HMAC helper names), no real credentials added |
+| Access control/bypass | Mitigated | `/api/aee/governance` mounted/admin; legacy `aee.ts` unmounted and returns 410; contract routes remain admin local and not centrally governed |
+| Data integrity/races | Hardened | Append-only/immutability triggers, unique constraints, tx serialization/optimistic concurrency, idempotent handling in covered cases |
+| Dependencies | Partial | `npm audit --omit=dev` 0; full audit still has pre-existing 4 moderate dev-only (`drizzle-kit`/`@esbuild-kit/*`/`esbuild<=0.24.2`) requiring breaking upgrade |
+
+## Validation executed in this hardening pass
+
+| Command / suite | Result | Notes |
+|---|---|---|
+| `node --test --import tsx packages/aee/src/evidence/service.test.ts packages/aee/src/cycle/service.test.ts packages/db/src/db.test.ts` | **PASS** 33/33 | after migration/attestation reuse fix |
+| `node --test --import tsx packages/aee/src/authorization/service.test.ts` | **PASS** 9/9 | |
+| `node --test --import tsx apps/api/src/aee-governance.test.ts` | **PASS** 2/2 | |
+| `node --test --import tsx apps/api/src/aee-persistence-health.test.ts apps/api/src/aee-contracts.test.ts` | **PASS** 5/5 | prior targeted run in cycle; not behaviorally affected by later route hardening |
+| `npm run typecheck --workspaces --if-present` | **PASS** | 9/9 workspaces |
+| `npm run test --workspaces --if-present` | **PASS** (exit 0) | api 45/0/2, web 1/0/0, aee 45/0/0, aee-contracts 3/0/0, db 40/0/11, gpu-bridge 53/0/1, gpu-orchestrator 14/0/0, payments 9/0/0, shared 1/0/0 |
+| `PYTHONPATH=. python3 -m unittest discover -v -s tests/model-native -p 'test_*.py'` | **PASS** 407/0 | |
+| PG isolated (`TEST_DATABASE_URL` temp DBs): `apps/api/src/aee-postgres.test.ts`, `packages/db/src/aee/postgres/unit-of-work.test.ts` | **PASS** 7/7 | |
+| PG isolated: `tests/integration/postgres.integration.test.ts`, `tests/integration/inference-pg.integration.test.ts`, `packages/db/src/postgres-ledger.integration.test.ts`, `packages/gpu-bridge/src/persistence/postgres-idempotency.integration.test.ts` | **PASS** 29 tests reported / 0 fail | includes migrations/idempotency/ledger/inference/transfer/integrity scenarios |
+| PG isolated: `apps/api/src/rate-limit-postgres.test.ts`, `packages/db/src/ledger-contract.test.ts` | **PASS** 3/3 | |
+| `npm audit --omit=dev` | **PASS** 0 vulnerabilities | |
+| `npm audit` (full) | **FAIL/KNOWN** 4 moderate dev-only | pre-existing `drizzle-kit` toolchain; no breaking fix applied |
+
+### Not run / blocked
+- Production database migration/validation: **NOT RUN** (prohibited).
+- Real GPU/CUDA hardware, distributed training, real training execution, weight publication, deployment: **BLOCKED/NOT RUN**.
+- External attestation/independent evaluation infrastructure: **NOT AVAILABLE**.
+
+## Risks and pending work
+- No external independent attestation verifier or production evidence custody; HMAC is local test trust only.
+- Central authorization/evidence gates are enforced in governed AEE API/cycle services, but legacy/contract AEE admin surfaces are not fully unified under the same grant/approval/consume model.
+- Attestation expiry/freshness policy is not modeled as a first-class field (attestation reuse by hash is blocked; temporal validity requires external verifier policy/infrastructure).
+- Dev dependency vulnerabilities remain in dev toolchain (moderate, pre-existing).
+- Autonomous cycle is controlled/local; 10 engines not proven as real autonomous production-integrated executors.
+- 250B model target, real training, distributed scale, and release remain unvalidated future work.
+
+## Status statement
+Implementation and local/controlled validation were hardened for evidence identity/provenance, PG/SQLite migration parity (including 0011→0012 upgrade), attestation reuse protection, and route bypass hardening for the legacy AEE module. This does **not** constitute production authorization, external independent evidence verification, real autonomous engine execution, or production readiness.

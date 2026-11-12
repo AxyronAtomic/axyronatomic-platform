@@ -1,7 +1,9 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizationService } from "../authorization/service.ts";
-import { EvidenceService } from "../evidence/service.ts";
+import { EvidenceService, hmacAttestationVerifier } from "../evidence/service.ts";
+import { canonicalJson, hashCanonical } from "../governance/canonical.ts";
+import { createHmac } from "node:crypto";
 import { createGovernanceHarness, type GovernanceHarness } from "../governance/test-support.ts";
 import { CycleError, CycleService, activeCycleStates, cycleStateMachine } from "./service.ts";
 
@@ -16,10 +18,14 @@ function fakeAuthorization(consumed = true): AuthorizationService {
     }),
   } as unknown as AuthorizationService;
 }
+const ATTESTATION_SECRET = "cycle-attestation-secret";
 function setup(consumed = true) {
   const harness = createGovernanceHarness();
   harnesses.push(harness);
-  const evidenceService = new EvidenceService(harness.store, { now: harness.now });
+  const evidenceService = new EvidenceService(harness.store, {
+    now: harness.now,
+    attestationVerifier: hmacAttestationVerifier(ATTESTATION_SECRET),
+  });
   const service = new CycleService(harness.store, {
     now: harness.now,
     authorization: fakeAuthorization(consumed),
@@ -27,26 +33,44 @@ function setup(consumed = true) {
   });
   return { harness, service, evidenceService };
 }
-async function verifiedEvidence(evidenceService: EvidenceService) {
+async function verifiedEvidence(evidenceService: EvidenceService, verifierSession = "session-verifier-cycle") {
+  const command = "node --test cycle";
+  const rawResult = { passed: true };
+  const expectedHash = hashCanonical({
+    artifactId: "artifact-cycle",
+    artifactType: "model_checkpoint",
+    commitSha: commit,
+    artifactHash: "2".repeat(64),
+    command,
+    rawResult,
+  });
+  const payload = { executorIdentity: "trusted-runner-cycle", runId: "cycle-run-1" };
+  const signature = createHmac("sha256", ATTESTATION_SECRET).update(canonicalJson({
+    expectedHash, payload, origin: "ci-runner", version: "v1",
+  })).digest("hex");
   const evidence = await evidenceService.create({
     artifactId: "artifact-cycle",
     artifactType: "model_checkpoint",
     commitSha: commit,
     artifactHash: "2".repeat(64),
     fileHashes: { "model.bin": "3".repeat(64) },
-    provenance: { source: "cycle-test" },
-    executorIdentity: "runner-cycle",
+    declaredProvenance: { source: "cycle-test" },
+    declaredExecutorIdentity: "runner-cycle",
     environment: { os: "linux", gpu: "not_used" },
-    command: "node --test cycle",
-    rawResult: { passed: true },
+    command,
+    rawResult,
     evidenceClass: "integration",
-    generatedBy: "generator-cycle",
+    declaredGeneratedBy: "generator-cycle",
+    attestation: { origin: "ci-runner", version: "v1", payload, signature },
+    createdByActorId: "generator-cycle",
+    createdBySessionId: "session-generator-cycle",
   });
   await evidenceService.verify({
     evidenceId: evidence.id,
     targetArtifactId: "artifact-cycle",
     targetCommitSha: commit,
-    verifierIdentity: "verifier-cycle",
+    verifierActorId: "verifier-cycle",
+    verifierSessionId: verifierSession,
     minimumClass: "integration",
   });
   return evidence;

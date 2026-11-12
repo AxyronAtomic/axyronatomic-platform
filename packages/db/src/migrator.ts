@@ -350,24 +350,36 @@ CREATE TABLE IF NOT EXISTS aee_evidence_records (
   commit_sha TEXT NOT NULL,
   artifact_hash TEXT NOT NULL,
   file_hashes_json TEXT NOT NULL,
-  provenance_json TEXT NOT NULL,
-  executor_identity TEXT NOT NULL,
+  declared_provenance_json TEXT NOT NULL,
+  declared_executor_identity TEXT,
+  verified_executor_identity TEXT,
+  verified_provenance_json TEXT NOT NULL,
   environment_json TEXT NOT NULL,
   command TEXT NOT NULL,
   raw_result_json TEXT NOT NULL,
   evidence_class TEXT NOT NULL CHECK (evidence_class IN ('unit','integration','production')),
-  generated_by TEXT NOT NULL,
+  created_by_actor_id TEXT NOT NULL,
+  created_by_session_id TEXT NOT NULL,
+  declared_generated_by TEXT,
+  attestation_json TEXT,
+  trust_level TEXT NOT NULL CHECK (trust_level IN ('local_untrusted','attested_unverified','attested_verified')),
+  attestation_hash TEXT,
   metadata_json TEXT,
   evidence_hash TEXT NOT NULL UNIQUE,
   created_at_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS aee_evidence_artifact_idx
   ON aee_evidence_records(artifact_id, commit_sha, created_at_ms DESC);
+CREATE INDEX IF NOT EXISTS aee_evidence_trust_idx
+  ON aee_evidence_records(trust_level, evidence_class, created_at_ms DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS aee_evidence_attestation_hash_unique
+  ON aee_evidence_records(attestation_hash) WHERE attestation_hash IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS aee_evidence_verifications (
   id TEXT PRIMARY KEY,
   evidence_id TEXT NOT NULL REFERENCES aee_evidence_records(id),
-  verifier_identity TEXT NOT NULL,
+  verifier_actor_id TEXT NOT NULL,
+  verifier_session_id TEXT NOT NULL,
   verifier_version TEXT NOT NULL,
   target_artifact_id TEXT NOT NULL,
   target_commit_sha TEXT NOT NULL,
@@ -377,7 +389,7 @@ CREATE TABLE IF NOT EXISTS aee_evidence_verifications (
   checks_json TEXT NOT NULL,
   reason TEXT NOT NULL,
   created_at_ms INTEGER NOT NULL,
-  UNIQUE (evidence_id, verifier_identity, target_artifact_id, target_commit_sha)
+  UNIQUE (evidence_id, verifier_actor_id, target_artifact_id, target_commit_sha)
 );
 CREATE INDEX IF NOT EXISTS aee_evidence_verification_lookup_idx
   ON aee_evidence_verifications(evidence_id, target_artifact_id, target_commit_sha, status);
@@ -445,6 +457,42 @@ CREATE TRIGGER IF NOT EXISTS trg_aee_cycle_transitions_no_delete
 BEFORE DELETE ON aee_cycle_transitions
 BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
 `) },
+  { id: "0012_aee_evidence_provenance", up: sqlite => {
+    const cols = (name: string) => new Set((sqlite.prepare(`PRAGMA table_info(${name})`).all() as Array<{name:string}>).map(r => r.name));
+    const ev = cols("aee_evidence_records");
+    const rename = (table: string, from: string, to: string) => {
+      const c = cols(table);
+      if (c.has(from) && !c.has(to)) sqlite.exec(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`);
+    };
+    rename("aee_evidence_records", "provenance_json", "declared_provenance_json");
+    rename("aee_evidence_records", "executor_identity", "declared_executor_identity");
+    rename("aee_evidence_records", "generated_by", "created_by_actor_id");
+    const add = (table: string, col: string, ddl: string) => { if (!cols(table).has(col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`); };
+    add("aee_evidence_records", "created_by_session_id", "created_by_session_id TEXT");
+    sqlite.exec(`DROP TRIGGER IF EXISTS trg_aee_evidence_no_update`);
+    sqlite.exec(`DROP TRIGGER IF EXISTS trg_aee_evidence_no_delete`);
+    sqlite.exec(`DROP TRIGGER IF EXISTS trg_aee_evidence_verifications_no_update`);
+    sqlite.exec(`DROP TRIGGER IF EXISTS trg_aee_evidence_verifications_no_delete`);
+    sqlite.exec(`UPDATE aee_evidence_records SET created_by_session_id='legacy-unverified-session' WHERE created_by_session_id IS NULL`);
+    add("aee_evidence_records", "declared_generated_by", "declared_generated_by TEXT");
+    add("aee_evidence_records", "verified_executor_identity", "verified_executor_identity TEXT");
+    add("aee_evidence_records", "verified_provenance_json", "verified_provenance_json TEXT");
+    sqlite.exec(`UPDATE aee_evidence_records SET verified_provenance_json='{}' WHERE verified_provenance_json IS NULL`);
+    add("aee_evidence_records", "attestation_json", "attestation_json TEXT");
+    add("aee_evidence_records", "trust_level", "trust_level TEXT");
+    sqlite.exec(`UPDATE aee_evidence_records SET trust_level='local_untrusted' WHERE trust_level IS NULL`);
+    add("aee_evidence_records", "attestation_hash", "attestation_hash TEXT");
+    rename("aee_evidence_verifications", "verifier_identity", "verifier_actor_id");
+    add("aee_evidence_verifications", "verifier_session_id", "verifier_session_id TEXT");
+    sqlite.exec(`UPDATE aee_evidence_verifications SET verifier_session_id='legacy-unverified-session' WHERE verifier_session_id IS NULL`);
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_no_update BEFORE UPDATE ON aee_evidence_records BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END`);
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_no_delete BEFORE DELETE ON aee_evidence_records BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END`);
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_verifications_no_update BEFORE UPDATE ON aee_evidence_verifications BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END`);
+    sqlite.exec(`CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_verifications_no_delete BEFORE DELETE ON aee_evidence_verifications BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END`);
+    sqlite.exec(`CREATE INDEX IF NOT EXISTS aee_evidence_trust_idx ON aee_evidence_records(trust_level, evidence_class, created_at_ms DESC)`);
+    sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS aee_evidence_attestation_hash_unique ON aee_evidence_records(attestation_hash) WHERE attestation_hash IS NOT NULL`);
+  }}
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {

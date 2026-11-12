@@ -184,6 +184,8 @@ function mapDecision(row: Row): AuthorizationDecisionRecord {
 }
 
 function mapEvidence(row: Row): EvidenceRecord {
+  const attestation = row.attestation_json === null || row.attestation_json === undefined
+    ? null : parseJson<EvidenceRecord["attestation"]>(row.attestation_json, "evidence_attestation");
   return {
     id: text(row.id, "evidence_id"),
     artifactId: text(row.artifact_id, "evidence_artifact"),
@@ -191,13 +193,20 @@ function mapEvidence(row: Row): EvidenceRecord {
     commitSha: text(row.commit_sha, "evidence_commit"),
     artifactHash: text(row.artifact_hash, "evidence_artifact_hash"),
     fileHashes: parseJson(row.file_hashes_json, "evidence_file_hashes"),
-    provenance: parseJson(row.provenance_json, "evidence_provenance"),
-    executorIdentity: text(row.executor_identity, "evidence_executor"),
+    declaredProvenance: parseJson(row.declared_provenance_json ?? row.provenance_json ?? "{}", "evidence_declared_provenance"),
+    verifiedProvenance: parseJson(row.verified_provenance_json ?? "{}", "evidence_verified_provenance"),
+    declaredExecutorIdentity: nullableText(row.declared_executor_identity ?? row.executor_identity),
+    verifiedExecutorIdentity: nullableText(row.verified_executor_identity),
     environment: parseJson(row.environment_json, "evidence_environment"),
     command: text(row.command, "evidence_command"),
     rawResult: parseJson(row.raw_result_json, "evidence_result"),
     evidenceClass: text(row.evidence_class, "evidence_class") as EvidenceClass,
-    generatedBy: text(row.generated_by, "evidence_generated_by"),
+    createdByActorId: text(row.created_by_actor_id ?? row.generated_by, "evidence_creator"),
+    createdBySessionId: text(row.created_by_session_id ?? "legacy-unverified-session", "evidence_creator_session"),
+    declaredGeneratedBy: nullableText(row.declared_generated_by),
+    attestation,
+    trustLevel: text(row.trust_level ?? "local_untrusted", "evidence_trust_level") as EvidenceRecord["trustLevel"],
+    attestationHash: nullableText(row.attestation_hash),
     metadata: row.metadata_json === null || row.metadata_json === undefined
       ? null : parseJson(row.metadata_json, "evidence_metadata"),
     evidenceHash: text(row.evidence_hash, "evidence_hash"),
@@ -209,7 +218,8 @@ function mapVerification(row: Row): EvidenceVerificationRecord {
   return {
     id: text(row.id, "verification_id"),
     evidenceId: text(row.evidence_id, "verification_evidence"),
-    verifierIdentity: text(row.verifier_identity, "verification_verifier"),
+    verifierActorId: text(row.verifier_actor_id ?? row.verifier_identity, "verification_verifier"),
+    verifierSessionId: text(row.verifier_session_id ?? "legacy-unverified-session", "verification_session"),
     verifierVersion: text(row.verifier_version, "verification_version"),
     targetArtifactId: text(row.target_artifact_id, "verification_artifact"),
     targetCommitSha: text(row.target_commit_sha, "verification_commit"),
@@ -473,15 +483,21 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       await connection.run(
         `INSERT INTO aee_evidence_records (
           id, artifact_id, artifact_type, commit_sha, artifact_hash, file_hashes_json,
-          provenance_json, executor_identity, environment_json, command, raw_result_json,
-          evidence_class, generated_by, metadata_json, evidence_hash, created_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          declared_provenance_json, declared_executor_identity, verified_executor_identity,
+          verified_provenance_json, environment_json, command, raw_result_json,
+          evidence_class, created_by_actor_id, created_by_session_id, declared_generated_by,
+          attestation_json, trust_level, attestation_hash, metadata_json, evidence_hash, created_at_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [record.id, record.artifactId, record.artifactType, record.commitSha,
           record.artifactHash, stringify(record.fileHashes, "file_hashes"),
-          stringify(record.provenance, "provenance"), record.executorIdentity,
+          stringify(record.declaredProvenance, "declared_provenance"), record.declaredExecutorIdentity,
+          record.verifiedExecutorIdentity, stringify(record.verifiedProvenance, "verified_provenance"),
           stringify(record.environment, "environment"), record.command,
           stringify(record.rawResult, "raw_result"), record.evidenceClass,
-          record.generatedBy, record.metadata === null ? null : stringify(record.metadata, "metadata"),
+          record.createdByActorId, record.createdBySessionId, record.declaredGeneratedBy,
+          record.attestation === null ? null : stringify(record.attestation, "attestation"),
+          record.trustLevel, record.attestationHash,
+          record.metadata === null ? null : stringify(record.metadata, "metadata"),
           record.evidenceHash, record.createdAt.getTime()],
       );
     },
@@ -496,11 +512,11 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
     insertEvidenceVerification: async (record) => {
       await connection.run(
         `INSERT INTO aee_evidence_verifications (
-          id, evidence_id, verifier_identity, verifier_version, target_artifact_id,
+          id, evidence_id, verifier_actor_id, verifier_session_id, verifier_version, target_artifact_id,
           target_commit_sha, expected_evidence_hash, actual_evidence_hash, status,
           checks_json, reason, created_at_ms
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [record.id, record.evidenceId, record.verifierIdentity, record.verifierVersion,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [record.id, record.evidenceId, record.verifierActorId, record.verifierSessionId, record.verifierVersion,
           record.targetArtifactId, record.targetCommitSha, record.expectedEvidenceHash,
           record.actualEvidenceHash, record.status, stringify(record.checks, "checks"),
           record.reason, record.createdAt.getTime()],
@@ -518,13 +534,27 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
         ? ["production"]
         : input.minimumClass === "integration" ? ["integration", "production"] : ["unit", "integration", "production"];
       const placeholders = allowed.map(() => "?").join(",");
+      // Local/untrusted evidence must never satisfy independent verification.
+      const trust = ["attested_verified"];
+      const trustPlaceholders = trust.map(() => "?").join(",");
       const row = await connection.get(
         `SELECT v.* FROM aee_evidence_verifications v
          JOIN aee_evidence_records e ON e.id=v.evidence_id
          WHERE v.evidence_id=? AND v.target_artifact_id=? AND v.target_commit_sha=?
            AND v.status='verified' AND e.evidence_class IN (${placeholders})
+           AND e.trust_level IN (${trustPlaceholders})
+           AND e.verified_executor_identity IS NOT NULL
          ORDER BY v.created_at_ms DESC, v.id DESC LIMIT 1`,
-        [input.evidenceId, input.targetArtifactId, input.targetCommitSha, ...allowed],
+        [input.evidenceId, input.targetArtifactId, input.targetCommitSha, ...allowed, ...trust],
+      );
+      return row ? mapVerification(row) : null;
+    },
+    findEvidenceVerification: async (input) => {
+      const row = await connection.get(
+        `SELECT * FROM aee_evidence_verifications
+         WHERE evidence_id=? AND verifier_actor_id=? AND target_artifact_id=? AND target_commit_sha=?
+         ORDER BY created_at_ms DESC, id DESC LIMIT 1`,
+        [input.evidenceId, input.verifierActorId, input.targetArtifactId, input.targetCommitSha],
       );
       return row ? mapVerification(row) : null;
     },
@@ -607,10 +637,19 @@ export function createSqliteGovernanceStore(sqlite: Database.Database): Governan
   const mutex = new AsyncMutex();
   return {
     transaction: <T>(work: (tx: GovernanceTransaction) => Promise<T>) => mutex.run(async () => {
-      sqlite.exec("BEGIN IMMEDIATE");
+      try {
+        sqlite.exec("BEGIN IMMEDIATE");
+      } catch (error) {
+        wrap(error);
+      }
       try {
         const result = await work(createTransaction(connection));
-        sqlite.exec("COMMIT");
+        try {
+          sqlite.exec("COMMIT");
+        } catch (error) {
+          try { sqlite.exec("ROLLBACK"); } catch {}
+          wrap(error);
+        }
         return result;
       } catch (error) {
         try { sqlite.exec("ROLLBACK"); } catch {}
