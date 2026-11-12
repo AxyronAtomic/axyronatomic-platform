@@ -61,3 +61,13 @@ Verified against the current native trainer that `train_from_manifest` exists in
 ## Per-split domain coverage gate
 
 After compact-manifest creation and integrity verification, the Colab notebook now streams each split and confirms every record retains a canonical domain and non-empty group ID. It requires at least 70 training records per domain and at least one validation and test record per domain before proceeding. This catches hash-based group assignment imbalance before tokenizer fitting or GPU training. No runtime execution or corpus acquisition is claimed.
+
+## Reproducible initial acquisition staging
+
+- Added `training/native/acquisition/acquire_initial_sources.py`.
+- CISA KEV is downloaded from the official JSON feed; the raw snapshot and SHA-256 are retained, and defensive records are written to a review-only candidate JSONL.
+- GSM8K revision is resolved from the Hugging Face dataset API and pinned before loading. Only its `train` split is written as a training candidate; its `test` split is written separately as an evaluation candidate.
+- Candidate outputs are stored in Google Drive under `axyron_atomic_domain_v1/source_staging`, never in `input`.
+- The Colab notebook invokes this staging acquisition after cloning the repository. It does not automatically promote candidate records, certify legal rights, or start training.
+- Python documentation examples and CyberSet remain pending their narrower per-file/per-record review.
+- No acquisition run has been executed in Colab yet; no approved corpus exists yet.
