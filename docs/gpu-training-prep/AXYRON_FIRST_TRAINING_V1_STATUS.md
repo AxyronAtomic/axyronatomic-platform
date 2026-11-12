@@ -792,3 +792,20 @@ Added four regression tests covering symlinked payload rejection, symlinked mani
 **Verification status:** the last reported focused total remains **83/83 passed** on the prior revision. The four new tests and updated checkpoint suites are not included until run on the VPS.
 
 **Progress accounting:** first-training preparation remains **98%**; actual training remains **0% / not started**. DDP/FSDP resume remains blocked. No checkpoint data was deleted, and no training, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
+
+
+
+## VPS verification — checkpoint generation hardening and regression batch (2026-11-12)
+
+The VPS synchronized commit `08511671db5efd81681e4ac044f8fddfa8636810` and successfully executed the four requested focused suites in the `axyron-native` environment:
+
+- `test_checkpoint_generation_publication.py`: **7/7 passed**. This includes the four new hardening cases: reject symlinked generation payload, manifest, and store directory, and propagate directory-`fsync` failures.
+- `test_checkpoint_payload_integrity.py`: **6/6 passed**.
+- `test_checkpoint_resume_equivalence_cpu.py`: **2/2 passed**.
+- `test_streaming_training.py`: **10/10 passed**.
+
+**This VPS batch: 25/25 passed.** The earlier focused record was 83/83; the four newly added generation-hardening tests raise the cumulative distinct focused-test record to **87/87 passed**. Repeated suites are not double-counted. This remains a collection of targeted tests, not a claim that the full repository suite passed.
+
+The new filesystem tests confirm rejection of static symlink substitutions and visible propagation of directory-sync errors. They do not eliminate TOCTOU races against a concurrent hostile process; the checkpoint directory must remain controlled by the training account unless a stronger dirfd/lease design is implemented.
+
+**Progress accounting:** first-training preparation remains **98%**. Actual new training remains **0% / not started**. DDP/FSDP resume remains blocked. Remaining gates include a safe reader-aware retention/garbage-collection policy for immutable generations, target-hardware preflight and validation, and any production-corpus authorization/quality gates. No checkpoint data was deleted, and no training run, GPU allocation, deployment, Docker operation, or VPS service modification was performed.
