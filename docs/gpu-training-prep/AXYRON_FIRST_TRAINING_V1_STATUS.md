@@ -475,3 +475,14 @@ Added six parameterized runtime mismatch cases plus a successful nonzero-rank se
 **Boundary:** the helper is not yet wired into `torch_train.py`; it does not restore RNG/generator/stream cursor state or enable DDP/FSDP resume. The distributed-resume guard remains in place.
 
 **Progress accounting:** first-training experimental preparation advances from 91% to **92%** for the additional pure runtime-identity selection guard and focused regression coverage. No tests were executed; no training, GPU, VPS validation or deployment occurred.
+
+
+## Runtime identity input hardening (2026-11-12)
+
+Hardened `select_rank_snapshot` so it validates caller-supplied runtime identity before comparing it with the persisted bundle. It rejects boolean/non-integer rank, world-size or step values; out-of-range ranks; empty backend/strategy names; and malformed topology fingerprints. This prevents Python's bool-as-int behavior from accepting values such as `True == 1` in step or topology selection.
+
+Added six focused malformed-input cases to `test_rank_checkpoint_schema.py`. Together with prior exact-match and mismatch cases, the selector now has explicit positive and negative source-level coverage.
+
+**Boundary:** selection remains a pure pre-restore operation and is not wired into `torch_train.py`. It does not restore RNG/generator/stream cursors, and distributed resume remains blocked. All tests are authored only and have not been executed.
+
+**Progress accounting:** first-training experimental preparation advances from 92% to **93%** for strict runtime identity input validation and regression coverage. No training, GPU, VPS validation or deployment occurred.
