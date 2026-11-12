@@ -182,6 +182,9 @@ export function createApiAeeWorkerDispatchAuthorizer(
         action: "worker_dispatch",
         resource: { type: "aee_worker", id: workerId },
         payload,
+        // Safe replay is bounded to this exact event scope; the durable
+        // event/worker receipt prevents duplicate handler completion.
+        allowConsumedReplay: true,
       });
       if (!consumed.consumed) {
         await client.query("ROLLBACK");
