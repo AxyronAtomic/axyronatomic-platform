@@ -98,6 +98,7 @@ export class AeeWorkerEventDispatcher {
       if (!registration) summary.unhandled += 1;
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
+        if (registration.workerId) await this.memoryStore!.assertWorker(registration.workerId, team);
         const memory = registration.workerId
           ? createAeeWorkerMemorySession(this.memoryStore!, registration.workerId)
           : undefined;
