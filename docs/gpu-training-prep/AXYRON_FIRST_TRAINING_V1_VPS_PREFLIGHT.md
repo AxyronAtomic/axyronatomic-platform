@@ -68,7 +68,9 @@ runtime dependencies only; it does not execute training or provision GPU compute
 PYTHONPATH=training/native python3 -m atomic_native.first_training --device cpu
 ```
 
-Expected status: `DRY_RUN_NO_TRAINING_STARTED`.
+Expected status: `DRY_RUN_NO_TRAINING_STARTED`. The report explicitly says not to
+start training in the current window. Do not treat the dry-run's next action as
+permission to execute.
 
 ## 4. Send back the evidence
 
