@@ -158,12 +158,25 @@ test("legacy SQLite setWorkerStatus cannot bypass the guarded lifecycle graph", 
       "suspended",
     );
     assert.throws(
-      () => f.queue.setWorkerStatus(worker.id, "retired", now),
+      () => f.queue.setWorkerStatus(worker.id, "registered", now),
       /invalid_worker_status_transition/,
     );
     assert.equal(
       (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
       "suspended",
     );
+  } finally { f.close(); }
+});
+
+
+test("SQLite catalog re-registration cannot overwrite an enabled worker definition", () => {
+  const f = fixture();
+  try {
+    f.queue.registerWorker({ ...worker, name: "attempted replacement" }, "registered", now);
+    const row = f.db.prepare("SELECT status,definition_json FROM aee_workers WHERE id=?").get(worker.id) as {
+      status: string; definition_json: string;
+    };
+    assert.equal(row.status, "enabled");
+    assert.equal(JSON.parse(row.definition_json).name, worker.name);
   } finally { f.close(); }
 });
