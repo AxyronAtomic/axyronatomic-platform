@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs"; import { randomUUID } from "node:crypto";
-import { createDb, migrateSchema, users } from "@axyron/db";
+import { aeeOptimizationProposals, createDb, migrateSchema, users } from "@axyron/db";
 import { createEvaluation, createEvolutionVersion, createOptimizationProposal, createRecoveryRecord, createResearchItem, createTrainingProposal, requestPromotion } from "./engines/phases.ts";
 function setup(){ const p=`/tmp/opencode/aee-ph-${randomUUID()}.sqlite`; try{fs.unlinkSync(p)}catch{}; const {db,sqlite}=createDb(p); migrateSchema(sqlite); const adminId=randomUUID(); const now=new Date(); db.insert(users).values({id:adminId,email:`p${adminId}@t.local`,passwordHash:"x",role:"admin",termsAcceptedAt:now,createdAt:now,updatedAt:now}).run(); return {db,sqlite,adminId}; }
 test("evaluation records local verdict without real benchmark",()=>{ const {db,sqlite,adminId}=setup(); const r=createEvaluation(db,adminId,{subjectType:"model",subjectId:"m1",suite:"local",score:75}); assert.equal(r.verdict,"pass_local"); assert.equal(r.realBenchmark,false); sqlite.close(); });
@@ -10,4 +10,4 @@ test("training proposal does not execute",()=>{ const {db,sqlite,adminId}=setup(
 test("production promotion is blocked",()=>{ const {db,sqlite,adminId}=setup(); const v=createEvolutionVersion(db,adminId,{lineage:"l",version:"v1"}); const r=requestPromotion(db,adminId,{versionId:v.id,targetEnvironment:"production"}); assert.equal(r.productionPromoted,false); assert.match(r.status,/blocked/); sqlite.close(); });
 test("recovery record does not execute infra action",()=>{ const {db,sqlite,adminId}=setup(); const r=createRecoveryRecord(db,adminId,{sourceType:"gpu_bridge_job",sourceId:"j",diagnosis:{}}); assert.equal(r.executed,false); assert.equal(r.realInfraAction,false); sqlite.close(); });
 
-test("optimization proposal rolls back when its audit event cannot be written",()=>{ const {db,sqlite,adminId}=setup(); sqlite.exec("CREATE TRIGGER reject_aee_events BEFORE INSERT ON aee_events BEGIN SELECT RAISE(ABORT, 'forced_event_failure'); END;"); assert.throws(()=>createOptimizationProposal(db,adminId,{targetType:"model",proposal:{change:"x"}}),/forced_event_failure/); const rows=db.select().from((require("@axyron/db") as typeof import("@axyron/db")).aeeOptimizationProposals).all(); assert.equal(rows.length,0); sqlite.close(); });
+test("optimization proposal rolls back when its audit event cannot be written",()=>{ const {db,sqlite,adminId}=setup(); sqlite.exec("CREATE TRIGGER reject_aee_events BEFORE INSERT ON aee_events BEGIN SELECT RAISE(ABORT, 'forced_event_failure'); END;"); assert.throws(()=>createOptimizationProposal(db,adminId,{targetType:"model",proposal:{change:"x"}}),/forced_event_failure/); const rows=db.select().from(aeeOptimizationProposals).all(); assert.equal(rows.length,0); sqlite.close(); });
