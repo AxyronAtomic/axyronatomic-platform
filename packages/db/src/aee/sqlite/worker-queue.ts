@@ -216,12 +216,16 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     reapExpired(now = new Date()) {
       const nowMs = validDate(now, "now");
       return transaction(() => {
-        const result = sqlite.prepare(`UPDATE aee_worker_tasks SET
+        const leases = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status=CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
           last_error='lease_expired', worker_id=NULL, assigned_at_ms=NULL,
           lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=?
           WHERE status='leased' AND lease_expires_at_ms <= ?`).run(nowMs, nowMs);
-        return result.changes;
+        const queued = sqlite.prepare(`UPDATE aee_worker_tasks SET
+          status='dead_letter',last_error='task_deadline_expired',updated_at_ms=?
+          WHERE status='queued' AND json_extract(task_json,'$.deadlineAt') <= ?`)
+          .run(nowMs, new Date(nowMs).toISOString());
+        return leases.changes + queued.changes;
       });
     },
     getTask(taskId) {
