@@ -72,7 +72,7 @@ test("dispatcher retries handler failures and rejects duplicate routes", async (
 });
 
 test("worker-bound dispatcher route exposes only its bound memory session", async () => {
-  const { outbox, calls } = fakeOutbox();
+  const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
   const actors: string[] = [];
   const memoryStore = {
     assertWorker: async (workerId: string) => { actors.push(workerId); },
@@ -83,9 +83,9 @@ test("worker-bound dispatcher route exposes only its bound memory session", asyn
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
     now: () => new Date("2035-01-01T00:00:01.000Z"),
   }, memoryStore);
-  dispatcher.registerForWorker("worker-30", "security", "security.scan.completed", async (_payload, context) => {
+  dispatcher.registerForWorker("worker-30", "training_operations", "training.monitor.completed", async (_payload, context) => {
     assert.ok(context.memory);
-    await context.memory.put({ namespace: "security/shared", key: "last-scan", content: { ok: true } });
+    await context.memory.put({ namespace: "training_operations/shared", key: "last-scan", content: { ok: true } });
     await context.memory.get({ namespace: "security/shared", key: "last-scan" });
   });
   const summary = await dispatcher.dispatchOnce("dispatcher-test");
