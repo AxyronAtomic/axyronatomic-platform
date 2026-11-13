@@ -24,6 +24,7 @@ from .providers import hardware_requirement
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
 from .compact_manifest import is_compact_manifest, load_compact_manifest, verify_compact_manifest
+from .source_registry import verify_source_registry
 
 PROFILE_SCHEMA = "atomic-launch-profile-v1"
 
@@ -174,7 +175,8 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                   cuda_available: bool | None = None,
                   torch_available: bool | None = None,
                   deepspeed_available: bool | None = None,
-                  gpu_count: int | None = None) -> dict:
+                  gpu_count: int | None = None,
+                  source_registry_path: str | None = None) -> dict:
     """Evaluate every launch precondition without starting training."""
     checks: list[PreflightCheck] = []
 
@@ -268,6 +270,17 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                     f"verified legacy manifest, train={manifest['counts']['train']} validation={manifest['counts']['validation']}")
         except ValueError as exc:
             add("dataset_manifest", "FAIL", f"manifest verification failed: {exc}")
+
+    if source_registry_path:
+        if manifest_path and os.path.isfile(manifest_path):
+            source_report = verify_source_registry(manifest_path, source_registry_path)
+            add("source_registry_authorization", source_report["status"],
+                f"approved_sources={source_report['approved_sources']} "
+                f"records_checked={source_report['records_checked']} "
+                f"blockers={','.join(source_report['blockers']) or 'none'}")
+        else:
+            add("source_registry_authorization", "BLOCKED",
+                "requires an existing corpus manifest and source registry")
 
     supplied_vocab = _tokenizer_vocab_size(tokenizer_path)
     if tokenizer_path and supplied_vocab is None:
