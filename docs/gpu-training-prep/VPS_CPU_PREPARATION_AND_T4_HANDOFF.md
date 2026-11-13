@@ -16,6 +16,8 @@ Do not run a destructive reset if the working tree has local changes. Review `gi
 
 The acquisition script downloads candidate snapshots; it does not approve them and must never write into the official `input` directory.
 
+For the pinned CodeQL review workflow, the inventory records the complete `.ql`/`.qll` path set from Git tree metadata without downloading source blobs. The separate selected-file review tool now supports batches of up to **1,000 explicitly selected files**, with a hard aggregate download ceiling of **256 MiB** (and 2 MiB per file). The selection CSV must still be populated from the pinned inventory with exact path/blob-SHA pairs; this capacity increase does not auto-select, approve, or authorize any file. Review all 1,000 files individually before any eligibility decision.
+
 ```bash
 python -m pip install datasets
 python training/native/acquisition/acquire_initial_sources.py \
