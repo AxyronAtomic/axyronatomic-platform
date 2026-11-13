@@ -10,5 +10,5 @@ class T(unittest.TestCase):
             r=subprocess.run([sys.executable,"-m","atomic_native.cli","resume","--checkpoint",os.path.join(td,"o","checkpoint-last.json")],cwd=ROOT,env=env,capture_output=True,text=True)
             self.assertEqual(r.returncode,0,r.stderr+r.stdout)
             j=json.loads(r.stdout.strip().splitlines()[-1])
-            self.assertTrue(j["ok"]); self.assertEqual(j["model_name"],"AXYRON ATOMIC — Autonomous Evolution Engine")
+            self.assertTrue(j["ok"]); self.assertEqual(j["model_name"],"AxyronAtomic-v1.0-APEX-AEE")
 if __name__=="__main__": unittest.main()

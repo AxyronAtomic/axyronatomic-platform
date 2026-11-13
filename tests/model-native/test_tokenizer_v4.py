@@ -25,7 +25,7 @@ V2ByteBPETokenizer = _V2_MODULE.ByteBPETokenizer
 
 def _texts(n, prefix="doc"):
     texts = []
-    base = "AXYRON ATOMIC — Autonomous Evolution Engine. Ingeniería de software, ciberseguridad defensiva y razonamiento avanzado basado en evidencia. "
+    base = "AxyronAtomic-v1.0-APEX-AEE. Ingeniería de software, ciberseguridad defensiva y razonamiento avanzado basado en evidencia. "
     for i in range(n):
         texts.append(f"{prefix}-{i} " + base + ("datos " * (i % 5 + 1)))
     return texts

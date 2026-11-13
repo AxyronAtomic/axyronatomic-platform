@@ -32,7 +32,7 @@ test("Phase6: SHA-256 portable hash (not FNV) and deterministic canonicalization
 
 test("Phase6: two concurrent same-key claims -> one fresh owner, other processing; replay after completion; no overwrite by late owner", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider:"colab", label:"c" }); registerWorkerSession(db,w.id,{},"h");
+  const w = createWorker(db, adminId, { provider:"onlinegpu", label:"c" }); registerWorkerSession(db,w.id,{},"h");
   const e = createExperiment(db, adminId, { name:"e", modelConfig:cfg }); const j = createTrainingJob(db, adminId, e.id); authorizeJobForWorker(db,adminId,j.id,w.id);
   const env = baseEnv(w,j,"req-conc-1234567","nonce-conc-12345",{step:1});
   const [a,b] = await Promise.all([claimIdempotentRequest(db,env), claimIdempotentRequest(db,env)]);
@@ -57,7 +57,7 @@ test("Phase6: two concurrent same-key claims -> one fresh owner, other processin
 
 test("Phase6: different payload same key conflicts; missing/mismatched key policy", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider:"colab", label:"c" }); registerWorkerSession(db,w.id,{},"h");
+  const w = createWorker(db, adminId, { provider:"onlinegpu", label:"c" }); registerWorkerSession(db,w.id,{},"h");
   const e = createExperiment(db, adminId, { name:"e", modelConfig:cfg }); const j = createTrainingJob(db, adminId, e.id); authorizeJobForWorker(db,adminId,j.id,w.id);
   const env = baseEnv(w,j,"req-diff-1234567","nonce-diff-12345",{step:1});
   const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh");
@@ -73,7 +73,7 @@ test("Phase6: different payload same key conflicts; missing/mismatched key polic
 
 test("Phase6: expired lease recovery allows one new owner; completed replay survives lease expiry semantics", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider:"colab", label:"c" }); registerWorkerSession(db,w.id,{},"h");
+  const w = createWorker(db, adminId, { provider:"onlinegpu", label:"c" }); registerWorkerSession(db,w.id,{},"h");
   const e = createExperiment(db, adminId, { name:"e", modelConfig:cfg }); const j = createTrainingJob(db, adminId, e.id); authorizeJobForWorker(db,adminId,j.id,w.id);
   const env = baseEnv(w,j,"req-lease-123456","nonce-lease-1234",{step:1});
   const c1 = await claimIdempotentRequest(db,env); assert.equal(c1.kind,"fresh"); if(c1.kind==="fresh") assert.equal(c1.recovered,false);
@@ -93,7 +93,7 @@ test("Phase6: expired lease recovery allows one new owner; completed replay surv
 
 test("Phase10: durable worker nonce is consumed once and rejects replay across connections", () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider:"colab", label:"nonce-test" });
+  const w = createWorker(db, adminId, { provider:"onlinegpu", label:"nonce-test" });
   registerWorkerSession(db, w.id, {}, "token-hash");
   const nonce = `nonce-${randomUUID()}`;
   const requestId = `request-${randomUUID()}`;

@@ -1,7 +1,7 @@
 {
   "format": "axyron-first-training-config-v1",
   "name": "axyron_first_training_v1",
-  "official_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "official_name": "AxyronAtomic-v1.0-APEX-AEE",
   "classification": "EXPERIMENTAL_FIRST_TRAINING_FROM_SCRATCH",
   "purpose": "Validar pipeline nativo extremo a extremo con arquitectura MoE definitiva escalable, inicialización aleatoria, tokenizer propio y corpus de prueba autorizado pequeño. No es escalado ni entrenamiento definitivo 250B.",
   "definitive_targets": {
@@ -124,7 +124,7 @@
     "no_weight_publication": true
   },
   "model_identity": {
-    "display_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+    "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
     "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",

@@ -2,7 +2,7 @@
 
 ## Planes
 - **Control plane**: admin/API coordination of workers, experiments, jobs, authorizations, protocol validation, audit. Must be deployable outside current VPS (cloud/container/serverless-compatible app layer). No fixed IP dependency.
-- **Worker plane**: external ephemeral GPU workers (Colab/Kaggle/RunPod training/local adapters). Connect outbound via HTTPS polling; never receive arbitrary command execution.
+- **Worker plane**: external ephemeral GPU workers (OnlineGPU training/local adapters). Connect outbound via HTTPS polling; never receive arbitrary command execution.
 - **Storage plane**: portable object-store interface for checkpoints/artifacts/results/manifests (`packages/gpu-bridge/src/storage/objects.ts`). Dev uses in-memory/mock; production target is cloud object storage adapter (not VPS-only disk).
 - **Transport layer**: authenticated protocol envelopes over HTTPS outbound from worker (`/api/gpu-bridge/worker/*`), nonce/replay/freshness checks, explicit job authorization.
 - **Provider adapters**: normalize hardware/capabilities by provider (`colab`, `kaggle`, `runpod_training`, `local`, future).

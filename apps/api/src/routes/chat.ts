@@ -57,7 +57,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started" }, 402);
   if (!quote) {
     const assistantId = randomUUID();
-    const text = "No hay proveedor GPU compatible/configurado para AXYRON ATOMIC — Autonomous Evolution Engine. No se generan respuestas simuladas.";
+    const text = "No hay proveedor GPU compatible/configurado para AxyronAtomic-v1.0-APEX-AEE. No se generan respuestas simuladas.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'assistant',$3,$4)`, [assistantId, convId, text, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, createdAt: new Date() }).run();
     return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance }, 202);
@@ -102,7 +102,7 @@ chat.post("/conversations/:id/messages", async (c) => {
     const assistantId = randomUUID();
     const content = run.reason === "paid_execution_not_authorized"
       ? "Inferencia no ejecutada: proveedor configurado pero ejecución pagada no autorizada (ALLOW_PAID_GPU_EXECUTION=false). Créditos reservados liberados."
-      : `Inferencia privada AXYRON ATOMIC — Autonomous Evolution Engine no disponible (${run.reason}). No se generan respuestas simuladas. Créditos reservados liberados.`;
+      : `Inferencia privada AxyronAtomic-v1.0-APEX-AEE no disponible (${run.reason}). No se generan respuestas simuladas. Créditos reservados liberados.`;
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
     return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId) }, 202);

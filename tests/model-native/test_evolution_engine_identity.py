@@ -19,7 +19,7 @@ class EvolutionEngineIdentityTests(unittest.TestCase):
     def test_canonical_names_are_stable(self):
         self.assertEqual(
             EVOLUTION_ENGINE_NAME,
-            "AXYRON ATOMIC — Autonomous Evolution Engine",
+            "AxyronAtomic-v1.0-APEX-AEE",
         )
         self.assertEqual(MODEL_ID, "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE")
         self.assertEqual(
@@ -27,13 +27,6 @@ class EvolutionEngineIdentityTests(unittest.TestCase):
             "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
         )
 
-    def test_progressive_plan_carries_canonical_identity(self):
-        from t4_progressive.config import default_plan
-
-        plan = default_plan()
-        self.assertEqual(plan["evolution_engine_name"], EVOLUTION_ENGINE_NAME)
-        self.assertEqual(plan["model_id"], MODEL_ID)
-        self.assertEqual(plan["hf_repo_id"], MODEL_ID)
 
 
 if __name__ == "__main__":

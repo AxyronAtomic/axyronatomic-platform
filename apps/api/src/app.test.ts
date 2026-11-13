@@ -7,7 +7,7 @@ process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
 process.env.EXPOSE_DEV_AUTH_TOKENS = "true";
 process.env.ALLOW_PAID_GPU_EXECUTION = "false";
-process.env.AXYRON_AUTHORIZED_MODEL_REF = "Korzadi/AXYRON-ATOMIC-2";
+process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
 process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "a".repeat(64);
 process.env.MAX_TOKENS_HARD = "2048";
 process.env.MAX_PROMPT_CHARS = "24000";
@@ -51,7 +51,7 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.ok, true);
   assert.ok(["pending", "configured"].includes(body.integration));
   assert.equal(body.paidExecutionAuthorized, false);
-  assert.equal(body.model.id, "Korzadi/AXYRON-ATOMIC-2");
+  assert.equal(body.model.id, "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE");
   assert.equal(body.model.architecture, "native_scaffold");
   assert.equal(body.model.initialization, "random_required");
   assert.equal(body.model.training, "not_trained");

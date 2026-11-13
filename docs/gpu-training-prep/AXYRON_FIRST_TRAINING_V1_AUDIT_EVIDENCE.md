@@ -52,7 +52,7 @@ Comandos ejecutados desde la raíz del repositorio:
 
 ### 3.2 Plan de streaming y lineage (`run/`)
 - `stream-plan.json`: formato `atomic-balanced-stream-plan-v1`, plan hash `9eb32e9536154205501858efcaad7e8033c696edb8e04316f1c67ff77d71f0d3`, world_size 1, train balanced 36 / required 8, eval train/val 1 batch/1 window.
-- `lineage.json`: `model_name` AXYRON ATOMIC — Autonomous Evolution Engine, `initialization=random` implícito por política (base/pretrained/teacher/atomic_1_1 nulos o false), `corpus_verified=true`, `corpus_api=verified_manifest`, config hash `b9dd9f50505377c231dcb0a5baf74e4c4177d6342f23867db425a94782b7fa7d`, tokenizer hash `bc7d56d67dff811592ebb9aa5633cd247e479a5c94e553374a519a256b3eaf14`, manifest hash `cc7722...`.
+- `lineage.json`: `model_name` AxyronAtomic-v1.0-APEX-AEE, `initialization=random` implícito por política (base/pretrained/teacher/atomic_1_1 nulos o false), `corpus_verified=true`, `corpus_api=verified_manifest`, config hash `b9dd9f50505377c231dcb0a5baf74e4c4177d6342f23867db425a94782b7fa7d`, tokenizer hash `bc7d56d67dff811592ebb9aa5633cd247e479a5c94e553374a519a256b3eaf14`, manifest hash `cc7722...`.
 
 ### 3.3 Configuración MoE y ejecución comprobada (E2E CPU reproducible)
 - Config (reducida, experimental): `vocab_size=300, context_length=16, max_context_length=64, n_layers=2, d_model=64, n_heads=4, n_kv_heads=2, d_ff=128, rope/rmsnorm/swiglu, tie_embeddings=True, n_routed_experts=4, n_shared_experts=1, n_activated_experts=2, aux coef 0.01, z-loss 0.0001, seed=7`.

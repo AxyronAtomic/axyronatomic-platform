@@ -30,7 +30,7 @@ def load_v2():
 def corpus(size, profile):
     if profile == "diverse":
         return ["".join(chr(0x4E00 + ((i * 193 + j * 71) % 0x4FFF)) for j in range(160)) for i in range(size)]
-    base = ("AXYRON ATOMIC — Autonomous Evolution Engine. Ingeniería de software, "
+    base = ("AxyronAtomic-v1.0-APEX-AEE. Ingeniería de software, "
             "ciberseguridad defensiva y razonamiento avanzado basado en evidencia. ")
     return [f"doc-{i} {base}" + ("datos " * (i % 5 + 1)) for i in range(size)]
 

@@ -1,4 +1,4 @@
-# AXYRON ATOMIC — Autonomous Evolution Engine implementation audit
+# AxyronAtomic-v1.0-APEX-AEE implementation audit
 
 **Audit date:** 2026-11-12
 

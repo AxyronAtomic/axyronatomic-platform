@@ -1,6 +1,6 @@
 # AXYRON FIRST TRAINING V1 — estado de preparación y validación (CPU)
 
-**Nombre oficial:** AXYRON ATOMIC — Autonomous Evolution Engine
+**Nombre oficial:** AxyronAtomic-v1.0-APEX-AEE
 **Rama de trabajo:** `mission/axyron-first-training-v1-prep`
 **Base:** commit PR60 `5a3368fb02a8c682a5cf46968f66db136e2131ce` (`fix/gpu-preflight-streaming-remediation`)
 **Fecha de evidencia local:** 2026-11-11 (entorno de ejecución, CPU)
@@ -8,7 +8,7 @@
 
 ## Identidad y especialización oficial (visión y planificación)
 
-AXYRON ATOMIC — Autonomous Evolution Engine es un proyecto de modelo nativo propio con tres áreas centrales de especialización objetivo:
+AxyronAtomic-v1.0-APEX-AEE es un proyecto de modelo nativo propio con tres áreas centrales de especialización objetivo:
 
 1. **Ingeniería de software** (objetivo de especialización, planificado): diseño y arquitectura de software; programación y generación de código; depuración y análisis de errores; refactorización y mantenimiento; pruebas, calidad y verificación de código; sistemas distribuidos, infraestructura y bases de datos; análisis de repositorios y razonamiento técnico.
 2. **Ciberseguridad defensiva** (objetivo de especialización, planificado): análisis de vulnerabilidades; auditoría de código y aplicaciones; seguridad de redes, sistemas y APIs; modelado de amenazas; detección y análisis de incidentes; hardening y mitigación; desarrollo seguro y análisis de malware con finalidad defensiva.
@@ -978,7 +978,7 @@ The 98% preparation figure remains a technical-preparation estimate, not a train
 
 The sole canonical Hugging Face model repository is now **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**:
 
-- Model display name remains **`AXYRON ATOMIC — Autonomous Evolution Engine`**.
+- Model display name remains **`AxyronAtomic-v1.0-APEX-AEE`**.
 - Organization: `AxyronAtomic`.
 - Exact repository ID: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 - URL: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE

@@ -7,7 +7,7 @@ def write_lineage(path: str, *, config_hash: str, tokenizer_hash: str, corpus_ma
                   checkpoint_hash: str | None = None, corpus_verified: bool | None = None,
                   corpus_api: str | None = None, notes: str = ""):
     payload = {
-        "model_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+        "model_name": "AxyronAtomic-v1.0-APEX-AEE",
         "lineage_version": "1",
         "base_weights": None,
         "teacher_model": None,

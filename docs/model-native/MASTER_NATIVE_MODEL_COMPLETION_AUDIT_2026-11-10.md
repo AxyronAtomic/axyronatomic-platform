@@ -11,7 +11,7 @@
 
 The repository contains a meaningful native-from-random experimental training stack and several tested AEE contracts. It does **not** yet contain a complete, trained, benchmarked 250B model or a fully autonomous evolution system.
 
-The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**. The canonical Hugging Face destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. The native model must start with random initialization and must not use Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teachers, or distillation as a base or source.
+The official identity remains **AxyronAtomic-v1.0-APEX-AEE**. The canonical Hugging Face destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. The native model must start with random initialization and must not use Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teachers, or distillation as a base or source.
 
 ## Branch and repository facts
 

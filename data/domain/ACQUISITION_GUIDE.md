@@ -51,7 +51,7 @@ Una fila por documento. Todos los campos deben ser valores verificables:
 - No usar `group_id` para agrupar todo el dataset: debe representar una unidad real de dependencia.
 - Mantener la atribución y los avisos exigidos por la licencia en metadatos laterales o en el registro de procedencia.
 
-## 4. Normalización y controles antes de Colab
+## 4. Normalización y controles antes de entrenamiento
 
 1. Convertir únicamente registros aprobados a UTF-8 JSONL, una fila por línea.
 2. Preservar el identificador upstream y construir IDs estables con fuente + revisión + registro.
@@ -66,7 +66,7 @@ Una fila por documento. Todos los campos deben ser valores verificables:
    - `MyDrive/axyron_atomic_domain_v1/input/axyron_domain_corpus.jsonl`
    - `MyDrive/axyron_atomic_domain_v1/input/axyron_domain_eval.jsonl`
 
-## 5. Umbrales del notebook T4
+## 5. Umbrales y preflight de entrenamiento
 
 - Corpus: mínimo 1.000 documentos, mínimo 100 por cada dominio.
 - Cada documento: al menos 80 caracteres después de normalizar.

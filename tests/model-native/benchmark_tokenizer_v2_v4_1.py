@@ -31,7 +31,7 @@ def load_v2():
 
 def corpus(size: int) -> list[str]:
     base = (
-        "AXYRON ATOMIC — Autonomous Evolution Engine. Ingeniería de software, "
+        "AxyronAtomic-v1.0-APEX-AEE. Ingeniería de software, "
         "ciberseguridad defensiva y razonamiento avanzado basado en evidencia. "
     )
     return [

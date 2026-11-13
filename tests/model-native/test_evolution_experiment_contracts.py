@@ -166,7 +166,7 @@ class ExperimentContractTests(unittest.TestCase):
         self.assertEqual(payload["revision"], 1)
         self.assertEqual(payload["decision_log"], ["review passed"])
         self.assertEqual(payload["evidence_sha256"], [])
-        self.assertEqual(payload["spec"]["model_name"], "AXYRON ATOMIC — Autonomous Evolution Engine")
+        self.assertEqual(payload["spec"]["model_name"], "AxyronAtomic-v1.0-APEX-AEE")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 > **UPDATED 2026-11-13:** First-training GPU provider is OnlineGPU (not Google Colab T4). Canonical Hugging Face repository: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Historical T4 notebooks/evidence are archival only; follow [OnlineGPU Training Runbook](../gpu-training-prep/GPU_TRAINING_RUNBOOK.md).
 
-# AXYRON ATOMIC — Autonomous Evolution Engine
+# AxyronAtomic-v1.0-APEX-AEE
 
-**Official model name:** **AXYRON ATOMIC — Autonomous Evolution Engine**  
+**Official model name:** **AxyronAtomic-v1.0-APEX-AEE**  
 **Hugging Face artifact repository ID:** [`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE)  
 **Platform repository:** `AxyronAtomic/axyronatomic-platform`  
 **Model repository:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
@@ -15,16 +15,16 @@
 
 ## Purpose
 
-**AXYRON ATOMIC — Autonomous Evolution Engine** is the official name of the native language model. The autonomous evolution engine is the separate software system being developed to manage experiments around that model. The model name must not be confused with a claim that the orchestration software is already autonomous or complete.
+**AxyronAtomic-v1.0-APEX-AEE** is the official name of the native language model. The autonomous evolution engine is the separate software system being developed to manage experiments around that model. The model name must not be confused with a claim that the orchestration software is already autonomous or complete.
 
 The separate evolution system is intended to plan reproducible experiments, enforce lineage and data boundaries, measure resources, evaluate results, preserve verified checkpoints, compare candidate generations, and prepare releases only when explicit gates pass. These capabilities must be implemented and verified individually; a successful process exit alone is not evidence of model quality.
 
 ## System identity
 
-- Official model name: **`AXYRON ATOMIC — Autonomous Evolution Engine`**
+- Official model name: **`AxyronAtomic-v1.0-APEX-AEE`**
 - Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**
 - Training implementation: native PyTorch engine under `training/native/`
-- OnlineGPU progressive execution flow: `training/native/t4_progressive/`
+- OnlineGPU es el único proveedor GPU autorizado; los flujos progresivos/manuales T4/Colab fueron retirados del árbol activo.
 
 The model name and Hugging Face repository ID are separate values. Always use the exact official model name in user-facing labels. The Hugging Face repository ID is case-sensitive; do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
 

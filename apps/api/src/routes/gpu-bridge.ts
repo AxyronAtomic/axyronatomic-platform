@@ -86,7 +86,7 @@ gpuBridge.post("/workers/:id/register", async (c) => {
   const token = generateWorkerToken();
   if (isPostgresRuntime()) await registerPgWorkerSession(getPg(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
   else registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
-  return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: token, note: "No real Colab session validated. Store token securely outside Git; rotate/revoke for production." });
+  return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: token, note: "No external GPU session validated. Store token securely outside Git; rotate/revoke for production." });
 });
 
 gpuBridge.post("/workers/:id/heartbeat", async (c) => {

@@ -1,4 +1,4 @@
-# Phase 11 — AXYRON ATOMIC — Autonomous Evolution Engine (native model)
+# Phase 11 — AxyronAtomic-v1.0-APEX-AEE (native model)
 
 ## Official target scale
 

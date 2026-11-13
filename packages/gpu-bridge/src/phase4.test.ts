@@ -27,7 +27,7 @@ test("job.cancel is coherent in protocol types", () => {
 
 test("idempotency: same requestId different payload is conflict; same payload returns replay", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
   const env:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", requestId:"req-same-123456", nonce:"nonce-same-1234", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id, payload:{step:1}, idempotencyKey:"req-same-123456" };
@@ -61,7 +61,7 @@ test("transfer manifest/hash mismatch and safe key validation (local mock adapte
 
 test("authorization rejects unknown/duplicate actions", () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   assert.throws(() => authorizeJobForWorker(db, adminId, j.id, w.id, 60, ["report","rm -rf /"] as any), /unknown_or_unsafe_action/);
   assert.throws(() => authorizeJobForWorker(db, adminId, j.id, w.id, 60, ["report","report"] as any), /duplicate_action/);

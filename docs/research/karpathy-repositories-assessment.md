@@ -1,6 +1,6 @@
 # Evaluación de aprovechamiento de proyectos de Andrej Karpathy
 
-**Proyecto destino:** AXYRON ATOMIC — Autonomous Evolution Engine  
+**Proyecto destino:** AxyronAtomic-v1.0-APEX-AEE  
 **Repositorio:** `AxyronAtomic/axyronatomic-platform`  
 **Rama de trabajo:** `research/karpathy-repos-integration`  
 **Estado:** propuesta de arquitectura e investigación; no implementa ni integra código de terceros.

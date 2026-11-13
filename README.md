@@ -1,8 +1,8 @@
 # AXYRON ATOMIC PLATFORM
 
-Plataforma para desarrollar y operar el modelo **AXYRON ATOMIC — Autonomous Evolution Engine**.
+Plataforma para desarrollar y operar el modelo **AxyronAtomic-v1.0-APEX-AEE**.
 
-- **Nombre oficial del modelo:** AXYRON ATOMIC — Autonomous Evolution Engine
+- **Nombre oficial del modelo:** AxyronAtomic-v1.0-APEX-AEE
 - **ID técnico del repositorio de artefactos Hugging Face:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 - **Dominio oficial:** https://axyronatomic.com
 - **Repositorio GitHub:** `AxyronAtomic/axyronatomic-platform` (código de plataforma y motor nativo; no contiene los pesos grandes del modelo).
@@ -33,7 +33,7 @@ Proyecto en construcción progresiva desde entorno de desarrollo, sin despliegue
 
 ## Modelo fundacional nativo
 
-La identidad del modelo es **AXYRON ATOMIC — Autonomous Evolution Engine**. El objetivo es inicialización aleatoria, arquitectura y tokenizer propios, y corpus con derechos aprobados. No se utilizará Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus, destilación o inicialización. La implementación de entrenamiento vive en `training/native` y permanece separada del runtime SaaS. El AEE coordina los motores con aprobaciones humanas; ningún motor puede iniciar entrenamiento ni promover/cambiar pesos por sí solo.
+La identidad del modelo es **AxyronAtomic-v1.0-APEX-AEE**. El objetivo es inicialización aleatoria, arquitectura y tokenizer propios, y corpus con derechos aprobados. No se utilizará Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus, destilación o inicialización. La implementación de entrenamiento vive en `training/native` y permanece separada del runtime SaaS. El AEE coordina los motores con aprobaciones humanas; ningún motor puede iniciar entrenamiento ni promover/cambiar pesos por sí solo.
 
 ## Entrenamiento
 

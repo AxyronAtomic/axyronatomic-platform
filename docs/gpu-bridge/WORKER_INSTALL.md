@@ -1,14 +1,9 @@
-# GPU Bridge Worker Install (Scaffold)
+# GPU Bridge Worker Install
 
-## Colab (prepared, not validated as real session here)
-1. Open `infra/colab/AXYRON_ATOMIC_GPU_BRIDGE_worker.ipynb` in an authorized environment.
-2. Admin creates worker in `/admin` or API, registers it, receives **one-time** `workerTokenOnce` (never commit). Store outside repo.
-3. Set env vars only in authorized session runtime: `AXYRON_BRIDGE_URL`, `AXYRON_WORKER_SESSION_ID`, `AXYRON_WORKER_TOKEN`.
-4. Run detection/auth cells manually. Run polling loop only after explicit authorization and job assignment.
-5. Worker reports heartbeat/checkpoints/errors via HTTPS outbound. No inbound admin ports.
+> **Estado:** la ruta de cómputo GPU autorizada es OnlineGPU. No existen notebooks/rutas Colab, T4 u otros proveedores GPU alternativos en el árbol activo.
 
-## Hardware variability
-Do not assume T4. Notebook records GPU/VRAM/CUDA/PyTorch. T4 16GB is suitable for limited/experimental workloads; complete 10B+ native training is **not claimed** without validated strategy and resources.
-
-## Recovery
-On disconnect, resume from last verified checkpoint manifest when available; otherwise mark job recoverable/failed per policy. Real reconnect/resume must be validated in authorized sessions.
+1. Un administrador crea el worker en la API/admin y registra una sesión solo cuando exista autorización explícita.
+2. El token de worker se entrega una sola vez y debe almacenarse fuera del repositorio.
+3. Ejecutar el worker únicamente en un entorno OnlineGPU autorizado, con HTTPS saliente, sin puertos admin expuestos y sin ejecución arbitraria.
+4. Reportar heartbeat, estado y checkpoints solo para jobs autorizados.
+5. No iniciar entrenamiento real, no provisionar GPU y no gastar créditos sin aprobación explícita del propietario.

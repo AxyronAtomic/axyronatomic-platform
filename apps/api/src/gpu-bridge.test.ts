@@ -36,8 +36,8 @@ test("gpu bridge admin endpoints require admin and support mocked flow", async (
   setup();
   const admin = createUser("admin"); const user = createUser("user");
   assert.equal((await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${user.token}` } })).status, 403);
-  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c1" });
-  const reg = await jpost(`/api/admin/gpu-bridge/workers/${w.json.id}/register`, admin.token, { hardware: { gpu_name: "T4", vram_mb: 15360, cuda_version: "12.4" } });
+  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "onlinegpu", label: "og1" });
+  const reg = await jpost(`/api/admin/gpu-bridge/workers/${w.json.id}/register`, admin.token, { hardware: { gpu_name: "authorized-gpu", vram_mb: 16384, cuda_version: "12.4" } });
   assert.equal(reg.res.status, 200);
   const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "e1", modelConfig });
   const job = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
@@ -49,8 +49,8 @@ test("gpu bridge admin endpoints require admin and support mocked flow", async (
 
 test("worker protocol blocks cross-worker, revoked and expired authorization (simulated)", async () => {
   setup(); const admin = createUser("admin");
-  const w1 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c1" });
-  const w2 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "c2" });
+  const w1 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "onlinegpu", label: "og1" });
+  const w2 = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "onlinegpu", label: "og2" });
   const r1 = await jpost(`/api/admin/gpu-bridge/workers/${w1.json.id}/register`, admin.token, {});
   const r2 = await jpost(`/api/admin/gpu-bridge/workers/${w2.json.id}/register`, admin.token, {});
   const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "e1", modelConfig });
@@ -110,7 +110,7 @@ test("gpu bridge rejects forbidden base-weight init", async () => {
 test("SQLite worker report rolls back checkpoint effects when idempotency completion cannot commit", async () => {
   setup();
   const admin = createUser("admin");
-  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "colab", label: "atomicity" });
+  const w = await jpost("/api/admin/gpu-bridge/workers", admin.token, { provider: "onlinegpu", label: "atomicity" });
   const reg = await jpost(`/api/admin/gpu-bridge/workers/${w.json.id}/register`, admin.token, {});
   const e = await jpost("/api/admin/gpu-bridge/experiments", admin.token, { name: "atomicity", modelConfig });
   const job = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });

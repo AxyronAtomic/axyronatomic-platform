@@ -1,4 +1,4 @@
-"""Native PyTorch decoder-only Transformer/MoE for AXYRON ATOMIC — Autonomous Evolution Engine.
+"""Native PyTorch decoder-only Transformer/MoE for AxyronAtomic-v1.0-APEX-AEE.
 
 Every parameter is initialized locally from a deterministic normal distribution.
 This module never loads pretrained weights, adapters, teachers, or external tokenizers.

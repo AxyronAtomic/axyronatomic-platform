@@ -45,4 +45,4 @@ La estructura y el contrato de datos están definidos. El corpus real no se cons
 Use exactly these values in evaluation rows and source metadata: `software_engineering`, `cybersecurity_defensive`, and `reasoning`. The third key is named `reasoning` in `atomic_native.evaluate.DOMAINS`; descriptive prose may call it advanced reasoning, but JSON records must use the canonical key.
 ## Procedimiento de adquisición
 
-Consulta [`ACQUISITION_GUIDE.md`](./ACQUISITION_GUIDE.md) para el flujo de revisión de derechos, procedencia, normalización, deduplicación, balance por dominio y preparación de los dos JSONL de Colab. Los candidatos del registro no están aprobados automáticamente; actualmente no se declara corpus real adquirido.
+Consulta [`ACQUISITION_GUIDE.md`](./ACQUISITION_GUIDE.md) para el flujo de revisión de derechos, procedencia, normalización, deduplicación, balance por dominio y preparación del bundle de entrenamiento en OnlineGPU. Los candidatos del registro no están aprobados automáticamente; actualmente no se declara corpus real adquirido.

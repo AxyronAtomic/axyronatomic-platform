@@ -9,7 +9,7 @@
 ## 1. Estado inicial (resumen)
 
 - Repositorio monorepo (`apps/`, `packages/`, `training/native/`, `docs/`, `tests/`) con motor nativo Python en `training/native/atomic_native/` y puente/control de GPU en `packages/gpu-bridge/` (TypeScript, contratos/protocolo/persistencia draft).
-- Identidad oficial del modelo: **AXYRON ATOMIC — Autonomous Evolution Engine** (`init=random`, decoder-only, tokenizer/corpus propios; sin pesos base/profesor/distilación externos según contrato de código/docs).
+- Identidad oficial del modelo: **AxyronAtomic-v1.0-APEX-AEE** (`init=random`, decoder-only, tokenizer/corpus propios; sin pesos base/profesor/distilación externos según contrato de código/docs).
 - Objetivos 250B parámetros y 125K contexto: **objetivos futuros, no implementados/entrenados/validados**.
 - Entorno de esta ejecución: Linux, Python 3.12.3, sin `nvidia-smi`, PyTorch CPU instalado en venv aislado `/tmp/ax-venv` (`torch 2.15.0+cpu`, CUDA no disponible). `distributed` backends reportados por torch: gloo disponible, nccl/mpi no (sin GPU).
 

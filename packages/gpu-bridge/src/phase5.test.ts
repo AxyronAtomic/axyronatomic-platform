@@ -18,7 +18,7 @@ function setup() {
 
 test("idempotency key required/mismatch, property order canonicalization, expired lease recovery with fencing", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
   const base:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", requestId:"req-order-123456", nonce:"nonce-order-1234", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id };
@@ -42,7 +42,7 @@ test("concurrent lease claims on same SQLite file: only one fresh owner", async 
   const { db, sqlite } = createDb(p); migrateSchema(sqlite);
   const adminId = randomUUID(); const now = new Date();
   db.insert(users).values({ id: adminId, email: `a${adminId}@x`, passwordHash: "x", role: "admin", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
   sqlite.close();
@@ -58,7 +58,7 @@ test("concurrent lease claims on same SQLite file: only one fresh owner", async 
 
 test("late owner cannot overwrite completed fenced result", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
   const base:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", requestId:"req-fence-1234567", nonce:"nonce-fence-12345", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id, idempotencyKey:"req-fence-1234567", payload:{x:1} };
@@ -78,7 +78,7 @@ test("late owner cannot overwrite completed fenced result", async () => {
 
 test("idempotency failure and abandon outcomes are fenced by the active lease", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w.id);
   const base:any = { protocol:"axyron.gpu-bridge.v1", type:"job.report", ts:new Date().toISOString(), workerSessionId:w.id, jobId:j.id, payload:{case:"fencing"} };

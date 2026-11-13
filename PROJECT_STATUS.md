@@ -7,7 +7,7 @@
 | QvaPay/billing/webhooks | Hardened local fail-closed | Server pricing source of truth, amount mismatch rejection, local `expectedCredits` only, webhook signature + amount/id mapping + event dedupe + idempotent ledger grant. Tests pass. **Merchant contract/signature not fully confirmed; no real payments.** |
 | Auth/security | Improved local safeguards | `TRUST_PROXY` IP handling, email+IP login throttling, optional `REQUIRE_EMAIL_VERIFICATION`, session list/logout-all, admin adjust idempotency key. Existing flows preserved. Tests pass. |
 | DB consistency | Improved SQLite dev consistency | Additive migrations for `gpu_jobs` lifecycle/provider fields and invoice webhook/provider fields; `balance_after`; tx helpers. **PostgreSQL/distributed validation pending.** |
-| GPU Bridge | Targeted hardening | Idempotency required-key reason/status mapping fixed; protocol preserved; existing GPU Bridge/AEE tests pass. **No real Colab/GPU session validated.** |
+| GPU Bridge | Targeted hardening | Idempotency required-key reason/status mapping fixed; protocol preserved; existing GPU Bridge/AEE tests pass. **No real OnlineGPU session validated.** |
 | Frontend | Not changed in this pass | Web build still passes. |
 | Runtime migration (Workers/edge) | Not completed | Node/SQLite/FS coupling remains; edge-safe split not claimable. |
 

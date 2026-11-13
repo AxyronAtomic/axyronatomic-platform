@@ -22,7 +22,7 @@ function setup() {
 
 test("job/session/experiment registration and status flow", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "colab-1" });
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "onlinegpu-1" });
   registerWorkerSession(db, w.id, { gpuName: "T4", cudaVersion: "12.1" }, hashWorkerToken("t"));
   heartbeatWorker(db, w.id, { loss: 1.2 });
   const e = createExperiment(db, adminId, { name: "exp", modelConfig: cfg });

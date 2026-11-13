@@ -1,6 +1,6 @@
 # Hoja de ruta: aprovechamiento de referencias Karpathy
 
-**Proyecto:** AXYRON ATOMIC — Autonomous Evolution Engine  
+**Proyecto:** AxyronAtomic-v1.0-APEX-AEE  
 **Rama:** `research/karpathy-repos-integration`  
 **Documento relacionado:** [Evaluación de repositorios](../research/karpathy-repositories-assessment.md)
 

@@ -1,7 +1,7 @@
 {
   "format": "axyron-first-training-config-v1",
   "name": "axyron_first_real_training_v1",
-  "official_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "official_name": "AxyronAtomic-v1.0-APEX-AEE",
   "classification": "PRODUCTION_CANDIDATE_FIRST_TRAINING_FROM_SCRATCH",
   "purpose": "Primera ejecución sustantiva con corpus real aprobado, modelo MoE nativo inicializado aleatoriamente y evaluación independiente. No es el modelo final 250B/125K.",
   "definitive_targets": {
@@ -128,7 +128,7 @@
     "no_weight_publication": true
   },
   "model_identity": {
-    "display_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+    "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
     "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",

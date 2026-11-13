@@ -1,4 +1,4 @@
-export type BridgeProvider = "colab" | "kaggle" | "runpod_training" | "local" | "other";
+export type BridgeProvider = "onlinegpu" | "colab" | "kaggle" | "runpod_training" | "local" | "other";
 export type WorkerStatus = "pending" | "registered" | "active" | "stale" | "disconnected" | "revoked";
 export type TrainingJobStatus = "draft" | "queued" | "assigned" | "running" | "checkpointing" | "paused" | "completed" | "failed" | "canceled" | "recoverable";
 export type BridgeReadiness = "simulated" | "prepared" | "connected" | "validated_real_session";

@@ -1,6 +1,6 @@
 # GPU Training Runbook — OnlineGPU
 
-Este runbook prepara la primera ejecución del modelo nativo **AXYRON ATOMIC — Autonomous Evolution Engine** en OnlineGPU. No ejecuta compras, crea instancias ni inicia entrenamiento automáticamente.
+Este runbook prepara la primera ejecución del modelo nativo **AxyronAtomic-v1.0-APEX-AEE** en OnlineGPU. No ejecuta compras, crea instancias ni inicia entrenamiento automáticamente.
 
 ## 0. Bloqueos obligatorios antes de gastar o entrenar
 

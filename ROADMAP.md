@@ -34,16 +34,16 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 - **FASE 9:** scaffold Modal de inferencia para AXYRON ATOMIC 2 (7B+LoRA verificado) listo para validación autorizada; **no desplegado**. Streaming SSE real pendiente de validación runtime vLLM autorizada.
 
 ## 2026-11-09 (GPU BRIDGE)
-- **GPU Bridge (training infra, independiente): base implementada + probada local (mock/fixtures).** Incluye paquete, tablas DB, rutas admin, integración panel admin, notebook Colab scaffold, validación `init=random`, hashing/verificación checkpoint, recuperación por desconexión. **Sin conexión real a Colab/GPU autorizada validada, sin entrenamientos reales, sin despliegue, sin puertos admin abiertos.** Pendiente: sesión real autorizada, canal seguro control/transferencia, ejecución/reanudación real, hardening de transporte.
-- **Fase 2 GPU Bridge (comunicación portable / preparación Colab): PROBADA LOCALMENTE (simulada).** Protocolo, replay/frescura, autorización por job, token revocable/expirable, transporte polling simulado, object-store portable, checkpoints verificables/reanudables (helpers), notebook Colab scaffold, UI con estados. **No validado en sesión real de Colab/GPU autorizada.** Migración fuera del VPS documentada, no ejecutada.
+- **GPU Bridge (training infra, independiente): base implementada + probada local (mock/fixtures).** Incluye paquete, tablas DB, rutas admin, integración panel admin, artefacto histórico retirado scaffold, validación `init=random`, hashing/verificación checkpoint, recuperación por desconexión. **Sin conexión real a Colab/GPU autorizada validada, sin entrenamientos reales, sin despliegue, sin puertos admin abiertos.** Pendiente: sesión real autorizada, canal seguro control/transferencia, ejecución/reanudación real, hardening de transporte.
+- **Fase 2 GPU Bridge (comunicación portable / preparación OnlineGPU): PROBADA LOCALMENTE (simulada).** Protocolo, replay/frescura, autorización por job, token revocable/expirable, transporte polling simulado, object-store portable, checkpoints verificables/reanudables (helpers), artefacto histórico retirado scaffold, UI con estados. **No validado en sesión real de OnlineGPU autorizada.** Migración fuera del VPS documentada, no ejecutada.
 
 ## 2026-11-09 (GPU Bridge Phase 3 hardening)
-- **PROBADO LOCALMENTE (simulado/mocks):** authz por acción en report/complete/fail/checkpoint/cancel, revocación inmediata (worker/auth), TTL/IDs validados, rechazo cross-worker, replay, cliente HTTP worker (fetch mock retries/idempotency), adapters storage portable (mem+FS dev) con SHA/manifest/resume helper, notebook Colab Phase 3 scaffold, docs sincronizados.
-- **PENDIENTE / NO VALIDADO REAL:** control plane desplegado accesible, Colab/GPU autorizado real, storage cloud multipart real, replay store distribuido, KMS, ejecución/reanudación/transferencia real, entrenamiento real autorizado.
+- **PROBADO LOCALMENTE (simulado/mocks):** authz por acción en report/complete/fail/checkpoint/cancel, revocación inmediata (worker/auth), TTL/IDs validados, rechazo cross-worker, replay, cliente HTTP worker (fetch mock retries/idempotency), adapters storage portable (mem+FS dev) con SHA/manifest/resume helper, artefacto histórico retirado Phase 3 scaffold, docs sincronizados.
+- **PENDIENTE / NO VALIDADO REAL:** control plane desplegado accesible, OnlineGPU autorizado real, storage cloud multipart real, replay store distribuido, KMS, ejecución/reanudación/transferencia real, entrenamiento real autorizado.
 
 ## 2026-11-09 (GPU Bridge Phase 4 security/consistency)
 - **IMPLEMENTADO/PROBADO LOCALMENTE:** `job.cancel` coherente, idempotencia durable con replay/conflicto de payload, HTTPS+redirect guards, validación estricta de acciones/IDs, transacciones SQLite dev en paths críticos, contratos mock cloud multipart, notebook alineado.
-- **PENDIENTE:** PostgreSQL productivo/atomicidad multi-nodo, object storage cloud real, replay distribuido, Colab/control plane/transferencia reales validados, migración ejecutada.
+- **PENDIENTE:** PostgreSQL productivo/atomicidad multi-nodo, object storage cloud real, replay distribuido, OnlineGPU/control plane/transferencia reales validados, migración ejecutada.
 
 ## 2026-11-09 (GPU Bridge Phase 5 reliability/runtime separation)
 - **IMPLEMENTADO/PROBADO LOCALMENTE:** idempotencia con hash canónico, `Idempotency-Key`↔`requestId`, leases de processing recuperables, conflicto payload distinto, fail sin processing permanente (best-effort), HTTPS/redirect-safe, contratos PostgreSQL/S3 skeleton, docs runtime separation.
@@ -57,7 +57,7 @@ Estado real. No se marca completado sin implementación y comprobaciones suficie
 - [ ] Validación PostgreSQL real distribuida/migraciones productivas.
 - [ ] Integración object storage real (autorizada).
 - [ ] Runtime split Cloudflare/edge-safe comprobado.
-- [ ] Sesión Colab/GPU real autorizada validada y entrenamiento controlado (fase posterior, con aprobación).
+- [ ] Sesión OnlineGPU real autorizada validada y entrenamiento controlado (fase posterior, con aprobación).
 
 ## Hoja de ruta maestra
 Ver `docs/PRODUCTION_MASTER_PLAN.md`, `docs/PRODUCTION_GATES.md`, `docs/PROJECT_PROGRESS.md`, `docs/OWNER_ACTION_PLAN.md`. Las fases 7–15 requieren prerequisitos y, en varios casos, autorización/credenciales/presupuesto/deploy explícitos.
@@ -65,7 +65,7 @@ Ver `docs/PRODUCTION_MASTER_PLAN.md`, `docs/PRODUCTION_GATES.md`, `docs/PROJECT_
 
 ## Destino oficial del modelo nativo — 2026-11-10
 
-**Nombre oficial e invariable:** `AXYRON ATOMIC — Autonomous Evolution Engine`.
+**Nombre oficial e invariable:** `AxyronAtomic-v1.0-APEX-AEE`.
 
 **Organización Hugging Face:** `AxyronAtomic`.
 

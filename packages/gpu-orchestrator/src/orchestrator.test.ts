@@ -22,7 +22,7 @@ test("blocks when no compatible provider", async () => {
 });
 
 test("rejects non-onlinegpu adapters at construction", async () => {
-  const o = new GpuOrchestrator([{ ...fakeAdapter(), name: "runpod" as never }], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
+  const o = new GpuOrchestrator([{ ...fakeAdapter(), name: "other" as never }], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
   assert.deepEqual(o.getAdapters(), []);
   assert.equal((await o.run(req, 10)).status, "not_configured");
 });

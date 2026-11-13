@@ -66,7 +66,7 @@ Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge),
 
 ## Actualización documental — 2026-11-10: destino Hugging Face del modelo nativo
 
-- **Nombre oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine`.
+- **Nombre oficial:** `AxyronAtomic-v1.0-APEX-AEE`.
 - **Organización:** `AxyronAtomic`.
 - **Repositorio comunicado por el propietario como creado:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 - **Estado documentado:** destino identificado y registrado; esta actualización no verifica por sí misma visibilidad, permisos, licencia aplicada, archivos presentes ni publicación de pesos.

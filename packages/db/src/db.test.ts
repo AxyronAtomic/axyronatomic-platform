@@ -49,7 +49,7 @@ test("upgrades an existing 0001-0006 database with replay nonce migration withou
   }
   const now = Date.now();
   sqlite.prepare("INSERT INTO worker_sessions(id, provider, label, status, readiness, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run("worker-upgrade", "colab", "upgrade-test", "registered", "prepared", now, now);
+    .run("worker-upgrade", "onlinegpu", "upgrade-test", "registered", "prepared", now, now);
   sqlite.prepare("INSERT INTO gpu_transfer_sessions (id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts_json, status, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .run("transfer-existing", "worker-upgrade", "job-existing", "checkpoints/a", "upload-existing", 10, "a".repeat(64), 5242880, "[]", "uploading", new Date(now).toISOString(), new Date(now).toISOString(), new Date(now + 3600000).toISOString());
   migrateSchema(sqlite);
@@ -188,7 +188,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance"]);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance", "0013_aee_workers_queue"]);
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();
@@ -208,7 +208,7 @@ test("migrated data persists across a database reopen", () => {
   const second = createDb(p);
   migrateSchema(second.sqlite);
   assert.equal(getBalance(second.db, userId), 42);
-  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 11);
+  assert.equal(getAppliedSqliteMigrations(second.sqlite).length, 12);
   second.sqlite.close();
   try { fs.unlinkSync(p); } catch {}
 });

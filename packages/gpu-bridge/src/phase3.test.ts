@@ -24,8 +24,8 @@ function setup() {
 
 test("cross-worker report/complete/fail/checkpoint denied; revocation immediate", async () => {
   const { db, sqlite, adminId } = setup();
-  const w1 = createWorker(db, adminId, { provider: "colab", label: "c1" }); registerWorkerSession(db, w1.id, {}, "h");
-  const w2 = createWorker(db, adminId, { provider: "colab", label: "c2" }); registerWorkerSession(db, w2.id, {}, "h");
+  const w1 = createWorker(db, adminId, { provider: "onlinegpu", label: "c1" }); registerWorkerSession(db, w1.id, {}, "h");
+  const w2 = createWorker(db, adminId, { provider: "onlinegpu", label: "c2" }); registerWorkerSession(db, w2.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   authorizeJobForWorker(db, adminId, j.id, w1.id);
   for (const action of ["report","checkpoint","complete","fail"]) assert.throws(() => authorizeWorkerJobAction(db, w2.id, j.id, action), /authorization_missing_or_expired|job_not_assigned_to_worker|action_not_authorized/);
@@ -38,7 +38,7 @@ test("cross-worker report/complete/fail/checkpoint denied; revocation immediate"
 
 test("expired authorization and invalid TTL/identifiers rejected", async () => {
   const { db, sqlite, adminId } = setup();
-  const w = createWorker(db, adminId, { provider: "colab", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
+  const w = createWorker(db, adminId, { provider: "onlinegpu", label: "c" }); registerWorkerSession(db, w.id, {}, "h");
   const e = createExperiment(db, adminId, { name: "e", modelConfig: cfg }); const j = createTrainingJob(db, adminId, e.id);
   assert.throws(() => authorizeJobForWorker(db, adminId, j.id, w.id, 0), /invalid_ttl/);
   authorizeJobForWorker(db, adminId, j.id, w.id, 1);

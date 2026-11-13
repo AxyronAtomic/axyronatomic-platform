@@ -4,7 +4,7 @@
 This script never approves source rights and never starts model training.
 It accepts only operator-reviewed corpus/evaluation JSONL files, validates
 their metadata, builds/verifies the compact split manifest, trains the
-ByteBPE tokenizer on train only, and emits a bundle for Colab T4.
+ByteBPE tokenizer on train only, and emits a bundle for OnlineGPU.
 """
 from __future__ import annotations
 

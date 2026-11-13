@@ -21,8 +21,8 @@ export function Admin() {
   const [planName, setPlanName] = useState("Starter");
   const [price, setPrice] = useState(0);
   const [inc, setInc] = useState(100);
-  const [workerLabel, setWorkerLabel] = useState("colab-worker");
-  const [workerProvider, setWorkerProvider] = useState("colab");
+  const [workerLabel, setWorkerLabel] = useState("onlinegpu-worker");
+  const [workerProvider, setWorkerProvider] = useState("onlinegpu");
   const [expName, setExpName] = useState("axyron-native-exp");
   const [corpusId, setCorpusId] = useState("corpus-dev");
   const [expId, setExpId] = useState("");
@@ -104,9 +104,9 @@ export function Admin() {
                 <details><summary>Resumen AEE (API real admin)</summary><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
       </div>
       <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (control plane portable)</h3>
-        <p className="muted"><strong>Simulado/Preparado local</strong>. <strong>Sin conexión real a Google Colab/GPU autorizada validada.</strong> VPS actual es infraestructura temporal; arquitectura preparada para migración cloud. HTTPS saliente desde worker (polling), tokens hasheados/expirables/revocables, autorización explícita por job, sin ejecución arbitraria, sin puertos admin abiertos.</p>
+        <p className="muted"><strong>Simulado/Preparado local</strong>. <strong>Sin conexión real a OnlineGPU autorizada/validada.</strong> VPS actual es infraestructura temporal; arquitectura preparada para migración cloud. HTTPS saliente desde worker (polling), tokens hasheados/expirables/revocables, autorización explícita por job, sin ejecución arbitraria, sin puertos admin abiertos.</p>
         <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
-        <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="colab">colab</option><option value="kaggle">kaggle</option><option value="runpod_training">runpod_training</option><option value="local">local</option><option value="other">other</option></select></label>
+        <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="onlinegpu">onlinegpu</option></select></label>
         <button onClick={createWorker}>Crear worker</button>
         <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
         <button onClick={registerWorker} disabled={!workerId}>Registrar/preparar + emitir token una vez</button>

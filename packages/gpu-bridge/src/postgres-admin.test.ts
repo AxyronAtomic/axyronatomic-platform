@@ -12,7 +12,7 @@ test("PostgreSQL worker creation commits session and audit event together", asyn
           calls.push(sql.trim().split(/\s+/).slice(0, 3).join(" "));
           if (sql.trim() === "BEGIN" || sql.trim() === "COMMIT" || sql.trim() === "ROLLBACK") return { rowCount: null, rows: [] };
           if (sql.includes("INSERT INTO worker_sessions")) {
-            assert.equal(values[1], "colab");
+            assert.equal(values[1], "onlinegpu");
             assert.equal(values[2], "worker-a");
             return { rowCount: 1, rows: [] };
           }
@@ -23,7 +23,7 @@ test("PostgreSQL worker creation commits session and audit event together", asyn
       };
     },
   } as any;
-  const result = await createPgWorker(pool, "admin-1", { provider: "colab", label: "worker-a", capabilities: ["cuda"] });
+  const result = await createPgWorker(pool, "admin-1", { provider: "onlinegpu", label: "worker-a", capabilities: ["cuda"] });
   assert.match(result.id, /^[0-9a-f-]{36}$/i);
   assert.deepEqual(calls, [
     "BEGIN",
@@ -50,7 +50,7 @@ test("PostgreSQL worker creation rolls back if audit persistence fails", async (
       };
     },
   } as any;
-  await assert.rejects(() => createPgWorker(pool, "admin-1", { provider: "colab", label: "worker-a" }), /audit_unavailable/);
+  await assert.rejects(() => createPgWorker(pool, "admin-1", { provider: "onlinegpu", label: "worker-a" }), /audit_unavailable/);
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(calls.includes("RELEASE"));
 });

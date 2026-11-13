@@ -2,7 +2,7 @@
 **Fecha:** 2026-11-10  
 **Rama:** `phase/11-native-model`  
 **Base sincronizada:** `master` — `d28e3bb188f585d468709d51e50c12595029a250`  
-**Identidad oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine`  
+**Identidad oficial:** `AxyronAtomic-v1.0-APEX-AEE`  
 **HF:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 ## Dictamen ejecutivo

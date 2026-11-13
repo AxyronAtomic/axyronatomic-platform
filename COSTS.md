@@ -8,7 +8,7 @@
 | Cloudflare Pages/Workers/Queues | Límites gratuitos posibles / pago según uso | Verificar plan y límites actuales |
 | Neon PostgreSQL | Límites gratuitos posibles / pago | Verificar plan actual |
 | Hugging Face (modelo privado) | Verificar | Requiere acceso autorizado; no descargar/publicar pesos sin autorización |
-| RunPod Serverless / Modal / otros GPU | **Pago por uso** (habitual) | No contratar ni ejecutar trabajos con coste sin autorización; orquestador debe estimar y bloquear si no hay saldo operativo |
+| OnlineGPU (único proveedor GPU autorizado) | **Pago por uso** (habitual) | No contratar ni ejecutar trabajos con coste sin autorización; orquestador debe estimar y bloquear si no hay saldo operativo |
 | QvaPay | Verificar comisiones/condiciones | Sin pagos reales en desarrollo |
 
 ## Control

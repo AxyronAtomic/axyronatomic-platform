@@ -60,7 +60,7 @@ El propietario ha creado el repositorio de destino:
 
 https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
-- Nombre oficial: **AXYRON ATOMIC — Autonomous Evolution Engine**.
+- Nombre oficial: **AxyronAtomic-v1.0-APEX-AEE**.
 - Organización: `AxyronAtomic`.
 - GitHub sigue siendo el repositorio de desarrollo del código y la plataforma; Hugging Face será el destino de los artefactos aprobados del modelo.
 - No hace falta crear otro repositorio de modelo.

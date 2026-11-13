@@ -2,7 +2,7 @@
 
 **Status:** preparation in progress; no GPU instance or persistent volume has been provisioned.
 **Provider:** OnlineGPU (manual console + SSH; no provider API provisioning implemented).
-**Model:** AXYRON ATOMIC — Autonomous Evolution Engine
+**Model:** AxyronAtomic-v1.0-APEX-AEE
 **Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 **Training window:** no earlier than 2026-12-01, and only after a separate explicit owner authorization.
 

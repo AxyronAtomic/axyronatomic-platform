@@ -64,7 +64,7 @@ Solo cuando **todos** los gates en `docs/PRODUCTION_GATES.md` estén en PASS con
 
 ## Destino canónico Hugging Face del modelo nativo — 2026-11-10
 
-- **Nombre visible oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine` (no sustituirlo por el identificador técnico).
+- **Nombre visible oficial:** `AxyronAtomic-v1.0-APEX-AEE` (no sustituirlo por el identificador técnico).
 - **Organización:** `AxyronAtomic`.
 - **Repositorio creado por el propietario:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 - **GitHub `korzadi/axyronatomic-platform`** conserva el código, la arquitectura, los pipelines, las herramientas, las pruebas y la documentación. **Hugging Face** es el destino de distribución de artefactos del modelo.
@@ -79,7 +79,7 @@ Solo cuando **todos** los gates en `docs/PRODUCTION_GATES.md` estén en PASS con
 ## Actualización de ejecución — Fase 11 (2026-11-10)
 
 - Rama de trabajo exclusiva: `phase/11-native-model`; base sincronizada con `master` en `d28e3bb188f585d468709d51e50c12595029a250`.
-- Identidad canónica: `AXYRON ATOMIC — Autonomous Evolution Engine`; HF `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+- Identidad canónica: `AxyronAtomic-v1.0-APEX-AEE`; HF `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 - Contrato técnico explícito `init=random`; arquitectura Transformer, tokenizer, trainer, checkpoints, evaluación y corpus propios. Sin Qwen/DeepSeek/ATOMIC 1.1 como base, profesor, corpus, destilación o dependencia.
 - El informe M0–M10 está en `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`.
 - Análisis histórico del preset intermedio 10B: 10,39B parámetros; suelo AdamW FP32 154,84 GiB; suelo mixed precision del trainer actual 174,20 GiB; T4 16 GB no viable para ese preset con el trainer actual. Este cálculo no valida 250B: entrenamiento distribuido, sharding, offload, throughput y coste para 250B siguen sin implementarse ni medirse.

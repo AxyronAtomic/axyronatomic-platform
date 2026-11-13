@@ -2,7 +2,7 @@
 
 ## Separación de subsistemas
 1. SaaS comercial + inferencia AXYRON ATOMIC 2.
-2. Inferencia comercial Modal/RunPod.
+2. Cómputo GPU de inferencia/entrenamiento: OnlineGPU (único proveedor autorizado; integración comercial pendiente de autorización).
 3. GPU Bridge (entrenamiento/experimentos con workers externos).
 
 ## Runtimes
