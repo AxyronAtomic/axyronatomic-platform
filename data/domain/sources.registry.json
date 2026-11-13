@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K is gated and remains blocked until the account owner accepts access terms and the exact pinned license/evidence is reviewed. Mixed-license CyberSet records are not approved: non-commercial/unknown/unverified records are excluded; verified GPL-3.0 records are kept separate for copyleft review.",
+  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K remains gated until the account owner accepts access terms and the exact pinned license/evidence is reviewed. Mixed-license CyberSet excludes non-commercial, unknown and unverified records; verified GPL-2.0/GPL-3.0 records require a separate copyleft-compliance partition and legal review. OWASP Benchmark GPL-2.0/GPL-3.0 is not automatically classified as commercially prohibited.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -50,10 +50,10 @@
         "Never ingest the full mixed-license dataset blindly.",
         "Exclude non-commercial/research-only records, unknown-license records, and rows whose upstream repository license cannot be verified.",
         "MIT, Apache-2.0, CC BY 4.0, and public-domain records may proceed only after exact per-row/upstream rights verification and preservation of required notices.",
-        "GPL-3.0 records may be retained in a separate copyleft-compliance partition only after exact source/license verification; do not merge them into a permissively licensed corpus or distribute covered derivatives without satisfying GPL obligations.",
+        "GPL-2.0 and GPL-3.0 records are not automatically prohibited for commercial use; retain them only in a separate copyleft-compliance partition after exact source/license verification and legal review of intended use and distribution obligations.",
         "Keep source attribution and license metadata per row."
       ],
-      "audit_status": "MIXED_LICENSES_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_AND_UNKNOWN_EXCLUDED_GPL3_SEPARATE_COMPLIANCE_PARTITION"
+      "audit_status": "MIXED_LICENSES_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_AND_UNKNOWN_EXCLUDED_GPL2_GPL3_SEPARATE_COPYLEFT_REVIEW"
     },
     {
       "id": "cisa-kev",
@@ -121,6 +121,54 @@
         "Audit label quality, duplicates, language distribution, vulnerable/fixed pairing, and test leakage independently."
       ],
       "audit_status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW"
+    },
+    {
+      "id": "go-official-docs-examples",
+      "domain": "software_engineering",
+      "dataset": "Official Go documentation prose and code examples",
+      "source_url": "https://go.dev/doc/",
+      "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
+      "license_evidence_url": "https://go.dev/copyright",
+      "provenance_policy": "Pin exact go.dev documentation snapshot and golang/go commit; distinguish prose from code; retain CC BY attribution and BSD notices; preserve per-file paths and hashes.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Use only official first-party material with clear scope.",
+        "Exclude images, third-party examples, external links, vendored dependencies, and files with separate notices unless independently cleared.",
+        "Do not infer that the whole website or every repository asset has the same license."
+      ],
+      "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING"
+    },
+    {
+      "id": "rust-book-official",
+      "domain": "software_engineering",
+      "dataset": "The Rust Programming Language official book",
+      "source_url": "https://github.com/rust-lang/book",
+      "license": "Apache-2.0 OR MIT (repository-level declaration)",
+      "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
+      "provenance_policy": "Pin immutable commit; retain LICENSE-APACHE, LICENSE-MIT, COPYRIGHT; inventory per-file notices and third-party assets; preserve source paths and hashes.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Repository declares Apache-2.0 or MIT; retain applicable license and attribution notices.",
+        "Exclude third-party logos, images, embedded excerpts, and separately licensed material unless individually cleared.",
+        "Do not generalize repository-level licensing to external links or third-party dependencies."
+      ],
+      "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING"
+    },
+    {
+      "id": "github-codeql-query-source",
+      "domain": "cybersecurity_defensive",
+      "dataset": "GitHub CodeQL query and library source files",
+      "source_url": "https://github.com/github/codeql",
+      "license": "MIT for code in repository; per-file third-party notices still apply",
+      "license_evidence_url": "https://github.com/github/codeql/blob/main/LICENSE",
+      "provenance_policy": "Pin immutable full commit; inventory selected .ql/.qll paths and blob hashes; retain MIT notice; identify vendored/third-party paths and exclude unclear files. Do not acquire CodeQL CLI binaries or separately licensed components.",
+      "status": "CANDIDATE_NOT_APPROVED",
+      "constraints": [
+        "Repository README states code in this repository is MIT; CodeQL CLI/engine is hosted separately and licensed separately.",
+        "Limit initial scope to first-party query/library source files with verified coverage.",
+        "Exclude vendored code, third-party examples, docs and generated artifacts until individually reviewed."
+      ],
+      "audit_status": "MIT_REPOSITORY_LICENSE_CONFIRMED_SELECTED_FILE_INVENTORY_AND_HUMAN_APPROVAL_PENDING"
     }
   ],
   "excluded_sources": [
@@ -133,8 +181,8 @@
     {
       "id": "owasp-benchmark-java-python",
       "source_url": "https://github.com/OWASP-Benchmark",
-      "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark repository under GPL-3.0. Excluded from the proprietary AXYRON training corpus under the current admission policy; do not ingest source code or derived examples unless a separate legal review approves the exact scope.",
-      "status": "EXCLUDED_GPL_LICENSE_INCOMPATIBLE_WITH_CURRENT_CORPUS_POLICY",
+      "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark under GPL-3.0. These licenses do not categorically prohibit commercial use, but impose copyleft obligations. Do not treat either as permissively licensed or merge into the standard corpus; retain as separate copyleft-review candidates pending exact repository revision, notices, source-file scope, and legal review of AXYRON's intended training and weight distribution.",
+      "status": "COPyleft_REVIEW_REQUIRED_NOT_AUTOMATICALLY_PROHIBITED",
       "evidence": [
         "https://owasp.org/projects/benchmark",
         "https://github.com/orgs/OWASP-Benchmark/repositories"
