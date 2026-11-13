@@ -1,0 +1,35 @@
+{
+  "format": "axyron-codeql-source-inventory-v1",
+  "source": "https://github.com/github/codeql",
+  "immutable_revision": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+  "tree_sha": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+  "tree_response_truncated": true,
+  "license": "MIT",
+  "license_file_blob_sha": "d7e60ca2fa32f4463c43b49713cd3d2bc2ddf379",
+  "readme_blob_sha": "99433b8ca49feeec60735de6eab15bd4c22bd50f",
+  "scope": "Initial path inventory only; .ql/.qll blobs in the returned recursive Git tree page. Not an acquisition manifest and not an approval.",
+  "counts": {
+    "returned_tree_blobs": 46936,
+    "returned_ql_qll_paths": 8926,
+    "ql_qll_paths_matching_test_path_heuristic": 3173,
+    "ql_qll_paths_matching_vendor_generated_path_heuristic": 207,
+    "returned_ql_qll_paths_by_top_level_directory": {
+      "actions": 108,
+      "cpp": 2164,
+      "csharp": 1500,
+      "docs": 31,
+      "go": 645,
+      "java": 1983,
+      "javascript": 1636,
+      "python": 859
+    }
+  },
+  "limitations": [
+    "GitHub recursive tree response reports truncated=true; counts are partial and must not be represented as repository-wide totals.",
+    "Path-name heuristics do not establish first-party ownership or third-party status.",
+    "Every selected file still requires blob hash, applicable notices, content inspection, and source provenance before use.",
+    "Exclude test fixtures, generated/vendor/third-party files, docs examples, and CodeQL CLI/engine artifacts unless separately cleared.",
+    "No source files were downloaded or added to the training corpus."
+  ],
+  "status": "PARTIAL_TREE_INVENTORY_REVIEW_ONLY_NOT_APPROVED"
+}
