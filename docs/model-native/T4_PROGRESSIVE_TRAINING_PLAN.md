@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-11-13 — DO NOT EXECUTE:** This plan targeted Google Colab T4. The owner has selected OnlineGPU for the first training and changed the sole Hugging Face destination to `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Keep this document as historical context only. Follow [OnlineGPU GPU Training Runbook](../gpu-training-prep/GPU_TRAINING_RUNBOOK.md) and [OnlineGPU Capacity Plan](../gpu-training-prep/ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md).
+
 # AXYRON ATOMIC 2 — Entrenamiento progresivo en NVIDIA T4 (Colab) y publicación validada en Hugging Face
 
 > **Estado**: flujo preparado para ejecución manual en Google Colab (NVIDIA T4). **No ejecutado en T4 en este entorno. No se afirma entrenamiento, mejora de capacidades ni publicación real de checkpoints.** PR #16 fue **fusionada** en `main` (merge commit `c6e8009724eded2cb96c709bb6256b64eb43860e`).
