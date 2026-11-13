@@ -121,5 +121,8 @@
     "no_production_training": true,
     "no_deploy": true,
     "no_weight_publication": true
-  }
+  },
+  "archival_only": true,
+  "superseded_by": "configs/training_axyron_first_training_v1.json",
+  "archival_notice": "Google Colab T4 is no longer used for first training. Historical preflight fixture only; do not execute as current training configuration. Current provider: OnlineGPU."
 }
