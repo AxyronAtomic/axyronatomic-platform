@@ -11,7 +11,7 @@
 
 The repository contains a meaningful native-from-random experimental training stack and several tested AEE contracts. It does **not** yet contain a complete, trained, benchmarked 250B model or a fully autonomous evolution system.
 
-The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**. The canonical Hugging Face destination is `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. The native model must start with random initialization and must not use Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teachers, or distillation as a base or source.
+The official identity remains **AXYRON ATOMIC — Autonomous Evolution Engine**. The canonical Hugging Face destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. The native model must start with random initialization and must not use Qwen, DeepSeek, ATOMIC 1.1, pretrained weights, adapters, teachers, or distillation as a base or source.
 
 ## Branch and repository facts
 
@@ -56,7 +56,7 @@ The existing AEE implementation audit and source inspection establish the follow
 | Learning | Local implementation | Approval-gated proposals from approved memory/research sources exist; no continual-learning/forgetting validation |
 | Research | Local implementation | Source-grounded registry with excerpt hashes, rights/authorization review and approved-only retrieval exists; no automated collection or source-authenticity verification |
 | Optimization | Local planner | Deterministic bounded/cost-capped campaign planning and cost-aware ranking exist; no search executor or automatic experiment approval |
-| Training | Partial | Local trainer and manual T4 workflow exist; no verified cloud worker, job supervision or GPU campaign |
+| Training | Partial | Local trainer and OnlineGPU preparation exist; no verified OnlineGPU worker, job supervision or GPU campaign |
 | Experiment | Partial | Deterministic specs, lifecycle and local SQLite registry exist; no scheduler/queue integration |
 | Evaluation | Partial | Validation policy/comparison exists; benchmark coverage, trusted report producer and signed evidence are missing |
 | Evolution | Partial | Growth and champion metadata exist; no complete observe→propose→train→evaluate→compare→promote cycle |
@@ -116,3 +116,6 @@ Do not convert documentation, mocks, fixtures, CPU smoke tests or resource estim
 ## Audit limitations
 
 This audit is based on repository source and documentation inspection through the GitHub connector. It does not execute tests, inspect a real corpus, verify legal permission records, measure hardware, run GPU training, validate deployed services, or authenticate checkpoint/report authorship. Those remain separate evidence requirements.
+
+
+> **Update 2026-11-13:** Google Colab T4 is no longer the first-training target. OnlineGPU is selected, subject to real hardware preflight and explicit spend approval. The canonical HF destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
