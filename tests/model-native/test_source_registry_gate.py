@@ -38,7 +38,7 @@ class SourceRegistryGateTests(unittest.TestCase):
                 "source_url": "https://example.org/python-docs",
                 "license_evidence_url": "https://example.org/python-license",
                 "license": "PSF-2.0", "training_use_allowed": training,
-                "commercial_use_allowed": commercial,
+                "commercial_use_allowed": commercial, "rights_review_status": "CLEARED",
                 "authorization_reference": authorization,
             }],
         }
