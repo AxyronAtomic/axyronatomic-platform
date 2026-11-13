@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K is gated and remains blocked until the owner accepts access terms and the exact pinned license/evidence is reviewed.",
+  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K is gated and remains blocked until the account owner accepts access terms and the exact pinned license/evidence is reviewed. Mixed-license CyberSet records are not approved: non-commercial/unknown/unverified records are excluded; verified GPL-3.0 records are kept separate for copyleft review.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -48,10 +48,12 @@
       "status": "CANDIDATE_NOT_APPROVED",
       "constraints": [
         "Never ingest the full mixed-license dataset blindly.",
-        "Exclude GPL tier, unknown-license records, and rows whose upstream repository license cannot be verified.",
+        "Exclude non-commercial/research-only records, unknown-license records, and rows whose upstream repository license cannot be verified.",
+        "MIT, Apache-2.0, CC BY 4.0, and public-domain records may proceed only after exact per-row/upstream rights verification and preservation of required notices.",
+        "GPL-3.0 records may be retained in a separate copyleft-compliance partition only after exact source/license verification; do not merge them into a permissively licensed corpus or distribute covered derivatives without satisfying GPL obligations.",
         "Keep source attribution and license metadata per row."
       ],
-      "audit_status": "BLOCKED_FOR_INITIAL_INGESTION_MIXED_LICENSES"
+      "audit_status": "MIXED_LICENSES_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_AND_UNKNOWN_EXCLUDED_GPL3_SEPARATE_COMPLIANCE_PARTITION"
     },
     {
       "id": "cisa-kev",
