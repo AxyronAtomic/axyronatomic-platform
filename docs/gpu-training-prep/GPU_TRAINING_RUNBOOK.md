@@ -67,7 +67,7 @@ No seguir si CUDA, VRAM, PyTorch o volumen no coinciden con el perfil aprobado.
 
 ## 3. Transferencia e integridad
 
-Transferir exclusivamente corpus autorizado, manifiesto, tokenizer y configuración. Guardar datos y checkpoints en el volumen persistente. Verificar SHA-256 después de transferir; no enviar claves ni tokens junto con los artefactos.
+Preparar corpus, manifiesto y tokenizer en el VPS sin GPU; transferir exclusivamente esos artefactos autorizados y la configuración a OnlineGPU. Guardar tokenizer, datos y checkpoints en el volumen persistente. Verificar SHA-256 después de transferir; no enviar claves ni tokens junto con los artefactos.
 
 Estructura sugerida en el volumen:
 
