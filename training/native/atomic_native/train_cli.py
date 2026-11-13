@@ -110,7 +110,7 @@ def main(argv=None):
     if args.dry_run:
         plan = launch_plan(
             profile, manifest_path=args.manifest,
-            tokenizer_path=args.tokenizer or "<tokenizer.json>",
+            tokenizer_path=args.tokenizer,
             output_dir=args.out_dir, gpu_hourly_cost=args.gpu_hourly_cost,
             max_wall_clock_seconds=args.max_wall_clock_seconds,
         )
