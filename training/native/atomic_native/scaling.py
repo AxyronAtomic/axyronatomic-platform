@@ -14,7 +14,7 @@ from typing import Any
 from .config import AtomicModelConfig
 from .resource_estimate import estimate_for_config, BYTES_PER_GIB
 
-SCALE_ORDER = ("smoke_test", "small_model", "1B", "3B", "7B", "14B", "32B", "70B", "120B", "250B")
+SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7B", "14B", "32B", "70B", "120B", "250B")
 
 # Production tokenizer target. Small presets use a smaller vocabulary so that the
 # validation model is cheap to train end to end on CPU/one GPU.
@@ -109,6 +109,30 @@ PRESETS: dict[str, ScalePreset] = {
         precision="bf16",
         distribution_strategy="single_gpu_bf16_grad_checkpointing",
         notes=("~129M native validation model; first realistic end-to-end GPU run.",),
+    ),
+    "first_training_moe": ScalePreset(
+        name="first_training_moe",
+        target_parameters=8_919_296,
+        config=AtomicModelConfig(
+            vocab_size=1024, context_length=32, max_context_length=2048,
+            n_layers=4, d_model=256, n_heads=8, d_ff=512, n_kv_heads=4,
+            position_encoding="rope", rope_theta=10_000.0,
+            rope_scaling_type="dynamic", rope_scaling_factor=8.0,
+            norm_type="rmsnorm", mlp_type="swiglu", tie_embeddings=True,
+            dropout=0.0, seed=7, init="random",
+            n_routed_experts=4, n_shared_experts=1, n_activated_experts=2,
+            moe_router_aux_loss_coef=0.01, moe_router_z_loss_coef=0.0001,
+            moe_jitter_noise=0.0, moe_expert_capacity_factor=0.0,
+            moe_normalize_expert_weights=True, moe_router_bias=False,
+        ),
+        training_context_length=32,
+        declared_max_context_length=2048,
+        precision="bf16",
+        distribution_strategy="single_gpu_bf16_grad_checkpointing",
+        notes=(
+            "First real-data MoE pipeline run; deliberately small context and vocabulary.",
+            "Not a quality/convergence claim and not the 250B target model.",
+        ),
     ),
     "1B": ScalePreset(
         name="1B",
