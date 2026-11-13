@@ -16,3 +16,10 @@
 - Verified locally (tests/typecheck/build): **~33%**.
 - Real-service validation: **0%**.
 - Production readiness: **~27%** (not production-ready).
+
+## Actualización de preparación (2026-11-13, sin ejecución sensible)
+- Fuentes C (9) investigadas con evidencia primaria registrada; 0 aprobadas, 5 excluidas mantenidas; priorización condicionada documentada en `data/domain/reviews/`.
+- Preparación del tokenizer reforzada en `training/native/atomic_native/tokenizer_cli.py` (manifest/hash/train-only/trazabilidad/bloqueo C-D/validation-test) y pruebas en `tests/model-native/test_corpus_tokenizer_gates.py`; tokenizer definitivo no construido.
+- Notebook oficial creado: `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` (celdas sensibles bloqueadas por defecto, sin ejecutar).
+- Documentación OnlineGPU actualizada (`docs/gpu-training-prep/ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md`, `ONLINEGPU_FIRST_TRAINING_RUNBOOK.md`) con requisitos canónicos y distinción estimaciones/mediciones.
+- Config canónica intacta: `configs/training_axyron_first_real_training_v1.json`. Sin entrenamiento, sin pesos/checkpoints, sin gasto, sin alquiler/publicación.

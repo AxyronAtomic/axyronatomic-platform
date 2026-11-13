@@ -100,3 +100,9 @@ El AEE conservará sus diez motores especializados y añadirá una capa de ejecu
 - **Requisitos no negociables:** preservar motores/contratos; mínimo privilegio; autorizaciones explícitas; no autoaprobación ni autopromoción; no modificación directa de pesos, despliegue, publicación o acciones destructivas por workers; registro durable, idempotencia, leases/fencing, recuperación y límites de recursos.
 - **Documento arquitectónico y criterios de aceptación:** `docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md`.
 - **Estado actual honesto:** el registro contiene diez motores `base_local`; la auditoría AEE del 2026-11-12 identifica coordinación end-to-end incompleta y ausencia verificada de Worker Runtime/Manager/Registry, catálogo de 30 roles, scheduler DAG durable y escalado dinámico. Esta nueva línea es planificación, no implementación funcional.
+
+## Addendum 2026-11-13 (preparación, sin ejecución sensible)
+- [x] Investigación de 9 fuentes C con evidencia primaria registrada y priorización condicionada (0 aprobadas; autorización humana pendiente).
+- [x] Hardening de preparación del tokenizer (manifest/hash/train-only/trazabilidad/bloqueo C-D/validation-test) + pruebas unitarias; tokenizer definitivo bloqueado hasta corpus aprobado.
+- [x] Notebook oficial `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` creado con celdas sensibles bloqueadas por defecto.
+- [x] Docs OnlineGPU actualizadas (requisitos canónicos, estimaciones vs mediciones). Pendiente: autorización, corpus aprobado, tokenizer definitivo, medición/preflight real, provisión aprobada y ventana >= 2026-12-01.

@@ -1,48 +1,64 @@
 {
+  "approved_sources": 0,
+  "evidence_reviewed_at": "2026-11-13",
+  "fail_closed": true,
   "format": "axyron-source-decision-packages-v1",
   "generated_at": "2026-11-13",
-  "fail_closed": true,
-  "approved_sources": 0,
+  "notes": [
+    "Classification A requires a recorded owner approval; this tool cannot create one.",
+    "Candidates remain C even when primary license evidence is found and staged artifacts exist.",
+    "Only approved sources with verified snapshots, corpus_files and authorization references can enter corpus preparation.",
+    "Evaluation records are never written into the training JSONL.",
+    "No source was marked approved and no unresolved/prohibited content was downloaded or incorporated."
+  ],
   "packages": [
     {
-      "source_id": "python-docs-examples",
-      "dataset": "Python documentation examples and recipes",
-      "domain": "software_engineering",
-      "source_url": "https://github.com/python/cpython/tree/main/Doc",
-      "license": "PSF-2.0 AND 0BSD (examples/recipes from Python 3.8.6 onward)",
-      "license_evidence_url": "https://docs.python.org/3/license.html",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "Retain PSF copyright/license notices where applicable; 0BSD has no attribution requirement but provenance and notices should be preserved.",
       "audit_status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "no_pinned_commit_snapshot",
+        "no_file_level_scope_inventory",
+        "staged_candidate_not_approved"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "0BSD is permissive and allows commercial use; PSF-2.0 is permissive but scope must be limited to Doc examples/recipes from Python 3.8.6 onward. Commercial use not approved until file-level scope is verified.",
       "constraints": [
         "Only documentation examples and recipes within the documented dual-license scope.",
-        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software."
+        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software.",
+        "Requires immutable commit pin, file inventory, notice capture and owner authorization reference before corpus use."
       ],
+      "dataset": "Python documentation examples and recipes",
+      "domain": "software_engineering",
+      "evidence_primary": [
+        "https://docs.python.org/3/license.html",
+        "https://github.com/python/cpython/blob/main/Doc/license.rst"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "PSF-2.0 AND 0BSD (examples/recipes from Python 3.8.6 onward)",
+      "license_evidence_url": "https://docs.python.org/3/license.html",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 2,
+      "redistribution_restrictions_evidence": "No blanket redistribution restriction stated for covered examples; redistribution of unreviewed CPython files or third-party incorporated material is not cleared.",
+      "source_id": "python-docs-examples",
+      "source_url": "https://github.com/python/cpython/tree/main/Doc",
       "staged_artifacts": [
         "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl"
       ],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
-      ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "cyberset-code-filtered",
-      "dataset": "mvd001/cyberset code configuration",
-      "domain": "cybersecurity_defensive",
-      "source_url": "https://huggingface.co/datasets/mvd001/cyberset",
-      "license": "MIXED_PER_ROW",
-      "license_evidence_url": "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "Attribution/preservation obligations vary by upstream source and row license; must retain source_license, upstream notices and citations per included record.",
       "audit_status": "MIXED_LICENSES_CONFIG_AND_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_EXCLUDED_GPL_SEPARATE_COPYLEFT_REVIEW",
+      "blocking_for_incorporation": [
+        "mixed_licenses_per_row",
+        "no_row_level_clearance",
+        "no_immutable_filtered_snapshot",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "Mixed: some components/per-row licenses may allow commercial use (e.g. MIT/CC-BY-4.0/public-domain where verified) but NF-UQ-NIDS-v2 is explicitly non-commercial and GPL components require separate copyleft review. No commercial clearance at dataset level.",
       "constraints": [
         "Do not ingest aggregate dataset or aggregate net_flow config blindly; filter by exact config and row-level source_license.",
         "Exclude NF-UQ-NIDS-v2 and all non-commercial/research-only material from the proprietary/commercial corpus unless separate written permission is obtained.",
@@ -51,88 +67,107 @@
         "GPL-2.0/GPL-3.0 are not automatically commercially prohibited; isolate verified records in a separate copyleft-compliance partition pending legal review.",
         "Keep source attribution, upstream repository, commit, file path, source_license, split, and hashes per row; keep test split out of training."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
+      "dataset": "mvd001/cyberset code configuration",
+      "domain": "cybersecurity_defensive",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
+        "https://huggingface.co/datasets/mvd001/cyberset"
       ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "MIXED_PER_ROW",
+      "license_evidence_url": "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 6,
+      "redistribution_restrictions_evidence": "Redistribution restrictions vary; restricted indexes may contain only IDs/hashes/labels, NF-UQ-NIDS-v2 is restricted, and upstream project licenses govern functions/code content.",
+      "source_id": "cyberset-code-filtered",
+      "source_url": "https://huggingface.co/datasets/mvd001/cyberset",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "cisa-kev",
-      "dataset": "CISA Known Exploited Vulnerabilities catalog",
-      "domain": "cybersecurity_defensive",
-      "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
-      "license": "CC0-1.0 (verify current official terms at acquisition)",
-      "license_evidence_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
-      "status_current": "CANDIDATE_NOT_APPROVED",
-      "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_ACQUISITION_PENDING",
+      "attribution_requirements_evidence": "No legal attribution requirement under CC0, but provenance/CISA source reference should be retained for traceability; use of CISA/DHS seals/logos is not authorized.",
+      "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_AND_OWNER_AUTHORIZATION_PENDING",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "final_official_snapshot_review_pending",
+        "defensive_metadata_only_scope"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "CC0 1.0 waiver/fallback license allows commercial use of the KEV database data to the extent permitted; third-party links remain under third-party terms.",
       "constraints": [
         "Defensive vulnerability metadata only; does not replace secure-code examples or expert-authored mitigations.",
-        "Recheck current terms and official download format before acquisition."
+        "Acquire only official JSON snapshot with exact timestamp/SHA-256 and preserve CVE/source references.",
+        "Requires owner authorization reference and final snapshot review before corpus use."
       ],
+      "dataset": "CISA Known Exploited Vulnerabilities catalog",
+      "domain": "cybersecurity_defensive",
+      "evidence_primary": [
+        "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "CC0-1.0",
+      "license_evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 1,
+      "redistribution_restrictions_evidence": "No redistribution restriction stated for KEV data itself; do not imply CISA/DHS endorsement and do not redistribute third-party linked content as CISA-cleared.",
+      "source_id": "cisa-kev",
+      "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
       "staged_artifacts": [
         "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl"
       ],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
-      ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "openai-gsm8k",
-      "dataset": "GSM8K main configuration",
-      "domain": "reasoning",
-      "source_url": "https://huggingface.co/datasets/openai/gsm8k",
-      "license": "MIT",
-      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "Preserve MIT license notice/copyright and retain dataset citation/provenance.",
       "audit_status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "no_pinned_dataset_revision",
+        "eval_split_must_remain_out_of_training"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "Dataset card states MIT License; MIT generally permits commercial use subject to copyright and license notice preservation.",
       "constraints": [
         "Narrow grade-school mathematics coverage; only a small reasoning baseline, not a complete advanced-reasoning corpus.",
-        "Keep benchmark evaluation records separate from training records to prevent contamination."
+        "Keep benchmark evaluation records separate from training records to prevent contamination.",
+        "Requires immutable revision pin, split plan, license file capture and owner authorization reference before corpus use."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
+      "dataset": "GSM8K main configuration",
+      "domain": "reasoning",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
+        "https://huggingface.co/datasets/openai/gsm8k",
+        "https://github.com/openai/grade-school-math"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "MIT",
+      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
       "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 3,
+      "redistribution_restrictions_evidence": "No additional redistribution restriction evidenced beyond MIT terms; benchmark contamination controls required for evaluation splits.",
+      "source_id": "openai-gsm8k",
+      "source_url": "https://huggingface.co/datasets/openai/gsm8k",
+      "staged_artifacts": [
+        "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"
       ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "pysecpatch-72k",
-      "dataset": "abkmystery/PySecPatch-72K",
-      "domain": "cybersecurity_defensive",
-      "source_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
-      "license": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review)",
-      "license_evidence_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "Apache-2.0 requires retention of copyright, license and NOTICE information as applicable; exact pinned LICENSE/NOTICE must be captured.",
       "audit_status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING",
+      "blocking_for_incorporation": [
+        "gated_access_owner_acceptance_required",
+        "no_staged_snapshot_acquired",
+        "generated_data_quality_review_required",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "Apache-2.0 generally permits commercial use if LICENSE/NOTICE conditions are satisfied, but dataset is gated and license file/terms at pinned revision must be owner-reviewed before any acquisition/use.",
       "constraints": [
         "Gated dataset: owner must personally review and accept Hugging Face access conditions before any file access or acquisition.",
         "Apache-2.0 is declared by the dataset card; retain the exact LICENSE file and verify it at the pinned revision before any use.",
@@ -140,118 +175,142 @@
         "Review generated-content quality, CWE correctness, secure patch validity, privacy, and any embedded third-party references.",
         "Generated Python snippets improve defensive Python coverage but do not establish real-repository generalization or broad cybersecurity coverage."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
+      "dataset": "abkmystery/PySecPatch-72K",
+      "domain": "cybersecurity_defensive",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/README.md",
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE"
       ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review)",
+      "license_evidence_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 5,
+      "redistribution_restrictions_evidence": "No additional redistribution restriction evidenced beyond Apache-2.0/gated access terms; access conditions may limit acquisition and require owner acceptance.",
+      "source_id": "pysecpatch-72k",
+      "source_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "code-security-vulnerability-dataset",
-      "dataset": "ayshajavd/code-security-vulnerability-dataset",
-      "domain": "cybersecurity_defensive",
-      "source_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
-      "license": "Apache-2.0 declared by dataset card; upstream rights unresolved",
-      "license_evidence_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "If Apache-2.0 applies, copyright/license/NOTICE obligations apply; upstream source attribution and license notices must be preserved per tier/row.",
       "audit_status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW",
+      "blocking_for_incorporation": [
+        "upstream_rights_unresolved",
+        "no_immutable_revision",
+        "no_per_record_license_clearance",
+        "no_owner_authorization"
+      ],
+      "classification": "C_BLOCKED_PENDING_RIGHTS_RESOLUTION",
+      "commercial_use_evidence": "Dataset-level Apache-2.0 declaration may allow commercial use of dataset packaging if valid, but upstream code/source tiers (e.g. BigVul/PrimeVul-derived content) are not cleared; commercial use cannot be assumed.",
       "constraints": [
         "Dataset card reports 175,419 samples and train/validation/test splits, with source tiers including BigVul and enriched BigVul/PrimeVul.",
         "Do not treat the dataset-level Apache-2.0 label as proof that all upstream code is relicensed or cleared.",
         "No acquisition until per-source and per-record rights are resolved and exact files are hashed.",
         "Audit label quality, duplicates, language distribution, vulnerable/fixed pairing, and test leakage independently."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
+      "dataset": "ayshajavd/code-security-vulnerability-dataset",
+      "domain": "cybersecurity_defensive",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+        "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset/blob/main/README.md"
       ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "Apache-2.0 declared by dataset card; upstream rights unresolved",
+      "license_evidence_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 9,
+      "redistribution_restrictions_evidence": "Redistribution/derivative-use rights unresolved at upstream record level; blanket redistribution for training corpus is not cleared.",
+      "source_id": "code-security-vulnerability-dataset",
+      "source_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "go-official-docs-examples",
-      "dataset": "Official Go documentation prose and code examples",
-      "domain": "software_engineering",
-      "source_url": "https://go.dev/doc/",
-      "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
-      "license_evidence_url": "https://go.dev/copyright",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "CC BY 4.0 requires attribution for prose; BSD-style license requires copyright/license notice retention for code.",
       "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING",
+      "blocking_for_incorporation": [
+        "no_pinned_snapshot",
+        "no_file_level_inventory",
+        "third_party_assets_excluded",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "go.dev copyright states site contents under CC BY 4.0 and code under BSD-style license (except noted); both generally permit commercial use with required notices/attribution, subject to file-level scope and third-party exclusions.",
       "constraints": [
         "Use only official first-party material with clear scope.",
         "Exclude images, third-party examples, external links, vendored dependencies, and files with separate notices unless independently cleared.",
-        "Do not infer that the whole website or every repository asset has the same license."
+        "Do not infer that the whole website or every repository asset has the same license.",
+        "Requires immutable snapshot/commit pin, file-level inventory, and owner authorization reference before corpus use."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
+      "dataset": "Official Go documentation prose and code examples",
+      "domain": "software_engineering",
+      "evidence_primary": [
+        "https://go.dev/copyright",
+        "https://go.dev/doc/",
+        "https://go.dev/LICENSE"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
+      "license_evidence_url": "https://go.dev/copyright",
       "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
-      ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 4,
+      "redistribution_restrictions_evidence": "No blanket restriction for in-scope first-party material evidenced; third-party content, logos/images, and separately licensed materials are excluded until cleared.",
+      "source_id": "go-official-docs-examples",
+      "source_url": "https://go.dev/doc/",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "rust-book-official",
-      "dataset": "The Rust Programming Language official book",
-      "domain": "software_engineering",
-      "source_url": "https://github.com/rust-lang/book",
-      "license": "Apache-2.0 OR MIT (repository-level declaration)",
-      "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "Must retain applicable copyright and license notices (MIT and/or Apache-2.0) and preserve NOTICE/COPYRIGHT context where relevant.",
       "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING",
+      "blocking_for_incorporation": [
+        "no_pinned_commit_snapshot",
+        "no_file_level_third_party_inventory",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "Repository COPYRIGHT declares dual licensing under Apache-2.0 or MIT at user's option; both generally permit commercial use with applicable notice obligations.",
       "constraints": [
         "Repository declares Apache-2.0 or MIT; retain applicable license and attribution notices.",
         "Exclude third-party logos, images, embedded excerpts, and separately licensed material unless individually cleared.",
-        "Do not generalize repository-level licensing to external links or third-party dependencies."
+        "Do not generalize repository-level licensing to external links or third-party dependencies.",
+        "Requires immutable commit pin, file-level/third-party inventory, and owner authorization reference before corpus use."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
+      "dataset": "The Rust Programming Language official book",
+      "domain": "software_engineering",
+      "evidence_primary": [
+        "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
+        "https://github.com/rust-lang/book/blob/main/LICENSE-MIT",
+        "https://github.com/rust-lang/book/blob/main/LICENSE-APACHE"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "Apache-2.0 OR MIT (repository-level declaration)",
+      "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
       "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
-      ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 4,
+      "redistribution_restrictions_evidence": "No blanket redistribution restriction evidenced for repository-licensed material; third-party assets/excerpts and separately licensed files require individual clearance.",
+      "source_id": "rust-book-official",
+      "source_url": "https://github.com/rust-lang/book",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
-      "source_id": "github-codeql-query-source",
-      "dataset": "GitHub CodeQL query and library source files",
-      "domain": "cybersecurity_defensive",
-      "source_url": "https://github.com/github/codeql",
-      "license": "MIT for code in repository; per-file third-party notices still apply",
-      "license_evidence_url": "https://github.com/github/codeql/blob/main/LICENSE",
-      "status_current": "CANDIDATE_NOT_APPROVED",
+      "attribution_requirements_evidence": "MIT requires retention of copyright and license notice; per-file third-party notices must also be preserved where present.",
       "audit_status": "MIT_LICENSE_VERIFIED_AT_PINNED_REVISION_PARTIAL_TRUNCATED_TREE_INVENTORY_REVIEW_ONLY_HUMAN_APPROVAL_PENDING",
+      "blocking_for_incorporation": [
+        "partial_truncated_inventory",
+        "no_complete_file_level_notice_review",
+        "excluded_paths_not_cleared",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use_evidence": "Repository LICENSE is MIT for code in repository, generally permitting commercial use with notice retention; CLI/engine and third-party components may have separate terms and are excluded pending review.",
       "constraints": [
         "Repository README states code in this repository is MIT; CodeQL CLI/engine is hosted separately and licensed separately.",
         "Limit initial scope to first-party query/library source files with verified coverage.",
@@ -259,65 +318,203 @@
         "The 2026-11-13 recursive Git tree response was truncated; the current inventory is partial and must not be treated as a complete file count or authorization.",
         "Initial candidate scope excludes tests/fixtures and any vendor, third-party, generated, CLI/engine, or docs-example paths pending individual review."
       ],
-      "staged_artifacts": [],
-      "recommended_class": "C",
-      "recommendation_rationale": "Pendiente de revisión humana, evidencia adicional y decisión de autorización del propietario; no se aprueba automáticamente.",
-      "owner_decision": "PENDING",
-      "owner_authorization_reference": "REQUIRED",
-      "required_evidence": [
-        "licencia original verificada",
-        "snapshot/hash inmutable",
-        "alcance por archivo/terceros",
-        "condiciones acceso/uso comercial/atribución/redistribución/salida de modelo si aplica",
-        "revisión humana documentada"
+      "dataset": "GitHub CodeQL query and library source files",
+      "domain": "cybersecurity_defensive",
+      "evidence_primary": [
+        "https://github.com/github/codeql/blob/main/LICENSE",
+        "https://github.com/github/codeql/blob/main/README.md",
+        "https://github.com/github/codeql/tree/d23bbc4ea27bef2931b40b27158be4aca7694534"
       ],
-      "conditions_to_satisfy": [],
-      "covered_files": "ver manifiestos/staging asociados"
+      "evidence_reviewed_at": "2026-11-13",
+      "license": "MIT for code in repository; per-file third-party notices still apply",
+      "license_evidence_url": "https://github.com/github/codeql/blob/main/LICENSE",
+      "owner_authorization_reference": "REQUIRED",
+      "owner_decision": "PENDING",
+      "recommended_priority_if_authorized": 7,
+      "redistribution_restrictions_evidence": "No blanket restriction evidenced for in-scope MIT repository code, but excluded components (CLI/engine, third-party, generated, fixtures, docs examples as noted) are not cleared for redistribution/training inclusion.",
+      "source_id": "github-codeql-query-source",
+      "source_url": "https://github.com/github/codeql",
+      "staged_artifacts": [],
+      "status_current": "CANDIDATE_NOT_APPROVED"
     },
     {
+      "classification": "D_EXCLUDED",
+      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED",
+      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
+      "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
       "source_id": "irds-codesearchnet",
       "source_url": "https://huggingface.co/datasets/irds/codesearchnet",
-      "status_current": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE",
-      "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
-      "recommended_class": "D",
-      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
-      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED"
+      "status_current": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE"
     },
     {
+      "classification": "D_EXCLUDED",
+      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED",
+      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
+      "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark under GPL-3.0. These licenses do not categorically prohibit commercial use, but impose copyleft obligations. Do not treat either as permissively licensed or merge into the standard corpus; retain as separate copyleft-review candidates pending exact repository revision, notices, source-file scope, and legal review of AXYRON's intended training and weight distribution.",
       "source_id": "owasp-benchmark-java-python",
       "source_url": "https://github.com/OWASP-Benchmark",
-      "status_current": "COPyleft_REVIEW_REQUIRED_NOT_AUTOMATICALLY_PROHIBITED",
-      "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark under GPL-3.0. These licenses do not categorically prohibit commercial use, but impose copyleft obligations. Do not treat either as permissively licensed or merge into the standard corpus; retain as separate copyleft-review candidates pending exact repository revision, notices, source-file scope, and legal review of AXYRON's intended training and weight distribution.",
-      "recommended_class": "D",
-      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
-      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED"
+      "status_current": "COPyleft_REVIEW_REQUIRED_NOT_AUTOMATICALLY_PROHIBITED"
     },
     {
+      "classification": "D_EXCLUDED",
+      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED",
+      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
+      "reason": "Dataset declares CC BY-NC-SA 4.0. Non-commercial and share-alike terms are incompatible with the current proprietary/commercial AXYRON corpus policy.",
       "source_id": "securecode-cc-by-nc-sa",
       "source_url": "https://huggingface.co/datasets/scthornton/securecode",
-      "status_current": "EXCLUDED_NONCOMMERCIAL_SHAREALIKE_LICENSE_INCOMPATIBLE",
-      "reason": "Dataset declares CC BY-NC-SA 4.0. Non-commercial and share-alike terms are incompatible with the current proprietary/commercial AXYRON corpus policy.",
-      "recommended_class": "D",
-      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
-      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED"
+      "status_current": "EXCLUDED_NONCOMMERCIAL_SHAREALIKE_LICENSE_INCOMPATIBLE"
     },
     {
+      "classification": "D_EXCLUDED",
+      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED",
+      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
+      "reason": "Although the publisher declares CC-BY-4.0 for data and MIT for code, the dataset states that its analysis layer was generated with Google Gemini via Vertex AI and passes through Google's Service Specific Terms restricting use of model output to create or improve models similar to a Google model. Excluded from AXYRON model training pending a separate legal/compatibility review; do not acquire or train on it.",
       "source_id": "patchwork-cve",
       "source_url": "https://github.com/TayR-D/patchwork-cve",
-      "status_current": "EXCLUDED_THIRD_PARTY_MODEL_OUTPUT_TERMS_CONFLICT",
-      "reason": "Although the publisher declares CC-BY-4.0 for data and MIT for code, the dataset states that its analysis layer was generated with Google Gemini via Vertex AI and passes through Google's Service Specific Terms restricting use of model output to create or improve models similar to a Google model. Excluded from AXYRON model training pending a separate legal/compatibility review; do not acquire or train on it.",
-      "recommended_class": "D",
-      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
-      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED"
+      "status_current": "EXCLUDED_THIRD_PARTY_MODEL_OUTPUT_TERMS_CONFLICT"
     },
     {
+      "classification": "D_EXCLUDED",
+      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED",
+      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
+      "reason": "The publisher explicitly states that mined repositories have different licenses and users are responsible for licensing issues. No blanket license clears all source code/patches for proprietary model training.",
       "source_id": "morefixes-cve-fix-commits",
       "source_url": "https://zenodo.org/records/11110595",
-      "status_current": "EXCLUDED_FROM_BULK_INGESTION_PER_REPOSITORY_LICENSE_CLEARANCE_REQUIRED",
-      "reason": "The publisher explicitly states that mined repositories have different licenses and users are responsible for licensing issues. No blanket license clears all source code/patches for proprietary model training.",
-      "recommended_class": "D",
-      "owner_decision": "EXCLUDED_PENDING_REVIEW_IF_EVIDENCE_CHANGES",
-      "owner_authorization_reference": "NOT_APPLICABLE_WHILE_EXCLUDED"
+      "status_current": "EXCLUDED_FROM_BULK_INGESTION_PER_REPOSITORY_LICENSE_CLEARANCE_REQUIRED"
+    }
+  ],
+  "prioritized_for_incorporation_if_authorized": [
+    {
+      "attribution": "not_required_by_cc0_but_retain_provenance_no_endorsement",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "final_official_snapshot_review_pending",
+        "defensive_metadata_only_scope"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "allowed_for_kev_data_under_cc0_with_limits",
+      "evidence_summary": "Official KEV license file states CC0 1.0 for KEV database with third-party link/seal limitations; staged JSON snapshot exists with hash but owner authorization and final acquisition review pending.",
+      "recommended_priority": 1,
+      "redistribution": "allowed_for_kev_data_subject_to_third_party_content_limits",
+      "source_id": "cisa-kev"
+    },
+    {
+      "attribution": "preserve_psf_notices_and_provenance",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "no_pinned_commit_snapshot",
+        "no_file_level_scope_inventory",
+        "staged_candidate_not_approved"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "potentially_allowed_in_scope_with_conditions",
+      "evidence_summary": "Primary license page confirms PSF-2.0 and 0BSD for Doc examples/recipes from Python 3.8.6 onward; scope is limited and requires immutable commit/file-level notice inventory.",
+      "recommended_priority": 2,
+      "redistribution": "in_scope_permissive_but_third_party_files_excluded",
+      "source_id": "python-docs-examples"
+    },
+    {
+      "attribution": "retain_mit_notice_and_citation",
+      "blocking_for_incorporation": [
+        "no_owner_authorization_reference",
+        "no_pinned_dataset_revision",
+        "eval_split_must_remain_out_of_training"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "allowed_under_mit_with_notice",
+      "evidence_summary": "HF dataset card states MIT license for GSM8K main/socratic configs with train/test splits; staged train/eval candidates exist but immutable revision pin, split contamination plan and owner authorization pending.",
+      "recommended_priority": 3,
+      "redistribution": "allowed_under_mit",
+      "source_id": "openai-gsm8k"
+    },
+    {
+      "attribution": "cc_by_for_prose_bsd_notice_for_code",
+      "blocking_for_incorporation": [
+        "no_pinned_snapshot",
+        "no_file_level_inventory",
+        "third_party_assets_excluded",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "potentially_allowed_in_scope_with_notices",
+      "evidence_summary": "go.dev/copyright states site content CC BY 4.0 and code BSD-style (with exceptions); usable only with file-level scope inventory and third-party exclusions.",
+      "recommended_priority": 4,
+      "redistribution": "potentially_allowed_in_scope",
+      "source_id": "go-official-docs-examples"
+    },
+    {
+      "attribution": "retain_applicable_copyright_license_notices",
+      "blocking_for_incorporation": [
+        "no_pinned_commit_snapshot",
+        "no_file_level_third_party_inventory",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "allowed_under_apache2_or_mit_with_notices",
+      "evidence_summary": "rust-lang/book COPYRIGHT declares Apache-2.0 OR MIT; repository-level dual license evidenced but file-level/third-party assets must be inventoried and pinned.",
+      "recommended_priority": 4,
+      "redistribution": "allowed_under_apache2_or_mit_subject_to_third_party_review",
+      "source_id": "rust-book-official"
+    },
+    {
+      "attribution": "retain_license_notice_and_notice_file_if_any",
+      "blocking_for_incorporation": [
+        "gated_access_owner_acceptance_required",
+        "no_staged_snapshot_acquired",
+        "generated_data_quality_review_required",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "potentially_allowed_under_apache2_after_gated_access_review",
+      "evidence_summary": "Dataset card declares Apache-2.0 at pinned revision 1cd330c but access is gated and owner must accept terms; quality/generated content and split isolation require review.",
+      "recommended_priority": 5,
+      "redistribution": "potentially_allowed_under_apache2_subject_to_gated_terms",
+      "source_id": "pysecpatch-72k"
+    },
+    {
+      "attribution": "retain_mit_and_third_party_notices",
+      "blocking_for_incorporation": [
+        "partial_truncated_inventory",
+        "no_complete_file_level_notice_review",
+        "excluded_paths_not_cleared",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "potentially_allowed_for_in_scope_mit_code",
+      "evidence_summary": "Pinned commit LICENSE is MIT for repository code but tree inventory was truncated/partial and third-party/CLI/fixtures/docs/generated material must be excluded; only reviewed first-party .ql/.qll eligible.",
+      "recommended_priority": 7,
+      "redistribution": "potentially_allowed_for_in_scope_mit_code_only",
+      "source_id": "github-codeql-query-source"
+    },
+    {
+      "attribution": "per_row_upstream_notices_required",
+      "blocking_for_incorporation": [
+        "mixed_licenses_per_row",
+        "no_row_level_clearance",
+        "no_immutable_filtered_snapshot",
+        "no_owner_authorization"
+      ],
+      "classification": "C_PENDING_HUMAN_AUTHORIZATION",
+      "commercial_use": "mixed_not_cleared",
+      "evidence_summary": "LICENSE.md shows mixed per-row/config licensing; NF-UQ-NIDS-v2 non-commercial, GPL/copyrighted/restricted components and per-row upstream rights require filtering and review.",
+      "recommended_priority": 6,
+      "redistribution": "mixed_restricted",
+      "source_id": "cyberset-code-filtered"
+    },
+    {
+      "attribution": "unresolved_per_tier",
+      "blocking_for_incorporation": [
+        "upstream_rights_unresolved",
+        "no_immutable_revision",
+        "no_per_record_license_clearance",
+        "no_owner_authorization"
+      ],
+      "classification": "C_BLOCKED_PENDING_RIGHTS_RESOLUTION",
+      "commercial_use": "not_cleared_upstream",
+      "evidence_summary": "Dataset-level Apache-2.0 declared but upstream source tiers (BigVul/PrimeVul/enriched) have unresolved rights/provenance; no immutable revision pin or per-record clearance.",
+      "recommended_priority": 9,
+      "redistribution": "not_cleared_upstream",
+      "source_id": "code-security-vulnerability-dataset"
     }
   ]
 }

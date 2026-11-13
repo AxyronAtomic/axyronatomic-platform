@@ -1056,3 +1056,14 @@ The audit records **10620 candidate records with missing human approval** across
 | Final evaluation and HF weight release | **0% / not started** |
 
 The existing five-step `configs/training_axyron_first_training_v1.json` remains a synthetic fixture configuration (`is_production_corpus=false`); it is not the production training launcher. The production corpus/approval-bound manifest and its independent rights-evidence verification remain required. No test was executed, no instance/volume was provisioned, no money was spent, and no training or upload occurred.
+
+## Addendum — preparación material 2026-11-13 (sin entrenamiento, sin gasto)
+
+- **Corpus/fuentes:** `data/domain/sources.registry.json` mantiene `sources: []` (0 aprobadas). Las 9 fuentes candidatas (C) fueron revisadas con evidencia primaria pública y campos verificables añadidos (procedencia/licencia, uso comercial, atribución, redistribución/restricciones, evidencia, fecha y `human_authorization_required`). `data/domain/reviews/source_review_2026-11-13.json` y `source_decision_packages_2026-11-13.json` actualizados con clasificación/priorización condicionada a autorización; **ninguna fuente marcada como aprobada**. No se descargó/incorporó contenido con licencia/procedencia no resuelta.
+- **Tokenizer (preparación):** `tokenizer_cli.py` reforzado para exigir verificación de manifiesto/hash, gate de documentos train-only, trazabilidad por split/fuentes, bloqueo de candidatos C/excluidos D y ausencia de uso de validation/test en entrenamiento; sidecar registra versión/formato, hashes, configuración, conteos, procedencia y gate. Pruebas unitarias añadidas en `tests/model-native/test_corpus_tokenizer_gates.py` (manifest manipulado, fuente no aprobada, leakage de validation/test en sidecar). No se construyó tokenizer definitivo.
+- **Notebook oficial:** creado `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` con preparación, validación de corpus, tokenizer, configuración canónica, requisitos hardware, inicialización aleatoria, entrenamiento, evaluación y publicación; celdas sensibles bloqueadas por defecto y sin ejecución.
+- **OnlineGPU docs:** `ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md` y `ONLINEGPU_FIRST_TRAINING_RUNBOOK.md` actualizados con requisitos de arquitectura canónica (108,040,704 total / 70,291,968 activos), VRAM/RAM/CPU/almacenamiento, dependencias, BF16, estrategia de memoria, persistencia/recuperación, seguridad/transferencia y estimación de coste, distinguiendo **estimaciones** de **mediciones reales** (no medidas). Sin aprovisionamiento/alquiler de GPU.
+- **Configuración canónica:** `configs/training_axyron_first_real_training_v1.json` **sin cambios**.
+
+**Estado de bloqueos reales:** 0 fuentes aprobadas, corpus real no construido, tokenizer definitivo no generado, hardware OnlineGPU no medido/aprovisionado, ejecución antes de 2026-12-01 y sin autorización del propietario bloqueada.
+

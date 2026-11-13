@@ -3,7 +3,7 @@
 **Status:** preparation in progress; no GPU instance or persistent volume has been provisioned.
 **Provider:** OnlineGPU (manual console + SSH; no provider API provisioning implemented).
 **Model:** AxyronAtomic-v1.0-APEX-AEE
-**Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
+**Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (publication locked)
 **Training window:** no earlier than 2026-12-01, and only after a separate explicit owner authorization.
 
 ## 1. Binding decisions
@@ -14,16 +14,33 @@
 - The HF repository above is the only intended model destination. Changing the destination does not authorize uploading weights.
 - No account funding, credit purchase, instance launch, storage purchase, dataset upload, training execution, deployment, or model publication is authorized by this runbook.
 
-## 2. Findings that must be closed before launch
+## 2. Canonical architecture and resource requirements (estimates unless measured)
+
+Canonical config: `configs/training_axyron_first_real_training_v1.json` (`first_training_moe`, 12L, d_model 512, 8 heads/4 KV, d_ff 1024 SwiGLU, 4 routed + 1 shared experts, top-2, vocab 8192, ctx 512, BF16, grad checkpointing, seed 7, random init). Declared accounting: **108,040,704 total / 70,291,968 active params/token**. **No parameter or architecture changes.**
+
+| Item | Estimate (planning) | Measured |
+|---|---|---|
+| VRAM | >=16 GB candidate class for attempt (RTX A4000 16 GB provisional); actual fit unknown for BF16 + activations/optimizer/checkpoints at ctx 512, batch 1, accum 4 | **No** (preflight/memory estimate/peak required) |
+| System RAM | >=32 GB recommended (>=64 GB preferred margin) for environment, verification and overhead | **No** |
+| CPU | >=8 vCPU recommended for prep/verification overhead; tokenizer built on VPS CPU | **No** |
+| Storage | Persistent `/mnt/vol` sized for approved corpus + tokenizer + checkpoints/logs/metadata with margin; exact size corpus-dependent | **No** |
+| Dependencies | Linux, NVIDIA driver/CUDA/PyTorch compatible stack, Python deps for `training/native`, hash/git tools; pinned versions recorded | **No** |
+| BF16 | Native CUDA BF16 support required (preflight fail-closed) | **No** |
+| Memory strategy | BF16, grad checkpointing, batch 1, grad accum 4, streaming, periodic eval/checkpoint; no silent offload/reduction | Configured only |
+| Persistence/recovery | Durable artifacts on `/mnt/vol`, hash-verified transfer, strict resume from newest verified checkpoint | **No** |
+| Security/transfer | SSH keys, no secrets in repo/logs, encrypted transfer channels where applicable, least privilege, artifact hash verification | **No** |
+| Cost | Provider-published estimate only (e.g. A4000 on-demand ~USD 0.05/GPU-h, 2026-11-13 review) + storage/fees; actual cost requires approved quote/duration/cap | **No spend** |
+
+## 3. Findings that must be closed before launch
 
 | Finding | Current evidence | Required closure |
 |---|---|---|
-| Production data rights | `data/domain/sources.registry.json` has `sources: []`; zero approved sources | Approve exact sources with training + commercial use, cleared rights review, evidence URLs, and authorization references; preserve per-record source/license/authorization match |
-| Production corpus | Existing `configs/training_axyron_first_training_v1.json` points to a synthetic fixture and explicitly marks it non-production | Build a separate real corpus from approved sources; deduplicate, split, hash, verify provenance and prevent train/validation/test leakage |
-| First-run architecture mismatch | Resolved in code: `first_training_moe` profile now matches the declared 4-layer MoE config | Keep the profile/config alignment test; do not substitute the dense `small_model` preset |
-| Hardware fit | RTX A4000 16 GB is only a provisional candidate; no measured preflight exists | Check the exact GPU SKU and available VRAM in OnlineGPU; run native memory estimate and hardware preflight; stop if it does not fit |
+| Production data rights | `data/domain/sources.registry.json` has `sources: []`; 9 candidates pending (C), 5 excluded (D); no approved sources | Approve exact sources with training + commercial use, cleared rights review, evidence URLs, immutable snapshots and authorization references; preserve per-record source/license/authorization match |
+| Production corpus | No approved real corpus/manifest for production | Build a separate real corpus from approved sources; deduplicate, split, hash, verify provenance and prevent train/validation/test leakage |
+| Tokenizer readiness | Build/verify CLI enforces train-only + manifest/source gates when registry provided; no approved train corpus available | Prepare tokenizer on VPS CPU from approved train split only (vocab 8192 target), record hash/version/config/provenance in sidecar |
+| Hardware fit | RTX A4000 16 GB provisional candidate; no measured preflight exists | Check exact GPU SKU/VRAM in OnlineGPU; run native memory estimate and hardware preflight; stop if it does not fit |
 | Provider integration | `providers.py` creates a declarative SSH plan only; `api_integration=manual_console_and_ssh_no_api_calls` | Provision manually only after approval; verify SSH, CUDA, driver/PyTorch compatibility and durable volume mount |
-| Checkpoint durability | Trainer writes generation-based checkpoints; provider policy requires persistent storage | Verify write/read/hash/resume against `/mnt/vol` before the first paid training job |
+| Checkpoint durability | Trainer writes generation-based checkpoints; provider policy requires persistent storage | Verify write/read/hash/resume against `/mnt/vol` before first paid training job |
 | Release destination | Main training config identifies `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` and `release_authorized=false` | Recheck every release script/metadata before any later publication; never publish without separate approval |
 
 ## 3. Preparation sequence (no paid compute)

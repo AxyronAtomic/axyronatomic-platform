@@ -56,9 +56,19 @@
       "license_evidence_url": "https://docs.python.org/3/license.html",
       "provenance_policy": "Pin an exact CPython commit; retain source file path and copyright notices.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://docs.python.org/3/license.html",
+        "https://github.com/python/cpython/blob/main/Doc/license.rst"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "0BSD is permissive and allows commercial use; PSF-2.0 is permissive but scope must be limited to Doc examples/recipes from Python 3.8.6 onward. Commercial use not approved until file-level scope is verified.",
+      "attribution_requirements_evidence": "Retain PSF copyright/license notices where applicable; 0BSD has no attribution requirement but provenance and notices should be preserved.",
+      "redistribution_restrictions_evidence": "No blanket redistribution restriction stated for covered examples; redistribution of unreviewed CPython files or third-party incorporated material is not cleared.",
+      "human_authorization_required": true,
       "constraints": [
         "Only documentation examples and recipes within the documented dual-license scope.",
-        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software."
+        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software.",
+        "Requires immutable commit pin, file inventory, notice capture and owner authorization reference before corpus use."
       ],
       "audit_status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING"
     },
@@ -71,6 +81,15 @@
       "license_evidence_url": "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
       "provenance_policy": "Pin dataset revision; require row source_license plus upstream repository URL and upstream license evidence; allow only individually cleared MIT/CC-BY-4.0/public-domain records.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
+        "https://huggingface.co/datasets/mvd001/cyberset"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Mixed: some components/per-row licenses may allow commercial use (e.g. MIT/CC-BY-4.0/public-domain where verified) but NF-UQ-NIDS-v2 is explicitly non-commercial and GPL components require separate copyleft review. No commercial clearance at dataset level.",
+      "attribution_requirements_evidence": "Attribution/preservation obligations vary by upstream source and row license; must retain source_license, upstream notices and citations per included record.",
+      "redistribution_restrictions_evidence": "Redistribution restrictions vary; restricted indexes may contain only IDs/hashes/labels, NF-UQ-NIDS-v2 is restricted, and upstream project licenses govern functions/code content.",
+      "human_authorization_required": true,
       "constraints": [
         "Do not ingest aggregate dataset or aggregate net_flow config blindly; filter by exact config and row-level source_license.",
         "Exclude NF-UQ-NIDS-v2 and all non-commercial/research-only material from the proprietary/commercial corpus unless separate written permission is obtained.",
@@ -86,15 +105,25 @@
       "domain": "cybersecurity_defensive",
       "dataset": "CISA Known Exploited Vulnerabilities catalog",
       "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
-      "license": "CC0-1.0 (verify current official terms at acquisition)",
-      "license_evidence_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "license": "CC0-1.0",
+      "license_evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
       "provenance_policy": "Pin acquisition date and SHA-256 of downloaded official JSON; preserve CVE IDs and source references.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+        "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "CC0 1.0 waiver/fallback license allows commercial use of the KEV database data to the extent permitted; third-party links remain under third-party terms.",
+      "attribution_requirements_evidence": "No legal attribution requirement under CC0, but provenance/CISA source reference should be retained for traceability; use of CISA/DHS seals/logos is not authorized.",
+      "redistribution_restrictions_evidence": "No redistribution restriction stated for KEV data itself; do not imply CISA/DHS endorsement and do not redistribute third-party linked content as CISA-cleared.",
+      "human_authorization_required": true,
       "constraints": [
         "Defensive vulnerability metadata only; does not replace secure-code examples or expert-authored mitigations.",
-        "Recheck current terms and official download format before acquisition."
+        "Acquire only official JSON snapshot with exact timestamp/SHA-256 and preserve CVE/source references.",
+        "Requires owner authorization reference and final snapshot review before corpus use."
       ],
-      "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_ACQUISITION_PENDING"
+      "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_AND_OWNER_AUTHORIZATION_PENDING"
     },
     {
       "id": "openai-gsm8k",
@@ -102,12 +131,23 @@
       "dataset": "GSM8K main configuration",
       "source_url": "https://huggingface.co/datasets/openai/gsm8k",
       "license": "MIT",
-      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k",
+      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
       "provenance_policy": "Pin dataset revision and split; retain original question/answer identifiers and citation.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
+        "https://huggingface.co/datasets/openai/gsm8k",
+        "https://github.com/openai/grade-school-math"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Dataset card states MIT License; MIT generally permits commercial use subject to copyright and license notice preservation.",
+      "attribution_requirements_evidence": "Preserve MIT license notice/copyright and retain dataset citation/provenance.",
+      "redistribution_restrictions_evidence": "No additional redistribution restriction evidenced beyond MIT terms; benchmark contamination controls required for evaluation splits.",
+      "human_authorization_required": true,
       "constraints": [
         "Narrow grade-school mathematics coverage; only a small reasoning baseline, not a complete advanced-reasoning corpus.",
-        "Keep benchmark evaluation records separate from training records to prevent contamination."
+        "Keep benchmark evaluation records separate from training records to prevent contamination.",
+        "Requires immutable revision pin, split plan, license file capture and owner authorization reference before corpus use."
       ],
       "audit_status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING"
     },
@@ -121,6 +161,16 @@
       "license_evidence_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE",
       "provenance_policy": "Pin the immutable Hugging Face dataset revision and preserve dataset config, split, record ID, family, CWE, source_license, file SHA-256, and exact row provenance. Acquire only after the account owner accepts the dataset access conditions and verifies their scope.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/README.md",
+        "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Apache-2.0 generally permits commercial use if LICENSE/NOTICE conditions are satisfied, but dataset is gated and license file/terms at pinned revision must be owner-reviewed before any acquisition/use.",
+      "attribution_requirements_evidence": "Apache-2.0 requires retention of copyright, license and NOTICE information as applicable; exact pinned LICENSE/NOTICE must be captured.",
+      "redistribution_restrictions_evidence": "No additional redistribution restriction evidenced beyond Apache-2.0/gated access terms; access conditions may limit acquisition and require owner acceptance.",
+      "human_authorization_required": true,
       "constraints": [
         "Gated dataset: owner must personally review and accept Hugging Face access conditions before any file access or acquisition.",
         "Apache-2.0 is declared by the dataset card; retain the exact LICENSE file and verify it at the pinned revision before any use.",
@@ -140,6 +190,15 @@
       "license_evidence_url": "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
       "provenance_policy": "Before acquisition, pin exact dataset commit and inspect every source tier; require upstream license and redistribution/derivative-training clearance per row; preserve source, split, record ID, code hash, and label provenance.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset",
+        "https://huggingface.co/datasets/ayshajavd/code-security-vulnerability-dataset/blob/main/README.md"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Dataset-level Apache-2.0 declaration may allow commercial use of dataset packaging if valid, but upstream code/source tiers (e.g. BigVul/PrimeVul-derived content) are not cleared; commercial use cannot be assumed.",
+      "attribution_requirements_evidence": "If Apache-2.0 applies, copyright/license/NOTICE obligations apply; upstream source attribution and license notices must be preserved per tier/row.",
+      "redistribution_restrictions_evidence": "Redistribution/derivative-use rights unresolved at upstream record level; blanket redistribution for training corpus is not cleared.",
+      "human_authorization_required": true,
       "constraints": [
         "Dataset card reports 175,419 samples and train/validation/test splits, with source tiers including BigVul and enriched BigVul/PrimeVul.",
         "Do not treat the dataset-level Apache-2.0 label as proof that all upstream code is relicensed or cleared.",
@@ -157,10 +216,21 @@
       "license_evidence_url": "https://go.dev/copyright",
       "provenance_policy": "Pin exact go.dev documentation snapshot and golang/go commit; distinguish prose from code; retain CC BY attribution and BSD notices; preserve per-file paths and hashes.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://go.dev/copyright",
+        "https://go.dev/doc/",
+        "https://go.dev/LICENSE"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "go.dev copyright states site contents under CC BY 4.0 and code under BSD-style license (except noted); both generally permit commercial use with required notices/attribution, subject to file-level scope and third-party exclusions.",
+      "attribution_requirements_evidence": "CC BY 4.0 requires attribution for prose; BSD-style license requires copyright/license notice retention for code.",
+      "redistribution_restrictions_evidence": "No blanket restriction for in-scope first-party material evidenced; third-party content, logos/images, and separately licensed materials are excluded until cleared.",
+      "human_authorization_required": true,
       "constraints": [
         "Use only official first-party material with clear scope.",
         "Exclude images, third-party examples, external links, vendored dependencies, and files with separate notices unless independently cleared.",
-        "Do not infer that the whole website or every repository asset has the same license."
+        "Do not infer that the whole website or every repository asset has the same license.",
+        "Requires immutable snapshot/commit pin, file-level inventory, and owner authorization reference before corpus use."
       ],
       "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING"
     },
@@ -173,10 +243,21 @@
       "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
       "provenance_policy": "Pin immutable commit; retain LICENSE-APACHE, LICENSE-MIT, COPYRIGHT; inventory per-file notices and third-party assets; preserve source paths and hashes.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
+        "https://github.com/rust-lang/book/blob/main/LICENSE-MIT",
+        "https://github.com/rust-lang/book/blob/main/LICENSE-APACHE"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Repository COPYRIGHT declares dual licensing under Apache-2.0 or MIT at user's option; both generally permit commercial use with applicable notice obligations.",
+      "attribution_requirements_evidence": "Must retain applicable copyright and license notices (MIT and/or Apache-2.0) and preserve NOTICE/COPYRIGHT context where relevant.",
+      "redistribution_restrictions_evidence": "No blanket redistribution restriction evidenced for repository-licensed material; third-party assets/excerpts and separately licensed files require individual clearance.",
+      "human_authorization_required": true,
       "constraints": [
         "Repository declares Apache-2.0 or MIT; retain applicable license and attribution notices.",
         "Exclude third-party logos, images, embedded excerpts, and separately licensed material unless individually cleared.",
-        "Do not generalize repository-level licensing to external links or third-party dependencies."
+        "Do not generalize repository-level licensing to external links or third-party dependencies.",
+        "Requires immutable commit pin, file-level/third-party inventory, and owner authorization reference before corpus use."
       ],
       "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING"
     },
@@ -189,6 +270,16 @@
       "license_evidence_url": "https://github.com/github/codeql/blob/main/LICENSE",
       "provenance_policy": "Pin commit d23bbc4ea27bef2931b40b27158be4aca7694534; preserve LICENSE/README blob SHAs; use only individually inspected first-party .ql/.qll blobs after complete non-truncated tree inventory, path/content notice review, and hash capture. Exclude CLI/engine, vendor, third-party, generated, test fixtures, docs examples unless separately cleared.",
       "status": "CANDIDATE_NOT_APPROVED",
+      "evidence_primary": [
+        "https://github.com/github/codeql/blob/main/LICENSE",
+        "https://github.com/github/codeql/blob/main/README.md",
+        "https://github.com/github/codeql/tree/d23bbc4ea27bef2931b40b27158be4aca7694534"
+      ],
+      "evidence_reviewed_at": "2026-11-13",
+      "commercial_use_evidence": "Repository LICENSE is MIT for code in repository, generally permitting commercial use with notice retention; CLI/engine and third-party components may have separate terms and are excluded pending review.",
+      "attribution_requirements_evidence": "MIT requires retention of copyright and license notice; per-file third-party notices must also be preserved where present.",
+      "redistribution_restrictions_evidence": "No blanket restriction evidenced for in-scope MIT repository code, but excluded components (CLI/engine, third-party, generated, fixtures, docs examples as noted) are not cleared for redistribution/training inclusion.",
+      "human_authorization_required": true,
       "constraints": [
         "Repository README states code in this repository is MIT; CodeQL CLI/engine is hosted separately and licensed separately.",
         "Limit initial scope to first-party query/library source files with verified coverage.",
