@@ -1,0 +1,80 @@
+{
+  "acquisition_public_no_gated_terms": true,
+  "attribution_obligations": "Must retain applicable copyright and license notices (MIT and/or Apache-2.0) and preserve NOTICE/COPYRIGHT context where relevant.",
+  "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING",
+  "blocking_for_incorporation": [
+    "no_pinned_commit_snapshot",
+    "no_file_level_third_party_inventory",
+    "no_owner_authorization"
+  ],
+  "commercial_restrictions": "Repository COPYRIGHT declares dual licensing under Apache-2.0 or MIT at user's option; both generally permit commercial use with applicable notice obligations.",
+  "constraints": [
+    "Repository declares Apache-2.0 or MIT; retain applicable license and attribution notices.",
+    "Exclude third-party logos, images, embedded excerpts, and separately licensed material unless individually cleared.",
+    "Do not generalize repository-level licensing to external links or third-party dependencies.",
+    "Requires immutable commit pin, file-level/third-party inventory, and owner authorization reference before corpus use."
+  ],
+  "current_status": "CANDIDATE_NOT_APPROVED",
+  "dataset": "The Rust Programming Language official book",
+  "decision_separation": {
+    "legal_approval": "PENDING - requires qualified legal/rights review of exact snapshot, scope and terms",
+    "owner_authorization": "PENDING - explicit owner authorization reference required before any approved incorporation/training use",
+    "technical_approval": "PENDING - requires verified inventory, hashes, filters, dedup/leakage checks and quality review"
+  },
+  "evidence_primary": [
+    "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
+    "https://github.com/rust-lang/book/blob/main/LICENSE-MIT",
+    "https://github.com/rust-lang/book/blob/main/LICENSE-APACHE"
+  ],
+  "evidence_reviewed_at": "2026-11-13",
+  "file_inventory": [
+    {
+      "notes": "No staged snapshot prepared; requires commit pin and per-file/third-party asset inventory with hashes.",
+      "path": "PENDING",
+      "role": "source_file_level_inventory"
+    }
+  ],
+  "format": "axyron-source-approval-package-v1",
+  "generated_at": "2026-11-13",
+  "incorporation_recommendation": "CANDIDATE_FOR_OWNER_AUTHORIZATION (conditional). Clear dual-license evidence at repo level; authorize only with pinned commit, inventory and third-party review.",
+  "legal_risks": [
+    "Third-party assets under different terms",
+    "Failure to retain applicable MIT/Apache-2.0 notices",
+    "Over-broad inclusion of external dependencies/links"
+  ],
+  "license": "Apache-2.0 OR MIT (repository-level declaration)",
+  "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
+  "license_scope_exact": "Apache-2.0 OR MIT (repository-level declaration) | scope: DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING",
+  "no_automatic_approval": true,
+  "official_provenance": "The Rust Programming Language book (official rust-lang/book repository).",
+  "owner_conditions_required": [
+    "Approve exact commit and file/asset inventory",
+    "Choose/record notice-retention approach for dual license",
+    "Record owner authorization reference",
+    "Accept exclusion of uncleared third-party materials"
+  ],
+  "proposed_snapshot_or_commit": {
+    "commit": "PENDING_EXACT_PIN",
+    "immutable_reference": "Exact immutable commit SHA of rust-lang/book; not pinned",
+    "type": "git_commit_pinned"
+  },
+  "redistribution_restrictions": "No blanket redistribution restriction evidenced for repository-licensed material; third-party assets/excerpts and separately licensed files require individual clearance.",
+  "source_id": "rust-book-official",
+  "source_url": "https://github.com/rust-lang/book",
+  "specialty_utility": {
+    "advanced_reasoning": "medium",
+    "autonomous_evolution": "low",
+    "cybersecurity_defensive": "low",
+    "software_engineering": "high"
+  },
+  "staged_artifacts_present": false,
+  "technical_risks": [
+    "No staged artifacts yet",
+    "Need extraction/cleaning for book structure",
+    "Potential non-code prose dominance depending on selection"
+  ],
+  "technically_preparable_now": true,
+  "third_party_components": [
+    "Third-party logos/images/embedded excerpts or separately licensed material must be individually cleared."
+  ]
+}

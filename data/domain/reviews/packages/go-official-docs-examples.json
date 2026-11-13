@@ -1,0 +1,80 @@
+{
+  "acquisition_public_no_gated_terms": true,
+  "attribution_obligations": "CC BY 4.0 requires attribution for prose; BSD-style license requires copyright/license notice retention for code.",
+  "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING",
+  "blocking_for_incorporation": [
+    "no_pinned_snapshot",
+    "no_file_level_inventory",
+    "third_party_assets_excluded",
+    "no_owner_authorization"
+  ],
+  "commercial_restrictions": "go.dev copyright states site contents under CC BY 4.0 and code under BSD-style license (except noted); both generally permit commercial use with required notices/attribution, subject to file-level scope and third-party exclusions.",
+  "constraints": [
+    "Use only official first-party material with clear scope.",
+    "Exclude images, third-party examples, external links, vendored dependencies, and files with separate notices unless independently cleared.",
+    "Do not infer that the whole website or every repository asset has the same license.",
+    "Requires immutable snapshot/commit pin, file-level inventory, and owner authorization reference before corpus use."
+  ],
+  "current_status": "CANDIDATE_NOT_APPROVED",
+  "dataset": "Official Go documentation prose and code examples",
+  "decision_separation": {
+    "legal_approval": "PENDING - requires qualified legal/rights review of exact snapshot, scope and terms",
+    "owner_authorization": "PENDING - explicit owner authorization reference required before any approved incorporation/training use",
+    "technical_approval": "PENDING - requires verified inventory, hashes, filters, dedup/leakage checks and quality review"
+  },
+  "evidence_primary": [
+    "https://go.dev/copyright",
+    "https://go.dev/doc/",
+    "https://go.dev/LICENSE"
+  ],
+  "evidence_reviewed_at": "2026-11-13",
+  "file_inventory": [
+    {
+      "notes": "No staged snapshot prepared; requires selection and inventory of first-party prose/code files with per-file license classification.",
+      "path": "PENDING",
+      "role": "source_file_level_inventory"
+    }
+  ],
+  "format": "axyron-source-approval-package-v1",
+  "generated_at": "2026-11-13",
+  "incorporation_recommendation": "CANDIDATE_FOR_OWNER_AUTHORIZATION (conditional). Valuable official SE source but requires snapshot pinning and file-level license inventory before any acquisition into corpus.",
+  "legal_risks": [
+    "Mixing CC-BY prose and BSD-style code without per-file tracking",
+    "Including third-party/separately licensed assets",
+    "Assuming whole site/repo license uniformity"
+  ],
+  "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
+  "license_evidence_url": "https://go.dev/copyright",
+  "license_scope_exact": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements) | scope: OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING",
+  "no_automatic_approval": true,
+  "official_provenance": "Official Go website/documentation and Go project materials (go.dev; golang/go where applicable).",
+  "owner_conditions_required": [
+    "Approve exact snapshot/commit scope and file inventory",
+    "Accept exclusion of third-party/non-cleared materials",
+    "Record owner authorization reference and attribution plan (CC BY + BSD notices)"
+  ],
+  "proposed_snapshot_or_commit": {
+    "commit": "PENDING_EXACT_PIN",
+    "immutable_reference": "Exact go.dev snapshot timestamp/hash and/or golang/go commit for selected materials; not pinned",
+    "type": "website_snapshot_and_or_git_commit_pinned"
+  },
+  "redistribution_restrictions": "No blanket restriction for in-scope first-party material evidenced; third-party content, logos/images, and separately licensed materials are excluded until cleared.",
+  "source_id": "go-official-docs-examples",
+  "source_url": "https://go.dev/doc/",
+  "specialty_utility": {
+    "advanced_reasoning": "medium",
+    "autonomous_evolution": "low",
+    "cybersecurity_defensive": "low",
+    "software_engineering": "high"
+  },
+  "staged_artifacts_present": false,
+  "technical_risks": [
+    "No staged artifacts yet",
+    "Extraction scope definition needed (docs/examples only)",
+    "Attribution bookkeeping for CC-BY content"
+  ],
+  "technically_preparable_now": true,
+  "third_party_components": [
+    "Images, logos, external links, vendored deps, third-party examples and separately licensed materials must be excluded unless cleared."
+  ]
+}

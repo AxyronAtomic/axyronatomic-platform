@@ -1,0 +1,17 @@
+{
+  "domain": "cybersecurity_defensive",
+  "format": "axyron-corpus-domain-partition-v1",
+  "generated_at": "2026-11-13",
+  "partitions": [
+    "train",
+    "validation",
+    "test"
+  ],
+  "rules": [
+    "only APPROVED sources with owner authorization and verified snapshot hashes",
+    "no train/validation/test duplicates or leakage",
+    "test/validation never used for training or tokenizer",
+    "all records require provenance, license, authorization, source snapshot and content hash"
+  ],
+  "status": "STRUCTURE_PREPARED_NO_APPROVED_DATA"
+}

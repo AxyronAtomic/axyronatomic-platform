@@ -1,0 +1,42 @@
+{
+  "duplicate_detection": [
+    "file_sha256",
+    "normalized_content_sha256"
+  ],
+  "format": "axyron-source-acquisition-procedure-v1",
+  "generated_at": "2026-11-13",
+  "license_evidence": "https://go.dev/copyright",
+  "official_source": "https://go.dev/doc/",
+  "outputs": [
+    "snapshot_record",
+    "file_inventory",
+    "license_scope_report",
+    "candidate_manifest_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "prohibitions": [
+    "no third-party/unclear assets",
+    "no incorporation before approval/authorization"
+  ],
+  "proposed_immutable_snapshot": {
+    "commit": "PENDING_EXACT_PIN",
+    "method": "pin_go_website_snapshot_timestamp_hash_and_or_golang_go_commit_for_selected_files"
+  },
+  "quality_filters": [
+    "first_party_in_scope_only",
+    "license_type_tagged_per_file",
+    "attribution_metadata_present",
+    "third_party_excluded",
+    "dedup_hash"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "go-official-docs-examples",
+  "status": "PREPARED_NOT_EXECUTED_FOR_APPROVED_CORPUS",
+  "steps": [
+    "Define in-scope first-party materials (prose CC-BY 4.0, code BSD-style) and pin immutable snapshot identifiers (URL list + retrieval timestamp + content hashes and/or repo commit).",
+    "Acquire selected files and compute per-file SHA-256 inventory; record content type (prose/code) and license basis.",
+    "Scan for third-party assets, images/logos, external embeds, vendored deps, and separate notices; exclude unless individually cleared.",
+    "Extract candidates with attribution metadata; preserve BSD notices and CC BY attribution requirements in manifests.",
+    "Deduplicate and run quality/PII-secret filters; prepare NOT_APPROVED manifests only."
+  ]
+}

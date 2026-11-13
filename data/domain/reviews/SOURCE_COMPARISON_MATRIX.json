@@ -1,0 +1,133 @@
+{
+  "approved_sources": 0,
+  "format": "axyron-source-comparison-matrix-v1",
+  "generated_at": "2026-11-13",
+  "overall_priority": [
+    {
+      "gated_or_owner_terms": false,
+      "priority": 1,
+      "rationale": "High utility, clear CC0 evidence, staged snapshot/hash present, low legal complexity",
+      "source_id": "cisa-kev",
+      "specialty_utility": {
+        "advanced_reasoning": "medium",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "high",
+        "software_engineering": "medium"
+      },
+      "staged": true,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 2,
+      "rationale": "Official SE examples, permissive scope-limited license, staged candidate; needs pin/inventory",
+      "source_id": "python-docs-examples",
+      "specialty_utility": {
+        "advanced_reasoning": "medium",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "low",
+        "software_engineering": "high"
+      },
+      "staged": true,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 3,
+      "rationale": "Clear MIT evidence and staged train/eval split; narrow but useful reasoning baseline",
+      "source_id": "openai-gsm8k",
+      "specialty_utility": {
+        "advanced_reasoning": "high",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "low",
+        "software_engineering": "low"
+      },
+      "staged": true,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 4,
+      "rationale": "Official SE source with clear license model; needs snapshot/inventory",
+      "source_id": "go-official-docs-examples",
+      "specialty_utility": {
+        "advanced_reasoning": "medium",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "low",
+        "software_engineering": "high"
+      },
+      "staged": false,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 4,
+      "rationale": "Official SE source, dual license clear; needs commit/inventory",
+      "source_id": "rust-book-official",
+      "specialty_utility": {
+        "advanced_reasoning": "medium",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "low",
+        "software_engineering": "high"
+      },
+      "staged": false,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": true,
+      "priority": 6,
+      "rationale": "Potential defensive value but gated + generated-quality review required",
+      "source_id": "pysecpatch-72k",
+      "specialty_utility": {
+        "advanced_reasoning": "low",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "medium",
+        "software_engineering": "medium"
+      },
+      "staged": false,
+      "technically_preparable": false
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 7,
+      "rationale": "Defensive value but inventory truncated and scope review heavy",
+      "source_id": "github-codeql-query-source",
+      "specialty_utility": {
+        "advanced_reasoning": "medium",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "high",
+        "software_engineering": "medium"
+      },
+      "staged": false,
+      "technically_preparable": true
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 8,
+      "rationale": "High curation/legal complexity, mixed per-row rights",
+      "source_id": "cyberset-code-filtered",
+      "specialty_utility": {
+        "advanced_reasoning": "low",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "medium",
+        "software_engineering": "medium"
+      },
+      "staged": false,
+      "technically_preparable": false
+    },
+    {
+      "gated_or_owner_terms": false,
+      "priority": 9,
+      "rationale": "Blocked by unresolved upstream rights/provenance",
+      "source_id": "code-security-vulnerability-dataset",
+      "specialty_utility": {
+        "advanced_reasoning": "low",
+        "autonomous_evolution": "low",
+        "cybersecurity_defensive": "medium_potential",
+        "software_engineering": "low"
+      },
+      "staged": false,
+      "technically_preparable": false
+    }
+  ]
+}

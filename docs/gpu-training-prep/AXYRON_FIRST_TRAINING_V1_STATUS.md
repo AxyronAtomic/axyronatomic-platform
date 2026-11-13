@@ -1067,3 +1067,12 @@ The existing five-step `configs/training_axyron_first_training_v1.json` remains 
 
 **Estado de bloqueos reales:** 0 fuentes aprobadas, corpus real no construido, tokenizer definitivo no generado, hardware OnlineGPU no medido/aprovisionado, ejecución antes de 2026-12-01 y sin autorización del propietario bloqueada.
 
+
+## Addendum Fase 2 — 2026-11-13 (cierre de fuentes y preparación corpus real, sin ejecución)
+
+- **Paquetes/matriz:** 9 expedientes individuales en `data/domain/reviews/packages/` y matriz/priorización en `data/domain/reviews/SOURCE_COMPARISON_MATRIX.*` (separación legal/técnica/autorización, sin autoaprobación).
+- **Adquisición/inventarios/manifiestos:** 9 procedimientos reproducibles en `data/domain/corpus_real/procedures/`; inventarios y manifiestos preparados en `data/domain/corpus_real/inventories|snapshots|manifests` (snapshots staged no aprobados: cisa-kev, openai-gsm8k, python-docs-examples). Sin incorporar fuentes no aprobadas; sin aceptar términos gated (`pysecpatch-72k` bloqueada para adquisición).
+- **Estructura/controles:** `data/domain/corpus_real/{cybersecurity_defensive,software_engineering,advanced_reasoning,autonomous_evolution}/{train,validation,test}` + `corpus_structure_manifest.json`, `integrity_controls.json`, `quality_and_dedup_design.json`.
+- **Notebook:** `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` integrado con manifiestos/controles y bloqueos de ejecución.
+- **Decisiones humanas:** `data/domain/reviews/owner_decisions/PHASE2_HUMAN_DECISIONS_REQUIRED.md`.
+- **Estado:** fuentes con expediente completo 9/9; técnicamente preparables condicionadas 7/9 (2 bloqueadas: gated/rights unresolved); autorizadas 0; aprobadas 0; incorporadas 0. Corpus no completo. Tokenizer definitivo pendiente. Sin entrenamiento, pesos/checkpoints, gasto, GPU ni publicación. Config canónica intacta.

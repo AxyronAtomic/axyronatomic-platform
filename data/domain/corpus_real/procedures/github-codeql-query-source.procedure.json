@@ -1,0 +1,44 @@
+{
+  "duplicate_detection": [
+    "blob_sha_git",
+    "file_sha256",
+    "normalized_content_sha256"
+  ],
+  "format": "axyron-source-acquisition-procedure-v1",
+  "generated_at": "2026-11-13",
+  "license_evidence": "https://github.com/github/codeql/blob/main/LICENSE",
+  "official_source": "https://github.com/github/codeql",
+  "outputs": [
+    "complete_tree_inventory",
+    "scope_filter_report",
+    "file_inventory",
+    "candidate_manifest_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "prohibitions": [
+    "no use of truncated inventory as authorization",
+    "no inclusion of excluded components",
+    "no incorporation before approval/authorization"
+  ],
+  "proposed_immutable_snapshot": {
+    "commit": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+    "method": "git_tree_at_pinned_commit_with_complete_non_truncated_inventory"
+  },
+  "quality_filters": [
+    "complete_inventory_required",
+    "in_scope_path_filter",
+    ".ql_.qll_first_party_only",
+    "notice_scan",
+    "dedup_hash"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "github-codeql-query-source",
+  "status": "PREPARED_PENDING_COMPLETE_INVENTORY",
+  "steps": [
+    "Use pinned commit d23bbc4ea27bef2931b40b27158be4aca7694534 only; generate complete non-truncated file tree inventory with blob hashes/sizes.",
+    "Filter in-scope candidates to first-party .ql/.qll query/library sources; exclude CLI/engine, vendor, third-party, generated, tests/fixtures, docs examples unless individually cleared.",
+    "Run per-file notice/header scan and third-party detection; produce inclusion/exclusion report.",
+    "Acquire approved-scope candidate files only after owner/legal/technical approvals; compute SHA-256 and provenance records.",
+    "Deduplicate and quality-filter; prepare NOT_APPROVED manifests until all gates pass."
+  ]
+}

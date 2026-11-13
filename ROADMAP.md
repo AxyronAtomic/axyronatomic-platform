@@ -106,3 +106,11 @@ El AEE conservará sus diez motores especializados y añadirá una capa de ejecu
 - [x] Hardening de preparación del tokenizer (manifest/hash/train-only/trazabilidad/bloqueo C-D/validation-test) + pruebas unitarias; tokenizer definitivo bloqueado hasta corpus aprobado.
 - [x] Notebook oficial `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` creado con celdas sensibles bloqueadas por defecto.
 - [x] Docs OnlineGPU actualizadas (requisitos canónicos, estimaciones vs mediciones). Pendiente: autorización, corpus aprobado, tokenizer definitivo, medición/preflight real, provisión aprobada y ventana >= 2026-12-01.
+
+## Addendum Fase 2 — 2026-11-13 (preparación corpus real, sin ejecución sensible)
+- [x] 9 paquetes individuales de aprobación/decisión de fuentes C con separación legal/técnica/autorización owner.
+- [x] Matriz comparativa y priorización por utilidad/viabilidad (4 especialidades).
+- [x] Procedimientos de adquisición reproducible, inventarios y manifiestos preparados (sin incorporación de no aprobadas; sin aceptar términos gated).
+- [x] Estructura definitiva de corpus (4 dominios, train/validation/test) y controles de integridad/dedup/leakage/hash/procedencia/licencia.
+- [x] Integración de controles/manifiestos en notebook; ejecución bloqueada sin aprobaciones/autorizaciones/manifiesto/tokenizer/config/condiciones.
+- [ ] Pendiente: decisiones/aprobaciones humanas, adquisición autorizada, corpus aprobado verificado, tokenizer definitivo train-only, medición hardware y autorizaciones de ejecución.

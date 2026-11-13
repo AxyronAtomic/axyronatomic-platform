@@ -23,3 +23,8 @@
 - **Notebook:** `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` creado con controles bloqueados por defecto.
 - **OnlineGPU:** documentación actualizada con requisitos canónicos, estimaciones vs mediciones, seguridad/persistencia/coste.
 - **Canónico intacto:** `configs/training_axyron_first_real_training_v1.json` sin cambios. Sin entrenamiento/pesos/checkpoints/gasto/GPU/publicación.
+
+## 2026-11-13 — Fase 2 cierre de fuentes y preparación corpus real
+- Entregables: 9 paquetes de decisión (`data/domain/reviews/packages/`), matriz comparativa/priorización, 9 procedimientos de adquisición, inventarios y manifiestos preparados (`data/domain/corpus_real/inventories|snapshots|manifests|procedures`), estructura definitiva por dominio/split, controles de integridad/particiones, integración notebook y lista de decisiones humanas.
+- Fuentes: 9 expedientes completos; 3 con snapshots/hashes staged no aprobados (cisa-kev, openai-gsm8k, python-docs-examples); `pysecpatch-72k` gated (aceptación owner requerida), `code-security-vulnerability-dataset` bloqueada por derechos upstream; 5 D excluidas mantenidas. 0 aprobadas, 0 incorporadas.
+- Sin modelos de prueba, entrenamiento, checkpoints, gasto, alquiler GPU, publicación HF, datos no autorizados, ni cambios en config canónica/`packages/aee/src/`.

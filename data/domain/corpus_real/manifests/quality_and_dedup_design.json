@@ -1,0 +1,52 @@
+{
+  "deduplication": {
+    "cross_split_policy": "any exact/confirmed-near duplicate group must be assigned to a single split group before partition materialization",
+    "exact": [
+      "sha256 of normalized text",
+      "stable record id uniqueness within and across splits",
+      "source file/blob hash where applicable"
+    ],
+    "near_duplicate": [
+      "planned normalized n-gram/minhash review before approved ingestion; no automatic inclusion on collision",
+      "manual review required for high-overlap security/code records"
+    ]
+  },
+  "format": "axyron-corpus-quality-dedup-design-v1",
+  "generated_at": "2026-11-13",
+  "leakage_controls": [
+    "group-aware split assignment",
+    "hash manifest across splits",
+    "test/eval reserved sets excluded from training and tokenizer",
+    "benchmark source splits preserved"
+  ],
+  "quality_filters": {
+    "by_domain": {
+      "advanced_reasoning": [
+        "problem/solution completeness",
+        "split contamination check for benchmark sources"
+      ],
+      "autonomous_evolution": [
+        "provenance to approved AEE/system sources only; currently no approved sources"
+      ],
+      "cybersecurity_defensive": [
+        "defensive_scope_check",
+        "CVE/CWE/source-reference consistency when applicable",
+        "no exploit instructions beyond approved defensive metadata scope"
+      ],
+      "software_engineering": [
+        "syntactic/format sanity for code-doc examples",
+        "path/language metadata",
+        "third-party notice exclusion"
+      ]
+    },
+    "global": [
+      "provenance_present",
+      "license_source_authorization_resolvable",
+      "hash_verifiable",
+      "encoding_utf8",
+      "non_empty_min_length",
+      "secret_and_pii_pattern_scan",
+      "language/domain_tag_consistency"
+    ]
+  }
+}

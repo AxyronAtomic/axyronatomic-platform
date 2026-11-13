@@ -1,0 +1,81 @@
+{
+  "acquisition_public_no_gated_terms": false,
+  "attribution_obligations": "Apache-2.0 requires retention of copyright, license and NOTICE information as applicable; exact pinned LICENSE/NOTICE must be captured.",
+  "audit_status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING",
+  "blocking_for_incorporation": [
+    "gated_access_owner_acceptance_required",
+    "no_staged_snapshot_acquired",
+    "generated_data_quality_review_required",
+    "no_owner_authorization"
+  ],
+  "commercial_restrictions": "Apache-2.0 generally permits commercial use if LICENSE/NOTICE conditions are satisfied, but dataset is gated and license file/terms at pinned revision must be owner-reviewed before any acquisition/use.",
+  "constraints": [
+    "Gated dataset: owner must personally review and accept Hugging Face access conditions before any file access or acquisition.",
+    "Apache-2.0 is declared by the dataset card; retain the exact LICENSE file and verify it at the pinned revision before any use.",
+    "Never use Stage A/B test or holdout splits for training; keep family-disjoint evaluation partitions intact.",
+    "Review generated-content quality, CWE correctness, secure patch validity, privacy, and any embedded third-party references.",
+    "Generated Python snippets improve defensive Python coverage but do not establish real-repository generalization or broad cybersecurity coverage."
+  ],
+  "current_status": "CANDIDATE_NOT_APPROVED",
+  "dataset": "abkmystery/PySecPatch-72K",
+  "decision_separation": {
+    "legal_approval": "PENDING - requires qualified legal/rights review of exact snapshot, scope and terms",
+    "owner_authorization": "PENDING - explicit owner authorization reference required before any approved incorporation/training use",
+    "technical_approval": "PENDING - requires verified inventory, hashes, filters, dedup/leakage checks and quality review"
+  },
+  "evidence_primary": [
+    "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+    "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/README.md",
+    "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE"
+  ],
+  "evidence_reviewed_at": "2026-11-13",
+  "file_inventory": [
+    {
+      "notes": "No acquisition performed. Gated access: owner must personally review/accept terms before any file access or download.",
+      "path": "PENDING",
+      "role": "gated_dataset_files"
+    }
+  ],
+  "format": "axyron-source-approval-package-v1",
+  "generated_at": "2026-11-13",
+  "incorporation_recommendation": "HOLD_PENDING_OWNER_GATED_ACCESS_AND_LEGAL_REVIEW. Potentially useful defensive source but cannot be acquired/prepared beyond planning without owner-accepted gated terms.",
+  "legal_risks": [
+    "Accepting gated terms without owner action (prohibited)",
+    "Assuming Apache-2.0 clearance without owner-reviewed pinned LICENSE/terms",
+    "Train/eval leakage if family-disjoint splits mishandled"
+  ],
+  "license": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review)",
+  "license_evidence_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K/blob/1cd330c/LICENSE",
+  "license_scope_exact": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review) | scope: LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING",
+  "no_automatic_approval": true,
+  "official_provenance": "abkmystery/PySecPatch-72K dataset on Hugging Face (pinned revision 1cd330c referenced).",
+  "owner_conditions_required": [
+    "Owner must personally review and accept Hugging Face gated access terms (not delegable here)",
+    "Approve exact pinned revision/LICENSE/NOTICE and split policy (exclude Stage A/B test/holdout from training)",
+    "Record owner authorization reference and quality/privacy review outcome"
+  ],
+  "proposed_snapshot_or_commit": {
+    "commit": "1cd330c",
+    "immutable_reference": "HF dataset revision 1cd330c; LICENSE/README/tree referenced but no files acquired",
+    "type": "dataset_revision_pinned_gated"
+  },
+  "redistribution_restrictions": "No additional redistribution restriction evidenced beyond Apache-2.0/gated access terms; access conditions may limit acquisition and require owner acceptance.",
+  "source_id": "pysecpatch-72k",
+  "source_url": "https://huggingface.co/datasets/abkmystery/PySecPatch-72K",
+  "specialty_utility": {
+    "advanced_reasoning": "low",
+    "autonomous_evolution": "low",
+    "cybersecurity_defensive": "medium",
+    "software_engineering": "medium"
+  },
+  "staged_artifacts_present": false,
+  "technical_risks": [
+    "Synthetic/generated quality and CWE correctness need validation",
+    "Limited to Python defensive snippets, not broad real-repo generalization",
+    "No staged snapshot available locally"
+  ],
+  "technically_preparable_now": false,
+  "third_party_components": [
+    "Generated Python snippets/CWE/fix content; possible embedded third-party references require review."
+  ]
+}

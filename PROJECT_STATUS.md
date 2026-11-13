@@ -23,3 +23,10 @@
 - Notebook oficial creado: `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` (celdas sensibles bloqueadas por defecto, sin ejecutar).
 - Documentación OnlineGPU actualizada (`docs/gpu-training-prep/ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md`, `ONLINEGPU_FIRST_TRAINING_RUNBOOK.md`) con requisitos canónicos y distinción estimaciones/mediciones.
 - Config canónica intacta: `configs/training_axyron_first_real_training_v1.json`. Sin entrenamiento, sin pesos/checkpoints, sin gasto, sin alquiler/publicación.
+
+## Fase 2 — cierre de fuentes y preparación del corpus real (2026-11-13, sin ejecución sensible)
+- 9/9 paquetes individuales de decisión de fuentes C en `data/domain/reviews/packages/`; matriz/priorización en `data/domain/reviews/SOURCE_COMPARISON_MATRIX.*`.
+- Procedimientos de adquisición reproducible (9), inventarios/manifiestos preparados, estructura definitiva `data/domain/corpus_real/` (4 dominios × train/validation/test), controles de integridad/dedup/leakage y manifiestos en `data/domain/corpus_real/`.
+- Notebook `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` integrado con manifiestos/controles reales y bloqueos de ejecución.
+- Decisiones humanas exactas en `data/domain/reviews/owner_decisions/PHASE2_HUMAN_DECISIONS_REQUIRED.md`.
+- Estado: 0 fuentes aprobadas, 0 registros incorporados; corpus no completo; sin entrenamiento/pesos/checkpoints/gasto/GPU/publicación. Config canónica intacta.

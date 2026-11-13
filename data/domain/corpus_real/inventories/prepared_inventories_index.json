@@ -1,0 +1,106 @@
+{
+  "format": "axyron-corpus-prepared-inventories-v1",
+  "generated_at": "2026-11-13",
+  "source_inventories": {
+    "cisa-kev": {
+      "different_license_files_detected": false,
+      "files": [
+        "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+        "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl"
+      ],
+      "status": "STAGED_NOT_APPROVED",
+      "third_party_content_notes": "Third-party links in records excluded as licensed payload; seals/logos not authorized."
+    },
+    "code-security-vulnerability-dataset": {
+      "different_license_files_detected": "UNRESOLVED_UPSTREAM",
+      "files": [],
+      "status": "BLOCKED_RIGHTS_UNRESOLVED"
+    },
+    "cyberset-code-filtered": {
+      "different_license_files_detected": "EXPECTED_MIXED_PER_ROW",
+      "files": [],
+      "status": "NO_FILTERED_SNAPSHOT"
+    },
+    "github-codeql-query-source": {
+      "different_license_files_detected": "PENDING_COMPLETE_TREE_SCAN",
+      "files": [],
+      "status": "NO_COMPLETE_INVENTORY"
+    },
+    "go-official-docs-examples": {
+      "different_license_files_detected": "PENDING",
+      "files": [],
+      "status": "NO_STAGED_SNAPSHOT"
+    },
+    "openai-gsm8k": {
+      "different_license_files_detected": false,
+      "files": [
+        "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"
+      ],
+      "status": "STAGED_SPLIT_SEPARATED_NOT_APPROVED",
+      "third_party_content_notes": "None evidenced; retain MIT notice/citation."
+    },
+    "pysecpatch-72k": {
+      "different_license_files_detected": "PENDING_OWNER_ACCEPTANCE",
+      "files": [],
+      "status": "BLOCKED_GATED"
+    },
+    "python-docs-examples": {
+      "different_license_files_detected": "PENDING_FILE_LEVEL_SCAN_AT_PINNED_COMMIT",
+      "files": [
+        "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl"
+      ],
+      "status": "STAGED_SCOPE_LIMITED_NOT_APPROVED",
+      "third_party_content_notes": "Third-party/incorporated material must be excluded pending scan."
+    },
+    "rust-book-official": {
+      "different_license_files_detected": "PENDING",
+      "files": [],
+      "status": "NO_STAGED_SNAPSHOT"
+    }
+  },
+  "staged_files": [
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/acquisition_manifest.json",
+      "sha256": "705cd9734ad027207db477ca998e65ea9b33794e43f7a38ab65e0387b62eb751",
+      "size_bytes": 2208
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "size_bytes": 1850831
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "size_bytes": 2082809
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "size_bytes": 7439254
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+      "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "size_bytes": 1333877
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+      "sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+      "size_bytes": 64193
+    },
+    {
+      "exists": true,
+      "path": "data/domain/staging/initial_sources_v1/staging_readiness_audit.json",
+      "sha256": "2d0f6d37b07c8d553ba11f0daa19e65353960025be56d8f36f442e6eb1b77dea",
+      "size_bytes": 4103
+    }
+  ]
+}
