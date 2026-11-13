@@ -403,7 +403,6 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "python3", "-m", "atomic_native.train_cli",
         "--profile", profile.preset_name,
         "--manifest", manifest_path,
-        "--tokenizer", tokenizer_path,
         "--out-dir", output_dir,
         "--steps", str(profile.steps),
         "--batch-size", str(profile.batch_size),
@@ -418,6 +417,8 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "--strategy", strategy,
         "--device", "cuda",
     ]
+    if tokenizer_path:
+        module_args += ["--tokenizer", tokenizer_path]
     if profile.grad_checkpointing:
         module_args.append("--grad-checkpointing")
     if resume:
