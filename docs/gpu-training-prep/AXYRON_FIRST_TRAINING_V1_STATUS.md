@@ -1004,3 +1004,27 @@ Google Colab T4 is no longer part of the first-training plan. Existing T4 notebo
 | HF weight publication | **0% / blocked** |
 
 The 98% is a preparation estimate only. It does not include corpus approval or hardware proof. No tests were executed, no instance or volume was created, no funds were spent, no data was uploaded and no training or publication occurred.
+
+
+## Addendum 2026-11-13 — fail-closed source authorization and OnlineGPU preflight
+
+The production profile path now has two additional preflight gates:
+
+1. **Source authorization gate** (`atomic_native.source_registry.verify_source_registry`): every record in train, validation and test must map to a registry entry with `status=APPROVED`, exact license and source/evidence HTTPS URLs, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, and an exact matching `authorization_reference`. GPL-2.0/GPL-3.0 variants additionally require `copyleft_review_status=CLEARED`. A public license label by itself is not approval. This validates recorded approval metadata; it is not independent legal advice.
+2. **OnlineGPU runtime gate** in `atomic_native.launch.run_preflight`: production profiles require a visible CUDA device, `AXYRON_GPU_PROVIDER=onlinegpu`, a present persistent volume (default `/mnt/vol`), and an output/checkpoint directory inside that volume. The CLI defaults to provider `onlinegpu`; smoke-test profile remains isolated from production gates.
+
+The first-training runbook now includes the provider environment variables and CLI flags. Four focused source-registry tests and two OnlineGPU preflight tests were added. **They have not been executed**; no CI/GitHub Actions job was triggered. The repository's current `data/domain/sources.registry.json` still has `sources: []`, so the production source gate correctly remains BLOCKED until the owner-approved source records and their evidence are supplied.
+
+### Progress status (unchanged where runtime evidence is required)
+
+| Workstream | Progress/status |
+|---|---:|
+| Technical preparation | **98%** — no increase until focused tests and full preflight evidence pass |
+| Source approval gate implementation | **100% code committed; runtime tests pending** |
+| Approved production sources | **0% (0 approved source records)** |
+| Production corpus | **0%** |
+| OnlineGPU provider/runtime preflight | **Implemented; hardware validation 0%** |
+| First real training | **0% / not started** |
+| Evaluation and HF weight publication | **0% / not started** |
+
+No GPU was provisioned, no payment or credit purchase occurred, no corpus was promoted, no training was started, and no model weights were published. The existing no-training-before-2026-12-01 and explicit spend/launch authorization gates remain in force.
