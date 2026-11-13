@@ -1,0 +1,30 @@
+{
+  "format": "axyron-phase7-readiness-manifest-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "status": "PREPARED_BLOCKED_PENDING_INDEPENDENT_INCORPORATION_AUTHORIZATION",
+  "independent_incorporation_authorization_granted": false,
+  "incorporation_authorized_count": 0,
+  "execution_allowed": false,
+  "owner_authorization": {"cisa-kev": true, "openai-gsm8k": true, "python-docs-examples": false},
+  "snapshot_verified": {"cisa-kev": true, "openai-gsm8k": true},
+  "incorporation_authorized": {"cisa-kev": false, "openai-gsm8k": false},
+  "dossiers_generated": [
+    "data/domain/reviews/owner_decisions/phase7/cisa-kev.incorporation_authorization_dossier.json",
+    "data/domain/reviews/owner_decisions/phase7/openai-gsm8k.incorporation_authorization_dossier.json"
+  ],
+  "authorization_request_artifacts": [
+    "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.md",
+    "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.json"
+  ],
+  "prepared_plan": "data/domain/corpus_real/manifests/phase7/PHASE7_INCORPORATION_PREPARED_PLAN.json",
+  "mechanism": "training/native/atomic_native/incorporation_authorization.py",
+  "preflights_prepared": ["permissions", "hashes", "inventories", "licenses_exclusions", "deduplication", "train_validation_test_split", "provenance", "reproducible_manifest", "execution_logging_recovery"],
+  "parallel_dossiers_without_recollection": [
+    "data/domain/reviews/owner_decisions/phase7/rust-book-official.readiness_dossier.json",
+    "data/domain/reviews/owner_decisions/phase7/go-official-docs-examples.readiness_dossier.json",
+    "data/domain/reviews/owner_decisions/phase7/github-codeql-query-source.readiness_dossier.json"
+  ],
+  "definitive_corpus_built": false,
+  "definitive_tokenizer_built": false,
+  "training_executed": false
+}

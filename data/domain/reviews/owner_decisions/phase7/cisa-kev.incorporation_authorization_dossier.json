@@ -1,0 +1,110 @@
+{
+  "format": "axyron-phase7-incorporation-authorization-dossier-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "source_id": "cisa-kev",
+  "source_name": "CISA KEV",
+  "status": "PREPARED_PENDING_INDEPENDENT_INCORPORATION_AUTHORIZATION",
+  "current_authorization_states": {
+    "owner_authorization": true,
+    "snapshot_verified": true,
+    "incorporation_authorized": false,
+    "execution_allowed": false
+  },
+  "owner_authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
+  "identifier_and_exact_snapshot": {
+    "feed_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "catalogVersion": "2026.11.10",
+    "dateReleased": "2026-11-10T19:03:29.8375Z",
+    "declared_count": 1779,
+    "immutable_identifier": "catalogVersion+dateReleased+SHA256(raw/candidate)"
+  },
+  "verified_hashes": [
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "role": "raw_official_snapshot_json",
+      "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "size_bytes": 1850831,
+      "verified": true
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+      "role": "derived_candidate_records_jsonl",
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "size_bytes": 2082809,
+      "records": 1779,
+      "verified": true
+    }
+  ],
+  "files_and_records_included": {
+    "files": [
+      "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl"
+    ],
+    "total_records_eligible_if_independently_authorized": 1779,
+    "record_scope": "Defensive KEV metadata records derived from the verified official snapshot (CVE, vendor/product, vulnerability name, dates, required action, ransomware status, notes/CWEs as available)."
+  },
+  "licenses_and_obligations": {
+    "license": "CC0-1.0",
+    "evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+    "evidence_sha256": "b0067899536bce972ba5116151e51e10fac9b1e066a8993e2193a9eb9a1791af",
+    "obligations": [
+      "Retain provenance/traceability (source, snapshot identifiers, URLs, hashes).",
+      "Do not use CISA/DHS seals or logos as endorsement.",
+      "Exclude third-party linked content as licensed payload."
+    ]
+  },
+  "commercial_scope_per_evidence": "CC0 1.0 permits commercial use/reuse of covered KEV data to the extent allowed; no CISA/DHS endorsement implied; third-party linked content not covered by CISA license grant.",
+  "explicit_exclusions": [
+    "Third-party linked content/references as licensed payload",
+    "CISA/DHS seals/logos and any endorsement implication",
+    "Non-defensive or out-of-approved-scope material"
+  ],
+  "attribution_and_provenance": {
+    "attribution_required_by_license": false,
+    "provenance_required_by_project_controls": true,
+    "details": [
+      "Retain CISA KEV source, feed URL, catalogVersion, dateReleased, and file SHA-256 hashes in manifests/sidecars.",
+      "Preserve record-level provenance where available in derived candidate data."
+    ]
+  },
+  "corpus_destination": {
+    "domain": "cybersecurity_defensive",
+    "target_area": "data/domain/corpus_real/cybersecurity_defensive/{train,validation,test}",
+    "manifest_target": "approved corpus manifest generated only after independent incorporation authorization and successful preflights"
+  },
+  "planned_partitions": {
+    "strategy": "Deterministic seeded split of the 1779 eligible records into train/validation/test only after independent incorporation authorization.",
+    "eligible_pool": 1779,
+    "ratios_seed": "To be recorded reproducibly in corpus manifest (project-standard deterministic split); not executed now.",
+    "contamination_controls": [
+      "No non-approved sources included",
+      "Hash/inventory-verified inputs only",
+      "Split counts and hashes recorded in reproducible manifest"
+    ]
+  },
+  "risks_and_controls": {
+    "risks": [
+      "Metadata-only defensive content (not secure-code examples or complete mitigations).",
+      "Schema drift in future upstream versions (current exact snapshot fixed by hash/catalogVersion).",
+      "Inadvertent inclusion of third-party linked payload if scope not enforced."
+    ],
+    "controls": [
+      "Use only verified snapshot/hash-identified files listed in this dossier.",
+      "Enforce explicit exclusions and scope validation in preflight.",
+      "Maintain provenance/attribution in manifests and outputs.",
+      "Deduplicate, validate inventories/licenses, and block execution without independent incorporation authorization."
+    ]
+  },
+  "revocation_consequences_before_execution": [
+    "No incorporation/execution will occur; prepared manifests/plans remain non-executable (PREPARED_BLOCKED).",
+    "Source remains excluded from any corpus build/tokenizer inputs.",
+    "Any future request must obtain fresh explicit independent incorporation authorization; prior owner approval of source does not imply execution permission.",
+    "Records/logs of this prepared dossier and decision state remain for traceability unless separately removed by authorized repository action."
+  ],
+  "execution_prerequisites": [
+    "Explicit independent owner decision granting incorporation_authorized for cisa-kev with exact scope/snapshot/hash match",
+    "All required authorization states true and validated",
+    "Preflight PASS (permissions, hashes, inventories, licenses/exclusions, split/dedup/provenance plan)",
+    "No canonical config/AEE src changes; no training/weights/checkpoints/GPU spend/publication"
+  ]
+}

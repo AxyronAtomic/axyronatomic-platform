@@ -1,0 +1,64 @@
+{
+  "format": "axyron-phase7-incorporation-prepared-plan-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "status": "PREPARED_BLOCKED",
+  "mode": "PREPARED_BLOCKED_NO_ACQUISITION_NO_INCORPORATION_NO_TOKENIZER_NO_TRAINING",
+  "execution_allowed": false,
+  "independent_incorporation_authorization_granted": false,
+  "incorporation_authorized_sources_count": 0,
+  "scope": {
+    "eligible_sources": ["cisa-kev", "openai-gsm8k"],
+    "deferred_sources": ["python-docs-examples"],
+    "unchanged_not_authorized": ["rust-book-official", "go-official-docs-examples", "github-codeql-query-source"],
+    "blocked_sources": ["pysecpatch-72k", "code-security-vulnerability-dataset", "cyberset-code-filtered"]
+  },
+  "permission_states": {
+    "owner_authorization": {"cisa-kev": true, "openai-gsm8k": true},
+    "snapshot_verified": {"cisa-kev": true, "openai-gsm8k": true},
+    "incorporation_authorized": {"cisa-kev": false, "openai-gsm8k": false},
+    "execution_allowed": false
+  },
+  "independent_authorization_mechanism": {
+    "request_template_md": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.md",
+    "request_template_json": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.json",
+    "validator_module": "training/native/atomic_native/incorporation_authorization.py",
+    "validation_command": "PYTHONPATH=training/native python3 -m atomic_native.incorporation_authorization validate --request <explicit_confirmation.json>",
+    "requires": "Explicit GRANT/DENY per source, verifiable reference, datetime, exact scope/snapshot/hash confirmation; rejects silence/implicit/mismatch",
+    "state_change_applied": false
+  },
+  "preflights_prepared_blocked": [
+    {"name": "permissions_preflight", "checks": ["independent incorporation decision GRANT recorded and validated", "owner_authorization true", "snapshot_verified true", "incorporation_authorized set true in controlled audited step", "no hard blocks", "source in allowed scope only"], "status": "PREPARED_BLOCKED"},
+    {"name": "hashes_preflight", "checks": ["recompute/verify SHA-256 for each in-scope file", "match exact dossier/manifest hashes", "fail closed on mismatch or missing file"], "status": "PREPARED_BLOCKED"},
+    {"name": "inventories_preflight", "checks": ["load verified inventories/dossiers", "confirm file list/record counts and roles", "reject out-of-inventory artifacts"], "status": "PREPARED_BLOCKED"},
+    {"name": "license_exclusions_preflight", "checks": ["validate license evidence/obligations per source", "enforce explicit exclusions (CISA third-party payload/endorsement; GSM8K test eval-only never train/tokenizer; Python Docs/others excluded)", "record attribution/provenance requirements"], "status": "PREPARED_BLOCKED"},
+    {"name": "deduplication_preflight", "checks": ["normalize and deduplicate by content/id hash within approved pools", "record dedup report", "no cross-contamination with excluded/eval-only data"], "status": "PREPARED_BLOCKED"},
+    {"name": "split_preflight", "checks": ["CISA: deterministic seeded train/validation/test from 1779 eligible records", "GSM8K: deterministic seeded internal train/validation from 7473 train pool only; keep 1319 test eval isolated (never train/tokenizer)", "record seed/ratios/counts/hashes"], "status": "PREPARED_BLOCKED"},
+    {"name": "provenance_preflight", "checks": ["preserve source identifiers, snapshots, revisions, hashes, licenses, attribution, decision references", "emit reproducible manifest sidecars"], "status": "PREPARED_BLOCKED"},
+    {"name": "manifest_preflight", "checks": ["generate reproducible corpus manifest only after all gates pass", "include hashes/counts/splits/provenance/attribution/exclusions"], "status": "PREPARED_BLOCKED"},
+    {"name": "execution_logging_recovery_preflight", "checks": ["write append-only execution log with step/status/timestamps/hashes", "checkpoint state per step", "fail-safe recovery: no partial incorporation marked complete; resume/retry only after gate revalidation"], "status": "PREPARED_BLOCKED"}
+  ],
+  "reproducible_incorporation_steps_when_authorized": [
+    "1. Validate explicit independent incorporation GRANT(s) and exact scope/hash match via incorporation_authorization validator.",
+    "2. Apply controlled audited state update for incorporation_authorized only as explicitly granted; re-verify authorization status.",
+    "3. Run permissions, hashes, inventories, license/exclusion preflights (reuse verified local snapshots; no re-download of verified evidence).",
+    "4. Filter to approved scope and generate record inventories.",
+    "5. Deduplicate approved pools and record report.",
+    "6. Produce deterministic splits (CISA train/val/test; GSM8K internal train/val from train pool; GSM8K test eval isolated).",
+    "7. Run anti-contamination checks (GSM8K test eval path/hash excluded from train/validation/tokenizer inputs).",
+    "8. Generate reproducible corpus manifest with provenance/attribution/hashes/split counts.",
+    "9. (Separate future step, still gated) Build definitive ByteBPE vocab 8192 tokenizer from authorized train split only with verifiable sidecar; no training.",
+    "10. Record execution log/checkpoints; mark complete only on all gates PASS."
+  ],
+  "dossiers": [
+    "data/domain/reviews/owner_decisions/phase7/cisa-kev.incorporation_authorization_dossier.json",
+    "data/domain/reviews/owner_decisions/phase7/openai-gsm8k.incorporation_authorization_dossier.json"
+  ],
+  "conditions_still_blocking_execution": [
+    "independent_incorporation_authorization not granted",
+    "incorporation_authorized=false for all sources",
+    "no controlled audited state update performed",
+    "no approved train corpus manifest exists",
+    "definitive tokenizer not built (and must not be built without authorized train manifest)",
+    "training remains prohibited (>=2026-12-01 and separate explicit authorization required)"
+  ]
+}

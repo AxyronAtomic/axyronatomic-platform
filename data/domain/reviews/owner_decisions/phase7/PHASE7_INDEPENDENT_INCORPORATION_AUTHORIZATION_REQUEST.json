@@ -1,0 +1,46 @@
+{
+  "format": "axyron-phase7-independent-incorporation-authorization-request-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "status": "PENDING_PREPARED_BLOCKED",
+  "independent_incorporation_authorization_granted": false,
+  "execution_allowed": false,
+  "requested_scope": {
+    "allowed_source_ids": ["cisa-kev", "openai-gsm8k"],
+    "excluded_source_ids": ["python-docs-examples", "go-official-docs-examples", "rust-book-official", "github-codeql-query-source", "pysecpatch-72k", "code-security-vulnerability-dataset", "cyberset-code-filtered"]
+  },
+  "sources": [
+    {
+      "source_id": "cisa-kev",
+      "dossier": "data/domain/reviews/owner_decisions/phase7/cisa-kev.incorporation_authorization_dossier.json",
+      "owner_decision": "PENDING",
+      "incorporation_authorized": false,
+      "required_exact_scope": {
+        "snapshot": "catalogVersion 2026.11.10 2026-11-10T19:03:29.8375Z count 1779",
+        "files": [
+          {"path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json", "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea"},
+          {"path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl", "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3", "records": 1779}
+        ]
+      }
+    },
+    {
+      "source_id": "openai-gsm8k",
+      "dossier": "data/domain/reviews/owner_decisions/phase7/openai-gsm8k.incorporation_authorization_dossier.json",
+      "owner_decision": "PENDING",
+      "incorporation_authorized": false,
+      "required_exact_scope": {
+        "snapshot": "openai/gsm8k revision 740312add88f781978c0658806c59bc2815b9866 main",
+        "files": [
+          {"path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl", "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c", "records": 7473, "use": "train_pool_only_if_independently_authorized"},
+          {"path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl", "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6", "records": 1319, "use": "eval_only_never_train_never_tokenizer"}
+        ]
+      }
+    }
+  ],
+  "mechanism": {
+    "requires_explicit_independent_owner_decision": true,
+    "accepts_only": "GRANT or DENY per source with verifiable reference, datetime, exact scope/hash confirmation",
+    "rejects": ["silence", "implicit approval", "scope mismatch", "hash mismatch", "unauthorized source ids"],
+    "state_changes_allowed_by_this_artifact": "none (request/template only; does not set incorporation_authorized)",
+    "future_execution_condition": "independent grant recorded and validated + incorporation_authorized set explicitly in controlled step + all preflights PASS"
+  }
+}

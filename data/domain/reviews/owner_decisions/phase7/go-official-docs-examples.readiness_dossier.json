@@ -1,0 +1,26 @@
+{
+  "format": "axyron-phase7-source-readiness-dossier-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "source_id": "go-official-docs-examples",
+  "source_name": "Go official docs",
+  "decision_state": "UNCHANGED_PENDING_OWNER_DECISION",
+  "owner_authorization": false,
+  "incorporation_authorized": false,
+  "basis": "Reuses verified Phase 4/5 evidence (no re-collection): go.dev/copyright and go.dev/LICENSE public evidence hashes recorded, observed go repo pin b5ccd001b9db757f219372a304857cd0ae8deff7; no content snapshot/inventory staged.",
+  "evidence_refs": [
+    "data/domain/corpus_real/inventories/phase5/go-official-docs-examples.phase5.inventory.json",
+    "data/domain/reviews/owner_decisions/phase5/go-official-docs-examples.final_dossier.json",
+    "data/domain/corpus_real/inventories/phase4/go-official-docs-examples.verification.json"
+  ],
+  "ready": {
+    "license_scope_evidence": true,
+    "observed_upstream_pin_metadata": true
+  },
+  "pending": [
+    "Owner decision and independent incorporation authorization",
+    "Define exact scope (go.dev pages and/or repo paths) and capture immutable content snapshot",
+    "Complete file-level inventory with per-file hashes, license classification (CC BY 4.0 prose / BSD-style code), and third-party/asset separation",
+    "Attribution/notice plan per selected file"
+  ],
+  "estimated_progress_percent": {"technical": 40, "legal_decision_ready": 55, "incorporation": 0}
+}
