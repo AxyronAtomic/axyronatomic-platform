@@ -1,0 +1,286 @@
+{
+  "authorization_status_path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+  "authorized_sources": [],
+  "blocked_sources": [
+    "cisa-kev",
+    "code-security-vulnerability-dataset",
+    "cyberset-code-filtered",
+    "github-codeql-query-source",
+    "go-official-docs-examples",
+    "openai-gsm8k",
+    "pysecpatch-72k",
+    "python-docs-examples",
+    "rust-book-official"
+  ],
+  "deferred_sources": [
+    "python-docs-examples"
+  ],
+  "execution_allowed": false,
+  "format": "axyron-phase6-definitive-incorporation-pipeline-v1",
+  "generated_at": "2026-11-13T21:40:26+00:00",
+  "independent_incorporation_authorization_granted": false,
+  "mode": "PREPARED_BLOCKED_NO_ACQUISITION_NO_INCORPORATION",
+  "notes": [
+    "Phase 6 owner decisions recorded: cisa-kev APPROVE, openai-gsm8k APPROVE, python-docs-examples DEFER (traceable).",
+    "Owner approval does NOT grant independent incorporation/execution authorization; incorporation_authorized remains separate and required.",
+    "Pipeline prepared only; acquisition/incorporation/tokenizer build must not run without full per-source authorization and verified manifests.",
+    "GSM8K test/eval split (1319) must remain isolated from train/tokenizer; train pool is 7473 only.",
+    "Python Docs is DEFER and must not be incorporated.",
+    "PySecPatch-72K requires owner-personal gated terms acceptance before any access/download.",
+    "Code Security Vulnerability Dataset and Cyberset remain blocked by rights/clearance constraints.",
+    "First real training remains subject to 2026-12-01 or later and separate explicit authorization."
+  ],
+  "owner_approved_pending_independent_incorporation": [
+    "cisa-kev",
+    "openai-gsm8k"
+  ],
+  "per_source": {
+    "cisa-kev": {
+      "block_reason": null,
+      "blockers": [
+        "independent_incorporation_authorization_pending"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": true,
+      "phase6_owner_decision": "APPROVE",
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": true,
+        "owner_authorization": true,
+        "snapshot_verified": true,
+        "technical_review_completed": true
+      }
+    },
+    "code-security-vulnerability-dataset": {
+      "block_reason": "UPSTREAM_RIGHTS_UNRESOLVED",
+      "blockers": [
+        "hard_blocked:UPSTREAM_RIGHTS_UNRESOLVED",
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": true,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "cyberset-code-filtered": {
+      "block_reason": null,
+      "blockers": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "github-codeql-query-source": {
+      "block_reason": null,
+      "blockers": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "go-official-docs-examples": {
+      "block_reason": null,
+      "blockers": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "openai-gsm8k": {
+      "block_reason": null,
+      "blockers": [
+        "independent_incorporation_authorization_pending"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": true,
+      "phase6_owner_decision": "APPROVE",
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": true,
+        "owner_authorization": true,
+        "snapshot_verified": true,
+        "technical_review_completed": true
+      }
+    },
+    "pysecpatch-72k": {
+      "block_reason": "GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
+      "blockers": [
+        "hard_blocked:GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": true,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "python-docs-examples": {
+      "block_reason": null,
+      "blockers": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": "DEFER",
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    },
+    "rust-book-official": {
+      "block_reason": null,
+      "blockers": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ],
+      "eligible_for_post_authorization_execution": false,
+      "hard_block": false,
+      "owner_approved_pending_independent_incorporation": false,
+      "phase6_owner_decision": null,
+      "states": {
+        "incorporation_authorized": false,
+        "investigation_completed": true,
+        "legal_review_completed": false,
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "technical_review_completed": false
+      }
+    }
+  },
+  "phase6_owner_decisions": {
+    "cisa-kev": {
+      "decision": "APPROVE",
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+      "incorporation_authorized_state_expected": false,
+      "owner_authorization_state_expected": true,
+      "scope": "CISA KEV catalogVersion 2026.11.10 snapshot raw+derived candidate, defensive metadata only, exclusions per dossier/manifest."
+    },
+    "openai-gsm8k": {
+      "decision": "APPROVE",
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+      "incorporation_authorized_state_expected": false,
+      "owner_authorization_state_expected": true,
+      "scope": "GSM8K rev 740312ad main: train 7473 for approved internal train/validation only; test 1319 eval-only NEVER train/tokenizer."
+    },
+    "python-docs-examples": {
+      "decision": "DEFER",
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+      "incorporation_authorized_state_expected": false,
+      "owner_authorization_state_expected": false,
+      "scope": "Deferred by owner; not to be incorporated."
+    }
+  },
+  "readiness_manifest": "data/domain/corpus_real/manifests/phase6/PHASE6_READINESS_MANIFEST.json",
+  "readiness_summary": null,
+  "requested_sources": [
+    "cisa-kev",
+    "code-security-vulnerability-dataset",
+    "cyberset-code-filtered",
+    "github-codeql-query-source",
+    "go-official-docs-examples",
+    "openai-gsm8k",
+    "pysecpatch-72k",
+    "python-docs-examples",
+    "rust-book-official"
+  ],
+  "steps": [
+    "acquire_authorized_snapshot",
+    "verify_provenance",
+    "verify_hashes",
+    "validate_licenses_and_scope",
+    "generate_inventory",
+    "filter_content",
+    "deduplicate",
+    "split_train_validation_test",
+    "generate_reproducible_manifest",
+    "build_tokenizer_train_only"
+  ],
+  "tokenizer": {
+    "algorithm": "ByteBPE",
+    "block_reason_now": "no_approved_sources_no_owner_authorization_no_verified_corpus_manifest",
+    "status": "PREPARED_NOT_BUILT",
+    "train_only": true,
+    "vocab_size": 8192
+  }
+}

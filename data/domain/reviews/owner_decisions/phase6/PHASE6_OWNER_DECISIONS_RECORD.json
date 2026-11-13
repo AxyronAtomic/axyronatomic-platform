@@ -1,0 +1,72 @@
+{
+  "format": "axyron-phase6-owner-decisions-record-v1",
+  "recorded_at": "2026-11-13T00:00:00Z",
+  "decision_source": "Explicit owner instruction recorded in project conversation (FASE 6). No signature, identity claim, or prior decision date invented.",
+  "traceability_note": "This record registers the exact decisions stated by the owner for Phase 6. It does not create, imply, or substitute any independent incorporation/execution authorization.",
+  "decisions": [
+    {
+      "source_id": "cisa-kev",
+      "source_name": "CISA KEV",
+      "decision": "APPROVE",
+      "decision_scope": "Owner approval of the documented CISA KEV source within verified Phase 4/5 scope: official KEV JSON snapshot catalogVersion 2026.11.10 (dateReleased 2026-11-10T19:03:29.8375Z, count 1779) and derived staged candidate records with verified hashes; defensive metadata only; exclude third-party linked content as licensed payload and do not imply CISA/DHS endorsement.",
+      "exact_snapshot": {
+        "raw_path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+        "raw_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+        "candidate_path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+        "candidate_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+        "catalogVersion": "2026.11.10"
+      },
+      "owner_authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
+      "states_recorded": {
+        "owner_authorization": true,
+        "snapshot_verified": true,
+        "incorporation_authorized": false
+      },
+      "incorporation_note": "Independent incorporation/execution authorization NOT granted. incorporation_authorized remains false and execution blocked."
+    },
+    {
+      "source_id": "openai-gsm8k",
+      "source_name": "OpenAI GSM8K",
+      "decision": "APPROVE",
+      "decision_scope": "Owner approval of documented GSM8K revision 740312add88f781978c0658806c59bc2815b9866 (main): train split 7473 records eligible only for approved internal train/validation partitioning under anti-contamination controls; test split 1319 records eval-only (NEVER train, NEVER tokenizer). Preserve MIT notice/citation and verified hashes.",
+      "exact_snapshot": {
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "train_path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "train_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+        "train_records": 7473,
+        "test_eval_path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+        "test_eval_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+        "test_eval_records": 1319
+      },
+      "owner_authorization_reference": "owner-decision:phase6:2026-11-13:openai-gsm8k:APPROVE",
+      "states_recorded": {
+        "owner_authorization": true,
+        "snapshot_verified": true,
+        "incorporation_authorized": false
+      },
+      "incorporation_note": "Independent incorporation/execution authorization NOT granted. incorporation_authorized remains false and execution blocked."
+    },
+    {
+      "source_id": "python-docs-examples",
+      "source_name": "Python Docs Examples",
+      "decision": "DEFER",
+      "decision_scope": "Deferred by owner. No owner approval for incorporation scope granted in this phase; source remains not authorized for incorporation.",
+      "owner_authorization_reference": null,
+      "states_recorded": {
+        "owner_authorization": false,
+        "snapshot_verified": false,
+        "incorporation_authorized": false
+      },
+      "incorporation_note": "Deferred: do not incorporate."
+    }
+  ],
+  "unchanged_sources": [
+    "go-official-docs-examples",
+    "rust-book-official",
+    "github-codeql-query-source",
+    "pysecpatch-72k",
+    "code-security-vulnerability-dataset",
+    "cyberset-code-filtered"
+  ],
+  "unchanged_sources_note": "No decisions modified for these sources in Phase 6."
+}

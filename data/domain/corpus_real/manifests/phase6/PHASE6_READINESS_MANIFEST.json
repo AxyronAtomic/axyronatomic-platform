@@ -1,0 +1,45 @@
+{
+  "format": "axyron-phase6-readiness-manifest-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "owner_decisions_recorded": true,
+  "owner_decision_record_path": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+  "owner_approved_sources": ["cisa-kev", "openai-gsm8k"],
+  "owner_deferred_sources": ["python-docs-examples"],
+  "owner_authorization_status_path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+  "states_separation": {
+    "owner_authorization_granted_for": ["cisa-kev", "openai-gsm8k"],
+    "snapshot_verified_for": ["cisa-kev", "openai-gsm8k"],
+    "incorporation_authorized_for": [],
+    "independent_incorporation_authorization_granted": false
+  },
+  "incorporation_manifest": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_MANIFEST.json",
+  "incorporation_plan": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_PLAN.json",
+  "incorporation_execution_plan": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_EXECUTION_PLAN.json",
+  "authorized_sources_for_execution_count": 0,
+  "corpus_incorporation_executed": false,
+  "definitive_corpus_manifest_built": false,
+  "definitive_tokenizer_built": false,
+  "tokenizer_preparation": {
+    "algorithm": "ByteBPE",
+    "vocab_size": 8192,
+    "train_only": true,
+    "status": "PREPARED_NOT_BUILT",
+    "block_reason": "independent_incorporation_authorization_pending_and_no_authorized_train_corpus_manifest"
+  },
+  "gsm8k_controls": {
+    "train_pool_records": 7473,
+    "test_eval_records": 1319,
+    "test_eval_never_train_tokenizer": true
+  },
+  "hash_precheck": "PASS",
+  "training_allowed": false,
+  "first_real_training_earliest": "2026-12-01 (subject to separate explicit authorization)",
+  "blocked_or_unchanged_sources": {
+    "go-official-docs-examples": "unchanged_pending",
+    "rust-book-official": "unchanged_pending",
+    "github-codeql-query-source": "unchanged_pending",
+    "pysecpatch-72k": "blocked_gated_owner_terms",
+    "code-security-vulnerability-dataset": "blocked_upstream_rights_unresolved",
+    "cyberset-code-filtered": "blocked_mixed_per_row_clearance"
+  }
+}

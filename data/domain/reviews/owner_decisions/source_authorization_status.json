@@ -2,19 +2,26 @@
   "format": "axyron-source-authorization-status-v1",
   "generated_at": "2026-11-13",
   "owner_authorization_global": null,
+  "phase6_decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
   "sources": {
     "cisa-kev": {
+      "approved_scope": "CISA KEV official snapshot catalogVersion 2026.11.10 (2026-11-10T19:03:29.8375Z, 1779) raw+derived candidate; defensive metadata only; exclude third-party linked payload and no CISA/DHS endorsement.",
       "block_reason": null,
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
       "domain": "cybersecurity_defensive",
       "hard_block": false,
       "incorporation_authorized": false,
       "investigation_completed": true,
-      "legal_review_completed": false,
-      "notes": "No autorizado por el propietario. No incorporar.",
-      "owner_authorization": false,
-      "snapshot_verified": false,
+      "legal_review_completed": true,
+      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization.",
+      "owner_authorization": true,
+      "owner_authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
+      "owner_decision": "APPROVED",
+      "owner_decision_date": "2026-11-13",
+      "snapshot_verified": true,
       "source_id": "cisa-kev",
-      "technical_review_completed": false
+      "technical_review_completed": true,
+      "updated_at": "2026-11-13T00:00:00Z"
     },
     "code-security-vulnerability-dataset": {
       "block_reason": "UPSTREAM_RIGHTS_UNRESOLVED",
@@ -27,7 +34,8 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "code-security-vulnerability-dataset",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     },
     "cyberset-code-filtered": {
       "block_reason": null,
@@ -40,7 +48,8 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "cyberset-code-filtered",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     },
     "github-codeql-query-source": {
       "block_reason": null,
@@ -53,7 +62,8 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "github-codeql-query-source",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     },
     "go-official-docs-examples": {
       "block_reason": null,
@@ -66,20 +76,27 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "go-official-docs-examples",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     },
     "openai-gsm8k": {
+      "approved_scope": "GSM8K revision 740312add88f781978c0658806c59bc2815b9866 main: train 7473 for approved internal train/validation partitioning only under anti-contamination controls; test 1319 eval-only NEVER train/tokenizer; MIT notice/citation preserved.",
       "block_reason": null,
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
       "domain": "reasoning",
       "hard_block": false,
       "incorporation_authorized": false,
       "investigation_completed": true,
-      "legal_review_completed": false,
-      "notes": "No autorizado por el propietario. No incorporar.",
-      "owner_authorization": false,
-      "snapshot_verified": false,
+      "legal_review_completed": true,
+      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. GSM8K test eval-only.",
+      "owner_authorization": true,
+      "owner_authorization_reference": "owner-decision:phase6:2026-11-13:openai-gsm8k:APPROVE",
+      "owner_decision": "APPROVED",
+      "owner_decision_date": "2026-11-13",
+      "snapshot_verified": true,
       "source_id": "openai-gsm8k",
-      "technical_review_completed": false
+      "technical_review_completed": true,
+      "updated_at": "2026-11-13T00:00:00Z"
     },
     "pysecpatch-72k": {
       "block_reason": "GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
@@ -92,20 +109,25 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "pysecpatch-72k",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     },
     "python-docs-examples": {
       "block_reason": null,
+      "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
       "domain": "software_engineering",
       "hard_block": false,
       "incorporation_authorized": false,
       "investigation_completed": true,
       "legal_review_completed": false,
-      "notes": "No autorizado por el propietario. No incorporar.",
+      "notes": "Owner DEFER recorded (Phase 6). No owner approval/incorporation authorization. Not to be incorporated.",
       "owner_authorization": false,
+      "owner_decision": "DEFERRED",
+      "owner_decision_date": "2026-11-13",
       "snapshot_verified": false,
       "source_id": "python-docs-examples",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13T00:00:00Z"
     },
     "rust-book-official": {
       "block_reason": null,
@@ -118,8 +140,9 @@
       "owner_authorization": false,
       "snapshot_verified": false,
       "source_id": "rust-book-official",
-      "technical_review_completed": false
+      "technical_review_completed": false,
+      "updated_at": "2026-11-13"
     }
   },
-  "updated_at": "2026-11-13"
+  "updated_at": "2026-11-13T00:00:00Z"
 }
