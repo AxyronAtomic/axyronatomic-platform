@@ -86,8 +86,12 @@ Estructura sugerida en el volumen:
 La primera etapa será el perfil `small_model`, no un salto directo a 7B. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI ahora valida el marcador OnlineGPU, la presencia de CUDA y que el directorio de salida/checkpoints esté dentro del volumen persistente. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente y evidencia HTTPS de licencia y fuente; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada.
 
 ```bash
+export AXYRON_GPU_PROVIDER=onlinegpu
+export AXYRON_PERSISTENT_VOLUME=/mnt/vol
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
   --profile small_model \
+  --provider onlinegpu \
+  --source-registry data/domain/sources.registry.json \
   --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
   --tokenizer /mnt/vol/axyron-first-training/tokenizer/tokenizer.json \
   --out-dir /mnt/vol/axyron-first-training/runs/first-real-run \
