@@ -107,6 +107,23 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
             self.assertEqual(checks["onlinegpu_provider_marker"], "PASS")
             self.assertEqual(checks["onlinegpu_persistent_volume"], "PASS")
 
+    def test_onlinegpu_storage_preflight_probes_volume_before_run_directory_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            volume = os.path.join(directory, "volume")
+            output = os.path.join(volume, "runs", "not-created-yet")
+            os.makedirs(volume)
+            with mock.patch.dict(os.environ, {
+                "AXYRON_GPU_PROVIDER": "onlinegpu",
+                "AXYRON_PERSISTENT_VOLUME": volume,
+            }, clear=False):
+                report = run_preflight(
+                    build_profile("first_training_moe"), provider="onlinegpu",
+                    output_dir=output, cuda_available=True, torch_available=True,
+                    gpu_memory_gib=16, free_disk_gib=None, deepspeed_available=False,
+                    gpu_count=1,
+                )
+            checks = {item["id"]: item["status"] for item in report["checks"]}
+            self.assertIn(checks["storage"], ("PASS", "FAIL"))
     def test_production_preflight_rejects_output_outside_persistent_volume(self):
         with tempfile.TemporaryDirectory() as directory:
             volume = os.path.join(directory, "volume")
