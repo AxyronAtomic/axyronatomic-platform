@@ -57,6 +57,7 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             ("license", isinstance(entry.get("license"), str) and bool(entry.get("license", "").strip())),
             ("training_use_allowed", entry.get("training_use_allowed") is True),
             ("commercial_use_allowed", entry.get("commercial_use_allowed") is True),
+            ("rights_review_status", entry.get("rights_review_status") == "CLEARED"),
             ("authorization_reference", isinstance(entry.get("authorization_reference"), str)
              and len(entry.get("authorization_reference", "").strip()) >= 8),
         )
@@ -67,6 +68,11 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
         if source_id in approved:
             blockers.append(f"duplicate_approved_source_id:{source_id}")
             continue
+        license_name = entry["license"].strip().upper()
+        if license_name in {"GPL-2.0", "GPL-3.0", "GPL-2.0-ONLY", "GPL-3.0-ONLY"}:
+            if entry.get("copyleft_review_status") != "CLEARED":
+                blockers.append(f"approved_source_{source_id}_copyleft_review_not_cleared")
+                continue
         approved[source_id] = entry
 
     if not approved and not blockers:
