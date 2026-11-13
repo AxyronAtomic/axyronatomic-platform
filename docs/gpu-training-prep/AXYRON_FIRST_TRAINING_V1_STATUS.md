@@ -930,3 +930,45 @@ The existing command must remain a fixture-validation command. Do not relabel it
 | Real training | Not started; remains 0% |
 
 **Validation status:** GitHub source inspection only. No tests executed, no corpus approved, no GPU allocated, no paid compute used, and no training started.
+
+
+## Addendum 2026-11-13 — OnlineGPU provider switch and checkpoint metadata correction
+
+The owner has superseded the earlier Google Colab T4 route: **OnlineGPU is now the selected GPU provider for the first real training**. The historical T4 notebooks and T4 validation evidence remain historical evidence only; they are not the target execution environment.
+
+- The initial OnlineGPU candidate remains one NVIDIA RTX A4000 with 16 GB VRAM, subject to a real `small_model` preflight. This is not a claim that the card can train 7B or larger models.
+- The first controlled run is planned for **On-demand**, not Spot, until checkpoint/restart behavior has been proven. Spot remains a later cost-optimization option.
+- OnlineGPU provisioning is initially manual console + SSH. Its API access is account-enabled separately; the existence of an API key does not establish API access. The native provider module does not make API calls, provision resources, read credentials or incur costs.
+- Public OnlineGPU pricing reviewed 2026-11-13 lists RTX A4000 16 GB from USD 0.03/GPU-hour Spot and USD 0.05/GPU-hour On-demand. Live price, availability, storage charges and account balance must be confirmed before any authorized launch.
+- The existing authorization window remains in force: **no training before 2026-12-01**. No credit was purchased, no volume or GPU instance was created, and no data was uploaded.
+
+### Corrected implementation finding — checkpoint architecture metadata
+
+The checkpoint writer previously hard-coded `architecture="transformer-decoder-only"` even when the saved `AtomicModelConfig` enabled routed MoE experts. The config and weights retained the MoE structure, but the top-level metadata was misleading.
+
+The writer now records the canonical base architecture from config plus explicit `architecture_family` (`dense` or `sparse_moe`) and a structured MoE block containing enabled state, routed/shared expert counts and activated routed experts per token. A regression test was added to assert the MoE metadata. **The new test has not yet been executed**, so the fix is committed but not runtime-verified.
+
+### OnlineGPU provider implementation
+
+- Added `onlinegpu` to the native provider catalogue.
+- Added `build_onlinegpu_ssh_spec()`, a no-spend/manual-console + SSH plan generator with On-demand default, explicit GPU metadata and persistent-volume checkpoint policy.
+- Added focused tests for provider registration, no-API/no-spend behavior, default On-demand tier and invalid tier/mount rejection. **Tests have not yet been executed.**
+- Updated README, API documentation, architecture, environment example, provider deployment guide and training runbook to remove stale identity/provider statements and document OnlineGPU. The old Qwen-based model environment example was removed; the official native model identity is used in documentation/status.
+
+### Current gates and progress
+
+| Gate | Current status |
+|---|---:|
+| Native training pipeline implementation (CPU evidence) | Existing implementation; not equivalent to real domain training |
+| First-training technical preparation | **98%** (previously reported; not increased by documentation-only changes or unexecuted tests) |
+| Production corpus authorization | **0%** — source registry still has 0 approved sources; 9 candidates remain human-review candidates |
+| Production corpus preparation | **0%** — no approved production corpus/manifest |
+| OnlineGPU provider planning | Implemented in code/docs; no real host or GPU validated |
+| Target-hardware preflight | **0%** — no OnlineGPU instance detected or tested |
+| First real training | **0% / not started** |
+| Model evaluation on real domain corpus | **0%** |
+| Hugging Face weight publication | Not started; publication remains separately gated |
+
+The 98% preparation figure remains a technical-preparation estimate, not a training-completion percentage. The final 2% cannot be claimed complete until the new focused tests are run, the OnlineGPU hardware/volume preflight passes, and the production corpus/legal approval gates are satisfied. The 0% corpus approval is a hard blocker and must not be bypassed by using the synthetic fixture.
+
+**Validation status for this addendum:** GitHub source inspection and commits only. No tests were executed, no VPS test round was requested, no GPU was allocated, no spending occurred, no training was started, no weights were changed by training, and no Hugging Face publication occurred.
