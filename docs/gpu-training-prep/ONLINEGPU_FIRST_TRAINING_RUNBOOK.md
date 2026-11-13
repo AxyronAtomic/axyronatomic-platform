@@ -32,8 +32,8 @@
 2. **Corpus construction on the existing preparation environment:** ingest only the approved JSONL records with exact source IDs, licenses, provenance and authorization references. Use compact manifests; retain train, validation and test splits separately.
 3. **Corpus verification:** run `python -m atomic_native.dataset_cli verify --manifest <manifest>`, then the source-registry gate through native preflight. The gate must report zero blockers and every record must map to an approved source.
 4. **Architecture lock:** use the `first_training_moe` profile defined in `configs/training_axyron_first_real_training_v1.json`: 12 layers, width 512, vocab 8192, context 512, 4 routed + 1 shared experts, top-2 routed activation, BF16, random initialization, 1000 planned optimizer steps (batch 1, gradient accumulation 4). The declared implementation computes 108,040,704 total parameters and 70,291,968 active parameters/token. This is the first substantive real-data training plan, not the final 250B model and not a convergence or model-quality guarantee. Do not substitute the dense `small_model` preset.
-5. **Tokenizer lock:** the native trainer learns ByteBPE exclusively from the real train split with target vocabulary 8192, saves it into the run directory, and checks exact size before model initialization. Insufficient unique merges must abort safely.
-6. **Offline launch plan:** produce a dry-run/preflight report using profile `first_training_moe`, the real manifest, OnlineGPU provider marker, and persistent output path under `/mnt/vol`. The tokenizer may be learned by the official manifest flow; do not supply a pre-existing tokenizer unless its hash and train-only provenance are verified. Any BLOCKED, FAIL or unmeasured hardware requirement stops progression.
+5. **Tokenizer lock:** build ByteBPE on the VPS CPU using only the approved train split, target vocabulary 8192, and persist its SHA-256 plus provenance. Transfer that tokenizer to `/mnt/vol`; OnlineGPU preflight now blocks if the tokenizer artifact is absent or its vocabulary does not match. Do not spend GPU time building the tokenizer.
+6. **Offline launch plan:** produce a dry-run/preflight report using profile `first_training_moe`, the real manifest, OnlineGPU provider marker, and persistent output path under `/mnt/vol`. Supply the VPS-prepared tokenizer path; its hash and train-only provenance must be verified before transfer. Any BLOCKED, FAIL or unmeasured hardware requirement stops progression.
 7. **Owner approval:** only after steps 1–6 are complete, request approval for the exact OnlineGPU GPU, count, region, tier, storage, estimated duration and hard spending cap. Do not infer approval from this plan.
 
 ## 4. OnlineGPU host contract
@@ -53,7 +53,7 @@ After separate approval and manual provisioning:
 
 The production-oriented path is `python -m atomic_native.train_cli --profile first_training_moe`, not `atomic_native.first_training`. The latter is explicitly a synthetic-fixture validation runner and is not suitable for the production corpus. The substantive profile is wired through scaling, launch planning, resource estimation and the OnlineGPU preflight. The earlier 8.9M/5-step profile was too close to a pipeline smoke test and is superseded.
 
-The CLI's production preflight checks the corpus manifest, source registry, CUDA, actual CUDA BF16 support, OnlineGPU marker, persistent output path, tokenizer/model vocabulary match or train-split tokenizer build, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
+The CLI's production preflight checks the corpus manifest, source registry, CUDA, actual CUDA BF16 support, OnlineGPU marker, persistent output path, mandatory VPS-prepared tokenizer/model vocabulary match, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
 
 **Do not execute a training command yet.** The architecture is now a substantive 108M-parameter MoE plan, but the production source registry is empty and the selected OnlineGPU hardware has not been measured. The 1000-step schedule remains a planning default, not a tuned schedule. No GPU SKU or memory fit is confirmed.
 
@@ -75,7 +75,7 @@ The CLI's production preflight checks the corpus manifest, source registry, CUDA
 - Production sources approved: 0.
 - Production corpus: not built/verified.
 - First-run architecture/profile: implemented as a 108,040,704-parameter MoE profile; alignment test added but not executed in this environment.
-- Tokenizer path: native train-split-only learning integrated; exact 8192 vocabulary is checked before model initialization.
+- Tokenizer path: VPS CPU preparation is required; OnlineGPU checks the exact 8192 vocabulary before model initialization.
 - OnlineGPU hardware fit: unmeasured on a physical instance.
 - Real training: not started.
 - Evaluation of a real trained model: not started.
