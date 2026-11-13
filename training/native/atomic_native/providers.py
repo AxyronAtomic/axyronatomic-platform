@@ -1,10 +1,9 @@
-"""Portable GPU-provider layer (config-only, no API calls, no spend).
+"""OnlineGPU-only provider planning layer (no API calls, no spend).
 
-The VPS must never become a permanent dependency. This module describes hardware
-requirements and generates provider-specific launch specifications and commands.
-It does **not** contact any provider, create resources, read credentials, or incur
-cost. Credentials are referenced by environment-variable name only; their values
-are never read or printed here.
+The first real training workload runs on OnlineGPU. This module describes the
+hardware requirement and a manually provisioned SSH instance. It does not
+contact any provider, create resources, read credentials, or incur cost.
+Credentials are referenced by environment-variable name only.
 """
 from __future__ import annotations
 
@@ -15,8 +14,9 @@ from typing import Any
 
 from .scaling import get_preset, estimate_preset_resources, static_memory_gib
 
-PROVIDERS = ("onlinegpu", "runpod", "generic_ssh", "local")
-SECRET_ENV_NAMES = ("SPOT_API_KEY", "RUNPOD_API_KEY", "HF_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+PROVIDERS = ("onlinegpu",)
+ONLINEGPU_PROVIDER = "onlinegpu"
+SECRET_ENV_NAMES = ("SPOT_API_KEY", "HF_TOKEN")
 
 
 @dataclass(frozen=True)
@@ -65,10 +65,7 @@ def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 16.0,
                          safety_margin: float = 0.1) -> HardwareRequirement:
     """Estimate per-GPU memory against a reference GPU capacity.
 
-    gpu_memory_gib is used to derive a planning GPU count; it is not itself
-    reported as the model's required memory. The returned per-GPU requirement
-    includes estimated activations and the safety margin. All values remain
-    estimates until measured on the selected physical GPU.
+    The returned values are planning estimates, not measurements or quotes.
     """
     if not isinstance(gpu_memory_gib, (int, float)) or isinstance(gpu_memory_gib, bool) or gpu_memory_gib <= 0:
         raise ValueError("gpu_memory_gib_must_be_positive")
@@ -104,32 +101,43 @@ def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 16.0,
         notes=(
             "Per-GPU memory is a static + activation estimate with safety margin, not a measured peak.",
             "GPU count uses the reference capacity supplied to the estimator; verify exact hardware before launch.",
-            "Estimates are planning proxies, not provider quotations.",
+            "Estimates are planning proxies, not OnlineGPU quotations.",
             "250B remains locked until acceptance evidence exists.",
         ),
     )
 
 
 def select_offer(requirement: HardwareRequirement, offers: list[GPUOffer]) -> dict:
-    """Choose the cheapest sufficient offer; never invents prices."""
+    """Choose the cheapest sufficient OnlineGPU offer; never invents prices."""
     if not offers:
         return {"selected": None, "reason": "no_offers_provided"}
+    rejected = [offer.to_dict() for offer in offers if offer.provider != ONLINEGPU_PROVIDER]
+    eligible = [offer for offer in offers if offer.provider == ONLINEGPU_PROVIDER]
     sufficient = [
-        offer for offer in offers
+        offer for offer in eligible
         if offer.memory_gib >= requirement.min_memory_gib_per_gpu
         and offer.gpu_count >= requirement.min_gpu_count
         and (offer.available is not False)
     ]
     if not sufficient:
-        return {"selected": None, "reason": "no_offer_meets_requirement"}
+        return {
+            "selected": None,
+            "reason": "no_onlinegpu_offer_meets_requirement" if eligible else "no_onlinegpu_offers_provided",
+            "rejected_non_onlinegpu": rejected,
+        }
     priced = [offer for offer in sufficient if offer.hourly_price_usd is not None]
     if priced:
-        chosen = min(priced, key=lambda offer: (offer.hourly_price_usd, offer.provider, offer.gpu_type))
-        reason = "cheapest_sufficient_offer_with_user_supplied_price"
+        chosen = min(priced, key=lambda offer: (offer.hourly_price_usd, offer.gpu_type))
+        reason = "cheapest_sufficient_onlinegpu_offer_with_user_supplied_price"
     else:
         chosen = sufficient[0]
-        reason = "first_sufficient_offer_no_prices_supplied"
-    return {"selected": chosen.to_dict(), "reason": reason, "candidates": [o.to_dict() for o in sufficient]}
+        reason = "first_sufficient_onlinegpu_offer_no_prices_supplied"
+    return {
+        "selected": chosen.to_dict(),
+        "reason": reason,
+        "candidates": [offer.to_dict() for offer in sufficient],
+        "rejected_non_onlinegpu": rejected,
+    }
 
 
 def estimate_cost(hourly_price_usd_per_gpu: float | None, gpu_count: int, hours: float) -> dict:
@@ -137,7 +145,7 @@ def estimate_cost(hourly_price_usd_per_gpu: float | None, gpu_count: int, hours:
         return {
             "estimated_cost_usd": None,
             "reason": "no_verified_price_supplied",
-            "note": "Do not invent provider prices; supply a quoted hourly rate.",
+            "note": "Do not invent OnlineGPU prices; supply a quoted hourly rate.",
         }
     if hourly_price_usd_per_gpu < 0 or gpu_count < 1 or hours < 0:
         raise ValueError("invalid_cost_inputs")
@@ -150,66 +158,17 @@ def estimate_cost(hourly_price_usd_per_gpu: float | None, gpu_count: int, hours:
     }
 
 
-def build_runpod_spec(*, preset_name: str, image: str, command: list[str] | str,
-                      volume_gib: int, gpu_type: str, gpu_count: int,
-                      container_disk_gib: int = 50,
-                      ports: tuple[str, ...] = (),
-                      env_names: tuple[str, ...] = ()) -> dict:
-    """Generate a RunPod pod specification. No API call is made."""
-    get_preset(preset_name)
-    if volume_gib < 1 or container_disk_gib < 1 or gpu_count < 1:
-        raise ValueError("invalid_storage_or_gpu_count")
-    if isinstance(command, str):
-        command = [command]
-    return {
-        "provider": "runpod",
-        "api_integration": "config_only_no_api_calls",
-        "preset": preset_name,
-        "image": image,
-        "gpu_type": gpu_type,
-        "gpu_count": gpu_count,
-        "container_disk_gib": container_disk_gib,
-        "network_volume_gib": volume_gib,
-        "ports": list(ports),
-        "command": list(command),
-        "env_reference_names_only": list(env_names),
-        "secret_handling": "Provide values through the provider secret store or environment; never commit them.",
-        "shutdown": "Stop or terminate the pod explicitly after checkpoint upload and verification.",
-        "recovery": "Mount a persistent network volume for checkpoints; resume from the last verified checkpoint.",
-    }
-
-
-def build_generic_ssh_spec(*, preset_name: str, image: str, command: list[str] | str,
-                           host: str, remote_dir: str, gpu_count: int) -> dict:
-    get_preset(preset_name)
-    if isinstance(command, str):
-        command = [command]
-    if not host or not remote_dir:
-        raise ValueError("ssh_host_and_remote_dir_required")
-    return {
-        "provider": "generic_ssh",
-        "api_integration": "config_only_no_api_calls",
-        "preset": preset_name,
-        "host": host,
-        "remote_dir": remote_dir,
-        "image": image,
-        "gpu_count": gpu_count,
-        "command": list(command),
-        "checkpoint_transfer": "use rsync or provider object storage; verify SHA-256 after transfer",
-        "secret_handling": "Use SSH keys and a secret manager; never commit keys.",
-    }
-
-
 def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str] | str,
                              host: str, remote_dir: str, gpu_type: str,
                              gpu_memory_gib: float, gpu_count: int = 1,
                              region: str | None = None, tier: str = "ondemand",
                              volume_mount: str = "/mnt/vol") -> dict:
     """Describe a manually provisioned OnlineGPU instance; never calls its API."""
-    base = build_generic_ssh_spec(
-        preset_name=preset_name, image=image, command=command,
-        host=host, remote_dir=remote_dir, gpu_count=gpu_count,
-    )
+    get_preset(preset_name)
+    if isinstance(command, str):
+        command = [command]
+    if not host or not remote_dir:
+        raise ValueError("ssh_host_and_remote_dir_required")
     if tier not in ("ondemand", "spot"):
         raise ValueError("invalid_onlinegpu_tier")
     if (not gpu_type or gpu_memory_gib <= 0 or not math.isfinite(float(gpu_memory_gib))
@@ -217,9 +176,13 @@ def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str]
         raise ValueError("invalid_onlinegpu_gpu_spec")
     if volume_mount != "/mnt/vol":
         raise ValueError("onlinegpu_persistent_volume_mount_must_be_/mnt/vol")
-    base.update({
-        "provider": "onlinegpu",
+    return {
+        "provider": ONLINEGPU_PROVIDER,
         "api_integration": "manual_console_and_ssh_no_api_calls",
+        "preset": preset_name,
+        "host": host,
+        "remote_dir": remote_dir,
+        "image": image,
         "gpu_type": gpu_type,
         "gpu_memory_gib": float(gpu_memory_gib),
         "gpu_count": int(gpu_count),
@@ -229,15 +192,16 @@ def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str]
         "persistent_volume_mount": volume_mount,
         "checkpoint_policy": "write_only_to_persistent_volume_not_ephemeral_nvme",
         "spot_reclaim_notice_seconds": 120 if tier == "spot" else None,
+        "command": list(command),
+        "checkpoint_transfer": "write only to /mnt/vol; verify SHA-256 after any transfer",
         "secret_handling": "SSH key managed by OnlineGPU account; optional SPOT_API_KEY is not read by this module.",
         "spend": "no_instance_created_no_api_call_no_cost",
-    })
-    return base
+    }
 
 
 def provider_catalog() -> dict:
     return {
-        "format": "atomic-gpu-provider-catalog-v1",
+        "format": "atomic-gpu-provider-catalog-v2",
         "providers": {
             "onlinegpu": {
                 "kind": "managed_gpu_cloud",
@@ -247,29 +211,14 @@ def provider_catalog() -> dict:
                 "initial_training_tier": "ondemand",
                 "spot_reclaim_notice_seconds": 120,
                 "notes": [
-                    "Selected provider for the first real training workload.",
+                    "Exclusive provider for the first real training workload.",
                     "API access is account-enabled separately; this module does not call the API.",
                     "Provision manually in the console, connect over SSH, and keep checkpoints on the persistent volume.",
+                    "RunPod, Modal, generic SSH rental, local and other GPU providers are not authorized.",
                 ],
             },
-            "runpod": {
-                "kind": "managed_gpu_cloud",
-                "api_integration": "config_only_no_api_calls",
-                "credential_env": "RUNPOD_API_KEY",
-                "persistent_storage": "network_volume",
-                "notes": ["GPU selection must match measured memory requirements."],
-            },
-            "generic_ssh": {
-                "kind": "bring_your_own_gpu_host",
-                "api_integration": "config_only_no_api_calls",
-                "persistent_storage": "host_filesystem_or_network_storage",
-            },
-            "local": {
-                "kind": "current_host",
-                "api_integration": "none",
-                "persistent_storage": "local_filesystem",
-            },
         },
+        "exclusive_provider": ONLINEGPU_PROVIDER,
         "credentials_referenced_by_name_only": list(SECRET_ENV_NAMES),
         "no_spend": True,
         "no_api_calls": True,

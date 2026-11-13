@@ -1,8 +1,6 @@
 import type { JobRequest, OrchestratorConfig, ProviderAdapter, ProviderName, ProviderQuote } from "./types.ts";
 export * from "./types.ts";
 export * from "./adapters/dry-run.ts";
-export * from "./adapters/runpod.ts";
-export * from "./adapters/modal.ts";
 
 export type ProviderLifecycleStatus = "not_configured" | "blocked" | "submitted" | "queued" | "running" | "succeeded" | "failed" | "canceled" | "timed_out" | "unknown";
 
@@ -25,7 +23,11 @@ export async function normalizeProviderStatus(adapter: ProviderAdapter | undefin
 }
 
 export class GpuOrchestrator {
-  constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {}
+  constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {
+    // The first real GPU workload is OnlineGPU-only. Alternative adapters are
+    // rejected at construction instead of being considered for selection.
+    this.adapters = adapters.filter(a => a.name === "onlinegpu");
+  }
   getAdapters() { return this.adapters.map(a => a.name); }
   getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
   validate(req: JobRequest): string | null {
@@ -42,7 +44,7 @@ export class GpuOrchestrator {
     return null;
   }
   async select(req: JobRequest): Promise<ProviderQuote | null> {
-    const quotes = (await Promise.all(this.adapters.map(a => a.quote(req)))).filter(q => q.compatible);
+    const quotes = (await Promise.all(this.adapters.map(a => a.quote(req)))).filter(q => q.compatible && q.provider === "onlinegpu");
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }

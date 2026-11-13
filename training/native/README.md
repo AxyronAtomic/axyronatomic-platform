@@ -35,11 +35,11 @@ See [native model specialization](../../docs/model-native/ATOMIC2_SPECIALIZATION
 - Real DDP and FSDP wrapping, full state/optimizer gathering, rank partitioning, tensor-parallel linear primitives, and a plan that explicitly marks TP integration and pipeline parallelism as not implemented. DeepSpeed config generation exists but trainer integration does not.
 - Foundational data pipeline (`data_pipeline.py`): streaming JSONL, quality filters, exact/near deduplication, packing, map/iterable datasets, multi-worker loaders, append-only registry, and hash-bound pipeline manifests.
 - Long-context harness (`long_context.py`): progressive probes 8K to 125K, KV-cache equivalence, and passkey harness. Capability is not claimed without a trained model.
-- Health monitoring, OOM/wall-clock recovery checkpoints, profile pre-flight gates, provider-agnostic launch commands, and a pinned GPU Dockerfile (image not built or verified).
+- Health monitoring, OOM/wall-clock recovery checkpoints, profile pre-flight gates, OnlineGPU-only launch commands, and a pinned GPU Dockerfile (image not built or verified).
 
 ## Status boundary
 
-The engine is implemented and automatically tested on CPU. A two-step ingest → train → checkpoint → infer → evaluate smoke pipeline runs in CI. No large-corpus training, GPU training, benchmark, or release has been performed. Randomly initialized weights do not possess the target capabilities.
+The engine is implemented and automatically tested on CPU. A tiny fixture pipeline (ingest → checkpoint → infer → evaluate) runs in CPU tests; it is not a training run or evidence for the real model. No large-corpus training, GPU training, benchmark, or release has been performed. Randomly initialized weights do not possess the target capabilities.
 
 ## Install optional dependencies
 
@@ -112,9 +112,9 @@ The recommended GPU entry point is `atomic_native.train_cli`, which binds an exa
 
     PYTHONPATH=training/native python3 -m atomic_native.train_cli \
       --profile 7B --strategy fsdp --device cuda \
-      --manifest /workspace/persistent/corpus.json \
-      --tokenizer /workspace/persistent/tokenizer.json \
-      --out-dir /workspace/persistent/run-7b --preflight
+      --manifest /mnt/vol/corpus.json \
+      --tokenizer /mnt/vol/tokenizer.json \
+      --out-dir /mnt/vol/run-7b --preflight
 
 Use `torchrun --nproc_per_node=<N> --standalone -m atomic_native.train_cli ...` for multi-GPU. `--dry-run` prints the full launch plan without executing; it is the only mode allowed for the locked `250B` preset. `DDP` and `FSDP` are implemented; `--strategy zero` is rejected because the trainer does not integrate DeepSpeed. FSDP resume is rejected and reported as not verified.
 

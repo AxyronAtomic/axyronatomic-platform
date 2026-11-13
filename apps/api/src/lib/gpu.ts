@@ -1,4 +1,4 @@
-import { GpuOrchestrator, RunpodAdapter, DryRunAdapter, type ProviderAdapter } from "@axyron/gpu-orchestrator";
+import { GpuOrchestrator, DryRunAdapter, type ProviderAdapter } from "@axyron/gpu-orchestrator";
 
 function envBool(v: string | undefined, d = false) { if (v == null) return d; return /^(1|true|yes)$/i.test(v); }
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
@@ -6,18 +6,12 @@ function envInt(v: string | undefined, d: number) { if (v == null || v.trim() ==
 export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 2048); }
 
 export function makeOrchestrator() {
-  // Modal is intentionally excluded: its current adapter targets an unapproved Qwen+LoRA runtime.
-  // Only a provider explicitly configured for the approved native artifact may be considered.
+  // OnlineGPU is the exclusive provider. API provisioning is not enabled in
+  // this repository, so inference stays fail-closed until an OnlineGPU adapter
+  // and immutable artifact authorization are supplied.
   const adapters: ProviderAdapter[] = [
-    new RunpodAdapter({
-      apiKey: process.env.RUNPOD_API_KEY || undefined,
-      endpointId: process.env.RUNPOD_ENDPOINT_ID || undefined,
-      baseUrl: process.env.RUNPOD_API_BASE || undefined,
-    }),
+    new DryRunAdapter("onlinegpu", "onlinegpu_api_adapter_not_configured_manual_ssh_only"),
   ];
-  if (!(process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID)) {
-    adapters.push(new DryRunAdapter("other", "no_gpu_provider_configured"));
-  }
   return new GpuOrchestrator(adapters, {
     operationalCreditBudget: envInt(process.env.GPU_OPERATIONAL_CREDIT_BUDGET, 100),
     authorizedModelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || undefined,

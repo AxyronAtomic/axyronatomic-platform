@@ -17,4 +17,4 @@
 | 11. Arquitectura de contexto largo diseñada y evaluada según pruebas disponibles | PARCIAL | Presets con RoPE/RMSNorm/SwiGLU/GQA/KV cache y arnés progresivo | Sin modelo entrenado ni benchmark 125K real |
 | 12. Estimación de recursos y costes | IMPLEMENTADO | `ECONOMIC_FEASIBILITY.md` con escenarios y supuestos teóricos | Mediciones reales ausentes |
 | 13. Pruebas automatizadas | VERIFICADO (CPU) | **290 tests** `tests/model-native/test_*.py` OK con `torch 2.15.0+cpu` | CI completa Node/integration y GPU no ejecutadas aquí |
-| 14. Documentación operativa para contratar GPU posteriormente | IMPLEMENTADO | `GPU_DEPLOYMENT_RUNBOOK.md`, `configs/gpu-providers/*` | No validado en proveedor real |
+| 14. Documentación operativa para contratar GPU posteriormente | IMPLEMENTADO | `GPU_DEPLOYMENT_RUNBOOK.md`; plantillas de proveedores alternativos retiradas (OnlineGPU exclusivo) | No validado en proveedor real |

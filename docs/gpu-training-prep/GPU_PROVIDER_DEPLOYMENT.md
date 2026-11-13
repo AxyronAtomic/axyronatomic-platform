@@ -6,12 +6,9 @@ Código: `providers.py`, `launch.py`, `train_cli.py`, `Dockerfile`, `docker/entr
 
 | Proveedor | Tipo | Integración | Almacenamiento persistente |
 |---|---|---|---|
-| `onlinegpu` (vía `generic_ssh`) | GPU cloud elegida para el primer entrenamiento | Consola + SSH; API no integrada ni habilitada por defecto | Volumen persistente montado en `/mnt/vol` |
-| `runpod` | GPU cloud alternativa | Solo configuración; sin API | Network volume |
-| `generic_ssh` | Host GPU externo | Comandos SSH/rsync | Filesystem del host o storage de red |
-| `local` | Host actual | Ninguna | Filesystem local |
+| `onlinegpu` | GPU cloud exclusiva del primer entrenamiento | Consola + SSH; API no integrada ni habilitada por defecto | Volumen persistente montado en `/mnt/vol` |
 
-`provider_catalog()` incluye OnlineGPU, RunPod, SSH genérico y local; lista variables de entorno por nombre (`SPOT_API_KEY`, `RUNPOD_API_KEY`, `HF_TOKEN`, …). Nunca se imprimen valores. `build_onlinegpu_ssh_spec()` genera un plan manual consola+SSH, usa On-demand por defecto y fija el volumen persistente en `/mnt/vol`; no realiza llamadas API ni crea recursos. OnlineGPU se opera inicialmente por consola y SSH; su API REST requiere habilitación de acceso específica de la cuenta y no está integrada en este módulo. El operador inyecta secretos mediante el gestor del proveedor o variables de entorno fuera del repositorio.
+`provider_catalog()` expone únicamente OnlineGPU y lista variables de entorno por nombre (`SPOT_API_KEY`, `HF_TOKEN`). Nunca se imprimen valores. RunPod, Modal, AWS, GCP, Lambda, Vast.ai, Colab/T4, `generic_ssh`, hosts locales y cualquier otro proveedor están fuera de la ruta autorizada. `build_onlinegpu_ssh_spec()` genera un plan manual consola+SSH, usa On-demand por defecto y fija el volumen persistente en `/mnt/vol`; no realiza llamadas API ni crea recursos. OnlineGPU se opera inicialmente por consola y SSH; su API REST requiere habilitación de acceso específica de la cuenta y no está integrada en este módulo. El operador inyecta secretos mediante el gestor del proveedor o variables de entorno fuera del repositorio.
 
 ## 2. Requisitos de hardware
 
@@ -51,7 +48,7 @@ docker build -f training/native/Dockerfile \
 - Candidato inicial: RTX A4000 16 GB, sujeto a que el preflight del perfil pequeño confirme memoria suficiente.
 - Crear la instancia desde la consola solo después de autorización de presupuesto; no se realiza ninguna compra ni lanzamiento desde el repositorio.
 - Montar volumen persistente en `/mnt/vol`; no guardar checkpoints en NVMe efímero.
-- La capa `generic_ssh` cubre la conexión SSH y transferencia con `rsync`; la API OnlineGPU no está conectada ni se asume habilitada.
+- La conexión SSH y la transferencia con `rsync` se documentan solo para OnlineGPU; no existe una capa de host GPU genérico habilitada.
 - Spot: checkpoint y reanudación deben estar probados antes de usarlo, porque puede reclamarse con 2 minutos de aviso.
 - Tarifas y disponibilidad se verifican en la consola en el momento del lanzamiento. La documentación pública indica almacenamiento persistente facturado aparte.
 
@@ -75,40 +72,22 @@ plan = build_onlinegpu_ssh_spec(
 
 El plan solo describe la instancia; no crea una instancia, no consulta precios, no lee `SPOT_API_KEY` ni genera gastos. Sustituir el host únicamente por el valor mostrado por la consola después de una provisión autorizada.
 
-## 6. RunPod (alternativa, configuración sin llamada)
+## 6. Almacenamiento y recuperación
 
-```python
-from atomic_native.providers import build_runpod_spec
-spec = build_runpod_spec(
-    preset_name="7B", image="registry.example/axyron-atomic-native:sha",
-    command=["torchrun", "--nproc_per_node=8", "--standalone",
-             "-m", "atomic_native.train_cli", "--profile", "7B", "--strategy", "fsdp",
-             "--manifest", "/workspace/persistent/corpus.json",
-             "--tokenizer", "/workspace/persistent/tokenizer.json",
-             "--out-dir", "/workspace/persistent/run-7b"],
-    volume_gib=500, gpu_type="A100-80GB", gpu_count=8,
-    ports=(), env_names=("HF_TOKEN",),
-)
-```
-
-El operador crea el pod, monta el volumen, inyecta secretos y ejecuta. La herramienta no crea recursos.
-
-## 7. Almacenamiento y recuperación
-
-- Montar volumen persistente en `/workspace/persistent`.
+- Montar volumen persistente en `/mnt/vol`.
 - Descargar el corpus autorizado al volumen; verificar SHA-256.
 - Guardar checkpoints periódicos, `checkpoint-last.pt`, `checkpoint-interrupt.pt` y `checkpoint-oom.pt`.
-- Transferir checkpoints fuera del proveedor y verificar hash antes de terminar el pod.
-- Tras desconexión: nuevo pod, mismo volumen, `--resume` con el último checkpoint verificado.
-- No confiar en el disco del contenedor para checkpoints.
+- Transferir checkpoints fuera del proveedor y verificar hash antes de terminar la instancia.
+- Tras desconexión: nueva instancia OnlineGPU, mismo volumen, `--resume` con el último checkpoint verificado.
+- No confiar en el NVMe efímero del contenedor para checkpoints.
 
-## 8. Apagado y coste
+## 7. Apagado y coste
 
-- Detener o terminar explícitamente el pod tras verificar checkpoints.
+- Detener o terminar explícitamente la instancia OnlineGPU tras verificar checkpoints.
 - Sin tarifa aportada, `estimate_cost` devuelve `None`; no se inventan precios.
 - Revisar cargos del proveedor antes de escalar.
 
-## 9. Seguridad
+## 8. Seguridad
 
 - No commitear tokens, claves SSH ni `.env`.
 - Usar el secret store del proveedor; rotar credenciales.

@@ -102,7 +102,7 @@
   "evaluation": {
     "before_after_loss": true,
     "validation_perplexity": true,
-    "generation_smoke": true,
+    "generation_validation": true,
     "checkpoint_resume": true,
     "domain_suite": "PENDIENTE_CORPUS_AUTORIZADO"
   },

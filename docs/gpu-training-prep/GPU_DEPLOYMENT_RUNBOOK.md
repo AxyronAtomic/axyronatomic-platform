@@ -74,7 +74,7 @@ Permitir que, al contratar una GPU, el equipo pueda: provisionar entorno, verifi
 
 ## 11. Capa de configuración por proveedor (portable)
 - Mantener configuración neutra del motor y superponer perfiles de proveedor por variables/archivos: tipo de instancia, imagen/base, CUDA, montaje de almacenamiento, secretos vía gestor, comandos de arranque y política de apagado.
-- Plantillas incluidas: `configs/gpu-providers/*.env.example` y `*.yaml.example` (sin credenciales reales).
+- Las plantillas de proveedores alternativos fueron retiradas. La única ruta vigente es OnlineGPU; no hay credenciales en el repositorio.
 - No acoplar código del trainer a un solo proveedor; el gpu-bridge/adapters deben tratarse como integración sujeta a validación real.
 
 ## 12. Seguridad y cumplimiento

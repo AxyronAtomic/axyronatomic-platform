@@ -3,7 +3,9 @@
 The gate is deliberately independent of pre-flight: a healthy machine is not a
 training authorization. Real profiles require an explicit owner reference, a
 confirmed window on or after 2026-12-01, and a bounded cost inside the approved
-budget. ``smoke_test`` remains available for local verification.
+budget. No profile, including ``smoke_test``, is exempt from authorization. Test
+fixtures may exercise pure functions, but the CLI never turns a smoke profile
+into an authorized training run.
 """
 from __future__ import annotations
 
@@ -41,15 +43,6 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
         "world_size": int(world_size),
         "estimated_max_cost_usd": None,
     }
-    if profile_name == "smoke_test":
-        report.update({
-            "status": "PASS",
-            "exempt": True,
-            "blockers": [],
-            "detail": "smoke_test is a local verification profile and does not authorize real training",
-        })
-        return report
-
     blockers: list[str] = []
     reference = authorization_reference.strip() if isinstance(authorization_reference, str) else ""
     if len(reference) < 8 or reference.lower() in GENERIC_REFERENCES:
@@ -86,6 +79,8 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
         if _positive_number(budget_approved_usd) and estimated > float(budget_approved_usd):
             blockers.append("estimated_cost_exceeds_approved_budget")
 
+    if profile_name == "smoke_test":
+        blockers.append("smoke_test_profile_is_not_an_authorized_training_profile")
     report["status"] = "PASS" if not blockers else "BLOCKED"
     report["exempt"] = False
     report["blockers"] = sorted(set(blockers))

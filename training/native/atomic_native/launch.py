@@ -295,6 +295,10 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("source_registry_authorization", "BLOCKED",
                 "requires an existing corpus manifest and source registry")
 
+    if provider is not None and provider != "onlinegpu":
+        add("provider_policy", "FAIL",
+            f"provider {provider!r} is not authorized; the first real training workload is OnlineGPU-only")
+
     if provider == "onlinegpu":
         provider_marker = os.environ.get("AXYRON_GPU_PROVIDER", "").strip().lower()
         volume_root = Path(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol")).resolve()

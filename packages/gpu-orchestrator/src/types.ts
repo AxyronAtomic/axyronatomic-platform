@@ -1,4 +1,4 @@
-export type ProviderName = "runpod" | "modal" | "other";
+export type ProviderName = "onlinegpu";
 
 export interface JobRequest {
   userId: string;

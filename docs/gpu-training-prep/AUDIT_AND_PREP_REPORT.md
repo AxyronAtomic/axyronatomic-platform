@@ -44,7 +44,7 @@
 - **Gestión de memoria/entrenamiento:** `training/native/atomic_native/torch_model.py` añade `gradient_checkpointing` por bloque (activation checkpointing, `use_reentrant=False`); `torch_train.py`, `torch_cli.py`, `preflight.py`, `preflight_cli.py` exponen/propagan flag y lo registran en config/reporte cuando aplica.
 - **Hardware y preparación distribuida:** nuevos `training/native/atomic_native/hardware.py`, `hardware_cli.py`, `distributed.py`, `distributed_cli.py` (detección/inspección, sin ejecución distribuida).
 - **Evidencia local:** `evidence/gpu-training-prep/cpu-smoke-run/` con manifiesto/corpus aislado, entrenamiento, reanudación, inferencia, evaluación y logs (CPU).
-- **Documentación:** este informe y documentos complementarios en `docs/gpu-training-prep/`, plantillas en `configs/gpu-providers/`.
+- **Documentación:** este informe y documentos complementarios en `docs/gpu-training-prep/`, plantillas de proveedores alternativos retiradas; OnlineGPU es la única ruta vigente.
 - **Higiene:** `.gitignore` actualizado para ignorar artefactos locales de evidencia pesados/venvs temporales según necesidad.
 
 ## 5. Pruebas ejecutadas y resultados

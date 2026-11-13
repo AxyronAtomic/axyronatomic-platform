@@ -34,11 +34,12 @@ def _gate(**overrides):
 
 
 class TrainingExecutionGateTests(unittest.TestCase):
-    def test_smoke_test_is_exempt(self):
-        report = _gate(profile_name="smoke_test", authorization_reference=None,
-                       confirmed_window=None, budget_approved_usd=None)
-        self.assertEqual(report["status"], "PASS")
-        self.assertTrue(report["exempt"])
+    def test_smoke_test_is_not_an_authorized_training_profile(self):
+        report = _gate(profile_name="smoke_test")
+        self.assertEqual(report["status"], "BLOCKED")
+        self.assertFalse(report["exempt"])
+        self.assertIn("smoke_test_profile_is_not_an_authorized_training_profile",
+                      report["blockers"])
 
     def test_real_training_requires_every_authorization_field(self):
         report = _gate(authorization_reference=None, confirmed_window=None,

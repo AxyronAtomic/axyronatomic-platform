@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -22,11 +23,21 @@ def _report(status, *, blockers=(), not_verifiable=()):
 
 
 class PreflightGateTests(unittest.TestCase):
+    def test_smoke_training_is_rejected_before_preflight(self):
+        with mock.patch.object(train_cli, "run_preflight") as preflight, \
+             contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "smoke_training_prohibited"):
+                train_cli.main([
+                    "--profile", "smoke_test", "--manifest", "m.json",
+                    "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
+                ])
+        preflight.assert_not_called()
+
     def test_blocker_override_flag_is_gone(self):
         with contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
                 train_cli.main([
-                    "--profile", "smoke_test", "--manifest", "m.json",
+                    "--profile", "first_training_moe", "--manifest", "m.json",
                     "--tokenizer", "t.json", "--allow-preflight-blockers",
                 ])
 
@@ -36,7 +47,7 @@ class PreflightGateTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "preflight_failed:tokenizer"):
                 train_cli.main([
-                    "--profile", "smoke_test", "--manifest", "m.json",
+                    "--profile", "first_training_moe", "--manifest", "m.json",
                     "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
                 ])
         training.assert_not_called()
@@ -47,7 +58,7 @@ class PreflightGateTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "preflight_failed:evaluation"):
                 train_cli.main([
-                    "--profile", "smoke_test", "--manifest", "m.json",
+                    "--profile", "first_training_moe", "--manifest", "m.json",
                     "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
                 ])
         training.assert_not_called()
@@ -59,7 +70,7 @@ class PreflightGateTests(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             with self.assertRaisesRegex(SystemExit, "real_gpu_execution_not_verifiable"):
                 train_cli.main([
-                    "--profile", "smoke_test", "--manifest", "m.json",
+                    "--profile", "first_training_moe", "--manifest", "m.json",
                     "--tokenizer", "t.json", "--steps", "1", "--device", "cuda",
                 ])
         training.assert_not_called()
@@ -84,16 +95,20 @@ class PreflightGateTests(unittest.TestCase):
             return {}
 
         with mock.patch.object(train_cli, "run_preflight", return_value=_report("PASS")), \
+             mock.patch.object(train_cli, "evaluate_training_gate",
+                               return_value={"status": "PASS", "blockers": []}), \
              mock.patch.object(train_cli, "train_from_manifest", side_effect=fake_train), \
              contextlib.redirect_stdout(io.StringIO()):
             train_cli.main([
-                "--profile", "smoke_test", "--manifest", "m.json",
+                "--profile", "first_training_moe", "--manifest", "m.json",
                 "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
+                "--out-dir", tempfile.mkdtemp(),
             ])
             self.assertTrue(captured["streaming"])
             train_cli.main([
-                "--profile", "smoke_test", "--manifest", "m.json",
+                "--profile", "first_training_moe", "--manifest", "m.json",
                 "--tokenizer", "t.json", "--steps", "1", "--device", "cpu", "--no-streaming",
+                "--out-dir", tempfile.mkdtemp(),
             ])
             self.assertFalse(captured["streaming"])
 

@@ -491,7 +491,7 @@ BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END;
     sqlite.exec(`CREATE TRIGGER IF NOT EXISTS trg_aee_evidence_verifications_no_delete BEFORE DELETE ON aee_evidence_verifications BEGIN SELECT RAISE(ABORT, 'aee_immutable_record'); END`);
     sqlite.exec(`CREATE INDEX IF NOT EXISTS aee_evidence_trust_idx ON aee_evidence_records(trust_level, evidence_class, created_at_ms DESC)`);
     sqlite.exec(`CREATE UNIQUE INDEX IF NOT EXISTS aee_evidence_attestation_hash_unique ON aee_evidence_records(attestation_hash) WHERE attestation_hash IS NOT NULL`);
-  }}
+  } },
   { id: "0013_aee_workers_queue", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS aee_workers (
   id TEXT PRIMARY KEY,

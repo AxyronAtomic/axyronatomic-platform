@@ -50,10 +50,10 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atomic-native-train")
     parser.add_argument("--profile", required=True, choices=SCALE_ORDER)
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--provider", choices=("onlinegpu", "local"), default="onlinegpu",
-                        help="Target execution provider; first real training uses OnlineGPU")
+    parser.add_argument("--provider", choices=("onlinegpu",), default="onlinegpu",
+                        help="Exclusive target provider; first real training uses OnlineGPU")
     parser.add_argument("--source-registry", default="data/domain/sources.registry.json",
-                        help="Owner-approved source registry required for non-smoke profiles")
+                        help="Owner-approved source registry required for real training")
     parser.add_argument("--tokenizer", default=None)
     parser.add_argument("--tokenizer-max-tokens", type=int, default=None,
                         help="Explicit token cap when learning a tokenizer from the train split")
@@ -122,6 +122,8 @@ def main(argv=None):
     if args.no_grad_checkpointing:
         overrides["grad_checkpointing"] = False
     profile = build_profile(args.profile, **overrides)
+    if profile.name == "smoke_test":
+        raise SystemExit("smoke_training_prohibited: no smoke, demo or reduced model may be trained")
     training_gate = evaluate_training_gate(
         profile_name=profile.name,
         authorization_reference=args.authorization_reference,
@@ -141,8 +143,8 @@ def main(argv=None):
         profile, manifest_path=args.manifest, tokenizer_path=args.tokenizer,
         checkpoint_dir=os.path.dirname(args.out_dir) or ".",
         gpu_count=None,
-        source_registry_path=(args.source_registry if profile.name != "smoke_test" else None),
-        provider=(args.provider if profile.name != "smoke_test" else None),
+        source_registry_path=args.source_registry,
+        provider=args.provider,
         output_dir=args.out_dir,
     )
     if args.dry_run:
@@ -173,14 +175,14 @@ def main(argv=None):
         raise SystemExit("preflight_failed:" + ",".join(report["blockers"]))
     if (args.device or "").startswith("cuda") and "real_gpu_execution" in report["not_verifiable"]:
         raise SystemExit("preflight_failed:real_gpu_execution_not_verifiable_for_cuda_device")
-    if profile.name != "smoke_test" and training_gate["status"] != "PASS":
+    if training_gate["status"] != "PASS":
         raise SystemExit("training_authorization_failed:" + ",".join(training_gate["blockers"]))
     enabled = strategy != "none" and args.world_size > 1
     dconfig = DistributedConfig(
         enabled=enabled, strategy=strategy, backend=args.backend,
         data_parallel_size=max(1, args.world_size),
     )
-    real_run = profile.name != "smoke_test"
+    real_run = True
     rank = int(os.environ.get("RANK", "0") or 0)
     started_at = _utc_now()
     lock_path = None

@@ -30,13 +30,13 @@ Precios publicados consultados el 13-11-2026; cambian con el catálogo y disponi
 4. Montar volumen persistente en `/mnt/vol`; usar NVMe local solo como scratch.
 5. Conectar por SSH, verificar GPU con `nvidia-smi`, CUDA, PyTorch, VRAM y disco.
 6. Transferir datos y comprobar SHA-256.
-7. Ejecutar preflight del perfil pequeño; entrenamiento solo después de todos los bloqueos legales/técnicos resueltos y autorización explícita.
+7. Ejecutar preflight del perfil `first_training_moe`; entrenamiento solo después de todos los bloqueos legales/técnicos resueltos y autorización explícita. No se usa un perfil smoke, demo ni modelo de prueba como sustituto.
 8. Guardar checkpoints en volumen persistente; en Spot atender el aviso de reclaim de 2 minutos y reanudar desde el último checkpoint verificado.
 9. Descargar resultados y evidencia, verificar SHA-256 y detener la instancia. Eliminar el volumen solo con autorización separada.
 
-## Otros proveedores
+## Otros proveedores — no autorizados
 
-RunPod y Modal permanecen como alternativas documentadas para otras fases; no son el proveedor seleccionado para esta primera ejecución. `generic_ssh` sigue siendo la vía técnica compatible con OnlineGPU hasta que exista una integración API probada.
+RunPod, Modal, AWS, GCP, Lambda, Vast.ai, Colab/T4, la ruta T4→RTX A4000, `generic_ssh`, hosts locales y cualquier otro proveedor GPU no están autorizados para el primer entrenamiento ni como rutas alternativas. El catálogo nativo expone únicamente `onlinegpu`; los adaptadores alternativos fueron retirados. OnlineGPU se opera por consola/SSH, no mediante `generic_ssh`.
 
 ## Reglas de seguridad y coste
 

@@ -1,0 +1,270 @@
+{
+  "approved_source_records": 0,
+  "blockers": [
+    "source_registry_has_no_approved_sources"
+  ],
+  "classification_counts": {
+    "A_usable": 0,
+    "B_usable_with_conditions": 0,
+    "C_pending_review": 9,
+    "D_excluded": 5
+  },
+  "classifications": {
+    "A_usable": [],
+    "B_usable_with_conditions": [],
+    "C_pending_review": [
+      {
+        "audit_status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING",
+        "domain": "software_engineering",
+        "id": "python-docs-examples",
+        "license": "PSF-2.0 AND 0BSD (examples/recipes from Python 3.8.6 onward)",
+        "staged": {
+          "domains": {
+            "software_engineering": 49
+          },
+          "evaluation_records": 0,
+          "files": [
+            {
+              "path": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+              "records": 49,
+              "role": "training",
+              "sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66"
+            }
+          ],
+          "training_records": 49
+        },
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "MIXED_LICENSES_CONFIG_AND_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_EXCLUDED_GPL_SEPARATE_COPYLEFT_REVIEW",
+        "domain": "cybersecurity_defensive",
+        "id": "cyberset-code-filtered",
+        "license": "MIXED_PER_ROW",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "CC0_LICENSE_EVIDENCE_FOUND_SNAPSHOT_ACQUISITION_PENDING",
+        "domain": "cybersecurity_defensive",
+        "id": "cisa-kev",
+        "license": "CC0-1.0 (verify current official terms at acquisition)",
+        "staged": {
+          "domains": {
+            "cybersecurity_defensive": 1779
+          },
+          "evaluation_records": 0,
+          "files": [
+            {
+              "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+              "records": 1779,
+              "role": "training",
+              "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3"
+            }
+          ],
+          "training_records": 1779
+        },
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "MIT_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_AND_SPLIT_PLAN_PENDING",
+        "domain": "reasoning",
+        "id": "openai-gsm8k",
+        "license": "MIT",
+        "staged": {
+          "domains": {
+            "reasoning": 8792
+          },
+          "evaluation_records": 1319,
+          "files": [
+            {
+              "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+              "records": 7473,
+              "role": "training",
+              "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c"
+            },
+            {
+              "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+              "records": 1319,
+              "role": "evaluation",
+              "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6"
+            }
+          ],
+          "training_records": 7473
+        },
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "LICENSE_DECLARED_APACHE_2_0_BUT_GATED_ACCESS_AND_LICENSE_FILE_REVIEW_PENDING",
+        "domain": "cybersecurity_defensive",
+        "id": "pysecpatch-72k",
+        "license": "Apache-2.0 (dataset card and repository metadata; gated terms still require owner review)",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW",
+        "domain": "cybersecurity_defensive",
+        "id": "code-security-vulnerability-dataset",
+        "license": "Apache-2.0 declared by dataset card; upstream rights unresolved",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING",
+        "domain": "software_engineering",
+        "id": "go-official-docs-examples",
+        "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING",
+        "domain": "software_engineering",
+        "id": "rust-book-official",
+        "license": "Apache-2.0 OR MIT (repository-level declaration)",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      },
+      {
+        "audit_status": "MIT_LICENSE_VERIFIED_AT_PINNED_REVISION_PARTIAL_TRUNCATED_TREE_INVENTORY_REVIEW_ONLY_HUMAN_APPROVAL_PENDING",
+        "domain": "cybersecurity_defensive",
+        "id": "github-codeql-query-source",
+        "license": "MIT for code in repository; per-file third-party notices still apply",
+        "staged": {},
+        "status": "CANDIDATE_NOT_APPROVED"
+      }
+    ],
+    "D_excluded": [
+      {
+        "id": "irds-codesearchnet",
+        "reason": "Dataset card does not establish one blanket license for all code documents; upstream repository licenses must be resolved per record before any use.",
+        "status": "DO_NOT_INGEST_UNTIL_PER_RECORD_CLEARANCE"
+      },
+      {
+        "id": "owasp-benchmark-java-python",
+        "reason": "Official OWASP project metadata identifies the Java Benchmark under GPL-2.0 and the Python Benchmark under GPL-3.0. These licenses do not categorically prohibit commercial use, but impose copyleft obligations. Do not treat either as permissively licensed or merge into the standard corpus; retain as separate copyleft-review candidates pending exact repository revision, notices, source-file scope, and legal review of AXYRON's intended training and weight distribution.",
+        "status": "COPyleft_REVIEW_REQUIRED_NOT_AUTOMATICALLY_PROHIBITED"
+      },
+      {
+        "id": "securecode-cc-by-nc-sa",
+        "reason": "Dataset declares CC BY-NC-SA 4.0. Non-commercial and share-alike terms are incompatible with the current proprietary/commercial AXYRON corpus policy.",
+        "status": "EXCLUDED_NONCOMMERCIAL_SHAREALIKE_LICENSE_INCOMPATIBLE"
+      },
+      {
+        "id": "patchwork-cve",
+        "reason": "Although the publisher declares CC-BY-4.0 for data and MIT for code, the dataset states that its analysis layer was generated with Google Gemini via Vertex AI and passes through Google's Service Specific Terms restricting use of model output to create or improve models similar to a Google model. Excluded from AXYRON model training pending a separate legal/compatibility review; do not acquire or train on it.",
+        "status": "EXCLUDED_THIRD_PARTY_MODEL_OUTPUT_TERMS_CONFLICT"
+      },
+      {
+        "id": "morefixes-cve-fix-commits",
+        "reason": "The publisher explicitly states that mined repositories have different licenses and users are responsible for licensing issues. No blanket license clears all source code/patches for proprietary model training.",
+        "status": "EXCLUDED_FROM_BULK_INGESTION_PER_REPOSITORY_LICENSE_CLEARANCE_REQUIRED"
+      }
+    ]
+  },
+  "coverage": {
+    "evaluation": {
+      "cybersecurity_defensive": 0,
+      "reasoning": 1319,
+      "software_engineering": 0
+    },
+    "training": {
+      "cybersecurity_defensive": 1779,
+      "reasoning": 7473,
+      "software_engineering": 49
+    }
+  },
+  "deficits": [
+    {
+      "actual": 49,
+      "deficit": 51,
+      "domain": "software_engineering",
+      "required": 100,
+      "role": "training"
+    },
+    {
+      "actual": 0,
+      "deficit": 50,
+      "domain": "software_engineering",
+      "required": 50,
+      "role": "evaluation"
+    },
+    {
+      "actual": 0,
+      "deficit": 50,
+      "domain": "cybersecurity_defensive",
+      "required": 50,
+      "role": "evaluation"
+    }
+  ],
+  "format": "axyron-source-review-report-v1",
+  "mode": "READ_ONLY_NO_APPROVAL_NO_CORPUS_NO_TRAINING",
+  "notes": [
+    "Classification A requires a recorded owner approval; this tool cannot create one.",
+    "Candidates remain C even when their public license looks permissive.",
+    "Only approved sources with corpus_files can enter corpus preparation.",
+    "Evaluation records are never written into the training JSONL."
+  ],
+  "ready_for_corpus_preparation": false,
+  "registry_counts": {
+    "approved": 0,
+    "excluded": 5,
+    "pending": 9,
+    "total": 14
+  },
+  "registry_path": "data/domain/sources.registry.json",
+  "staged_candidate_counts": {
+    "cisa-kev": {
+      "domains": {
+        "cybersecurity_defensive": 1779
+      },
+      "evaluation_records": 0,
+      "files": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+          "records": 1779,
+          "role": "training",
+          "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3"
+        }
+      ],
+      "training_records": 1779
+    },
+    "openai-gsm8k": {
+      "domains": {
+        "reasoning": 8792
+      },
+      "evaluation_records": 1319,
+      "files": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "records": 7473,
+          "role": "training",
+          "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c"
+        },
+        {
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "records": 1319,
+          "role": "evaluation",
+          "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6"
+        }
+      ],
+      "training_records": 7473
+    },
+    "python-docs-examples": {
+      "domains": {
+        "software_engineering": 49
+      },
+      "evaluation_records": 0,
+      "files": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+          "records": 49,
+          "role": "training",
+          "sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66"
+        }
+      ],
+      "training_records": 49
+    }
+  },
+  "staging_dir": "data/domain/staging"
+}

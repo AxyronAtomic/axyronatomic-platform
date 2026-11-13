@@ -20,14 +20,39 @@ Este runbook prepara la primera ejecución del modelo nativo **AXYRON ATOMIC —
 
 Preparar en el VPS solo los artefactos no dependientes de GPU: corpus filtrado y aprobado, manifiesto compacto, tokenizer, configuración, hashes, evaluación y documentación. El VPS es temporal; mantener rutas y formatos portables.
 
-Verificar el manifiesto:
+Auditar fuentes sin aprobar nada:
+
+```bash
+PYTHONPATH=training/native python3 -m atomic_native.corpus_cli review \
+  --registry data/domain/sources.registry.json \
+  --staging-dir data/domain/staging \
+  --out data/domain/reviews/source_review_latest.json
+```
+
+Construir corpus (falla cerrado si no hay fuentes `APPROVED`):
+
+```bash
+PYTHONPATH=training/native python3 -m atomic_native.corpus_cli build \
+  --registry data/domain/sources.registry.json \
+  --staging-dir data/domain/staging \
+  --out-dir data/domain/approved
+```
+
+Verificar el manifiesto y construir el tokenizer solo desde train:
 
 ```bash
 PYTHONPATH=training/native python3 -m atomic_native.dataset_cli verify \
-  --manifest /ruta/al/corpus-aprobado/manifest.json
+  --manifest data/domain/approved/manifest/manifest.json
+PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build \
+  --manifest data/domain/approved/manifest/manifest.json \
+  --source-registry data/domain/sources.registry.json \
+  --vocab-size 8192 \
+  --out data/domain/approved/tokenizer/tokenizer.json
+PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli verify \
+  --tokenizer data/domain/approved/tokenizer/tokenizer.json
 ```
 
-El comando debe confirmar integridad, conteos train/validation/test y ausencia de contaminación. No convertir candidatos sin aprobar en datos de entrenamiento.
+El builder rechaza validation/test, exige sidecar de procedencia y falla si el vocabulario entrenado no alcanza exactamente 8192. No convertir candidatos sin aprobar en datos de entrenamiento.
 
 ## 2. OnlineGPU: instancia y almacenamiento
 
@@ -108,12 +133,12 @@ Interpretación:
 
 Solo después de aprobación del corpus, preflight completo, presupuesto autorizado y confirmación explícita de inicio:
 
-1. Ejecutar el perfil pequeño con límites de tiempo y pasos aprobados.
+1. Ejecutar el perfil real `first_training_moe` con límites de tiempo y pasos aprobados.
 2. Guardar checkpoints periódicos en `/mnt/vol`.
 3. Registrar pérdida train/validation, grad norm, LR, tokens/s, VRAM pico, duración y coste real.
 4. Ejecutar evaluación separada; no usar el conjunto test para ajustar hiperparámetros.
 5. Verificar que los pesos cambiaron, que los tensores/logits son finitos y que el checkpoint puede reanudarse.
-6. No llamar a este smoke sintético ni a un preflight “primer entrenamiento real”.
+6. No aceptar un smoke, demo o modelo reducido como sustituto de esta ejecución.
 
 ## 6. Interrupción, checkpoint y reanudación
 
