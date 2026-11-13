@@ -6,6 +6,7 @@ not a legal opinion and cannot create or infer authorization from a public licen
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -21,6 +22,12 @@ def _https_url(value: object) -> bool:
         return False
     parsed = urlparse(value)
     return parsed.scheme == "https" and bool(parsed.netloc)
+
+def _requires_copyleft_review(license_expression: str) -> bool:
+    """Recognize GPL-family SPDX identifiers, including version suffixes/expressions."""
+    normalized = license_expression.upper()
+    return re.search(r"(?<![A-Z0-9])(?:AGPL|LGPL|GPL)(?:-[0-9][A-Z0-9.+-]*|\\+)(?![A-Z0-9])",
+                     normalized) is not None
 
 
 def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
@@ -68,8 +75,8 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
         if source_id in approved:
             blockers.append(f"duplicate_approved_source_id:{source_id}")
             continue
-        license_name = entry["license"].strip().upper()
-        if license_name in {"GPL-2.0", "GPL-3.0", "GPL-2.0-ONLY", "GPL-3.0-ONLY"}:
+        license_name = entry["license"].strip()
+        if _requires_copyleft_review(license_name):
             if entry.get("copyleft_review_status") != "CLEARED":
                 blockers.append(f"approved_source_{source_id}_copyleft_review_not_cleared")
                 continue
