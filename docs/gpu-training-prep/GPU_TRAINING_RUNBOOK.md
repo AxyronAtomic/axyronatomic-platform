@@ -1,124 +1,132 @@
-# GPU Training Runbook
+# GPU Training Runbook — OnlineGPU
 
-Este runbook asume autorización de gasto, corpus aprobado, tokenizer y acceso al proveedor. Nada aquí se ejecuta automáticamente desde el repositorio.
+Este runbook prepara la primera ejecución del modelo nativo **AXYRON ATOMIC — Autonomous Evolution Engine** en OnlineGPU. No ejecuta compras, crea instancias ni inicia entrenamiento automáticamente.
 
-## 0. Antes de empezar
+## 0. Bloqueos obligatorios antes de gastar o entrenar
 
-- [ ] Rama oficial actualizada; no se entrena desde `main`/`master` sin autorización.
-- [ ] Corpus con licencia, procedencia y autorización auditadas; manifiesto verificado.
-- [ ] Tokenizer compatible con el vocabulario del preset.
-- [ ] Presupuesto aprobado y tarifa real por GPU/hora anotada.
-- [ ] Almacenamiento persistente montado y con espacio suficiente.
-- [ ] Secretos en el gestor del proveedor, nunca en el repo.
+- [ ] Código actualizado desde la rama oficial `master`; conservar `main` sincronizada.
+- [ ] Corpus con licencias, procedencia, hashes y autorización de uso comercial revisados.
+- [ ] Registros de fuentes aprobados y manifiesto final sin fuentes pendientes/prohibidas.
+- [ ] Tokenizer entrenado con el corpus autorizado y vocabulario compatible con la configuración.
+- [ ] Separación train/validation/test verificada y sin contaminación.
+- [ ] Perfil y tamaño inicial confirmados por preflight sobre el hardware real.
+- [ ] Presupuesto máximo de cómputo y almacenamiento aprobado expresamente.
+- [ ] Volumen persistente disponible y destino de checkpoints probado.
+- [ ] Secretos guardados fuera del repositorio.
 
-## 0A. Primera etapa AXYRON V1 — Colab T4 gratuito (preflight solamente)
+**No iniciar entrenamiento mientras la aprobación formal del corpus sea 0%.** Un preflight PASS no concede derechos sobre los datos ni autoriza gasto/ejecución.
 
-La primera configuración dedicada es `configs/training_axyron_first_training_v1_t4.json`. Usa el fixture sintético versionado, FP16 y T4 CUDA. Su autorización de ejecución permanece desactivada y `budget_approved=false`.
+## 1. Preparación en el entorno de desarrollo
 
-Desde la raíz del repositorio, validar sin crear archivos ni iniciar entrenamiento:
+Preparar en el VPS solo los artefactos no dependientes de GPU: corpus filtrado y aprobado, manifiesto compacto, tokenizer, configuración, hashes, evaluación y documentación. El VPS es temporal; mantener rutas y formatos portables.
 
-```bash
-PYTHONPATH=training/native python3 -m atomic_native.first_training \\
-  --config configs/training_axyron_first_training_v1_t4.json \\
-  --preflight --device cuda
-```
-
-Este comando solo verifica el fixture, su autorización declarada, la configuración, PyTorch/CUDA y el destino de salida. Un resultado PASS no autoriza entrenamiento. El entrenamiento requiere una aprobación separada, una referencia de ventana autorizada en el archivo de configuración y las confirmaciones explícitas del runner. No ejecutar `--execute` durante preparación.
-
-**Política de coste:** no alquilar ni activar RTX A4000 durante esta fase. Solo se reconsiderará después de que una corrida autorizada en T4 demuestre una limitación concreta que justifique el coste y el propietario apruebe un presupuesto máximo.
-
----
-
-## 1. Verificar el manifiesto
+Verificar el manifiesto:
 
 ```bash
 PYTHONPATH=training/native python3 -m atomic_native.dataset_cli verify \
-  --manifest /workspace/persistent/corpus.json
+  --manifest /ruta/al/corpus-aprobado/manifest.json
 ```
 
-Debe pasar sin contaminación y con train/validation no vacíos.
+El comando debe confirmar integridad, conteos train/validation/test y ausencia de contaminación. No convertir candidatos sin aprobar en datos de entrenamiento.
 
-## 2. Pre-flight
+## 2. OnlineGPU: instancia y almacenamiento
+
+Documentación oficial:
+- https://onlinegpu.io/docs/quickstart
+- https://onlinegpu.io/docs/api
+- https://onlinegpu.io/gpus/rtx-a4000
+
+El candidato inicial es **RTX A4000 16 GB**, publicado desde $0.03/GPU-h en Spot y $0.05/GPU-h On-demand. Los precios y la disponibilidad deben confirmarse en la consola antes de lanzar. La plataforma publica un saldo prepago mínimo de $30; los volúmenes persistentes tienen coste adicional. No comprar saldo ni crear instancia hasta tener presupuesto máximo aprobado.
+
+La API REST solo funciona cuando OnlineGPU habilita el acceso para la cuenta; una API key por sí sola no garantiza habilitación. Para el primer entrenamiento usar el flujo de consola + SSH, sin automatización API.
+
+Al provisionar, elegir:
+- 1 GPU inicialmente, salvo que el preflight justifique otra configuración.
+- Región disponible más cercana al almacenamiento de origen.
+- Plantilla PyTorch compatible o imagen propia validada.
+- Volumen persistente montado en `/mnt/vol`.
+- Spot solo si el checkpoint ante interrupción está verificado; Spot avisa 2 minutos antes de recuperar la GPU. Si no se puede garantizar checkpoint/reanudación, usar On-demand solo con presupuesto aprobado.
+- NVMe local únicamente como scratch: se borra al terminar la instancia.
+
+Conectar por SSH y verificar antes de transferir datos:
+
+```bash
+nvidia-smi
+python - <<'PY'
+import torch
+print("torch", torch.__version__)
+print("cuda", torch.cuda.is_available())
+if torch.cuda.is_available():
+    print("gpu", torch.cuda.get_device_name(0))
+    print("vram_gib", torch.cuda.get_device_properties(0).total_memory / 1024**3)
+PY
+df -h /mnt/vol
+```
+
+No seguir si CUDA, VRAM, PyTorch o volumen no coinciden con el perfil aprobado.
+
+## 3. Transferencia e integridad
+
+Transferir exclusivamente corpus autorizado, manifiesto, tokenizer y configuración. Guardar datos y checkpoints en el volumen persistente. Verificar SHA-256 después de transferir; no enviar claves ni tokens junto con los artefactos.
+
+Estructura sugerida en el volumen:
+
+```text
+/mnt/vol/axyron-first-training/
+  corpus/
+  tokenizer/
+  config/
+  runs/
+  checkpoints/
+  evidence/
+```
+
+## 4. Preflight en la GPU real
+
+La primera etapa es el perfil `small_model`, no un salto directo a 7B. Confirmar el nombre del perfil y sus parámetros en el código actual antes de ejecutarlo.
 
 ```bash
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
-  --profile 7B --manifest /workspace/persistent/corpus.json \
-  --tokenizer /workspace/persistent/tokenizer.json \
-  --out-dir /workspace/persistent/run-7b --strategy fsdp --preflight
+  --profile small_model \
+  --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
+  --tokenizer /mnt/vol/axyron-first-training/tokenizer/tokenizer.json \
+  --out-dir /mnt/vol/axyron-first-training/runs/first-real-run \
+  --device cuda --preflight
 ```
 
-- `PASS`: precondiciones comprobadas; no implica calidad.
-- `BLOCKED`: falta un requisito obligatorio (datos, tokenizer, preset bloqueado).
-- `FAIL`: condición inválida (precisión sin CUDA, tokenizer incompatible, memoria insuficiente).
+Interpretación:
+- `PASS`: precondiciones técnicas verificadas; no implica aprobación legal ni autorización de ejecución.
+- `BLOCKED`: falta un requisito obligatorio; corregir antes de continuar.
+- `FAIL`: condición inválida, como CUDA, memoria o tokenizer incompatible; no ejecutar.
+- El perfil de 250B permanece bloqueado. No saltar escalas sin evidencia.
 
-Corregir antes de continuar. **No existe flag para omitir bloqueadores**: FAIL/BLOCKED detienen el proceso. `250B` permanece bloqueado incluso con un reporte PASS.
+## 5. Primera ejecución real
 
-El entrenamiento usa streaming por defecto. El flujo recomendado es generar el corpus con `dataset_cli ingest --manifest-format compact`, que produce `manifest.json` v2 sin textos y JSONL con SHA-256/conteos. `train_from_manifest` exige tokenizer preentrenado en este flujo y no vuelve a cargar el manifiesto legacy. `--no-streaming` queda reservado para fixtures pequeños auditados. Para reanudar un run interrumpido, usar el mismo `--scheduler-total-steps` que el run original; un horizonte distinto se rechaza.
+Solo después de aprobación del corpus, preflight completo, presupuesto autorizado y confirmación explícita de inicio:
 
-## 3. Smoke obligatorio
+1. Ejecutar el perfil pequeño con límites de tiempo y pasos aprobados.
+2. Guardar checkpoints periódicos en `/mnt/vol`.
+3. Registrar pérdida train/validation, grad norm, LR, tokens/s, VRAM pico, duración y coste real.
+4. Ejecutar evaluación separada; no usar el conjunto test para ajustar hiperparámetros.
+5. Verificar que los pesos cambiaron, que los tensores/logits son finitos y que el checkpoint puede reanudarse.
+6. No llamar a este smoke sintético ni a un preflight “primer entrenamiento real”.
 
-```bash
-PYTHONPATH=training/native python3 -m atomic_native.train_cli \
-  --profile smoke_test --manifest corpus.json --tokenizer tokenizer.json \
-  --out-dir /workspace/persistent/smoke --device cuda --precision fp32 \
-  --steps 20 --batch-size 2
-```
+## 6. Interrupción, checkpoint y reanudación
 
-Comprobar: pérdida finita, checkpoint, resume, tokenizer, sin OOM.
+- Antes de usar Spot, comprobar que el proceso detecta el aviso de reclaim de 2 minutos y escribe un checkpoint recuperable.
+- Mantener checkpoints en `/mnt/vol`, nunca solo en NVMe efímero.
+- Reanudar desde el último checkpoint íntegro y verificar hashes antes de cargarlo.
+- No sobrescribir checkpoints históricos; usar directorios versionados.
+- Si el mecanismo de aviso/reanudación no está validado, detener la preparación Spot y no iniciar el entrenamiento.
 
-## 4. Small model (primera señal real)
+## 7. Cierre y control de coste
 
-```bash
-torchrun --nproc_per_node=1 --standalone -m atomic_native.train_cli \
-  --profile small_model --strategy none --device cuda \
-  --manifest corpus.json --tokenizer tokenizer.json \
-  --out-dir /workspace/persistent/small
-```
+- Transferir checkpoints y evidencia fuera de OnlineGPU.
+- Verificar SHA-256 de cada artefacto transferido.
+- Registrar minutos facturados, tarifa efectiva y coste de almacenamiento.
+- Detener la instancia al terminar. La instancia detenida no consume cómputo, pero el volumen persistente sigue facturándose mientras exista.
+- No eliminar volúmenes ni publicar pesos sin autorización expresa.
 
-Ejecutar al menos un intervalo de validación y un checkpoint. Comparar pérdida train/validation.
+## 8. Escalado
 
-## 5. Escala
-
-Subir en orden: 1B → 3B → 7B → 14B → 32B → 70B → 120B. No saltar. Para cada salto:
-
-1. pre-flight con memoria estimada;
-2. arranque con `--max-wall-clock-seconds` para limitar coste;
-3. medir VRAM real, tokens/s, pérdida;
-4. guardar checkpoint y verificar SHA;
-5. probar reanudación;
-6. registrar evidencia.
-
-`250B` no se lanza; solo dry-run hasta cumplir los criterios.
-
-## 6. Monitorización
-
-- Pérdida finita y sin picos sostenidos; `health.py` aborta ante NaN/Inf o gradiente explosivo.
-- Grad norm, learning rate, tokens/s, tiempo restante, coste estimado si hay tarifa.
-- Memoria reservada/asignada; OOM genera `checkpoint-oom.pt` y aborta.
-- Estancamiento y colapso detectados por `detect_training_collapse`.
-
-## 7. Interrupción y reanudación
-
-- Interrupción manual o de tiempo: `checkpoint-interrupt.pt`.
-- Reanudar con `--resume <ruta>`; el trainer valida config, tokenizer, corpus, RNG, linaje y `dataset_state` (ventanas consumidas y huella de la fuente).
-- FSDP resume no está verificado: el trainer lo rechaza explícitamente.
-- Nunca sobrescribir un checkpoint histórico; usar nuevo directorio o nombre versionado.
-
-## 8. Cierre
-
-- Transferir checkpoints y evidencia fuera del proveedor.
-- Verificar SHA-256 tras la transferencia.
-- Detener/terminar el pod.
-- Registrar coste real y compararlo con la estimación.
-- Actualizar `GPU_TRAINING_BLOCKERS.md` y la evidencia; no marcar GPU como probado sin datos.
-
-## 9. Fallos comunes
-
-| Síntoma | Causa probable | Acción |
-|---|---|---|
-| `preflight_failed` | Manifiesto/tokenizer/precisión | Corregir el check indicado |
-| `nccl_requires_cuda` | Backend NCCL sin GPU | Usar `gloo` en CPU o GPU real |
-| `master_addr_and_port_required` | `torchrun` no inició el grupo | Usar `torchrun`, no `python` |
-| `fsdp_resume_not_verified` | Resume FSDP | Reanudar solo DDP; documentar |
-| OOM | Activación/atención | Reducir micro-batch, aumentar acumulación, revisar kernel |
-| Pérdida no finita | LR/estabilidad | Restaurar checkpoint, reducir LR, revisar datos |
+Escalar únicamente tras revisar calidad, memoria, throughput, checkpoint/reanudación y coste de la ejecución anterior. La RTX A4000 de 16 GB es un candidato para el perfil pequeño; no se presume que soporte entrenamiento completo de modelos de 7B o superiores. Seleccionar más VRAM o varias GPU solo con cálculo de memoria y prueba verificable.
