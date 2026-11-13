@@ -27,6 +27,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atomic-native-train")
     parser.add_argument("--profile", required=True, choices=SCALE_ORDER)
     parser.add_argument("--manifest", required=True)
+    parser.add_argument("--provider", choices=("onlinegpu", "local"), default="onlinegpu",
+                        help="Target execution provider; first real training uses OnlineGPU")
     parser.add_argument("--source-registry", default="data/domain/sources.registry.json",
                         help="Owner-approved source registry required for non-smoke profiles")
     parser.add_argument("--tokenizer", default=None)
@@ -102,6 +104,8 @@ def main(argv=None):
         checkpoint_dir=os.path.dirname(args.out_dir) or ".",
         gpu_count=None,
         source_registry_path=(args.source_registry if profile.name != "smoke_test" else None),
+        provider=(args.provider if profile.name != "smoke_test" else None),
+        output_dir=args.out_dir,
     )
     if args.dry_run:
         plan = launch_plan(
