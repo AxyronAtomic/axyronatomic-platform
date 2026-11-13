@@ -1,0 +1,137 @@
+{
+  "format": "axyron-first-training-config-v1",
+  "name": "axyron_first_real_training_v1",
+  "official_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "classification": "PRODUCTION_CANDIDATE_FIRST_TRAINING_FROM_SCRATCH",
+  "purpose": "Primera ejecución sustantiva con corpus real aprobado, modelo MoE nativo inicializado aleatoriamente y evaluación independiente. No es el modelo final 250B/125K.",
+  "definitive_targets": {
+    "total_parameters_target": "250B",
+    "architecture": "decoder-only transformer with sparse Mixture-of-Experts (top-k routed + optional shared experts)",
+    "context_target_tokens": 125000,
+    "specialization": [
+      "defensive_cybersecurity",
+      "software_engineering",
+      "advanced_reasoning",
+      "autonomous_evolution"
+    ],
+    "validated": false,
+    "measured": false
+  },
+  "architecture": {
+    "uses_definitive_moe_implementation": true,
+    "preset_reference": "first_training_moe",
+    "config": {
+      "vocab_size": 8192,
+      "context_length": 512,
+      "max_context_length": 8192,
+      "n_layers": 12,
+      "d_model": 512,
+      "n_heads": 8,
+      "n_kv_heads": 4,
+      "d_ff": 1024,
+      "dropout": 0,
+      "position_encoding": "rope",
+      "rope_theta": 10000,
+      "rope_scaling_type": "dynamic",
+      "rope_scaling_factor": 16,
+      "norm_type": "rmsnorm",
+      "mlp_type": "swiglu",
+      "tie_embeddings": true,
+      "n_routed_experts": 4,
+      "n_shared_experts": 1,
+      "n_activated_experts": 2,
+      "moe_router_aux_loss_coef": 0.01,
+      "moe_router_z_loss_coef": 0.0001,
+      "moe_jitter_noise": 0,
+      "moe_expert_capacity_factor": 0,
+      "moe_normalize_expert_weights": true,
+      "moe_router_bias": false,
+      "seed": 7,
+      "init": "random"
+    },
+    "parameter_accounting_note": "Conteo exacto de la implementación declarada: 108,040,704 parámetros totales y 70,291,968 activos por token. La prueba unitaria contrasta el perfil nativo con este archivo."
+  },
+  "tokenizer": {
+    "type": "native_byte_bpe",
+    "format": "atomic-byte-bpe-v1",
+    "vocab_size": 8192,
+    "special_tokens": [],
+    "train_split_only": true,
+    "production_vocab_target": 65536,
+    "production_vocab_validated": false,
+    "note": "ByteBPE nativo entrenado exclusivamente sobre train del corpus aprobado; debe producir exactamente 8192 tokens. No se agregan BOS/EOS/PAD porque el stream nativo actual no los inyecta."
+  },
+  "data": {
+    "source": "data/domain/approved/axyron_domain_corpus.jsonl",
+    "manifest_dir": "data/domain/approved/manifest",
+    "manifest_format": "atomic-compact-corpus-manifest-v2",
+    "authorization_basis": "PER_RECORD_APPROVAL_LEDGER_REQUIRED",
+    "license": "PER_RECORD_SOURCE_REGISTRY_REQUIRED",
+    "provenance": "PER_RECORD_PINNED_SOURCE_AND_CONTENT_HASH_REQUIRED",
+    "is_production_corpus": true,
+    "verified": false,
+    "split_ratios": [
+      0.8,
+      0.1,
+      0.1
+    ],
+    "split_policy": "deduplicate-and-group-before-split; immutable group isolation; train/validation/test never overlap"
+  },
+  "training": {
+    "from_scratch_random_init": true,
+    "steps": 1000,
+    "batch_size": 1,
+    "grad_accum_steps": 4,
+    "learning_rate": 0.0002,
+    "weight_decay": 0.1,
+    "warmup_steps": 50,
+    "scheduler": "cosine",
+    "max_grad_norm": 1,
+    "precision": "bf16",
+    "grad_checkpointing": true,
+    "eval_interval": 100,
+    "eval_batches": 4,
+    "checkpoint_interval": 100,
+    "streaming": true,
+    "device_preference": "OnlineGPU CUDA via SSH; no instance or spend without separate owner approval",
+    "budget_approved": false,
+    "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU fit no verificado; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
+    "gpu_provider": "onlinegpu",
+    "gpu_tier": "ondemand",
+    "persistent_volume_mount": "/mnt/vol",
+    "gpu_hardware_preflight_required": true,
+    "profile": "first_training_moe"
+  },
+  "evaluation": {
+    "before_after_loss": true,
+    "validation_perplexity": true,
+    "generation_smoke": true,
+    "checkpoint_resume": true,
+    "domain_suite": "REQUIRES_APPROVED_INDEPENDENT_CYBERSECURITY_SOFTWARE_ENGINEERING_REASONING_CASES"
+  },
+  "reproducibility": {
+    "global_seed": 7,
+    "deterministic_data_split": "sha256-id-threshold",
+    "checkpoint_hashes": true,
+    "lineage": true
+  },
+  "execution_authorization": {
+    "authorized": false,
+    "authorization_reference": null,
+    "note": "Bloqueado hasta que el propietario apruebe por separado la ventana de entrenamiento, GPU, presupuesto máximo y referencia de autorización."
+  },
+  "gates": {
+    "no_paid_gpu": true,
+    "no_training_before_2026_12_01": true,
+    "no_production_training_without_owner_approval": true,
+    "no_deploy": true,
+    "no_weight_publication": true
+  },
+  "model_identity": {
+    "display_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+    "huggingface_organization": "AxyronAtomic",
+    "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "release_authorized": false
+  }
+}
