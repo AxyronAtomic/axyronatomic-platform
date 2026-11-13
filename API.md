@@ -39,5 +39,5 @@ La especificación publicada por la aplicación en `GET /api/openapi.json` es la
 
 1. Contratos y permisos de producción para autenticación, PostgreSQL, correo y QvaPay.
 2. Proveedor GPU de entrenamiento: OnlineGPU, almacenamiento persistente, SSH, CUDA/PyTorch y recuperación de checkpoints.
-3. Modelo fundacional: confirmar referencia técnica oficial `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; no utilizar el identificador heredado `Korzadi/AXYRON-ATOMIC-2`.
+3. Modelo fundacional: confirmar referencia técnica oficial `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; no utilizar el identificador heredado `Korzadi/AXYRON-ATOMIC-2`.
 4. Pruebas end-to-end con servicios reales solo después de autorización y presupuesto.
