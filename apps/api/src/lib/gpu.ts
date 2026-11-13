@@ -33,5 +33,10 @@ export function makeOrchestrator() {
 }
 
 export const gpuOrchestrator = new Proxy({} as GpuOrchestrator, {
-  get(_t, prop) { return (makeOrchestrator() as any)[prop]; },
+  get(_t, prop, receiver) {
+    const orchestrator = makeOrchestrator();
+    const value = Reflect.get(orchestrator as any, prop, orchestrator);
+    if (typeof value === "function") return value.bind(orchestrator);
+    return value;
+  },
 }) as GpuOrchestrator;
