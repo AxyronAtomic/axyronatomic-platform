@@ -1,9 +1,11 @@
+> **UPDATED 2026-11-13:** First-training GPU provider is OnlineGPU (not Google Colab T4). Canonical Hugging Face repository: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Historical T4 notebooks/evidence are archival only; follow [OnlineGPU Training Runbook](../gpu-training-prep/GPU_TRAINING_RUNBOOK.md).
+
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
 **Official model name:** **AXYRON ATOMIC — Autonomous Evolution Engine**  
-**Hugging Face artifact repository ID:** [`AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`](https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine)  
-**Platform repository:** `korzadi/axyronatomic-platform`  
-**Model repository:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+**Hugging Face artifact repository ID:** [`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE)  
+**Platform repository:** `AxyronAtomic/axyronatomic-platform`  
+**Model repository:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 ## Official scale targets
 
@@ -20,9 +22,9 @@ The separate evolution system is intended to plan reproducible experiments, enfo
 ## System identity
 
 - Official model name: **`AXYRON ATOMIC — Autonomous Evolution Engine`**
-- Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`**
+- Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**
 - Training implementation: native PyTorch engine under `training/native/`
-- Progressive T4 execution flow: `training/native/t4_progressive/`
+- OnlineGPU progressive execution flow: `training/native/t4_progressive/`
 
 The model name and Hugging Face repository ID are separate values. Always use the exact official model name in user-facing labels. The Hugging Face repository ID is case-sensitive; do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
 
@@ -46,13 +48,13 @@ These are logical boundaries. They do not imply that all components are implemen
 
 The source repository and the model repository are separate by design:
 
-- GitHub `korzadi/axyronatomic-platform`: native architecture and model code, training/evaluation engine, tokenizer implementation, tests, notebooks, reproducible configurations, CI and release tooling.
-- Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
-- Colab T4 with persistent Google Drive: manually launched, authorized training execution and recovery storage.
+- GitHub `AxyronAtomic/axyronatomic-platform`: native architecture and model code, training/evaluation engine, tokenizer implementation, tests, notebooks, reproducible configurations, CI and release tooling.
+- Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
+- OnlineGPU with persistent provider volume: manually provisioned, authorized training execution and recovery storage.
 
 Large model weights and training checkpoints do not belong in the platform Git repository. The Hugging Face repository is the canonical destination for released model artifacts, not a replacement for the GitHub source repository.
 
-**Release order:** complete and audit the native model and evolution/training system first; freeze a reviewed source commit; then perform the separately authorized training and evaluation campaign; verify the final checkpoint and evidence; package the complete release; and only then request approval to publish under `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`.
+**Release order:** complete and audit the native model and evolution/training system first; freeze a reviewed source commit; then perform the separately authorized training and evaluation campaign; verify the final checkpoint and evidence; package the complete release; and only then request approval to publish under `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
 The release gate defaults to false for architecture completion, training/evaluation completion and operator release approval. Enabling the publisher alone cannot bypass these conditions. Intermediate probes or unfinished model checkpoints must not be uploaded as the final model. See [MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md](./MODEL_ARTIFACTS_AND_HUGGINGFACE_RELEASE_POLICY.md) for the full artifact contract and checklist.
 
@@ -164,11 +166,11 @@ This document establishes the target architecture and policy boundaries. It does
 
 The experiment lifecycle, local persistent experiment registry, validation comparison policy, and local champion metadata registry now have implementations and CI coverage. The full orchestrator, resource-aware search, automatic checkpoint verification/rollback and unattended evolution loop remain unimplemented.
 
-The existing native trainer and progressive T4 flow remain separate implementation components. The T4 notebook is manually launched; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
+The existing native trainer and progressive T4 flow remain separate implementation components. The OnlineGPU runbook is manually launched; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
 
 ## Hardware reality
 
-The NVIDIA T4 workflow is intended for bounded experiments and measured scaling. It does not establish that a 10B model can be trained from scratch on a 16 GB T4. The largest viable configuration must be determined through measured, reproducible runs. Different architecture sizes remain independent random-initialized experiments unless a tested weight-growth method is implemented.
+The OnlineGPU workflow is intended for bounded experiments and measured scaling. It does not establish that a 10B model can be trained from scratch on a 16 GB T4. The largest viable configuration must be determined through measured, reproducible runs. Different architecture sizes remain independent random-initialized experiments unless a tested weight-growth method is implemented.
 
 ## Future implementation sequence
 
