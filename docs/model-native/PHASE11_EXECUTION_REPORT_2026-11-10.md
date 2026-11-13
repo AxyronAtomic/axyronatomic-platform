@@ -3,7 +3,7 @@
 **Rama:** `phase/11-native-model`  
 **Base sincronizada:** `master` — `d28e3bb188f585d468709d51e50c12595029a250`  
 **Identidad oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine`  
-**HF:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+**HF:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 ## Dictamen ejecutivo
 
@@ -150,3 +150,6 @@ No iniciar GPU/Colab, no incurrir en gastos, no iniciar entrenamiento real y no 
 - Se añadió una prueba que modifica `corpus_verified` en el manifiesto sin modificar el checkpoint y exige `checkpoint_manifest_payload_mismatch:training`.
 - Se aclaró que la estimación de 12 bytes/parámetro excluye metadatos `step` por tensor y overhead de serialización.
 - Estos cambios están en la rama `phase/11-native-model`, último commit `e650b68c75cb2549a8319c854decfd28fa645518`. No hay workflow run asociado a ese SHA (`total_count=0`) y el estado combinado figura `pending` sin checks. Por tanto, los cambios requieren CI ejecutado sobre el HEAD exacto antes de aceptar el gate.
+
+
+> **Identity/provider update 2026-11-13:** The current Hugging Face destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. First-training provider is OnlineGPU; historical T4/Colab references in this report describe earlier validation only.
