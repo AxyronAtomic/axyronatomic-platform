@@ -40,7 +40,7 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertEqual(spec["spend"], "no_instance_created_no_api_call_no_cost")
 
     def test_first_training_moe_profile_matches_authoritative_config(self):
-        with open(os.path.join(ROOT, "configs", "training_axyron_first_training_v1.json"),
+        with open(os.path.join(ROOT, "configs", "training_axyron_first_real_training_v1.json"),
                   "r", encoding="utf-8") as handle:
             declared = json.load(handle)["architecture"]["config"]
         profile = build_profile("first_training_moe")
@@ -53,10 +53,10 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         ):
             self.assertEqual(config[key], declared[key], key)
         self.assertEqual(profile.precision, "bf16")
-        self.assertEqual(profile.steps, 5)
+        self.assertEqual(profile.steps, 1_000)
         self.assertEqual(profile.preset_name, "first_training_moe")
-        self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 8_919_296)
-        self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 5_773_568)
+        self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 108_040_704)
+        self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 70_291_968)
 
     def test_first_training_command_learns_tokenizer_from_train_split(self):
         profile = build_profile("first_training_moe")
@@ -67,6 +67,9 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertIn("first_training_moe", command)
         self.assertNotIn("--tokenizer", command)
         self.assertIn("--device", command)
+        self.assertIn("1000", command)
+        self.assertIn("512", command)
+
     def test_first_training_moe_hardware_requirement_is_estimated_not_fixed_80gib(self):
         requirement = hardware_requirement("first_training_moe", gpu_memory_gib=16)
         self.assertEqual(requirement.min_gpu_count, 1)
