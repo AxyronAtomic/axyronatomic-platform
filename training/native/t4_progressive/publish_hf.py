@@ -34,7 +34,7 @@ def _sha256_file(path: Path) -> str:
 
 
 def get_hf_token_from_safe_env() -> str | None:
-    # Token must come from env (Colab Secrets can be injected into env by user cell manually).
+    # Token must come from env (OnlineGPU/provider secret store or a protected local environment may inject it).
     # Never read from files, never print, never persist.
     for key in ("HF_TOKEN", "HUGGINGFACE_TOKEN", "HUGGINGFACE_HUB_TOKEN"):
         val = os.environ.get(key)
