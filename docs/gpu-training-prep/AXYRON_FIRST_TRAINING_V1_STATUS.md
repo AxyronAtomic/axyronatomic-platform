@@ -857,3 +857,17 @@ Se documentó la ruta de dos etapas en [AXYRON_T4_TO_RTX_A4000_16GB_CONTINUATION
 - Evidencia T4 recibida del notebook Colab: Tesla T4, compute capability 7.5, PyTorch 2.14.1+cu130, CUDA FP16 OK; el modelo nativo sintético completó forward/backward con gradientes finitos y pesos sin cambios; profiler confirmó `aten::_scaled_dot_product_efficient_attention` y su backward. Pico asignado de esa prueba sintética: 0.020468 GiB. No es medición de entrenamiento real ni de un modelo de producción.
 - Las 89 pruebas focalizadas comunicadas anteriormente siguen siendo evidencia de CPU y wiring, no de entrenamiento GPU. La prueba T4 del notebook añade validación sintética CUDA/SDPA, pero no ejecuta `first_training.py --execute`.
 - **Estado:** preparación técnica del primer entrenamiento se mantiene en 98% hasta cerrar los gates pendientes de software/datos y ejecutar el preflight T4 de la configuración FP16; entrenamiento real 0%; RTX A4000 aplazada; no se ha iniciado entrenamiento ni se han modificado pesos.
+
+## Tokenizer gate — document-boundary regression coverage added (2026-11-12)
+
+A source audit confirmed that the current native BPE trainer records an explicit end-of-document marker in its memory-mapped state and checks that marker both while counting candidate pairs and while applying merges. This prevents a pair from being formed by the final byte of one document and the first byte of the next, including when the ingestion buffer flushes between those documents.
+
+Added three focused regression tests to `tests/model-native/test_phase11_torch.py`:
+
+- A pair that exists only across separate one-byte documents must never be merged.
+- Repeated pairs inside individual documents must still be learned.
+- Document boundaries must remain intact when the ingestion chunk is flushed exactly at a document boundary.
+
+**Verification status:** these three new tests have been committed but have not yet been executed. No test result is claimed for them. Per the operator's instruction to avoid another VPS test round until meaningful implementation progress has accumulated, they are queued for the next grouped validation batch.
+
+**Progress accounting:** first-training technical preparation remains **98%**; actual training remains **0% / not started**. This change strengthens the tokenizer's regression coverage; it does not authorize production training, approve data, or close GPU/data gates. No training run, GPU allocation, paid hardware activation, or VPS service modification was performed.
