@@ -109,7 +109,8 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": tree_sha, "tree_truncated": False,
-        "tree_entry_count": len(visited_trees),\n        "visited_tree_count": len(visited_trees),
+        "tree_entry_count": len(visited_trees),
+        "visited_tree_count": len(visited_trees),
         "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_FOUND_BY_COMPLETE_TREE_METADATA_WALK",
         "candidate_file_count": len(candidates),
         "category_counts": {
