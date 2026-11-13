@@ -53,20 +53,35 @@ def main() -> int:
         if head != COMMIT:
             raise RuntimeError(f"pinned_commit_mismatch:expected={COMMIT}:actual={head}")
         tree_sha = git(["rev-parse", f"{COMMIT}^{{tree}}"], work).decode().strip()
-        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT, "--",
-                     ":(glob)**/*.ql", ":(glob)**/*.qll"], work)
+        # Walk one tree at a time. `ls-tree -r` over this very large repository
+        # exceeded the VPS timeout, and ls-tree does not support glob pathspec magic.
+        # Listing each directory separately keeps memory bounded and inspects tree
+        # metadata only; blob contents remain filtered and are never checked out.
         entries = []
-        for record in raw.split(b"\0"):
-            if not record:
+        pending = [(tree_sha, "")]
+        visited_trees = set()
+        while pending:
+            current_tree, prefix = pending.pop()
+            if current_tree in visited_trees:
                 continue
-            metadata, raw_path = record.split(b"\t", 1)
-            mode, obj_type, blob_sha, size = metadata.decode("ascii").split(" ", 3)
-            path = raw_path.decode("utf-8", "surrogateescape")
-            entries.append({
-                "path": path, "mode": mode, "git_object_type": obj_type,
-                "git_blob_sha": blob_sha,
-                "bytes": None if size == "-" else int(size)
-            })
+            visited_trees.add(current_tree)
+            raw = git(["ls-tree", "-z", current_tree], work)
+            for record in raw.split(b"\\0"):
+                if not record:
+                    continue
+                metadata, raw_name = record.split(b"\\t", 1)
+                mode, obj_type, object_sha = metadata.decode("ascii").split(" ", 2)
+                name = raw_name.decode("utf-8", "surrogateescape")
+                full_path = f"{prefix}/{name}" if prefix else name
+                if obj_type == "tree":
+                    pending.append((object_sha, full_path))
+                elif obj_type == "blob" and full_path.endswith((".ql", ".qll")):
+                    entries.append({
+                        "path": full_path, "mode": mode,
+                        "git_object_type": obj_type, "git_blob_sha": object_sha,
+                        "bytes": None
+                    })
+        entries.sort(key=lambda item: item["path"])
         license_bytes = git(["show", f"{COMMIT}:LICENSE"], work)
     candidates = []
     excluded = {"test", "tests", "example", "examples", "benchmark", "benchmarks"}
@@ -94,8 +109,8 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": tree_sha, "tree_truncated": False,
-        "tree_entry_count": len(entries),
-        "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_MATCHING_GIT_PATHSPECS",
+        "tree_entry_count": len(visited_trees),\n        "visited_tree_count": len(visited_trees),
+        "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_FOUND_BY_COMPLETE_TREE_METADATA_WALK",
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
@@ -113,7 +128,7 @@ def main() -> int:
         "training_authorized": False,
         "corpus_modified": False,
         "limitations": [
-            "Git blob filtering is requested; no query/library source file contents are checked out.",
+            "Git blob filtering is requested; no query/library source file contents are checked out. All directories are traversed using individual tree objects; only .ql/.qll paths are recorded.",
             "A repository-level MIT statement is not proof that every file or dependency is covered.",
             "The inventory does not inspect file headers, resolve vendored code, or establish legal eligibility.",
             "Review LICENSE and each candidate file, including notices and provenance, before any later acquisition.",
