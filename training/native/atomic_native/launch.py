@@ -401,7 +401,7 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
-def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str,
+def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str | None,
                         output_dir: str, resume: str | None = None,
                         strategy: str | None = None, gpu_hourly_cost: float | None = None,
                         max_wall_clock_seconds: float | None = None) -> list[str]:
@@ -453,7 +453,7 @@ def build_docker_command(image: str, command: list[str], *, gpus: str = "all",
     return result
 
 
-def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str,
+def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str | None,
                 output_dir: str, image: str | None = None,
                 gpu_hourly_cost: float | None = None,
                 max_wall_clock_seconds: float | None = None) -> dict:
