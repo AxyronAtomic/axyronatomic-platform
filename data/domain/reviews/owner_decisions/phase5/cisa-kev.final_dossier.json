@@ -1,0 +1,54 @@
+{
+  "format": "axyron-phase5-final-source-dossier-v1",
+  "source_id": "cisa-kev",
+  "source_name": "CISA KEV",
+  "specialty": "Ciberseguridad defensiva (vulnerabilidades explotadas conocidas, metadatos defensivos)",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "proposed_content": "Registros defensivos derivados del snapshot oficial KEV JSON (catalogVersion 2026.11.10, dateReleased 2026-11-10T19:03:29.8375Z, count 1779): CVE, vendor/product, vulnerabilidad, fechas, acción requerida, estado ransomware, notas/CWEs según campos.",
+  "exact_snapshot": {
+    "feed_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "catalogVersion": "2026.11.10",
+    "dateReleased": "2026-11-10T19:03:29.8375Z",
+    "count": 1779,
+    "raw_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+    "candidate_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+    "raw_path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+    "candidate_path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+    "immutable_identifier": "catalogVersion+dateReleased+SHA256(raw/candidate)"
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+    "evidence_sha256": "b0067899536bce972ba5116151e51e10fac9b1e066a8993e2193a9eb9a1791af",
+    "scope": "Datos KEV cubiertos; excluye enlaces/contenido de terceros y sellos/logos CISA/DHS como endorsement."
+  },
+  "commercial_use": "Permitido en principio para material cubierto por CC0 1.0 (sujeto a alcance y exclusiones).",
+  "obligations": [
+    "Retener procedencia/trazabilidad (fuente, snapshot, hashes).",
+    "No usar sellos/logos CISA/DHS como endorsement.",
+    "Excluir contenido enlazado de terceros como payload licenciado por CISA."
+  ],
+  "risks": [
+    "Metadatos defensivos, no código seguro/mitigaciones completas.",
+    "Deriva de esquema en versiones futuras (snapshot actual fijado).",
+    "Uso solo tras autorización expresa del propietario."
+  ],
+  "conditions": [
+    "Autorización expresa owner con referencia verificable.",
+    "Uso solo de snapshot/hashes aprobados.",
+    "Mantener scope defensivo y separación train/val/test/eval según manifiesto aprobado."
+  ],
+  "legal_status": "EVIDENCE_COMPLETE_PENDING_OWNER_LEGAL_DECISION (no aprobación legal final emitida).",
+  "technical_status": "TECHNICAL_READY (snapshot/hash/inventario staged completos y verificables).",
+  "owner_authorization": "PENDING (APPROVE/REJECT/DEFER) — silencio no es aprobación.",
+  "owner_decision_options": [
+    "APPROVE",
+    "REJECT",
+    "DEFER"
+  ],
+  "authorized_for_incorporation": false,
+  "technical_decisions_pending": [
+    "Confirmar partición train/validation/test derivada solo tras aprobación (split reproducible con seed/manifest).",
+    "Confirmar filtros de normalización/calidad y deduplicación en manifiesto final."
+  ]
+}

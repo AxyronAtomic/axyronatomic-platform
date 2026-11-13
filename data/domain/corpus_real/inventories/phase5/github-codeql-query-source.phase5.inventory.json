@@ -1,0 +1,64 @@
+{
+  "format": "axyron-phase5-file-inventory-v1",
+  "source_id": "github-codeql-query-source",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "immutable_snapshot": {
+    "type": "git_commit_pinned",
+    "repository": "https://github.com/github/codeql",
+    "commit": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+    "root_tree_sha": null,
+    "recursive_tree_api": {
+      "truncated": true,
+      "entries_observed": 57498,
+      "ql_qll_observed": 8926
+    },
+    "full_recursive_walk": {
+      "status": "BLOCKED_RUNTIME",
+      "reason": "GitHub API unauthenticated rate limit (403) during recursive tree expansion; full non-truncated per-file inventory not completable in this environment now",
+      "partial_depth2_collected": false,
+      "depth2_sample_entries": 0
+    }
+  },
+  "license_evidence": [
+    {
+      "file": "LICENSE",
+      "commit": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+      "sha256": "66056d06b874e3eb6a22f5fff297e1676a23dc43e8c8b81279c1ef33a6a270df"
+    },
+    {
+      "file": "README.md",
+      "sha256": "c7c20eb910c9b3dee53f194a6c7f2b0882b8a5f7073c68b8046ad36fd4a5717d",
+      "scope_note": "README indicates repository code MIT; CLI/engine separately licensed/distributed"
+    }
+  ],
+  "license_per_file_policy": "Each in-scope first-party .ql/.qll file in the pinned commit is proposed under MIT per repository LICENSE/README, subject to per-file third-party notices and exclusions (CLI/engine, vendor/third_party, tests/fixtures, docs/examples, generated). Individual notice scan required before incorporation.",
+  "third_party_separation": {
+    "exclusions": [
+      "/test/",
+      "/tests/",
+      "/testdata/",
+      "/fixtures/",
+      "/vendor/",
+      "/third_party/",
+      "/third-party/",
+      "/generated/",
+      "/docs/",
+      "/cli/",
+      "CodeQL CLI/engine distributions"
+    ],
+    "note": "Partial inventory annotated with candidate exclusions where visible; full exclusion requires complete tree."
+  },
+  "hashes": {
+    "git_blob_sha_recorded_for_observed_files": true,
+    "content_sha256_local": null,
+    "note": "Git blob SHAs recorded for observed partial entries; complete blob SHA/content hashes for all in-scope files require complete non-truncated tree access at pinned commit."
+  },
+  "summary": {
+    "recursive_truncated_observed_ql_qll": 8926,
+    "partial_depth2_entries_recorded": 0,
+    "partial_depth2_ql_qll_recorded": 0,
+    "partial_in_scope_candidates": 0
+  },
+  "files_partial": [],
+  "completeness": "INCOMPLETE_BLOCKED_API_RATE_LIMIT: recursive inventory known truncated (8926 .ql/.qll observed in 57498 entries) but full non-truncated file list/blob SHAs for all in-scope files could not be obtained due to runtime API rate limit. Commit/scope/license evidence pinned; complete inventory remains required before declaring ready."
+}

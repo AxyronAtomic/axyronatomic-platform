@@ -1,0 +1,48 @@
+{
+  "format": "axyron-phase5-readiness-manifest-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "authorized_sources_count": 0,
+  "approved_sources_in_registry": 0,
+  "definitive_tokenizer_built": false,
+  "tokenizer_procedure_prepared": true,
+  "tokenizer_algorithm": "ByteBPE",
+  "tokenizer_vocab_target": 8192,
+  "tokenizer_train_only": true,
+  "corpus_incorporation_allowed": false,
+  "incorporation_pipeline_prepared": true,
+  "incorporation_pipeline_mode": "PREPARED_BLOCKED_NO_ACQUISITION_NO_INCORPORATION",
+  "training_allowed": false,
+  "owner_authorization_status_path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+  "phase5_owner_authorization_package": "data/domain/reviews/owner_decisions/phase5/PHASE5_OWNER_AUTHORIZATION_PACKAGE.md",
+  "phase5_incorporation_pipeline_manifest": "data/domain/corpus_real/manifests/phase5/PHASE5_DEFINITIVE_INCORPORATION_PIPELINE.json",
+  "phase5_incorporation_execution_plan": "data/domain/corpus_real/manifests/phase5/PHASE5_INCORPORATION_EXECUTION_PLAN.json",
+  "priority_sources": [
+    "cisa-kev",
+    "python-docs-examples",
+    "openai-gsm8k",
+    "go-official-docs-examples",
+    "rust-book-official",
+    "github-codeql-query-source"
+  ],
+  "source_technical_summary": {
+    "cisa-kev": {"technical_ready": true, "blockers": []},
+    "python-docs-examples": {"technical_ready": true, "blockers": ["owner_authorization_reference_missing", "third_party_notice_file_level_review_not_exhaustive_beyond_staged_scope"]},
+    "openai-gsm8k": {"technical_ready": true, "blockers": ["owner_authorization_reference_missing"]},
+    "go-official-docs-examples": {"technical_ready": false, "blockers": ["no_staged_content_snapshot", "file_level_inventory_and_hashes_missing", "license_assignment_per_file_missing"]},
+    "rust-book-official": {"technical_ready": true, "technical_ready_level": "metadata_inventory_complete_pending_content_extraction_review", "blockers": ["owner_authorization_reference_missing", "selected_content_notice_scan_pending_post_authorization"]},
+    "github-codeql-query-source": {"technical_ready": false, "blockers": ["complete_non_truncated_file_inventory_missing_api_rate_limited", "file_level_notice_review_missing", "scope_filtering_not_materialized"]}
+  },
+  "blocked_sources": {
+    "pysecpatch-72k": "GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
+    "code-security-vulnerability-dataset": "UPSTREAM_RIGHTS_UNRESOLVED",
+    "cyberset-code-filtered": "MIXED_PER_ROW_FILTER_AND_CLEARANCE_REQUIRED"
+  },
+  "post_authorization_build_requirements": [
+    "Explicit owner decision APPROVE per source with verifiable reference",
+    "All 6 authorization states true and no hard block per source",
+    "Snapshot/provenance/hash/license/scope verified per approved file",
+    "Complete file-level and record-level inventories",
+    "Deterministic train/validation/test manifest (eval-only sets excluded from train/tokenizer)",
+    "Build ByteBPE tokenizer vocab 8192 from approved train split only with verifiable artifact/sidecar hashes"
+  ]
+}

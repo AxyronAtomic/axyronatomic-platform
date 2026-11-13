@@ -1,0 +1,56 @@
+{
+  "format": "axyron-phase5-final-source-dossier-v1",
+  "source_id": "rust-book-official",
+  "source_name": "Rust Book",
+  "specialty": "Ingeniería de software (Rust, libro/documentación oficial)",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "proposed_content": "Contenido first-party del libro oficial rust-lang/book (prosa markdown/mdbook y ejemplos/código/config en alcance) en commit fijado, excluyendo assets/terceros con aviso separado hasta clearance.",
+  "exact_snapshot": {
+    "repository": "https://github.com/rust-lang/book",
+    "commit": "2771df165f092a4fbb9f46b5b2e7450f19010adb",
+    "tree_truncated": false,
+    "blob_files": 2653,
+    "inventory": "data/domain/corpus_real/inventories/phase5/rust-book-official.phase5.inventory.json",
+    "inventory_sha256": "daf42bcb7d3a77550fa97a930036d3d888802adda0abac2fcd2012de19479973"
+  },
+  "license": {
+    "id": "Apache-2.0 OR MIT (repository declaration, opción del usuario)",
+    "evidence": [
+      "COPYRIGHT sha256 5acc946020b533f2ebfbbc87a35e56ab05dd48c269675cf20e289e0357e27fe8",
+      "LICENSE-MIT sha256 0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720",
+      "LICENSE-APACHE sha256 0f2763086f981043fb18879abfa15e75ecfc188219ef9eba4483f45ce7438e1c"
+    ],
+    "per_file": "Cada archivo first-party in-scope hereda declaración dual salvo aviso separado/tercero identificado (excluir)."
+  },
+  "commercial_use": "Permitido en general bajo Apache-2.0 o MIT, sujeto a retención de avisos/licencia aplicables y condiciones de la opción elegida.",
+  "obligations": [
+    "Retener COPYRIGHT y textos/licencia aplicables (MIT y/o Apache-2.0) según enfoque de cumplimiento elegido y documentado.",
+    "Apache-2.0: conservar avisos de copyright, licencia y NOTICE si aplica; cambios marcados si se modifican archivos.",
+    "MIT: conservar aviso de copyright y permiso.",
+    "Excluir/clearance individual para material de terceros o con avisos separados."
+  ],
+  "risks": [
+    "Revisión de avisos por archivo en contenido seleccionado aún no ejecutada sobre texto extraído.",
+    "Assets/terceros deben excluirse si no se autorizan.",
+    "Sin autorización expresa del propietario."
+  ],
+  "conditions": [
+    "Aprobar commit/inventario y alcance in-scope (prosa+código/config), excluir assets/terceros marcados.",
+    "Registrar enfoque de retención de avisos para dual license.",
+    "Autorización owner con referencia verificable.",
+    "Adquisición/construcción solo post-aprobación."
+  ],
+  "legal_status": "EVIDENCE_STRONG_PENDING_OWNER_DECISION (declaración dual y textos fijados; no aprobación legal final).",
+  "technical_status": "TECHNICAL_READY_AT_METADATA_INVENTORY_LEVEL (inventario file-level completo no truncado con blob SHA/tamaño/kind en commit fijado; falta extracción/contenido SHA-256 y manifest aprobado post-autorización).",
+  "owner_authorization": "PENDING (APPROVE/REJECT/DEFER) — silencio no es aprobación.",
+  "owner_decision_options": [
+    "APPROVE",
+    "REJECT",
+    "DEFER"
+  ],
+  "authorized_for_incorporation": false,
+  "technical_decisions_pending": [
+    "Confirmar subconjunto de rutas/tipos a incluir (p.ej. excluir assets binarios).",
+    "Ejecutar escaneo de avisos/terceros sobre contenido seleccionado tras autorización para adquisición."
+  ]
+}

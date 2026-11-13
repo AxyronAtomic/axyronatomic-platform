@@ -1,0 +1,54 @@
+{
+  "format": "axyron-phase5-final-source-dossier-v1",
+  "source_id": "go-official-docs-examples",
+  "source_name": "Go official docs",
+  "specialty": "Ingeniería de software (Go, documentación y ejemplos oficiales)",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "proposed_content": "Material first-party oficial seleccionado de go.dev/golang (prosa CC BY 4.0 y ejemplos/código BSD-style) en snapshot/commit fijado y aprobado, excluyendo terceros/assets con términos separados.",
+  "exact_snapshot": {
+    "status": "NOT_CAPTURED",
+    "observed_pin": {
+      "repo": "https://go.googlesource.com/go",
+      "commit": "b5ccd001b9db757f219372a304857cd0ae8deff7"
+    },
+    "website": "go.dev (sin snapshot inmutable de contenido seleccionado)",
+    "inventory": "data/domain/corpus_real/inventories/phase5/go-official-docs-examples.phase5.inventory.json"
+  },
+  "license": {
+    "id": "CC-BY-4.0 (prosa sitio) y BSD-style (código), según alcance oficial",
+    "evidence": [
+      "go.dev/copyright sha256 d42d1ab181069b6f3ae83a809cfdb93e1e177fc41854b0dd975c96dc74f47c27",
+      "go.dev/LICENSE sha256 fed2e04306ad8b849963339bb0edf87f3dd51cef7d7561c06d9bd901e9854b9b"
+    ],
+    "per_file": "Requiere clasificación por archivo (prosa/código/tercero) en snapshot aprobado."
+  },
+  "commercial_use": "En general permitido para material first-party en alcance con atribución (CC BY) y retención de avisos (BSD), no para terceros/excluidos.",
+  "obligations": [
+    "Atribución para prosa CC BY 4.0.",
+    "Retener avisos copyright/licencia BSD para código.",
+    "Excluir terceros/assets/separadamente licenciados hasta clearance."
+  ],
+  "risks": [
+    "Sin snapshot inmutable de contenido ni inventario file-level/hashes.",
+    "Mezcla de licencias por tipo de archivo.",
+    "Riesgo de inclusión de terceros si no se filtra."
+  ],
+  "conditions": [
+    "Crear snapshot inmutable aprobado (páginas/paths+commit) y inventario file-level con hash/licencia/tipo por archivo.",
+    "Separar prosa/código/terceros y documentar exclusiones.",
+    "Autorización owner con referencia verificable."
+  ],
+  "legal_status": "EVIDENCE_PARTIAL_SCOPE_ONLY_PENDING_SNAPSHOT_AND_FILE_LEVEL_REVIEW.",
+  "technical_status": "TECHNICAL_NOT_READY (sin snapshot de contenido, inventario file-level ni hashes de archivos).",
+  "owner_authorization": "PENDING (APPROVE/REJECT/DEFER) — silencio no es aprobación.",
+  "owner_decision_options": [
+    "APPROVE",
+    "REJECT",
+    "DEFER"
+  ],
+  "authorized_for_incorporation": false,
+  "technical_decisions_pending": [
+    "Definir alcance exacto (go.dev páginas y/o paths del repo Go) y capturar snapshot inmutable con hashes.",
+    "Generar inventario/clasificación por archivo."
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "format": "axyron-phase5-final-source-dossier-v1",
+  "source_id": "python-docs-examples",
+  "source_name": "Python Docs",
+  "specialty": "Ingeniería de software (Python, ejemplos oficiales de documentación)",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "proposed_content": "Bloques de ejemplos/recetas de código Python de documentación oficial CPython (Doc) en alcance licenciado documentado (3.8.6+), limitados al inventario staged verificado (49 registros, 17 archivos Doc) en commit fijado.",
+  "exact_snapshot": {
+    "repository": "https://github.com/python/cpython",
+    "commit": "78a70f862e3b7f28c62bd9352af83920678f399a",
+    "scope": "Doc/**/*.rst ejemplos de código en alcance",
+    "staged_candidate": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+    "candidate_sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+    "records": 49,
+    "unique_doc_source_files": 17,
+    "doc_license_file": "Doc/license.rst@78a70f86… sha256 3741d8c611f97b985fa32d4f8ad1757aa059f45cb67ff519e8c9ac6ad8a4debb"
+  },
+  "license": {
+    "id": "PSF-2.0 AND 0BSD (ejemplos/recetas en documentación, alcance 3.8.6+)",
+    "evidence_url": "https://raw.githubusercontent.com/python/cpython/78a70f862e3b7f28c62bd9352af83920678f399a/Doc/license.rst",
+    "scope": "Solo ejemplos/recetas en alcance; no todo CPython/Doc."
+  },
+  "commercial_use": "0BSD/PSF-2.0 permisivas en alcance aplicable, sujetas a avisos/procedencia; uso comercial del subconjunto incorporable solo tras verificación de alcance y autorización owner.",
+  "obligations": [
+    "Retener avisos copyright/licencia PSF aplicables y procedencia (commit/ruta/líneas).",
+    "Limitar a ejemplos en alcance documentado.",
+    "Excluir terceros/material no claro."
+  ],
+  "risks": [
+    "Cobertura pequeña (49/17).",
+    "Posibles avisos de terceros en archivos fuente fuera del extracto staged.",
+    "No asumir licencia uniforme para todo Doc/CPython."
+  ],
+  "conditions": [
+    "Aprobar commit y alcance exacto inventariado.",
+    "Cualquier ampliación requiere nuevo inventario/revisión.",
+    "Autorización expresa owner con referencia.",
+    "Mantener train-only tokenizer y splits aprobados."
+  ],
+  "legal_status": "EVIDENCE_COMPLETE_FOR_STAGED_SCOPE_PENDING_OWNER_DECISION (no aprobación legal final).",
+  "technical_status": "TECHNICAL_READY_FOR_STAGED_SCOPE (inventario/hash/commit verificables para 49 registros).",
+  "owner_authorization": "PENDING (APPROVE/REJECT/DEFER) — silencio no es aprobación.",
+  "owner_decision_options": [
+    "APPROVE",
+    "REJECT",
+    "DEFER"
+  ],
+  "authorized_for_incorporation": false,
+  "technical_decisions_pending": [
+    "Decidir si se aprueba solo alcance staged actual o se requiere ampliación controlada (nueva extracción+revisión).",
+    "Confirmar filtros/dedup y partición reproducible post-aprobación."
+  ]
+}
