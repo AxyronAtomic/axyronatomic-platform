@@ -337,8 +337,13 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("tokenizer", "FAIL",
                 f"tokenizer vocab {supplied_vocab} != model vocab {profile.config.vocab_size}")
     else:
-        add("tokenizer", "PASS",
-            f"no external tokenizer supplied; native manifest flow will learn vocab_size={profile.config.vocab_size} from train split only and verify exact size before model initialization")
+        tokenizer_status = "BLOCKED" if provider == "onlinegpu" else "PASS"
+        tokenizer_detail = (
+            "OnlineGPU requires a CPU-prepared tokenizer artifact with train-split-only provenance; transfer it to persistent storage"
+            if provider == "onlinegpu" else
+            f"no external tokenizer supplied; native manifest flow may learn vocab_size={profile.config.vocab_size} from train split only"
+        )
+        add("tokenizer", tokenizer_status, tokenizer_detail)
 
     estimate = estimate_preset_resources(
         profile.preset_name, gpu_count=max(1, profile.world_size),
