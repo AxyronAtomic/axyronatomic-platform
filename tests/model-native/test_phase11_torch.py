@@ -1,4 +1,5 @@
 import os, sys, unittest
+from unittest import mock
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..'))
 sys.path.insert(0,os.path.join(ROOT,'training','native'))
 from atomic_native.tokenizer import ByteBPETokenizer
@@ -52,6 +53,17 @@ class NativeTokenizerTests(unittest.TestCase):
    path=os.path.join(td,'tokenizer.json'); tok=ByteBPETokenizer.train(['texto autorizado'],vocab_size=280)
    tok.save(path); loaded=ByteBPETokenizer.load(path)
    self.assertEqual(tok.hash(),loaded.hash()); self.assertEqual(tok.encode('prueba'),loaded.encode('prueba'))
+ def test_bpe_never_merges_across_document_boundaries(self):
+  tokenizer=ByteBPETokenizer.train(["a","b","a","b"],vocab_size=257)
+  self.assertEqual(tokenizer.merges,[])
+ def test_bpe_still_learns_repeated_pairs_inside_documents(self):
+  tokenizer=ByteBPETokenizer.train(["ab","ab"],vocab_size=257)
+  self.assertEqual(tokenizer.merges,[(b"a",b"b")])
+ def test_bpe_document_boundaries_survive_ingest_chunk_flushes(self):
+  with mock.patch.object(ByteBPETokenizer,"_INGEST_CHUNK_BYTES",2):
+   tokenizer=ByteBPETokenizer.train(["ab","cd","ab","cd"],vocab_size=258)
+  self.assertNotIn((b"b",b"c"),tokenizer.merges)
+
 class NativeCheckpointPersistenceTests(unittest.TestCase):
  def test_checkpoint_rejects_invalid_step_and_artifact_hashes(self):
   import tempfile
