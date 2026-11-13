@@ -8,7 +8,7 @@ from unittest import mock
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
-from atomic_native.providers import PROVIDERS, build_onlinegpu_ssh_spec, provider_catalog
+from atomic_native.providers import PROVIDERS, build_onlinegpu_ssh_spec, hardware_requirement, provider_catalog
 from atomic_native.launch import build_profile, run_preflight
 
 
@@ -57,6 +57,13 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertEqual(profile.preset_name, "first_training_moe")
         self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 8_919_296)
         self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 5_773_568)
+
+    def test_first_training_moe_hardware_requirement_is_estimated_not_fixed_80gib(self):
+        requirement = hardware_requirement("first_training_moe", gpu_memory_gib=16)
+        self.assertEqual(requirement.min_gpu_count, 1)
+        self.assertLess(requirement.min_memory_gib_per_gpu, 16)
+        self.assertEqual(requirement.precision, "bf16")
+        self.assertIn("not a measured peak", " ".join(requirement.notes))
 
     def test_onlinegpu_rejects_unknown_tier_and_invalid_mount(self):
         base = dict(
