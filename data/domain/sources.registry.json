@@ -20,7 +20,7 @@
     "keep_test_split_out_of_training": true
   },
   "sources": [],
-  "note": "No source is marked APPROVED and no corpus records have been acquired from newly identified candidates. PySecPatch-72K remains gated until the account owner accepts access terms and the exact pinned license/evidence is reviewed. Mixed-license CyberSet excludes non-commercial, unknown and unverified records; verified GPL-2.0/GPL-3.0 records require a separate copyleft-compliance partition and legal review. OWASP Benchmark GPL-2.0/GPL-3.0 is not automatically classified as commercially prohibited.",
+  "note": "No source is marked APPROVED. CyberSet must be filtered by config and row-level upstream rights; non-commercial/research-only records are excluded, verified GPL-2.0/GPL-3.0 may be isolated for copyleft review, and unknown/no-license code is excluded. CodeQL is pinned to an immutable commit but its recursive tree inventory is truncated and partial. No new records are approved or added to the training corpus.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
@@ -47,13 +47,14 @@
       "provenance_policy": "Pin dataset revision; require row source_license plus upstream repository URL and upstream license evidence; allow only individually cleared MIT/CC-BY-4.0/public-domain records.",
       "status": "CANDIDATE_NOT_APPROVED",
       "constraints": [
-        "Never ingest the full mixed-license dataset blindly.",
-        "Exclude non-commercial/research-only records, unknown-license records, and rows whose upstream repository license cannot be verified.",
-        "MIT, Apache-2.0, CC BY 4.0, and public-domain records may proceed only after exact per-row/upstream rights verification and preservation of required notices.",
-        "GPL-2.0 and GPL-3.0 records are not automatically prohibited for commercial use; retain them only in a separate copyleft-compliance partition after exact source/license verification and legal review of intended use and distribution obligations.",
-        "Keep source attribution and license metadata per row."
+        "Do not ingest aggregate dataset or aggregate net_flow config blindly; filter by exact config and row-level source_license.",
+        "Exclude NF-UQ-NIDS-v2 and all non-commercial/research-only material from the proprietary/commercial corpus unless separate written permission is obtained.",
+        "Rows with no/unknown license may contain only IDs/hashes/labels; do not acquire restricted underlying code. For code rows, require exact upstream repo and per-file license clearance.",
+        "MIT, Apache-2.0, CC BY 4.0, and public-domain candidates require exact upstream rights verification and preservation of notices.",
+        "GPL-2.0/GPL-3.0 are not automatically commercially prohibited; isolate verified records in a separate copyleft-compliance partition pending legal review.",
+        "Keep source attribution, upstream repository, commit, file path, source_license, split, and hashes per row; keep test split out of training."
       ],
-      "audit_status": "MIXED_LICENSES_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_AND_UNKNOWN_EXCLUDED_GPL2_GPL3_SEPARATE_COPYLEFT_REVIEW"
+      "audit_status": "MIXED_LICENSES_CONFIG_AND_ROW_LEVEL_FILTER_REQUIRED_NONCOMMERCIAL_EXCLUDED_GPL_SEPARATE_COPYLEFT_REVIEW"
     },
     {
       "id": "cisa-kev",
@@ -161,14 +162,17 @@
       "source_url": "https://github.com/github/codeql",
       "license": "MIT for code in repository; per-file third-party notices still apply",
       "license_evidence_url": "https://github.com/github/codeql/blob/main/LICENSE",
-      "provenance_policy": "Pin immutable full commit; inventory selected .ql/.qll paths and blob hashes; retain MIT notice; identify vendored/third-party paths and exclude unclear files. Do not acquire CodeQL CLI binaries or separately licensed components.",
+      "provenance_policy": "Pin commit d23bbc4ea27bef2931b40b27158be4aca7694534; preserve LICENSE/README blob SHAs; use only individually inspected first-party .ql/.qll blobs after complete non-truncated tree inventory, path/content notice review, and hash capture. Exclude CLI/engine, vendor, third-party, generated, test fixtures, docs examples unless separately cleared.",
       "status": "CANDIDATE_NOT_APPROVED",
       "constraints": [
         "Repository README states code in this repository is MIT; CodeQL CLI/engine is hosted separately and licensed separately.",
         "Limit initial scope to first-party query/library source files with verified coverage.",
-        "Exclude vendored code, third-party examples, docs and generated artifacts until individually reviewed."
+        "Exclude vendored code, third-party examples, docs and generated artifacts until individually reviewed.",
+        "The 2026-11-13 recursive Git tree response was truncated; the current inventory is partial and must not be treated as a complete file count or authorization.",
+        "Initial candidate scope excludes tests/fixtures and any vendor, third-party, generated, CLI/engine, or docs-example paths pending individual review."
       ],
-      "audit_status": "MIT_REPOSITORY_LICENSE_CONFIRMED_SELECTED_FILE_INVENTORY_AND_HUMAN_APPROVAL_PENDING"
+      "audit_status": "MIT_LICENSE_VERIFIED_AT_PINNED_REVISION_PARTIAL_TRUNCATED_TREE_INVENTORY_REVIEW_ONLY_HUMAN_APPROVAL_PENDING",
+      "immutable_revision": "d23bbc4ea27bef2931b40b27158be4aca7694534"
     }
   ],
   "excluded_sources": [
@@ -208,7 +212,7 @@
     }
   ],
   "audit": {
-    "audit_date": "2026-11-12",
+    "audit_date": "2026-11-13",
     "method": "Public primary-source license and dataset-card review; not legal advice and not a substitute for human approval of the exact snapshot and intended use.",
     "findings": {
       "python-docs-examples": {
@@ -230,12 +234,12 @@
         ]
       },
       "cyberset-code-filtered": {
-        "status": "BLOCKED_FOR_INITIAL_INGESTION_MIXED_LICENSES",
-        "verified_scope": "Dataset declares mixed per-row upstream licenses; code rows preserve upstream project licenses. Some subsets are GPL-3.0, some are non-commercial/research-only, and some sources have no redistribution license.",
-        "acquisition_limit": "Do not ingest the dataset wholesale. Any later use requires per-row source_license, upstream repository and exact license evidence, and exclusion of GPL, non-commercial, unknown and unverified records.",
+        "status": "MIXED_LICENSES_COMPONENT_AND_ROW_LEVEL_FILTER_REQUIRED",
+        "verified_scope": "The current dataset card/LICENSE.md explicitly separates configs and row-level source_license. The public code config is 2,212,564 rows; code_megavul_gpl is 232,273 rows under GPL-3.0; restricted indexes contain IDs/hashes/labels only; network configs have materially different terms.",
+        "acquisition_limit": "Do not ingest the aggregate or net_flow aggregate. Review each config and row. Exclude NF-UQ-NIDS-v2 and all non-commercial/research-only material; exclude rows with unknown/no license where code/content is present; preserve MIT/CC-BY/public-domain candidates only after upstream repo/file license verification. Put verified GPL-2/GPL-3 materials in a separate copyleft review partition, not the permissive partition. Validate all other network configs against exact upstream terms before deciding.",
         "evidence": [
-          "https://huggingface.co/datasets/mvd001/cyberset",
-          "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md"
+          "https://huggingface.co/datasets/mvd001/cyberset/blob/main/LICENSE.md",
+          "https://huggingface.co/datasets/mvd001/cyberset"
         ]
       },
       "openai-gsm8k": {
