@@ -5,21 +5,33 @@ function envInt(v: string | undefined, d: number) { if (v == null || v.trim() ==
 
 export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 2048); }
 
-export function makeOrchestrator() {
+function getAdapters(): ProviderAdapter[] {
+  // Test-only hook for HTTP/integration E2E: a simulated provider adapter can be
+  // injected without enabling paid GPU execution or contacting any real provider.
+  if (process.env.APP_ENV === "test") {
+    const injected = (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined;
+    if (injected) return [injected];
+  }
   // OnlineGPU is the exclusive provider. API provisioning is not enabled in
   // this repository, so inference stays fail-closed until an OnlineGPU adapter
   // and immutable artifact authorization are supplied.
-  const adapters: ProviderAdapter[] = [
-    new DryRunAdapter("onlinegpu", "onlinegpu_api_adapter_not_configured_manual_ssh_only"),
-  ];
-  return new GpuOrchestrator(adapters, {
+  return [new DryRunAdapter("onlinegpu", "onlinegpu_api_adapter_not_configured_manual_ssh_only")];
+}
+
+export function makeOrchestrator() {
+  const injected = process.env.APP_ENV === "test" ? (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined : undefined;
+  return new GpuOrchestrator(getAdapters(), {
     operationalCreditBudget: envInt(process.env.GPU_OPERATIONAL_CREDIT_BUDGET, 100),
     authorizedModelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || undefined,
     authorizedModelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || undefined,
-    allowPaidExecution: envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
+    // Simulated in-test adapter only: enables controlled submission flow without
+    // any real GPU/provider call or paid execution.
+    allowPaidExecution: injected ? true : envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
     maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 24000),
     maxTokens: maxTokensHard(),
   });
 }
 
-export const gpuOrchestrator = makeOrchestrator();
+export const gpuOrchestrator = new Proxy({} as GpuOrchestrator, {
+  get(_t, prop) { return (makeOrchestrator() as any)[prop]; },
+}) as GpuOrchestrator;
