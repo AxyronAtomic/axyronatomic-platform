@@ -36,7 +36,7 @@ Documentación oficial:
 - https://onlinegpu.io/docs/api
 - https://onlinegpu.io/gpus/rtx-a4000
 
-El candidato inicial es **RTX A4000 16 GB**, publicado desde $0.03/GPU-h en Spot y $0.05/GPU-h On-demand. Los precios y la disponibilidad deben confirmarse en la consola antes de lanzar. La plataforma publica un saldo prepago mínimo de $30; los volúmenes persistentes tienen coste adicional. No comprar saldo ni crear instancia hasta tener presupuesto máximo aprobado.
+La RTX A4000 de 16 GB es solo una candidata provisional para el perfil `first_training_moe`; el ajuste de memoria no está confirmado hasta medir la instancia exacta. Tarifas y disponibilidad se confirman en la consola antes de cualquier compra. Los precios y la disponibilidad deben confirmarse en la consola antes de lanzar. La plataforma publica un saldo prepago mínimo de $30; los volúmenes persistentes tienen coste adicional. No comprar saldo ni crear instancia hasta tener presupuesto máximo aprobado.
 
 La API REST solo funciona cuando OnlineGPU habilita el acceso para la cuenta; una API key por sí sola no garantiza habilitación. Para el primer entrenamiento usar el flujo de consola + SSH, sin automatización API.
 
@@ -83,7 +83,7 @@ Estructura sugerida en el volumen:
 
 ## 4. Preflight en la GPU real
 
-La primera etapa será el perfil `small_model`, no un salto directo a 7B. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI ahora valida el marcador OnlineGPU, la presencia de CUDA y que el directorio de salida/checkpoints esté dentro del volumen persistente. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente y evidencia HTTPS de licencia y fuente; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada.
+La primera etapa será el perfil `first_training_moe`, no el perfil denso `small_model` ni un salto directo a 7B. El perfil vigente es un MoE nativo pequeño de 8,919,296 parámetros totales, vocabulario 1024 y contexto 32; se usa para el primer ciclo real con corpus aprobado. No se debe presentar como el modelo final ni como evidencia de calidad/convergencia. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI ahora valida el marcador OnlineGPU, CUDA y soporte BF16 real, y que el directorio de salida/checkpoints esté dentro del volumen persistente. Si no se proporciona `--tokenizer`, el flujo oficial aprende ByteBPE solo con el split train y exige que alcance exactamente el vocabulario 1024 antes de inicializar el modelo. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente y evidencia HTTPS de licencia y fuente; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada.
 
 ```bash
 export AXYRON_GPU_PROVIDER=onlinegpu
