@@ -363,13 +363,30 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
 
     static = static_memory_gib(profile.config.parameter_count(), profile.precision)
     checkpoint_gib = static["fp32_weights_grads_adamw_gib"]
-    if free_disk_gib is None and checkpoint_dir:
-        try:
-            free_disk_gib = shutil.disk_usage(checkpoint_dir).free / (1024 ** 3)
-        except OSError:
-            free_disk_gib = None
     if free_disk_gib is None:
-        add("storage", "NOT_VERIFIABLE", "no checkpoint directory or free space information")
+        # Prefer the mounted persistent volume for OnlineGPU. The final run directory
+        # may not exist yet, so probing only its parent can incorrectly mark storage unknown.
+        probe_paths = []
+        if provider == "onlinegpu":
+            probe_paths.append(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol"))
+        probe_paths.extend([checkpoint_dir, output_dir])
+        for candidate in probe_paths:
+            if not candidate:
+                continue
+            probe = Path(candidate).resolve()
+            while not probe.exists() and probe != probe.parent:
+                probe = probe.parent
+            if probe.is_dir():
+                try:
+                    free_disk_gib = shutil.disk_usage(probe).free / (1024 ** 3)
+                    break
+                except OSError:
+                    continue
+    if free_disk_gib is None:
+        storage_status = "BLOCKED" if provider == "onlinegpu" else "NOT_VERIFIABLE"
+        add("storage", storage_status,
+            "cannot measure free space on the OnlineGPU persistent volume" if provider == "onlinegpu"
+            else "no checkpoint directory or free space information")
     else:
         required = checkpoint_gib * 2.0
         add("storage", "PASS" if free_disk_gib >= required else "FAIL",
