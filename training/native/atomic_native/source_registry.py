@@ -23,10 +23,11 @@ def _https_url(value: object) -> bool:
     parsed = urlparse(value)
     return parsed.scheme == "https" and bool(parsed.netloc)
 
+
 def _requires_copyleft_review(license_expression: str) -> bool:
     """Recognize GPL-family SPDX identifiers, including version suffixes/expressions."""
     normalized = license_expression.upper()
-    return re.search(r"(?<![A-Z0-9])(?:AGPL|LGPL|GPL)(?:-[0-9][A-Z0-9.+-]*|\\+)(?![A-Z0-9])",
+    return re.search(r"(?<![A-Z0-9])(?:AGPL|LGPL|GPL)(?:-[0-9][A-Z0-9.+-]*|\+)(?![A-Z0-9])",
                      normalized) is not None
 
 
