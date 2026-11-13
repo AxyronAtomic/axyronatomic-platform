@@ -190,5 +190,31 @@ class CheckpointGenerationPublicationTests(unittest.TestCase):
             self.assertTrue(os.path.exists(self.path + ".lock"))
 
 
+    def test_checkpoint_records_sparse_moe_architecture_metadata(self):
+        config = AtomicModelConfig(
+            vocab_size=16, context_length=4, n_layers=1,
+            d_model=4, n_heads=1, d_ff=8,
+            n_routed_experts=2, n_shared_experts=1,
+            n_activated_experts=1,
+        )
+        model = torch.nn.Linear(4, 3)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=0.01)
+        torch_train.save_training_checkpoint(
+            self.path, model, optimizer, step=3, config=config,
+            tokenizer_hash="3" * 64, corpus_hash="4" * 64,
+            metrics={"step": 3},
+        )
+        payload, _, _ = torch_train._read_verified_payload(self.path)
+        self.assertEqual(payload["architecture"], config.architecture)
+        self.assertEqual(payload["architecture_family"], "sparse_moe")
+        self.assertEqual(payload["moe"], {
+            "enabled": True,
+            "routed_experts": 2,
+            "shared_experts": 1,
+            "activated_routed_experts_per_token": 1,
+        })
+        self.assertEqual(payload["config"]["n_routed_experts"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
