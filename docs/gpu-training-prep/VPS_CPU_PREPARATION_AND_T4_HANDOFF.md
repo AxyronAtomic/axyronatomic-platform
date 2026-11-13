@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-11-13 — DO NOT FOLLOW THE COLAB STEPS:** This document is retained as historical context. The first-training route is now OnlineGPU via console + SSH and persistent volume `/mnt/vol`; Google Colab T4 is not used. Follow [GPU_TRAINING_RUNBOOK.md](GPU_TRAINING_RUNBOOK.md). Canonical Hugging Face destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # AXYRON ATOMIC — VPS CPU preparation and Colab T4 handoff
 
 This workflow moves all CPU-suitable domain-data work to the VPS. Colab is reserved for the native CUDA model-training and evaluation stages.
