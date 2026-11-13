@@ -93,10 +93,13 @@
     "eval_batches": 1,
     "checkpoint_interval": 2,
     "streaming": true,
-    "device_preference": "CPU por defecto; CUDA solo si el operador lo selecciona y confirma que el dispositivo es gratuito o ya está aprobado",
-    "t4_16gb_compatible_estimate": "NO_MEDIDO_ESTIMADO_DEPENDE_DIMENSIONES_Y_CONTEXTO",
+    "device_preference": "CUDA en OnlineGPU mediante SSH; no se crea instancia ni se incurre en gasto sin aprobación explícita del propietario",
     "budget_approved": false,
-    "context_note": "Contexto experimental corto (32) y cinco pasos para que los tres splits del fixture pequeño proporcionen ventanas suficientes; no representa el objetivo 125K ni convergencia."
+    "context_note": "Contexto experimental corto (32) y cinco pasos para que los tres splits del fixture pequeño proporcionen ventanas suficientes; no representa el objetivo 125K ni convergencia.",
+    "gpu_provider": "onlinegpu",
+    "gpu_tier": "ondemand",
+    "persistent_volume_mount": "/mnt/vol",
+    "gpu_hardware_preflight_required": true
   },
   "evaluation": {
     "before_after_loss": true,
