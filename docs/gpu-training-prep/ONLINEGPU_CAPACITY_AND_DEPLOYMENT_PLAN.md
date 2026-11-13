@@ -1,6 +1,6 @@
 # OnlineGPU — capacity and deployment decision
 
-**Status:** selected provider for future GPU training and production workloads; provider integration and capacity are not yet validated.
+**Status:** selected provider for the first real training workload; provider integration and capacity are not yet validated. Production hosting remains a separate decision.
 **Provider:** OnlineGPU — https://onlinegpu.io/
 **Decision scope:** record the operator's provider choice without provisioning resources, creating an account, spending funds, uploading data, or deploying services.
 
@@ -16,6 +16,8 @@
 ## Provider facts to revalidate before purchase
 
 OnlineGPU's published material currently describes:
+- RTX A4000 (16 GB GDDR6): spot from USD 0.03/GPU-hour and on-demand from USD 0.05/GPU-hour at the 2026-11-13 review; confirm live rate and availability in the console before launch.
+- The first controlled experiment will use on-demand initially; do not use Spot until checkpoint/restart behavior is validated.
 - Spot, on-demand and reserved tiers; spot capacity may be reclaimed with two minutes' notice, while on-demand is described as not reclaimed.
 - Billing by started minute; persistent network storage is billed separately while it exists, including when compute is stopped.
 - Nodes with up to eight GPUs for listed models; multi-node reservations/private networking are described as available on request.
@@ -34,6 +36,12 @@ These are provider-published claims, not an independent reliability, security, c
 6. Implement provider-neutral provisioning interfaces; OnlineGPU is the first target provider, not a hard-coded architectural dependency.
 7. Measure GPU memory, throughput, interconnect bandwidth, storage throughput, network latency, failure recovery and total cost using the actual model configuration before sizing a long run.
 8. For the 250B target, do not infer feasibility from a single H100 or the catalogue's maximum node size. Multi-node topology, expert/tensor/pipeline parallelism, collective communication, failure domains, storage bandwidth, capacity reservation and total budget require a separate measured design.
+
+## First GPU candidate
+
+The provisional first-run candidate is one RTX A4000 16 GB, subject to the actual native `small_model` preflight. It is not a confirmed fit for 7B full training or larger targets. If the measured preflight fails, stop and size a larger-memory GPU; do not silently offload or reduce the model. On-demand is the initial tier to avoid reclaim during the first measured run. Published model page: https://onlinegpu.io/gpus/rtx-a4000.
+
+The OnlineGPU API reference states that API access must be enabled per account; an API key alone does not grant access. Initial operation is console provisioning + SSH. API automation remains unimplemented.
 
 ## Authorization gates
 
