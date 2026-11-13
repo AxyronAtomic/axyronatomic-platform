@@ -1,11 +1,17 @@
-> **LEGACY WORKFLOW NOTICE (2026-11-13):** This directory name is retained for backward compatibility. Google Colab T4 is not the selected first-training provider. The progressive runner now requires `AXYRON_GPU_PROVIDER=onlinegpu` and a persistent output directory inside `/mnt/vol` (or `AXYRON_PERSISTENT_VOLUME`). Use the OnlineGPU runbook; do not execute from Colab. HF destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+> **ARCHIVED — DO NOT USE FOR THE FIRST REAL TRAINING RUN.** This directory is retained only for backward compatibility. Google Colab T4 is retired from the AXYRON first-training plan. The selected provider is OnlineGPU, and the official Hugging Face destination is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
-# Progressive T4 training flow (manual, auditable)
+# Legacy T4 progressive workflow
 
-- Engine audited commit: `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (native engine on `main`, PR #16 merged in `c6e8009724eded2cb96c709bb6256b64eb43860e`).
-- Prep/scripts commit: use the full SHA of the published commit containing this directory (set explicitly; never assume).
-- Purpose: reproducible **manual** progressive training/evidence flow for AXYRON ATOMIC 2 on Colab NVIDIA T4, with optional verified Hugging Face publishing. **Not executed in CI/this environment.**
+This workflow and its notebooks are historical validation artifacts. They are not the production training entry point.
 
-Files: `progressive_train.py`, `config.py`, `evidence.py`, `publish_hf.py`, `progressive_plan.example.json`, `AXYRON_ATOMIC2_T4_progressive_manual.ipynb`.
+## Current workflow
 
-Run only on real T4 with persistent Drive `OUT_DIR`, authorized manifest, and verified commits. No auto-training, no secrets in files/logs, no capability claims without real evidence.
+- Use the native production trainer: `python -m atomic_native.train_cli`.
+- Use the OnlineGPU console and SSH; the repository currently does not provision OnlineGPU instances through its API.
+- Mount durable storage at `/mnt/vol` and keep every run output/checkpoint inside that mount.
+- Set `AXYRON_GPU_PROVIDER=onlinegpu` and `AXYRON_PERSISTENT_VOLUME=/mnt/vol` on the GPU host.
+- The source registry currently contains **zero approved sources**. Production preflight must remain blocked until each source and corpus record has the required rights and owner authorization.
+- The provisional RTX A4000 16 GB candidate is not a confirmed memory fit. Run the native hardware preflight on the exact selected GPU before training.
+- Do not create or fund an instance, start training, or publish weights without the owner's separate approval. The current training window remains no earlier than 2026-12-01.
+
+See `docs/gpu-training-prep/ONLINEGPU_FIRST_TRAINING_RUNBOOK.md` for the controlled preparation sequence and blockers.
