@@ -15,6 +15,7 @@ import dataclasses
 import json
 import os
 import shutil
+from pathlib import Path
 from dataclasses import dataclass, asdict
 from typing import Any
 
@@ -176,7 +177,9 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                   torch_available: bool | None = None,
                   deepspeed_available: bool | None = None,
                   gpu_count: int | None = None,
-                  source_registry_path: str | None = None) -> dict:
+                  source_registry_path: str | None = None,
+                  provider: str | None = None,
+                  output_dir: str | None = None) -> dict:
     """Evaluate every launch precondition without starting training."""
     checks: list[PreflightCheck] = []
 
@@ -281,6 +284,38 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         else:
             add("source_registry_authorization", "BLOCKED",
                 "requires an existing corpus manifest and source registry")
+
+    if provider == "onlinegpu":
+        provider_marker = os.environ.get("AXYRON_GPU_PROVIDER", "").strip().lower()
+        volume_root = Path(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol")).resolve()
+        if not cuda_available:
+            add("onlinegpu_cuda", "BLOCKED", "OnlineGPU preflight requires a visible CUDA GPU")
+        else:
+            add("onlinegpu_cuda", "PASS", "CUDA device visible")
+        if provider_marker != "onlinegpu":
+            add("onlinegpu_provider_marker", "BLOCKED",
+                "set AXYRON_GPU_PROVIDER=onlinegpu on the OnlineGPU host")
+        else:
+            add("onlinegpu_provider_marker", "PASS", "OnlineGPU provider marker confirmed")
+        if not volume_root.is_dir():
+            add("onlinegpu_persistent_volume", "BLOCKED",
+                f"persistent volume directory missing: {volume_root}")
+        elif output_dir:
+            try:
+                output_real = str(Path(output_dir).resolve())
+                volume_real = str(volume_root.resolve())
+                if os.path.commonpath((volume_real, output_real)) != volume_real:
+                    add("onlinegpu_persistent_volume", "FAIL",
+                        f"output directory must remain inside {volume_real}")
+                else:
+                    add("onlinegpu_persistent_volume", "PASS",
+                        f"output directory is inside persistent volume {volume_real}")
+            except ValueError:
+                add("onlinegpu_persistent_volume", "FAIL",
+                    "output directory and persistent volume are on different filesystem roots")
+        else:
+            add("onlinegpu_persistent_volume", "BLOCKED",
+                "output directory required to verify persistent checkpoint destination")
 
     supplied_vocab = _tokenizer_vocab_size(tokenizer_path)
     if tokenizer_path and supplied_vocab is None:
