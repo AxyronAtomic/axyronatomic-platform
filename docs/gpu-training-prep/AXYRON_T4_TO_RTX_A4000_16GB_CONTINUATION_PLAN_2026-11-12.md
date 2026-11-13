@@ -1,3 +1,5 @@
+> **SUPERSEDED 2026-11-13:** This historical T4-to-RTX-A4000 continuation plan is no longer operational. The owner selected OnlineGPU as the sole first-training provider and explicitly removed Google Colab T4 from the route. Retain this document only as historical context. Follow [GPU_TRAINING_RUNBOOK.md](GPU_TRAINING_RUNBOOK.md) and [ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md](ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md). The canonical Hugging Face destination is now `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # AXYRON ATOMIC — plan de continuidad Google Colab T4 → RTX A4000 16 GB
 
 **Fecha:** 2026-11-12  
