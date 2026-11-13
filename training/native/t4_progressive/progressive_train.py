@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Manual progressive T4 training runner for audited native AXYRON ATOMIC 2.
+"""Manual progressive native training runner; OnlineGPU is the current target provider.
 
 - No automatic execution in notebooks.
 - No pretrained/external tokenizers/teachers/distillation/ATOMIC 1.1.
 - Uses verified manifest flow (train_from_manifest) only.
 - Treats each ladder step/config as an independent native experiment.
-- Stores resumable state and evidence in OUT_DIR (must be persistent in Colab).
+- Stores resumable state and evidence in OUT_DIR (must be inside the OnlineGPU persistent volume).
 - Optional HF publishing is disabled by default and only for verified checkpoints.
 """
 from __future__ import annotations
@@ -150,7 +150,7 @@ def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool | None:
     except Exception:
         return None
 
-def _validate_runtime_requirements(engine_repo: Path, prep_repo: Path, expected_prep: str | None, out_dir: Path, require_t4: bool):
+def _validate_runtime_requirements(engine_repo: Path, prep_repo: Path, expected_prep: str | None, out_dir: Path, require_onlinegpu: bool):
     persistent, reason = is_persistent_out_dir(out_dir)
     if not persistent:
         raise SafeStop(f"out_dir_must_be_persistent:{out_dir}:{reason}")
@@ -174,15 +174,25 @@ def _validate_runtime_requirements(engine_repo: Path, prep_repo: Path, expected_
     if not torch.cuda.is_available():
         raise SafeStop("cuda_not_available")
     gpu = torch.cuda.get_device_name(0)
-    if require_t4 and "T4" not in str(gpu).upper():
-        raise SafeStop(f"t4_required_but_detected:{gpu}")
+    provider = os.environ.get("AXYRON_GPU_PROVIDER", "").strip().lower()
+    volume_root = Path(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol")).resolve()
+    if require_onlinegpu:
+        if provider != "onlinegpu":
+            raise SafeStop("onlinegpu_provider_marker_required:AXYRON_GPU_PROVIDER=onlinegpu")
+        if not volume_root.exists() or not volume_root.is_dir():
+            raise SafeStop(f"onlinegpu_persistent_volume_missing:{volume_root}")
+        try:
+            if os.path.commonpath((str(volume_root), str(out_dir.resolve()))) != str(volume_root):
+                raise SafeStop(f"out_dir_must_be_inside_onlinegpu_persistent_volume:{volume_root}")
+        except ValueError:
+            raise SafeStop(f"out_dir_must_be_inside_onlinegpu_persistent_volume:{volume_root}")
     # basic CUDA op check
     a = torch.randn((32, 32), device="cuda", dtype=torch.float16)
     b = torch.randn((32, 32), device="cuda", dtype=torch.float16)
     c = torch.matmul(a, b)
     if not (c.is_cuda and c.dtype == torch.float16):
         raise SafeStop("cuda_fp16_op_check_failed")
-    return {"engine_head": engine_head, "prep_head": prep_head, "gpu_name": gpu, "cuda_ok": True, "engine_is_ancestor_of_prep": rel}
+    return {"engine_head": engine_head, "prep_head": prep_head, "gpu_name": gpu, "gpu_provider": provider or "unverified", "persistent_volume": str(volume_root), "cuda_ok": True, "engine_is_ancestor_of_prep": rel}
 
 
 def _headroom_ok(pre_free_gib: float, peak_alloc_gib: float, peak_reserved_gib: float, post_free_gib: float,
@@ -243,7 +253,7 @@ def _assert_finite_metrics(split_metrics: dict, history: list) -> tuple[bool, st
     return True, None
 
 def run_progressive(plan_path: Path, manifest_path: Path, out_dir: Path, engine_repo: Path, prep_repo: Path,
-                    expected_prep: str | None = None, max_runs: int | None = None, require_t4: bool = True,
+                    expected_prep: str | None = None, max_runs: int | None = None, require_onlinegpu: bool = True,
                     require_persistent_out_dir: bool = True) -> dict:
     plan = load_json(plan_path)
     errors = validate_plan(plan)
@@ -254,7 +264,7 @@ def run_progressive(plan_path: Path, manifest_path: Path, out_dir: Path, engine_
         persistent, reason = is_persistent_out_dir(out_dir)
         if not persistent:
             raise SafeStop(f"out_dir_must_be_persistent:{out_dir}:{reason}")
-    runtime = _validate_runtime_requirements(engine_repo, prep_repo, expected_prep, out_dir, require_t4=require_t4 and plan.get("safety", {}).get("require_t4", True))
+    runtime = _validate_runtime_requirements(engine_repo, prep_repo, expected_prep, out_dir, require_onlinegpu=require_onlinegpu and plan.get("safety", {}).get("require_onlinegpu", True))
     state = _load_or_init_state(out_dir, plan, plan_path, manifest_path, engine_repo, prep_repo, expected_prep)
     if state.get("plan_sha256") != stable_json_sha256(plan):
         raise SafeStop("plan_sha256_mismatch_resume_requires_same_plan")
@@ -594,8 +604,8 @@ def main(argv=None):
     rp.add_argument("--manifest", required=True)
     rp.add_argument("--out-dir", required=True)
     rp.add_argument("--max-runs", type=int)
-    rp.add_argument("--no-require-t4", dest="require_t4", action="store_false")
-    rp.set_defaults(require_t4=True)
+    rp.add_argument("--no-require-onlinegpu", dest="require_onlinegpu", action="store_false")
+    rp.set_defaults(require_onlinegpu=True)
     args = p.parse_args(argv)
     if args.cmd == "init-plan":
         plan = save_default_plan(args.out, publish_enabled=args.publish_enabled)
@@ -605,7 +615,7 @@ def main(argv=None):
         summary = run_progressive(
             plan_path=Path(args.plan), manifest_path=Path(args.manifest), out_dir=Path(args.out_dir),
             engine_repo=Path(args.engine_repo_root), prep_repo=Path(args.prep_repo_root),
-            expected_prep=args.expected_prep_commit, max_runs=args.max_runs, require_t4=args.require_t4,
+            expected_prep=args.expected_prep_commit, max_runs=args.max_runs, require_onlinegpu=args.require_onlinegpu,
         )
         print(json.dumps({"ok": True, "summary": summary}, indent=2, sort_keys=True, default=str))
         return 0
