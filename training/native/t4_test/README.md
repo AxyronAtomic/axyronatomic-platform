@@ -1,3 +1,5 @@
+> **ARCHIVED FOR FIRST-TRAINING EXECUTION (2026-11-13):** Google Colab T4 is no longer the selected provider. These notebooks/scripts are retained only as historical synthetic validation evidence. Do not use them to launch the first real training. Current execution target: OnlineGPU via SSH and persistent volume; see [GPU Training Runbook](../../../docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md). Canonical HF destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # T4 GPU manual test preparation (audited, commit-coherent)
 
 - **Audited native engine commit** (must be checked out as engine): `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (branch `feat/phase11-native-completion`, PR #16 merged into `main` as `c6e8009724eded2cb96c709bb6256b64eb43860e`)
