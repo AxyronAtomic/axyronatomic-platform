@@ -124,5 +124,12 @@
     "no_production_training": true,
     "no_deploy": true,
     "no_weight_publication": true
+  },
+  "model_identity": {
+    "display_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
+    "huggingface_organization": "AxyronAtomic",
+    "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "release_authorized": false
   }
 }
