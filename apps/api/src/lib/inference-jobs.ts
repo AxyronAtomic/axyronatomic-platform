@@ -7,7 +7,17 @@ import type { AppDb } from "@axyron/db";
 export type InferenceDb = AppDb;
 export type Ctx = { db: InferenceDb; orchestrator: GpuOrchestrator };
 
-export async function createAndSubmitInference(ctx: Ctx, input: { userId: string; conversationId: string; prompt: string; maxTokens?: number; temperature?: number }) {
+/**
+ * Not wired to any HTTP route and not a legitimate consumer path.
+ * Direct submission bypasses chat atomic-layer controls (ACCESS/GUARDRAILS/RAG/ROUTER/CACHE/OBSERVABILITY),
+ * trace propagation, and chat-specific conversation/message handling. Kept inaccessible fail-closed.
+ */
+export async function createAndSubmitInference(_ctx: Ctx, _input: { userId: string; conversationId: string; prompt: string; maxTokens?: number; temperature?: number }) {
+  return { ok: false as const, status: 403, body: { ok: false, error: "inference_submit_not_wired", inference: "not_started", reason: "direct_submission_bypasses_atomic_layers" } };
+}
+
+/** @internal preserved implementation reference; never call directly. Chat route enforces all controls. */
+async function _createAndSubmitInference_unreachable(ctx: Ctx, input: { userId: string; conversationId: string; prompt: string; maxTokens?: number; temperature?: number }) {
   const req: JobRequest = { userId: input.userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: input.prompt, maxTokens: input.maxTokens ?? 512, temperature: input.temperature ?? 0.2 };
   const v = ctx.orchestrator.validate(req);
   if (v) return { ok: false as const, status: 400, body: { ok: false, error: v, inference: "not_started" } };

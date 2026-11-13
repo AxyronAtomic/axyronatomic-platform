@@ -132,3 +132,22 @@ test("other inference routes cannot bypass chat layer controls to initiate infer
   assert.ok([404, 405].includes(bad.status));
 });
 
+
+test("tool layer is present in controls but not executed in chat path; no tools registered/authorized", () => {
+  resetAtomicLayersStackForTests();
+  const prepared = prepareChatThroughAtomicLayers({ actor: { id: "u-tools", role: "user", status: "active" }, userMessage: "hola", conversationId: "c-tools" });
+  assert.equal(prepared.ok, true);
+  const toolDecisions = prepared.decisions.flatMap(d => d.decisions).filter(d => d.layer === "HERRAMIENTAS");
+  assert.ok(toolDecisions.length > 0, "tool layer must be present in recorded decisions");
+  assert.ok(toolDecisions.every(d => d.status === "SKIP" || d.status === "DENIED"), "tool layer must not execute tools without explicit authorized tool.call");
+  assert.ok(!toolDecisions.some(d => d.status === "OK" && d.reason === "tool_executed"), "no tool execution allowed");
+});
+
+test("access is deny-by-default for unverified or non-allowlisted roles", () => {
+  resetAtomicLayersStackForTests();
+  for (const role of ["", "guest", "service", "operator", "adminx"]) {
+    const r = prepareChatThroughAtomicLayers({ actor: { id: "u", role, status: "active" }, userMessage: "hola", conversationId: "c" });
+    assert.equal(r.ok, false);
+    assert.equal(r.error?.status, 403);
+  }
+});
