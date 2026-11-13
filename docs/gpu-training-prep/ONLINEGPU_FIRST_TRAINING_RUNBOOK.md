@@ -44,7 +44,7 @@ After separate approval and manual provisioning:
 - Set `AXYRON_GPU_PROVIDER=onlinegpu`.
 - Set `AXYRON_PERSISTENT_VOLUME=/mnt/vol`.
 - Keep repository checkout, logs, tokenizer, corpus manifests, checkpoints and run artifacts on durable storage as appropriate; do not put secrets in Git or logs.
-- Verify `nvidia-smi`, CUDA visibility, PyTorch CUDA build, GPU name/VRAM, free disk and volume read/write.
+- Verify `nvidia-smi`, CUDA visibility, PyTorch CUDA build, GPU name/VRAM, native BF16 capability, free disk and volume read/write. The launch preflight now fails closed if CUDA BF16 support is not verified.
 - Record the exact instance SKU, region, driver, CUDA, PyTorch versions and storage details in the run evidence.
 - Use SSH keys and provider secret storage. Never put HF tokens or provider credentials in the repository.
 - Stop/terminate compute explicitly after checkpoint integrity and transfer verification. Confirm the persistent volume's separate billing and delete it only when its contents are backed up and no longer needed.
@@ -53,7 +53,7 @@ After separate approval and manual provisioning:
 
 The production-oriented path is `python -m atomic_native.train_cli --profile first_training_moe`, not `atomic_native.first_training`. The latter is explicitly a synthetic-fixture validation runner and is not suitable for the production corpus. The new profile is wired through scaling, launch planning, resource estimation and the OnlineGPU preflight.
 
-The CLI's production preflight checks the corpus manifest, source registry, CUDA, OnlineGPU marker, persistent output path, tokenizer/model vocabulary match or train-split tokenizer build, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
+The CLI's production preflight checks the corpus manifest, source registry, CUDA, actual CUDA BF16 support, OnlineGPU marker, persistent output path, tokenizer/model vocabulary match or train-split tokenizer build, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
 
 **Do not execute a training command yet.** The exact MoE profile mismatch is resolved in code, but the production source registry is empty and the selected OnlineGPU hardware has not been measured. No GPU SKU or memory fit is confirmed.
 
