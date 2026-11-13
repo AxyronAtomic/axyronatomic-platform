@@ -6,11 +6,12 @@ Código: `providers.py`, `launch.py`, `train_cli.py`, `Dockerfile`, `docker/entr
 
 | Proveedor | Tipo | Integración | Almacenamiento persistente |
 |---|---|---|---|
-| `runpod` | GPU cloud gestionada | Solo configuración; sin API | Network volume |
-| `generic_ssh` | Host GPU propio | Comandos SSH/rsync | Filesystem del host o storage de red |
+| `onlinegpu` (vía `generic_ssh`) | GPU cloud elegida para el primer entrenamiento | Consola + SSH; API no integrada ni habilitada por defecto | Volumen persistente montado en `/mnt/vol` |
+| `runpod` | GPU cloud alternativa | Solo configuración; sin API | Network volume |
+| `generic_ssh` | Host GPU externo | Comandos SSH/rsync | Filesystem del host o storage de red |
 | `local` | Host actual | Ninguna | Filesystem local |
 
-`provider_catalog()` lista variables de entorno por nombre (`RUNPOD_API_KEY`, `HF_TOKEN`, …). Nunca se imprimen valores. El operador inyecta secretos mediante el gestor del proveedor o variables de entorno fuera del repositorio.
+`provider_catalog()` lista variables de entorno por nombre (`RUNPOD_API_KEY`, `HF_TOKEN`, …). Nunca se imprimen valores. OnlineGPU se opera inicialmente por consola y SSH; su API REST requiere habilitación de acceso específica de la cuenta y no está integrada en este módulo. El operador inyecta secretos mediante el gestor del proveedor o variables de entorno fuera del repositorio.
 
 ## 2. Requisitos de hardware
 
@@ -44,7 +45,17 @@ docker build -f training/native/Dockerfile \
   -t axyron-atomic-native:$(git rev-parse --short HEAD) .
 ```
 
-## 4. RunPod (configuración, sin llamada)
+## 4. OnlineGPU (consola + SSH, sin llamada API)
+
+- Proveedor seleccionado para la primera ejecución real.
+- Candidato inicial: RTX A4000 16 GB, sujeto a que el preflight del perfil pequeño confirme memoria suficiente.
+- Crear la instancia desde la consola solo después de autorización de presupuesto; no se realiza ninguna compra ni lanzamiento desde el repositorio.
+- Montar volumen persistente en `/mnt/vol`; no guardar checkpoints en NVMe efímero.
+- La capa `generic_ssh` cubre la conexión SSH y transferencia con `rsync`; la API OnlineGPU no está conectada ni se asume habilitada.
+- Spot: checkpoint y reanudación deben estar probados antes de usarlo, porque puede reclamarse con 2 minutos de aviso.
+- Tarifas y disponibilidad se verifican en la consola en el momento del lanzamiento. La documentación pública indica almacenamiento persistente facturado aparte.
+
+## 5. RunPod (alternativa, configuración sin llamada)
 
 ```python
 from atomic_native.providers import build_runpod_spec
@@ -62,7 +73,7 @@ spec = build_runpod_spec(
 
 El operador crea el pod, monta el volumen, inyecta secretos y ejecuta. La herramienta no crea recursos.
 
-## 5. Almacenamiento y recuperación
+## 6. Almacenamiento y recuperación
 
 - Montar volumen persistente en `/workspace/persistent`.
 - Descargar el corpus autorizado al volumen; verificar SHA-256.
@@ -71,13 +82,13 @@ El operador crea el pod, monta el volumen, inyecta secretos y ejecuta. La herram
 - Tras desconexión: nuevo pod, mismo volumen, `--resume` con el último checkpoint verificado.
 - No confiar en el disco del contenedor para checkpoints.
 
-## 6. Apagado y coste
+## 7. Apagado y coste
 
 - Detener o terminar explícitamente el pod tras verificar checkpoints.
 - Sin tarifa aportada, `estimate_cost` devuelve `None`; no se inventan precios.
 - Revisar cargos del proveedor antes de escalar.
 
-## 7. Seguridad
+## 8. Seguridad
 
 - No commitear tokens, claves SSH ni `.env`.
 - Usar el secret store del proveedor; rotar credenciales.
