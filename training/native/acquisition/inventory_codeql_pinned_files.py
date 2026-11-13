@@ -12,7 +12,7 @@ REMOTE = "https://github.com/github/codeql.git"
 def git(args: list[str], cwd: Path, *, binary: bool = False) -> bytes:
     result = subprocess.run(
         ["git", *args], cwd=cwd, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, timeout=900, check=False
+        stderr=subprocess.PIPE, timeout=3600, check=False
     )
     if result.returncode:
         detail = result.stderr.decode("utf-8", "replace")[-2000:]
@@ -53,7 +53,7 @@ def main() -> int:
         if head != COMMIT:
             raise RuntimeError(f"pinned_commit_mismatch:expected={COMMIT}:actual={head}")
         tree_sha = git(["rev-parse", f"{COMMIT}^{{tree}}"], work).decode().strip()
-        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT], work)
+        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT, "--",\n                     ":(glob)**/*.ql", ":(glob)**/*.qll"], work)
         entries = []
         for record in raw.split(b"\0"):
             if not record:
@@ -93,7 +93,7 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": tree_sha, "tree_truncated": False,
-        "tree_entry_count": len(entries),
+        "tree_entry_count": len(entries),\n        "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_MATCHING_GIT_PATHSPECS",
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
