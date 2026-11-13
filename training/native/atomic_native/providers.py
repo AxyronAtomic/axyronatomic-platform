@@ -15,8 +15,8 @@ from typing import Any
 
 from .scaling import get_preset, estimate_preset_resources, static_memory_gib
 
-PROVIDERS = ("runpod", "generic_ssh", "local")
-SECRET_ENV_NAMES = ("RUNPOD_API_KEY", "HF_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+PROVIDERS = ("onlinegpu", "runpod", "generic_ssh", "local")
+SECRET_ENV_NAMES = ("SPOT_API_KEY", "RUNPOD_API_KEY", "HF_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
 
 
 @dataclass(frozen=True)
@@ -186,10 +186,57 @@ def build_generic_ssh_spec(*, preset_name: str, image: str, command: list[str] |
     }
 
 
+def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str] | str,
+                             host: str, remote_dir: str, gpu_type: str,
+                             gpu_memory_gib: float, gpu_count: int = 1,
+                             region: str | None = None, tier: str = "ondemand",
+                             volume_mount: str = "/mnt/vol") -> dict:
+    """Describe a manually provisioned OnlineGPU instance; never calls its API."""
+    base = build_generic_ssh_spec(
+        preset_name=preset_name, image=image, command=command,
+        host=host, remote_dir=remote_dir, gpu_count=gpu_count,
+    )
+    if tier not in ("ondemand", "spot"):
+        raise ValueError("invalid_onlinegpu_tier")
+    if not gpu_type or gpu_memory_gib <= 0 or not math.isfinite(float(gpu_memory_gib)):
+        raise ValueError("invalid_onlinegpu_gpu_spec")
+    if not volume_mount.startswith("/") or volume_mount == "/":
+        raise ValueError("onlinegpu_persistent_volume_mount_must_be_absolute_subpath")
+    base.update({
+        "provider": "onlinegpu",
+        "api_integration": "manual_console_and_ssh_no_api_calls",
+        "gpu_type": gpu_type,
+        "gpu_memory_gib": float(gpu_memory_gib),
+        "gpu_count": int(gpu_count),
+        "region": region,
+        "billing_tier": tier,
+        "initial_training_tier": "ondemand",
+        "persistent_volume_mount": volume_mount,
+        "checkpoint_policy": "write_only_to_persistent_volume_not_ephemeral_nvme",
+        "spot_reclaim_notice_seconds": 120 if tier == "spot" else None,
+        "secret_handling": "SSH key managed by OnlineGPU account; optional SPOT_API_KEY is not read by this module.",
+        "spend": "no_instance_created_no_api_call_no_cost",
+    })
+    return base
+
+
 def provider_catalog() -> dict:
     return {
         "format": "atomic-gpu-provider-catalog-v1",
         "providers": {
+            "onlinegpu": {
+                "kind": "managed_gpu_cloud",
+                "api_integration": "manual_console_and_ssh_no_api_calls",
+                "optional_cli_credential_env": "SPOT_API_KEY",
+                "persistent_storage": "provider_volume_mounted_at_/mnt/vol",
+                "initial_training_tier": "ondemand",
+                "spot_reclaim_notice_seconds": 120,
+                "notes": [
+                    "Selected provider for the first real training workload.",
+                    "API access is account-enabled separately; this module does not call the API.",
+                    "Provision manually in the console, connect over SSH, and keep checkpoints on the persistent volume.",
+                ],
+            },
             "runpod": {
                 "kind": "managed_gpu_cloud",
                 "api_integration": "config_only_no_api_calls",
