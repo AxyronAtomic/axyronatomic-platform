@@ -46,7 +46,7 @@
       "seed": 7,
       "init": "random"
     },
-    "parameter_accounting_note": "El vocabulario real se ajusta al tamaño aprendido por el tokenizer sobre train; el tamaño solicitado es un máximo, no una garantía. Los parámetros totales y activos se calculan en ejecución."
+    "parameter_accounting_note": "El perfil nativo first_training_moe debe coincidir con este bloque; los parámetros totales/activos se derivan del modelo implementado y se verifican en pruebas."
   },
   "tokenizer": {
     "type": "native_byte_bpe",
@@ -87,19 +87,20 @@
     "warmup_steps": 1,
     "scheduler": "cosine",
     "max_grad_norm": 1,
-    "precision": "fp32",
-    "grad_checkpointing": false,
+    "precision": "bf16",
+    "grad_checkpointing": true,
     "eval_interval": 1,
     "eval_batches": 1,
     "checkpoint_interval": 2,
     "streaming": true,
     "device_preference": "CUDA en OnlineGPU mediante SSH; no se crea instancia ni se incurre en gasto sin aprobación explícita del propietario",
     "budget_approved": false,
-    "context_note": "Contexto experimental corto (32) y cinco pasos para que los tres splits del fixture pequeño proporcionen ventanas suficientes; no representa el objetivo 125K ni convergencia.",
+    "context_note": "Perfil first_training_moe: MoE nativo pequeño de 8,919,296 parámetros totales y 5,773,568 activos por token, vocabulario 1024 y contexto 32. Sirve para validar el pipeline real con corpus autorizado; no demuestra calidad/convergencia ni representa el objetivo 250B.",
     "gpu_provider": "onlinegpu",
     "gpu_tier": "ondemand",
     "persistent_volume_mount": "/mnt/vol",
-    "gpu_hardware_preflight_required": true
+    "gpu_hardware_preflight_required": true,
+    "profile": "first_training_moe"
   },
   "evaluation": {
     "before_after_loss": true,
