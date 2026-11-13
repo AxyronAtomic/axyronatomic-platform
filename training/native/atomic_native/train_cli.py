@@ -125,9 +125,6 @@ def main(argv=None):
         raise SystemExit("preflight_failed:" + ",".join(report["blockers"]))
     if (args.device or "").startswith("cuda") and "real_gpu_execution" in report["not_verifiable"]:
         raise SystemExit("preflight_failed:real_gpu_execution_not_verifiable_for_cuda_device")
-    if not args.tokenizer:
-        raise SystemExit("tokenizer_required_for_profile_training")
-
     enabled = strategy != "none" and args.world_size > 1
     dconfig = DistributedConfig(
         enabled=enabled, strategy=strategy, backend=args.backend,
@@ -135,8 +132,8 @@ def main(argv=None):
     )
     result = train_from_manifest(
         args.manifest, output_dir=args.out_dir, config=profile.config,
-        tokenizer_path=args.tokenizer, streaming=args.streaming,
-        tokenizer_max_tokens=args.tokenizer_max_tokens,
+        tokenizer_path=args.tokenizer, vocab_size=profile.config.vocab_size,
+        streaming=args.streaming, tokenizer_max_tokens=args.tokenizer_max_tokens,
         steps=profile.steps, batch_size=profile.batch_size,
         learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
         eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,
