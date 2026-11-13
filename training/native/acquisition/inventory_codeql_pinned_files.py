@@ -55,10 +55,10 @@ def main() -> int:
         tree_sha = git(["rev-parse", f"{COMMIT}^{{tree}}"], work).decode().strip()
         raw = git(["ls-tree", "-r", "-l", "-z", COMMIT], work)
         entries = []
-        for record in raw.split(b"\\0"):
+        for record in raw.split(b"\0"):
             if not record:
                 continue
-            metadata, raw_path = record.split(b"\\t", 1)
+            metadata, raw_path = record.split(b"\t", 1)
             mode, obj_type, blob_sha, size = metadata.decode("ascii").split(" ", 3)
             path = raw_path.decode("utf-8", "surrogateescape")
             entries.append({
@@ -118,7 +118,7 @@ def main() -> int:
             "CodeQL CLI and engine are separately licensed and are not included."
         ]
     }
-    payload = (json.dumps(inventory, ensure_ascii=False, indent=2) + "\\n").encode()
+    payload = (json.dumps(inventory, ensure_ascii=False, indent=2) + "\n").encode()
     atomic_write(out / "codeql_file_inventory.json", payload)
     manifest = {
         "format": "axyron-codeql-review-snapshot-manifest-v1",
