@@ -1,11 +1,14 @@
 import os
 import sys
 import unittest
+import tempfile
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.providers import PROVIDERS, build_onlinegpu_ssh_spec, provider_catalog
+from atomic_native.launch import build_profile, run_preflight
 
 
 class OnlineGPUProviderPlanTests(unittest.TestCase):
@@ -46,6 +49,46 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
             build_onlinegpu_ssh_spec(**base, tier="reserved")
         with self.assertRaisesRegex(ValueError, "onlinegpu_persistent_volume_mount_must_be_/mnt/vol"):
             build_onlinegpu_ssh_spec(**base, volume_mount="/")
+
+
+    def test_production_preflight_requires_onlinegpu_marker_and_persistent_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            volume = os.path.join(directory, "volume")
+            output = os.path.join(volume, "runs", "first")
+            os.makedirs(output)
+            with mock.patch.dict(os.environ, {
+                "AXYRON_GPU_PROVIDER": "onlinegpu",
+                "AXYRON_PERSISTENT_VOLUME": volume,
+            }, clear=False):
+                report = run_preflight(
+                    build_profile("small_model"), provider="onlinegpu",
+                    output_dir=output, cuda_available=True, torch_available=True,
+                    gpu_memory_gib=16, free_disk_gib=100, deepspeed_available=False,
+                    gpu_count=1,
+                )
+            checks = {item["id"]: item["status"] for item in report["checks"]}
+            self.assertEqual(checks["onlinegpu_cuda"], "PASS")
+            self.assertEqual(checks["onlinegpu_provider_marker"], "PASS")
+            self.assertEqual(checks["onlinegpu_persistent_volume"], "PASS")
+
+    def test_production_preflight_rejects_output_outside_persistent_volume(self):
+        with tempfile.TemporaryDirectory() as directory:
+            volume = os.path.join(directory, "volume")
+            output = os.path.join(directory, "not-persistent", "run")
+            os.makedirs(volume)
+            os.makedirs(os.path.dirname(output))
+            with mock.patch.dict(os.environ, {
+                "AXYRON_GPU_PROVIDER": "onlinegpu",
+                "AXYRON_PERSISTENT_VOLUME": volume,
+            }, clear=False):
+                report = run_preflight(
+                    build_profile("small_model"), provider="onlinegpu",
+                    output_dir=output, cuda_available=True, torch_available=True,
+                    gpu_memory_gib=16, free_disk_gib=100, deepspeed_available=False,
+                    gpu_count=1,
+                )
+            checks = {item["id"]: item["status"] for item in report["checks"]}
+            self.assertEqual(checks["onlinegpu_persistent_volume"], "FAIL")
 
 
 if __name__ == "__main__":
