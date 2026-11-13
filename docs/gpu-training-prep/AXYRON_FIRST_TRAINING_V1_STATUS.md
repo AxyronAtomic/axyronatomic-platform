@@ -871,3 +871,26 @@ Added three focused regression tests to `tests/model-native/test_phase11_torch.p
 **Verification status:** these three new tests have been committed but have not yet been executed. No test result is claimed for them. Per the operator's instruction to avoid another VPS test round until meaningful implementation progress has accumulated, they are queued for the next grouped validation batch.
 
 **Progress accounting:** first-training technical preparation remains **98%**; actual training remains **0% / not started**. This change strengthens the tokenizer's regression coverage; it does not authorize production training, approve data, or close GPU/data gates. No training run, GPU allocation, paid hardware activation, or VPS service modification was performed.
+
+
+
+## Addendum 2026-11-12 — corpus authorization gate audit
+
+A source-level review of `corpus.py`, `compact_manifest.py`, and `torch_train.py` found an important distinction that must remain explicit before the first real run:
+
+- `validate_authorization()` checks that each record contains a non-generic authorization reference with an allowed URI-like scheme. It does **not** retrieve or validate the referenced contract, license grant, written permission, scope, expiration, or rights holder.
+- `ingest_jsonl_compact()` copies the per-record metadata and records hashes/split provenance. Its generated manifest provenance describes the input path, ingest tool, split policy, duplicate policy, and defaults keys; it does not itself constitute a human approval.
+- `train_from_manifest()` verifies manifest structure, hashes, split isolation, and tokenizer/train-split behavior, then marks the corpus as structurally verified. That flag must not be interpreted as legal clearance or proof that a human reviewed the underlying authorization evidence.
+- The low-level `train_native()` path correctly records `corpus_verified=false`; it must not be used for the official first real training.
+
+### Mandatory release gate — do not start real training until all are satisfied
+
+1. Every included record has a retrievable authorization evidence item (not only a text reference), identifying the rights holder/grantor, permitted use, scope, and applicable terms.
+2. A human reviewer has examined the evidence and explicitly approved the exact dataset snapshot and intended model-training use.
+3. The approval binds to immutable dataset/input and split hashes, records the reviewer and timestamp, and is invalidated if any source record or split changes.
+4. Any record with unclear ownership, incompatible terms, missing evidence, expired/revoked permission, or out-of-scope use is excluded; no automatic assumption of permission from a public URL or license label.
+5. A final preflight independently verifies the approval artifact and all referenced evidence before GPU allocation or training. The current manifest hash checks alone do not satisfy this gate.
+
+**Impact on progress:** the native training pipeline and structural corpus verification are implemented, but the production corpus legal-review/approval gate is not yet demonstrated end-to-end. Therefore corpus production readiness remains **0%**, and the first real training remains **0% started**. This finding does not authorize weakening existing provenance, legal, or human-approval requirements.
+
+**Validation status:** source inspection only. No tests were run, no corpus was approved, no GPU was allocated, and no training was started.
