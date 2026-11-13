@@ -2,6 +2,7 @@
   "format": "axyron-source-authorization-status-v1",
   "generated_at": "2026-11-13",
   "owner_authorization_global": null,
+  "phase10_transition_log": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
   "phase6_decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
   "sources": {
     "cisa-kev": {
@@ -10,10 +11,27 @@
       "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
       "domain": "cybersecurity_defensive",
       "hard_block": false,
-      "incorporation_authorized": false,
+      "incorporation_authorized": true,
+      "incorporation_transition": {
+        "applied_at": "2026-11-13T22:12:18+00:00",
+        "decision": "GRANT",
+        "decision_datetime": "2026-11-13",
+        "execution_allowed": false,
+        "reference": "owner-conversation-2026-11-13-fase9-cisa-kev-grant",
+        "request_path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_request.json",
+        "request_sha256": "b3cfb033d06f8254ad28b6caa956dada7611e3c222533bd2ec7ac6cd4dfada4b",
+        "scope_snapshot": {
+          "catalogVersion": "2026.11.10",
+          "count": 1779,
+          "dateReleased": "2026-11-10T19:03:29.8375Z"
+        },
+        "status": "APPLIED",
+        "validation_path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json",
+        "validation_sha256": "45410681c6be491ed040cb93acf52bf8cd4f1a306db8ec22673b98e3bc6d014f"
+      },
       "investigation_completed": true,
       "legal_review_completed": true,
-      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization.",
+      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. Phase 10 audited incorporation transition applied (execution remains blocked).",
       "owner_authorization": true,
       "owner_authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
       "owner_decision": "APPROVED",
@@ -21,7 +39,7 @@
       "snapshot_verified": true,
       "source_id": "cisa-kev",
       "technical_review_completed": true,
-      "updated_at": "2026-11-13T00:00:00Z"
+      "updated_at": "2026-11-13T22:12:18+00:00"
     },
     "code-security-vulnerability-dataset": {
       "block_reason": "UPSTREAM_RIGHTS_UNRESOLVED",
@@ -85,10 +103,27 @@
       "decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
       "domain": "reasoning",
       "hard_block": false,
-      "incorporation_authorized": false,
+      "incorporation_authorized": true,
+      "incorporation_transition": {
+        "applied_at": "2026-11-13T22:12:18+00:00",
+        "decision": "GRANT",
+        "decision_datetime": "2026-11-13",
+        "execution_allowed": false,
+        "reference": "owner-conversation-2026-11-13-fase9-openai-gsm8k-grant",
+        "request_path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_request.json",
+        "request_sha256": "6181c2920d7d4a4a80f8c3b65ec3b2ba07d8a4bf999ba01caae79cdc1beb5ea2",
+        "scope_snapshot": {
+          "config": "main",
+          "dataset": "openai/gsm8k",
+          "revision": "740312add88f781978c0658806c59bc2815b9866"
+        },
+        "status": "APPLIED",
+        "validation_path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json",
+        "validation_sha256": "52c4264728d7a6fd7d6d1d22c56d51667a70183f375e4ec14b54a5bf29c1f323"
+      },
       "investigation_completed": true,
       "legal_review_completed": true,
-      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. GSM8K test eval-only.",
+      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. GSM8K test eval-only. Phase 10 audited incorporation transition applied (execution remains blocked).",
       "owner_authorization": true,
       "owner_authorization_reference": "owner-decision:phase6:2026-11-13:openai-gsm8k:APPROVE",
       "owner_decision": "APPROVED",
@@ -96,7 +131,7 @@
       "snapshot_verified": true,
       "source_id": "openai-gsm8k",
       "technical_review_completed": true,
-      "updated_at": "2026-11-13T00:00:00Z"
+      "updated_at": "2026-11-13T22:12:18+00:00"
     },
     "pysecpatch-72k": {
       "block_reason": "GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
@@ -144,5 +179,5 @@
       "updated_at": "2026-11-13"
     }
   },
-  "updated_at": "2026-11-13T00:00:00Z"
+  "updated_at": "2026-11-13T22:12:18+00:00"
 }

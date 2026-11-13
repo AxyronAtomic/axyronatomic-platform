@@ -34,8 +34,8 @@ def test_phase9_grants_validated_and_audited_artifacts_present():
     audit = json.loads((P9 / 'PHASE9_AUTHORIZATION_AUDIT.json').read_text())
     assert len(audit['decisions']) == 2
     assert all(d['decision'] == 'GRANT' and d['independent'] is True for d in audit['decisions'])
+    # Phase 9 recorded validation and pending audited transition at that time; Phase 10 applies it.
     assert all(d['state_transition']['status'] == 'PENDING_AUDITED_TRANSITION' for d in audit['decisions'])
-    assert all(d['state_transition']['performed']['incorporation_authorized'] is False for d in audit['decisions'])
     assert audit['execution'] == {'execution_allowed': False, 'acquisition': 'NOT_EXECUTED', 'incorporation': 'NOT_EXECUTED', 'corpus_build': 'NOT_EXECUTED', 'tokenizer_build': 'NOT_EXECUTED'}
     reg = json.loads((P9 / 'PHASE9_OWNER_GRANT_REGISTRATION.json').read_text())
     assert '13 de noviembre de 2026' in reg['reference']
@@ -49,8 +49,11 @@ def test_no_state_changes_applied_and_scope_hashes_intact():
     status = json.loads(STATUS.read_text())
     cisa = status['sources']['cisa-kev']
     gsm = status['sources']['openai-gsm8k']
-    assert cisa['owner_authorization'] is True and cisa['snapshot_verified'] is True and cisa['incorporation_authorized'] is False
-    assert gsm['owner_authorization'] is True and gsm['snapshot_verified'] is True and gsm['incorporation_authorized'] is False
+    assert cisa['owner_authorization'] is True and cisa['snapshot_verified'] is True
+    assert gsm['owner_authorization'] is True and gsm['snapshot_verified'] is True
+    # Phase 10 performs the audited incorporation_authorized transition for these two validated GRANTs only.
+    assert cisa['incorporation_authorized'] is True
+    assert gsm['incorporation_authorized'] is True
     assert status['sources']['python-docs-examples']['owner_decision'] == 'DEFERRED'
     assert status['sources']['python-docs-examples']['incorporation_authorized'] is False
     for sid, s in status['sources'].items():
@@ -58,6 +61,7 @@ def test_no_state_changes_applied_and_scope_hashes_intact():
             # others must not gain incorporation authorization
             assert s.get('incorporation_authorized') is False, sid
     r = report(str(STATUS))
-    assert r['all_sources_blocked'] is True and r['sources_allowed_for_incorporation'] == []
+    assert set(r['sources_allowed_for_incorporation']) == {'cisa-kev', 'openai-gsm8k'}
+    assert r['all_sources_blocked'] is False
     for path, expected in EXPECTED.items():
         assert sha256_file(ROOT / path) == expected

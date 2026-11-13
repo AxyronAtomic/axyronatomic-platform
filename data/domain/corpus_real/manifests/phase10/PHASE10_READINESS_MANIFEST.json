@@ -1,0 +1,46 @@
+{
+  "format": "axyron-phase10-readiness-manifest-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "mechanism": "training/native/atomic_native/incorporation_transition.py",
+  "audited_transition_log": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
+  "transition_result": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_RESULT.json",
+  "transition_registration": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_REGISTRATION.md",
+  "applied_transitions": {
+    "cisa-kev": {
+      "incorporation_authorized": true,
+      "status": "APPLIED",
+      "reference": "owner-conversation-2026-11-13-fase9-cisa-kev-grant",
+      "decision_date": "2026-11-13",
+      "validation_evidence_preserved": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json"
+    },
+    "openai-gsm8k": {
+      "incorporation_authorized": true,
+      "status": "APPLIED",
+      "reference": "owner-conversation-2026-11-13-fase9-openai-gsm8k-grant",
+      "decision_date": "2026-11-13",
+      "validation_evidence_preserved": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json"
+    }
+  },
+  "non_authorized_sources_unchanged": {
+    "python-docs-examples": "DEFER",
+    "rust-book-official": "no_authorization",
+    "go-official-docs-examples": "no_authorization",
+    "github-codeql-query-source": "no_authorization",
+    "pysecpatch-72k": "blocked_gated",
+    "code-security-vulnerability-dataset": "blocked_upstream_rights",
+    "cyberset-code-filtered": "no_incorporation_authorization"
+  },
+  "execution": {
+    "execution_allowed": false,
+    "acquisition_executed": false,
+    "incorporation_executed": false,
+    "corpus_built": false,
+    "tokenizer_built": false,
+    "training_executed": false,
+    "weights_or_checkpoints_generated": false,
+    "gpu_rented_or_credits_consumed": false,
+    "published_to_huggingface": false
+  },
+  "evidence_preserved": true,
+  "prohibitions_respected": true
+}

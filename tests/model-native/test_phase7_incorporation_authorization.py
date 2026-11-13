@@ -33,10 +33,11 @@ def test_authorization_states_unchanged_and_separated():
         s = auth['sources'][sid]
         assert s['owner_authorization'] is True
         assert s['snapshot_verified'] is True
-        assert s['incorporation_authorized'] is False
+        # Phase 10 applies audited incorporation_authorized transition for these two validated GRANTs only.
+        assert s['incorporation_authorized'] is True
     assert auth['sources']['python-docs-examples']['owner_decision'] == 'DEFERRED'
     assert auth['sources']['python-docs-examples']['incorporation_authorized'] is False
-    assert all(v['incorporation_authorized'] is False for v in auth['sources'].values())
+    assert all(v['incorporation_authorized'] is False for k, v in auth['sources'].items() if k not in ('cisa-kev', 'openai-gsm8k'))
 
 
 def test_independent_confirmation_requires_explicit_scope_and_never_executes(tmp_path):
