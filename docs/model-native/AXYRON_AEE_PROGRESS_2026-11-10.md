@@ -1,3 +1,5 @@
+> **Update 2026-11-13:** The Colab T4 path in this historical progress snapshot is superseded. OnlineGPU is the selected provider for the first real training; no OnlineGPU hardware validation or training is claimed yet. The canonical HF repository is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # AXYRON ATOMIC — progreso técnico y fases
 **Corte:** 2026-11-10  
 **Rama de trabajo:** `master`  
