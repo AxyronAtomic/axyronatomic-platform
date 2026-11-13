@@ -229,8 +229,16 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
 
     if profile.precision in ("bf16", "fp16") and not cuda_available:
         add("precision_backend", "FAIL", f"{profile.precision} requires CUDA on this engine; no CUDA device detected")
-    elif profile.precision in ("bf16", "fp16"):
-        add("precision_backend", "PASS", f"{profile.precision} with CUDA available")
+    elif profile.precision == "bf16":
+        try:
+            import torch
+            bf16_supported = bool(torch.cuda.is_bf16_supported())
+        except (ImportError, AttributeError, RuntimeError):
+            bf16_supported = False
+        add("precision_backend", "PASS" if bf16_supported else "FAIL",
+            "CUDA BF16 support verified" if bf16_supported else "CUDA device does not verify BF16 support")
+    elif profile.precision == "fp16":
+        add("precision_backend", "PASS", "FP16 selected with CUDA available")
     else:
         add("precision_backend", "PASS", "fp32 runs on CPU or GPU")
 
