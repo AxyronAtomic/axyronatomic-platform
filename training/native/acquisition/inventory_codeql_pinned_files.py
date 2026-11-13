@@ -66,10 +66,10 @@ def main() -> int:
                 continue
             visited_trees.add(current_tree)
             raw = git(["ls-tree", "-z", current_tree], work)
-            for record in raw.split(b"\\0"):
+            for record in raw.split(b"\0"):
                 if not record:
                     continue
-                metadata, raw_name = record.split(b"\\t", 1)
+                metadata, raw_name = record.split(b"\t", 1)
                 mode, obj_type, object_sha = metadata.decode("ascii").split(" ", 2)
                 name = raw_name.decode("utf-8", "surrogateescape")
                 full_path = f"{prefix}/{name}" if prefix else name
