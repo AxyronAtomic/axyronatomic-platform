@@ -39,7 +39,7 @@ app.get("/api/inference/status", (c) => c.json({
   integration: (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID) ? "configured" : "pending",
   paidExecutionAuthorized: /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || ""),
   model: {
-    id: "Korzadi/AXYRON-ATOMIC-2",
+    id: "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
     architecture: "native_scaffold",
     initialization: "random_required",
     training: "not_trained",
