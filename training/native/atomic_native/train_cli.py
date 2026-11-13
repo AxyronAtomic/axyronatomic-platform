@@ -27,6 +27,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atomic-native-train")
     parser.add_argument("--profile", required=True, choices=SCALE_ORDER)
     parser.add_argument("--manifest", required=True)
+    parser.add_argument("--source-registry", default="data/domain/sources.registry.json",
+                        help="Owner-approved source registry required for non-smoke profiles")
     parser.add_argument("--tokenizer", default=None)
     parser.add_argument("--tokenizer-max-tokens", type=int, default=None,
                         help="Explicit token cap when learning a tokenizer from the train split")
@@ -99,6 +101,7 @@ def main(argv=None):
         profile, manifest_path=args.manifest, tokenizer_path=args.tokenizer,
         checkpoint_dir=os.path.dirname(args.out_dir) or ".",
         gpu_count=None,
+        source_registry_path=(args.source_registry if profile.name != "smoke_test" else None),
     )
     if args.dry_run:
         plan = launch_plan(
