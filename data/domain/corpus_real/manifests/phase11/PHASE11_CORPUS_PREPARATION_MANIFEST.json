@@ -1,0 +1,348 @@
+{
+  "authorization_verification": {
+    "authorized_sources": {
+      "cisa-kev": {
+        "hard_block": false,
+        "incorporation_authorized": true,
+        "owner_authorization": true,
+        "owner_decision": "APPROVED",
+        "present": true,
+        "ready_for_incorporation_state": true,
+        "snapshot_verified": true
+      },
+      "openai-gsm8k": {
+        "hard_block": false,
+        "incorporation_authorized": true,
+        "owner_authorization": true,
+        "owner_decision": "APPROVED",
+        "present": true,
+        "ready_for_incorporation_state": true,
+        "snapshot_verified": true
+      }
+    },
+    "no_unauthorized_incorporation": true,
+    "other_sources": {
+      "code-security-vulnerability-dataset": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      },
+      "cyberset-code-filtered": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      },
+      "github-codeql-query-source": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      },
+      "go-official-docs-examples": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      },
+      "pysecpatch-72k": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      },
+      "python-docs-examples": {
+        "incorporation_authorized": false,
+        "owner_decision": "DEFERRED"
+      },
+      "rust-book-official": {
+        "incorporation_authorized": false,
+        "owner_decision": null
+      }
+    }
+  },
+  "authorized_sources": {
+    "cisa-kev": {
+      "authorized_destinations": [
+        "cybersecurity_defensive/train",
+        "cybersecurity_defensive/validation",
+        "cybersecurity_defensive/test"
+      ],
+      "domain": "cybersecurity_defensive",
+      "exclusions": [
+        "third_party_payloads_and_linked_content_not_cleared",
+        "seals_and_logos",
+        "any_endorsement_claim_cisa_dhs",
+        "out_of_scope_records"
+      ],
+      "files": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+          "records_declared": 1779,
+          "role": "snapshot_raw",
+          "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea"
+        },
+        {
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+          "records": 1779,
+          "role": "derived_candidate",
+          "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3"
+        }
+      ],
+      "license": "CC0-1.0",
+      "notes": "Defensive metadata only; no endorsement implied.",
+      "preserve": [
+        "provenance",
+        "attribution",
+        "source_references",
+        "record_ids",
+        "sha256_hashes"
+      ],
+      "snapshot": {
+        "catalogVersion": "2026.11.10",
+        "count": 1779,
+        "dateReleased": "2026-11-10T19:03:29.8375Z"
+      },
+      "source_id": "cisa-kev",
+      "split_policy": {
+        "deduplicate_before_split": true,
+        "group_key": "group_id_or_id",
+        "no_cross_split_overlap": true,
+        "ratios": [
+          0.8,
+          0.1,
+          0.1
+        ],
+        "seed": 1779,
+        "strategy": "deterministic_group_hash_seeded"
+      }
+    },
+    "openai-gsm8k": {
+      "authorized_destinations": [
+        "advanced_reasoning/train",
+        "advanced_reasoning/validation"
+      ],
+      "domain": "advanced_reasoning",
+      "eval_destination": "evaluation_isolated/gsm8k_test_only",
+      "exclusions": [
+        "gsm8k_test_from_training",
+        "gsm8k_test_from_tokenizer",
+        "gsm8k_test_from_vocab_selection"
+      ],
+      "files": [
+        {
+          "authorized_use": "advanced_reasoning/train_and_validation_internal_partition_only",
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "records": 7473,
+          "role": "train_pool",
+          "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "tokenizer_allowed": true
+        },
+        {
+          "authorized_use": "evaluation_isolated_only",
+          "hyperparameter_tuning_allowed": false,
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "records": 1319,
+          "role": "test_eval_isolated",
+          "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "tokenizer_allowed": false,
+          "training_allowed": false,
+          "vocab_selection_allowed": false
+        }
+      ],
+      "license": "MIT",
+      "notes": "Absolute isolation of test split enforced in prepared plan and gates.",
+      "preserve": [
+        "provenance",
+        "mit_notice_citation",
+        "record_ids",
+        "sha256_hashes"
+      ],
+      "snapshot": {
+        "config": "main",
+        "dataset": "openai/gsm8k",
+        "revision": "740312add88f781978c0658806c59bc2815b9866"
+      },
+      "source_id": "openai-gsm8k",
+      "split_policy": {
+        "deduplicate_before_split": true,
+        "group_key": "group_id_or_id",
+        "no_cross_split_overlap": true,
+        "note": "test split (1319) remains isolated; never enters train/validation/tokenizer",
+        "ratios": [
+          0.9,
+          0.1
+        ],
+        "seed": 740312,
+        "strategy": "internal_partition_of_train_pool_only"
+      }
+    }
+  },
+  "built": false,
+  "excluded_sources": {
+    "code-security-vulnerability-dataset": "BLOCKED_UPSTREAM_RIGHTS",
+    "cyberset-code-filtered": "NOT_AUTHORIZED_MIXED_CLEARANCE",
+    "github-codeql-query-source": "NOT_AUTHORIZED",
+    "go-official-docs-examples": "NOT_AUTHORIZED",
+    "pysecpatch-72k": "BLOCKED_GATED",
+    "python-docs-examples": "DEFER",
+    "rust-book-official": "NOT_AUTHORIZED"
+  },
+  "execution_allowed": false,
+  "file_verification": {
+    "cisa-kev": {
+      "all_hashes_match": true,
+      "all_present": true,
+      "files": [
+        {
+          "actual_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+          "exists": true,
+          "expected_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+          "hash_match": true,
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+          "records": 1779,
+          "role": "snapshot_raw"
+        },
+        {
+          "actual_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+          "exists": true,
+          "expected_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+          "hash_match": true,
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+          "records": 1779,
+          "role": "derived_candidate"
+        }
+      ]
+    },
+    "openai-gsm8k": {
+      "all_hashes_match": true,
+      "all_present": true,
+      "files": [
+        {
+          "actual_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "exists": true,
+          "expected_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "hash_match": true,
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "records": 7473,
+          "role": "train_pool"
+        },
+        {
+          "actual_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "exists": true,
+          "expected_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "hash_match": true,
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "records": 1319,
+          "role": "test_eval_isolated"
+        }
+      ]
+    }
+  },
+  "format": "axyron-phase11-corpus-preparation-manifest-v1",
+  "generated_at": "2026-11-13T22:29:16+00:00",
+  "phase": 11,
+  "planned_splits": {
+    "cisa-kev": {
+      "destinations": [
+        "cybersecurity_defensive/train",
+        "cybersecurity_defensive/validation",
+        "cybersecurity_defensive/test"
+      ],
+      "deterministic": true,
+      "ratios": [
+        0.8,
+        0.1,
+        0.1
+      ],
+      "records": 1779,
+      "seed": 1779
+    },
+    "openai-gsm8k": {
+      "deterministic": true,
+      "test_isolated_records": 1319,
+      "test_use": "evaluation_only_never_train_never_tokenizer",
+      "train_pool_ratios": [
+        0.9,
+        0.1
+      ],
+      "train_pool_records": 7473,
+      "train_pool_seed": 740312,
+      "train_pool_to": [
+        "advanced_reasoning/train",
+        "advanced_reasoning/validation"
+      ]
+    }
+  },
+  "planned_transformations": [
+    "snapshot_and_hash_verification_reproducible",
+    "record_schema_validation_and_text_normalization",
+    "provenance_preservation_per_record",
+    "deterministic_deduplication_before_split",
+    "deterministic_train_validation_test_partitioning",
+    "cross_split_contamination_prevention_and_overlap_checks",
+    "unauthorized_data_exclusion",
+    "reproducible_compact_manifest_generation",
+    "pre_execution_integrity_validation",
+    "error_logging_and_safe_recovery",
+    "full_transformation_audit_trail"
+  ],
+  "prepared_commands": [
+    {
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.source_authorization report --path data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "execution_state": "PREPARED_NOT_EXECUTED",
+      "id": "verify_authorization_status",
+      "purpose": "Read-only authorization report (no execution)."
+    },
+    {
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.phase11_pipeline_preparation report --out data/domain/reviews/phase11/PHASE11_PREPARATION_CHECK.json",
+      "execution_state": "PREPARED_NOT_EXECUTED",
+      "id": "verify_phase11_preparation",
+      "purpose": "Read-only hash/authorization/gate verification and artifact refresh."
+    },
+    {
+      "blockers": [
+        "execution_authorization_not_granted",
+        "execution_allowed_false",
+        "registry_has_no_approved_source_records_for_build",
+        "separate_owner_execution_authorization_required"
+      ],
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.corpus_cli build --registry data/domain/sources.registry.json --staging-dir data/domain/staging --out-dir data/domain/approved --seed <approved_seed> --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "execution_state": "BLOCKED_DO_NOT_RUN",
+      "id": "future_corpus_build_blocked",
+      "purpose": "Future incorporation/corpus build (requires separate execution authorization, approved registry entries, verified manifests, execution_allowed true)."
+    },
+    {
+      "blockers": [
+        "corpus_not_built",
+        "execution_authorization_not_granted",
+        "tokenizer_state_prepared_not_built"
+      ],
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 8192 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "execution_state": "BLOCKED_DO_NOT_RUN",
+      "id": "future_tokenizer_build_blocked",
+      "purpose": "Future ByteBPE train-only build (requires authorized train corpus manifest, no val/test input)."
+    }
+  ],
+  "provenance_rules": {
+    "audit_each_transformation": true,
+    "per_record_fields_required": [
+      "id",
+      "text",
+      "source",
+      "license",
+      "provenance",
+      "authorization",
+      "domain",
+      "group_id",
+      "sha256"
+    ],
+    "retain_license_and_attribution": true,
+    "retain_source_snapshot_identity": true
+  },
+  "status": "PREPARED_NOT_EXECUTED",
+  "tokenizer_preparation": {
+    "algorithm": "ByteBPE",
+    "authorized_train_sources_prepared": [
+      "cisa-kev",
+      "openai-gsm8k(train_pool_only)"
+    ],
+    "gsm8k_test_1319_excluded_from_tokenizer": true,
+    "status": "PREPARED_NOT_BUILT",
+    "test_excluded": true,
+    "train_only": true,
+    "validation_excluded_from_build": true,
+    "vocab_size": 8192
+  }
+}
