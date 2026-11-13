@@ -16,11 +16,34 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from datetime import datetime, timezone
+from pathlib import Path
 
 from .distributed_train import DistributedConfig, environment_summary
+from .execution_gate import evaluate_training_gate
 from .launch import build_profile, run_preflight, launch_plan
+from .run_metadata import (
+    acquire_run_lock,
+    build_run_metadata,
+    release_run_lock,
+    repository_git_commit,
+    repository_worktree_dirty,
+    write_run_metadata,
+)
 from .scaling import SCALE_ORDER
-from .torch_train import train_from_manifest
+from .torch_train import checkpoint_artifact_paths, train_from_manifest
+
+
+def _model_id() -> str | None:
+    try:
+        from evolution_engine.identity import MODEL_ID
+    except ImportError:
+        return None
+    return MODEL_ID
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -59,6 +82,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--resume", default=None)
     parser.add_argument("--max-wall-clock-seconds", type=float, default=None)
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
+    parser.add_argument("--authorization-reference", default=None,
+                        help="Owner authorization record required for non-smoke profiles")
+    parser.add_argument("--confirm-training-window", default=None,
+                        help="Confirmed ISO start date on or after 2026-12-01")
+    parser.add_argument("--budget-approved-usd", type=float, default=None,
+                        help="Maximum approved compute budget for this run")
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--streaming", dest="streaming", action="store_true", default=True,
@@ -93,6 +122,15 @@ def main(argv=None):
     if args.no_grad_checkpointing:
         overrides["grad_checkpointing"] = False
     profile = build_profile(args.profile, **overrides)
+    training_gate = evaluate_training_gate(
+        profile_name=profile.name,
+        authorization_reference=args.authorization_reference,
+        confirmed_window=args.confirm_training_window,
+        budget_approved_usd=args.budget_approved_usd,
+        gpu_hourly_cost=args.gpu_hourly_cost,
+        max_wall_clock_seconds=args.max_wall_clock_seconds,
+        world_size=profile.world_size,
+    )
 
     strategy = args.strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
         "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
@@ -113,44 +151,107 @@ def main(argv=None):
             tokenizer_path=args.tokenizer,
             output_dir=args.out_dir, gpu_hourly_cost=args.gpu_hourly_cost,
             max_wall_clock_seconds=args.max_wall_clock_seconds,
+            authorization_reference=args.authorization_reference,
+            confirm_training_window=args.confirm_training_window,
+            budget_approved_usd=args.budget_approved_usd,
         )
-        print(json.dumps({"preflight": report, "plan": plan}, ensure_ascii=False))
-        return {"preflight": report, "plan": plan}
+        output = {
+            "preflight": report,
+            "training_authorization": training_gate,
+            "plan": plan,
+        }
+        print(json.dumps(output, ensure_ascii=False))
+        return output
     if args.preflight:
-        print(json.dumps(report, ensure_ascii=False))
-        return report
+        output = dict(report)
+        output["training_authorization"] = training_gate
+        print(json.dumps(output, ensure_ascii=False))
+        return output
     if profile.locked:
         raise SystemExit("locked_250b: 250B cannot be launched; dry-run/preflight only")
     if report["status"] != "PASS":
         raise SystemExit("preflight_failed:" + ",".join(report["blockers"]))
     if (args.device or "").startswith("cuda") and "real_gpu_execution" in report["not_verifiable"]:
         raise SystemExit("preflight_failed:real_gpu_execution_not_verifiable_for_cuda_device")
+    if profile.name != "smoke_test" and training_gate["status"] != "PASS":
+        raise SystemExit("training_authorization_failed:" + ",".join(training_gate["blockers"]))
     enabled = strategy != "none" and args.world_size > 1
     dconfig = DistributedConfig(
         enabled=enabled, strategy=strategy, backend=args.backend,
         data_parallel_size=max(1, args.world_size),
     )
-    result = train_from_manifest(
-        args.manifest, output_dir=args.out_dir, config=profile.config,
-        tokenizer_path=args.tokenizer, vocab_size=profile.config.vocab_size,
-        streaming=args.streaming, tokenizer_max_tokens=args.tokenizer_max_tokens,
-        steps=profile.steps, batch_size=profile.batch_size,
-        learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
-        eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,
-        resume=args.resume, warmup_steps=profile.warmup_steps,
-        scheduler_type="cosine", grad_accum_steps=profile.grad_accum_steps,
-        precision=profile.precision, grad_checkpointing=profile.grad_checkpointing,
-        attention_backend=profile.attention_backend,
-        device=args.device, distributed_config=dconfig,
-        enable_health_checks=not args.no_health_checks,
-        max_wall_clock_seconds=args.max_wall_clock_seconds,
-        gpu_hourly_cost=args.gpu_hourly_cost,
-        scheduler_total_steps=args.scheduler_total_steps,
-    )
-    printable = {key: value for key, value in result.items() if key not in ("model", "tokenizer")}
-    printable["environment"] = environment_summary()
-    print(json.dumps(printable, ensure_ascii=False))
-    return result
+    real_run = profile.name != "smoke_test"
+    rank = int(os.environ.get("RANK", "0") or 0)
+    started_at = _utc_now()
+    lock_path = None
+    repository_root = str(Path(__file__).resolve().parents[3])
+    try:
+        if real_run:
+            try:
+                lock_path = acquire_run_lock(args.out_dir, rank=rank)
+            except RuntimeError as exc:
+                raise SystemExit(str(exc)) from exc
+        try:
+            result = train_from_manifest(
+                args.manifest, output_dir=args.out_dir, config=profile.config,
+                tokenizer_path=args.tokenizer, vocab_size=profile.config.vocab_size,
+                streaming=args.streaming, tokenizer_max_tokens=args.tokenizer_max_tokens,
+                steps=profile.steps, batch_size=profile.batch_size,
+                learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
+                eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,
+                resume=args.resume, warmup_steps=profile.warmup_steps,
+                scheduler_type="cosine", grad_accum_steps=profile.grad_accum_steps,
+                precision=profile.precision, grad_checkpointing=profile.grad_checkpointing,
+                attention_backend=profile.attention_backend,
+                device=args.device, distributed_config=dconfig,
+                enable_health_checks=not args.no_health_checks,
+                max_wall_clock_seconds=args.max_wall_clock_seconds,
+                gpu_hourly_cost=args.gpu_hourly_cost,
+                scheduler_total_steps=args.scheduler_total_steps,
+            )
+        except Exception as exc:
+            if real_run and rank == 0:
+                metadata = build_run_metadata(
+                    status="FAILED", profile=profile, provider=args.provider,
+                    gate=training_gate, manifest_path=args.manifest,
+                    tokenizer_path=args.tokenizer, output_dir=args.out_dir,
+                    checkpoint=None, checkpoint_manifest=None, result=None,
+                    started_at=started_at, completed_at=_utc_now(),
+                    repository_root=repository_root,
+                    git_commit=repository_git_commit(repository_root),
+                    worktree_dirty=repository_worktree_dirty(repository_root),
+                    error=f"{type(exc).__name__}:{exc}", model_id=_model_id(),
+                )
+                write_run_metadata(os.path.join(args.out_dir, "run_metadata.json"), metadata)
+            raise
+
+        if real_run and rank == 0:
+            checkpoint = result.get("checkpoint")
+            checkpoint_manifest = None
+            if checkpoint:
+                checkpoint_manifest = checkpoint_artifact_paths(checkpoint)[1]
+                if not os.path.exists(checkpoint_manifest):
+                    checkpoint_manifest = None
+            metadata = build_run_metadata(
+                status="INTERRUPTED" if result.get("interrupted") else "COMPLETED",
+                profile=profile, provider=args.provider, gate=training_gate,
+                manifest_path=args.manifest, tokenizer_path=args.tokenizer,
+                output_dir=args.out_dir,
+                checkpoint=checkpoint if checkpoint and os.path.exists(checkpoint) else None,
+                checkpoint_manifest=checkpoint_manifest, result=result,
+                started_at=started_at, completed_at=_utc_now(),
+                repository_root=repository_root,
+                git_commit=repository_git_commit(repository_root),
+                worktree_dirty=repository_worktree_dirty(repository_root),
+                model_id=_model_id(),
+            )
+            write_run_metadata(os.path.join(args.out_dir, "run_metadata.json"), metadata)
+        printable = {key: value for key, value in result.items() if key not in ("model", "tokenizer")}
+        printable["environment"] = environment_summary()
+        print(json.dumps(printable, ensure_ascii=False))
+        return result
+    finally:
+        release_run_lock(lock_path)
 
 
 if __name__ == "__main__":

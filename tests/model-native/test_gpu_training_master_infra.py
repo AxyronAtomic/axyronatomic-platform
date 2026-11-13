@@ -463,11 +463,11 @@ class ProviderTest(unittest.TestCase):
         self.assertTrue(catalog["no_api_calls"])
         self.assertTrue(catalog["no_spend"])
         self.assertEqual(catalog["credentials_referenced_by_name_only"],
-                         ["RUNPOD_API_KEY", "HF_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"])
+                         ["SPOT_API_KEY", "RUNPOD_API_KEY", "HF_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"])
         self.assertNotIn("hf_", json.dumps(catalog))
 
     def test_hardware_requirement_and_offer_selection(self):
-        requirement = hardware_requirement("7B")
+        requirement = hardware_requirement("first_training_moe", gpu_memory_gib=80)
         self.assertGreaterEqual(requirement.min_gpu_count, 1)
         offers = [
             GPUOffer("runpod", "A100", 80, 8, hourly_price_usd=2.0),

@@ -26,7 +26,7 @@ The evaluation file must be independently curated and kept outside the training 
 
 ## Execution and release
 
-The notebook targets the free Colab Tesla T4 and initializes a compact native MoE model from random weights. It does not claim to instantiate the future 250B/125K target. It saves run artifacts in Google Drive. Publishing is disabled by default and, when explicitly enabled by the operator, first calls `HfApi.repo_info` for `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; it never calls `create_repo`.
+The notebook targets the free Colab Tesla T4 and initializes a compact native MoE model from random weights. It does not claim to instantiate the future 250B/125K target. It saves run artifacts in Google Drive. Publishing is disabled by default and, when explicitly enabled by the operator, first calls `HfApi.repo_info` for `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; it never calls `create_repo`.
 
 No training, evaluation, or Hugging Face upload is represented as complete by the existence of these files.
 

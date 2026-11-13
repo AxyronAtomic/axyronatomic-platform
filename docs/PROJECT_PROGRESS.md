@@ -68,7 +68,7 @@ Pendiente inmediato: Fase 4 (consolidación), Fase 8 (S3), Fase 10 (GPU Bridge),
 
 - **Nombre oficial:** `AXYRON ATOMIC — Autonomous Evolution Engine`.
 - **Organización:** `AxyronAtomic`.
-- **Repositorio comunicado por el propietario como creado:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+- **Repositorio comunicado por el propietario como creado:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 - **Estado documentado:** destino identificado y registrado; esta actualización no verifica por sí misma visibilidad, permisos, licencia aplicada, archivos presentes ni publicación de pesos.
 - **Separación de repositorios:** GitHub aloja código/plataforma/arquitectura/pipelines/tests/docs; Hugging Face aloja los artefactos aprobados del modelo.
 - **Modelo nativo:** sigue sin declararse entrenado ni validado. Mantener `init=random`; no usar Qwen, DeepSeek ni ATOMIC 1.1 como inicialización.

@@ -426,7 +426,10 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
 def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str | None,
                         output_dir: str, resume: str | None = None,
                         strategy: str | None = None, gpu_hourly_cost: float | None = None,
-                        max_wall_clock_seconds: float | None = None) -> list[str]:
+                        max_wall_clock_seconds: float | None = None,
+                        authorization_reference: str | None = None,
+                        confirm_training_window: str | None = None,
+                        budget_approved_usd: float | None = None) -> list[str]:
     strategy = strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
         "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
     module_args = [
@@ -458,6 +461,12 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         module_args += ["--gpu-hourly-cost", str(gpu_hourly_cost)]
     if max_wall_clock_seconds is not None:
         module_args += ["--max-wall-clock-seconds", str(max_wall_clock_seconds)]
+    if authorization_reference:
+        module_args += ["--authorization-reference", authorization_reference]
+    if confirm_training_window:
+        module_args += ["--confirm-training-window", confirm_training_window]
+    if budget_approved_usd is not None:
+        module_args += ["--budget-approved-usd", str(budget_approved_usd)]
     if profile.world_size > 1:
         return [
             "torchrun", f"--nproc_per_node={profile.world_size}",
@@ -479,11 +488,17 @@ def build_docker_command(image: str, command: list[str], *, gpus: str = "all",
 def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str | None,
                 output_dir: str, image: str | None = None,
                 gpu_hourly_cost: float | None = None,
-                max_wall_clock_seconds: float | None = None) -> dict:
+                max_wall_clock_seconds: float | None = None,
+                authorization_reference: str | None = None,
+                confirm_training_window: str | None = None,
+                budget_approved_usd: float | None = None) -> dict:
     command = build_train_command(
         profile, manifest_path=manifest_path, tokenizer_path=tokenizer_path,
         output_dir=output_dir, gpu_hourly_cost=gpu_hourly_cost,
         max_wall_clock_seconds=max_wall_clock_seconds,
+        authorization_reference=authorization_reference,
+        confirm_training_window=confirm_training_window,
+        budget_approved_usd=budget_approved_usd,
     )
     requirement = hardware_requirement(profile.preset_name)
     plan = {

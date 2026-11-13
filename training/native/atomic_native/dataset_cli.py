@@ -11,6 +11,7 @@ from .compact_manifest import (
     iter_compact_split,
     verify_compact_manifest,
 )
+from .source_registry import source_registry_report
 
 
 def _split(value: str) -> tuple[float, float, float]:
@@ -18,6 +19,57 @@ def _split(value: str) -> tuple[float, float, float]:
     if len(parts) != 3:
         raise argparse.ArgumentTypeError("split_must_have_three_comma_separated_values")
     return tuple(parts)  # type: ignore[return-value]
+
+
+def _increment(counts: dict, value) -> None:
+    key = str(value or "unspecified")
+    counts[key] = counts.get(key, 0) + 1
+
+
+def corpus_report(manifest_path: str) -> dict:
+    """Report accepted documents and specialty distribution without exposing text."""
+    report = {
+        "format": "axyron-corpus-composition-report-v1",
+        "manifest_path": manifest_path,
+        "manifest_format": "compact" if is_compact_manifest(manifest_path) else "legacy",
+        "per_split": {},
+        "accepted_documents": 0,
+        "training_documents": 0,
+        "domain_distribution": {},
+        "source_distribution": {},
+        "license_distribution": {},
+        "test_split_used_for_training": False,
+        "blockers": [],
+    }
+    if report["manifest_format"] == "compact":
+        for split in ("train", "validation", "test"):
+            count = 0
+            for row in iter_compact_split(manifest_path, split):
+                count += 1
+                _increment(report["domain_distribution"], row.get("domain"))
+                _increment(report["source_distribution"], row.get("source"))
+                _increment(report["license_distribution"], row.get("license"))
+            report["per_split"][split] = count
+            report["accepted_documents"] += count
+            if split != "test":
+                report["training_documents"] += count
+    else:
+        manifest = load_manifest(manifest_path)
+        verify_manifest(manifest)
+        for split in ("train", "validation", "test"):
+            rows = manifest.get(split, [])
+            report["per_split"][split] = len(rows)
+            report["accepted_documents"] += len(rows)
+            if split != "test":
+                report["training_documents"] += len(rows)
+            for row in rows:
+                _increment(report["domain_distribution"], row.get("domain"))
+                _increment(report["source_distribution"], row.get("source"))
+                _increment(report["license_distribution"], row.get("license"))
+    report["domain_distribution"] = dict(sorted(report["domain_distribution"].items()))
+    report["source_distribution"] = dict(sorted(report["source_distribution"].items()))
+    report["license_distribution"] = dict(sorted(report["license_distribution"].items()))
+    return report
 
 
 def main(argv=None):
@@ -38,6 +90,9 @@ def main(argv=None):
     split = sub.add_parser("texts", help="Print a split as newline-separated texts")
     split.add_argument("--manifest", required=True)
     split.add_argument("--split", choices=("train", "validation", "test"), required=True)
+    report = sub.add_parser("report", help="Report source approvals and corpus specialty composition")
+    report.add_argument("--manifest", default=None)
+    report.add_argument("--registry", default="data/domain/sources.registry.json")
     args = parser.parse_args(argv)
 
     if args.cmd == "ingest":
@@ -79,6 +134,11 @@ def main(argv=None):
         else:
             for text in load_split_texts(args.manifest, args.split):
                 print(text)
+    elif args.cmd == "report":
+        output = {"sources": source_registry_report(args.registry)}
+        if args.manifest:
+            output["corpus"] = corpus_report(args.manifest)
+        print(json.dumps(output, ensure_ascii=False))
 
 
 if __name__ == "__main__":

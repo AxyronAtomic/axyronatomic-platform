@@ -55,7 +55,28 @@ The production-oriented path is `python -m atomic_native.train_cli --profile fir
 
 The CLI's production preflight checks the corpus manifest, source registry, CUDA, actual CUDA BF16 support, OnlineGPU marker, persistent output path, mandatory VPS-prepared tokenizer/model vocabulary match, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
 
-**Do not execute a training command yet.** The architecture is now a substantive 108M-parameter MoE plan, but the production source registry is empty and the selected OnlineGPU hardware has not been measured. The 1000-step schedule remains a planning default, not a tuned schedule. No GPU SKU or memory fit is confirmed.
+The source and corpus audit report is available without training or spend:
+
+    PYTHONPATH=training/native python -m atomic_native.dataset_cli report \
+      --registry data/domain/sources.registry.json --manifest <verified-manifest>
+
+A real execution is additionally gated by an explicit owner reference, a confirmed window on or after 2026-12-01, an approved budget, and a bounded cost:
+
+    PYTHONPATH=training/native python -m atomic_native.train_cli \
+      --profile first_training_moe --provider onlinegpu \
+      --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
+      --tokenizer /mnt/vol/axyron-first-training/tokenizer/tokenizer.json \
+      --out-dir /mnt/vol/axyron-first-training/runs/first-real-run \
+      --device cuda \
+      --authorization-reference record:<owner-approval> \
+      --confirm-training-window 2026-12-01 \
+      --budget-approved-usd <cap> \
+      --gpu-hourly-cost <quoted-rate> \
+      --max-wall-clock-seconds <seconds>
+
+The CLI writes `run_metadata.json` with the authorization reference, config/corpus/tokenizer hashes, git commit, provider, seed, precision, steps, tokens processed, checkpoint manifest hash, timestamps and estimated maximum cost. It refuses a second concurrent run in the same output directory through `.training-run.lock`. Dry-run and preflight only report the authorization gate; they never start training.
+
+**Do not execute a training command yet.** The architecture is now a substantive 108M-parameter MoE plan, but the production source registry is empty and the selected OnlineGPU hardware has not been measured. The 1000-step schedule remains a planning default, not a tuned schedule. No GPU SKU or memory fit is confirmed. Until 2026-12-01 the date gate also blocks real execution.
 
 ## 6. Evidence required to declare the first run complete
 

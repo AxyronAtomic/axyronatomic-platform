@@ -1,7 +1,7 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
 **Official model name:** `AXYRON ATOMIC — Autonomous Evolution Engine`  
-**Hugging Face artifact repository ID:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+**Hugging Face artifact repository ID:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 ## Controlled engine status
 

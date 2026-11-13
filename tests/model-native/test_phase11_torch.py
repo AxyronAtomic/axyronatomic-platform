@@ -110,7 +110,7 @@ class NativeTorchModelTests(unittest.TestCase):
   self.assertTrue(torch.allclose(logits[:, :-1],changed_logits[:, :-1],atol=1e-6))
  def test_native_training_runs_and_writes_verified_checkpoint(self):
   import tempfile
-  from atomic_native.torch_train import train_native, load_training_checkpoint
+  from atomic_native.torch_train import train_native, load_training_checkpoint, checkpoint_artifact_paths
   from atomic_native.config import sha256_text
   texts=["AXYRON ATOMIC cybersecurity software engineering reasoning " * 8 for _ in range(4)]
   validation=["validation document for native model " * 8 for _ in range(3)]
@@ -119,7 +119,7 @@ class NativeTorchModelTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as td:
    result=train_native(cfg,tokenizer,texts,validation,output_dir=td,steps=2,batch_size=2,learning_rate=1e-3,eval_interval=1,eval_batches=1,checkpoint_interval=1,device="cpu",corpus_manifest_hash="test-manifest")
    checkpoint=os.path.join(td,"checkpoint-last.pt")
-   self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint+".manifest.json"))
+   self.assertEqual(result["step"],2); self.assertTrue(os.path.exists(checkpoint)); self.assertTrue(os.path.exists(checkpoint_artifact_paths(checkpoint)[1]))
    self.assertFalse(any(name.startswith(".atomic-tmp-") for name in os.listdir(td)))
    # Strict resume must not silently discard optimizer or scheduler state.
    incomplete_model=AtomicTorchDecoder(cfg)

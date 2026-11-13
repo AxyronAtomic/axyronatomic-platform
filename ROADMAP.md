@@ -69,7 +69,7 @@ Ver `docs/PRODUCTION_MASTER_PLAN.md`, `docs/PRODUCTION_GATES.md`, `docs/PROJECT_
 
 **Organización Hugging Face:** `AxyronAtomic`.
 
-**Repositorio oficial de artefactos:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+**Repositorio oficial de artefactos:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
 El repositorio de Hugging Face ya fue creado por el propietario. Este es el destino canónico para los artefactos de distribución del modelo nativo. No crear un segundo repositorio ni cambiar el nombre visible del modelo por el slug técnico.
 

@@ -20,10 +20,15 @@ from atomic_native.torch_model import AtomicTorchDecoder
 from atomic_native.torch_train import (
     CHECKPOINT_FORMAT,
     _atomic_replace,
+    checkpoint_artifact_paths,
     load_training_checkpoint,
     read_training_checkpoint,
     save_training_checkpoint,
 )
+
+
+def _manifest_path(checkpoint):
+    return checkpoint_artifact_paths(checkpoint)[1]
 
 
 def _auth_manifest(td):
@@ -171,7 +176,7 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             'lineage': payload['lineage'], 'training': payload['training'], 'metrics': payload['metrics'],
             'authenticity': payload['authenticity'], 'growth': payload['growth'], 'checkpoint_sha256': digest,
         }
-        _atomic_replace(path + '.manifest.json', lambda h: h.write(json.dumps(manifest, sort_keys=True).encode('utf-8')))
+        _atomic_replace(_manifest_path(path), lambda h: h.write(json.dumps(manifest, sort_keys=True).encode('utf-8')))
         return path
 
     def test_resume_rejects_missing_scheduler_state_when_scheduler_required(self):
@@ -194,9 +199,9 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             del payload['optimizer_state']
             torch.save(payload, path)
             with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
-            with open(path + '.manifest.json') as f: manifest = json.load(f)
+            with open(_manifest_path(path)) as f: manifest = json.load(f)
             manifest['checkpoint_sha256'] = digest
-            with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+            with open(_manifest_path(path), 'w') as f: json.dump(manifest, f)
             with self.assertRaisesRegex(ValueError, 'checkpoint_missing_required_state:optimizer_state'):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', training_config={'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'total_steps':1,'corpus_verified':False})
 
@@ -282,11 +287,11 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             payload['scheduler_state'] = {'bad': 'state'}
             torch.save(payload, path)
             with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
-            with open(path + '.manifest.json') as f: manifest = json.load(f)
+            with open(_manifest_path(path)) as f: manifest = json.load(f)
             manifest['checkpoint_sha256'] = digest
             manifest['training'] = payload.get('training', manifest.get('training'))
             manifest['critical_state'] = payload.get('critical_state', manifest.get('critical_state'))
-            with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+            with open(_manifest_path(path), 'w') as f: json.dump(manifest, f)
             tc = {'precision':'fp32','grad_accum_steps':1,'warmup_steps':0,'learning_rate':1e-3,'scheduler_type':'linear','max_grad_norm':1.0,'min_lr_ratio':0.1,'grad_checkpointing':False,'batch_size':2,'sequence_length':8,'total_steps':1,'corpus_verified':False}
             with self.assertRaises((ValueError, KeyError, RuntimeError, TypeError)):
                 load_training_checkpoint(path, model, opt, tokenizer_hash='a'*64, corpus_hash='b'*64, config=cfg, device='cpu', scheduler=sched, training_config=tc)
@@ -320,10 +325,10 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             del payload['training']['warmup_steps']
             torch.save(payload, path)
             with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
-            with open(path + '.manifest.json') as f: manifest = json.load(f)
+            with open(_manifest_path(path)) as f: manifest = json.load(f)
             manifest['checkpoint_sha256'] = digest
             manifest['training'] = payload['training']
-            with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+            with open(_manifest_path(path), 'w') as f: json.dump(manifest, f)
             current = {
                 'precision':'fp32', 'grad_accum_steps':1, 'warmup_steps':0,
                 'scheduler_type':'linear', 'max_grad_norm':1.0, 'min_lr_ratio':0.1,
@@ -364,11 +369,11 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
             payload['rng_state'] = None
         torch.save(payload, path)
         with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
-        with open(path + '.manifest.json') as f: manifest = json.load(f)
+        with open(_manifest_path(path)) as f: manifest = json.load(f)
         manifest['checkpoint_sha256'] = digest
         manifest['training'] = payload.get('training', manifest.get('training'))
         manifest['critical_state'] = payload.get('critical_state', manifest.get('critical_state'))
-        with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+        with open(_manifest_path(path), 'w') as f: json.dump(manifest, f)
         return path, model, opt, sched, cfg
 
     def test_strict_resume_rejects_changed_scheduler_horizon(self):
@@ -408,9 +413,9 @@ class RNGRestoreStrictnessTests(unittest.TestCase):
             payload['numpy_rng_state'] = ('bad',)
             torch.save(payload, path)
             with open(path, 'rb') as f: digest = hashlib.sha256(f.read()).hexdigest()
-            with open(path + '.manifest.json') as f: manifest = json.load(f)
+            with open(_manifest_path(path)) as f: manifest = json.load(f)
             manifest['checkpoint_sha256'] = digest
-            with open(path + '.manifest.json', 'w') as f: json.dump(manifest, f)
+            with open(_manifest_path(path), 'w') as f: json.dump(manifest, f)
             # in strict mode must fail (numpy present in env) rather than pass silently
             try:
                 import numpy  # noqa

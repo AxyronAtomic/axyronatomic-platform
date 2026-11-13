@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,6 +16,7 @@ from .corpus import load_manifest
 
 REGISTRY_FORMAT = "axyron-domain-corpus-source-registry-v1"
 SPLITS = ("train", "validation", "test")
+_SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
 
 
 def _https_url(value: object) -> bool:
@@ -24,11 +26,104 @@ def _https_url(value: object) -> bool:
     return parsed.scheme == "https" and bool(parsed.netloc)
 
 
+def _non_empty(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _sha256_hex(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(character in "0123456789abcdef" for character in value.lower())
+    )
+
+
+def _iso_date(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def valid_spdx_expression(expression: str) -> bool:
+    """Validate SPDX expression syntax without claiming legal sufficiency."""
+    if not isinstance(expression, str) or not expression.strip():
+        return False
+    upper = expression.strip().upper()
+    if "MIXED_PER_ROW" in upper or "UNKNOWN" in upper:
+        return False
+    tokens = re.findall(r"\(|\)|AND|OR|WITH|[A-Za-z0-9][A-Za-z0-9.+-]*", expression)
+    compact = re.sub(r"\s+", "", expression)
+    if "".join(tokens) != compact:
+        return False
+    position = 0
+
+    def peek():
+        return tokens[position] if position < len(tokens) else None
+
+    def take():
+        nonlocal position
+        token = peek()
+        position += 1
+        return token
+
+    def factor():
+        token = peek()
+        if token == "(":
+            take()
+            parse_or()
+            if peek() != ")":
+                raise ValueError("unbalanced_parentheses")
+            take()
+            return
+        if token and _SPDX_ID.match(token) and token.upper() not in ("AND", "OR", "WITH"):
+            take()
+            return
+        raise ValueError("license_id_required")
+
+    def term():
+        factor()
+        if peek() == "WITH":
+            take()
+            token = take()
+            if not token or not _SPDX_ID.match(token):
+                raise ValueError("exception_id_required")
+
+    def parse_or():
+        term()
+        while peek() in ("AND", "OR"):
+            take()
+            term()
+
+    try:
+        parse_or()
+    except ValueError:
+        return False
+    return position == len(tokens)
+
+
 def _requires_copyleft_review(license_expression: str) -> bool:
     """Recognize GPL-family SPDX identifiers, including version suffixes/expressions."""
     normalized = license_expression.upper()
     return re.search(r"(?<![A-Z0-9])(?:AGPL|LGPL|GPL)(?:-[0-9][A-Z0-9.+-]*|\+)(?![A-Z0-9])",
                      normalized) is not None
+
+
+def license_conditions(expression: str) -> dict:
+    """Detect material conditions that cannot be inferred as blanket commercial approval."""
+    upper = str(expression).upper()
+    return {
+        "noncommercial": re.search(
+            r"(?:^|[- ])(?:NC|NONCOMMERCIAL|NON-COMMERCIAL|RESEARCH-ONLY)(?:[- ]|$)", upper
+        ) is not None,
+        "sharealike": re.search(r"(?:^|[- ])SA(?:[- ]|$)", upper) is not None
+        or "SHARE-ALIKE" in upper or "SHAREALIKE" in upper,
+        "attribution": "CC-BY" in upper,
+        "copyleft": _requires_copyleft_review(expression),
+    }
 
 
 def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
@@ -60,14 +155,23 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             blockers.append("approved_source_id_missing")
             continue
         required = (
+            ("name", _non_empty(entry.get("name"))),
             ("source_url", _https_url(entry.get("source_url"))),
+            ("domain", _non_empty(entry.get("domain"))),
+            ("provenance", _non_empty(entry.get("provenance"))),
             ("license_evidence_url", _https_url(entry.get("license_evidence_url"))),
-            ("license", isinstance(entry.get("license"), str) and bool(entry.get("license", "").strip())),
+            ("license", _non_empty(entry.get("license"))),
             ("training_use_allowed", entry.get("training_use_allowed") is True),
             ("commercial_use_allowed", entry.get("commercial_use_allowed") is True),
             ("rights_review_status", entry.get("rights_review_status") == "CLEARED"),
             ("authorization_reference", isinstance(entry.get("authorization_reference"), str)
              and len(entry.get("authorization_reference", "").strip()) >= 8),
+            ("attribution_requirements", _non_empty(entry.get("attribution_requirements"))),
+            ("redistribution_restrictions", _non_empty(entry.get("redistribution_restrictions"))),
+            ("snapshot_sha256", _sha256_hex(entry.get("snapshot_sha256"))),
+            ("captured_at", _iso_date(entry.get("captured_at"))),
+            ("reviewed_by", _non_empty(entry.get("reviewed_by"))),
+            ("approval_evidence", _non_empty(entry.get("approval_evidence"))),
         )
         missing = [name for name, valid in required if not valid]
         if missing:
@@ -77,10 +181,22 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             blockers.append(f"duplicate_approved_source_id:{source_id}")
             continue
         license_name = entry["license"].strip()
-        if _requires_copyleft_review(license_name):
-            if entry.get("copyleft_review_status") != "CLEARED":
-                blockers.append(f"approved_source_{source_id}_copyleft_review_not_cleared")
-                continue
+        if not valid_spdx_expression(license_name):
+            blockers.append(f"approved_source_{source_id}_license_expression_invalid")
+            continue
+        conditions = license_conditions(license_name)
+        if conditions["copyleft"] and entry.get("copyleft_review_status") != "CLEARED":
+            blockers.append(f"approved_source_{source_id}_copyleft_review_not_cleared")
+            continue
+        if conditions["noncommercial"] and entry.get("commercial_use_review_status") != "CLEARED":
+            blockers.append(f"approved_source_{source_id}_noncommercial_conditions_require_review")
+            continue
+        if conditions["sharealike"] and entry.get("redistribution_review_status") != "CLEARED":
+            blockers.append(f"approved_source_{source_id}_sharealike_conditions_require_review")
+            continue
+        if conditions["attribution"] and str(entry.get("attribution_requirements", "")).strip().upper() in ("", "NONE"):
+            blockers.append(f"approved_source_{source_id}_attribution_requirements_missing")
+            continue
         approved[source_id] = entry
 
     if not approved and not blockers:
@@ -118,3 +234,103 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             "blockers": sorted(set(blockers)), "approved_sources": len(approved),
             "records_checked": records_checked,
             "disclaimer": "Recorded approval metadata only; not independent legal verification."}
+
+
+def source_registry_report(registry_path: str) -> dict:
+    """Summarize approved, pending and excluded sources without approving anything."""
+    registry_file = Path(registry_path)
+    report = {
+        "format": "axyron-domain-corpus-source-report-v1",
+        "registry_path": str(registry_file),
+        "status": "UNREADABLE",
+        "counts": {"total": 0, "approved": 0, "pending": 0, "excluded": 0},
+        "approved_sources": [],
+        "pending_sources": [],
+        "excluded_sources": [],
+        "domain_distribution": {},
+        "blockers": [],
+    }
+    try:
+        registry = json.loads(registry_file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        report["blockers"] = ["source_registry_missing"]
+        return report
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        report["blockers"] = ["source_registry_unreadable"]
+        return report
+    if not isinstance(registry, dict) or registry.get("format") != REGISTRY_FORMAT:
+        report["blockers"] = ["source_registry_format_invalid"]
+        return report
+    sources = registry.get("sources")
+    candidates = registry.get("candidate_sources", [])
+    excluded = registry.get("excluded_sources", [])
+    if (not isinstance(sources, list) or not isinstance(candidates, list)
+            or not isinstance(excluded, list)):
+        report["blockers"] = ["source_registry_sources_must_be_list"]
+        return report
+
+    report["status"] = registry.get("status", "UNKNOWN")
+    domains: dict[str, int] = {}
+    seen_ids: set[str] = set()
+    for entry in sources:
+        if not isinstance(entry, dict):
+            report["blockers"].append("source_entry_must_be_object")
+            continue
+        source_id = str(entry.get("id", "unknown"))
+        seen_ids.add(source_id)
+        status = str(entry.get("status", "UNKNOWN"))
+        domain = str(entry.get("domain") or "unspecified")
+        domains[domain] = domains.get(domain, 0) + 1
+        if status == "APPROVED":
+            report["counts"]["approved"] += 1
+            report["approved_sources"].append({
+                "id": source_id,
+                "domain": domain,
+                "license": entry.get("license"),
+                "authorization_reference": entry.get("authorization_reference"),
+                "captured_at": entry.get("captured_at"),
+            })
+        else:
+            report["counts"]["pending"] += 1
+            report["pending_sources"].append({
+                "id": source_id,
+                "domain": domain,
+                "status": status,
+                "audit_status": entry.get("audit_status"),
+                "constraints": entry.get("constraints", []),
+            })
+    for entry in candidates:
+        if not isinstance(entry, dict):
+            report["blockers"].append("candidate_source_entry_must_be_object")
+            continue
+        source_id = str(entry.get("id", "unknown"))
+        if source_id in seen_ids:
+            continue
+        seen_ids.add(source_id)
+        domain = str(entry.get("domain") or "unspecified")
+        domains[domain] = domains.get(domain, 0) + 1
+        report["counts"]["pending"] += 1
+        report["pending_sources"].append({
+            "id": source_id,
+            "domain": domain,
+            "status": str(entry.get("status", "CANDIDATE_NOT_APPROVED")),
+            "audit_status": entry.get("audit_status"),
+            "constraints": entry.get("constraints", []),
+        })
+    for entry in excluded:
+        if not isinstance(entry, dict):
+            report["blockers"].append("excluded_source_entry_must_be_object")
+            continue
+        report["counts"]["excluded"] += 1
+        report["excluded_sources"].append({
+            "id": str(entry.get("id", "unknown")),
+            "source_url": entry.get("source_url"),
+            "status": str(entry.get("status", "EXCLUDED")),
+            "reason": entry.get("reason"),
+        })
+    report["counts"]["total"] = (
+        report["counts"]["approved"] + report["counts"]["pending"] + report["counts"]["excluded"]
+    )
+    report["domain_distribution"] = dict(sorted(domains.items()))
+    report["blockers"] = sorted(set(report["blockers"]))
+    return report

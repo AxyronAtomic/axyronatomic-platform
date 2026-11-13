@@ -1,7 +1,7 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
 **Official model name:** `AXYRON ATOMIC — Autonomous Evolution Engine`  
-**Hugging Face artifact repository ID (not the model name):** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+**Hugging Face artifact repository ID (not the model name):** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 Native model training implementation.
 
@@ -133,13 +133,19 @@ Defaults are experimental, not a 10B or 250B model. The final target is 250B par
 
 ## First training V1 — explicit runner
 
-The first-run configuration is `configs/training_axyron_first_training_v1.json`.
-It is deliberately a small **synthetic fixture run**, initialized from random
-weights, using the native MoE decoder and the repository's compact corpus flow.
-The tokenizer is learned only from the train split; validation is used during
-training and test is evaluated only after training. The learned vocabulary may
-be smaller than the requested maximum, so the runner binds the model vocabulary
-to the actual tokenizer size and records both values.
+`configs/training_axyron_first_training_v1.json` is the small **synthetic
+fixture** used by `atomic_native.first_training`; it is not the production
+launcher. The real first-training plan is
+`configs/training_axyron_first_real_training_v1.json` and runs through
+`python -m atomic_native.train_cli --profile first_training_moe`, subject to the
+execution authorization, date (on or after 2026-12-01), budget, source-registry
+and hardware gates. The fixture is initialized from random weights, uses the
+native MoE decoder and the repository's compact corpus flow. The tokenizer is
+learned only from the train split; validation is used during training and test
+is evaluated only after training. The learned vocabulary may be smaller than the
+requested maximum, so the fixture runner binds the model vocabulary to the
+actual tokenizer size and records both values. Production paths require the
+supplied tokenizer vocabulary to match the model exactly and fail closed.
 
 Preview the plan without writing files or starting training:
 

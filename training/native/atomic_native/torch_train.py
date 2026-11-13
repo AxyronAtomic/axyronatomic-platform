@@ -427,6 +427,16 @@ def _publish_checkpoint_pointer(path, generation_path):
         raise
 
 
+def checkpoint_artifact_paths(path):
+    """Return ``(payload_path, manifest_path, generation_target)`` for a checkpoint pointer.
+
+    Public, read-only helper so verification and audit tooling resolve the same
+    immutable generation files the loader uses instead of assuming the manifest
+    sits next to the public symlink.
+    """
+    return _checkpoint_artifact_paths(path)
+
+
 def _checkpoint_artifact_paths(path):
     """Resolve one immutable generation, or accept a legacy regular-file checkpoint."""
     if not os.path.islink(path):

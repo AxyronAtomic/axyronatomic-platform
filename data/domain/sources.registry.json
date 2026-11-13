@@ -21,16 +21,28 @@
     "required_approved_source_fields": [
       "id",
       "status=APPROVED",
+      "name",
+      "domain",
+      "provenance",
       "source_url",
+      "snapshot_sha256",
+      "captured_at",
       "license",
       "license_evidence_url",
       "training_use_allowed=true",
       "commercial_use_allowed=true",
       "rights_review_status=CLEARED",
-      "authorization_reference"
+      "authorization_reference",
+      "attribution_requirements",
+      "redistribution_restrictions",
+      "reviewed_by",
+      "approval_evidence"
     ],
     "require_copyleft_review_for_gpl": true,
-    "gpl_copyleft_review_status": "CLEARED"
+    "gpl_copyleft_review_status": "CLEARED",
+    "require_commercial_review_for_noncommercial_terms": true,
+    "require_redistribution_review_for_sharealike_terms": true,
+    "spdx_expression_syntax_validation": true
   },
   "sources": [],
   "note": "No source is marked APPROVED. CyberSet must be filtered by config and row-level upstream rights; non-commercial/research-only records are excluded, verified GPL-2.0/GPL-3.0 may be isolated for copyleft review, and unknown/no-license code is excluded. CodeQL is pinned to an immutable commit but its recursive tree inventory is truncated and partial. No new records are approved or added to the training corpus. Production launch now fails closed unless each corpus record maps to a source entry with explicit APPROVED status, cleared rights review, commercial and training use enabled, exact license/evidence URLs, and a matching authorization reference. GPL-2.0/GPL-3.0 records additionally require copyleft_review_status=CLEARED.",

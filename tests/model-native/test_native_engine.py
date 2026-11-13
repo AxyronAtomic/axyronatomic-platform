@@ -16,6 +16,7 @@ from atomic_native.tokenizer import ByteBPETokenizer
 from atomic_native.torch_model import AtomicTorchDecoder, MoeFeedForward
 from atomic_native.torch_train import (
     build_scheduler,
+    checkpoint_artifact_paths,
     evaluate_loss,
     evaluate_stream_loss,
     load_training_checkpoint,
@@ -48,6 +49,10 @@ def validation_texts():
 
 def make_tokenizer(texts=None):
     return ByteBPETokenizer.train(texts or training_texts(), vocab_size=280)
+
+
+def manifest_path_for(checkpoint):
+    return checkpoint_artifact_paths(checkpoint)[1]
 
 
 
@@ -386,7 +391,7 @@ class NativeTrainingTests(unittest.TestCase):
                 train_native(config, tokenizer, texts, validation_texts(), output_dir=td,
                              steps=1, device="cuda")
 
-    def test_training_interruption_writes_recoverable_checkpoint(self):
+    def test_training_interruption_during_step_publishes_no_partial_checkpoint(self):
         texts = training_texts()
         tokenizer = make_tokenizer(texts)
         config = tiny_config(len(tokenizer))
@@ -395,8 +400,8 @@ class NativeTrainingTests(unittest.TestCase):
                 result = train_native(config, tokenizer, texts, validation_texts(),
                                       output_dir=td, steps=2, device="cpu")
             self.assertTrue(result["interrupted"])
-            self.assertTrue(os.path.exists(os.path.join(td, "checkpoint-interrupt.pt")))
-            self.assertTrue(read_training_checkpoint(os.path.join(td, "checkpoint-interrupt.pt"))["integrity_verified"])
+            self.assertFalse(os.path.exists(os.path.join(td, "checkpoint-interrupt.pt")))
+            self.assertFalse(os.path.exists(os.path.join(td, "checkpoint-last.pt")))
 
     def test_fp16_checkpoint_round_trip_restores_grad_scaler(self):
         config = tiny_config()
@@ -541,11 +546,11 @@ class NativeTrainingTests(unittest.TestCase):
             torch.save(payload, good)
             with open(good, "rb") as handle:
                 digest = hashlib.sha256(handle.read()).hexdigest()
-            with open(good + ".manifest.json", encoding="utf-8") as handle:
+            with open(manifest_path_for(good), encoding="utf-8") as handle:
                 manifest = json.load(handle)
             manifest["checkpoint_sha256"] = digest
             manifest["lineage"] = payload["lineage"]
-            with open(good + ".manifest.json", "w", encoding="utf-8") as handle:
+            with open(manifest_path_for(good), "w", encoding="utf-8") as handle:
                 json.dump(manifest, handle)
             with self.assertRaisesRegex(ValueError, "checkpoint_contains_forbidden_model_lineage"):
                 read_training_checkpoint(good)
@@ -555,10 +560,10 @@ class NativeTrainingTests(unittest.TestCase):
                 tokenizer_hash=tokenizer.hash(), corpus_hash="b"*64,
                 metrics={"loss": 1.0},
             )
-            with open(metadata_tamper + ".manifest.json", encoding="utf-8") as handle:
+            with open(manifest_path_for(metadata_tamper), encoding="utf-8") as handle:
                 metadata_manifest = json.load(handle)
             metadata_manifest["training"]["corpus_verified"] = True
-            with open(metadata_tamper + ".manifest.json", "w", encoding="utf-8") as handle:
+            with open(manifest_path_for(metadata_tamper), "w", encoding="utf-8") as handle:
                 json.dump(metadata_manifest, handle)
             with self.assertRaisesRegex(ValueError, "checkpoint_manifest_payload_mismatch:training"):
                 read_training_checkpoint(metadata_tamper)

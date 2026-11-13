@@ -10,7 +10,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.corpus import CorpusDocument, build_manifest, save_manifest
-from atomic_native.source_registry import verify_source_registry
+from atomic_native.source_registry import source_registry_report, verify_source_registry
 
 
 class SourceRegistryGateTests(unittest.TestCase):
@@ -36,11 +36,20 @@ class SourceRegistryGateTests(unittest.TestCase):
             "status": "APPROVED_SOURCES_PRESENT",
             "sources": [{
                 "id": "approved-python-docs", "status": status,
+                "name": "Approved Python documentation examples",
+                "domain": "software_engineering",
+                "provenance": "Pinned CPython revision and per-file notices",
                 "source_url": "https://example.org/python-docs",
                 "license_evidence_url": "https://example.org/python-license",
                 "license": license_name, "training_use_allowed": training,
                 "commercial_use_allowed": commercial, "rights_review_status": "CLEARED",
                 "authorization_reference": authorization,
+                "attribution_requirements": "Preserve PSF notices",
+                "redistribution_restrictions": "NONE",
+                "snapshot_sha256": "a" * 64,
+                "captured_at": "2026-11-13",
+                "reviewed_by": "owner",
+                "approval_evidence": "record:owner-approval-2026",
                 **({"copyleft_review_status": copyleft_review} if copyleft_review else {}),
             }],
         }
@@ -101,6 +110,65 @@ class SourceRegistryGateTests(unittest.TestCase):
             self.assertEqual(report["status"], "BLOCKED")
             self.assertTrue(any("record_authorization_reference_mismatch" in item
                                 for item in report["blockers"]))
+
+    def test_noncommercial_license_cannot_be_auto_approved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "CC-BY-NC-4.0"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name)
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn(
+                "approved_source_approved-python-docs_noncommercial_conditions_require_review",
+                report["blockers"],
+            )
+
+    def test_sharealike_license_requires_redistribution_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "CC-BY-SA-4.0"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name)
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn(
+                "approved_source_approved-python-docs_sharealike_conditions_require_review",
+                report["blockers"],
+            )
+
+    def test_attribution_license_requires_attribution_requirements(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "CC-BY-4.0"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name)
+            value = json.load(open(registry, encoding="utf-8"))
+            value["sources"][0]["attribution_requirements"] = "NONE"
+            with open(registry, "w", encoding="utf-8") as handle:
+                json.dump(value, handle)
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn(
+                "approved_source_approved-python-docs_attribution_requirements_missing",
+                report["blockers"],
+            )
+
+    def test_malformed_spdx_expression_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "MIT OR"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name)
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn("approved_source_approved-python-docs_license_expression_invalid",
+                          report["blockers"])
+
+    def test_report_lists_pending_and_excluded_sources(self):
+        report = source_registry_report(
+            os.path.join(ROOT, "data", "domain", "sources.registry.json")
+        )
+        self.assertEqual(report["counts"]["approved"], 0)
+        self.assertGreater(report["counts"]["pending"], 0)
+        self.assertGreater(report["counts"]["excluded"], 0)
+        self.assertIn("cybersecurity_defensive", report["domain_distribution"])
 
 
 if __name__ == "__main__":

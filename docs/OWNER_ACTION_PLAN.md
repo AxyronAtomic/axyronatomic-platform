@@ -58,7 +58,7 @@
 
 El propietario ha creado el repositorio de destino:
 
-https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine
+https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
 - Nombre oficial: **AXYRON ATOMIC — Autonomous Evolution Engine**.
 - Organización: `AxyronAtomic`.

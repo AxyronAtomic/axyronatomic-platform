@@ -101,7 +101,7 @@ def _worker(rank, init_file, world_size, manifest_path, tokenizer_path, output_d
 
 
 def _error_worker(rank, init_file, world_size, manifest_path, tokenizer_path, output_dir,
-                  steps, results):
+                  steps, results, resume=None):
     os.environ.update({
         "MASTER_ADDR": "127.0.0.1",
         "MASTER_PORT": "29501",
@@ -127,7 +127,7 @@ def _error_worker(rank, init_file, world_size, manifest_path, tokenizer_path, ou
             distributed_config=DistributedConfig(
                 enabled=True, strategy="ddp", backend="gloo", data_parallel_size=world_size,
             ),
-            scheduler_total_steps=steps,
+            scheduler_total_steps=max(2, steps), resume=resume,
         )
         results[rank] = "no_error"
     except Exception as exc:
@@ -183,6 +183,22 @@ class DistributedStreamingTests(unittest.TestCase):
                 args=(init_file, world_size, manifest_path or self.manifest_path,
                       tokenizer_path or self.tokenizer_path,
                       output_dir or self.output_dir, resume, results, steps),
+                nprocs=world_size, join=True,
+            )
+            return dict(results)
+        finally:
+            manager.shutdown()
+
+    def _run_errors(self, *, resume=None, steps=1, world_size=2):
+        manager = mp.Manager()
+        results = manager.dict()
+        init_file = os.path.join(self.td.name, f"rendezvous-{uuid.uuid4().hex}")
+        try:
+            mp.spawn(
+                _error_worker,
+                args=(init_file, world_size, self.manifest_path,
+                      self.tokenizer_path, os.path.join(self.td.name, "error-train"),
+                      steps, results, resume),
                 nprocs=world_size, join=True,
             )
             return dict(results)
@@ -363,21 +379,17 @@ class DistributedStreamingTests(unittest.TestCase):
             self.assertIn(f"required={required}", errors[rank])
             self.assertIn(f"minimum={min(counts)}", errors[rank])
 
-    def test_gloo_distributed_checkpoint_resume_preserves_stream_state(self):
-        first = self._run()
+    def test_gloo_distributed_checkpoint_resume_fails_closed(self):
+        self._run()
         checkpoint = os.path.join(self.output_dir, "rank0", "checkpoint-last.pt")
         self.assertTrue(os.path.exists(checkpoint))
-        second = self._run(resume=checkpoint)
+        results = self._run_errors(resume=checkpoint)
+        self.assertEqual(sorted(results), [0, 1])
         for rank in (0, 1):
-            self.assertEqual(first[rank]["dataset_state"]["windows_consumed"], 2)
-            self.assertEqual(second[rank]["dataset_state"]["windows_consumed"], 4)
-            self.assertEqual(second[rank]["dataset_state"]["world_size"], 2)
-            self.assertEqual(first[rank]["dataset_state"]["stream_plan_sha256"],
-                             second[rank]["dataset_state"]["stream_plan_sha256"])
-            self.assertEqual(second[rank]["dataset_state"]["balanced_windows"],
-                             first[rank]["dataset_state"]["balanced_windows"])
-            self.assertEqual(second[rank]["history_step"], 2)
-            self.assertFalse(second[rank]["recovery_incomplete"])
+            self.assertTrue(
+                results[rank].startswith("NotImplementedError:distributed_resume_not_verified"),
+                results[rank],
+            )
 
 
 if __name__ == "__main__":
