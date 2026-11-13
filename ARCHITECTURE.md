@@ -19,7 +19,7 @@ SaaS comercial (dominio oficial `https://axyronatomic.com`) con acceso **privado
 | API/edge | Cloudflare Workers | Candidato, no contratado |
 | Async | Cloudflare Queues | Candidato, no contratado |
 | DB | Neon PostgreSQL | Candidato, no contratado |
-| Modelo privado | Hugging Face (repo privado) | Repositorio HF oficial `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` (privacidad, permisos y artefactos deben verificarse; no asumir pesos publicados) |
+| Modelo privado | Hugging Face (repo privado) | Repositorio HF oficial `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (privacidad, permisos y artefactos deben verificarse; no asumir pesos publicados) |
 | GPU serverless | OnlineGPU | Proveedor elegido para el primer entrenamiento, pendiente de preflight, habilitación/cuenta y autorización de presupuesto |
 | Pagos | QvaPay | Candidato inicial; verificar docs oficiales, webhooks, firma, idempotencia; renovaciones automáticas no asumidas |
 
@@ -43,7 +43,7 @@ SaaS comercial (dominio oficial `https://axyronatomic.com`) con acceso **privado
 
 ## Modelo fundacional nativo — Fase 11
 
-La identidad oficial del modelo es **AXYRON ATOMIC — Autonomous Evolution Engine**. El identificador técnico de artefactos es `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. El modelo se inicializa con `init=random`, arquitectura y tokenizer propios, y corpus/pesos propios. No puede depender de Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus, destilación o inicialización. La implementación de entrenamiento vive en `training/native` y se mantiene separada del runtime SaaS. El AEE coordina Core, Memory, Learning, Research, Optimization, Training, Experiment, Evaluation, Evolution y Recovery con aprobaciones humanas; ningún motor puede iniciar entrenamiento ni promover/cambiar pesos por sí solo. Ver el [informe Fase 11](./docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md). La infraestructura debe seguir portable para futura salida del VPS.
+La identidad oficial del modelo es **AXYRON ATOMIC — Autonomous Evolution Engine**. El identificador técnico de artefactos es `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. El modelo se inicializa con `init=random`, arquitectura y tokenizer propios, y corpus/pesos propios. No puede depender de Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus, destilación o inicialización. La implementación de entrenamiento vive en `training/native` y se mantiene separada del runtime SaaS. El AEE coordina Core, Memory, Learning, Research, Optimization, Training, Experiment, Evaluation, Evolution y Recovery con aprobaciones humanas; ningún motor puede iniciar entrenamiento ni promover/cambiar pesos por sí solo. Ver el [informe Fase 11](./docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md). La infraestructura debe seguir portable para futura salida del VPS.
 
 
 ## Proveedor de entrenamiento GPU
