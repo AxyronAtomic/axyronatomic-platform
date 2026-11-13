@@ -3,11 +3,11 @@
 Plataforma para desarrollar y operar el modelo **AXYRON ATOMIC — Autonomous Evolution Engine**.
 
 - **Nombre oficial del modelo:** AXYRON ATOMIC — Autonomous Evolution Engine
-- **ID técnico del repositorio de artefactos Hugging Face:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+- **ID técnico del repositorio de artefactos Hugging Face:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 - **Dominio oficial:** https://axyronatomic.com
 - **Repositorio GitHub:** `AxyronAtomic/axyronatomic-platform` (código de plataforma y motor nativo; no contiene los pesos grandes del modelo).
 - **Organización Hugging Face:** `AxyronAtomic`
-- **Repositorio de modelo:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine. Su privacidad, permisos, configuración y contenido deben verificarse antes de cualquier publicación; no se afirma que contenga pesos entrenados.
+- **Repositorio de modelo:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE. Su privacidad, permisos, configuración y contenido deben verificarse antes de cualquier publicación; no se afirma que contenga pesos entrenados.
 
 El VPS actual es temporal. La arquitectura debe permanecer portable y no depender permanentemente de sus rutas, puertos, IP ni filesystem.
 
