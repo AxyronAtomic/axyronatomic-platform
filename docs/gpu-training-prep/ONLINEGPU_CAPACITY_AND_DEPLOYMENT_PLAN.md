@@ -39,7 +39,7 @@ These are provider-published claims, not an independent reliability, security, c
 
 ## First GPU candidate
 
-The provisional first-run candidate is one RTX A4000 16 GB, subject to the actual native `small_model` preflight. It is not a confirmed fit for 7B full training or larger targets. If the measured preflight fails, stop and size a larger-memory GPU; do not silently offload or reduce the model. On-demand is the initial tier to avoid reclaim during the first measured run. Published model page: https://onlinegpu.io/gpus/rtx-a4000.
+The provisional first-run candidate is one RTX A4000 16 GB, subject to the actual native `first_training_moe` preflight. It is not a confirmed fit for 7B full training or larger targets. If the measured preflight fails, stop and size a larger-memory GPU; do not silently offload or reduce the model. On-demand is the initial tier to avoid reclaim during the first measured run. Published model page: https://onlinegpu.io/gpus/rtx-a4000.
 
 The OnlineGPU API reference states that API access must be enabled per account; an API key alone does not grant access. Initial operation is console provisioning + SSH. API automation remains unimplemented.
 
