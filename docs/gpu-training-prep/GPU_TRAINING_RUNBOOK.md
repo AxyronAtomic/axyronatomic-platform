@@ -14,7 +14,7 @@ Este runbook prepara la primera ejecución del modelo nativo **AXYRON ATOMIC —
 - [ ] Volumen persistente disponible y destino de checkpoints probado.
 - [ ] Secretos guardados fuera del repositorio.
 
-**No iniciar entrenamiento mientras la aprobación formal del corpus sea 0%.** Un preflight PASS no concede derechos sobre los datos ni autoriza gasto/ejecución.
+**No iniciar entrenamiento antes del 2026-12-01 ni mientras la aprobación formal del corpus sea 0%.** Se conserva la ventana de autorización vigente. Un preflight PASS no concede derechos sobre los datos ni autoriza gasto/ejecución.
 
 ## 1. Preparación en el entorno de desarrollo
 
@@ -45,7 +45,7 @@ Al provisionar, elegir:
 - Región disponible más cercana al almacenamiento de origen.
 - Plantilla PyTorch compatible o imagen propia validada.
 - Volumen persistente montado en `/mnt/vol`.
-- Spot solo si el checkpoint ante interrupción está verificado; Spot avisa 2 minutos antes de recuperar la GPU. Si no se puede garantizar checkpoint/reanudación, usar On-demand solo con presupuesto aprobado.
+- **On-demand para la primera ejecución controlada**, de acuerdo con la decisión de capacidad vigente. Spot queda para fases posteriores, después de validar checkpoint/reanudación ante su aviso de reclaim de 2 minutos.
 - NVMe local únicamente como scratch: se borra al terminar la instancia.
 
 Conectar por SSH y verificar antes de transferir datos:
@@ -83,7 +83,7 @@ Estructura sugerida en el volumen:
 
 ## 4. Preflight en la GPU real
 
-La primera etapa es el perfil `small_model`, no un salto directo a 7B. Confirmar el nombre del perfil y sus parámetros en el código actual antes de ejecutarlo.
+La primera etapa será el perfil `small_model`, no un salto directo a 7B. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. Confirmar el nombre del perfil y sus parámetros en el código actual antes de ejecutarlo.
 
 ```bash
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
