@@ -36,7 +36,7 @@ app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
-  integration: (process.env.RUNPOD_API_KEY && process.env.RUNPOD_ENDPOINT_ID) ? "configured" : "pending",
+  integration: "pending",
   paidExecutionAuthorized: /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || ""),
   model: {
     id: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
@@ -47,7 +47,7 @@ app.get("/api/inference/status", (c) => c.json({
     lineage: "independent",
   },
   streaming: "not_validated",
-  message: "Private inference requires authorized provider endpoint + ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
+  message: "Private inference requires an authorized OnlineGPU endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
 }));
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);

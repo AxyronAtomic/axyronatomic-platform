@@ -43,7 +43,7 @@ test("gpu bridge admin endpoints require admin and support mocked flow", async (
   const job = await jpost("/api/admin/gpu-bridge/jobs", admin.token, { experimentId: e.json.id });
   await jpost(`/api/admin/gpu-bridge/jobs/${job.json.id}/authorize`, admin.token, { workerSessionId: w.json.id });
   const sum = await (await app.request("/api/admin/gpu-bridge/summary", { headers: { authorization: `Bearer ${admin.token}` } })).json() as any;
-  assert.equal(sum.realColabValidated, false); assert.ok(sum.workers.length >= 1); assert.ok(sum.jobs.length >= 1);
+  assert.equal(sum.realExternalGpuValidated, false); assert.ok(sum.workers.length >= 1); assert.ok(sum.jobs.length >= 1);
   assert.ok(sum.workers.every((worker: Record<string, unknown>) => !("tokenHash" in worker)), "worker credential hashes must never appear in admin summaries");
 });
 

@@ -7,6 +7,7 @@ import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
+import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
 
 export const chat = new Hono<Authed>();
 chat.use("*", requireAuth);
@@ -42,14 +43,19 @@ chat.post("/conversations/:id/messages", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().min(0).max(2).optional() }).safeParse(body);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const prepared = prepareChatThroughAtomicLayers({ actorId: userId, userMessage: parsed.data.content, conversationId: convId });
+  if (!prepared.ok || !prepared.prompt) {
+    return c.json({ ok: false, error: prepared.error?.code ?? "layer_pipeline_rejected", inference: "not_started", detail: prepared.error?.detail ?? "unknown_layer_failure", traceId: prepared.traceId }, (prepared.error?.status ?? 400) as 400);
+  }
+
   const now = new Date(); const msgId = randomUUID();
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
   else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   const orchestrator = makeOrchestrator();
-  const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: parsed.data.content, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
+  const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: prepared.prompt, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
   const v = orchestrator.validate(req);
-  if (v) return c.json({ ok: false, error: v, inference: "not_started" }, 400);
+  if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId }, 400);
   const quote = await orchestrator.select(req);
   const estimated = Math.max(1, quote?.estimatedCredits || 1);
   const L = ledger();
@@ -60,15 +66,16 @@ chat.post("/conversations/:id/messages", async (c) => {
     const text = "No hay proveedor GPU compatible/configurado para AxyronAtomic-v1.0-APEX-AEE. No se generan respuestas simuladas.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'assistant',$3,$4)`, [assistantId, convId, text, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, createdAt: new Date() }).run();
-    return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance }, 202);
+    return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance, traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } }, 202);
   }
 
   const jobId = randomUUID();
+  const requestJson = JSON.stringify({ conversationId: convId, messageId: msgId, req, traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } });
   if (isPg()) {
     await pg().query(`INSERT INTO gpu_jobs(id,user_id,status,provider,estimated_cost_credits,reserved_credits,request_json,created_at,updated_at) VALUES($1,$2,'reserved',$3,$4,$4,$5::jsonb,$6,$6)`,
-      [jobId, userId, quote.provider, estimated, JSON.stringify({ conversationId: convId, messageId: msgId, req }), now]);
+      [jobId, userId, quote.provider, estimated, requestJson, now]);
   } else {
-    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson: JSON.stringify({ conversationId: convId, messageId: msgId, req }), createdAt: now, updatedAt: now }).run();
+    state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, createdAt: now, updatedAt: now }).run();
   }
   try { await L.reserveCredits(userId, estimated, jobId); } catch {
     if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2`, [new Date(), jobId]);
@@ -95,7 +102,7 @@ chat.post("/conversations/:id/messages", async (c) => {
       [assistantId, convId, content, jobId, new Date()],
     );
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: false, error: "provider_submission_failed", inference: "not_started", jobId, messageId: assistantId, balance: await L.getBalance(userId) }, 502);
+    return c.json({ ok: false, error: "provider_submission_failed", inference: "not_started", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId }, 502);
   }
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
@@ -105,7 +112,7 @@ chat.post("/conversations/:id/messages", async (c) => {
       : `Inferencia privada AxyronAtomic-v1.0-APEX-AEE no disponible (${run.reason}). No se generan respuestas simuladas. Créditos reservados liberados.`;
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId) }, 202);
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } }, 202);
   }
 
   // No confirmed real result yet: keep reservation; mark submitted/queued. Settlement happens only after confirmed result.
@@ -115,7 +122,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
   else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId) }, 202);
+  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit } }, 202);
 });
 
 chat.get("/conversations/:id/messages", async (c) => {
