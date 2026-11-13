@@ -58,7 +58,7 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 108_040_704)
         self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 70_291_968)
 
-    def test_first_training_command_learns_tokenizer_from_train_split(self):
+    def test_first_training_command_uses_vps_prepared_tokenizer(self):
         profile = build_profile("first_training_moe")
         command = build_train_command(
             profile, manifest_path="/mnt/vol/corpus/manifest.json",
