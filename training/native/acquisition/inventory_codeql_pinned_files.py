@@ -94,7 +94,8 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": tree_sha, "tree_truncated": False,
-        "tree_entry_count": len(entries),\n        "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_MATCHING_GIT_PATHSPECS",
+        "tree_entry_count": len(entries),
+        "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_MATCHING_GIT_PATHSPECS",
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
