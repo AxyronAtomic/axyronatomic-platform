@@ -61,17 +61,31 @@ def _round_up(value: float, step: float) -> float:
     return math.ceil(value / step) * step
 
 
-def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 80.0,
+def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 16.0,
                          safety_margin: float = 0.1) -> HardwareRequirement:
+    """Estimate per-GPU memory against a reference GPU capacity.
+
+    gpu_memory_gib is used to derive a planning GPU count; it is not itself
+    reported as the model's required memory. The returned per-GPU requirement
+    includes estimated activations and the safety margin. All values remain
+    estimates until measured on the selected physical GPU.
+    """
+    if not isinstance(gpu_memory_gib, (int, float)) or isinstance(gpu_memory_gib, bool) or gpu_memory_gib <= 0:
+        raise ValueError("gpu_memory_gib_must_be_positive")
+    if not isinstance(safety_margin, (int, float)) or isinstance(safety_margin, bool) or not 0 <= safety_margin < 1:
+        raise ValueError("invalid_safety_margin")
     preset = get_preset(preset_name)
     static = static_memory_gib(preset.realized_parameters, preset.precision)
-    estimate = estimate_preset_resources(
-        preset_name, gpu_count=1, gpu_memory_gib=gpu_memory_gib,
-        grad_checkpointing=True, precision=preset.precision,
-    )
     minimum = max(1, math.ceil(
-        static["static_total_gib"] * (1.0 + safety_margin) / (gpu_memory_gib / (1.0 + safety_margin))
+        static["static_total_gib"] * (1.0 + safety_margin) ** 2 / float(gpu_memory_gib)
     ))
+    sharding = "fsdp" if minimum > 1 else "none"
+    estimate = estimate_preset_resources(
+        preset_name, gpu_count=minimum, gpu_memory_gib=float(gpu_memory_gib),
+        grad_checkpointing=True, precision=preset.precision,
+        sharding=sharding, safety_margin=safety_margin,
+    )
+    required_per_gpu = float(estimate["required_per_gpu_with_margin_gib"])
     recommended = minimum
     if preset_name in ("70B", "120B", "250B"):
         recommended = max(minimum, 8)
@@ -79,17 +93,17 @@ def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 80.0,
     checkpoint_gib = static["fp32_weights_grads_adamw_gib"]
     return HardwareRequirement(
         preset=preset_name,
-        min_memory_gib_per_gpu=float(gpu_memory_gib),
+        min_memory_gib_per_gpu=required_per_gpu,
         min_gpu_count=minimum,
         recommended_gpu_count=recommended,
         interconnect=interconnect,
-        min_host_ram_gib=_round_up(max(64.0, checkpoint_gib * 2), 16),
-        storage_gib=_round_up(max(200.0, checkpoint_gib * 4), 50),
+        min_host_ram_gib=_round_up(max(16.0, checkpoint_gib * 2), 16),
+        storage_gib=_round_up(max(50.0, checkpoint_gib * 4), 50),
         precision=preset.precision,
         distributed_strategy=preset.distribution_strategy,
         notes=(
-            "GPU count is derived from the static FP32/AdamW floor only; activation memory and "
-            "measured peaks must be validated on the target hardware.",
+            "Per-GPU memory is a static + activation estimate with safety margin, not a measured peak.",
+            "GPU count uses the reference capacity supplied to the estimator; verify exact hardware before launch.",
             "Estimates are planning proxies, not provider quotations.",
             "250B remains locked until acceptance evidence exists.",
         ),
