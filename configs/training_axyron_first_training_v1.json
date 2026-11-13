@@ -52,14 +52,11 @@
     "type": "native_byte_bpe",
     "format": "atomic-byte-bpe-v1",
     "vocab_size": 1024,
-    "special_tokens": [
-      "<|bos|>",
-      "<|eos|>",
-      "<|pad|>"
-    ],
+    "special_tokens": [],
     "train_split_only": true,
     "production_vocab_target": 65536,
-    "production_vocab_validated": false
+    "production_vocab_validated": false,
+    "note": "El flujo nativo actual no inyecta BOS/EOS/PAD; la configuración refleja exactamente el tokenizer entrenado desde el split train. No declarar tokens especiales hasta implementar y probar su inserción en el stream."
   },
   "data": {
     "source": "data/test/axyron_first_training_v1/corpus.jsonl",
