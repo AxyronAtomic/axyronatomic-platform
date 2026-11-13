@@ -89,7 +89,7 @@ La primera etapa será el perfil `first_training_moe`, no el perfil denso `small
 export AXYRON_GPU_PROVIDER=onlinegpu
 export AXYRON_PERSISTENT_VOLUME=/mnt/vol
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
-  --profile small_model \
+  --profile first_training_moe \
   --provider onlinegpu \
   --source-registry data/domain/sources.registry.json \
   --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
