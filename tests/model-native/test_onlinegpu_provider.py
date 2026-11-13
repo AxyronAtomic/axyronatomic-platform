@@ -62,10 +62,12 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         profile = build_profile("first_training_moe")
         command = build_train_command(
             profile, manifest_path="/mnt/vol/corpus/manifest.json",
-            tokenizer_path=None, output_dir="/mnt/vol/runs/first",
+            tokenizer_path="/mnt/vol/axyron-first-training/tokenizer/tokenizer.json",
+            output_dir="/mnt/vol/runs/first",
         )
         self.assertIn("first_training_moe", command)
-        self.assertNotIn("--tokenizer", command)
+        self.assertIn("--tokenizer", command)
+        self.assertIn("/mnt/vol/axyron-first-training/tokenizer/tokenizer.json", command)
         self.assertIn("--device", command)
         self.assertIn("1000", command)
         self.assertIn("512", command)
