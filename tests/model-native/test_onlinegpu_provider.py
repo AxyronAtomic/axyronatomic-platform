@@ -9,7 +9,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.providers import PROVIDERS, build_onlinegpu_ssh_spec, hardware_requirement, provider_catalog
-from atomic_native.launch import build_profile, run_preflight
+from atomic_native.launch import build_profile, build_train_command, run_preflight
 
 
 class OnlineGPUProviderPlanTests(unittest.TestCase):
@@ -58,6 +58,15 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 8_919_296)
         self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 5_773_568)
 
+    def test_first_training_command_learns_tokenizer_from_train_split(self):
+        profile = build_profile("first_training_moe")
+        command = build_train_command(
+            profile, manifest_path="/mnt/vol/corpus/manifest.json",
+            tokenizer_path=None, output_dir="/mnt/vol/runs/first",
+        )
+        self.assertIn("first_training_moe", command)
+        self.assertNotIn("--tokenizer", command)
+        self.assertIn("--device", command)
     def test_first_training_moe_hardware_requirement_is_estimated_not_fixed_80gib(self):
         requirement = hardware_requirement("first_training_moe", gpu_memory_gib=16)
         self.assertEqual(requirement.min_gpu_count, 1)
