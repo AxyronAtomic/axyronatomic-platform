@@ -34,6 +34,8 @@ _TRAINING_DEFAULTS: dict[str, dict[str, Any]] = {
                        warmup_steps=2, eval_interval=5, eval_batches=2, checkpoint_interval=10),
     "small_model": dict(steps=5_000, batch_size=8, grad_accum_steps=1, learning_rate=3e-4,
                         warmup_steps=100, eval_interval=100, eval_batches=10, checkpoint_interval=500),
+    "first_training_moe": dict(steps=5, batch_size=1, grad_accum_steps=1, learning_rate=3e-4,
+                               warmup_steps=1, eval_interval=1, eval_batches=1, checkpoint_interval=2),
     "1B": dict(steps=100_000, batch_size=8, grad_accum_steps=4, learning_rate=2e-4,
                warmup_steps=1_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "3B": dict(steps=100_000, batch_size=4, grad_accum_steps=8, learning_rate=1.5e-4,
