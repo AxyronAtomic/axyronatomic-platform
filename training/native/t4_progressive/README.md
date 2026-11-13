@@ -1,3 +1,5 @@
+> **LEGACY WORKFLOW NOTICE (2026-11-13):** This directory name is retained for backward compatibility. Google Colab T4 is not the selected first-training provider. The progressive runner now requires `AXYRON_GPU_PROVIDER=onlinegpu` and a persistent output directory inside `/mnt/vol` (or `AXYRON_PERSISTENT_VOLUME`). Use the OnlineGPU runbook; do not execute from Colab. HF destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # Progressive T4 training flow (manual, auditable)
 
 - Engine audited commit: `7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20` (native engine on `main`, PR #16 merged in `c6e8009724eded2cb96c709bb6256b64eb43860e`).
