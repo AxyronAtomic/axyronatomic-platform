@@ -33,6 +33,13 @@ class T4ProgressiveConfigTests(unittest.TestCase):
         plan = config.default_plan(publish_enabled=False)
         self.assertEqual(plan["audited_engine_commit"], config.AUDITED_ENGINE_COMMIT)
         self.assertEqual(plan["merge_commit_pr16"], config.MERGE_COMMIT_PR16)
+        self.assertEqual(config.MODEL_ID, "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE")
+        self.assertEqual(plan["model_id"], "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE")
+        self.assertEqual(plan["hf_repo_id"], "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE")
+        self.assertEqual(plan["plan_version"], "onlinegpu-progressive-v1")
+        self.assertTrue(plan["safety"]["require_onlinegpu"])
+        self.assertEqual(plan["safety"]["provider"], "onlinegpu")
+        self.assertEqual(plan["safety"]["persistent_volume_mount"], "/mnt/vol")
         self.assertEqual(config.validate_plan(plan), [])
         self.assertFalse(plan["publish"]["enabled"])
         self.assertEqual(plan["release_gate"], {
