@@ -1,22 +1,25 @@
 {
-  "plan_version": "t4-progressive-v1",
+  "plan_version": "onlinegpu-progressive-v1",
   "audited_engine_commit": "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20",
   "merge_commit_pr16": "c6e8009724eded2cb96c709bb6256b64eb43860e",
   "model_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
   "evolution_engine_name": "AXYRON ATOMIC — Autonomous Evolution Engine",
-  "model_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-  "hf_repo_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
+  "model_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+  "hf_repo_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
   "notes": [
     "Example only. Generate a plan with progressive_train.py init-plan for full default ladder."
   ],
   "safety": {
-    "require_t4": true,
     "stop_on_oom_or_memory_failure": true,
     "stop_on_non_finite_loss": true,
     "allow_memory_override": false,
     "enforce_memory_check": true,
     "test_split_used_for_training": false,
-    "manual_execution_only": true
+    "manual_execution_only": true,
+    "require_onlinegpu": true,
+    "provider": "onlinegpu",
+    "initial_tier": "ondemand",
+    "persistent_volume_mount": "/mnt/vol"
   },
   "release_gate": {
     "model_architecture_complete": false,
@@ -25,13 +28,13 @@
   },
   "publish": {
     "enabled": false,
-    "repo_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
+    "repo_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
     "every_n_successful_runs": 0,
     "publish_only_verified": true,
     "never_overwrite_existing_versions": true,
     "no_per_step_upload": true,
     "require_integrity_and_lineage": true,
-    "token_source": "COLAB_SECRETS_OR_ENV_ONLY"
+    "token_source": "ENV_OR_PROVIDER_SECRET_STORE_ONLY"
   },
   "ladder": [
     {
@@ -47,7 +50,7 @@
         "d_model": 64,
         "n_heads": 4,
         "d_ff": 256,
-        "dropout": 0.0
+        "dropout": 0
       },
       "training": {
         "steps": 2,
