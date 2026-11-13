@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import unittest
@@ -37,6 +38,25 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         self.assertEqual(spec["checkpoint_policy"], "write_only_to_persistent_volume_not_ephemeral_nvme")
         self.assertEqual(spec["api_integration"], "manual_console_and_ssh_no_api_calls")
         self.assertEqual(spec["spend"], "no_instance_created_no_api_call_no_cost")
+
+    def test_first_training_moe_profile_matches_authoritative_config(self):
+        with open(os.path.join(ROOT, "configs", "training_axyron_first_training_v1.json"),
+                  "r", encoding="utf-8") as handle:
+            declared = json.load(handle)["architecture"]["config"]
+        profile = build_profile("first_training_moe")
+        config = profile.config.to_dict()
+        for key in (
+            "vocab_size", "context_length", "max_context_length", "n_layers",
+            "d_model", "n_heads", "n_kv_heads", "d_ff", "position_encoding",
+            "norm_type", "mlp_type", "tie_embeddings", "n_routed_experts",
+            "n_shared_experts", "n_activated_experts", "seed", "init",
+        ):
+            self.assertEqual(config[key], declared[key], key)
+        self.assertEqual(profile.precision, "bf16")
+        self.assertEqual(profile.steps, 5)
+        self.assertEqual(profile.preset_name, "first_training_moe")
+        self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 8_919_296)
+        self.assertEqual(profile.config.parameter_accounting()["active_parameters_per_token"], 5_773_568)
 
     def test_onlinegpu_rejects_unknown_tier_and_invalid_mount(self):
         base = dict(
