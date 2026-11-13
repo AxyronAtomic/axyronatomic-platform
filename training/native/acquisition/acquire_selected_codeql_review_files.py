@@ -3,7 +3,7 @@
 
 This retrieves source bytes only for paths listed in a reviewer-created CSV.
 It never approves files, writes an approval ledger, modifies the corpus, or
-authorizes training. Default limit: 25 files, 2 MiB per file.
+authorizes training. Default limit: 1,000 files, 2 MiB per file, 256 MiB total.
 """
 from __future__ import annotations
 
@@ -22,8 +22,9 @@ REPOSITORY = "github/codeql"
 COMMIT = "d1caf2a1b4e8f0209fa7af81be129278e6dd8f56"
 REMOTE = "https://github.com/github/codeql.git"
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-MAX_FILES_HARD = 100
+MAX_FILES_HARD = 1000
 MAX_BYTES_HARD = 2 * 1024 * 1024
+MAX_TOTAL_BYTES_HARD = 256 * 1024 * 1024
 
 
 def sha256(data: bytes) -> str:
@@ -60,14 +61,17 @@ def main() -> int:
     parser.add_argument("--selection-csv", required=True, type=Path,
                         help="CSV with exact path and git_blob_sha columns")
     parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--max-files", type=int, default=25)
+    parser.add_argument("--max-files", type=int, default=1000)
     parser.add_argument("--max-bytes-per-file", type=int, default=MAX_BYTES_HARD)
+    parser.add_argument("--max-total-bytes", type=int, default=MAX_TOTAL_BYTES_HARD)
     args = parser.parse_args()
 
     if not 1 <= args.max_files <= MAX_FILES_HARD:
         raise SystemExit(f"max_files_must_be_1_to_{MAX_FILES_HARD}")
     if not 1 <= args.max_bytes_per_file <= MAX_BYTES_HARD:
         raise SystemExit(f"max_bytes_per_file_must_be_1_to_{MAX_BYTES_HARD}")
+    if not 1 <= args.max_total_bytes <= MAX_TOTAL_BYTES_HARD:
+        raise SystemExit(f"max_total_bytes_must_be_1_to_{MAX_TOTAL_BYTES_HARD}")
 
     inventory_dir = args.inventory_dir.expanduser().resolve(strict=True)
     selection_csv = args.selection_csv.expanduser().resolve(strict=True)
@@ -132,6 +136,7 @@ def main() -> int:
 
     output.mkdir(parents=True, exist_ok=True)
     acquired = []
+    total_acquired_bytes = 0
     with tempfile.TemporaryDirectory(prefix="axyron-codeql-selected-") as temp:
         work = Path(temp)
         git(["init", "-q"], work)
@@ -146,6 +151,10 @@ def main() -> int:
             data = git(["cat-file", "blob", expected_blob], work, timeout=900)
             if len(data) > args.max_bytes_per_file:
                 raise SystemExit(f"file_exceeds_size_limit:{path_text}:{len(data)}")
+            if total_acquired_bytes + len(data) > args.max_total_bytes:
+                raise SystemExit(
+                    f"selection_exceeds_total_size_limit:{total_acquired_bytes + len(data)}>{args.max_total_bytes}"
+                )
             actual_blob = git(["hash-object", "--stdin"], work, input_bytes=data).decode().strip()
             if actual_blob != expected_blob:
                 raise RuntimeError(f"git_blob_sha256_identity_mismatch:{path_text}")
@@ -154,6 +163,7 @@ def main() -> int:
             if destination.resolve().is_relative_to(output) is False:
                 raise RuntimeError(f"destination_path_escape:{path_text}")
             destination.write_bytes(data)
+            total_acquired_bytes += len(data)
             acquired.append({
                 "path": path_text,
                 "git_blob_sha": expected_blob,
@@ -175,6 +185,8 @@ def main() -> int:
         "selection_csv_sha256": sha256(selection_csv.read_bytes()),
         "acquired_file_count": len(acquired),
         "max_bytes_per_file": args.max_bytes_per_file,
+        "max_total_bytes": args.max_total_bytes,
+        "total_acquired_bytes": total_acquired_bytes,
         "files": acquired,
         "source_files_acquired_for_human_review": True,
         "file_notice_review_completed": False,
@@ -190,6 +202,7 @@ def main() -> int:
     print(json.dumps({
         "format": review_manifest["format"],
         "acquired_file_count": len(acquired),
+        "total_acquired_bytes": total_acquired_bytes,
         "selection_csv_sha256": review_manifest["selection_csv_sha256"],
         "files": acquired,
         "human_approval_created": False,
