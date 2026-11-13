@@ -60,6 +60,7 @@ def main() -> int:
         entries = []
         pending = [(tree_sha, "")]
         visited_trees = set()
+        tree_entry_count = 0
         while pending:
             current_tree, prefix = pending.pop()
             if current_tree in visited_trees:
@@ -69,6 +70,7 @@ def main() -> int:
             for record in raw.split(b"\0"):
                 if not record:
                     continue
+                tree_entry_count += 1
                 metadata, raw_name = record.split(b"\t", 1)
                 mode, obj_type, object_sha = metadata.decode("ascii").split(" ", 2)
                 name = raw_name.decode("utf-8", "surrogateescape")
@@ -109,7 +111,7 @@ def main() -> int:
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
         "tree_sha": tree_sha, "tree_truncated": False,
-        "tree_entry_count": len(visited_trees),
+        "tree_entry_count": tree_entry_count,
         "visited_tree_count": len(visited_trees),
         "inventory_scope": "ALL_TRACKED_QL_AND_QLL_FILES_FOUND_BY_COMPLETE_TREE_METADATA_WALK",
         "candidate_file_count": len(candidates),
