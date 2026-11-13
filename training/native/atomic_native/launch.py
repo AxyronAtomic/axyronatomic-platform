@@ -438,6 +438,7 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "--eval-batches", str(profile.eval_batches),
         "--checkpoint-interval", str(profile.checkpoint_interval),
         "--precision", profile.precision,
+        "--context-length", str(profile.context_length),
         "--attention-backend", profile.attention_backend,
         "--strategy", strategy,
         "--device", "cuda",
