@@ -1028,3 +1028,31 @@ The first-training runbook now includes the provider environment variables and C
 | Evaluation and HF weight publication | **0% / not started** |
 
 No GPU was provisioned, no payment or credit purchase occurred, no corpus was promoted, no training was started, and no model weights were published. The existing no-training-before-2026-12-01 and explicit spend/launch authorization gates remain in force.
+
+
+## Addendum 2026-11-13 — quantified corpus blockers from current staging audit
+
+A fresh read of `data/domain/sources.registry.json` and `data/domain/staging/initial_sources_v1/staging_readiness_audit.json` confirms the production corpus is still blocked. The registry contains **0 approved sources and 9 candidate sources**. The staging audit reports **9,301 training candidates** and **1,319 evaluation candidates**, but these are not approved training data.
+
+| Domain | Training candidates | Evaluation candidates | Minimum required | Result |
+|---|---:|---:|---:|---|
+| Software engineering | 49 | 0 | 100 train / 50 eval | BLOCKED |
+| Defensive cybersecurity | 1,779 | 0 | 100 train / 50 eval | BLOCKED |
+| Advanced reasoning | 7,473 | 1,319 | 100 train / 50 eval | Candidate coverage exists; rights approval still missing |
+
+The audit records **10620 candidate records with missing human approval** across its four inspected candidate files. It explicitly reports `ready_for_corpus_preparation=false`. Do not promote any candidate into the production corpus just to satisfy minimum counts. The missing software-engineering and cybersecurity evaluation sets must be sourced/created independently with cleared rights and must remain disjoint from training.
+
+### Current corrected progress (evidence-based)
+
+| Workstream | Progress/status |
+|---|---:|
+| Code/configuration preparation for OnlineGPU | 100% of the currently identified provider/config tasks; tests remain unexecuted |
+| First-training technical preparation | **98% estimate, unchanged** |
+| Approved production sources | **0/9 approved (0%)** |
+| Production corpus preparation | **0%** |
+| Required domain coverage | **Blocked** — software and cybersecurity eval coverage are both zero |
+| OnlineGPU real-hardware preflight | **0%** |
+| First real domain training | **0% / not started** |
+| Final evaluation and HF weight release | **0% / not started** |
+
+The existing five-step `configs/training_axyron_first_training_v1.json` remains a synthetic fixture configuration (`is_production_corpus=false`); it is not the production training launcher. The production corpus/approval-bound manifest and its independent rights-evidence verification remain required. No test was executed, no instance/volume was provisioned, no money was spent, and no training or upload occurred.
