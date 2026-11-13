@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """Create a pinned, review-only CodeQL source inventory; do not ingest training data."""
 from __future__ import annotations
-import argparse, hashlib, json, os, tempfile, urllib.request
+import argparse, hashlib, json, os, subprocess, tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPOSITORY = "github/codeql"
 COMMIT = "d1caf2a1b4e8f0209fa7af81be129278e6dd8f56"
-API = "https://api.github.com"
-RAW = "https://raw.githubusercontent.com/github/codeql/" + COMMIT
-UA = "AXYRON-ATOMIC-CodeQL-review-inventory/1.0"
+REMOTE = "https://github.com/github/codeql.git"
 
-def request_bytes(url: str, accept: str = "application/vnd.github+json") -> tuple[bytes, dict]:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
-    with urllib.request.urlopen(req, timeout=120) as response:
-        return response.read(), dict(response.headers.items())
+def git(args: list[str], cwd: Path, *, binary: bool = False) -> bytes:
+    result = subprocess.run(
+        ["git", *args], cwd=cwd, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, timeout=900, check=False
+    )
+    if result.returncode:
+        detail = result.stderr.decode("utf-8", "replace")[-2000:]
+        raise RuntimeError(f"git_command_failed:{args[0]}:{detail}")
+    return result.stdout
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -39,42 +42,36 @@ def main() -> int:
         raise SystemExit("refusing_nonempty_output_directory:" + str(out))
     out.mkdir(parents=True, exist_ok=True)
 
-    # A recursive Git Trees response can be truncated for large repositories.
-    # Walk each subtree separately; reject any individual truncated response.
-    root_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{COMMIT}")
-    root = json.loads(root_bytes)
-    if root.get("truncated") is not False:
-        raise SystemExit("root_git_tree_truncated_or_missing")
-    stack = [{"sha": root.get("sha"), "prefix": ""}]
-    visited_trees = set()
-    entries = []
-    while stack:
-        pending = stack.pop()
-        tree_sha = pending.get("sha")
-        prefix = pending.get("prefix", "")
-        visit_key = (tree_sha, prefix)
-        if not tree_sha or visit_key in visited_trees:
-            continue
-        visited_trees.add(visit_key)
-        if tree_sha == root.get("sha") and prefix == "":
-            node = root
-        else:
-            subtree_bytes, _ = request_bytes(f"{API}/repos/{REPOSITORY}/git/trees/{tree_sha}")
-            node = json.loads(subtree_bytes)
-            if node.get("truncated") is not False:
-                raise SystemExit("subtree_git_tree_truncated:" + str(tree_sha))
-        for item in node.get("tree", []):
-            item_path = item.get("path", "")
-            item_type = item.get("type")
-            if item_type == "tree":
-                stack.append({"sha": item.get("sha"), "prefix": prefix + item_path + "/"})
-            else:
-                entries.append({**item, "path": prefix + item_path})
+    # Fetch Git objects with blob filtering: commit/tree metadata only, not source files.
+    with tempfile.TemporaryDirectory(prefix="axyron-codeql-git-") as temp:
+        work = Path(temp)
+        git(["init", "-q"], work)
+        git(["remote", "add", "origin", REMOTE], work)
+        git(["fetch", "--quiet", "--no-tags", "--depth=1", "--filter=blob:none",
+             "origin", COMMIT], work)
+        head = git(["rev-parse", "FETCH_HEAD"], work).decode().strip()
+        if head != COMMIT:
+            raise RuntimeError(f"pinned_commit_mismatch:expected={COMMIT}:actual={head}")
+        tree_sha = git(["rev-parse", f"{COMMIT}^{{tree}}"], work).decode().strip()
+        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT], work)
+        entries = []
+        for record in raw.split(b"\\0"):
+            if not record:
+                continue
+            metadata, raw_path = record.split(b"\\t", 1)
+            mode, obj_type, blob_sha, size = metadata.decode("ascii").split(" ", 3)
+            path = raw_path.decode("utf-8", "surrogateescape")
+            entries.append({
+                "path": path, "mode": mode, "git_object_type": obj_type,
+                "git_blob_sha": blob_sha,
+                "bytes": None if size == "-" else int(size)
+            })
+        license_bytes = git(["show", f"{COMMIT}:LICENSE"], work)
     candidates = []
     excluded = {"test", "tests", "example", "examples", "benchmark", "benchmarks"}
     for item in entries:
-        path = item.get("path", "")
-        if item.get("type") != "blob" or not path.endswith((".ql", ".qll")):
+        path = item["path"]
+        if item["git_object_type"] != "blob" or not path.endswith((".ql", ".qll")):
             continue
         parts = path.lower().split("/")
         in_core_tree = "ql" in parts and any(p in {"src", "lib"} for p in parts)
@@ -82,25 +79,21 @@ def main() -> int:
         if any(p in excluded for p in parts):
             category = "TEST_OR_EXAMPLE_EXCLUDED_PENDING_SEPARATE_REVIEW"
         candidates.append({
-            "path": path, "git_blob_sha": item.get("sha"), "bytes": item.get("size"),
+            "path": path, "git_blob_sha": item["git_blob_sha"], "bytes": item["bytes"],
             "category": category, "human_review_required": True,
             "training_eligible": False
         })
     candidates.sort(key=lambda x: x["path"])
-
-    license_bytes, headers = request_bytes(f"{RAW}/LICENSE", "text/plain")
     if not license_bytes.strip():
         raise SystemExit("empty_license_file")
-    license_path = out / "LICENSE"
-    atomic_write(license_path, license_bytes)
+    atomic_write(out / "LICENSE", license_bytes)
     inventory = {
         "format": "axyron-codeql-pinned-file-inventory-v1",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "purpose": "REVIEW_ONLY_NO_SOURCE_CODE_DOWNLOAD_NO_TRAINING_INGESTION",
         "repository": REPOSITORY, "commit_sha": COMMIT,
-        "tree_sha": root.get("sha"), "tree_truncated": False,
+        "tree_sha": tree_sha, "tree_truncated": False,
         "tree_entry_count": len(entries),
-        "subtree_count": len(visited_trees),
         "candidate_file_count": len(candidates),
         "category_counts": {
             name: sum(1 for x in candidates if x["category"] == name)
@@ -109,7 +102,7 @@ def main() -> int:
         "license": {
             "path": "LICENSE", "bytes": len(license_bytes),
             "sha256": sha256(license_bytes),
-            "source_url": f"{RAW}/LICENSE"
+            "source_url": f"https://github.com/{REPOSITORY}/blob/{COMMIT}/LICENSE"
         },
         "files": candidates,
         "all_human_review_required": True,
@@ -118,17 +111,19 @@ def main() -> int:
         "training_authorized": False,
         "corpus_modified": False,
         "limitations": [
+            "Git blob filtering is requested; no query/library source file contents are checked out.",
             "A repository-level MIT statement is not proof that every file or dependency is covered.",
-            "The inventory does not fetch source files, inspect file headers, resolve vendored code, or establish legal eligibility.",
+            "The inventory does not inspect file headers, resolve vendored code, or establish legal eligibility.",
             "Review LICENSE and each candidate file, including notices and provenance, before any later acquisition.",
             "CodeQL CLI and engine are separately licensed and are not included."
         ]
     }
-    payload = (json.dumps(inventory, ensure_ascii=False, indent=2) + "\n").encode()
+    payload = (json.dumps(inventory, ensure_ascii=False, indent=2) + "\\n").encode()
     atomic_write(out / "codeql_file_inventory.json", payload)
     manifest = {
         "format": "axyron-codeql-review-snapshot-manifest-v1",
         "repository": REPOSITORY, "commit_sha": COMMIT,
+        "tree_sha": tree_sha,
         "inventory_sha256": sha256(payload),
         "license_sha256": sha256(license_bytes),
         "candidate_file_count": len(candidates),
@@ -136,7 +131,7 @@ def main() -> int:
         "corpus_modified": False,
         "decision": "PINNED_FILE_INVENTORY_CREATED_NOT_APPROVED"
     }
-    atomic_write(out / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
+    atomic_write(out / "manifest.json", (json.dumps(manifest, indent=2) + "\\n").encode())
     print(json.dumps(manifest, indent=2))
     return 0
 
