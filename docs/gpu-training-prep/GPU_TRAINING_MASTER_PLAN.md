@@ -1,3 +1,5 @@
+> **ACTUALIZACIÓN VIGENTE 2026-11-13:** Google Colab T4 queda retirado; el único proveedor GPU previsto para el primer entrenamiento es OnlineGPU (consola + SSH, volumen persistente `/mnt/vol`). El perfil inicial vigente es `first_training_moe`, MoE nativo desde cero; no usar `small_model` denso ni notebooks T4. Destino Hugging Face: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. La ejecución sigue bloqueada por 0 fuentes aprobadas, corpus real no verificado y GPU física no medida. Ver [ONLINEGPU_FIRST_TRAINING_RUNBOOK.md](ONLINEGPU_FIRST_TRAINING_RUNBOOK.md) y [GPU_TRAINING_RUNBOOK.md](GPU_TRAINING_RUNBOOK.md). Esta nota prevalece sobre cualquier referencia histórica posterior dentro de este documento.
+
 # AXYRON ATOMIC — Plan maestro de entrenamiento en GPU
 
 **Estado:** infraestructura implementada y probada en CPU (290 tests); streaming de corpus y preflight obligatorio integrados; entrenamiento real **no ejecutado**.
