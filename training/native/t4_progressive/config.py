@@ -10,7 +10,7 @@ AUDITED_ENGINE_COMMIT = "7046540c3c3194d42cb7fb4c4c13b7f68e5c7e20"
 MERGE_COMMIT_PR16 = "c6e8009724eded2cb96c709bb6256b64eb43860e"
 MODEL_NAME = "AXYRON ATOMIC — Autonomous Evolution Engine"
 EVOLUTION_ENGINE_NAME = MODEL_NAME
-MODEL_ID = "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine"
+MODEL_ID = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE"
 HF_REPO_ID = MODEL_ID
 
 # Progressive ladder: each entry is an independent native experiment (random init).
@@ -48,7 +48,7 @@ DEFAULT_PROGRESSIVE_LADDER = [
 
 def default_plan(publish_enabled: bool = False) -> dict:
     return {
-        "plan_version": "t4-progressive-v1",
+        "plan_version": "onlinegpu-progressive-v1",
         "audited_engine_commit": AUDITED_ENGINE_COMMIT,
         "merge_commit_pr16": MERGE_COMMIT_PR16,
         "model_name": MODEL_NAME,
@@ -58,7 +58,7 @@ def default_plan(publish_enabled: bool = False) -> dict:
         "notes": [
             "Progressive ladder selects larger configs only after measured success and VRAM headroom checks.",
             "Estimates are planning proxies, not measured peak VRAM.",
-            "Do not claim 10B is fully trainable on a 16 GB T4; determine max viable by real measured runs.",
+            "Do not infer model-size feasibility from a provider GPU label; determine the viable profile by a real measured OnlineGPU preflight.",
             "Different architecture sizes are independent random-init experiments unless weight-growth is explicitly implemented and verified.",
             "No pretrained weights, external tokenizers, teachers, distillation, adapters, or ATOMIC 1.1 assets.",
             "test split is never used for training or parameter selection.",
@@ -69,7 +69,10 @@ def default_plan(publish_enabled: bool = False) -> dict:
             "operator_release_approved": False,
         },
         "safety": {
-            "require_t4": True,
+            "require_onlinegpu": True,
+            "provider": "onlinegpu",
+            "initial_tier": "ondemand",
+            "persistent_volume_mount": "/mnt/vol",
             "stop_on_oom_or_memory_failure": True,
             "stop_on_non_finite_loss": True,
             "allow_memory_override": False,
@@ -85,7 +88,7 @@ def default_plan(publish_enabled: bool = False) -> dict:
             "never_overwrite_existing_versions": True,
             "no_per_step_upload": True,
             "require_integrity_and_lineage": True,
-            "token_source": "COLAB_SECRETS_OR_ENV_ONLY",
+            "token_source": "ENV_OR_PROVIDER_SECRET_STORE_ONLY",
         },
         "ladder": deepcopy(DEFAULT_PROGRESSIVE_LADDER),
     }
