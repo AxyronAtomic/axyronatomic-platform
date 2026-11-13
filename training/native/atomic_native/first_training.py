@@ -1,8 +1,10 @@
-"""Explicit, reproducible entry point for AXYRON FIRST TRAINING V1.
+"""Legacy fixture-validation runner for AXYRON FIRST TRAINING V1.
 
-Default behavior is a read-only plan. Training starts only with --execute.
-This runner is restricted to the small synthetic repository fixture; it is not
-the production pretraining launcher and never provisions or pays for hardware.
+This module accepts only the small synthetic repository fixture and is NOT the
+production corpus trainer. It must not be used for the first real training run.
+For real, source-approved data use ``atomic_native.train_cli`` after the
+OnlineGPU hardware, corpus, tokenizer, and owner-authorization gates pass.
+No provider resources are provisioned here.
 """
 from __future__ import annotations
 
