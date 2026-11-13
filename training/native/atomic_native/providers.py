@@ -198,10 +198,11 @@ def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str]
     )
     if tier not in ("ondemand", "spot"):
         raise ValueError("invalid_onlinegpu_tier")
-    if not gpu_type or gpu_memory_gib <= 0 or not math.isfinite(float(gpu_memory_gib)):
+    if (not gpu_type or gpu_memory_gib <= 0 or not math.isfinite(float(gpu_memory_gib))
+            or not isinstance(gpu_count, int) or isinstance(gpu_count, bool) or gpu_count < 1):
         raise ValueError("invalid_onlinegpu_gpu_spec")
-    if not volume_mount.startswith("/") or volume_mount == "/":
-        raise ValueError("onlinegpu_persistent_volume_mount_must_be_absolute_subpath")
+    if volume_mount != "/mnt/vol":
+        raise ValueError("onlinegpu_persistent_volume_mount_must_be_/mnt/vol")
     base.update({
         "provider": "onlinegpu",
         "api_integration": "manual_console_and_ssh_no_api_calls",
