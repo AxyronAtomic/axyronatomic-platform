@@ -1,0 +1,329 @@
+{
+  "blocked_sources": {
+    "code-security-vulnerability-dataset": {
+      "blocker": "UPSTREAM_RIGHTS_UNRESOLVED",
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      }
+    },
+    "cyberset-code-filtered": {
+      "blocker": "MIXED_PER_ROW_FILTER_AND_CLEARANCE_REQUIRED",
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      }
+    },
+    "pysecpatch-72k": {
+      "blocker": "GATED_TERMS_OWNER_ACCEPTANCE_REQUIRED",
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      }
+    }
+  },
+  "format": "axyron-phase4-owner-decision-matrix-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "no_owner_state_changed": true,
+  "sources": {
+    "cisa-kev": {
+      "blockers_remaining": [],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": true
+      },
+      "domain": "cybersecurity_defensive",
+      "immutable_version": {
+        "catalogVersion": "2026.11.10",
+        "count_declared": 1779,
+        "dateReleased": "2026-11-10T19:03:29.8375Z",
+        "feed_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+        "note": "Identificador inmutable verificable localmente por SHA-256 del JSON exacto descargado + catalogVersion/dateReleased; no se afirma inmutabilidad remota futura de la URL.",
+        "staged_at_utc": "2026-11-12T22:36:19.574556+00:00",
+        "type": "official_json_snapshot_catalog_version"
+      },
+      "license": "CC0-1.0 (public domain dedication/waiver per CISA KEV license)",
+      "obligations": {
+        "attribution": "No hay requisito legal de atribución bajo CC0, pero se debe retener procedencia/trazabilidad (fuente CISA, snapshot, hashes) y no usar sellos/logos como endorsement.",
+        "commercial": "CC0 1.0 permite uso comercial/reutilización del material cubierto en la medida permitida; no implica endorsement CISA/DHS; contenido enlazado de terceros no cubierto.",
+        "redistribution": "Sin restricción de redistribución declarada para datos KEV cubiertos; no redistribuir contenido de terceros enlazado como autorizado por CISA."
+      },
+      "owner_authorization_required": [
+        "Aprobar snapshot oficial exacto (URL, catalogVersion/dateReleased, SHA-256 de archivos) y alcance KEV-only.",
+        "Confirmar retención de procedencia y no uso de sellos/logos/endorsement.",
+        "Registrar referencia explícita de autorización del propietario (record:...).",
+        "Confirmar que incorporación/training/tokenizer solo ocurrirá tras autorización completa y manifiesto aprobado."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 95,
+        "verification": 100
+      },
+      "priority": 1,
+      "risks_remaining": [
+        "Contenido es metadatos, no código seguro/mitigaciones completas.",
+        "Posible deriva de esquema en futuras versiones (snapshot actual fijado por hash).",
+        "Uso sin autorización del propietario no permitido."
+      ],
+      "specialty": "Ciberseguridad defensiva (priorización/vulnerabilidades explotadas conocidas, metadatos defensivos). No sustituye ejemplos de código seguro ni mitigaciones expertas.",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/cisa-kev.verification.json",
+      "what_to_use": "Registros defensivos del catálogo KEV de CISA (CVE, vendor/product, vulnerabilidad, fechas, acción requerida, estado ransomware, notas/CWEs según campos disponibles) derivados exclusivamente del snapshot oficial JSON fijado."
+    },
+    "github-codeql-query-source": {
+      "blockers_remaining": [
+        "complete_non_truncated_file_inventory_missing",
+        "file_level_notice_review_missing",
+        "scope_filtering_not_materialized",
+        "owner_authorization_reference_missing"
+      ],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      },
+      "domain": "cybersecurity_defensive",
+      "immutable_version": {
+        "commit": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+        "note": "Commit fijado; inventario remoto recursivo consultado pero truncado por API (no completo).",
+        "repository": "https://github.com/github/codeql",
+        "tree_api_url": "https://api.github.com/repos/github/codeql/git/trees/d23bbc4ea27bef2931b40b27158be4aca7694534?recursive=1",
+        "type": "git_commit_pinned"
+      },
+      "license": "MIT (código en el repositorio, según LICENSE/README)",
+      "obligations": {
+        "attribution": "Retener aviso de copyright/licencia MIT y cualquier aviso de terceros presente en archivos incluidos.",
+        "commercial": "MIT permite uso comercial en general con retención de copyright y aviso de licencia; no aplica a componentes excluidos o con términos separados.",
+        "redistribution": "Sin restricción general evidenciada para código MIT in-scope; componentes excluidos/terceros/CLI-engine no autorizados."
+      },
+      "owner_authorization_required": [
+        "Aprobar inventario completo in-scope en commit fijado (no truncado) y política de exclusiones.",
+        "Confirmar retención de avisos MIT/terceros.",
+        "Registrar referencia explícita de autorización del propietario."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 60,
+        "verification": 62
+      },
+      "priority": 6,
+      "risks_remaining": [
+        "Árbol recursivo de API truncado: inventario completo pendiente.",
+        "Alcance grande y requiere filtrado estricto de rutas/componentes.",
+        "Posibles avisos de terceros por archivo.",
+        "Sin autorización del propietario."
+      ],
+      "specialty": "Ciberseguridad defensiva / ingeniería de seguridad (consultas y patrones de análisis CodeQL).",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/github-codeql-query-source.verification.json",
+      "what_to_use": "Archivos fuente first-party de consultas/librerías CodeQL (.ql/.qll) en alcance permitido del repositorio github/codeql, en commit fijado, excluyendo CLI/engine, vendor/third-party, tests/fixtures, docs/examples generados y cualquier ruta con avisos separados hasta revisión individual."
+    },
+    "go-official-docs-examples": {
+      "blockers_remaining": [
+        "no_staged_content_snapshot",
+        "file_level_inventory_and_hashes_missing",
+        "license_assignment_per_file_missing",
+        "owner_authorization_reference_missing"
+      ],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      },
+      "domain": "software_engineering",
+      "immutable_version": {
+        "go_repo_observed_pin": {
+          "commit": "b5ccd001b9db757f219372a304857cd0ae8deff7",
+          "ref": "refs/heads/master",
+          "repo": "https://go.googlesource.com/go"
+        },
+        "note": "Pin de commit observado en metadatos previos; no existe snapshot local staged ni inventario file-level descargado. Se requiere fijar snapshot/commit exacto aprobado y hashes de archivos seleccionados antes de incorporación.",
+        "type": "metadata_pins_observed_no_staged_snapshot",
+        "website_snapshot": null
+      },
+      "license": "CC BY 4.0 para contenidos del sitio; código bajo licencia tipo BSD (según página de copyright oficial), excepto donde se indique lo contrario",
+      "obligations": {
+        "attribution": "CC BY 4.0 requiere atribución para prosa; BSD-style requiere retención de aviso de copyright/licencia para código. Debe registrarse plan de atribución por archivo incorporado.",
+        "commercial": "CC BY 4.0 y BSD-style permiten uso comercial en general con cumplimiento de atribución/avisos según corresponda y dentro del alcance first-party verificado; no aplica a material excluido/terceros.",
+        "redistribution": "Sin restricción general evidenciada para material first-party en alcance; terceros/logos/activos con avisos separados excluidos hasta clearance."
+      },
+      "owner_authorization_required": [
+        "Aprobar snapshot/commit exacto y lista file-level de materiales seleccionados.",
+        "Aprobar clasificación de licencia por archivo y plan de atribución/avisos.",
+        "Confirmar exclusión de terceros/activos no autorizados.",
+        "Registrar referencia explícita de autorización del propietario."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 60,
+        "verification": 55
+      },
+      "priority": 4,
+      "risks_remaining": [
+        "No hay snapshot ni inventario de archivos de contenido.",
+        "Mezcla de licencias por tipo de archivo requiere tracking per-file.",
+        "Riesgo de incluir terceros/activos no cubiertos si no se filtra.",
+        "Sin autorización del propietario."
+      ],
+      "specialty": "Ingeniería de software (Go, documentación y ejemplos oficiales).",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/go-official-docs-examples.verification.json",
+      "what_to_use": "Material first-party oficial de documentación Go (prosa y ejemplos de código) únicamente dentro de alcance con licencia clara por archivo (CC BY 4.0 para prosa del sitio/copyright aplicable, BSD-style para código según declaraciones oficiales), excluyendo terceros/assets no autorizados."
+    },
+    "openai-gsm8k": {
+      "blockers_remaining": [
+        "owner_authorization_reference_missing"
+      ],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": true
+      },
+      "domain": "reasoning",
+      "immutable_version": {
+        "config": "main",
+        "dataset": "openai/gsm8k",
+        "evidence": "Revisión fijada en provenance de registros staged y README obtenido de la revisión fijada.",
+        "revision": "740312add88f781978c0658806c59bc2815b9866",
+        "splits": {
+          "test_eval_only": {
+            "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+            "records": 1319
+          },
+          "train": {
+            "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+            "records": 7473
+          }
+        },
+        "type": "dataset_revision_pinned"
+      },
+      "license": "MIT (declarada en dataset card/README)",
+      "obligations": {
+        "attribution": "Preservar aviso MIT/copyright y retener cita/procedencia de la revisión fijada.",
+        "commercial": "MIT generalmente permite uso comercial sujeto a preservación de aviso de copyright y licencia.",
+        "redistribution": "Sin restricciones adicionales evidenciadas más allá de términos MIT; mantener controles anti-contaminación de evaluación."
+      },
+      "owner_authorization_required": [
+        "Aprobar revisión fijada y plan de splits (train para entrenamiento/tokenizer si autorizado; test solo evaluación).",
+        "Aceptar limitaciones de cobertura.",
+        "Registrar referencia explícita de autorización del propietario y retención de aviso/cita MIT."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 95,
+        "verification": 98
+      },
+      "priority": 3,
+      "risks_remaining": [
+        "Riesgo de contaminación si test se usa en entrenamiento/tokenizer (mitigado por separación y gates).",
+        "Cobertura de dominio estrecha.",
+        "Sin autorización del propietario."
+      ],
+      "specialty": "Razonamiento matemático (grado escolar), línea base de razonamiento; cobertura estrecha.",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/openai-gsm8k.verification.json",
+      "what_to_use": "Configuración principal GSM8K: split train solo para entrenamiento/tokenizer si es aprobado; split test reservado exclusivamente para evaluación (nunca entrenamiento/tokenizer)."
+    },
+    "python-docs-examples": {
+      "blockers_remaining": [
+        "owner_authorization_reference_missing",
+        "third_party_notice_file_level_review_not_exhaustive_beyond_staged_scope"
+      ],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": true
+      },
+      "domain": "software_engineering",
+      "immutable_version": {
+        "commit": "78a70f862e3b7f28c62bd9352af83920678f399a",
+        "evidence": "Procedencia registrada en acquisition_manifest/staged records; Doc/license.rst obtenido del commit fijado.",
+        "path_scope": "Doc/**/*.rst (solo ejemplos de código en alcance licenciado)",
+        "repository": "https://github.com/python/cpython",
+        "type": "git_commit_pinned"
+      },
+      "license": null,
+      "obligations": {
+        "attribution": "Retener avisos de copyright/licencia PSF aplicables y procedencia (commit/ruta/líneas). Conservar referencia a Doc/license.rst del commit fijado.",
+        "commercial": "0BSD permite uso comercial sin atribución; PSF-2.0 es permisiva para el alcance aplicable, sujeta a conservación de avisos/licencia según corresponda. Uso comercial del subconjunto incorporable solo tras verificación de alcance por archivo y autorización del propietario.",
+        "redistribution": "Sin restricción general declarada para ejemplos en alcance; no redistribuir material fuera de alcance, de terceros o con avisos no revisados."
+      },
+      "owner_authorization_required": [
+        "Aprobar commit fijado 78a70f862e3b7f28c62bd9352af83920678f399a y alcance exacto (solo ejemplos en Doc con licencia aplicable).",
+        "Aceptar exclusión de material de terceros/no claro y conservar avisos/procedencia.",
+        "Registrar referencia explícita de autorización del propietario.",
+        "Autorizar explícitamente cualquier ampliación de extracción más allá del candidato staged inventariado."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 90,
+        "verification": 92
+      },
+      "priority": 2,
+      "risks_remaining": [
+        "Cobertura pequeña (49 registros / 17 archivos).",
+        "Posibles avisos de terceros en archivos fuente no detectados sin revisión archivo-completo en commit fijado.",
+        "No debe asumirse licencia uniforme para todo el repositorio Doc.",
+        "Sin autorización del propietario."
+      ],
+      "specialty": "Ingeniería de software (Python, ejemplos oficiales de documentación).",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/python-docs-examples.verification.json",
+      "what_to_use": "Ejemplos/recetas de código Python de la documentación oficial CPython (Doc) dentro del alcance documentado (ejemplos de código en documentación desde Python 3.8.6 en adelante), limitados a los archivos/fragmentos inventariados en el candidato staged y con procedencia por commit fijado."
+    },
+    "rust-book-official": {
+      "blockers_remaining": [
+        "no_staged_content_snapshot",
+        "file_level_inventory_and_hashes_missing",
+        "third_party_asset_review_missing",
+        "owner_authorization_reference_missing"
+      ],
+      "decision_state": {
+        "AUTHORIZED_FOR_INCORPORATION": false,
+        "LEGAL_READY": false,
+        "OWNER_APPROVAL_PENDING": true,
+        "TECHNICAL_READY": false
+      },
+      "domain": "software_engineering",
+      "immutable_version": {
+        "commit": "2771df165f092a4fbb9f46b5b2e7450f19010adb",
+        "note": "Commit fijado disponible como evidencia de metadatos/pins; no hay snapshot de contenido staged ni inventario file-level de archivos seleccionados.",
+        "ref_observed": "main",
+        "repository": "https://github.com/rust-lang/book",
+        "type": "git_commit_pinned"
+      },
+      "license": "Apache-2.0 OR MIT (declaración del repositorio)",
+      "obligations": {
+        "attribution": "Retener avisos de copyright/licencia aplicables (MIT y/o Apache-2.0) y contexto de COPYRIGHT/NOTICE relevante para archivos incluidos.",
+        "commercial": "Apache-2.0 y MIT permiten uso comercial en general, sujetos a retención de avisos/licencia aplicables y condiciones (NOTICE/copyright según corresponda).",
+        "redistribution": "Sin restricción general evidenciada para material licenciado del repositorio; activos/terceros con licencia separada excluidos hasta clearance."
+      },
+      "owner_authorization_required": [
+        "Aprobar commit fijado y lista file-level de archivos/activos incluidos/excluidos.",
+        "Elegir/registrar enfoque de retención de avisos para licencia dual.",
+        "Registrar referencia explícita de autorización del propietario."
+      ],
+      "percent_complete": {
+        "incorporation_readiness": 0,
+        "owner_decision_readiness": 65,
+        "verification": 60
+      },
+      "priority": 4,
+      "risks_remaining": [
+        "No hay snapshot ni inventario de contenido.",
+        "Revisión de terceros/activos pendiente por archivo.",
+        "Sin autorización del propietario."
+      ],
+      "specialty": "Ingeniería de software (Rust, documentación/libro oficial).",
+      "verification_artifact": "data/domain/corpus_real/inventories/phase4/rust-book-official.verification.json",
+      "what_to_use": "Contenido first-party del libro oficial de Rust (rust-lang/book) en commit fijado, bajo declaración dual Apache-2.0 OR MIT a nivel de repositorio, excluyendo material de terceros/activos no autorizados hasta revisión individual."
+    }
+  }
+}

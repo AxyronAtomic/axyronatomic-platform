@@ -1,0 +1,109 @@
+{
+  "attribution_obligations": "Preservar aviso MIT/copyright y retener cita/procedencia de la revisión fijada.",
+  "blockers_remaining": [
+    "owner_authorization_reference_missing"
+  ],
+  "commercial_conditions": "MIT generalmente permite uso comercial sujeto a preservación de aviso de copyright y licencia.",
+  "decision_state": {
+    "AUTHORIZED_FOR_INCORPORATION": false,
+    "LEGAL_READY": false,
+    "OWNER_APPROVAL_PENDING": true,
+    "TECHNICAL_READY": true
+  },
+  "domain": "reasoning",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "immutable_version": {
+    "config": "main",
+    "dataset": "openai/gsm8k",
+    "evidence": "Revisión fijada en provenance de registros staged y README obtenido de la revisión fijada.",
+    "revision": "740312add88f781978c0658806c59bc2815b9866",
+    "splits": {
+      "test_eval_only": {
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+        "records": 1319
+      },
+      "train": {
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "records": 7473
+      }
+    },
+    "type": "dataset_revision_pinned"
+  },
+  "inventory_complete": {
+    "files": [
+      "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+      "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"
+    ],
+    "split_separation": "test_eval_only aislado; no entra en train/tokenizer.",
+    "status": "COMPLETE_FOR_STAGED_SPLIT_SNAPSHOT",
+    "test_eval_records": 1319,
+    "train_records": 7473
+  },
+  "license_exact_per_file": [
+    {
+      "bytes": 7935,
+      "evidence_url": "https://huggingface.co/datasets/openai/gsm8k/raw/740312add88f781978c0658806c59bc2815b9866/README.md",
+      "license": "MIT (declarada en dataset card/README)",
+      "path": "README.md@gsm8k_revision",
+      "role": "license_evidence",
+      "sha256": "a17e882503578c9e324560630e31017617714ee025c87cf4fea6fd916895f3c1"
+    },
+    {
+      "license": "MIT per dataset card/revision evidence; NOT APPROVED",
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+      "role": "candidate_train_only_if_approved",
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c"
+    },
+    {
+      "license": "MIT per dataset card/revision evidence; NOT APPROVED",
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+      "role": "candidate_eval_only_never_train",
+      "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6"
+    }
+  ],
+  "official_provenance": "OpenAI GSM8K (distribución oficial GitHub/HF), revisión fijada.",
+  "owner_authorization_required": [
+    "Aprobar revisión fijada y plan de splits (train para entrenamiento/tokenizer si autorizado; test solo evaluación).",
+    "Aceptar limitaciones de cobertura.",
+    "Registrar referencia explícita de autorización del propietario y retención de aviso/cita MIT."
+  ],
+  "percent_complete": {
+    "incorporation_readiness": 0,
+    "owner_decision_readiness": 95,
+    "verification": 98
+  },
+  "priority": 3,
+  "redistribution_restrictions": "Sin restricciones adicionales evidenciadas más allá de términos MIT; mantener controles anti-contaminación de evaluación.",
+  "risks_remaining": [
+    "Riesgo de contaminación si test se usa en entrenamiento/tokenizer (mitigado por separación y gates).",
+    "Cobertura de dominio estrecha.",
+    "Sin autorización del propietario."
+  ],
+  "sha256": [
+    {
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+      "records": 7473,
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "size_bytes": 7439254
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+      "records": 1319,
+      "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "size_bytes": 1333877
+    },
+    {
+      "path": "README.md@740312add88f781978c0658806c59bc2815b9866",
+      "sha256": "a17e882503578c9e324560630e31017617714ee025c87cf4fea6fd916895f3c1",
+      "size_bytes": 7935,
+      "type": "license_evidence"
+    }
+  ],
+  "source_id": "openai-gsm8k",
+  "specialty": "Razonamiento matemático (grado escolar), línea base de razonamiento; cobertura estrecha.",
+  "third_party_notices": [
+    "No se evidencian componentes de terceros en metadatos revisados; conservar aviso/copyright MIT y cita/procedencia según distribución oficial."
+  ],
+  "training_use_compatibility": "Compatible en principio para entrenamiento de razonamiento base usando solo train, con test reservado para evaluación. Cobertura estrecha (matemáticas de grado escolar), no corpus avanzado completo.",
+  "what_to_use": "Configuración principal GSM8K: split train solo para entrenamiento/tokenizer si es aprobado; split test reservado exclusivamente para evaluación (nunca entrenamiento/tokenizer)."
+}

@@ -1,0 +1,100 @@
+{
+  "attribution_obligations": "No hay requisito legal de atribución bajo CC0, pero se debe retener procedencia/trazabilidad (fuente CISA, snapshot, hashes) y no usar sellos/logos como endorsement.",
+  "blockers_remaining": [],
+  "commercial_conditions": "CC0 1.0 permite uso comercial/reutilización del material cubierto en la medida permitida; no implica endorsement CISA/DHS; contenido enlazado de terceros no cubierto.",
+  "decision_state": {
+    "AUTHORIZED_FOR_INCORPORATION": false,
+    "LEGAL_READY": false,
+    "OWNER_APPROVAL_PENDING": true,
+    "TECHNICAL_READY": true
+  },
+  "domain": "cybersecurity_defensive",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "immutable_version": {
+    "catalogVersion": "2026.11.10",
+    "count_declared": 1779,
+    "dateReleased": "2026-11-10T19:03:29.8375Z",
+    "feed_url": "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+    "note": "Identificador inmutable verificable localmente por SHA-256 del JSON exacto descargado + catalogVersion/dateReleased; no se afirma inmutabilidad remota futura de la URL.",
+    "staged_at_utc": "2026-11-12T22:36:19.574556+00:00",
+    "type": "official_json_snapshot_catalog_version"
+  },
+  "inventory_complete": {
+    "coverage": "Inventario completo del snapshot local staged y del JSONL derivado; no se reclaman archivos fuera del snapshot.",
+    "fields_observed_sample": [
+      "cveID",
+      "vendorProject",
+      "product",
+      "vulnerabilityName",
+      "dateAdded",
+      "shortDescription",
+      "requiredAction",
+      "dueDate",
+      "knownRansomwareCampaignUse",
+      "forensicTriage",
+      "notes",
+      "cwes"
+    ],
+    "files": 2,
+    "records": 1779,
+    "status": "COMPLETE_FOR_STAGED_SNAPSHOT"
+  },
+  "license_exact_per_file": [
+    {
+      "evidence_bytes": 7592,
+      "evidence_sha256": "b0067899536bce972ba5116151e51e10fac9b1e066a8993e2193a9eb9a1791af",
+      "evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+      "license": "CC0-1.0 (public domain dedication/waiver per CISA KEV license)",
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "role": "raw_official_snapshot",
+      "scope": "Datos del catálogo KEV en el snapshot; enlaces de terceros, sellos/logos CISA/DHS excluidos como material licenciado."
+    },
+    {
+      "derivation": "Transformación local a JSONL candidato (staging), misma procedencia/snapshot.",
+      "license": "Derivado de snapshot CC0-1.0 CISA KEV; no aprobado",
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+      "role": "candidate_records_derived"
+    }
+  ],
+  "official_provenance": "CISA Known Exploited Vulnerabilities Catalog (feed oficial JSON) y licencia oficial KEV.",
+  "owner_authorization_required": [
+    "Aprobar snapshot oficial exacto (URL, catalogVersion/dateReleased, SHA-256 de archivos) y alcance KEV-only.",
+    "Confirmar retención de procedencia y no uso de sellos/logos/endorsement.",
+    "Registrar referencia explícita de autorización del propietario (record:...).",
+    "Confirmar que incorporación/training/tokenizer solo ocurrirá tras autorización completa y manifiesto aprobado."
+  ],
+  "percent_complete": {
+    "incorporation_readiness": 0,
+    "owner_decision_readiness": 95,
+    "verification": 100
+  },
+  "priority": 1,
+  "redistribution_restrictions": "Sin restricción de redistribución declarada para datos KEV cubiertos; no redistribuir contenido de terceros enlazado como autorizado por CISA.",
+  "risks_remaining": [
+    "Contenido es metadatos, no código seguro/mitigaciones completas.",
+    "Posible deriva de esquema en futuras versiones (snapshot actual fijado por hash).",
+    "Uso sin autorización del propietario no permitido."
+  ],
+  "sha256": [
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "records_declared": 1779,
+      "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "size_bytes": 1850831
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+      "records": 1779,
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "size_bytes": 2082809
+    }
+  ],
+  "source_id": "cisa-kev",
+  "specialty": "Ciberseguridad defensiva (priorización/vulnerabilidades explotadas conocidas, metadatos defensivos). No sustituye ejemplos de código seguro ni mitigaciones expertas.",
+  "third_party_notices": [
+    "Registros pueden contener URLs/referencias de terceros bajo términos de terceros (no incluidos como payload licenciado CISA).",
+    "Sellos/logos CISA/DHS no autorizados por la licencia como endorsement."
+  ],
+  "training_use_compatibility": "Compatible en principio para metadatos defensivos si el propietario aprueba; requiere mantener scope defensivo, excluir third-party payload no cubierto y no mezclar con evaluación. No cubre por sí solo corpus completo de especialidades.",
+  "what_to_use": "Registros defensivos del catálogo KEV de CISA (CVE, vendor/product, vulnerabilidad, fechas, acción requerida, estado ransomware, notas/CWEs según campos disponibles) derivados exclusivamente del snapshot oficial JSON fijado."
+}

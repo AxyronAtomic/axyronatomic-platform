@@ -1,0 +1,30 @@
+{
+  "acquisition_pipeline_mode": "BLOCKED_NO_DOWNLOAD_NO_INCORPORATION",
+  "approved_sources_in_registry": 0,
+  "authorized_sources_count": 0,
+  "corpus_incorporation_allowed": false,
+  "definitive_tokenizer_built": false,
+  "format": "axyron-phase4-readiness-manifest-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "owner_authorization_status_path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+  "owner_decision_matrix": "data/domain/reviews/owner_decisions/phase4/PHASE4_OWNER_DECISION_MATRIX.md",
+  "post_approval_build_requirements": [
+    "all 6 authorization states true per source in status file",
+    "explicit owner authorization reference recorded",
+    "snapshot verified and hashes match",
+    "file-level/license/third-party inventory complete for selected files",
+    "train/validation/test manifest approved and verified",
+    "tokenizer built only from approved train split with vocab 8192 and gates PASS"
+  ],
+  "priority_sources": [
+    "cisa-kev",
+    "python-docs-examples",
+    "openai-gsm8k",
+    "go-official-docs-examples",
+    "rust-book-official",
+    "github-codeql-query-source"
+  ],
+  "tokenizer_train_only": true,
+  "tokenizer_vocab_target": 8192,
+  "training_allowed": false
+}
