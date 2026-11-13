@@ -1,0 +1,183 @@
+{
+  "authorization_status_snapshot_pre": {
+    "cisa-kev": {
+      "incorporation_authorized": false,
+      "owner_authorization": true,
+      "snapshot_verified": true
+    },
+    "code-security-vulnerability-dataset": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "cyberset-code-filtered": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "github-codeql-query-source": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "go-official-docs-examples": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "openai-gsm8k": {
+      "incorporation_authorized": false,
+      "owner_authorization": true,
+      "snapshot_verified": true
+    },
+    "pysecpatch-72k": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "python-docs-examples": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    },
+    "rust-book-official": {
+      "incorporation_authorized": false,
+      "owner_authorization": false,
+      "snapshot_verified": false
+    }
+  },
+  "decision_date": "2026-11-13",
+  "decisions": [
+    {
+      "authorized_files_records": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+          "records_declared": 1779,
+          "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea"
+        },
+        {
+          "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+          "records": 1779,
+          "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3"
+        }
+      ],
+      "decision": "GRANT",
+      "independent": true,
+      "license": "CC0-1.0",
+      "request": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_request.json",
+      "scope_exclusions": [
+        "Metadatos defensivos KEV únicamente",
+        "Excluir payload/enlaces terceros",
+        "No endorsement CISA/DHS",
+        "Sin ampliación de alcance"
+      ],
+      "snapshot": {
+        "catalogVersion": "2026.11.10",
+        "count": 1779,
+        "dateReleased": "2026-11-10T19:03:29.8375Z"
+      },
+      "source_id": "cisa-kev",
+      "state_transition": {
+        "performed": {
+          "incorporation_authorized": false,
+          "owner_authorization": false,
+          "snapshot_verified": false
+        },
+        "reason": "Mecanismo existente (incorporation_authorization.py) valida únicamente y no realiza transición auditada de estados sin ejecución; source_authorization.set_state no constituye transición auditada específica de incorporación prevista. No se editaron estados directamente para simular autorización validada.",
+        "requested": {
+          "incorporation_authorized": true,
+          "owner_authorization": true,
+          "snapshot_verified": true
+        },
+        "status": "PENDING_AUDITED_TRANSITION"
+      },
+      "validation": {
+        "blockers": [],
+        "execution_allowed": false,
+        "grant_eligible": true,
+        "state_change_applied": false
+      },
+      "validation_result_file": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json"
+    },
+    {
+      "authorized_files_records": [
+        {
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "records": 7473,
+          "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "use": "train_pool_only"
+        },
+        {
+          "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "records": 1319,
+          "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "use": "eval_only_never_train_never_tokenizer"
+        }
+      ],
+      "decision": "GRANT",
+      "independent": true,
+      "license": "MIT",
+      "request": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_request.json",
+      "scope_exclusions": [
+        "Train 7473 solo pool partición interna train/validation",
+        "Test 1319 exclusivamente evaluación: prohibido train/tokenizer/selección vocabulario",
+        "Preservar aviso/cita MIT",
+        "Sin ampliación de alcance"
+      ],
+      "snapshot": {
+        "config": "main",
+        "dataset": "openai/gsm8k",
+        "revision": "740312add88f781978c0658806c59bc2815b9866"
+      },
+      "source_id": "openai-gsm8k",
+      "state_transition": {
+        "performed": {
+          "incorporation_authorized": false,
+          "owner_authorization": false,
+          "snapshot_verified": false
+        },
+        "reason": "Mecanismo existente (incorporation_authorization.py) valida únicamente y no realiza transición auditada de estados sin ejecución; source_authorization.set_state no constituye transición auditada específica de incorporación prevista. No se editaron estados directamente para simular autorización validada.",
+        "requested": {
+          "incorporation_authorized": true,
+          "owner_authorization": true,
+          "snapshot_verified": true
+        },
+        "status": "PENDING_AUDITED_TRANSITION"
+      },
+      "validation": {
+        "blockers": [],
+        "execution_allowed": false,
+        "grant_eligible": true,
+        "state_change_applied": false
+      },
+      "validation_result_file": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json"
+    }
+  ],
+  "execution": {
+    "acquisition": "NOT_EXECUTED",
+    "corpus_build": "NOT_EXECUTED",
+    "execution_allowed": false,
+    "incorporation": "NOT_EXECUTED",
+    "tokenizer_build": "NOT_EXECUTED"
+  },
+  "format": "axyron-phase9-authorization-audit-v1",
+  "generated_at": "2026-11-13T00:00:00Z",
+  "hashes_traceability": {
+    "cisa_candidate": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+    "cisa_raw": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+    "gsm8k_test": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+    "gsm8k_train": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+    "status_file_sha256": "3f0b696ea5f1f8ad72ba7877f8f793132f0d3f446068cb24bbd874fa79542c93"
+  },
+  "other_sources": {
+    "all_others": "sin autorización de incorporación (sin cambios)",
+    "python-docs-examples": "DEFER (sin cambios)"
+  },
+  "phase8_expedients": [
+    "data/domain/reviews/owner_decisions/phase8/PHASE8_CISA_KEV_INCORPORATION_DECISION.md",
+    "data/domain/reviews/owner_decisions/phase8/PHASE8_GSM8K_INCORPORATION_DECISION.md",
+    "data/domain/reviews/owner_decisions/phase8/PHASE8_OWNER_INCORPORATION_DECISION_PACKAGE.md"
+  ],
+  "reference": "Decisiones expresas del propietario comunicadas el 13 de noviembre de 2026 en esta conversación",
+  "validation_mechanism": "training/native/atomic_native/incorporation_authorization.py"
+}

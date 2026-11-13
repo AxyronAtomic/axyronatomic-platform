@@ -1,0 +1,33 @@
+{
+  "source_id": "cisa-kev",
+  "decision": "GRANT",
+  "reference": "owner-conversation-2026-11-13-fase9-cisa-kev-grant",
+  "datetime": "2026-11-13",
+  "decision_source": "Decisión expresa del propietario comunicada el 13 de noviembre de 2026 en esta conversación (no inventada).",
+  "scope_confirmation": {
+    "snapshot": {
+      "catalogVersion": "2026.11.10",
+      "dateReleased": "2026-11-10T19:03:29.8375Z",
+      "count": 1779
+    },
+    "files": [
+      {
+        "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+        "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea"
+      },
+      {
+        "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+        "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+        "records": 1779
+      }
+    ]
+  },
+  "authorized_records": 1779,
+  "license": "CC0-1.0",
+  "exclusions_and_conditions": [
+    "Metadatos defensivos KEV únicamente; no ampliar alcance aprobado.",
+    "Excluir contenido/enlaces de terceros como payload licenciado.",
+    "No implicar respaldo/endorsement CISA/DHS; respetar atribución/procedencia y no-endorsement.",
+    "Incorporación/ejecución no autorizada por este GRANT de incorporación sin controles/auditoría de transición y ejecución permanece bloqueada."
+  ]
+}

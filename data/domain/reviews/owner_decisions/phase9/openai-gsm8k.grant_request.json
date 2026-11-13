@@ -1,0 +1,40 @@
+{
+  "source_id": "openai-gsm8k",
+  "decision": "GRANT",
+  "reference": "owner-conversation-2026-11-13-fase9-openai-gsm8k-grant",
+  "datetime": "2026-11-13",
+  "decision_source": "Decisión expresa del propietario comunicada el 13 de noviembre de 2026 en esta conversación (no inventada).",
+  "scope_confirmation": {
+    "snapshot": {
+      "dataset": "openai/gsm8k",
+      "revision": "740312add88f781978c0658806c59bc2815b9866",
+      "config": "main"
+    },
+    "files": [
+      {
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+        "records": 7473,
+        "use": "train_pool_only_if_independently_authorized"
+      },
+      {
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+        "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+        "records": 1319,
+        "use": "eval_only_never_train_never_tokenizer"
+      }
+    ]
+  },
+  "authorized_records": {
+    "train_pool": 7473,
+    "test_eval_only": 1319
+  },
+  "license": "MIT",
+  "exclusions_and_conditions": [
+    "Train pool 7473 solo para partición interna train/validation posterior bajo controles anti-contaminación.",
+    "Test 1319 EXCLUSIVAMENTE evaluación: PROHIBIDO usar para train, tokenizer o selección de vocabulario.",
+    "Preservar aviso/cita MIT y procedencia.",
+    "No ampliar alcance aprobado.",
+    "Incorporación/ejecución no autorizada por este GRANT de incorporación sin controles/auditoría de transición y ejecución permanece bloqueada."
+  ]
+}
