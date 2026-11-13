@@ -4,12 +4,12 @@
 
 **Official model name (display name):** `AXYRON ATOMIC — Autonomous Evolution Engine`  
 **Hugging Face organization:** `AxyronAtomic`  
-**Hugging Face artifact repository ID (technical destination, not the model's display name):** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+**Hugging Face artifact repository ID (technical destination, not the model's display name):** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 **Hugging Face organization:** `AxyronAtomic`  
-**Exact model repository ID:** `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`  
-**Target model URL:** https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine  
-**Source/platform repository:** `korzadi/axyronatomic-platform`
+**Exact model repository ID:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`  
+**Target model URL:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE  
+**Source/platform repository:** `AxyronAtomic/axyronatomic-platform`
 
 ## 1. GitHub and Hugging Face have different jobs
 
@@ -17,20 +17,20 @@ The model is **not supposed to live as large model-weight files in the Git sourc
 
 | Destination | What belongs there |
 |---|---|
-| GitHub `korzadi/axyronatomic-platform` | Native model source code, architecture, tokenizer implementation, training/evaluation engine, tests, notebooks, reproducible configs, release tooling, documentation and CI |
+| GitHub `AxyronAtomic/axyronatomic-platform` | Native model source code, architecture, tokenizer implementation, training/evaluation engine, tests, notebooks, reproducible configs, release tooling, documentation and CI |
 | Hugging Face organization `AxyronAtomic` → `AXYRON-ATOMIC-2` | Released model artifacts: trained weights/checkpoints selected for release, model config, tokenizer files, generation config, model card, provenance/lineage manifests and approved evaluation reports |
-| Google Colab T4 + persistent Google Drive during the authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
+| OnlineGPU GPU instance + persistent volume during the authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
 
 GitHub remains the source of truth for code. Hugging Face becomes the canonical distribution and versioning destination for released model artifacts. Do not commit large weights, optimizer states, training checkpoints or datasets to the platform Git repository.
 
 ## 2. Canonical identity
 
-The model's official and permanent name is **`AXYRON ATOMIC — Autonomous Evolution Engine`**. Use this exact spelling, capitalization, and em dash in the model card, documentation, training reports, checkpoints' human-readable metadata, UI labels, and release notes. Do not call the model “AXYRON ATOMIC 2” as its official name. The string `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` is only the case-sensitive Hugging Face repository ID used to store and distribute its artifacts.
+The model's official and permanent name is **`AXYRON ATOMIC — Autonomous Evolution Engine`**. Use this exact spelling, capitalization, and em dash in the model card, documentation, training reports, checkpoints' human-readable metadata, UI labels, and release notes. Do not call the model “AXYRON ATOMIC 2” as its official name. The string `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` is only the case-sensitive Hugging Face repository ID used to store and distribute its artifacts.
 
 All code, manifests, notebooks, training plans, model cards and release metadata must distinguish the two canonical values:
 
 - Official model name: `AXYRON ATOMIC — Autonomous Evolution Engine`
-- Hugging Face artifact repository ID: `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`
+- Hugging Face artifact repository ID: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`
 
 The owning Hugging Face organization is `AxyronAtomic`. Do not create an alternate `korzadi` namespace, change capitalization, or publish a similarly named duplicate repository.
 
@@ -45,11 +45,11 @@ The project must complete the model implementation before the first real trainin
 3. Finish the evolution workflow: experiment records, reproducible configuration, candidate/champion comparison, rollback and release evidence.
 4. Run the full CPU test/CI suite and resolve all audit findings.
 5. Freeze a reviewed training release and its exact source commit.
-6. Only then start the explicitly authorized training campaign on the free Google Colab T4 workflow. Persist recovery-critical files to Google Drive; do not rely on ephemeral Colab storage.
+6. Only then start the explicitly authorized training campaign on OnlineGPU. Use the approved GPU tier and a persistent provider volume for recovery-critical files; do not rely on ephemeral NVMe/container storage.
 7. Train, validate and evaluate with disjoint train/validation/test splits. The test split is held out and used only for final evaluation.
 8. Verify the final checkpoint, native lineage, corpus/tokenizer hashes, metrics, source commit, model dimensions and release evidence.
 9. Package the complete model release bundle and review the model card and metadata.
-10. Publish to `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine` only after the explicit release gates and a separate operator approval.
+10. Publish to `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` only after the explicit release gates and a separate operator approval.
 
 No training run, upload, publication, or paid compute is authorized merely because this plan exists.
 
@@ -85,8 +85,15 @@ The current progressive publisher is a release mechanism prepared for a future a
 
 ## 6. Current status
 
-- The canonical Hugging Face organization and repository ID are defined in project configuration.
+- The canonical Hugging Face organization and repository ID are defined in project configuration: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 - The GitHub platform repository contains code and release tooling, not the final model weights.
 - The owner confirms that the canonical Hugging Face repository has been created. Its privacy, permissions, settings and contents have not yet been independently verified; no model weights or final release are claimed to be published.
 - The complete final model has not yet been declared ready.
 - No final training campaign, checkpoint promotion, or Hugging Face upload is claimed by this policy.
+
+
+## 7. Current canonical destination update — 2026-11-13
+
+The owner has changed the sole canonical Hugging Face model repository to **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**. This supersedes the previous technical destination `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; the latter must not be used for new release plans, scripts, model cards, or uploads. Do not create a second repository. The display name remains **`AXYRON ATOMIC — Autonomous Evolution Engine`**. The source repository remains `AxyronAtomic/axyronatomic-platform`.
+
+The training execution provider is **OnlineGPU**, not Google Colab T4. T4 notebooks and validation artifacts are historical/archival evidence only and must not be used as the first-training execution route. The selected OnlineGPU GPU SKU and final price remain subject to a live console check and explicit spend approval. No instance, volume, credit purchase, upload or training is authorized by this identity update.
