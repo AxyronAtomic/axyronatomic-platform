@@ -29,7 +29,8 @@ class SourceRegistryGateTests(unittest.TestCase):
         return path
 
     def _registry(self, directory, *, status="APPROVED", training=True, commercial=True,
-                  authorization="record:owner-approval-2026"):
+                  authorization="record:owner-approval-2026", license_name="PSF-2.0",
+                  copyleft_review=None):
         value = {
             "format": "axyron-domain-corpus-source-registry-v1",
             "status": "APPROVED_SOURCES_PRESENT",
@@ -37,9 +38,10 @@ class SourceRegistryGateTests(unittest.TestCase):
                 "id": "approved-python-docs", "status": status,
                 "source_url": "https://example.org/python-docs",
                 "license_evidence_url": "https://example.org/python-license",
-                "license": "PSF-2.0", "training_use_allowed": training,
+                "license": license_name, "training_use_allowed": training,
                 "commercial_use_allowed": commercial, "rights_review_status": "CLEARED",
                 "authorization_reference": authorization,
+                **({"copyleft_review_status": copyleft_review} if copyleft_review else {}),
             }],
         }
         path = os.path.join(directory, "sources.registry.json")
@@ -71,6 +73,25 @@ class SourceRegistryGateTests(unittest.TestCase):
             self.assertEqual(report["status"], "BLOCKED")
             self.assertIn("approved_source_approved-python-docs_invalid_commercial_use_allowed",
                           report["blockers"])
+
+    def test_gpl_or_later_variant_requires_copyleft_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "GPL-3.0-or-later"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name)
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "BLOCKED")
+            self.assertIn("approved_source_approved-python-docs_copyleft_review_not_cleared",
+                          report["blockers"])
+
+    def test_gpl_or_later_variant_passes_after_copyleft_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            license_name = "GPL-3.0-or-later"
+            manifest = self._manifest(directory, license_name=license_name)
+            registry = self._registry(directory, license_name=license_name,
+                                      copyleft_review="CLEARED")
+            report = verify_source_registry(manifest, registry)
+            self.assertEqual(report["status"], "PASS")
 
     def test_manifest_authorization_must_match_registry_approval_reference(self):
         with tempfile.TemporaryDirectory() as directory:
