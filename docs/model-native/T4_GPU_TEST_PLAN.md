@@ -1,3 +1,5 @@
+> **ARCHIVAL EVIDENCE ONLY — 2026-11-13:** Google Colab T4 is no longer the first-training provider. Do not execute this plan or use it as a launch guide. First real training is prepared for OnlineGPU via SSH and persistent volume. See [GPU_TRAINING_RUNBOOK.md](../gpu-training-prep/GPU_TRAINING_RUNBOOK.md) (adjust relative path if already inside gpu-training-prep). Canonical Hugging Face destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # AXYRON ATOMIC 2 — Plan de prueba GPU NVIDIA T4 (Colab, corrección de coherencia)
 
 > **Estado**: preparado para ejecución manual. **No ejecutado** en T4 en este entorno. **No aprobado** hasta resolver coherencia de checkout/commits y obtener evidencia real. **No entrenado**, **no desplegado**, **no fusionado**.
