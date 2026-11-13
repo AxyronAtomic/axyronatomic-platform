@@ -1,28 +1,50 @@
-# GPU_PROVIDERS
+# GPU_PROVIDERS — AXYRON ATOMIC
 
-**Estado:** investigación/implementación pendiente (FASE 0/8). No se contrata ni ejecuta GPU.
+**Proveedor elegido para el primer entrenamiento real: OnlineGPU.** La integración de entrenamiento se hará inicialmente mediante instancia GPU + SSH + volumen persistente. El módulo nativo actual solo genera planes; no llama APIs ni crea instancias.
 
-## Candidatos a evaluar
-RunPod Serverless, Modal, otros compatibles. **No seleccionar por precio anunciado sin cumplir requisitos técnicos.**
+## OnlineGPU — proveedor principal
 
-## Criterios de selección (orquestador)
-Precio real por ejecución, VRAM, arquitectura compatible, tamaño del modelo, cuantización, contexto solicitado, memoria KV, arranque, latencia, disponibilidad, región, concurrencia, almacenamiento, rendimiento, coste total estimado.
+Documentación oficial:
+- https://onlinegpu.io/docs
+- https://onlinegpu.io/docs/quickstart
+- https://onlinegpu.io/docs/api
+- https://onlinegpu.io/gpus/rtx-a4000
 
-## AXYRON ATOMIC 2 — requisitos reales
-**No verificados** desde este entorno (HF 401). No asumir VRAM/contexto/cuantización. Meta 250B/125K = objetivo futuro.
+La plataforma ofrece instancias Linux con GPU, acceso SSH, plantillas PyTorch, volúmenes persistentes y API REST. La API requiere habilitación específica por cuenta; crear una API key no garantiza acceso. Por tanto, el primer flujo no dependerá de automatización API: se podrá provisionar manualmente desde la consola y operar por SSH una vez que el propietario autorice el gasto.
 
-## Implementación parcial (FASE 8 base)
-- `packages/gpu-orchestrator`: selección por compatibilidad/coste estimado; bloquea si no hay proveedor compatible, si faltan créditos reservados, si excede presupuesto operativo, o si `allowPaidExecution=false` (por defecto seguro). Adaptadores reales RunPod/Modal **no configurados** (sin costes/autorización/credenciales). Requisitos reales AXYRON ATOMIC 2 **no verificados**.
+### Candidato inicial, no reservado
 
-## Requisitos verificados (actuales, AXYRON ATOMIC 2)
-- Artefacto publicado: **LoRA adapter** sobre `Qwen/Qwen2.5-7B-Instruct` (~161MB adapter). **No 250B.**
-- VRAM/contexto/coste reales: **no verificados por benchmark**. Orden de magnitud mucho menor que 250B, pero depende de carga del base 7B + adapter, cuantización, `max_tokens`/KV, motor y concurrencia. Selección solo tras verificación técnica y autorización de coste.
+| GPU | VRAM | Spot | On-demand | Uso previsto |
+|---|---:|---:|---:|---|
+| NVIDIA RTX A4000 | 16 GB GDDR6 | desde $0.03/GPU-h | desde $0.05/GPU-h | Primera ejecución pequeña y medición |
 
-## Modal (alternative, scaffold added)
-- Adapter: `packages/gpu-orchestrator/src/adapters/modal.ts` (incompatible until `MODAL_AXYRON_ENDPOINT_BASE_URL` configured; no calls made).
-- Service scaffold: `infra/modal/axyron_atomic_inference.py` — **Qwen/Qwen2.5-7B-Instruct + AXYRON ATOMIC 2 LoRA**, vLLM-based, `modal.Secret.from_name("huggingface-secret")`, scale-to-zero, prompt/token limits, inference gate. **Not deployed.**
-- RunPod remains supported as alternative (`adapters/runpod.ts`).
+Precios publicados consultados el 13-11-2026; cambian con el catálogo y disponibilidad. Se debe confirmar la tarifa final en la consola antes de crear una instancia. Spot puede detenerse con aviso de 2 minutos; requiere checkpoints y recuperación. On-demand no se reclama por capacidad. El cómputo se factura por minuto iniciado. El almacenamiento persistente se factura aparte (publicado: $0.08/GB-mes); se sigue cobrando mientras exista el volumen, incluso con la instancia detenida. La cuenta exige saldo prepago mínimo publicado de $30 para lanzar.
 
-## Capa nativa de proveedores (implementada, sin llamadas)
+**La RTX A4000 de 16 GB no se considera suficiente para el objetivo futuro de 7B+ entrenamiento completo sin medición y estrategia de memoria demostradas.** Se usará únicamente si el preflight del perfil pequeño confirma que cabe; de lo contrario, no se inicia y se calcula una GPU de mayor memoria. No se alquila nada en esta fase.
 
-El motor nativo incorpora `training/native/atomic_native/providers.py` y `launch.py`: requisitos de hardware, selección de oferta con precio aportado por el operador, generación de especificaciones RunPod/SSH y comandos reproducibles. **No realiza llamadas API, no lee credenciales y no genera gasto.** La imagen Docker está definida pero **no construida ni verificada**. Ver `docs/gpu-training-prep/GPU_PROVIDER_DEPLOYMENT.md` y `docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md`.
+## Flujo de integración actual
+
+1. Preparar corpus aprobado, tokenizer, manifiesto y configuración en el repositorio/VPS.
+2. Verificar los hashes y empaquetar solo artefactos autorizados.
+3. Crear instancia OnlineGPU únicamente tras autorización explícita del presupuesto máximo.
+4. Montar volumen persistente en `/mnt/vol`; usar NVMe local solo como scratch.
+5. Conectar por SSH, verificar GPU con `nvidia-smi`, CUDA, PyTorch, VRAM y disco.
+6. Transferir datos y comprobar SHA-256.
+7. Ejecutar preflight del perfil pequeño; entrenamiento solo después de todos los bloqueos legales/técnicos resueltos y autorización explícita.
+8. Guardar checkpoints en volumen persistente; en Spot atender el aviso de reclaim de 2 minutos y reanudar desde el último checkpoint verificado.
+9. Descargar resultados y evidencia, verificar SHA-256 y detener la instancia. Eliminar el volumen solo con autorización separada.
+
+## Otros proveedores
+
+RunPod y Modal permanecen como alternativas documentadas para otras fases; no son el proveedor seleccionado para esta primera ejecución. `generic_ssh` sigue siendo la vía técnica compatible con OnlineGPU hasta que exista una integración API probada.
+
+## Reglas de seguridad y coste
+
+- No almacenar API keys, claves SSH, tokens ni datos de pago en Git.
+- La API OnlineGPU usa Bearer token; habilitación de API sujeta a la cuenta. No asumir acceso.
+- No imprimir ni enviar secretos en logs.
+- No abrir puertos públicos innecesarios.
+- No activar una instancia, comprar crédito ni crear volumen sin autorización explícita del propietario.
+- No confiar en NVMe efímero para corpus, checkpoints o resultados.
+- No estimar coste sin tarifa verificada, horas previstas y tamaño/coste del volumen.
+- No publicar pesos en Hugging Face durante el entrenamiento.
