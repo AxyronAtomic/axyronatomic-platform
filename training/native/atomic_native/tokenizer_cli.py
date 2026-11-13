@@ -21,6 +21,7 @@ from .compact_manifest import (
 from .corpus import load_manifest, verify_manifest
 from .source_registry import license_conditions, source_registry_report, verify_source_registry
 from .tokenizer import ByteBPETokenizer
+from .source_authorization import incorporation_gate_status
 
 SIDECAR_FORMAT = "axyron-tokenizer-build-v1"
 
@@ -221,6 +222,7 @@ def _train_texts(manifest_path: str, *, max_train_bytes: int | None):
 
 def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192,
                     source_registry: str | None = None,
+                    authorization_status: str | None = None,
                     allow_unapproved_test_fixture: bool = False,
                     max_train_bytes: int | None = None,
                     special_tokens: tuple[str, ...] = ()) -> dict:
@@ -237,6 +239,28 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
         raise ValueError("manifest_verification_failed")
     if not _manifest_is_compact(manifest_path) and not allow_unapproved_test_fixture:
         raise ValueError("compact_manifest_required_for_production_tokenizer")
+
+    authorization_gate = None
+    if authorization_status is not None and not allow_unapproved_test_fixture:
+        try:
+            import json as _json
+            from pathlib import Path as _Path
+            # derive requested sources from manifest training rows for stricter check
+            req_sources = []
+            try:
+                for row in _iter_split_rows(manifest_path, "train"):
+                    sid = row.get("source")
+                    if isinstance(sid, str) and sid not in req_sources:
+                        req_sources.append(sid)
+            except Exception:
+                req_sources = None
+            authorization_gate = incorporation_gate_status(authorization_status, req_sources or None)
+        except Exception as exc:
+            authorization_gate = {"status": "BLOCKED", "allowed": False, "failures": {"__status__": [str(exc)]}}
+        if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed", False):
+            raise ValueError("source_authorization_gate_blocked:" + ",".join(
+                b for sid, blks in (authorization_gate.get("failures") or {}).items() for b in ([f"{sid}:{x}" for x in blks] if isinstance(blks, list) else [f"{sid}:{blks}"])
+            ) or "blocked")
 
     source_gate = None
     if source_registry is not None:

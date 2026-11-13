@@ -1,0 +1,99 @@
+{
+  "authorization_gate": {
+    "allowed": false,
+    "failures": {
+      "python-docs-examples": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ]
+    },
+    "report_generated_at": "2026-11-13T21:01:32+00:00",
+    "requested_sources": [
+      "python-docs-examples"
+    ],
+    "status": "BLOCKED"
+  },
+  "blockers": [
+    "authorization:missing_state:legal_review_completed",
+    "authorization:missing_state:technical_review_completed",
+    "authorization:missing_state:owner_authorization",
+    "authorization:missing_state:snapshot_verified",
+    "authorization:missing_state:incorporation_authorized",
+    "execution_mode_blocked_no_download_no_incorporation"
+  ],
+  "duplicate_detection": [
+    "file_sha256",
+    "normalized_block_sha256",
+    "cross_file_near_duplicate_review"
+  ],
+  "execution_allowed": false,
+  "format": "axyron-corpus-acquisition-pipeline-v1",
+  "generated_at": "2026-11-13T21:01:32+00:00",
+  "license_evidence": "https://docs.python.org/3/license.html",
+  "local_verification": {
+    "has_verified_staged_artifacts": true,
+    "inventory_status": {
+      "different_license_files_detected": "PENDING_FILE_LEVEL_SCAN_AT_PINNED_COMMIT",
+      "files": [
+        "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl"
+      ],
+      "status": "STAGED_SCOPE_LIMITED_NOT_APPROVED",
+      "third_party_content_notes": "Third-party/incorporated material must be excluded pending scan."
+    },
+    "source_id": "python-docs-examples",
+    "staged_files": [
+      {
+        "actual_sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+        "exists": true,
+        "expected_sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+        "hash_ok": true,
+        "path": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+        "records": 49,
+        "type": "candidate_scope_limited"
+      }
+    ],
+    "verified_count": 1
+  },
+  "mode": "BLOCKED_NO_DOWNLOAD_NO_INCORPORATION",
+  "official_source": "https://github.com/python/cpython/tree/main/Doc",
+  "outputs": [
+    "pinned_commit_record",
+    "file_inventory",
+    "license_scope_report",
+    "candidate_manifest_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "package_path": "data/domain/reviews/packages/python-docs-examples.json",
+  "procedure_path": "data/domain/corpus_real/procedures/python-docs-examples.procedure.json",
+  "prohibitions": [
+    "no assumption all Doc files share license",
+    "no inclusion of third-party/unclear files",
+    "no training incorporation before approval/authorization"
+  ],
+  "proposed_snapshot": {
+    "commit": "PENDING_EXACT_PIN",
+    "method": "git_clone_or_fetch_and_pin_exact_commit_sha"
+  },
+  "quality_filters": [
+    "in_scope_license_only",
+    "per_file_notice_preserved",
+    "utf8_normalized",
+    "non_empty_example",
+    "secret_pii_scan",
+    "duplicate_text_filter"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "python-docs-examples",
+  "steps": [
+    "Select and pin exact CPython commit SHA (immutable); record repo URL, commit, date, and retrieval command.",
+    "Acquire only Doc paths in scope; compute SHA-256 per file and total inventory.",
+    "Run file-level license/notice scan: include only examples/recipes in documented 3.8.6+ dual-license scope; flag/exclude third-party notices, incorporated material, and ambiguous files.",
+    "Detect files with different licenses or external content; produce inclusion/exclusion report.",
+    "Extract candidate example blocks with source path/commit/hash/provenance; deduplicate by normalized text hash and source span.",
+    "Apply quality filters (valid code/text blocks, encoding, minimal length/noise, no secrets/PII patterns as applicable).",
+    "Prepare manifests/inventories marked NOT_APPROVED; do not incorporate into training corpus without legal/technical approval and owner authorization."
+  ]
+}

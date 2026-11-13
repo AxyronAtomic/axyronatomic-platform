@@ -25,6 +25,7 @@ from .compact_manifest import (
 )
 from .corpus import normalize_text, validate_corpus_metadata
 from .source_registry import REGISTRY_FORMAT, source_registry_report, verify_source_registry
+from .source_authorization import incorporation_gate_status
 
 DOMAINS = ("software_engineering", "cybersecurity_defensive", "reasoning")
 MIN_TRAIN_PER_DOMAIN = 100
@@ -332,7 +333,8 @@ def _write_jsonl(path: Path, rows: Iterable[dict]) -> str:
 
 
 def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
-                 seed: int = 42, split: tuple[float, float, float] = (0.8, 0.1, 0.1)) -> dict:
+                 seed: int = 42, split: tuple[float, float, float] = (0.8, 0.1, 0.1),
+                 authorization_status: str | None = None) -> dict:
     """Build training manifest and evaluation suite from approved files only."""
     registry = _load_registry(registry_path)
     root = Path(staging_dir).resolve()
@@ -349,9 +351,26 @@ def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
         "blockers": [],
         "coverage": {"training": {domain: 0 for domain in DOMAINS},
                      "evaluation": {domain: 0 for domain in DOMAINS}},
+        "authorization_status_path": authorization_status,
+        "authorization_gate": None,
     }
+    if authorization_status is not None:
+        try:
+            req_sources = sorted({item["source_id"] for item in files}) or None
+            authorization_gate = incorporation_gate_status(authorization_status, req_sources)
+            report["authorization_gate"] = authorization_gate
+            if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed", False):
+                failures = authorization_gate.get("failures") or {"__status__": ["blocked"]}
+                for sid, blks in failures.items():
+                    for b in (blks if isinstance(blks, list) else [blks]):
+                        report["blockers"].append(f"authorization:{sid}:{b}")
+        except Exception as exc:
+            report["authorization_gate"] = {"status": "BLOCKED", "error": str(exc)}
+            report["blockers"].append(f"authorization_status_error:{exc}")
     if not files:
-        report["blockers"] = ["source_registry_has_no_approved_sources"]
+        report["blockers"].append("source_registry_has_no_approved_sources")
+        return report
+    if report["blockers"]:
         return report
 
     training_rows: list[dict] = []
@@ -433,6 +452,7 @@ def main(argv=None):
     build.add_argument("--out-dir", default="data/domain/approved")
     build.add_argument("--seed", type=int, default=42)
     build.add_argument("--split", type=_split, default=(0.8, 0.1, 0.1))
+    build.add_argument("--authorization-status", default=None)
     args = parser.parse_args(argv)
 
     if args.cmd == "review":
@@ -446,7 +466,8 @@ def main(argv=None):
         print(json.dumps(output, ensure_ascii=False))
         return output
     output = build_corpus(args.registry, args.staging_dir, args.out_dir,
-                          seed=args.seed, split=args.split)
+                          seed=args.seed, split=args.split,
+                          authorization_status=getattr(args, "authorization_status", None))
     print(json.dumps(output, ensure_ascii=False))
     return output
 

@@ -1,0 +1,110 @@
+{
+  "authorization_gate": {
+    "allowed": false,
+    "failures": {
+      "openai-gsm8k": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ]
+    },
+    "report_generated_at": "2026-11-13T21:01:32+00:00",
+    "requested_sources": [
+      "openai-gsm8k"
+    ],
+    "status": "BLOCKED"
+  },
+  "blockers": [
+    "authorization:missing_state:legal_review_completed",
+    "authorization:missing_state:technical_review_completed",
+    "authorization:missing_state:owner_authorization",
+    "authorization:missing_state:snapshot_verified",
+    "authorization:missing_state:incorporation_authorized",
+    "execution_mode_blocked_no_download_no_incorporation"
+  ],
+  "duplicate_detection": [
+    "record_sha256",
+    "exact_question_answer_hash",
+    "train_eval_overlap_check"
+  ],
+  "execution_allowed": false,
+  "format": "axyron-corpus-acquisition-pipeline-v1",
+  "generated_at": "2026-11-13T21:01:32+00:00",
+  "license_evidence": "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
+  "local_verification": {
+    "has_verified_staged_artifacts": true,
+    "inventory_status": {
+      "different_license_files_detected": false,
+      "files": [
+        "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"
+      ],
+      "status": "STAGED_SPLIT_SEPARATED_NOT_APPROVED",
+      "third_party_content_notes": "None evidenced; retain MIT notice/citation."
+    },
+    "source_id": "openai-gsm8k",
+    "staged_files": [
+      {
+        "actual_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+        "exists": true,
+        "expected_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+        "hash_ok": true,
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+        "records": 7473,
+        "type": "candidate_train_only_if_approved"
+      },
+      {
+        "actual_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+        "exists": true,
+        "expected_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+        "hash_ok": true,
+        "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+        "records": 1319,
+        "type": "candidate_eval_only_never_train"
+      }
+    ],
+    "verified_count": 2
+  },
+  "mode": "BLOCKED_NO_DOWNLOAD_NO_INCORPORATION",
+  "official_source": "https://huggingface.co/datasets/openai/gsm8k",
+  "outputs": [
+    "pinned_revision_record",
+    "split_inventories",
+    "leakage_report",
+    "candidate_manifests_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "package_path": "data/domain/reviews/packages/openai-gsm8k.json",
+  "procedure_path": "data/domain/corpus_real/procedures/openai-gsm8k.procedure.json",
+  "prohibitions": [
+    "no test/eval in training or tokenizer",
+    "no incorporation before approval/authorization"
+  ],
+  "proposed_snapshot": {
+    "existing_staged_hashes": {
+      "test_eval": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "train": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c"
+    },
+    "method": "pin_hf_dataset_revision_and_verify_file_hashes",
+    "revision": "PENDING_EXACT_PIN"
+  },
+  "quality_filters": [
+    "schema_valid",
+    "non_empty_question_answer",
+    "encoding_normalized",
+    "citation_notice_preserved",
+    "split_integrity"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "openai-gsm8k",
+  "steps": [
+    "Pin exact Hugging Face dataset revision/commit for main config; record revision, source URL and retrieval command.",
+    "Acquire/verify train and test splits as immutable files; compute SHA-256 and counts (staged hashes recorded).",
+    "Preserve split identity: train candidate may be considered only for training after approval; test remains evaluation-only and never enters training/tokenizer.",
+    "Generate inventories, per-record provenance (id/question/answer hash, split, revision), and quality checks.",
+    "Deduplicate within split and detect cross-split overlap/leakage; block any overlap.",
+    "Prepare manifests marked NOT_APPROVED; incorporation only after legal/technical approval and owner authorization."
+  ]
+}

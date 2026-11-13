@@ -1,0 +1,83 @@
+{
+  "authorization_gate": {
+    "allowed": false,
+    "failures": {
+      "github-codeql-query-source": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ]
+    },
+    "report_generated_at": "2026-11-13T21:01:32+00:00",
+    "requested_sources": [
+      "github-codeql-query-source"
+    ],
+    "status": "BLOCKED"
+  },
+  "blockers": [
+    "authorization:missing_state:legal_review_completed",
+    "authorization:missing_state:technical_review_completed",
+    "authorization:missing_state:owner_authorization",
+    "authorization:missing_state:snapshot_verified",
+    "authorization:missing_state:incorporation_authorized",
+    "execution_mode_blocked_no_download_no_incorporation"
+  ],
+  "duplicate_detection": [
+    "blob_sha_git",
+    "file_sha256",
+    "normalized_content_sha256"
+  ],
+  "execution_allowed": false,
+  "format": "axyron-corpus-acquisition-pipeline-v1",
+  "generated_at": "2026-11-13T21:01:32+00:00",
+  "license_evidence": "https://github.com/github/codeql/blob/main/LICENSE",
+  "local_verification": {
+    "has_verified_staged_artifacts": false,
+    "inventory_status": {
+      "different_license_files_detected": "PENDING_COMPLETE_TREE_SCAN",
+      "files": [],
+      "status": "NO_COMPLETE_INVENTORY"
+    },
+    "source_id": "github-codeql-query-source",
+    "staged_files": [],
+    "verified_count": 0
+  },
+  "mode": "BLOCKED_NO_DOWNLOAD_NO_INCORPORATION",
+  "official_source": "https://github.com/github/codeql",
+  "outputs": [
+    "complete_tree_inventory",
+    "scope_filter_report",
+    "file_inventory",
+    "candidate_manifest_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "package_path": "data/domain/reviews/packages/github-codeql-query-source.json",
+  "procedure_path": "data/domain/corpus_real/procedures/github-codeql-query-source.procedure.json",
+  "prohibitions": [
+    "no use of truncated inventory as authorization",
+    "no inclusion of excluded components",
+    "no incorporation before approval/authorization"
+  ],
+  "proposed_snapshot": {
+    "commit": "d23bbc4ea27bef2931b40b27158be4aca7694534",
+    "method": "git_tree_at_pinned_commit_with_complete_non_truncated_inventory"
+  },
+  "quality_filters": [
+    "complete_inventory_required",
+    "in_scope_path_filter",
+    ".ql_.qll_first_party_only",
+    "notice_scan",
+    "dedup_hash"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "github-codeql-query-source",
+  "steps": [
+    "Use pinned commit d23bbc4ea27bef2931b40b27158be4aca7694534 only; generate complete non-truncated file tree inventory with blob hashes/sizes.",
+    "Filter in-scope candidates to first-party .ql/.qll query/library sources; exclude CLI/engine, vendor, third-party, generated, tests/fixtures, docs examples unless individually cleared.",
+    "Run per-file notice/header scan and third-party detection; produce inclusion/exclusion report.",
+    "Acquire approved-scope candidate files only after owner/legal/technical approvals; compute SHA-256 and provenance records.",
+    "Deduplicate and quality-filter; prepare NOT_APPROVED manifests until all gates pass."
+  ]
+}

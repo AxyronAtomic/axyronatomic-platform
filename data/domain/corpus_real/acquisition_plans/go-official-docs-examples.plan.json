@@ -1,0 +1,81 @@
+{
+  "authorization_gate": {
+    "allowed": false,
+    "failures": {
+      "go-official-docs-examples": [
+        "missing_state:legal_review_completed",
+        "missing_state:technical_review_completed",
+        "missing_state:owner_authorization",
+        "missing_state:snapshot_verified",
+        "missing_state:incorporation_authorized"
+      ]
+    },
+    "report_generated_at": "2026-11-13T21:01:32+00:00",
+    "requested_sources": [
+      "go-official-docs-examples"
+    ],
+    "status": "BLOCKED"
+  },
+  "blockers": [
+    "authorization:missing_state:legal_review_completed",
+    "authorization:missing_state:technical_review_completed",
+    "authorization:missing_state:owner_authorization",
+    "authorization:missing_state:snapshot_verified",
+    "authorization:missing_state:incorporation_authorized",
+    "execution_mode_blocked_no_download_no_incorporation"
+  ],
+  "duplicate_detection": [
+    "file_sha256",
+    "normalized_content_sha256"
+  ],
+  "execution_allowed": false,
+  "format": "axyron-corpus-acquisition-pipeline-v1",
+  "generated_at": "2026-11-13T21:01:32+00:00",
+  "license_evidence": "https://go.dev/copyright",
+  "local_verification": {
+    "has_verified_staged_artifacts": false,
+    "inventory_status": {
+      "different_license_files_detected": "PENDING",
+      "files": [],
+      "status": "NO_STAGED_SNAPSHOT"
+    },
+    "source_id": "go-official-docs-examples",
+    "staged_files": [],
+    "verified_count": 0
+  },
+  "mode": "BLOCKED_NO_DOWNLOAD_NO_INCORPORATION",
+  "official_source": "https://go.dev/doc/",
+  "outputs": [
+    "snapshot_record",
+    "file_inventory",
+    "license_scope_report",
+    "candidate_manifest_not_approved"
+  ],
+  "owner_terms_acceptance_required": false,
+  "package_path": "data/domain/reviews/packages/go-official-docs-examples.json",
+  "procedure_path": "data/domain/corpus_real/procedures/go-official-docs-examples.procedure.json",
+  "prohibitions": [
+    "no third-party/unclear assets",
+    "no incorporation before approval/authorization"
+  ],
+  "proposed_snapshot": {
+    "commit": "PENDING_EXACT_PIN",
+    "method": "pin_go_website_snapshot_timestamp_hash_and_or_golang_go_commit_for_selected_files"
+  },
+  "quality_filters": [
+    "first_party_in_scope_only",
+    "license_type_tagged_per_file",
+    "attribution_metadata_present",
+    "third_party_excluded",
+    "dedup_hash"
+  ],
+  "requires_gated_terms": false,
+  "source_id": "go-official-docs-examples",
+  "steps": [
+    "Define in-scope first-party materials (prose CC-BY 4.0, code BSD-style) and pin immutable snapshot identifiers (URL list + retrieval timestamp + content hashes and/or repo commit).",
+    "Acquire selected files and compute per-file SHA-256 inventory; record content type (prose/code) and license basis.",
+    "Scan for third-party assets, images/logos, external embeds, vendored deps, and separate notices; exclude unless individually cleared.",
+    "Extract candidates with attribution metadata; preserve BSD notices and CC BY attribution requirements in manifests.",
+    "Deduplicate and run quality/PII-secret filters; prepare NOT_APPROVED manifests only."
+  ]
+}
