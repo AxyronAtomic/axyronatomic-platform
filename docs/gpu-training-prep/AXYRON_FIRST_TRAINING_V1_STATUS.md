@@ -972,3 +972,35 @@ The writer now records the canonical base architecture from config plus explicit
 The 98% preparation figure remains a technical-preparation estimate, not a training-completion percentage. The final 2% cannot be claimed complete until the new focused tests are run, the OnlineGPU hardware/volume preflight passes, and the production corpus/legal approval gates are satisfied. The 0% corpus approval is a hard blocker and must not be bypassed by using the synthetic fixture.
 
 **Validation status for this addendum:** GitHub source inspection and commits only. No tests were executed, no VPS test round was requested, no GPU was allocated, no spending occurred, no training was started, no weights were changed by training, and no Hugging Face publication occurred.
+
+
+## Addendum 2026-11-13 — official Hugging Face repository renamed by owner
+
+The sole canonical Hugging Face model repository is now **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**:
+
+- Model display name remains **`AXYRON ATOMIC — Autonomous Evolution Engine`**.
+- Organization: `AxyronAtomic`.
+- Exact repository ID: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+- URL: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
+- Source repository: `AxyronAtomic/axyronatomic-platform`.
+
+This supersedes the previous repository ID `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`. All new configs, publisher plans, model cards, release metadata and upload tooling must use only the new destination. The publisher still requires all three release gates and an explicit release approval; this identity update does not authorize an upload.
+
+### OnlineGPU replaces T4 as the execution route
+
+Google Colab T4 is no longer part of the first-training plan. Existing T4 notebooks and evidence are retained as historical validation artifacts only. The first training is prepared for OnlineGPU through console provisioning + SSH, with persistent storage at `/mnt/vol`. The progressive trainer's former T4-only GPU-name gate has been replaced with an OnlineGPU provider marker and persistent-volume path check. Before it can run, the operator environment must set `AXYRON_GPU_PROVIDER=onlinegpu`; `AXYRON_PERSISTENT_VOLUME` defaults to `/mnt/vol`. These checks are code changes only and have not been executed on a real OnlineGPU instance.
+
+### Progress after these corrections
+
+| Workstream | Progress |
+|---|---:|
+| Technical preparation (previous estimate) | **98% — unchanged** |
+| OnlineGPU provider planning | **100% code/documentation drafted; hardware validation 0%** |
+| Hugging Face destination config/docs | **100% updated in the files touched in this commit series; repo-wide scan still pending** |
+| Approved production corpus | **0%** |
+| OnlineGPU hardware/volume preflight | **0%** |
+| First real training | **0%** |
+| Final evaluation | **0%** |
+| HF weight publication | **0% / blocked** |
+
+The 98% is a preparation estimate only. It does not include corpus approval or hardware proof. No tests were executed, no instance or volume was created, no funds were spent, no data was uploaded and no training or publication occurred.
