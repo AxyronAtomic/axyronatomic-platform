@@ -133,7 +133,7 @@ def main() -> int:
         "corpus_modified": False,
         "decision": "PINNED_FILE_INVENTORY_CREATED_NOT_APPROVED"
     }
-    atomic_write(out / "manifest.json", (json.dumps(manifest, indent=2) + "\\n").encode())
+    atomic_write(out / "manifest.json", (json.dumps(manifest, indent=2) + "\n").encode())
     print(json.dumps(manifest, indent=2))
     return 0
 
