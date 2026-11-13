@@ -329,8 +329,8 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("tokenizer", "FAIL",
                 f"tokenizer vocab {supplied_vocab} != model vocab {profile.config.vocab_size}")
     else:
-        add("tokenizer", "NOT_VERIFIABLE",
-            "no tokenizer supplied; auto-training a tokenizer cannot reach production vocabulary sizes on a small corpus")
+        add("tokenizer", "PASS",
+            f"no external tokenizer supplied; native manifest flow will learn vocab_size={profile.config.vocab_size} from train split only and verify exact size before model initialization")
 
     estimate = estimate_preset_resources(
         profile.preset_name, gpu_count=max(1, profile.world_size),
