@@ -83,7 +83,7 @@ Estructura sugerida en el volumen:
 
 ## 4. Preflight en la GPU real
 
-La primera etapa será el perfil `small_model`, no un salto directo a 7B. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. Confirmar el nombre del perfil y sus parámetros en el código actual antes de ejecutarlo.
+La primera etapa será el perfil `small_model`, no un salto directo a 7B. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI ahora valida el marcador OnlineGPU, la presencia de CUDA y que el directorio de salida/checkpoints esté dentro del volumen persistente. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente y evidencia HTTPS de licencia y fuente; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada.
 
 ```bash
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
@@ -96,7 +96,7 @@ PYTHONPATH=training/native python3 -m atomic_native.train_cli \
 
 Interpretación:
 - `PASS`: precondiciones técnicas verificadas; no implica aprobación legal ni autorización de ejecución.
-- `BLOCKED`: falta un requisito obligatorio; corregir antes de continuar.
+- `BLOCKED`: falta un requisito obligatorio (incluida la aprobación formal de las fuentes o la configuración OnlineGPU); corregir antes de continuar.
 - `FAIL`: condición inválida, como CUDA, memoria o tokenizer incompatible; no ejecutar.
 - El perfil de 250B permanece bloqueado. No saltar escalas sin evidencia.
 
