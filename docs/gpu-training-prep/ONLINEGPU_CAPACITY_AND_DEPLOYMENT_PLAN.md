@@ -16,7 +16,7 @@
 ## Provider facts to revalidate before purchase
 
 OnlineGPU's published material currently describes:
-- RTX A4000 (16 GB GDDR6): spot from USD 0.03/GPU-hour and on-demand from USD 0.05/GPU-hour at the 2026-11-13 review; confirm live rate and availability in the console before launch.
+- RTX A4000 (16 GB GDDR6; first-run fit for the 108M MoE profile remains unmeasured): spot from USD 0.03/GPU-hour and on-demand from USD 0.05/GPU-hour at the 2026-11-13 review; confirm live rate and availability in the console before launch.
 - The first controlled experiment will use on-demand initially; do not use Spot until checkpoint/restart behavior is validated.
 - Spot, on-demand and reserved tiers; spot capacity may be reclaimed with two minutes' notice, while on-demand is described as not reclaimed.
 - Billing by started minute; persistent network storage is billed separately while it exists, including when compute is stopped.
