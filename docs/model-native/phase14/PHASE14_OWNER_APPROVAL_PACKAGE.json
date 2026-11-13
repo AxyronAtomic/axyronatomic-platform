@@ -1,0 +1,127 @@
+{
+  "approvals_recorded": false,
+  "execution_allowed": false,
+  "format": "axyron-phase14-owner-approval-package-v1",
+  "generated_at": "2026-11-13T22:59:55+00:00",
+  "items": [
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "gpu_acquisition_use",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Adquisición y utilización de GPU (OnlineGPU exclusivamente)"
+    },
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "source_incorporation_corpus_build",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "Construcción autorizada del corpus desde alcances ya autorizados para incorporación (CISA KEV, GSM8K train); GSM8K test aislado.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Incorporación de fuentes y construcción del corpus"
+    },
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "tokenizer_build",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "ByteBPE vocab 8192 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Construcción del tokenizer"
+    },
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "training_execution",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, no antes de 2026-12-01, con gates/preflight/hardware real verificados.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Ejecución del entrenamiento real"
+    },
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "final_evaluation",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "Evaluación final autorizada; GSM8K test (1319) utilizable solo aquí si se autoriza explícitamente.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Evaluación final"
+    },
+    {
+      "explicit_required": true,
+      "independent": true,
+      "inheritable": false,
+      "operation": "huggingface_publication",
+      "required_fields_to_record_if_owner_approves": [
+        "authorization_id",
+        "issued_at",
+        "expires_at_optional",
+        "scope_exact",
+        "reference",
+        "revocation_or_validity"
+      ],
+      "revocable": true,
+      "scope_template": "Publicación futura solo en AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE con comprobaciones privacidad/integridad/licencia; autorización independiente.",
+      "signed_or_recorded_by_owner": false,
+      "status": "PENDING_OWNER_DECISION",
+      "title": "Publicación en Hugging Face"
+    }
+  ],
+  "notes": [
+    "No completado, firmado ni registrado en nombre del propietario.",
+    "Cada aprobación es independiente y no se hereda entre operaciones.",
+    "Registrar aprobación/rechazo solo mediante evidencia explícita del propietario en fase/acción autorizada."
+  ]
+}

@@ -23,6 +23,12 @@ from .phase11_pipeline_preparation import (
     build_preparation_report,
 )
 
+try:  # optional integration; phase13 gates must remain functional without phase14
+    from .phase14_evidence_registry import EvidenceRegistry, evaluate_evidence_for_phase13
+except Exception:  # pragma: no cover
+    EvidenceRegistry = None  # type: ignore
+    evaluate_evidence_for_phase13 = None  # type: ignore
+
 FORMAT_GATES = "axyron-phase13-launch-gates-v1"
 FORMAT_PROTOCOL = "axyron-phase13-launch-protocol-v1"
 FORMAT_AUDIT = "axyron-phase13-audit-event-v1"
@@ -186,6 +192,25 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     today = context.get("today") or date.today()
     audit = []
 
+    evidence_eval = None
+    ev_findings: dict[str, list[str]] = {}
+    reg = context.get("evidence_registry")
+    if evaluate_evidence_for_phase13 is not None:
+        try:
+            if reg is not None and EvidenceRegistry is not None and isinstance(reg, EvidenceRegistry):
+                evidence_eval = evaluate_evidence_for_phase13(reg, today=today)
+            elif isinstance(reg, dict):
+                if EvidenceRegistry is not None:
+                    evidence_eval = evaluate_evidence_for_phase13(EvidenceRegistry.from_dict(reg, root=root), today=today)
+            elif context.get("evidence_findings") is not None:
+                evidence_eval = {"execution_allowed": False, "activates_operations": False, "findings": context.get("evidence_findings"), "has_blockers": True}
+            if isinstance(evidence_eval, dict):
+                ev_findings = evidence_eval.get("findings") or {}
+                audit.append(audit_event("evidence_registry_evaluated", None, "BLOCKED" if evidence_eval.get("has_blockers") else "PASS", {"has_blockers": bool(evidence_eval.get("has_blockers"))}))
+        except Exception as e:
+            ev_findings = {"authorizations": [f"evidence_evaluation_error:{e}"], "budget": [], "hardware": [], "preflight": [], "corpus_tokenizer": [], "gsm8k": [], "hashes": []}
+            audit.append(audit_event("evidence_registry_evaluated", None, "BLOCKED", {"error": str(e)}))
+
     # Gate 1: date
     target_date = _parse_date(context.get("target_launch_date") or context.get("current_date"))
     # by default use today check context; passing requires explicit target >= min and not before
@@ -202,7 +227,8 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     g2_blockers = list(exec_auth["blockers"])
     if not owner_exec:
         g2_blockers.append("owner_execution_authorization_not_explicit")
-    g2 = _gate("PASS" if exec_auth["valid"] and owner_exec else "BLOCKED", g2_blockers, {"authorization": exec_auth})
+    g2_blockers.extend(ev_findings.get("authorizations") or [])
+    g2 = _gate("PASS" if exec_auth["valid"] and owner_exec and not (ev_findings.get("authorizations") or []) else "BLOCKED", g2_blockers, {"authorization": exec_auth, "evidence_findings": ev_findings.get("authorizations") or []})
 
     # Gate 3: independent acquisition/incorporation authorization
     acq_auth = validate_operation_authorization(authorizations.get("acquisition"), "acquisition", today=today)
@@ -213,8 +239,9 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     g3_blockers = list(acq_auth["blockers"]) + list(inc_auth["blockers"])
     if not inc_evidence_ok:
         g3_blockers.append("independent_incorporation_state_evidence_missing_or_invalid")
-    g3 = _gate("PASS" if acq_auth["valid"] and inc_auth["valid"] and inc_evidence_ok else "BLOCKED", g3_blockers,
-               {"acquisition": acq_auth, "incorporation": inc_auth, "incorporation_state_evidence": p11.get("authorization_verification")})
+    g3_blockers.extend(ev_findings.get("authorizations") or [])
+    g3 = _gate("PASS" if acq_auth["valid"] and inc_auth["valid"] and inc_evidence_ok and not (ev_findings.get("authorizations") or []) else "BLOCKED", g3_blockers,
+               {"acquisition": acq_auth, "incorporation": inc_auth, "incorporation_state_evidence": p11.get("authorization_verification"), "evidence_findings": ev_findings.get("authorizations") or []})
 
     # Gate 4: budget approved
     budget = context.get("budget") or {}
@@ -222,24 +249,32 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
                  and not isinstance(budget.get("amount_usd"), bool) and budget.get("amount_usd") > 0
                  and isinstance(budget.get("reference"), str) and len(budget["reference"].strip()) >= 4
                  and budget.get("revoked") is not True)
-    g4 = _gate("PASS" if budget_ok else "BLOCKED", [] if budget_ok else ["budget_not_approved_or_unverified"], {"budget": budget})
+    g4_blockers = [] if budget_ok else ["budget_not_approved_or_unverified"]
+    g4_blockers.extend(ev_findings.get("budget") or [])
+    g4 = _gate("PASS" if budget_ok and not (ev_findings.get("budget") or []) else "BLOCKED", g4_blockers, {"budget": budget, "evidence_findings": ev_findings.get("budget") or []})
 
     # Gate 5: hardware OnlineGPU verified (real)
     hw = context.get("hardware_verification") or {}
     hw_ok = (hw.get("provider") == "onlinegpu" and hw.get("verified") is True and hw.get("is_simulated") is False
              and hw.get("instance_reference") and hw.get("revoked") is not True)
-    g5 = _gate("PASS" if hw_ok else "BLOCKED", [] if hw_ok else ["hardware_onlinegpu_not_verified_real"], {"hardware": hw})
+    g5_blockers = [] if hw_ok else ["hardware_onlinegpu_not_verified_real"]
+    g5_blockers.extend(ev_findings.get("hardware") or [])
+    g5 = _gate("PASS" if hw_ok and not (ev_findings.get("hardware") or []) else "BLOCKED", g5_blockers, {"hardware": hw, "evidence_findings": ev_findings.get("hardware") or []})
 
     # Gate 6: real preflight CUDA/BF16/VRAM/RAM/storage
     pf = context.get("preflight") or {}
     pf_fields = ["cuda", "bf16", "vram", "ram", "storage"]
     pf_ok = (pf.get("real_measurement") is True and pf.get("is_simulated") is False
              and all(pf.get(f) is True for f in pf_fields))
-    g6 = _gate("PASS" if pf_ok else "BLOCKED", [] if pf_ok else ["real_preflight_not_verified"], {"preflight": pf, "required": pf_fields})
+    g6_blockers = [] if pf_ok else ["real_preflight_not_verified"]
+    g6_blockers.extend(ev_findings.get("preflight") or [])
+    g6 = _gate("PASS" if pf_ok and not (ev_findings.get("preflight") or []) else "BLOCKED", g6_blockers, {"preflight": pf, "required": pf_fields, "evidence_findings": ev_findings.get("preflight") or []})
 
     # Gate 7: snapshots and hashes
     files_ok = all(v.get("all_present") and v.get("all_hashes_match") for v in p11.get("file_verification", {}).values())
-    g7 = _gate("PASS" if files_ok else "BLOCKED", [] if files_ok else ["source_snapshot_hash_mismatch_or_missing"], {"file_verification": p11.get("file_verification")})
+    g7_blockers = [] if files_ok else ["source_snapshot_hash_mismatch_or_missing"]
+    g7_blockers.extend(ev_findings.get("hashes") or [])
+    g7 = _gate("PASS" if files_ok and not (ev_findings.get("hashes") or []) else "BLOCKED", g7_blockers, {"file_verification": p11.get("file_verification"), "evidence_findings": ev_findings.get("hashes") or []})
 
     # Gate 8: authorized corpus build (must be explicitly authorized and completed+verified in future; now not executed)
     corpus_auth = validate_operation_authorization(authorizations.get("corpus"), "corpus", today=today)
@@ -253,12 +288,15 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     # Gate 9: splits/provenance validation
     splits = context.get("splits_validation") or {}
     gsm_iso = check_gsm8k_test_isolation(context.get("isolation_inputs") or {})
+    ev_gsm = ev_findings.get("gsm8k") or []
+    ev_ct = ev_findings.get("corpus_tokenizer") or []
     splits_ok = (splits.get("validated") is True and splits.get("no_cross_split_overlap") is True
-                 and splits.get("provenance_preserved") is True and gsm_iso["isolated"] is True)
+                 and splits.get("provenance_preserved") is True and gsm_iso["isolated"] is True and not ev_gsm)
     g9_blockers = [] if splits_ok else ["splits_or_provenance_not_validated"]
-    if not gsm_iso["isolated"]:
+    if not gsm_iso["isolated"] or ev_gsm:
         g9_blockers.append("gsm8k_test_isolation_violation")
-    g9 = _gate("PASS" if splits_ok else "BLOCKED", g9_blockers, {"splits_validation": splits, "gsm8k_isolation": gsm_iso})
+    g9_blockers.extend([b for b in ev_ct if "corpus" in b or "gsm8k" in b])
+    g9 = _gate("PASS" if splits_ok and not [b for b in ev_ct if "corpus" in b] else "BLOCKED", g9_blockers, {"splits_validation": splits, "gsm8k_isolation": gsm_iso, "evidence_findings": ev_ct + ev_gsm})
 
     # Gate 10: authorized tokenizer build (ByteBPE 8192 train-only)
     tok_auth = validate_operation_authorization(authorizations.get("tokenizer"), "tokenizer", today=today)
@@ -266,11 +304,12 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     tok_ok = (tok_auth["valid"] and tok_done.get("completed") is True and tok_done.get("verified") is True
               and tok_done.get("algorithm") == "ByteBPE" and tok_done.get("vocab_size") == 8192
               and tok_done.get("train_only") is True and tok_done.get("gsm8k_test_excluded") is True
-              and tok_done.get("sha256") and gsm_iso["isolated"] is True)
+              and tok_done.get("sha256") and gsm_iso["isolated"] is True and not ev_gsm)
     g10_blockers = list(tok_auth["blockers"]) + ([] if tok_done.get("completed") else ["tokenizer_not_built_or_not_verified"])
-    if not gsm_iso["isolated"]:
+    if not gsm_iso["isolated"] or ev_gsm:
         g10_blockers.append("gsm8k_test_isolation_violation")
-    g10 = _gate("PASS" if tok_ok else "BLOCKED", g10_blockers, {"authorization": tok_auth, "tokenizer_build": tok_done, "gsm8k_isolation": gsm_iso})
+    g10_blockers.extend([b for b in ev_ct if "tokenizer" in b or "gsm8k" in b])
+    g10 = _gate("PASS" if tok_ok and not [b for b in ev_ct if "tokenizer" in b] else "BLOCKED", g10_blockers, {"authorization": tok_auth, "tokenizer_build": tok_done, "gsm8k_isolation": gsm_iso, "evidence_findings": ev_ct + ev_gsm})
 
     # Gate 11: canonical config validation
     cfg_path = root / CANONICAL_CONFIG
@@ -353,6 +392,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
         "gates": gates,
         "authorizations_summary": {op: validate_operation_authorization(authorizations.get(op), op, today=today) for op in authorizations.keys()},
         "gsm8k_test_isolation": check_gsm8k_test_isolation(context.get("isolation_inputs") or {}),
+        "evidence_evaluation": evidence_eval,
         "prohibitions": {
             "acquisition_executed": False, "incorporation_executed": False, "corpus_built": False,
             "tokenizer_built": False, "training_executed": False, "final_test_evaluated": False,
@@ -364,6 +404,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
             "No authorization inherited across operations; each requires explicit grant/reference/date/scope.",
             "Authorizations are revocable before start; revocation blocks gates.",
             "execution_allowed remains false until every required authorization/gate is independently verified and execution is explicitly authorized/controlled outside this preparation phase.",
+            "Optional evidence registry integration is fail-closed and never activates operations; it may add blockers only.",
         ],
     }
     return report
