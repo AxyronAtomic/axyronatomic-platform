@@ -44,7 +44,7 @@ class OnlineGPUProviderPlanTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "invalid_onlinegpu_tier"):
             build_onlinegpu_ssh_spec(**base, tier="reserved")
-        with self.assertRaisesRegex(ValueError, "onlinegpu_persistent_volume_mount_must_be_absolute_subpath"):
+        with self.assertRaisesRegex(ValueError, "onlinegpu_persistent_volume_mount_must_be_/mnt/vol"):
             build_onlinegpu_ssh_spec(**base, volume_mount="/")
 
 
