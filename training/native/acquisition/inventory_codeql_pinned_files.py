@@ -53,7 +53,8 @@ def main() -> int:
         if head != COMMIT:
             raise RuntimeError(f"pinned_commit_mismatch:expected={COMMIT}:actual={head}")
         tree_sha = git(["rev-parse", f"{COMMIT}^{{tree}}"], work).decode().strip()
-        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT, "--",\n                     ":(glob)**/*.ql", ":(glob)**/*.qll"], work)
+        raw = git(["ls-tree", "-r", "-l", "-z", COMMIT, "--",
+                     ":(glob)**/*.ql", ":(glob)**/*.qll"], work)
         entries = []
         for record in raw.split(b"\0"):
             if not record:
