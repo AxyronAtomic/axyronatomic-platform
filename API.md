@@ -1,19 +1,43 @@
-# API
+# API — AXYRON ATOMIC PLATFORM
 
-**Estado:** no implementada (FASE 3+ pendiente). Base path previsto: `/api` (bajo `https://axyronatomic.com`).
+**Estado:** API implementada parcialmente para desarrollo; no certificada para producción. Base path: `/api`.
 
-## Reglas
-- Sin inferencia sin autenticación. Control de permisos en backend.
-- Validación de entradas, rate limiting, errores sin filtrar secretos.
-- Webhooks (QvaPay): verificación de firma/autenticidad + idempotencia.
+## Reglas de seguridad
 
-## Áreas previstas
-Auth, cuenta, planes/pricing, suscripciones, créditos, billing/facturas, chat/generación (con control de créditos y jobs GPU), admin (RBAC), salud/estado interno autorizado.
+- Las rutas de cuenta, chat, facturación, inferencia y administración requieren autenticación y/o permisos backend según el módulo.
+- Validación de entradas, rate limiting y respuestas sin filtrar secretos.
+- Webhooks QvaPay: validación de firma, correlación de factura, importe e idempotencia; el contrato real del proveedor debe mantenerse verificado.
+- No se generan respuestas de inferencia simuladas. La inferencia real depende de un endpoint de modelo autorizado y de un proveedor compatible configurado.
 
-## Implementado (dev, parcial)
-- `GET /api/health`, `GET /api/inference/status` (honesto, pendiente).
-- Auth: `POST /api/auth/register|login|logout`, `GET /api/auth/me` (Bearer token, sesión hash, rate limit básico login).
-- Billing: `GET /api/billing/plans|credits|invoices`, `POST /api/billing/credits/purchase-intent` (pendiente QvaPay real; no acredita por redirect).
-- Chat: CRUD conversaciones/mensajes; al enviar mensaje crea reserva/job pero **no ejecuta inferencia real** (pendiente FASE 8/9), libera reserva por fallo de integración y responde sin simulación.
-- Admin: `GET /api/admin/summary` (RBAC backend).
-- Webhooks: `POST /api/webhooks/qvapay` (requiere `QVPAY_WEBHOOK_SECRET`; HMAC SHA-256 + idempotencia; forma exacta sujeta a docs oficiales).
+## Endpoints implementados en el código actual
+
+| Área | Rutas principales | Estado |
+|---|---|---|
+| Salud | `GET /api/health` | Desarrollo |
+| Sistema | `/api/system` | Implementado; consultar OpenAPI |
+| AEE | `/api/aee`, `/api/aee/governance` | Contratos y gobernanza; ejecución sujeta a autorización |
+| OpenAPI | `GET /api/openapi.json` | Especificación ligera |
+| Autenticación | `/api/auth/register`, `login`, `logout`, `me`, verificación de email, recuperación de contraseña y sesiones | Implementado parcialmente; requiere configuración segura de correo/sesiones |
+| Facturación | `/api/billing/plans`, `credits`, `pricing`, `invoices`, `credits/purchase-intent` | Implementado; pagos reales dependen de credenciales y contrato QvaPay verificado |
+| Chat | `/api/chat/conversations`, `/api/chat/conversations/:id/messages` | Conversaciones y creación de trabajos; no implica inferencia real disponible |
+| Inferencia | `/api/inference/jobs`, `/api/inference/jobs/:id`, `sync`, `cancel` | Ciclo de trabajos implementado; proveedor/modelo real aún requiere validación |
+| Administración | `/api/admin/*` | Rutas protegidas por permisos; consultar OpenAPI/código |
+| GPU Bridge | `/api/admin/gpu-bridge/*`, `/api/gpu-bridge/worker/*` | Puente sujeto a autorización y controles de gobernanza |
+| Webhooks | `POST /api/webhooks/qvapay` | Fail-closed; requiere secreto y contrato de firma confirmado |
+
+La especificación publicada por la aplicación en `GET /api/openapi.json` es la fuente para el inventario detallado de rutas y esquemas.
+
+## Límites que no deben confundirse
+
+- La existencia de una ruta no demuestra que el servicio externo esté conectado.
+- La creación/reserva de un trabajo no demuestra que se haya ejecutado inferencia ni que exista un resultado real.
+- El estado de desarrollo y las pruebas locales no equivalen a certificación de producción.
+- No se acredita saldo por redirección del navegador; la confirmación debe proceder del webhook validado.
+- El proveedor OnlineGPU se utilizará para el primer entrenamiento del modelo nativo, pero su integración de entrenamiento no significa que el runtime de inferencia SaaS esté conectado a ese proveedor.
+
+## Próximas verificaciones
+
+1. Contratos y permisos de producción para autenticación, PostgreSQL, correo y QvaPay.
+2. Proveedor GPU de entrenamiento: OnlineGPU, almacenamiento persistente, SSH, CUDA/PyTorch y recuperación de checkpoints.
+3. Modelo fundacional: confirmar referencia técnica oficial `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; no utilizar el identificador heredado `Korzadi/AXYRON-ATOMIC-2`.
+4. Pruebas end-to-end con servicios reales solo después de autorización y presupuesto.
