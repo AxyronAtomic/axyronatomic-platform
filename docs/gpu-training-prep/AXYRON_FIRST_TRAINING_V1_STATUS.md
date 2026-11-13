@@ -894,3 +894,39 @@ A source-level review of `corpus.py`, `compact_manifest.py`, and `torch_train.py
 **Impact on progress:** the native training pipeline and structural corpus verification are implemented, but the production corpus legal-review/approval gate is not yet demonstrated end-to-end. Therefore corpus production readiness remains **0%**, and the first real training remains **0% started**. This finding does not authorize weakening existing provenance, legal, or human-approval requirements.
 
 **Validation status:** source inspection only. No tests were run, no corpus was approved, no GPU was allocated, and no training was started.
+
+
+
+## Addendum 2026-11-12 — blocking review of the actual first-training entry point
+
+A direct review of `configs/training_axyron_first_training_v1.json` and `training/native/atomic_native/first_training.py` establishes that the current "first training" command is **not a production-corpus training launcher**:
+
+- The config is explicitly classified `EXPERIMENTAL_FIRST_TRAINING_FROM_SCRATCH`.
+- It points to `data/test/axyron_first_training_v1/corpus.jsonl`, labels the source as a synthetic test fixture, and sets `is_production_corpus: false`.
+- `_validate_config()` rejects any config whose corpus is not explicitly non-production and whose classification is not the experimental fixture classification.
+- `run()` ingests the fixture and invokes `train_from_manifest()`; it does not accept a production dataset approval artifact or independently validate external rights evidence.
+- The configured run is only 5 steps, context 32, batch size 1, and 4 routed + 1 shared expert. This is a pipeline fixture, not the user's first real domain pretraining run.
+- Execution is separately locked behind `execution_authorization.authorized`, a non-empty authorization reference, and explicit training-window confirmation. The checked-in config currently has authorization false and no reference.
+- The config also explicitly keeps `no_production_training: true` and `budget_approved: false`.
+
+### Consequence
+
+The existing command must remain a fixture-validation command. Do not relabel its output as the first real training, do not flip its production gate, and do not simply replace the fixture path with a real corpus. The real-training path needs a separate production configuration and launcher (or a carefully separated production mode) with immutable corpus snapshot hashes, externally retrievable rights evidence, explicit human dataset approval bound to those hashes, independent preflight verification, and a separately approved execution window/budget/device. The existing fixture runner and its no-production protections must remain intact.
+
+### Additional source-level checkpoint finding
+
+`torch_train.py` currently writes the checkpoint field `architecture` as the literal `transformer-decoder-only` even when `config.uses_moe` is true. The serialized config does preserve the MoE expert settings, so this is misleading metadata rather than evidence that the saved weights are dense. Correct the checkpoint metadata and add a regression test before relying on checkpoint lineage/audit reports for a MoE run.
+
+### Updated gate assessment
+
+| Gate | Finding |
+|---|---|
+| Native random initialization | Implemented in the PyTorch model; no external base weights in this path |
+| MoE implementation | Implemented and opt-in; first-training fixture config selects MoE |
+| Fixture training runner | Exists, but explicitly synthetic/non-production only |
+| Production corpus runner | Not yet implemented/verified |
+| Rights evidence + human approval bound to corpus hashes | Not yet implemented/verified end-to-end |
+| Checkpoint metadata for MoE architecture | Metadata defect identified; correction pending |
+| Real training | Not started; remains 0% |
+
+**Validation status:** GitHub source inspection only. No tests executed, no corpus approved, no GPU allocated, no paid compute used, and no training started.
