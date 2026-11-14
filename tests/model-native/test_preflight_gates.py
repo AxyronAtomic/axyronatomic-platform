@@ -97,6 +97,9 @@ class PreflightGateTests(unittest.TestCase):
         with mock.patch.object(train_cli, "run_preflight", return_value=_report("PASS")), \
              mock.patch.object(train_cli, "evaluate_training_gate",
                                return_value={"status": "PASS", "blockers": []}), \
+             mock.patch.object(train_cli, "_iter_split_rows", return_value=[{"source_id": "fixture-source"}]), \
+             mock.patch.object(train_cli, "operation_gate_status",
+                               return_value={"status": "PASS", "allowed": True, "failures": {}}), \
              mock.patch.object(train_cli, "train_from_manifest", side_effect=fake_train), \
              contextlib.redirect_stdout(io.StringIO()):
             train_cli.main([
