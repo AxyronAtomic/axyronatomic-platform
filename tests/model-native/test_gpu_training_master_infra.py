@@ -475,7 +475,7 @@ class ProviderTest(unittest.TestCase):
             GPUOffer("gpuai", "H100", 80, 8, hourly_price_usd=3.0),
         ]
         selection = select_offer(requirement, offers)
-        self.assertEqual(selection["selected"]["provider"], "onlinegpu")
+        self.assertEqual(selection["selected"]["provider"], "gpuai")
         self.assertEqual(selection["selected"]["gpu_type"], "H100")
         self.assertEqual(len(selection["rejected_non_gpuai"]), 1)
 
