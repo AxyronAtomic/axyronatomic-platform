@@ -145,3 +145,32 @@ test("worker lifecycle payload comparison is key-order independent and rejects a
   assert.equal(getterInvoked, false);
   assert.equal(invoked, false);
 });
+
+
+test("worker enqueue payload matching canonicalizes key order and rejects accessors safely", async () => {
+  let invoked = false;
+  let getterInvoked = false;
+  const governance = new AeeWorkerGovernance({ async authorize() { return {} as never; } } as never, {
+    async transition() {}, async enqueue() { invoked = true; return { ok: true }; },
+  });
+  const reorderedTask = {
+    deadlineAt: task.deadlineAt, createdAt: task.createdAt, payload: { target: "fixture" },
+    risk: "read_only", requiredCapabilities: ["aee:security_audit"], type: "security_scan", id: "task-1",
+  };
+  await governance.enqueue({
+    actorId: "operator-1", action: "worker_task_enqueue", resourceId: task.id,
+    payload: { maxAttempts: 3, task: reorderedTask }, nonce: "enqueue-order",
+    idempotencyKey: "enqueue-order", task, requestId: "auth-enqueue-order", consumeNonce: "consume-enqueue-order",
+  });
+  assert.equal(invoked, true);
+  invoked = false;
+  const unsafeTask = { ...task };
+  Object.defineProperty(unsafeTask, "type", { enumerable: true, get() { getterInvoked = true; return "security_scan"; } });
+  await assert.rejects(() => governance.enqueue({
+    actorId: "operator-1", action: "worker_task_enqueue", resourceId: task.id,
+    payload: { task: unsafeTask, maxAttempts: 3 }, nonce: "enqueue-accessor",
+    idempotencyKey: "enqueue-accessor", task, requestId: "auth-enqueue-accessor", consumeNonce: "consume-enqueue-accessor",
+  }), /worker_authorization_payload_mismatch/);
+  assert.equal(getterInvoked, false);
+  assert.equal(invoked, false);
+});
