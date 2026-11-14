@@ -147,12 +147,36 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
 
     approved = {}
     blockers = []
+    seen_source_ids: set[str] = set()
     for entry in sources:
-        if not isinstance(entry, dict) or entry.get("status") != "APPROVED":
+        if not isinstance(entry, dict):
+            blockers.append("source_registry_entry_must_be_object")
             continue
-        source_id = entry.get("id")
-        if not isinstance(source_id, str) or not source_id.strip():
-            blockers.append("approved_source_id_missing")
+        raw_source_id = entry.get("id")
+        if not isinstance(raw_source_id, str) or not raw_source_id.strip():
+            if entry.get("status") == "APPROVED":
+                blockers.append("approved_source_id_missing")
+            continue
+        source_id = raw_source_id.strip()
+        if source_id in seen_source_ids:
+            blockers.append(f"duplicate_source_id:{source_id}")
+            continue
+        seen_source_ids.add(source_id)
+        if entry.get("status") != "APPROVED":
+            continue
+        revocation = entry.get("revocation")
+        revocation_status = str(entry.get("revocation_status") or "").strip().upper()
+        if entry.get("revoked") is True or revocation_status in {
+            "REVOKED", "REVOKED_PENDING", "SUSPENDED", "WITHDRAWN"
+        }:
+            blockers.append(f"approved_source_{source_id}_revoked")
+            continue
+        if isinstance(revocation, dict) and (
+            revocation.get("revoked") is True
+            or str(revocation.get("status") or "").strip().upper()
+            in {"REVOKED", "REVOKED_PENDING", "SUSPENDED", "WITHDRAWN"}
+        ):
+            blockers.append(f"approved_source_{source_id}_revoked")
             continue
         required = (
             ("name", _non_empty(entry.get("name"))),
@@ -214,14 +238,16 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
         records_checked = 0
         for row in rows:
             records_checked += 1
-            source_value = row.get("source")
-            entry = approved.get(source_value)
+            # Never infer source identity from a display name or URL. The
+            # immutable source_id is the binding key for each corpus record.
+            source_id = row.get("source_id")
+            entry = approved.get(source_id) if isinstance(source_id, str) else None
             if entry is None:
-                entry = next((item for item in approved.values()
-                              if source_value == item.get("source_url")), None)
-            if entry is None:
-                blockers.append(f"record_source_not_approved:{row.get('id', 'unknown')}")
+                blockers.append(f"record_source_id_not_approved:{row.get('id', 'unknown')}")
                 continue
+            expected_version = entry.get("source_version") or entry.get("version")
+            if expected_version is not None and row.get("source_version") != expected_version:
+                blockers.append(f"record_source_version_mismatch:{row.get('id', 'unknown')}")
             if row.get("license") != entry.get("license"):
                 blockers.append(f"record_license_mismatch:{row.get('id', 'unknown')}")
             if row.get("authorization") != entry.get("authorization_reference"):
