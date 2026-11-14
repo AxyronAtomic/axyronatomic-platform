@@ -90,7 +90,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--authorization-reference", default=None,
                         help="Owner authorization record required for non-smoke profiles")
     parser.add_argument("--confirm-training-window", default=None,
-                        help="Confirmed ISO start date on or after 2026-11-14")
+                        help="Confirmed ISO start date on or after 2026-12-01")
     parser.add_argument("--budget-approved-usd", type=float, default=None,
                         help="Maximum approved compute budget for this run")
     parser.add_argument("--preflight", action="store_true")
