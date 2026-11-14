@@ -19,7 +19,7 @@ GENERIC_AUTHORIZATION_VALUES = {
     "cc-by", "cc-by-4.0", "open", "authorization", "permission", "written permission",
 }
 AUTHORIZATION_SCHEMES = {
-    "record", "contract", "permission", "grant", "license-grant", "evidence",
+    "record", "contract", "permission", "grant", "license-grant", "evidence", "owner-decision",
     "https", "http", "urn", "mailto", "doi",
 }
 AUTHORIZATION_REFERENCE = re.compile(r"^(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):(?P<reference>\S.*)$")
