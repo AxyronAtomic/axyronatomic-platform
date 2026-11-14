@@ -518,6 +518,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.preflight and args.execute:
         parser.error("--preflight and --execute are mutually exclusive")
+    if args.execute:
+        parser.error("legacy_fixture_training_disabled: no experimental or preliminary model runs are permitted")
     try:
         if args.preflight:
             config_path = args.config.resolve()
