@@ -223,16 +223,16 @@ def test_phase18_readiness_advances_without_double_counting_and_zero_training(tm
     r = build_phase18_readiness(ROOT, today=date(2026, 12, 2))
     assert r["execution_allowed"] is False
     assert r["training_completed_percent"] == 0
-    assert r["technical_preparation_estimate_percent"] == 40.0
+    assert r["technical_preparation_estimate_percent"] == 51
     assert r["software_data_preparation_percent"] == 78.46
     assert r["gsm8k_test_isolation"]["ok"] is True
     assert r["cost_preparation"]["measurement_class"] == "UNKNOWN"
 
     scorecard = r["readiness_scorecard"]
     assert scorecard["total"]["max"] == 100
-    assert scorecard["total"]["score"] == 40.0
+    assert scorecard["total"]["score"] == 51
     assert sum(d["max"] for d in scorecard["dimensions"].values()) == 100
-    assert sum(d["score"] for d in scorecard["dimensions"].values()) == 40.0
+    assert sum(d["score"] for d in scorecard["dimensions"].values()) == 51
     assert scorecard["dimensions"]["software_control_plane"]["score"] == 36
     assert scorecard["dimensions"]["data_preparation"]["score"] == 15
     assert scorecard["dimensions"]["operational_availability"]["score"] == 0
