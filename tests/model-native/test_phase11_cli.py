@@ -6,7 +6,7 @@ class Phase11CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             txt = os.path.join(td, "t.txt")
             with open(txt, "w", encoding="utf-8") as handle:
-                handle.write("AXYRON ATOMIC fixture text\\nSecond distinct authorized fixture document.\\n")
+                handle.write("AXYRON ATOMIC fixture text\nSecond distinct authorized fixture document.\n")
             env = dict(os.environ)
             env["PYTHONPATH"] = os.path.join(ROOT, "training", "native")
             manifest = os.path.join(td, "m.json")
