@@ -30,6 +30,7 @@
   "f17_integrated_contradictions_detected": false,
   "format": "axyron-phase18-preparation-v1",
   "gsm8k_test_isolation": {
+    "actual_sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
     "authorized_use": "final_evaluation_explicitly_authorized_only",
     "blockers": [],
     "execution_allowed": false,
@@ -44,7 +45,8 @@
     "ok": true,
     "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
     "records": 1319,
-    "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6"
+    "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+    "test_file_present": true
   },
   "persistent_volume": {
     "blockers": [
@@ -53,8 +55,10 @@
     "exists": false,
     "free_bytes": null,
     "is_dir": false,
+    "is_mount": false,
     "min_free_bytes_required": 0,
     "path": "/mnt/vol",
+    "require_mount": true,
     "status": "BLOCKED",
     "total_bytes": null,
     "verified": false
@@ -127,8 +131,10 @@
       "exists": false,
       "free_bytes": null,
       "is_dir": false,
+      "is_mount": false,
       "min_free_bytes_required": 0,
       "path": "/mnt/vol",
+      "require_mount": true,
       "status": "BLOCKED",
       "total_bytes": null,
       "verified": false

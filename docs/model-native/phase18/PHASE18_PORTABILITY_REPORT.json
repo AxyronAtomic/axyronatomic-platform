@@ -66,8 +66,10 @@
     "exists": false,
     "free_bytes": null,
     "is_dir": false,
+    "is_mount": false,
     "min_free_bytes_required": 0,
     "path": "/mnt/vol",
+    "require_mount": true,
     "status": "BLOCKED",
     "total_bytes": null,
     "verified": false

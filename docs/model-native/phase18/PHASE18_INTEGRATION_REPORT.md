@@ -1,5 +1,7 @@
 # Fase 18 — Cierre de brechas técnicas y preparación portable (informe)
 
+> **Nota de trazabilidad (Fase 19):** este informe conserva los conteos y el commit de la Fase 18. La Fase 19 añadió `tests/model-native/test_phase19_integration.py`, endureció portabilidad/volumen no montado, contrato (identidad/parámetros/CUDA/evidencias hardware+presupuesto) y aislamiento GSM8K/contaminación de splits. Los conteos vigentes están en `docs/model-native/phase19/PHASE19_VERIFICATION_REPORT.md`.
+
 **Commit base:** `7bc890b22a1f1ddab30207c0d9f0bd6ce4e64fd8` (master)  
 **Modo:** `PREPARATION_ONLY_NO_EXECUTION` · **`execution_allowed=false`** · **Entrenamiento realizado: 0%**
 

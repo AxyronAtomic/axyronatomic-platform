@@ -18,7 +18,7 @@ from .phase11_pipeline_preparation import AUTHORIZED_SOURCES
 from .phase13_launch_protocol import GSM8K_TEST_PATH, GSM8K_TEST_RECORDS, GSM8K_TEST_SHA256
 from .phase15_checkpoint_integrity import _is_safe_rel_path, sha256_file
 from .phase15_metrics import MEASUREMENT_CLASSES, METRIC_SPECS, validate_metric_record
-from .phase18_portability import assert_persistent_volume_ready, check_persistent_volume, resolve_portable_paths
+from .phase18_portability import _is_within, assert_persistent_volume_ready, build_portability_report, check_persistent_volume, resolve_portable_paths
 
 PHASE18_FORMAT = "axyron-phase18-preparation-v1"
 
@@ -62,29 +62,52 @@ def verify_corpus_determinism(rows: list[dict[str, str]], *, seed: int = 1779, s
 
 
 def validate_split_separation(manifest: dict[str, Any]) -> dict[str, Any]:
-    """Ensure no overlap across train/validation/test and test not usable for training/tokenizer inputs."""
+    """Ensure no overlap/duplication across splits and that GSM8K test never enters a corpus manifest."""
     if not isinstance(manifest, dict):
         return {"ok": False, "blockers": ["manifest_not_object"], "execution_allowed": False}
     splits = {s: manifest.get(s) or [] for s in ("train", "validation", "test")}
-    ids = {s: {r.get("id") for r in rows if isinstance(r, dict)} for s, rows in splits.items()}
-    hashes = {s: {r.get("sha256") for r in rows if isinstance(r, dict)} for s, rows in splits.items()}
-    blockers = []
+    blockers: list[str] = []
+    # manifest integrity (when a manifest hash is declared)
+    if not manifest.get("manifest_sha256"):
+        blockers.append("manifest_sha256_missing")
+    else:
+        try:
+            verify_manifest(manifest)
+        except Exception:
+            blockers.append("manifest_integrity_invalid")
+    ids = {s: [r.get("id") for r in rows if isinstance(r, dict)] for s, rows in splits.items()}
+    hashes = {s: [r.get("sha256") for r in rows if isinstance(r, dict)] for s, rows in splits.items()}
+    for split in ("train", "validation", "test"):
+        if len(ids[split]) != len(set(ids[split])):
+            blockers.append(f"duplicate_id_within_{split}")
+        if len(hashes[split]) != len(set(hashes[split])):
+            blockers.append(f"duplicate_hash_within_{split}")
     for a, b in (("train", "validation"), ("train", "test"), ("validation", "test")):
-        if ids[a] & ids[b]:
+        if set(ids[a]) & set(ids[b]):
             blockers.append(f"id_overlap_{a}_{b}")
-        if hashes[a] & hashes[b]:
+        if set(hashes[a]) & set(hashes[b]):
             blockers.append(f"hash_overlap_{a}_{b}")
-    # GSM8K test isolation marker
-    test_rows = splits["test"]
-    test_paths = [r.get("path") or r.get("source_path") or "" for r in test_rows if isinstance(r, dict)]
-    if any(GSM8K_TEST_PATH in str(p) or "gsm8k_test_eval_candidate.jsonl" in str(p) for p in test_paths):
-        # test split entries referencing gsm8k test file in a build manifest would be a policy concern only if used wrongly;
-        # enforce count/hash expectation when explicitly gsm8k eval manifest
-        pass
-    return {"ok": not blockers, "blockers": blockers, "execution_allowed": False}
+    # GSM8K test (1319) is evaluation-only and must never appear in any corpus manifest split.
+    contaminated = set()
+    for split, rows in splits.items():
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            row_path = str(r.get("path") or r.get("source_path") or r.get("source") or "")
+            if GSM8K_TEST_PATH in row_path or "gsm8k_test_eval_candidate.jsonl" in row_path or r.get("sha256") == GSM8K_TEST_SHA256:
+                contaminated.add(split)
+    for split in sorted(contaminated):
+        blockers.append(f"gsm8k_test_contamination_{split}")
+    return {
+        "ok": not blockers,
+        "blockers": sorted(set(blockers)),
+        "gsm8k_test_excluded": not contaminated,
+        "counts": {s: len(rows) for s, rows in splits.items()},
+        "execution_allowed": False,
+    }
 
 
-def validate_gsm8k_test_isolation_strict() -> dict[str, Any]:
+def validate_gsm8k_test_isolation_strict(root: str | Path | None = None, *, verify_file: bool = True) -> dict[str, Any]:
     # verify authorized snapshot facts remain intact
     gsm = AUTHORIZED_SOURCES.get("openai-gsm8k", {})
     test = next((f for f in gsm.get("files", []) if f.get("role") == "test_eval_isolated"), None)
@@ -100,55 +123,89 @@ def validate_gsm8k_test_isolation_strict() -> dict[str, Any]:
             blockers.append("gsm8k_test_policy_not_isolated")
         if test.get("vocab_selection_allowed") is not False or test.get("hyperparameter_tuning_allowed") is not False:
             blockers.append("gsm8k_test_policy_not_isolated")
+    repo = Path(root) if root is not None else Path(__file__).resolve().parents[3]
+    test_file = repo / GSM8K_TEST_PATH
+    actual_sha = None
+    file_present = test_file.is_file()
+    if verify_file:
+        if not file_present:
+            blockers.append("gsm8k_test_file_missing")
+        else:
+            actual_sha = sha256_file(test_file)
+            if actual_sha != GSM8K_TEST_SHA256:
+                blockers.append("gsm8k_test_file_sha256_mismatch")
     return {
         "ok": not blockers,
         "path": GSM8K_TEST_PATH,
+        "test_file_present": file_present,
+        "actual_sha256": actual_sha,
         "records": GSM8K_TEST_RECORDS,
         "sha256": GSM8K_TEST_SHA256,
         "forbidden_uses": ["training", "tokenizer", "vocabulary", "hyperparameter_selection", "corpus_preparation", "checkpoint_selection"],
         "authorized_use": "final_evaluation_explicitly_authorized_only",
-        "blockers": blockers,
+        "blockers": sorted(set(blockers)),
         "execution_allowed": False,
     }
 
 
-def validate_source_hash_and_invalidate(evidence: dict[str, Any], *, current_hash: str | None, expected_hash: str | None) -> dict[str, Any]:
+def validate_source_hash_and_invalidate(
+    evidence: dict[str, Any],
+    *,
+    current_hash: str | None,
+    expected_hash: str | None,
+    expected_revision: str | None = None,
+    current_revision: str | None = None,
+) -> dict[str, Any]:
     blockers = []
     if not expected_hash or not current_hash:
         blockers.append("source_hash_missing")
     elif expected_hash != current_hash:
         blockers.append("source_revision_or_hash_changed_evidence_invalidated")
+    if expected_revision is not None or current_revision is not None:
+        if not expected_revision or not current_revision:
+            blockers.append("source_revision_missing")
+        elif expected_revision != current_revision:
+            blockers.append("source_revision_changed_evidence_invalidated")
+    invalidated = any("changed_evidence_invalidated" in b for b in blockers)
     return {
         "ok": not blockers,
         "expected_hash": expected_hash,
         "current_hash": current_hash,
-        "derived_evidence_invalidated": "source_revision_or_hash_changed_evidence_invalidated" in blockers,
-        "blockers": blockers,
+        "expected_revision": expected_revision,
+        "current_revision": current_revision,
+        "derived_evidence_invalidated": invalidated,
+        "blockers": sorted(set(blockers)),
         "execution_allowed": False,
     }
 
 
-def verify_storage_preconditions(target_dir: str | Path, *, require_persistent: bool = False, persistent_volume: str | Path = "/mnt/vol", min_free_bytes: int = 0) -> dict[str, Any]:
-    target = Path(target_dir)
+def verify_storage_preconditions(
+    target_dir: str | Path,
+    *,
+    require_persistent: bool = False,
+    persistent_volume: str | Path = "/mnt/vol",
+    min_free_bytes: int = 0,
+    require_mount: bool | None = None,
+) -> dict[str, Any]:
+    target = Path(target_dir).expanduser()
+    require_mount = require_persistent if require_mount is None else require_mount
     blockers = []
-    info: dict[str, Any] = {"target": str(target), "require_persistent": require_persistent, "execution_allowed": False}
+    info: dict[str, Any] = {"target": str(target), "require_persistent": require_persistent, "require_mount": bool(require_mount), "execution_allowed": False}
     if require_persistent:
-        pv = check_persistent_volume(persistent_volume, min_free_bytes=min_free_bytes, require_verified=True)
+        pv = check_persistent_volume(persistent_volume, min_free_bytes=min_free_bytes, require_verified=True, require_mount=require_mount)
         info["persistent_volume"] = pv
         try:
-            # target must be within persistent volume when required
-            tres = str(target.resolve()) if target.exists() else str((target.parent.resolve() / target.name)) if target.parent.exists() else str(target)
-            pvres = str(Path(persistent_volume).resolve())
-            if not (tres == pvres or tres.startswith(pvres + os.sep)):
+            # target must be within persistent volume when required; symlinks are resolved for containment
+            if not _is_within(target, persistent_volume):
                 blockers.append("target_not_within_persistent_volume")
         except Exception:
             blockers.append("target_path_resolution_failed")
         if pv["status"] != "PASS":
             blockers.extend([f"persistent_volume:{b}" for b in pv.get("blockers") or []])
+    if target.is_symlink():
+        blockers.append("target_symlink_not_allowed")
     if target.exists() and not target.is_dir():
         blockers.append("target_exists_not_directory")
-    if target.exists() and target.is_symlink():
-        blockers.append("target_symlink_not_allowed")
     # best-effort writability check in existing parent
     parent = target if target.exists() else target.parent
     while not parent.exists() and parent != parent.parent:
@@ -239,9 +296,9 @@ def build_phase18_readiness(repo_root: str | Path = ".", registry=None) -> dict[
     root = Path(repo_root)
     reg = registry if registry is not None else EvidenceRegistry(root)
     paths = resolve_portable_paths(root)
-    p_report = __import__('atomic_native.phase18_portability', fromlist=['build_portability_report']).build_portability_report(root)
-    gsm = validate_gsm8k_test_isolation_strict()
-    pv = check_persistent_volume(paths.persistent_volume, require_verified=True)
+    p_report = build_portability_report(root)
+    gsm = validate_gsm8k_test_isolation_strict(root)
+    pv = check_persistent_volume(paths.persistent_volume, require_verified=True, require_mount=True)
     cost = compute_cost_state(onlinegpu_real_price_confirmed=False, authorized_budget=None)
     # base on F17 integrated assessment and add demonstrable F18 controls
     f17 = integrated_readiness_assessment(root, reg)
