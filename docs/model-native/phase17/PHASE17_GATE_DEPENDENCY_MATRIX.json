@@ -1,0 +1,385 @@
+{
+  "contradictions": [],
+  "contradictions_detected": false,
+  "evidence_has_blockers": false,
+  "execution_allowed": false,
+  "format": "axyron-phase17-dependency-matrix-v1",
+  "generated_at": "2026-11-14T01:25:25+00:00",
+  "orchestrator_execution_allowed": false,
+  "phase13_all_gates_pass": false,
+  "rows": [
+    {
+      "block_reasons": [
+        "date_before_2026_12_01_or_unverified"
+      ],
+      "dependencies_previous": [],
+      "dependency_statuses": {},
+      "description": "No antes del 1 de diciembre de 2026",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles"
+      ],
+      "gate_id": "date_verification",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "context:target_launch_date>=2026-12-01"
+      ],
+      "responsible_validators": [
+        "phase13_launch_protocol.evaluate_launch_gates",
+        "phase17_integration.validate_canonical_contract"
+      ]
+    },
+    {
+      "block_reasons": [
+        "authorization_missing_or_invalid",
+        "dependencies_blocked:date_verification",
+        "owner_execution_authorization_not_explicit"
+      ],
+      "dependencies_previous": [
+        "date_verification"
+      ],
+      "dependency_statuses": {
+        "date_verification": "BLOCKED"
+      },
+      "description": "Autorización expresa del propietario para ejecutar",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['date_verification']"
+      ],
+      "gate_id": "owner_execution_authorization",
+      "independent_authorizations_required": [
+        "owner_authorization:training_execution"
+      ],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "owner_authorization:training_execution"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_owner_authorization_evidence",
+        "phase13_launch_protocol.validate_operation_authorization"
+      ]
+    },
+    {
+      "block_reasons": [
+        "authorization_missing_or_invalid",
+        "dependencies_blocked:date_verification"
+      ],
+      "dependencies_previous": [
+        "date_verification"
+      ],
+      "dependency_statuses": {
+        "date_verification": "BLOCKED"
+      },
+      "description": "Verificación independiente de autorización de adquisición/incorporación",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['date_verification']"
+      ],
+      "gate_id": "independent_acquisition_incorporation_authorization",
+      "independent_authorizations_required": [
+        "owner_authorization:gpu_acquisition_use",
+        "owner_authorization:source_incorporation_corpus_build"
+      ],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "owner_authorization:gpu_acquisition_use",
+        "owner_authorization:source_incorporation_corpus_build",
+        "phase10_incorporation_state"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_owner_authorization_evidence",
+        "phase11_pipeline_preparation.build_preparation_report"
+      ]
+    },
+    {
+      "block_reasons": [
+        "budget_not_approved_or_unverified",
+        "dependencies_blocked:independent_acquisition_incorporation_authorization"
+      ],
+      "dependencies_previous": [
+        "independent_acquisition_incorporation_authorization"
+      ],
+      "dependency_statuses": {
+        "independent_acquisition_incorporation_authorization": "BLOCKED"
+      },
+      "description": "Verificación de presupuesto aprobado",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['independent_acquisition_incorporation_authorization']"
+      ],
+      "gate_id": "budget_approved",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "budget_approval:gpu_acquisition_use|training_execution"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_budget_evidence"
+      ]
+    },
+    {
+      "block_reasons": [
+        "dependencies_blocked:budget_approved",
+        "hardware_onlinegpu_not_verified_real"
+      ],
+      "dependencies_previous": [
+        "budget_approved"
+      ],
+      "dependency_statuses": {
+        "budget_approved": "BLOCKED"
+      },
+      "description": "Verificación del hardware OnlineGPU",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['budget_approved']"
+      ],
+      "gate_id": "hardware_onlinegpu_verified",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, OnlineGPU)"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_hardware_evidence"
+      ]
+    },
+    {
+      "block_reasons": [
+        "dependencies_blocked:hardware_onlinegpu_verified",
+        "real_preflight_not_verified"
+      ],
+      "dependencies_previous": [
+        "hardware_onlinegpu_verified"
+      ],
+      "dependency_statuses": {
+        "hardware_onlinegpu_verified": "BLOCKED"
+      },
+      "description": "Preflight real de CUDA, BF16, VRAM, RAM y almacenamiento",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['hardware_onlinegpu_verified']"
+      ],
+      "gate_id": "real_preflight",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "preflight_real:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, same operational context as hardware)"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_hardware_evidence"
+      ]
+    },
+    {
+      "block_reasons": [],
+      "dependencies_previous": [],
+      "dependency_statuses": {},
+      "description": "Verificación de snapshots y hashes de las fuentes",
+      "exact_pass_conditions": [
+        "Sin blockers, dependencias PASS, evidencias válidas/vigentes/no revocadas, hash/contexto compatibles y autorizaciones independientes verificadas."
+      ],
+      "gate_id": "source_snapshots_hashes",
+      "independent_authorizations_required": [],
+      "integrated_status": "PASS",
+      "phase13_status": "PASS",
+      "required_evidence": [
+        "authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"
+      ],
+      "responsible_validators": [
+        "phase11_pipeline_preparation.verify_files",
+        "phase17_integration.validate_source_protection"
+      ]
+    },
+    {
+      "block_reasons": [
+        "authorization_missing_or_invalid",
+        "corpus_not_built_or_not_verified",
+        "dependencies_blocked:owner_execution_authorization"
+      ],
+      "dependencies_previous": [
+        "owner_execution_authorization",
+        "source_snapshots_hashes"
+      ],
+      "dependency_statuses": {
+        "owner_execution_authorization": "BLOCKED",
+        "source_snapshots_hashes": "PASS"
+      },
+      "description": "Construcción autorizada del corpus",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['owner_execution_authorization']"
+      ],
+      "gate_id": "authorized_corpus_build",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_corpus_tokenizer_evidence",
+        "phase17_integration.validate_source_protection"
+      ]
+    },
+    {
+      "block_reasons": [
+        "dependencies_blocked:authorized_corpus_build",
+        "splits_or_provenance_not_validated"
+      ],
+      "dependencies_previous": [
+        "authorized_corpus_build"
+      ],
+      "dependency_statuses": {
+        "authorized_corpus_build": "BLOCKED"
+      },
+      "description": "Validación de splits y procedencia",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['authorized_corpus_build']"
+      ],
+      "gate_id": "splits_provenance_validation",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "corpus_integrity/splits evidence with provenance and GSM8K isolation"
+      ],
+      "responsible_validators": [
+        "phase13_launch_protocol.check_gsm8k_test_isolation",
+        "phase14_evidence_registry.validate_corpus_tokenizer_evidence"
+      ]
+    },
+    {
+      "block_reasons": [
+        "authorization_missing_or_invalid",
+        "dependencies_blocked:splits_provenance_validation",
+        "tokenizer_not_built_or_not_verified"
+      ],
+      "dependencies_previous": [
+        "splits_provenance_validation"
+      ],
+      "dependency_statuses": {
+        "splits_provenance_validation": "BLOCKED"
+      },
+      "description": "Construcción del tokenizer ByteBPE 8192 exclusivamente con train",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['splits_provenance_validation']"
+      ],
+      "gate_id": "authorized_tokenizer_build",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "tokenizer_integrity:tokenizer_build (executed_build_verified, ByteBPE 8192, train-only)"
+      ],
+      "responsible_validators": [
+        "phase14_evidence_registry.validate_corpus_tokenizer_evidence",
+        "phase13_launch_protocol.check_gsm8k_test_isolation"
+      ]
+    },
+    {
+      "block_reasons": [],
+      "dependencies_previous": [],
+      "dependency_statuses": {},
+      "description": "Validación de configuración canónica",
+      "exact_pass_conditions": [
+        "Sin blockers, dependencias PASS, evidencias válidas/vigentes/no revocadas, hash/contexto compatibles y autorizaciones independientes verificadas."
+      ],
+      "gate_id": "canonical_config_validation",
+      "independent_authorizations_required": [],
+      "integrated_status": "PASS",
+      "phase13_status": "PASS",
+      "required_evidence": [
+        "canonical_config_contract:72777caa...9980e"
+      ],
+      "responsible_validators": [
+        "phase17_integration.validate_canonical_contract"
+      ]
+    },
+    {
+      "block_reasons": [
+        "authorization_missing_or_invalid",
+        "dependencies_blocked:date_verification,owner_execution_authorization,independent_acquisition_incorporation_authorization,budget_approved,hardware_onlinegpu_verified,real_preflight,authorized_corpus_build,splits_provenance_validation,authorized_tokenizer_build",
+        "final_launch_approval_not_explicit",
+        "prior_gates_not_all_pass"
+      ],
+      "dependencies_previous": [
+        "date_verification",
+        "owner_execution_authorization",
+        "independent_acquisition_incorporation_authorization",
+        "budget_approved",
+        "hardware_onlinegpu_verified",
+        "real_preflight",
+        "source_snapshots_hashes",
+        "authorized_corpus_build",
+        "splits_provenance_validation",
+        "authorized_tokenizer_build",
+        "canonical_config_validation"
+      ],
+      "dependency_statuses": {
+        "authorized_corpus_build": "BLOCKED",
+        "authorized_tokenizer_build": "BLOCKED",
+        "budget_approved": "BLOCKED",
+        "canonical_config_validation": "PASS",
+        "date_verification": "BLOCKED",
+        "hardware_onlinegpu_verified": "BLOCKED",
+        "independent_acquisition_incorporation_authorization": "BLOCKED",
+        "owner_execution_authorization": "BLOCKED",
+        "real_preflight": "BLOCKED",
+        "source_snapshots_hashes": "PASS",
+        "splits_provenance_validation": "BLOCKED"
+      },
+      "description": "Aprobación final del lanzamiento",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['date_verification', 'owner_execution_authorization', 'independent_acquisition_incorporation_authorization', 'budget_approved', 'hardware_onlinegpu_verified', 'real_preflight', 'authorized_corpus_build', 'splits_provenance_validation', 'authorized_tokenizer_build']"
+      ],
+      "gate_id": "final_launch_approval",
+      "independent_authorizations_required": [
+        "final_launch_approval/training owner authorization (independent, explicit)"
+      ],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "final_launch_approval/training owner authorization (independent, explicit)"
+      ],
+      "responsible_validators": [
+        "phase13_launch_protocol.validate_operation_authorization",
+        "phase14_evidence_registry.validate_owner_authorization_evidence"
+      ]
+    },
+    {
+      "block_reasons": [
+        "dependencies_blocked:final_launch_approval",
+        "training_start_not_authorized_and_not_executed"
+      ],
+      "dependencies_previous": [
+        "final_launch_approval"
+      ],
+      "dependency_statuses": {
+        "final_launch_approval": "BLOCKED"
+      },
+      "description": "Inicio del primer entrenamiento real",
+      "exact_pass_conditions": [
+        "Eliminar todos los blockers listados y verificar evidencias vigentes/no revocadas/compatibles",
+        "Resolver dependencias previas: ['final_launch_approval']"
+      ],
+      "gate_id": "start_first_real_training",
+      "independent_authorizations_required": [],
+      "integrated_status": "BLOCKED",
+      "phase13_status": "BLOCKED",
+      "required_evidence": [
+        "all prior gates PASS + explicit start authorization (outside preparation)"
+      ],
+      "responsible_validators": [
+        "phase17_integration.integrated_readiness_assessment"
+      ]
+    }
+  ]
+}

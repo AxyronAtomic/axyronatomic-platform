@@ -1,0 +1,30 @@
+{
+  "actual_sha256": "72777caa3c9ef8ee5e5c4b0ccbc4ba938a15ea8f3004a543e68ccfd07099a80e",
+  "authorization_inferred": false,
+  "blockers": [],
+  "execution_allowed": false,
+  "expected_sha256": "72777caa3c9ef8ee5e5c4b0ccbc4ba938a15ea8f3004a543e68ccfd07099a80e",
+  "format": "axyron-phase17-canonical-config-contract-v1",
+  "key_checks": {
+    "context_length_512": true,
+    "d_ff_1024": true,
+    "d_model_512": true,
+    "n_activated_experts_2": true,
+    "n_heads_8": true,
+    "n_kv_heads_4": true,
+    "n_layers_12": true,
+    "n_routed_experts_4": true,
+    "n_shared_experts_1": true,
+    "precision_bf16": true,
+    "preset_reference": true,
+    "vocab_size_8192": true
+  },
+  "notes": "La coincidencia de hash NO constituye autorización de ejecución.",
+  "path": "configs/training_axyron_first_real_training_v1.json",
+  "states": {
+    "approved_by_owner": false,
+    "file_exists": true,
+    "hash_matches_expected": true,
+    "structure_valid": true
+  }
+}

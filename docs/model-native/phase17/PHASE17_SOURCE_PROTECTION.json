@@ -1,0 +1,50 @@
+{
+  "blockers": [],
+  "cisa_kev": {
+    "files": [
+      {
+        "actual_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+        "exists": true,
+        "expected_sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+        "hash_match": true,
+        "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+        "records": 1779,
+        "role": "snapshot_raw"
+      },
+      {
+        "actual_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+        "exists": true,
+        "expected_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+        "hash_match": true,
+        "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+        "records": 1779,
+        "role": "derived_candidate"
+      }
+    ],
+    "incorporation_conditioned": true,
+    "integrity_verified": true
+  },
+  "downloads_or_builds_performed": false,
+  "execution_allowed": false,
+  "forbidden_outputs_present": [],
+  "format": "axyron-phase17-source-protection-v1",
+  "generated_at": "2026-11-14T01:25:26+00:00",
+  "gsm8k": {
+    "forbidden_uses": [
+      "training",
+      "tokenizer",
+      "vocab_selection",
+      "hyperparameter_selection",
+      "preparation_decisions",
+      "checkpoint_selection"
+    ],
+    "test_isolated": true,
+    "test_records_actual": 1319,
+    "test_records_expected": 1319,
+    "test_reserved_for_final_authorized_evaluation_only": true,
+    "test_sha256_actual": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+    "test_sha256_expected": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+    "train_integrity_verified": true,
+    "train_split_separated": true
+  }
+}

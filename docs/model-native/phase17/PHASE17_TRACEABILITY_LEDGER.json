@@ -1,0 +1,13 @@
+{
+  "accepted": [],
+  "accepted_count": 0,
+  "execution_allowed": false,
+  "format": "axyron-phase17-traceability-ledger-v1",
+  "generated_at": "2026-11-14T01:25:26+00:00",
+  "history_preserved": true,
+  "items": [],
+  "notes": "Historial auditable conservado en registros/bloqueados/auditoría del registro; no se sobrescriben decisiones previas.",
+  "rejected": [],
+  "rejected_count": 0,
+  "total": 0
+}
