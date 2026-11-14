@@ -1,26 +1,40 @@
-# DEPLOYMENT
+# DEPLOYMENT — AXYRON ATOMIC
 
-**Sin despliegue realizado.** VPS usado solo para desarrollo/preparación.
+**Estado:** no se declara despliegue de producción hasta que los gates aplicables estén aprobados con evidencia.
 
-## Preparación (pendiente, fases futuras)
-- Verificar proveedores (Cloudflare, Neon, Hugging Face privado, GPU serverless, QvaPay) con docs/precios/compatibilidad actuales.
-- Configurar secretos en gestores del proveedor (nunca en repo).
-- Migrar DB, ejecutar migraciones, configurar dominios/DNS para `https://axyronatomic.com` **solo con autorización explícita**.
-- Desplegar frontend/API, configurar webhooks y observabilidad.
+## Entornos
 
-## Restricciones actuales
-- No modificar servicios/Docker/DB de producción existentes en VPS. No contratar servicios ni gastar dinero sin aprobación.
+- VPS actual: entorno temporal de desarrollo/preparación.
+- Ruta registrada: /home/korzadi/axyronatomic-platform.
+- Arquitectura portable: no depender permanentemente de las rutas, puertos, IP ni filesystem del VPS.
+- Repositorio oficial: AxyronAtomic/axyronatomic-platform, rama master.
 
-## Estado actual
-Monorepo listo para desarrollo local. **No desplegado.**
-- API dev: `npm run dev:api` (Hono node server).
-- Web dev: `npm run dev:web` (Vite). Configurar `VITE_API_BASE` si API corre en otro origen local.
-- DB dev: SQLite local por defecto; no usar DBs producción VPS.
+## Preparación pendiente
 
-## Antes de producción (requiere autorización)
-1. Verificar proveedores oficiales y costes.
-2. Configurar Neon/Postgres + migraciones equivalentes.
-3. Configurar secretos en plataforma destino.
-4. Desplegar frontend (Cloudflare Pages candidato) y API (Workers candidato o alternativa) bajo `https://axyronatomic.com` con DNS autorizado.
-5. Conectar QvaPay en modo verificado y luego productivo solo con aprobación.
-6. Conectar inferencia privada AXYRON ATOMIC 2 solo con acceso técnico verificado y presupuesto autorizado.
+- Verificar proveedores de hosting, base de datos, almacenamiento y pagos mediante documentación oficial y condiciones vigentes.
+- Configurar secretos en gestores seguros; nunca en Git ni logs.
+- Preparar CI/CD, staging, observabilidad, backups restaurables, rollback y respuesta a incidentes.
+- Migrar datos o modificar DNS/TLS/dominio solo con autorización expresa.
+- Desplegar frontend/API y conectar servicios externos únicamente después de superar sus gates.
+- La inferencia debe usar el modelo propio, con autenticación, autorización, límites de consumo y protección de artefactos.
+
+## Restricciones del modelo y GPU
+
+- GPU.ai es el único proveedor del primer entrenamiento.
+- Techo máximo de gasto GPU: 25 USD.
+- No usar Google Colab, T4, OnlineGPU ni RTX A4000.
+- No crear instancias ni incurrir en gasto sin autorización independiente de ejecución.
+- No entrenar, evaluar ni publicar sin las autorizaciones separadas correspondientes.
+- No conectar ni desplegar AXYRON ATOMIC 2, Qwen/LoRA o modelos externos como sustitutos del modelo fundacional propio.
+- Hugging Face canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado; publicación solo con autorización expresa.
+
+## Desarrollo local
+
+- API: npm run dev:api.
+- Web: npm run dev:web.
+- DB local: SQLite puede utilizarse para desarrollo, pero no equivale a PostgreSQL de producción.
+- No modificar servicios, bases de datos ni contenedores de producción existentes en el VPS sin autorización.
+
+## Condición de lanzamiento
+
+No declarar producción hasta completar pruebas end-to-end, seguridad, pagos, inferencia, backups/restore, observabilidad, rollback, aceptación del propietario y todos los gates requeridos.
