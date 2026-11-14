@@ -99,6 +99,15 @@ def build_incorporation_plan(source_ids: list[str] | None = None,
             "blockers": source_blockers,
         }
         (authorized if ok else blocked).append(sid)
+    # Per-source incorporation status is not an execution grant. Keep the
+    # global owner kill-switch authoritative even after a Phase 10 source
+    # incorporation transition has been recorded.
+    try:
+        authorization_document = json.loads(Path(authorization_status).read_text(encoding="utf-8"))
+        global_execution_allowed = authorization_document.get("execution_allowed") is True
+    except Exception:
+        global_execution_allowed = False
+
     readiness = None
     if readiness_manifest and Path(readiness_manifest).exists():
         try:
@@ -109,7 +118,7 @@ def build_incorporation_plan(source_ids: list[str] | None = None,
         "format": PIPELINE_FORMAT,
         "generated_at": _now(),
         "mode": "PREPARED_BLOCKED_NO_ACQUISITION_NO_INCORPORATION",
-        "execution_allowed": len(authorized) > 0 and all(per_source[s].get("eligible_for_post_authorization_execution") for s in authorized),
+        "execution_allowed": global_execution_allowed and len(authorized) > 0 and all(per_source[s].get("eligible_for_post_authorization_execution") for s in authorized),
         "independent_incorporation_authorization_granted": len(authorized) > 0,
         "authorization_status_path": authorization_status,
         "requested_sources": requested,
