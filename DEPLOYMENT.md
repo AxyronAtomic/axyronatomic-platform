@@ -22,10 +22,10 @@
 
 - GPU.ai es el único proveedor del primer entrenamiento.
 - Techo máximo de gasto GPU: 25 USD.
-- No usar Google Colab, T4, OnlineGPU ni RTX A4000.
+- No incorporar rutas heredadas ni proveedores alternativos.
 - No crear instancias ni incurrir en gasto sin autorización independiente de ejecución.
 - No entrenar, evaluar ni publicar sin las autorizaciones separadas correspondientes.
-- No conectar ni desplegar AXYRON ATOMIC 2, Qwen/LoRA o modelos externos como sustitutos del modelo fundacional propio.
+- No conectar ni desplegar modelos externos o adaptadores como sustitutos del modelo fundacional propio.
 - Hugging Face canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado; publicación solo con autorización expresa.
 
 ## Desarrollo local
