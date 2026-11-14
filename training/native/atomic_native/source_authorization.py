@@ -202,6 +202,55 @@ def set_state(path: str | Path, source_id: str, updates: dict[str, Any], *, acto
     return {'source_id': source_id, 'allows_incorporation': source_allows_incorporation(entry), 'blockers': source_blockers(entry)}
 
 
+EXECUTION_PERMISSION_FIELDS = {
+    "ingestion": ("ingestion_execution_authorized", "ingestion_execution_authorization_reference"),
+    "tokenizer": ("tokenizer_execution_authorized", "tokenizer_execution_authorization_reference"),
+    "training": ("training_execution_authorized", "training_execution_authorization_reference"),
+    "evaluation": ("evaluation_execution_authorized", "evaluation_execution_authorization_reference"),
+    "publication": ("publication_authorized", "publication_authorization_reference"),
+}
+
+
+def operation_gate_status(path: str | Path | None, operation: str,
+                          source_ids: list[str]) -> dict[str, Any]:
+    """Require a separate, explicit owner grant for each sensitive operation."""
+    if operation not in EXECUTION_PERMISSION_FIELDS:
+        return {"status": "BLOCKED", "allowed": False,
+                "failures": {"__operation__": ["unknown_sensitive_operation"]}}
+    if not path:
+        return {"status": "BLOCKED", "allowed": False,
+                "failures": {"__status__": ["operation_authorization_status_required"]}}
+    try:
+        data = load_status(path)
+    except Exception as exc:
+        return {"status": "BLOCKED", "allowed": False,
+                "failures": {"__status__": [f"operation_authorization_status_unavailable:{exc}"]}}
+    enabled_field, reference_field = EXECUTION_PERMISSION_FIELDS[operation]
+    failures: dict[str, list[str]] = {}
+    sources = data.get("sources", {})
+    for source_id in sorted(set(source_ids)):
+        entry = sources.get(source_id)
+        if not isinstance(entry, dict):
+            failures[source_id] = ["source_not_found_in_authorization_status"]
+            continue
+        blockers = source_blockers(entry)
+        if blockers:
+            failures[source_id] = list(blockers)
+        if entry.get(enabled_field) is not True:
+            failures.setdefault(source_id, []).append(f"missing_explicit_permission:{enabled_field}")
+        reference = entry.get(reference_field)
+        if not isinstance(reference, str) or len(reference.strip()) < 8:
+            failures.setdefault(source_id, []).append(f"missing_authorization_reference:{reference_field}")
+    allowed = bool(source_ids) and not failures
+    return {
+        "status": "PASS" if allowed else "BLOCKED",
+        "allowed": allowed,
+        "operation": operation,
+        "requested_sources": sorted(set(source_ids)),
+        "failures": failures,
+    }
+
+
 def incorporation_gate_status(path: str | Path, source_ids: list[str] | None = None) -> dict[str, Any]:
     try:
         check = assert_incorporation_allowed(path, source_ids)
