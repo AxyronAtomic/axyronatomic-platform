@@ -1510,6 +1510,32 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         else:
             state = model.state_dict()
             optim_state = optimizer.state_dict()
+
+        # Revalidate after potentially expensive state gathering and before
+        # any rank can publish the checkpoint. Every rank participates in the
+        # status collective so a local grant failure cannot strand peers.
+        if authorization_revalidator is not None:
+            try:
+                authorization_revalidator()
+                authorization_status = {"ok": True, "rank": int(distributed_state.rank)}
+            except Exception as authorization_error:
+                authorization_status = {
+                    "ok": False,
+                    "rank": int(distributed_state.rank),
+                    "error": f"{type(authorization_error).__name__}:{authorization_error}",
+                }
+            authorization_statuses = all_gather_objects(authorization_status)
+            authorization_failures = [
+                item for item in authorization_statuses if not item.get("ok")
+            ]
+            if authorization_failures:
+                failed_ranks = ",".join(
+                    str(item.get("rank")) for item in authorization_failures
+                )
+                raise RuntimeError(
+                    f"checkpoint_authorization_revalidation_failed:ranks={failed_ranks}"
+                )
+
         if distributed_state.rank != 0:
             return None
         shim = _CheckpointShim(state, base_model)
