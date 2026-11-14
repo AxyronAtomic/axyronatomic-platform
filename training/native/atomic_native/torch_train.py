@@ -1188,7 +1188,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        enable_health_checks=True, max_wall_clock_seconds=None,
                        gpu_hourly_cost=None, save_interrupt_on_oom=True,
                        train_stream_spec=None, validation_stream_spec=None,
-                       scheduler_total_steps=None, _corpus_verified=False):
+                       scheduler_total_steps=None, authorization_revalidator=None, _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -1447,6 +1447,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         }
 
     def save_checkpoint(path, step, metrics):
+        if authorization_revalidator is not None:
+            authorization_revalidator()
         backend_name = distributed_state.backend or "single-process"
         strategy_name = distributed_state.strategy or dconfig.strategy or "none"
         topology_fingerprint = sha256_text(stable_json({
@@ -1579,6 +1581,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
                 if health is not None:
                     health.observe_grad_norm(step, grad_norm)
+                if authorization_revalidator is not None:
+                    authorization_revalidator()
                 if scaler is not None:
                     scaler.step(optimizer)
                     scaler.update()
@@ -1724,7 +1728,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                  attention_backend="sdpa", strict_attention_backend=False,
                  distributed_config=None, health_monitor=None, enable_health_checks=True,
                  max_wall_clock_seconds=None, gpu_hourly_cost=None,
-                 save_interrupt_on_oom=True, scheduler_total_steps=None, **kwargs):
+                 save_interrupt_on_oom=True, scheduler_total_steps=None, authorization_revalidator=None, **kwargs):
     """Low-level public text API.
 
     Accepts caller-supplied train/validation texts and cannot prove manifest
@@ -1755,6 +1759,7 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         gpu_hourly_cost=gpu_hourly_cost,
         save_interrupt_on_oom=save_interrupt_on_oom,
         scheduler_total_steps=scheduler_total_steps,
+        authorization_revalidator=authorization_revalidator,
         _corpus_verified=False,
     )
 
