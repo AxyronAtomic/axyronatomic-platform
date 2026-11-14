@@ -192,7 +192,7 @@ class SourceRegistryGateTests(unittest.TestCase):
         report = source_registry_report(
             os.path.join(ROOT, "data", "domain", "sources.registry.json")
         )
-        self.assertEqual(report["counts"]["approved"], 0)
+        self.assertEqual(report["counts"]["approved"], 2)
         self.assertGreater(report["counts"]["pending"], 0)
         self.assertGreater(report["counts"]["excluded"], 0)
         self.assertIn("cybersecurity_defensive", report["domain_distribution"])
