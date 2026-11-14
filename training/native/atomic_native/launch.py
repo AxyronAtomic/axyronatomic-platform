@@ -491,14 +491,12 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
                 gpu_hourly_cost: float | None = None,
                 max_wall_clock_seconds: float | None = None,
                 authorization_reference: str | None = None,
-                confirm_training_window: str | None = None,
                 budget_approved_usd: float | None = None) -> dict:
     command = build_train_command(
         profile, manifest_path=manifest_path, tokenizer_path=tokenizer_path,
         output_dir=output_dir, gpu_hourly_cost=gpu_hourly_cost,
         max_wall_clock_seconds=max_wall_clock_seconds,
         authorization_reference=authorization_reference,
-        confirm_training_window=confirm_training_window,
         budget_approved_usd=budget_approved_usd,
     )
     requirement = hardware_requirement(profile.preset_name)
