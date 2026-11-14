@@ -10,10 +10,10 @@
     "budget_and_spend_authorized": true,
     "definitive_train_only_tokenizer_built": false,
     "hardware_measured_and_approved": false,
-    "separate_explicit_owner_execution_authorization": false,
-    "training_window_on_or_after": "2026-12-01",
+    "separate_explicit_owner_execution_authorization": true,
     "budget_max_usd": 25,
-    "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate USD 25 cap"
+    "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate USD 25 cap",
+    "owner_authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant"
   },
   "gates": {
     "acquisition_executed": false,
