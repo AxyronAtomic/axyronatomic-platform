@@ -66,12 +66,12 @@ def _hardware_payload(measurement_class: str) -> dict:
 def _budget_payload(*, include_price_reference: bool) -> dict:
     payload = {
         "owner_approved": True,
-        "max_budget_authorized": 100.0,
+        "max_budget_authorized": 25.0,
         "currency": "USD",
-        "spend_limit": 90.0,
+        "spend_limit": 25.0,
         "real_price_confirmed_by_gpuai": True,
-        "documented_estimated_cost": 50.0,
-        "estimated_or_confirmed_total": 50.0,
+        "documented_estimated_cost": 20.0,
+        "estimated_or_confirmed_total": 20.0,
         "recurring_charges_unauthorized_absent": True,
     }
     if include_price_reference:
