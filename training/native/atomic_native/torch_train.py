@@ -456,7 +456,10 @@ def _checkpoint_artifact_paths(path):
     except OSError as exc:
         raise ValueError("checkpoint_generation_pointer_unreadable") from exc
     if os.path.isabs(target):
-        raise ValueError("checkpoint_generation_pointer_must_be_relative")
+        # Absolute symlinks are never valid generation pointers. Report them
+        # as rejected legacy symlink artifacts rather than treating an
+        # arbitrary external target as a generation-store reference.
+        raise ValueError("checkpoint_legacy_artifact_not_regular")
     normalized = os.path.normpath(target)
     expected_directory = "." + os.path.basename(path) + ".generations"
     if os.path.dirname(normalized) != expected_directory or os.path.basename(normalized) in ("", ".", ".."):
