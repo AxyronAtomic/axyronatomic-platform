@@ -61,9 +61,20 @@ def test_blocked_sources_remain_blocked_and_unauthorized():
     assert auth['sources']['code-security-vulnerability-dataset']['block_reason'] == 'UPSTREAM_RIGHTS_UNRESOLVED'
 
 
-def test_no_source_fully_authorized_for_incorporation():
+def test_only_phase10_granted_sources_are_authorized_for_incorporation():
     auth = json.loads(AUTH.read_text())
     required = ['investigation_completed','legal_review_completed','technical_review_completed','owner_authorization','snapshot_verified','incorporation_authorized']
-    for sid, e in auth['sources'].items():
-        fully = all(e.get(k) is True for k in required) and not e.get('hard_block')
-        assert not fully, sid
+    fully = {
+        sid for sid, entry in auth['sources'].items()
+        if all(entry.get(key) is True for key in required) and not entry.get('hard_block')
+    }
+    assert fully == {'cisa-kev', 'openai-gsm8k'}
+    # Source incorporation is not permission to acquire, build, train, evaluate or publish.
+    assert auth['execution_allowed'] is False
+    for sid in fully:
+        entry = auth['sources'][sid]
+        assert entry['ingestion_execution_authorized'] is False
+        assert entry['tokenizer_execution_authorized'] is False
+        assert entry['training_execution_authorized'] is False
+        assert entry['evaluation_execution_authorized'] is False
+        assert entry['publication_authorized'] is False
