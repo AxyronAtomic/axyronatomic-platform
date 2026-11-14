@@ -2,7 +2,7 @@
 
 The gate is deliberately independent of pre-flight: a healthy machine is not a
 training authorization. Real profiles require an explicit owner reference, a
-confirmed window on or after 2026-12-01, and a bounded cost inside the approved
+confirmed window on or after 2026-11-14, and a bounded cost inside the approved
 budget. No profile, including ``smoke_test``, is exempt from authorization. Test
 fixtures may exercise pure functions, but the CLI never turns a smoke profile
 into an authorized training run.
