@@ -27,7 +27,7 @@ GRANT_FORMAT = "axyron-training-worker-grant-v1"
 REQUIRED_PAYLOAD_FIELDS = {
     "format", "grant_id", "issued_at", "not_before", "expires_at",
     "authorization_reference", "provider", "manifest_sha256",
-    "model_config_sha256", "source_ids", "budget_cap_usd",
+    "model_config_sha256", "training_plan_sha256", "tokenizer_sha256", "source_ids", "budget_cap_usd",
     "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds",
 }
 
@@ -100,6 +100,48 @@ def _profile_config_digest(training_args) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _training_plan_digest(training_args) -> str:
+    overrides = {}
+    for field in (
+        "steps", "batch_size", "grad_accum_steps", "learning_rate",
+        "warmup_steps", "eval_interval", "eval_batches", "checkpoint_interval",
+    ):
+        value = getattr(training_args, field)
+        if value is not None:
+            overrides[field] = value
+    if training_args.precision:
+        overrides["precision"] = training_args.precision
+    if training_args.context_length:
+        overrides["context_length"] = training_args.context_length
+    if training_args.attention_backend:
+        overrides["attention_backend"] = training_args.attention_backend
+    if training_args.world_size > 1:
+        overrides["world_size"] = training_args.world_size
+    if training_args.grad_checkpointing and training_args.no_grad_checkpointing:
+        raise ValueError("worker_training_config_flags_conflict")
+    if training_args.grad_checkpointing:
+        overrides["grad_checkpointing"] = True
+    if training_args.no_grad_checkpointing:
+        overrides["grad_checkpointing"] = False
+    profile = build_profile(training_args.profile, **overrides)
+    plan = {
+        "profile": profile.to_dict(),
+        "scheduler_total_steps": training_args.scheduler_total_steps,
+    }
+    return hashlib.sha256(stable_json(plan).encode("utf-8")).hexdigest()
+
+
+def _assert_root_read_only(path: str, *, label: str) -> None:
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+        raise ValueError(f"worker_{label}_must_be_regular_file")
+    if info.st_uid != 0 or info.st_mode & 0o222:
+        raise ValueError(f"worker_{label}_must_be_root_owned_read_only")
+    parent = os.stat(os.path.dirname(os.path.realpath(path)))
+    if parent.st_uid != 0 or parent.st_mode & 0o222:
+        raise ValueError(f"worker_{label}_directory_must_be_root_owned_read_only")
+
+
 def _validate_child_command(command: list[str], worker_args) -> object:
     if command[:3] != ["python3", "-m", "atomic_native.train_cli"]:
         raise ValueError("worker_only_allows_native_training_cli")
@@ -117,6 +159,14 @@ def _validate_child_command(command: list[str], worker_args) -> object:
     for field, value in expected.items():
         if getattr(training_args, field) != value:
             raise ValueError(f"worker_child_command_{field}_does_not_match_grant_request")
+    if not training_args.tokenizer:
+        raise ValueError("worker_child_command_tokenizer_required")
+    if training_args.resume:
+        raise ValueError("worker_first_run_does_not_allow_resume")
+    if training_args.dry_run or training_args.preflight:
+        raise ValueError("worker_requires_real_training_command")
+    if training_args.tokenizer_max_tokens is not None:
+        raise ValueError("worker_tokenizer_must_be_prebuilt")
     return training_args
 
 
@@ -137,7 +187,7 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_id_invalid")
     if not isinstance(payload["authorization_reference"], str) or len(payload["authorization_reference"].strip()) < 8:
         raise ValueError("worker_grant_authorization_reference_invalid")
-    for digest_field in ("manifest_sha256", "model_config_sha256"):
+    for digest_field in ("manifest_sha256", "model_config_sha256", "training_plan_sha256", "tokenizer_sha256"):
         digest = payload[digest_field]
         if (not isinstance(digest, str) or len(digest) != 64
                 or any(character not in "0123456789abcdef" for character in digest)):
@@ -171,17 +221,16 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_provider_mismatch")
     if payload["authorization_reference"] != authorization_reference:
         raise ValueError("worker_grant_authorization_reference_mismatch")
-    manifest_stat = os.lstat(manifest_path)
-    manifest_parent_stat = os.stat(os.path.dirname(os.path.realpath(manifest_path)))
-    if (not stat.S_ISREG(manifest_stat.st_mode) or stat.S_ISLNK(manifest_stat.st_mode)
-            or manifest_stat.st_uid != 0 or manifest_stat.st_mode & 0o222):
-        raise ValueError("worker_manifest_must_be_root_owned_read_only")
-    if manifest_parent_stat.st_uid != 0 or manifest_parent_stat.st_mode & 0o222:
-        raise ValueError("worker_corpus_directory_must_be_root_owned_read_only")
+    _assert_root_read_only(manifest_path, label="manifest")
+    _assert_root_read_only(training_args.tokenizer, label="tokenizer")
     if payload["manifest_sha256"] != _sha256_file(manifest_path):
         raise ValueError("worker_grant_manifest_digest_mismatch")
     if payload["model_config_sha256"] != _profile_config_digest(training_args):
         raise ValueError("worker_grant_model_config_digest_mismatch")
+    if payload["training_plan_sha256"] != _training_plan_digest(training_args):
+        raise ValueError("worker_grant_training_plan_digest_mismatch")
+    if payload["tokenizer_sha256"] != _sha256_file(training_args.tokenizer):
+        raise ValueError("worker_grant_tokenizer_digest_mismatch")
     granted_sources = payload["source_ids"]
     if (not isinstance(granted_sources, list)
             or any(not isinstance(source_id, str) or not source_id.strip() for source_id in granted_sources)
