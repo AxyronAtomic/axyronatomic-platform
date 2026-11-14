@@ -119,3 +119,29 @@ test("worker lifecycle binds governance action to the requested state transition
   }), /worker_governance_action_transition_mismatch/);
   assert.equal(executorCalls, 0);
 });
+
+
+test("worker lifecycle payload comparison is key-order independent and rejects accessors safely", async () => {
+  let invoked = false;
+  let getterInvoked = false;
+  const governance = new AeeWorkerGovernance({ async authorize() { return {} as never; } } as never, {
+    async transition() { invoked = true; },
+    async enqueue() { invoked = true; return null; },
+  });
+  const base = {
+    actorId: "operator-1", action: "worker_enable" as const, resourceId: "worker-01",
+    nonce: "request-nonce-order", idempotencyKey: "worker-enable-order",
+    expected: "registered" as const, next: "enabled" as const,
+    requestId: "auth-order", consumeNonce: "consume-order",
+  };
+  await governance.transition({
+    ...base, payload: { next: "enabled", workerId: "worker-01", expected: "registered" },
+  });
+  assert.equal(invoked, true);
+  invoked = false;
+  const unsafe = { workerId: "worker-01", expected: "registered", next: "enabled" };
+  Object.defineProperty(unsafe, "next", { enumerable: true, get() { getterInvoked = true; return "enabled"; } });
+  await assert.rejects(() => governance.transition({ ...base, payload: unsafe }), /worker_authorization_payload_mismatch/);
+  assert.equal(getterInvoked, false);
+  assert.equal(invoked, false);
+});

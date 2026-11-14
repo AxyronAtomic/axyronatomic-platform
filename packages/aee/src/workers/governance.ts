@@ -1,6 +1,29 @@
 import type { AeeWorkerTask } from "@axyron/aee-contracts";
 import type { AuthorizationService, AuthorizationResult } from "../authorization/service.ts";
 
+function matchesTransitionPayload(payload: Record<string, unknown>, expected: {
+  workerId: string;
+  expected: "registered" | "enabled" | "suspended";
+  next: "enabled" | "suspended" | "retired";
+}): boolean {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)
+    || (Object.getPrototypeOf(payload) !== Object.prototype
+      && Object.getPrototypeOf(payload) !== null)
+    || Object.getOwnPropertySymbols(payload).length) return false;
+  const descriptors = Object.getOwnPropertyDescriptors(payload);
+  const keys = Object.keys(descriptors);
+  if (keys.length !== 3 || !["workerId", "expected", "next"].every((key) => keys.includes(key))) {
+    return false;
+  }
+  for (const key of keys) {
+    const descriptor = descriptors[key];
+    if (!descriptor.enumerable || !("value" in descriptor)) return false;
+  }
+  return descriptors.workerId.value === expected.workerId
+    && descriptors.expected.value === expected.expected
+    && descriptors.next.value === expected.next;
+}
+
 export interface AeeWorkerGovernanceRequest {
   actorId: string;
   action: "worker_enable" | "worker_suspend" | "worker_retire" | "worker_task_enqueue" | "worker_dispatch";
@@ -63,7 +86,7 @@ export class AeeWorkerGovernance {
         && input.next === "retired");
     if (!validTransition) throw new Error("worker_governance_action_transition_mismatch");
     const payload = { workerId: input.resourceId, expected: input.expected, next: input.next };
-    if (JSON.stringify(payload) !== JSON.stringify(input.payload)) {
+    if (!matchesTransitionPayload(input.payload, payload)) {
       throw new Error("worker_authorization_payload_mismatch");
     }
     await this.executor.transition({
