@@ -55,6 +55,8 @@ def reconcile_approved_snapshots(repository_root: str | Path, *, apply: bool = F
     authorization_path = root / "data/domain/reviews/owner_decisions/source_authorization_status.json"
     staging_root = root / "data/domain/staging/initial_sources_v1"
     snapshots_root = root / "data/domain/snapshots"
+    if staging_root.is_symlink() or snapshots_root.is_symlink():
+        raise ValueError("snapshot_root_symlink_unsafe")
 
     try:
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
@@ -85,7 +87,8 @@ def reconcile_approved_snapshots(repository_root: str | Path, *, apply: bool = F
             blockers.append(f"{source_id}:approved_snapshot_hash_invalid")
             continue
         source = staging_root / input_name
-        if source.is_symlink() or not source.is_file():
+        if (source.is_symlink() or not source.is_file()
+                or staging_root.resolve() not in source.resolve().parents):
             blockers.append(f"{source_id}:staging_candidate_missing_or_unsafe")
             continue
         actual = _sha256(source)
@@ -93,7 +96,9 @@ def reconcile_approved_snapshots(repository_root: str | Path, *, apply: bool = F
             blockers.append(f"{source_id}:staging_candidate_hash_mismatch")
             continue
         try:
-            destination = _safe_relative(snapshots_root, entry.get("snapshot_path", ""), label=source_id)
+            destination = _safe_relative(registry_path.parent, entry.get("snapshot_path", ""), label=source_id)
+            if snapshots_root.resolve() not in destination.resolve().parents:
+                raise ValueError(f"{source_id}_snapshot_path_outside_snapshot_root")
         except ValueError as exc:
             blockers.append(f"{source_id}:{exc}")
             continue
