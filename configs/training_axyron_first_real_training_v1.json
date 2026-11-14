@@ -93,14 +93,15 @@
     "eval_batches": 4,
     "checkpoint_interval": 100,
     "streaming": true,
-    "device_preference": "GPU.ai CUDA; exact SKU, access method, persistent storage and pricing must be verified before use; no instance or spend without separate owner approval",
-    "budget_approved": false,
+    "device_preference": "Google Colab Tesla T4 gratuito primero; GPU de pago solo como alternativa posterior, con tope agregado absoluto de 25 USD y autorización de gasto registrada; no aprovisionar antes de pasar gates de fecha y ejecución.",
+    "budget_approved": true,
     "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU.ai SKU/access/storage and GPU fit no verificados; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
-    "gpu_provider": "gpuai",
-    "gpu_tier": "UNVERIFIED_PENDING_PROVIDER_CONFIRMATION",
+    "gpu_provider": "Google Colab free T4 first; paid fallback only within USD 25 cap",
+    "gpu_tier": "T4_FREE_FIRST; PAID_FALLBACK_MAX_USD_25",
     "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
-    "profile": "first_training_moe"
+    "profile": "first_training_moe",
+    "budget_max_usd": 25
   },
   "evaluation": {
     "before_after_loss": true,
@@ -118,10 +119,10 @@
   "execution_authorization": {
     "authorized": false,
     "authorization_reference": null,
-    "note": "Bloqueado hasta que el propietario apruebe por separado la ventana de entrenamiento, GPU, presupuesto máximo y referencia de autorización."
+    "note": "La autorización de presupuesto GPU (máximo agregado 25 USD) no autoriza por sí sola el entrenamiento, la creación de pesos/checkpoints, evaluación oficial ni publicación. Entrenamiento no antes de 2026-12-01 y requiere gates técnicos y autorización operativa independiente."
   },
   "gates": {
-    "no_paid_gpu": true,
+    "no_paid_gpu": false,
     "no_training_before_2026_12_01": true,
     "no_production_training_without_owner_approval": true,
     "no_deploy": true,
@@ -130,8 +131,8 @@
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
-    "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
-    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "huggingface_repository_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
+    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
     "release_authorized": false
   }
 }
