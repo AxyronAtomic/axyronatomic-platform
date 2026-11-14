@@ -142,7 +142,7 @@ El grant `axyron-training-worker-grant-v1` liga timestamps con zona horaria, ref
 
 El manifiesto, su directorio de corpus, el grant y la clave pública deben estar montados root-owned y read-only. Los checkpoints/salidas se montan por separado con permisos de escritura limitados al usuario `atomic`. El código de `/opt/atomic` es root-owned y read-only en la imagen. **No ejecutar entrenamiento en un contenedor que no cumpla esas condiciones.**
 
-El wrapper de entrada es una protección del camino soportado, no una frontera suficiente contra un operador privilegiado o una ejecución fuera del contenedor controlado. La identidad/servicio del host, los mounts y la revalidación antes de optimizer/checkpoint todavía requieren integración y validación. No crear grants ni claves como parte de la preparación ordinaria.
+El perfil Compose de referencia está en `training/native/docker/compose.training-worker.yml`; exige mounts read-only para corpus/tokenizer/grant/clave/registro/estado de autorización, rootfs read-only, UID 10001, sin capabilities, sin red y un mount separado de salida. El wrapper de entrada es una protección del camino soportado, no una frontera suficiente contra un operador privilegiado o una ejecución fuera del contenedor controlado. La identidad/servicio del host, los mounts y la revalidación antes de optimizer/checkpoint todavía requieren integración y validación. No crear grants ni claves como parte de la preparación ordinaria.
 
 ## 5. Primera ejecución real
 
