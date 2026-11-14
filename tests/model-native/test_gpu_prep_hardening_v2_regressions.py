@@ -28,7 +28,7 @@ from atomic_native.torch_train import (
 
 
 def _manifest_path(checkpoint):
-    return checkpoint_artifact_paths(checkpoint)[1]
+    return checkpoint + '.manifest.json'
 
 
 def _auth_manifest(td):
