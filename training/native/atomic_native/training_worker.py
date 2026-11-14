@@ -33,19 +33,41 @@ REQUIRED_PAYLOAD_FIELDS = {
 
 
 def _open_protected_file(path: str, *, label: str) -> int:
-    """Open a root-owned immutable artifact relative to a pinned directory fd."""
-    parent_path, name = os.path.split(os.path.abspath(path))
-    if name in ("", ".", ".."):
+    """Open a root-owned immutable artifact without following any path symlink."""
+    absolute = os.path.abspath(path)
+    parts = absolute.split(os.sep)
+    parts = [part for part in parts if part]
+    if not parts or parts[-1] in (".", ".."):
         raise ValueError(f"worker_{label}_path_invalid")
-    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    directory_fd = os.open(parent_path, directory_flags)
+
+    directory_flags = (
+        os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    )
+    directory_fd = os.open(os.sep, directory_flags)
     try:
-        parent = os.fstat(directory_fd)
-        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != 0
-                or parent.st_mode & 0o022):
-            raise ValueError(f"worker_{label}_directory_must_be_root_owned_not_group_or_world_writable")
-        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-        fd = os.open(name, file_flags, dir_fd=directory_fd)
+        root_info = os.fstat(directory_fd)
+        if not stat.S_ISDIR(root_info.st_mode) or root_info.st_uid != 0:
+            raise ValueError(f"worker_{label}_root_directory_invalid")
+        for component in parts[:-1]:
+            next_fd = os.open(component, directory_flags, dir_fd=directory_fd)
+            info = os.fstat(next_fd)
+            writable = bool(info.st_mode & 0o022)
+            sticky = bool(info.st_mode & stat.S_ISVTX)
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0
+                    or (writable and not sticky)):
+                os.close(next_fd)
+                raise ValueError(
+                    f"worker_{label}_path_ancestor_must_be_root_owned_and_not_mutable"
+                )
+            os.close(directory_fd)
+            directory_fd = next_fd
+
+        file_flags = (
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_CLOEXEC", 0)
+        )
+        fd = os.open(parts[-1], file_flags, dir_fd=directory_fd)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
             os.close(fd)
