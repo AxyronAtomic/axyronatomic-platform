@@ -3,7 +3,7 @@
 This module accepts only the small synthetic repository fixture and is NOT the
 production corpus trainer. It must not be used for the first real training run.
 For real, source-approved data use ``atomic_native.train_cli`` after the
-OnlineGPU hardware, corpus, tokenizer, and owner-authorization gates pass.
+GPU.ai hardware, corpus, tokenizer, and owner-authorization gates pass.
 No provider resources are provisioned here.
 """
 from __future__ import annotations
