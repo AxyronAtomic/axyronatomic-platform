@@ -229,6 +229,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "PYTHONHOME": "/tmp/attacker-python",
             "LD_PRELOAD": "/tmp/attacker.so",
             "LD_AUDIT": "/tmp/attacker-audit.so",
+            "CUDA_VISIBLE_DEVICES": "0",
+            "LD_LIBRARY_PATH": "/opt/cuda/lib64",
         }
         with mock.patch.dict(os.environ, inherited, clear=True):
             child_env = _build_child_environment(args)
@@ -240,6 +242,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(child_env["ATOMIC_TRAINING_MAX_WALL_SECONDS"], "3600.0")
         self.assertEqual(child_env["PYTHONNOUSERSITE"], "1")
         self.assertEqual(child_env["PYTHONUNBUFFERED"], "1")
+        self.assertEqual(child_env["CUDA_VISIBLE_DEVICES"], "0")
+        self.assertEqual(child_env["LD_LIBRARY_PATH"], "/opt/cuda/lib64")
         for name in (
             "PYTHONINSPECT", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME",
             "LD_PRELOAD", "LD_AUDIT",
