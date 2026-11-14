@@ -1,6 +1,6 @@
-"""OnlineGPU-only provider planning layer (no API calls, no spend).
+"""GPU.ai-only provider planning layer (no API calls, no spend).
 
-The first real training workload runs on OnlineGPU. This module describes the
+The first real training workload runs on GPU.ai. This module describes the
 hardware requirement and a manually provisioned SSH instance. It does not
 contact any provider, create resources, read credentials, or incur cost.
 Credentials are referenced by environment-variable name only.
@@ -14,8 +14,8 @@ from typing import Any
 
 from .scaling import get_preset, estimate_preset_resources, static_memory_gib
 
-PROVIDERS = ("onlinegpu",)
-ONLINEGPU_PROVIDER = "onlinegpu"
+PROVIDERS = ("gpuai",)
+GPUAI_PROVIDER = "gpuai"
 SECRET_ENV_NAMES = ("SPOT_API_KEY", "HF_TOKEN")
 
 
@@ -101,18 +101,18 @@ def hardware_requirement(preset_name: str, *, gpu_memory_gib: float = 16.0,
         notes=(
             "Per-GPU memory is a static + activation estimate with safety margin, not a measured peak.",
             "GPU count uses the reference capacity supplied to the estimator; verify exact hardware before launch.",
-            "Estimates are planning proxies, not OnlineGPU quotations.",
+            "Estimates are planning proxies, not GPU.ai quotations.",
             "250B remains locked until acceptance evidence exists.",
         ),
     )
 
 
 def select_offer(requirement: HardwareRequirement, offers: list[GPUOffer]) -> dict:
-    """Choose the cheapest sufficient OnlineGPU offer; never invents prices."""
+    """Choose the cheapest sufficient GPU.ai offer; never invents prices."""
     if not offers:
         return {"selected": None, "reason": "no_offers_provided"}
-    rejected = [offer.to_dict() for offer in offers if offer.provider != ONLINEGPU_PROVIDER]
-    eligible = [offer for offer in offers if offer.provider == ONLINEGPU_PROVIDER]
+    rejected = [offer.to_dict() for offer in offers if offer.provider != GPUAI_PROVIDER]
+    eligible = [offer for offer in offers if offer.provider == GPUAI_PROVIDER]
     sufficient = [
         offer for offer in eligible
         if offer.memory_gib >= requirement.min_memory_gib_per_gpu
@@ -122,21 +122,21 @@ def select_offer(requirement: HardwareRequirement, offers: list[GPUOffer]) -> di
     if not sufficient:
         return {
             "selected": None,
-            "reason": "no_onlinegpu_offer_meets_requirement" if eligible else "no_onlinegpu_offers_provided",
-            "rejected_non_onlinegpu": rejected,
+            "reason": "no_gpuai_offer_meets_requirement" if eligible else "no_gpuai_offers_provided",
+            "rejected_non_gpuai": rejected,
         }
     priced = [offer for offer in sufficient if offer.hourly_price_usd is not None]
     if priced:
         chosen = min(priced, key=lambda offer: (offer.hourly_price_usd, offer.gpu_type))
-        reason = "cheapest_sufficient_onlinegpu_offer_with_user_supplied_price"
+        reason = "cheapest_sufficient_gpuai_offer_with_user_supplied_price"
     else:
         chosen = sufficient[0]
-        reason = "first_sufficient_onlinegpu_offer_no_prices_supplied"
+        reason = "first_sufficient_gpuai_offer_no_prices_supplied"
     return {
         "selected": chosen.to_dict(),
         "reason": reason,
         "candidates": [offer.to_dict() for offer in sufficient],
-        "rejected_non_onlinegpu": rejected,
+        "rejected_non_gpuai": rejected,
     }
 
 
@@ -145,7 +145,7 @@ def estimate_cost(hourly_price_usd_per_gpu: float | None, gpu_count: int, hours:
         return {
             "estimated_cost_usd": None,
             "reason": "no_verified_price_supplied",
-            "note": "Do not invent OnlineGPU prices; supply a quoted hourly rate.",
+            "note": "Do not invent GPU.ai prices; supply a quoted hourly rate.",
         }
     if hourly_price_usd_per_gpu < 0 or gpu_count < 1 or hours < 0:
         raise ValueError("invalid_cost_inputs")
@@ -158,26 +158,26 @@ def estimate_cost(hourly_price_usd_per_gpu: float | None, gpu_count: int, hours:
     }
 
 
-def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str] | str,
+def build_gpuai_ssh_spec(*, preset_name: str, image: str, command: list[str] | str,
                              host: str, remote_dir: str, gpu_type: str,
                              gpu_memory_gib: float, gpu_count: int = 1,
                              region: str | None = None, tier: str = "ondemand",
                              volume_mount: str = "/mnt/vol") -> dict:
-    """Describe a manually provisioned OnlineGPU instance; never calls its API."""
+    """Describe a manually provisioned GPU.ai instance; never calls its API."""
     get_preset(preset_name)
     if isinstance(command, str):
         command = [command]
     if not host or not remote_dir:
         raise ValueError("ssh_host_and_remote_dir_required")
     if tier not in ("ondemand", "spot"):
-        raise ValueError("invalid_onlinegpu_tier")
+        raise ValueError("invalid_gpuai_tier")
     if (not gpu_type or gpu_memory_gib <= 0 or not math.isfinite(float(gpu_memory_gib))
             or not isinstance(gpu_count, int) or isinstance(gpu_count, bool) or gpu_count < 1):
-        raise ValueError("invalid_onlinegpu_gpu_spec")
+        raise ValueError("invalid_gpuai_gpu_spec")
     if volume_mount != "/mnt/vol":
-        raise ValueError("onlinegpu_persistent_volume_mount_must_be_/mnt/vol")
+        raise ValueError("gpuai_persistent_volume_mount_must_be_/mnt/vol")
     return {
-        "provider": ONLINEGPU_PROVIDER,
+        "provider": GPUAI_PROVIDER,
         "api_integration": "manual_console_and_ssh_no_api_calls",
         "preset": preset_name,
         "host": host,
@@ -194,7 +194,7 @@ def build_onlinegpu_ssh_spec(*, preset_name: str, image: str, command: list[str]
         "spot_reclaim_notice_seconds": 120 if tier == "spot" else None,
         "command": list(command),
         "checkpoint_transfer": "write only to /mnt/vol; verify SHA-256 after any transfer",
-        "secret_handling": "SSH key managed by OnlineGPU account; optional SPOT_API_KEY is not read by this module.",
+        "secret_handling": "SSH key managed by GPU.ai account; optional SPOT_API_KEY is not read by this module.",
         "spend": "no_instance_created_no_api_call_no_cost",
     }
 
@@ -203,7 +203,7 @@ def provider_catalog() -> dict:
     return {
         "format": "atomic-gpu-provider-catalog-v2",
         "providers": {
-            "onlinegpu": {
+            "gpuai": {
                 "kind": "managed_gpu_cloud",
                 "api_integration": "manual_console_and_ssh_no_api_calls",
                 "optional_cli_credential_env": "SPOT_API_KEY",
@@ -218,7 +218,7 @@ def provider_catalog() -> dict:
                 ],
             },
         },
-        "exclusive_provider": ONLINEGPU_PROVIDER,
+        "exclusive_provider": GPUAI_PROVIDER,
         "credentials_referenced_by_name_only": list(SECRET_ENV_NAMES),
         "no_spend": True,
         "no_api_calls": True,
