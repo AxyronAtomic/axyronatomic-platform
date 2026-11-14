@@ -278,7 +278,11 @@ def _iter_file_rows(file_entry: dict) -> Iterator[dict]:
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError(f"corpus_row_must_be_object:{file_entry['source_id']}:{line_number}")
-            if row.get("review_status") not in (None, "APPROVED"):
+            # Source adapters stamp records as AUTHORIZED_PREPARED after binding
+            # them to an owner-approved source spec and verified snapshot.
+            # Accept that trusted pipeline state alongside legacy APPROVED rows;
+            # arbitrary candidate/review states remain rejected.
+            if row.get("review_status") not in (None, "APPROVED", "AUTHORIZED_PREPARED"):
                 raise ValueError(f"corpus_row_not_approved:{row.get('id', line_number)}")
             domain = row.get("domain", file_entry["domain"])
             if domain != file_entry["domain"]:
