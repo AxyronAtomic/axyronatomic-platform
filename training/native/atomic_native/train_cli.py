@@ -52,8 +52,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="atomic-native-train")
     parser.add_argument("--profile", required=True, choices=SCALE_ORDER)
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--provider", choices=("onlinegpu",), default="onlinegpu",
-                        help="Exclusive target provider; first real training uses OnlineGPU")
+    parser.add_argument("--provider", choices=("gpuai",), default="gpuai",
+                        help="Exclusive target provider; first real training uses GPU.ai")
     parser.add_argument("--authorization-status", default="data/domain/reviews/owner_decisions/source_authorization_status.json",
                         help="Independent owner authorization state for sensitive operations")
     parser.add_argument("--source-registry", default="data/domain/sources.registry.json",
