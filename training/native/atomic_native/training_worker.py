@@ -397,6 +397,26 @@ def build_grant_revalidator(training_args):
     return revalidate
 
 
+def _assert_revalidation_environment(args) -> None:
+    expected = {
+        "ATOMIC_TRAINING_GRANT": args.grant,
+        "ATOMIC_TRAINING_PUBLIC_KEY": args.public_key,
+        "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": args.authorization_reference,
+        "ATOMIC_TRAINING_BUDGET_USD": str(args.budget_approved_usd),
+        "ATOMIC_TRAINING_GPU_HOURLY_COST": str(args.gpu_hourly_cost),
+        "ATOMIC_TRAINING_MAX_WALL_SECONDS": str(args.max_wall_clock_seconds),
+    }
+    missing = [name for name in expected if not os.environ.get(name)]
+    if missing:
+        raise ValueError("worker_revalidation_environment_missing:" + ",".join(missing))
+    mismatched = [
+        name for name, value in expected.items()
+        if os.environ.get(name) != value
+    ]
+    if mismatched:
+        raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="atomic-training-worker")
     parser.add_argument("--grant", required=True)
@@ -414,6 +434,7 @@ def main(argv=None) -> int:
     if not command:
         raise SystemExit("worker_training_command_required")
     training_args = _validate_child_command(command, args)
+    _assert_revalidation_environment(args)
     ids = _source_ids(args.manifest)
     report = verify_grant(
         grant_path=args.grant, public_key_path=args.public_key,
