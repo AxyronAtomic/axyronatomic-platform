@@ -208,6 +208,32 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             _assert_revalidation_environment(args)
 
+    def test_worker_never_launches_child_when_initial_grant_verification_fails(self):
+        argv = [
+            "--grant", "/run/atomic/grant.json",
+            "--public-key", "/run/atomic/owner-ed25519-public.pem",
+            "--manifest", "/workspace/input/manifest.json",
+            "--profile", "first_training_moe",
+            "--provider", "gpuai",
+            "--authorization-reference", "owner-approval-2026-11",
+            "--budget-approved-usd", "20",
+            "--gpu-hourly-cost", "1",
+            "--max-wall-clock-seconds", "3600",
+            "--", "python3", "-m", "atomic_native.train_cli",
+            "--profile", "first_training_moe",
+        ]
+        with mock.patch("atomic_native.training_worker._validate_child_command", return_value=object()):
+            with mock.patch("atomic_native.training_worker._assert_revalidation_environment"):
+                with mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]):
+                    with mock.patch(
+                        "atomic_native.training_worker.verify_grant",
+                        side_effect=ValueError("worker_grant_signature_invalid"),
+                    ):
+                        with mock.patch("atomic_native.training_worker.subprocess.run") as run:
+                            with self.assertRaisesRegex(ValueError, "signature_invalid"):
+                                main(argv)
+                            run.assert_not_called()
+
     def test_worker_executes_validated_module_with_pinned_environment(self):
         argv = [
             "--grant", "/run/atomic/grant.json",
