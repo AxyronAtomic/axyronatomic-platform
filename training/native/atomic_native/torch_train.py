@@ -440,7 +440,17 @@ def checkpoint_artifact_paths(path):
 def _checkpoint_artifact_paths(path):
     """Resolve one immutable generation, or accept a legacy regular-file checkpoint."""
     if not os.path.islink(path):
-        return path, path + ".manifest.json", None
+        manifest_path = path + ".manifest.json"
+        # Legacy artifacts must be ordinary files too. In particular, do not
+        # follow caller-controlled symlinks outside the checkpoint store.
+        try:
+            payload_mode = os.lstat(path).st_mode
+            manifest_mode = os.lstat(manifest_path).st_mode
+        except OSError as exc:
+            raise ValueError("checkpoint_legacy_artifact_missing_or_unreadable") from exc
+        if not stat.S_ISREG(payload_mode) or not stat.S_ISREG(manifest_mode):
+            raise ValueError("checkpoint_legacy_artifact_not_regular")
+        return path, manifest_path, None
     try:
         target = os.readlink(path)
     except OSError as exc:
