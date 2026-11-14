@@ -107,3 +107,10 @@ No grant was created, no key was generated, no corpus/tokenizer/checkpoint was w
 - Added a regression test that marks the supplied tokenizer read-only, patches `ByteBPETokenizer.save` to fail if invoked, runs the fixture training path, and checks that the tokenizer bytes remain unchanged.
 - Tightened the isolated worker command contract to require the manifest and tokenizer at the exact read-only mount paths in the reference Compose profile.
 - These are code and test additions only. Tests have not yet been executed, and the production host identity/service boundary is still incomplete.
+
+## Per-update authorization revalidation
+
+- Added a worker-derived revalidator in `training_worker.py`. The child training CLI constructs it only when CUDA execution is requested and the protected grant/public-key environment is present; otherwise CUDA training fails closed before entering the trainer.
+- The callback re-verifies the Ed25519 signature, expiry/not-before timestamps, manifest/tokenizer/config/training-plan/registry/authorization-state digests, source scope, provider and spending/runtime caps.
+- `_train_native_impl` invokes the callback immediately before every optimizer update (including the scaler path) and before every checkpoint publication. Thus an expired, replaced, tampered, or out-of-scope grant blocks the next state-changing boundary.
+- Added a focused test for repeated callback invocation. The callback is defense-in-depth within the controlled worker process; host-side identity separation, immutable mounts, and restricted output ownership remain essential and are not yet deployed or validated.
