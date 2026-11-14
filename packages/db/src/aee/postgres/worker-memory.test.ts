@@ -22,7 +22,8 @@ test("worker memory versions records, verifies hashes and isolates teams", { ski
     await migratePostgresPool(pool, loadCorePgMigrations());
     const queue = createPostgresAeeWorkerQueue(pool);
     const memory = createPostgresAeeWorkerMemory(pool);
-    await queue.registerWorker(worker, "enabled", now);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
     const namespace = `security/incident-${randomUUID()}`;
     const first = await memory.put({ workerId: worker.id, namespace, key: "case", content: { status: "open" }, now });
     const second = await memory.put({ workerId: worker.id, namespace, key: "case", content: { status: "closed" }, now: new Date(now.getTime() + 1) });
@@ -41,7 +42,8 @@ test("worker memory rejects workers without the required capability", { skip: !e
     const queue = createPostgresAeeWorkerQueue(pool);
     const memory = createPostgresAeeWorkerMemory(pool);
     const restricted = { ...worker, id: "worker-memory-readonly", capabilities: ["aee:read"] as const };
-    await queue.registerWorker(restricted, "enabled", now);
+    await queue.registerWorker(restricted, "registered", now);
+    await queue.transitionWorkerStatus(restricted.id, "registered", "enabled", now);
     await memory.assertWorkerCapability(restricted.id, "security", "aee:read");
     await assert.rejects(
       memory.assertWorkerCapability(restricted.id, "security", "aee:security_audit"),

@@ -30,7 +30,8 @@ test("task completion and outbox event commit atomically", { skip: !enabled && "
     const queue = createPostgresAeeWorkerQueue(pool);
     const outbox = createPostgresAeeOutbox(pool);
     const coordinator = createPostgresAeeWorkerEventCoordinator(pool);
-    await queue.registerWorker(worker, "enabled", now);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
     const taskId = randomUUID();
     await queue.enqueue(task(taskId));
     const lease = await queue.claim(worker.id, now, 30_000);
@@ -54,7 +55,8 @@ test("outbox insert failure rolls back the task completion", { skip: !enabled &&
     await migratePostgresPool(pool, loadCorePgMigrations());
     const queue = createPostgresAeeWorkerQueue(pool);
     const coordinator = createPostgresAeeWorkerEventCoordinator(pool);
-    await queue.registerWorker(worker, "enabled", now);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
     const taskId = randomUUID();
     await queue.enqueue(task(taskId));
     const lease = await queue.claim(worker.id, now, 30_000);

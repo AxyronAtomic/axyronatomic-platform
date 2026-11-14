@@ -24,6 +24,24 @@ function encode(value: unknown): string {
   if (s === undefined) throw new Error("invalid_json_value");
   return s;
 }
+function stableEncode(value: unknown): string {
+  const canonical = (item: unknown): unknown => {
+    if (item instanceof Date) return item.toISOString();
+    if (Array.isArray(item)) return item.map(canonical);
+    if (item && typeof item === "object") {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(item as Record<string, unknown>).sort()) {
+        const next = canonical((item as Record<string, unknown>)[key]);
+        if (next !== undefined) out[key] = next;
+      }
+      return out;
+    }
+    return item;
+  };
+  const s = JSON.stringify(canonical(value));
+  if (s === undefined) throw new Error("invalid_json_value");
+  return s;
+}
 function decode<T>(value: unknown): T {
   if (typeof value === "string") return JSON.parse(value) as T;
   if (value && typeof value === "object") return value as T;
@@ -127,7 +145,7 @@ export async function enqueuePostgresAeeWorkerTaskInTransaction(
   const existing = await client.query("SELECT * FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [task.id]);
   if (!existing.rows[0]) throw new Error("worker_task_enqueue_failed");
   const record = mapTask(existing.rows[0] as Row);
-  if (encode(record.task) !== encode(task) || record.maxAttempts !== maxAttempts) {
+  if (stableEncode(record.task) !== stableEncode(task) || record.maxAttempts !== maxAttempts) {
     throw new Error("worker_task_idempotency_conflict");
   }
   return record;
@@ -236,7 +254,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       if (!existing) throw new Error("worker_task_enqueue_failed");
       // A retry may reuse the same task ID only for the exact immutable task
       // and retry budget. A different payload must never alias an existing ID.
-      if (encode(existing.task) !== encode(task) || existing.maxAttempts !== maxAttempts) {
+      if (stableEncode(existing.task) !== stableEncode(task) || existing.maxAttempts !== maxAttempts) {
         throw new Error("worker_task_idempotency_conflict");
       }
       return existing;

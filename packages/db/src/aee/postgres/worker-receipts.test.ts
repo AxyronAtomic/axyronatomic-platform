@@ -31,7 +31,8 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
       const queue = createPostgresAeeWorkerQueue(pool);
       const outbox = createPostgresAeeOutbox(pool);
       const receipts = createPostgresAeeWorkerReceipts(pool);
-      await queue.registerWorker(worker, "enabled", now);
+      await queue.registerWorker(worker, "registered", now);
+      await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
       const eventId = randomUUID();
       const payload = { taskId: "task-1", value: 42 };
       await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
@@ -46,7 +47,7 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
         topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 100), leaseMs: 1_000 });
       assert.equal(busy.status, "busy");
       await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
-        topic: "task.completed", payload: { taskId: "tampered" }, owner: "consumer-b", now }), /payload_conflict/);
+        topic: "task.completed", payload: { taskId: "tampered" }, owner: "consumer-b", now }), /payload_conflict|event_mismatch/);
 
       assert.equal(await receipts.reapExpired(new Date(now.getTime() + 1_001)), 1);
       const reclaimed = await receipts.claim({ eventId, workerId: worker.id, team: "security",

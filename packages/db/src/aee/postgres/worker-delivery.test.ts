@@ -28,7 +28,8 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
         risk: "read_only", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
       };
       const now = new Date("2034-01-01T00:00:00.000Z");
-      await queue.registerWorker(worker, "enabled", now);
+      await queue.registerWorker(worker, "registered", now);
+      await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
 
       const eventId = randomUUID();
       const payload = { findingCount: 3 };

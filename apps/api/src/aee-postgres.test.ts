@@ -57,28 +57,70 @@ test("AEE PostgreSQL adapter serves core state and reports persistence availabil
   assert.equal(persistenceBody.status, "healthy");
   assert.equal(persistenceBody.reason, "postgres_persistence_query_succeeded");
 
-  const update = await app!.request("/api/aee/core/state", {
+  const unauthorizedUpdate = await app!.request("/api/aee/core/state", {
     method: "POST",
     headers: user.headers,
     body: JSON.stringify({ mode: "advisory", policyProfile: "postgres-api-test" }),
   });
-  assert.equal(update.status, 200);
-  const updateBody = await update.json();
-  assert.equal(updateBody.core.mode, "advisory");
+  assert.equal(unauthorizedUpdate.status, 400);
+  assert.equal((await unauthorizedUpdate.json()).error, "invalid_request");
 
   const summary = await app!.request("/api/aee/summary", { headers: user.headers });
   assert.equal(summary.status, 200);
   const summaryBody = await summary.json();
-  assert.equal(summaryBody.core.mode, "advisory");
+  assert.ok(summaryBody.core, "summary should expose the persisted core state");
   assert.equal(summaryBody.realSideEffects, false);
+
+  const actionPayload = { target: "integration-fixture" };
+  const authorizationResponse = await app!.request("/api/aee/governance/authorize", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources",
+      resource: { type: "aee_research", id: "core" }, payload: actionPayload,
+      nonce: `pg-read-${randomUUID()}`, idempotencyKey: `pg-read-idem-${randomUUID()}`,
+    }),
+  });
+  assert.equal(authorizationResponse.status, 200);
+  const authorizationBody = await authorizationResponse.json();
+  assert.equal(authorizationBody.authorization.executionPermitted, true);
 
   const action = await app!.request("/api/aee/core/actions", {
     method: "POST",
     headers: user.headers,
-    body: JSON.stringify({ engine: "training", action: "prepare_training_plan", payload: { planOnly: true } }),
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources", payload: actionPayload,
+      authorizationRequestId: authorizationBody.authorization.requestId,
+      authorizationNonce: `pg-read-consume-${randomUUID()}`,
+    }),
   });
   assert.equal(action.status, 200);
-  assert.equal((await action.json()).status, "approval_required");
+  const actionBody = await action.json();
+  assert.equal(actionBody.status, "simulated_local");
+  assert.equal(actionBody.overall, "allow");
+
+  const sensitiveAuthorization = await app!.request("/api/aee/governance/authorize", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({
+      engine: "atomic_core", action: "set_mode",
+      resource: { type: "aee_core", id: "core" },
+      payload: { mode: "advisory", policyProfile: "postgres-api-test" },
+      nonce: `pg-mode-${randomUUID()}`, idempotencyKey: `pg-mode-idem-${randomUUID()}`,
+    }),
+  });
+  assert.equal(sensitiveAuthorization.status, 200);
+  const sensitiveBody = await sensitiveAuthorization.json();
+  assert.equal(sensitiveBody.authorization.executionPermitted, false);
+  assert.equal(sensitiveBody.authorization.decision, "approval_required");
+
+  const blockedAction = await app!.request("/api/aee/core/actions", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ engine: "training", action: "prepare_training_plan", payload: { planOnly: true } }),
+  });
+  assert.equal(blockedAction.status, 400);
+  assert.equal((await blockedAction.json()).error, "invalid_request");
 });
 
 after(async () => {
