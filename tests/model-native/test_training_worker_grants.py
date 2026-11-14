@@ -96,6 +96,26 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             self.assertEqual(verify.call_count, 2)
             self.assertEqual(verify.call_args.kwargs["source_ids"], ["source-a"])
 
+    def test_grant_revalidator_rejects_environment_scope_mismatch(self):
+        args = mock.Mock(
+            manifest="/workspace/input/manifest.json",
+            profile="first_training_moe", provider="gpuai",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        env = {
+            "ATOMIC_TRAINING_GRANT": "/run/atomic/grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/run/atomic/owner-ed25519-public.pem",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "different-owner-approval",
+            "ATOMIC_TRAINING_BUDGET_USD": "20",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
+        }
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaisesRegex(ValueError, "environment_scope_mismatch"):
+                build_grant_revalidator(args)
+
     def test_timestamps_must_include_timezone(self):
         with self.assertRaisesRegex(ValueError, "timezone_aware"):
             _utc("2026-11-14T10:00:00", "not_before")
