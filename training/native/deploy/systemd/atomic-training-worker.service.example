@@ -28,7 +28,7 @@ ExecStart=/opt/axyron-atomic/venv/bin/python -m atomic_native.training_worker \
   --budget-approved-usd ${ATOMIC_TRAINING_BUDGET_USD} \
   --gpu-hourly-cost ${ATOMIC_TRAINING_GPU_HOURLY_COST} \
   --max-wall-clock-seconds ${ATOMIC_TRAINING_MAX_WALL_SECONDS} \
-  -- python -m atomic_native.train_cli
+  -- python3 -m atomic_native.train_cli
 
 NoNewPrivileges=true
 CapabilityBoundingSet=
