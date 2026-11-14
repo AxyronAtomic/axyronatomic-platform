@@ -7,7 +7,7 @@
 
 ## Important status correction
 
-This file originally recorded a technical snapshot dated 2026-11-10 and contained percentages and provider assumptions that are no longer valid as current status. Those figures must not be reused as present-day progress. In particular, all references to Colab/T4, OnlineGPU, or RTX A4000 as a training route are superseded. GPU.ai is the sole provider for the first training, with a total GPU budget ceiling of 25 USD.
+This file originally recorded a technical snapshot dated 2026-11-10 and contained percentages and provider assumptions that are no longer valid as current status. Those figures must not be reused as present-day progress. This snapshot must not be used to select a provider or hardware profile. GPU.ai is the sole provider for the first training, with a total GPU budget ceiling of 25 USD.
 
 The AEE must be evaluated as part of the entire AXYRON ATOMIC project. Its progress percentage is only a subsystem breakdown and must never be presented as the overall project percentage.
 
