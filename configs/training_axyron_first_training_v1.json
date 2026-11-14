@@ -90,12 +90,12 @@
     "eval_batches": 1,
     "checkpoint_interval": 2,
     "streaming": true,
-    "device_preference": "CUDA en OnlineGPU mediante SSH; no se crea instancia ni se incurre en gasto sin aprobación explícita del propietario",
+    "device_preference": "GPU.ai exclusively; hardware, tariff and storage must be verified before any execution",
     "budget_approved": false,
     "context_note": "Perfil first_training_moe: MoE nativo pequeño de 8,919,296 parámetros totales y 5,773,568 activos por token, vocabulario 1024 y contexto 32. Sirve para validar el pipeline real con corpus autorizado; no demuestra calidad/convergencia ni representa el objetivo 250B.",
-    "gpu_provider": "onlinegpu",
-    "gpu_tier": "ondemand",
-    "persistent_volume_mount": "/mnt/vol",
+    "gpu_provider": "gpuai",
+    "gpu_tier": "GPUAI_UNVERIFIED_NO_INSTANCE",
+    "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
     "profile": "first_training_moe"
   },
@@ -115,13 +115,14 @@
   "execution_authorization": {
     "authorized": false,
     "authorization_reference": null,
-    "note": "Bloqueado hasta que el propietario apruebe una ventana de entrenamiento separada y documente su referencia."
+    "note": "Experimental fixture configuration only. No training, paid GPU use, evaluation or publication is authorized by this file."
   },
   "gates": {
     "no_paid_gpu": true,
     "no_production_training": true,
     "no_deploy": true,
-    "no_weight_publication": true
+    "no_weight_publication": true,
+    "training_execution_blocked": true
   },
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
