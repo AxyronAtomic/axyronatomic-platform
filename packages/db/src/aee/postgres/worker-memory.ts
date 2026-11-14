@@ -58,7 +58,7 @@ function stableJson(value: unknown): string {
         throw new Error("invalid_worker_memory_content");
       }
       const keys = Object.keys(descriptors).filter((key) => key !== "length");
-      if (keys.length !== length || keys.some((key) => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= length)) {
+      if (keys.length !== length || keys.some((key) => !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= length)) {
         throw new Error("invalid_worker_memory_content");
       }
       const values: string[] = [];
