@@ -243,6 +243,17 @@ test("runtime rejects unknown and duplicate worker capabilities", () => {
   assert.throws(() => new AeeWorkerRuntime([duplicate as never]), /invalid_worker_capabilities/);
 });
 
+test("runtime rejects workers with governance self-approval capability", () => {
+  const selfApproving = {
+    ...worker,
+    capabilities: [...worker.capabilities, "aee:governance:approve"],
+  };
+  assert.throws(
+    () => new AeeWorkerRuntime([selfApproving as never]),
+    /worker_self_approval_capability_forbidden/,
+  );
+});
+
 test("runtime rejects definitions that weaken mandatory prohibitions", () => {
   const weakened = { ...worker, prohibited: ["infra:mutate"] };
   assert.throws(() => new AeeWorkerRuntime([weakened as never]), /invalid_worker_definition/);
