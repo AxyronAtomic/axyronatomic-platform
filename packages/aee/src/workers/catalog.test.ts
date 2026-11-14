@@ -76,3 +76,24 @@ test("catalog rejects malformed worker records before the first write", async ()
   }, catalogue));
   assert.equal(writes, 0);
 });
+
+
+test("catalog rejects accessors and unsafe array shapes without invoking getters or writing", async () => {
+  let getterCalls = 0;
+  let writes = 0;
+  const accessor = { ...AEE_WORKERS[0] };
+  Object.defineProperty(accessor, "name", { enumerable: true, get() { getterCalls += 1; return "unsafe"; } });
+  const sparse = { ...AEE_WORKERS[0], capabilities: new Array(2) as never };
+  const arrayAccessor = [...AEE_WORKERS[0].capabilities];
+  Object.defineProperty(arrayAccessor, "0", { enumerable: true, get() { getterCalls += 1; return "aee:read"; } });
+  const accessorArray = { ...AEE_WORKERS[0], capabilities: arrayAccessor };
+  for (const invalid of [accessor, sparse, accessorArray]) {
+    const catalogue = [...AEE_WORKERS];
+    catalogue[0] = invalid as never;
+    await assert.rejects(() => registerAeeWorkerCatalog({
+      async registerWorker() { writes += 1; },
+    }, catalogue));
+  }
+  assert.equal(getterCalls, 0);
+  assert.equal(writes, 0);
+});
