@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-MIN_TRAINING_DATE = date(2026, 12, 1)
 GATE_FORMAT = "atomic-training-execution-gate-v1"
 GENERIC_REFERENCES = {"approved", "authorized", "yes", "true", "ok", "none", "test"}
 
