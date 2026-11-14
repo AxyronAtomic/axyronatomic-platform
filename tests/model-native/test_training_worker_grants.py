@@ -51,6 +51,31 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 _sha256_file(link)
 
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and os.geteuid() == 0, "requires root-owned temp directory and O_NOFOLLOW")
+    def test_digest_reader_rejects_symlinked_parent_component(self):
+        with tempfile.TemporaryDirectory() as directory:
+            real_dir = os.path.join(directory, "real")
+            os.mkdir(real_dir)
+            target = os.path.join(real_dir, "artifact")
+            with open(target, "wb") as handle:
+                handle.write(b"immutable")
+            alias = os.path.join(directory, "alias")
+            os.symlink(real_dir, alias)
+            with self.assertRaises(OSError):
+                _sha256_file(os.path.join(alias, "artifact"))
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and os.geteuid() == 0, "requires root-owned temp directory and O_NOFOLLOW")
+    def test_digest_reader_rejects_writable_non_sticky_ancestor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            writable_dir = os.path.join(directory, "writable")
+            os.mkdir(writable_dir, 0o777)
+            artifact = os.path.join(writable_dir, "artifact")
+            with open(artifact, "wb") as handle:
+                handle.write(b"immutable")
+            os.chmod(writable_dir, 0o777)
+            with self.assertRaisesRegex(ValueError, "path_ancestor"):
+                _sha256_file(artifact)
+
     @unittest.skipUnless(importlib.util.find_spec("cryptography"), "cryptography is optional in CPU test environments")
     def test_ed25519_signature_accepts_exact_payload_and_rejects_tampering(self):
         from cryptography.hazmat.primitives import serialization
