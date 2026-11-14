@@ -54,6 +54,14 @@ export class AeeWorkerGovernance {
     requestId: string;
     consumeNonce: string;
   }): Promise<void> {
+    const validTransition =
+      (input.action === "worker_enable" && input.next === "enabled"
+        && (input.expected === "registered" || input.expected === "suspended"))
+      || (input.action === "worker_suspend" && input.expected === "enabled" && input.next === "suspended")
+      || (input.action === "worker_retire"
+        && (input.expected === "registered" || input.expected === "enabled" || input.expected === "suspended")
+        && input.next === "retired");
+    if (!validTransition) throw new Error("worker_governance_action_transition_mismatch");
     const payload = { workerId: input.resourceId, expected: input.expected, next: input.next };
     if (JSON.stringify(payload) !== JSON.stringify(input.payload)) {
       throw new Error("worker_authorization_payload_mismatch");

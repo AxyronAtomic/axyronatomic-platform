@@ -92,3 +92,30 @@ test("worker task enqueue rejects resource mismatch before executor invocation",
   }), /worker_task_resource_mismatch/);
   assert.equal(invoked, false);
 });
+
+
+test("worker lifecycle binds governance action to the requested state transition", async () => {
+  let executorCalls = 0;
+  const governance = new AeeWorkerGovernance({ async authorize() { return {} as never; } } as never, {
+    async transition() { executorCalls += 1; },
+    async enqueue() { executorCalls += 1; return null; },
+  });
+  const base = {
+    actorId: "operator-1", resourceId: "worker-01",
+    nonce: "request-nonce-action-bind", idempotencyKey: "worker-action-bind",
+    requestId: "auth-action-bind", consumeNonce: "consume-action-bind",
+  };
+  await assert.rejects(() => governance.transition({
+    ...base, action: "worker_enable", expected: "enabled", next: "suspended",
+    payload: { workerId: "worker-01", expected: "enabled", next: "suspended" },
+  }), /worker_governance_action_transition_mismatch/);
+  await assert.rejects(() => governance.transition({
+    ...base, action: "worker_suspend", expected: "registered", next: "suspended",
+    payload: { workerId: "worker-01", expected: "registered", next: "suspended" },
+  }), /worker_governance_action_transition_mismatch/);
+  await assert.rejects(() => governance.transition({
+    ...base, action: "worker_retire", expected: "enabled", next: "enabled",
+    payload: { workerId: "worker-01", expected: "enabled", next: "enabled" },
+  }), /worker_governance_action_transition_mismatch/);
+  assert.equal(executorCalls, 0);
+});
