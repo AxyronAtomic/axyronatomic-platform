@@ -16,7 +16,7 @@ from .scaling import get_preset, estimate_preset_resources, static_memory_gib
 
 PROVIDERS = ("gpuai",)
 GPUAI_PROVIDER = "gpuai"
-SECRET_ENV_NAMES = ("SPOT_API_KEY", "HF_TOKEN")
+SECRET_ENV_NAMES = ("HF_TOKEN",)
 
 
 @dataclass(frozen=True)
@@ -178,7 +178,7 @@ def build_gpuai_ssh_spec(*, preset_name: str, image: str, command: list[str] | s
         raise ValueError("gpuai_persistent_volume_mount_must_be_/mnt/vol")
     return {
         "provider": GPUAI_PROVIDER,
-        "api_integration": "manual_console_and_ssh_no_api_calls",
+        "api_integration": "NOT_CONFIGURED_PROVIDER_CAPABILITIES_UNVERIFIED",
         "preset": preset_name,
         "host": host,
         "remote_dir": remote_dir,
@@ -187,15 +187,15 @@ def build_gpuai_ssh_spec(*, preset_name: str, image: str, command: list[str] | s
         "gpu_memory_gib": float(gpu_memory_gib),
         "gpu_count": int(gpu_count),
         "region": region,
-        "billing_tier": tier,
-        "initial_training_tier": "ondemand",
+        "billing_tier": tier,\n        "provider_capabilities_verified": False,\n        "execution_authorized": False,
+        "initial_training_tier": "UNVERIFIED_NOT_SELECTED",
         "persistent_volume_mount": volume_mount,
         "checkpoint_policy": "write_only_to_persistent_volume_not_ephemeral_nvme",
-        "spot_reclaim_notice_seconds": 120 if tier == "spot" else None,
+        "spot_reclaim_notice_seconds": None,
         "command": list(command),
         "checkpoint_transfer": "write only to /mnt/vol; verify SHA-256 after any transfer",
-        "secret_handling": "SSH key managed by GPU.ai account; optional SPOT_API_KEY is not read by this module.",
-        "spend": "no_instance_created_no_api_call_no_cost",
+        "secret_handling": "No credentials are read; the provider authentication mechanism is unverified.",
+        "spend": "no_instance_created_no_api_call_no_cost",\n        "provider_verification_required": True,
     }
 
 
@@ -204,17 +204,17 @@ def provider_catalog() -> dict:
         "format": "atomic-gpu-provider-catalog-v2",
         "providers": {
             "gpuai": {
-                "kind": "managed_gpu_cloud",
-                "api_integration": "manual_console_and_ssh_no_api_calls",
-                "optional_cli_credential_env": "SPOT_API_KEY",
-                "persistent_storage": "provider_volume_mounted_at_/mnt/vol",
-                "initial_training_tier": "ondemand",
-                "spot_reclaim_notice_seconds": 120,
+                "kind": "gpu_provider_selected_capabilities_unverified",
+                "api_integration": "NOT_CONFIGURED_PROVIDER_CAPABILITIES_UNVERIFIED",
+                "optional_cli_credential_env": None,
+                "persistent_storage": "UNVERIFIED_REQUIRES_PROVIDER_CONFIRMATION",
+                "initial_training_tier": "UNVERIFIED_NOT_SELECTED",
+                "spot_reclaim_notice_seconds": None,
                 "notes": [
-                    "Exclusive provider for the first real training workload.",
-                    "API access is account-enabled separately; this module does not call the API.",
-                    "Provision manually in the console, connect over SSH, and keep checkpoints on the persistent volume.",
-                    "RunPod, Modal, generic SSH rental, local and other GPU providers are not authorized.",
+                    "Owner-selected provider for the first real training workload; account, GPU inventory, SSH, storage, billing, and support capabilities remain unverified.",
+                    "No provider API integration or account capability is assumed by this module.",
+                    "Do not provision until GPU model, VRAM, runtime, persistent storage, billing granularity, account eligibility, and support are verified from GPU.ai documentation/account.",
+                    "No alternative GPU provider is authorized.",
                 ],
             },
         },
