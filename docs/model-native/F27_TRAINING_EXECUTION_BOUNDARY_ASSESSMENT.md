@@ -100,3 +100,10 @@ Implemented in the repository (not deployed or executed):
 - Revalidation immediately before optimizer updates and each checkpoint write remains to be integrated into the isolated worker execution path.
 
 No grant was created, no key was generated, no corpus/tokenizer/checkpoint was written, no GPU instance was provisioned, and no training or deployment was performed.
+
+## Follow-up hardening — immutable tokenizer handling
+
+- Corrected the supplied-tokenizer path in `train_from_manifest`: when a tokenizer is provided, the training API now loads and validates it without calling `save()` on the supplied artifact. Tokenizer generation remains limited to the explicit no-tokenizer path.
+- Added a regression test that marks the supplied tokenizer read-only, patches `ByteBPETokenizer.save` to fail if invoked, runs the fixture training path, and checks that the tokenizer bytes remain unchanged.
+- Tightened the isolated worker command contract to require the manifest and tokenizer at the exact read-only mount paths in the reference Compose profile.
+- These are code and test additions only. Tests have not yet been executed, and the production host identity/service boundary is still incomplete.
