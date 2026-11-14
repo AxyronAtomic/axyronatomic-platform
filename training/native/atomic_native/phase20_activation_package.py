@@ -77,7 +77,7 @@ AUTHORIZATION_SPECS = [
             "Presupuesto y precio real GPU.ai confirmados antes de cualquier adquisición.",
         ],
         "blocked_while_missing": ["adquisición/uso de GPU", "preflight real", "entrenamiento"],
-        "gate_ids": ["independent_acquisition_incorporation_authorization", "hardware_gpuai_verified", "real_preflight"],
+        "gate_ids": ["independent_acquisition_incorporation_authorization", "hardware_provider_verified", "real_preflight"],
     },
     {
         "id": "auth_source_incorporation_corpus_build",
@@ -286,7 +286,7 @@ OPERATIONAL_SPECS = [
             "Capacidades CUDA/BF16/VRAM/RAM/almacenamiento presentes y compatibles.",
         ],
         "blocked_while_missing": ["preflight real", "entrenamiento"],
-        "gate_ids": ["hardware_gpuai_verified"],
+        "gate_ids": ["hardware_provider_verified"],
     },
     {
         "id": "op_real_preflight",
