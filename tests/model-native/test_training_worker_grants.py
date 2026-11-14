@@ -225,6 +225,10 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "ATOMIC_TRAINING_MAX_WALL_SECONDS": "999",
             "PYTHONINSPECT": "1",
             "PYTHONSTARTUP": "/tmp/startup.py",
+            "PYTHONPATH": "/tmp/attacker-modules",
+            "PYTHONHOME": "/tmp/attacker-python",
+            "LD_PRELOAD": "/tmp/attacker.so",
+            "LD_AUDIT": "/tmp/attacker-audit.so",
         }
         with mock.patch.dict(os.environ, inherited, clear=True):
             child_env = _build_child_environment(args)
@@ -236,8 +240,11 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(child_env["ATOMIC_TRAINING_MAX_WALL_SECONDS"], "3600.0")
         self.assertEqual(child_env["PYTHONNOUSERSITE"], "1")
         self.assertEqual(child_env["PYTHONUNBUFFERED"], "1")
-        self.assertNotIn("PYTHONINSPECT", child_env)
-        self.assertNotIn("PYTHONSTARTUP", child_env)
+        for name in (
+            "PYTHONINSPECT", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME",
+            "LD_PRELOAD", "LD_AUDIT",
+        ):
+            self.assertNotIn(name, child_env)
 
     def test_worker_launch_rejects_missing_revalidation_environment(self):
         args = mock.Mock(
