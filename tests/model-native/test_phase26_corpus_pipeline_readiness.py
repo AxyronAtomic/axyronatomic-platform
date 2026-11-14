@@ -42,6 +42,8 @@ def _write_test_ingestion_authorization(tmp_path: Path, specs) -> Path:
     source_ids = sorted({spec.source_id for spec in specs})
     state = {
         "format": "axyron-source-authorization-status-v1",
+        # Explicit test-only grant; production defaults remain fail-closed.
+        "execution_allowed": True,
         "sources": {
             source_id: {
                 "source_id": source_id,
