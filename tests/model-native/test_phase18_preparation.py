@@ -125,7 +125,7 @@ def test_contract_linked_to_f14_evidence_and_rejects_revoked_hash_mismatch(tmp_p
         "corpus_identity": "corpus-x", "corpus_hash": "a" * 64,
         "tokenizer_identity": "tok-x", "tokenizer_hash": "b" * 64,
         "authorized_budget": 100.0, "spend_limit": 50.0,
-        "onlinegpu_real_price_confirmed": True,
+        "gpuai_real_price_confirmed": True,
         "owner_authorization_id": "AUTH-T",
         "owner_authorization_evidence_id": eid,
         "execution_date": "2026-12-02",
@@ -198,10 +198,10 @@ def test_storage_integrity_partial_corrupt_and_recovery_guards(tmp_path):
 
 
 def test_cost_unknown_or_exceeded_blocks_and_security_double_activation():
-    unknown = compute_cost_state(onlinegpu_real_price_confirmed=False, authorized_budget=100)
+    unknown = compute_cost_state(gpuai_real_price_confirmed=False, authorized_budget=100)
     assert unknown["measurement_class"] == "UNKNOWN" and unknown["ok"] is False
-    assert "onlinegpu_real_price_not_confirmed" in unknown["blockers"]
-    exceeded = compute_cost_state(onlinegpu_real_price_confirmed=True, price_per_hour=10, estimated_hours=20, authorized_budget=100)
+    assert "gpuai_real_price_not_confirmed" in unknown["blockers"]
+    exceeded = compute_cost_state(gpuai_real_price_confirmed=True, price_per_hour=10, estimated_hours=20, authorized_budget=100)
     assert exceeded["stop_required"] is True and "budget_exceeded_or_would_exceed" in exceeded["blockers"]
     sec = validate_execution_security_preconditions(contract_valid=True, authorizations_valid=True, not_revoked=True, hashes_compatible=True, contexts_compatible=True, active_run_lock=True)
     assert sec["preconditions_satisfied"] is False and "double_execution_prevented_active_lock" in sec["blockers"]
@@ -211,7 +211,7 @@ def test_cost_unknown_or_exceeded_blocks_and_security_double_activation():
 def test_attempted_execution_without_authorization_and_no_auto_activation(tmp_path):
     reg = EvidenceRegistry(ROOT)
     c = build_contract_template(ROOT, env={"AXYRON_PERSISTENT_VOLUME": str(tmp_path / "vol")})
-    c.update({"corpus_identity": "c", "corpus_hash": "a" * 64, "tokenizer_identity": "t", "tokenizer_hash": "b" * 64, "authorized_budget": 10, "spend_limit": 5, "onlinegpu_real_price_confirmed": True, "execution_date": "2026-12-02", "linked_evidence_ids": ["missing"]})
+    c.update({"corpus_identity": "c", "corpus_hash": "a" * 64, "tokenizer_identity": "t", "tokenizer_hash": "b" * 64, "authorized_budget": 10, "spend_limit": 5, "gpuai_real_price_confirmed": True, "execution_date": "2026-12-02", "linked_evidence_ids": ["missing"]})
     v = validate_execution_contract(c, root=ROOT, registry=reg, today=date(2026, 12, 2))
     assert v["valid"] is False and v["execution_allowed"] is False
     gates = evaluate_launch_gates(ROOT)
@@ -223,16 +223,16 @@ def test_phase18_readiness_advances_without_double_counting_and_zero_training(tm
     r = build_phase18_readiness(ROOT, today=date(2026, 12, 2))
     assert r["execution_allowed"] is False
     assert r["training_completed_percent"] == 0
-    assert r["technical_preparation_estimate_percent"] == 51.0
+    assert r["technical_preparation_estimate_percent"] == 46.0
     assert r["software_data_preparation_percent"] == 78.46
     assert r["gsm8k_test_isolation"]["ok"] is True
     assert r["cost_preparation"]["measurement_class"] == "UNKNOWN"
 
     scorecard = r["readiness_scorecard"]
     assert scorecard["total"]["max"] == 100
-    assert scorecard["total"]["score"] == 51.0
+    assert scorecard["total"]["score"] == 46.0
     assert sum(d["max"] for d in scorecard["dimensions"].values()) == 100
-    assert sum(d["score"] for d in scorecard["dimensions"].values()) == 51.0
+    assert sum(d["score"] for d in scorecard["dimensions"].values()) == 46.0
     assert scorecard["dimensions"]["software_control_plane"]["score"] == 36
     assert scorecard["dimensions"]["data_preparation"]["score"] == 15
     assert scorecard["dimensions"]["operational_availability"]["score"] == 0
@@ -246,7 +246,7 @@ def test_phase18_readiness_advances_without_double_counting_and_zero_training(tm
     assert r["component_checks"]["data_authorized_source_snapshots"] is True
     assert r["component_checks"]["data_corpus_built_verified"] is False
     assert r["component_checks"]["data_tokenizer_built_verified"] is False
-    assert r["component_checks"]["ops_budget_and_real_onlinegpu_price"] is False
+    assert r["component_checks"]["ops_budget_and_real_gpuai_price"] is False
     assert r["component_checks"]["auth_independent_operations"] is False
 
     hypothetical = build_phase18_readiness(ROOT, today=date(2026, 12, 2), repository_typecheck_passed=True)
