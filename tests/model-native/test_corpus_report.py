@@ -56,13 +56,13 @@ class CorpusReportTests(unittest.TestCase):
             entry = {
                 "resolved_path": Path(path), "source_id": "cisa-kev",
                 "role": "training", "domain": "cybersecurity_defensive",
-                "authorization": "record:owner-approved-cisa-record", "source": "CISA KEV",
+                "authorization": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE", "source": "CISA KEV",
                 "license": "CC0-1.0", "source_version": "2026.11.10",
                 "snapshot_sha256": "a" * 64,
             }
             rows = list(_iter_file_rows(entry))
             self.assertEqual(len(rows), 1)
-            self.assertEqual(rows[0]["authorization"], "record:owner-approved-cisa-record")
+            self.assertEqual(rows[0]["authorization"], "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE")
             self.assertEqual(rows[0]["license"], "CC0-1.0")
             self.assertEqual(rows[0]["source_id"], "cisa-kev")
 
