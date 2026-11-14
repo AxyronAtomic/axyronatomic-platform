@@ -282,6 +282,9 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "PYTHONHOME": "/tmp/attacker-python",
             "LD_PRELOAD": "/tmp/attacker.so",
             "LD_AUDIT": "/tmp/attacker-audit.so",
+            "AWS_ACCESS_KEY_ID": "secret-access-key",
+            "HF_TOKEN": "secret-huggingface-token",
+            "GITHUB_TOKEN": "secret-github-token",
             "CUDA_VISIBLE_DEVICES": "0",
             "LD_LIBRARY_PATH": "/opt/cuda/lib64",
         }
@@ -297,6 +300,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(child_env["PYTHONUNBUFFERED"], "1")
         self.assertEqual(child_env["CUDA_VISIBLE_DEVICES"], "0")
         self.assertEqual(child_env["LD_LIBRARY_PATH"], "/opt/cuda/lib64")
+        for name in ("AWS_ACCESS_KEY_ID", "HF_TOKEN", "GITHUB_TOKEN"):
+            self.assertNotIn(name, child_env)
         for name in (
             "PYTHONINSPECT", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME",
             "LD_PRELOAD", "LD_AUDIT",
