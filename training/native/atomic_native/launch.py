@@ -432,7 +432,6 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
                         strategy: str | None = None, gpu_hourly_cost: float | None = None,
                         max_wall_clock_seconds: float | None = None,
                         authorization_reference: str | None = None,
-                        confirm_training_window: str | None = None,
                         budget_approved_usd: float | None = None) -> list[str]:
     strategy = strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
         "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
@@ -467,8 +466,6 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         module_args += ["--max-wall-clock-seconds", str(max_wall_clock_seconds)]
     if authorization_reference:
         module_args += ["--authorization-reference", authorization_reference]
-    if confirm_training_window:
-        module_args += ["--confirm-training-window", confirm_training_window]
     if budget_approved_usd is not None:
         module_args += ["--budget-approved-usd", str(budget_approved_usd)]
     if profile.world_size > 1:
