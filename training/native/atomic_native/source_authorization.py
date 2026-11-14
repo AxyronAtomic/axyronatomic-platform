@@ -104,6 +104,23 @@ def source_blockers(entry: dict[str, Any]) -> list[str]:
     reason = KNOWN_BLOCKED_SOURCES.get(sid)
     if reason or entry.get("hard_block") or entry.get("block_reason"):
         blockers.append(f"hard_blocked:{entry.get('block_reason') or reason or 'blocked'}")
+
+    # Revocation is an immediate deny condition and is deliberately independent
+    # of the historical approval/incorporation fields. Support both the flat
+    # status fields and the structured event shape used by newer review records.
+    revocation = entry.get("revocation")
+    revocation_status = str(entry.get("revocation_status") or "").strip().upper()
+    if entry.get("revoked") is True or revocation_status in {
+        "REVOKED", "REVOKED_PENDING", "SUSPENDED", "WITHDRAWN"
+    }:
+        blockers.append("source_authorization_revoked")
+    if isinstance(revocation, dict):
+        nested_status = str(revocation.get("status") or "").strip().upper()
+        if revocation.get("revoked") is True or nested_status in {
+            "REVOKED", "REVOKED_PENDING", "SUSPENDED", "WITHDRAWN"
+        }:
+            blockers.append("source_authorization_revoked")
+
     for state in REQUIRED_STATES:
         if entry.get(state) is not True:
             blockers.append(f"missing_state:{state}")
