@@ -105,9 +105,9 @@ def _valid_registry_and_contract(tmp_path: Path):
     }, "scope-gpu_acquisition_use")
     budget = _register(reg, "budget_approval", "training_execution", {
         "owner_approved": True,
-        "max_budget_authorized": 100.0,
+        "max_budget_authorized": 25.0,
         "currency": "USD",
-        "spend_limit": 50.0,
+        "spend_limit": 25.0,
         "real_price_confirmed_by_gpuai": True,
         "documented_estimated_cost": 20.0,
         "recurring_charges_unauthorized_absent": True,
