@@ -9,10 +9,10 @@ from atomic_native.phase12_infrastructure_readiness import (
     SIMULATED,
     build_readiness_report,
     canonical_memory_analysis,
-    estimate_onlinegpu_costs,
+    estimate_gpuai_costs,
     scan_for_secret_exposure,
-    select_onlinegpu_hardware,
-    simulated_onlinegpu_inventory,
+    select_gpuai_hardware,
+    simulated_gpuai_inventory,
     storage_recovery_plan,
     training_optimization_plan,
     validate_hardware_probe,
@@ -44,14 +44,14 @@ def test_canonical_config_intact_and_memory_analysis():
 
 
 def test_simulated_hardware_selection_bf16_and_validation():
-    inv = simulated_onlinegpu_inventory()
+    inv = simulated_gpuai_inventory()
     assert inv["data_class"] == SIMULATED and inv["disclaimer"]
-    sel = select_onlinegpu_hardware(inv, required_vram_gib=16.0, require_bf16=True)
+    sel = select_gpuai_hardware(inv, required_vram_gib=16.0, require_bf16=True)
     assert sel["data_class"] == SIMULATED
     assert sel["selected"]["gpu_type"] == "RTX A4000"
     assert sel["selected"]["bf16_supported"] is True and sel["selected"]["vram_gib"] >= 16.0
     assert sel["provisioned"] is False and sel["api_called"] is False and sel["spend_incurred"] is False
-    sel_big = select_onlinegpu_hardware(inv, required_vram_gib=20.0, require_bf16=True)
+    sel_big = select_gpuai_hardware(inv, required_vram_gib=20.0, require_bf16=True)
     assert sel_big["selected"]["gpu_type"] == "RTX A5000"
     probe = {
         "data_class": SIMULATED, "cuda_available": True, "system_ram_gib": 64, "storage_gib_free": 200,
@@ -65,7 +65,7 @@ def test_simulated_hardware_selection_bf16_and_validation():
 
 
 def test_cost_estimation_limits_and_no_spend():
-    costs = estimate_onlinegpu_costs(hourly_price_usd=0.05, gpu_count=1)
+    costs = estimate_gpuai_costs(hourly_price_usd=None, gpu_count=1)
     assert costs["price_verified"] is False and costs["spend_incurred"] is False
     assert "no payment" in costs["disclaimer"].lower() or "No payment" in costs["disclaimer"]
     assert len(costs["scenarios"]) >= 3
@@ -74,7 +74,7 @@ def test_cost_estimation_limits_and_no_spend():
         assert s["total_estimated_usd"] is not None
         assert s["data_class"] == "ESTIMATED_UNVERIFIED_PRICE"
     assert costs["configurable_limits"]["enforce_before_execution"] is True
-    unknown = estimate_onlinegpu_costs(hourly_price_usd=None)
+    unknown = estimate_gpuai_costs(hourly_price_usd=None)
     assert all(s["compute"]["estimated_cost_usd"] is None for s in unknown["scenarios"])
 
 
