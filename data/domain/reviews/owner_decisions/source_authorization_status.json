@@ -2,7 +2,7 @@
   "format": "axyron-source-authorization-status-v1",
   "generated_at": "2026-11-13",
   "owner_authorization_global": null,
-  "execution_allowed": true,
+  "execution_allowed": false,
   "phase10_transition_log": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
   "phase6_decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
   "sources": {
@@ -32,7 +32,7 @@
       },
       "investigation_completed": true,
       "legal_review_completed": true,
-      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. Phase 10 audited incorporation transition applied (execution remains blocked).",
+      "notes": "Owner authorization limited to approved source ingestion and train-only tokenizer preparation. Training, evaluation and publication remain independently blocked.",
       "owner_authorization": true,
       "owner_authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
       "owner_decision": "APPROVED",
@@ -45,12 +45,12 @@
       "ingestion_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
       "tokenizer_execution_authorized": true,
       "tokenizer_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
-      "training_execution_authorized": true,
-      "training_execution_authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant",
-      "evaluation_execution_authorized": true,
-      "evaluation_execution_authorization_reference": "owner-conversation-2026-11-14-authorize-evaluation",
-      "publication_authorized": true,
-      "publication_authorization_reference": "owner-conversation-2026-11-14-authorize-private-hf-publication",
+      "training_execution_authorized": false,
+      "training_execution_authorization_reference": null,
+      "evaluation_execution_authorized": false,
+      "evaluation_execution_authorization_reference": null,
+      "publication_authorized": false,
+      "publication_authorization_reference": null,
       "last_updated_by": "repository-owner-via-chat"
     },
     "code-security-vulnerability-dataset": {
@@ -135,7 +135,7 @@
       },
       "investigation_completed": true,
       "legal_review_completed": true,
-      "notes": "Owner APPROVE recorded (Phase 6). Snapshot hashes verified. incorporation_authorized remains false pending independent incorporation/execution authorization. GSM8K test eval-only. Phase 10 audited incorporation transition applied (execution remains blocked).",
+      "notes": "Owner authorization limited to approved source ingestion and train-only tokenizer preparation. Training, evaluation and publication remain independently blocked.",
       "owner_authorization": true,
       "owner_authorization_reference": "owner-decision:phase6:2026-11-13:openai-gsm8k:APPROVE",
       "owner_decision": "APPROVED",
@@ -148,12 +148,12 @@
       "ingestion_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
       "tokenizer_execution_authorized": true,
       "tokenizer_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
-      "training_execution_authorized": true,
-      "training_execution_authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant",
-      "evaluation_execution_authorized": true,
-      "evaluation_execution_authorization_reference": "owner-conversation-2026-11-14-authorize-evaluation",
-      "publication_authorized": true,
-      "publication_authorization_reference": "owner-conversation-2026-11-14-authorize-private-hf-publication",
+      "training_execution_authorized": false,
+      "training_execution_authorization_reference": null,
+      "evaluation_execution_authorized": false,
+      "evaluation_execution_authorization_reference": null,
+      "publication_authorized": false,
+      "publication_authorization_reference": null,
       "last_updated_by": "repository-owner-via-chat"
     },
     "pysecpatch-72k": {
@@ -203,5 +203,5 @@
     }
   },
   "updated_at": "2026-11-14",
-  "note": "Owner authorization recorded 2026-11-14: ingestion, tokenizer, first real training from scratch, evaluation, private publication to the designated Hugging Face repository, and GPU spend up to USD 25 aggregate. Scope remains limited to CISA KEV and GSM8K train; GSM8K test is reserved for evaluation only and never enters training/tokenizer. Technical gates and physical artifact verification remain mandatory."
+  "note": "Authorization scope: ingestion and tokenizer preparation only for CISA KEV and GSM8K train. GSM8K test remains evaluation-only data but evaluation execution is not authorized. Training, evaluation execution and private Hugging Face publication remain blocked pending separate explicit approvals. GPU budget ceiling is USD 25; actual acquisition/spend requires verified GPU.ai price and operational gates."
 }
