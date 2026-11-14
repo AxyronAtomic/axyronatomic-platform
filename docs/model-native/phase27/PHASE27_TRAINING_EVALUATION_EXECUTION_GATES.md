@@ -78,3 +78,17 @@ This change hardens checkpoint path resolution only. It does not add a signing k
   - Added a regression test proving that a missing global permission blocks even when a source has an otherwise complete operation grant.
 
 The canonical owner authorization file remains globally disabled. This code change does not grant permission, change the production authorization record, or execute any operation.
+
+
+## Offline Hugging Face publication gate added — 2026-11-14
+
+- `ff580e16b346217bda04bbc23b3ee28d43c5df6a`
+  - Adds `atomic_native.publication_gate.evaluate_publication_gate`.
+  - Requires the exact existing destination `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+  - Requires a non-empty source list and the independent `publication` operation grant for every source, in addition to the global execution flag.
+  - Validates an artifact manifest, confines relative artifact paths to the supplied artifact root, rejects symlinks/non-regular files/path traversal, and verifies SHA-256 digests.
+  - The gate is deliberately offline: it does not import `huggingface_hub`, access credentials, make network requests, or upload artifacts.
+- `6bd5aa8671aaa7f527998552c27580188a8fde5d`
+  - Adds tests for disabled global execution, an offline valid fixture, wrong destination, artifact tampering, path traversal, and symlink rejection.
+
+The tests use temporary fixture bytes only; no model weights, corpus, tokenizer, checkpoints, credentials, or publication payloads were created. A passing offline fixture test is not publication authorization. The canonical owner authorization record remains `execution_allowed: false`; publication remains blocked.
