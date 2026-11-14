@@ -1,0 +1,16 @@
+# FASE 16 — Endurecimiento de integridad, recuperación y validación operativa (preparación)
+
+**Commit base:** `f078174` | **Modo:** preparación/verificación estática, **`execution_allowed=false`**. Sin entrenamiento, sin pesos/checkpoints reales, sin corpus/tokenizer, sin GPU/OnlineGPU/créditos, sin publicación.
+
+## Defectos corregidos (sobre F13–F15 existentes)
+- **Checkpoints (`phase15_checkpoint_integrity.py`):** validación estricta de formato/metadatos/tipos/rangos (`global_step`, IDs, hashes hex SHA-256), rutas seguras (sin `..`, absolutas, escapes ni symlinks), duplicados/tamaño/hash de archivo real, componentes de estado completos, coincidencia config/hash canónico, procedencia obligatoria random-init y rechazo de pesos externos/importados. Separación explícita: `MANIFEST_VALIDATED` (estructura/hash manifiesto, sin archivos verificados), `FILES_INTEGRITY_VERIFIED` y `RECOVERY_ELIGIBLE` (solo con verificación real de archivos + compatibilidad).
+- **Selección/recuperación (`phase15_recovery_protocol.py`, selector):** ya no considera íntegro por manifiesto solo; exige verificación real de archivos y contexto compatible (config/corpus/tokenizer/run), bloquea almacenamiento no verificado, rechaza parciales/corruptos/externos/incompatibles/pasos inválidos y registra aceptados/rechazados con razones. Planificación únicamente, sin reanudación.
+- **Métricas (`phase15_metrics.py`):** timestamps ISO estrictos, rechazo NaN/Inf, tipos/rangos por métrica, clases de medición obligatorias/válidas, `MEASURED` requiere valor y procedencia verificable no fabricada, coherencia step/timestamp/procedencia y rechazo de contradicciones críticas. Plantillas siguen en `UNKNOWN`/nulos.
+- **Orquestador (`phase15_training_orchestrator.py`):** validación genérica+específica por operación/alcance/vigencia/revocación, presupuesto por operación/proveedor (OnlineGPU), hardware/preflight real misma evidencia operativa/contexto, corpus/tokenizer con autorizaciones independientes y hashes/procedencia verificados en evidencia ejecutada, comparación contra hash canónico **esperado** (no auto-aprobación), dependencias bloqueantes propagadas, planificación nunca confundida con ejecución, `execution_allowed=false` en todas las respuestas.
+- **Registro F14 (`phase14_evidence_registry.py`):** persistencia con integridad SHA-256 y escritura atómica, revocación persistente/no reactivable, recarga validada (hash/formato/estado/auditoría), duplicados/manipulados/auditoría inválida bloqueados, contadores solo con validadores específicos, sin herencia entre operaciones, builds futuros/ejecutados de corpus/tokenizer requieren autorización independiente y procedencia/hashes.
+
+## GSM8K test (1319)
+`data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl` (sha256 `c142276…`) permanece aislado de entrenamiento, tokenizer, vocabulario, hiperparámetros, preparación y selección de checkpoints; reservado solo a evaluación final expresamente autorizada. Pruebas de regresión incluidas.
+
+## Restricciones respetadas
+Sin entrenamiento/inicialización real/pesos/checkpoints/corpus/tokenizer/GPU/OnlineGPU contratada/créditos/publicación/despliegue/modelos externos o demos. Sin cambios en `configs/training_axyron_first_real_training_v1.json` ni `packages/aee/src/`. Sin modificar/ampliar autorizaciones/alcances previos. No antes de 2026-12-01.
