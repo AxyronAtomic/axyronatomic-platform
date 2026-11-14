@@ -158,7 +158,7 @@ def build_contract_template(repo_root: str | Path = ".", env: Mapping[str, str] 
         "owner_authorization_id": None,
         "owner_authorization_evidence_id": None,
         "execution_date": None,
-        "authorized_window": {"not_before": MIN_TRAINING_DATE.isoformat(), "not_after": None},
+        "authorized_window": {"not_before": None, "not_after": None},
         "f14_registry_path": None,
         "linked_evidence_ids": [],
         "notes": [
