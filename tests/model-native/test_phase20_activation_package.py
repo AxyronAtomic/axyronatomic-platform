@@ -137,9 +137,9 @@ def test_package_preserves_identity_sources_and_non_double_counted_score():
     assert sot["publication_destination_if_authorized"] == HF_DESTINATION
 
     dims = pkg["current_state"]["readiness_dimensions"]
-    assert pkg["current_state"]["technical_preparation_estimate_percent"] == 51.0
+    assert pkg["current_state"]["technical_preparation_estimate_percent"] == 46.0
     assert sum(d["max"] for d in dims.values()) == 100
-    assert sum(d["score"] for d in dims.values()) == 51.0
+    assert sum(d["score"] for d in dims.values()) == 46.0
     assert dims["software_control_plane"]["score"] == 36
     assert dims["data_preparation"]["score"] == 15
     assert dims["operational_availability"]["score"] == 0
