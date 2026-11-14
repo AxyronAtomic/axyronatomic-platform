@@ -358,14 +358,23 @@ def build_grant_revalidator(training_args):
         raise ValueError("worker_revalidation_environment_missing:" + ",".join(missing))
     expected_environment = {
         "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": str(training_args.authorization_reference),
-        "ATOMIC_TRAINING_BUDGET_USD": str(training_args.budget_approved_usd),
-        "ATOMIC_TRAINING_GPU_HOURLY_COST": str(training_args.gpu_hourly_cost),
-        "ATOMIC_TRAINING_MAX_WALL_SECONDS": str(training_args.max_wall_clock_seconds),
     }
     mismatched = [
         name for name, expected in expected_environment.items()
         if os.environ.get(name) != expected
     ]
+    for name, expected in {
+        "ATOMIC_TRAINING_BUDGET_USD": training_args.budget_approved_usd,
+        "ATOMIC_TRAINING_GPU_HOURLY_COST": training_args.gpu_hourly_cost,
+        "ATOMIC_TRAINING_MAX_WALL_SECONDS": training_args.max_wall_clock_seconds,
+    }.items():
+        try:
+            actual = float(os.environ[name])
+            valid = math.isfinite(actual) and actual == float(expected)
+        except (KeyError, TypeError, ValueError):
+            valid = False
+        if not valid:
+            mismatched.append(name)
     if mismatched:
         raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
     from types import SimpleNamespace
@@ -409,10 +418,23 @@ def _assert_revalidation_environment(args) -> None:
     missing = [name for name in expected if not os.environ.get(name)]
     if missing:
         raise ValueError("worker_revalidation_environment_missing:" + ",".join(missing))
+    numeric = {
+        "ATOMIC_TRAINING_BUDGET_USD": args.budget_approved_usd,
+        "ATOMIC_TRAINING_GPU_HOURLY_COST": args.gpu_hourly_cost,
+        "ATOMIC_TRAINING_MAX_WALL_SECONDS": args.max_wall_clock_seconds,
+    }
     mismatched = [
         name for name, value in expected.items()
-        if os.environ.get(name) != value
+        if name not in numeric and os.environ.get(name) != value
     ]
+    for name, expected_value in numeric.items():
+        try:
+            actual = float(os.environ[name])
+            valid = math.isfinite(actual) and actual == float(expected_value)
+        except (KeyError, TypeError, ValueError):
+            valid = False
+        if not valid:
+            mismatched.append(name)
     if mismatched:
         raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
 
