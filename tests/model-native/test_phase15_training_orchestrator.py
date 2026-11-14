@@ -26,9 +26,9 @@ def _reg_base():
         rec = make_evidence_record("owner_authorization", op, _auth(op), scope=f"scope-{op}", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02")
         reg.register(rec, today=date(2026, 12, 2))
     bud = make_evidence_record("budget_approval", "budget", {
-        "owner_approved": True, "max_budget_authorized": 100, "currency": "USD", "spend_limit": 50,
-        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 40,
-        "estimated_or_confirmed_total": 45, "recurring_charges_unauthorized_absent": True, "provider": "GPU.ai", "operation": "gpu_acquisition_use",
+        "owner_approved": True, "max_budget_authorized": 25, "currency": "USD", "spend_limit": 25,
+        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 20,
+        "estimated_or_confirmed_total": 20, "recurring_charges_unauthorized_absent": True, "provider": "GPU.ai", "operation": "gpu_acquisition_use",
     }, scope="budget", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02")
     reg.register(bud, today=date(2026, 12, 2))
     hw_payload = {
