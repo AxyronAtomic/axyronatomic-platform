@@ -36,7 +36,7 @@ from .phase14_evidence_registry import (
 from .phase15_training_orchestrator import plan_training_orchestration
 
 PHASE17_FORMAT = "axyron-phase17-integration-v1"
-EXPECTED_CANONICAL_CONFIG_SHA256 = "6e3a89b359b92a6f8ed8056d8dc80696be98d43b498e4778ee5467d0de1390e1"
+EXPECTED_CANONICAL_CONFIG_SHA256 = "be120c9b3ad1428144173ae5f87b21d7ea248eef5e8c0e6f5ed1091829524063"
 
 TRACEABILITY_FIELDS = (
     "evidence_id",
