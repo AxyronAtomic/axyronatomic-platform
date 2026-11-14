@@ -42,7 +42,7 @@ GATE_ORDER = [
     ("owner_execution_authorization", "Autorización expresa del propietario para ejecutar"),
     ("independent_acquisition_incorporation_authorization", "Verificación independiente de autorización de adquisición/incorporación"),
     ("budget_approved", "Verificación de presupuesto aprobado"),
-    ("hardware_onlinegpu_verified", "Verificación del hardware OnlineGPU"),
+    ("hardware_provider_verified", "Verificación del proveedor GPU seleccionado"),
     ("real_preflight", "Preflight real de CUDA, BF16, VRAM, RAM y almacenamiento"),
     ("source_snapshots_hashes", "Verificación de snapshots y hashes de las fuentes"),
     ("authorized_corpus_build", "Construcción autorizada del corpus"),
@@ -242,11 +242,11 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     g4_blockers.extend(ev_findings.get("budget") or [])
     g4 = _gate("PASS" if budget_ok and not (ev_findings.get("budget") or []) else "BLOCKED", g4_blockers, {"budget": budget, "evidence_findings": ev_findings.get("budget") or []})
 
-    # Gate 5: hardware OnlineGPU verified (real)
+    # Gate 5: hardware provider verified (real)
     hw = context.get("hardware_verification") or {}
-    hw_ok = (hw.get("provider") == "onlinegpu" and hw.get("verified") is True and hw.get("is_simulated") is False
+    hw_ok = (hw.get("provider") in {"onlinegpu", "google_colab", "colab"} and hw.get("verified") is True and hw.get("is_simulated") is False
              and hw.get("instance_reference") and hw.get("revoked") is not True)
-    g5_blockers = [] if hw_ok else ["hardware_onlinegpu_not_verified_real"]
+    g5_blockers = [] if hw_ok else ["hardware_provider_not_verified_real"]
     g5_blockers.extend(ev_findings.get("hardware") or [])
     g5 = _gate("PASS" if hw_ok and not (ev_findings.get("hardware") or []) else "BLOCKED", g5_blockers, {"hardware": hw, "evidence_findings": ev_findings.get("hardware") or []})
 
