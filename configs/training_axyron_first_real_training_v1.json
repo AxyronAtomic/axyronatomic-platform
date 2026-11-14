@@ -94,14 +94,14 @@
     "checkpoint_interval": 100,
     "streaming": true,
     "device_preference": "Google Colab gratuito compatible con precisión BF16 primero; alternativa de pago solo tras verificar hardware/precio y dentro del límite agregado de 25 USD.",
-    "budget_approved": true,
+    "budget_approved": false,
     "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU.ai SKU/access/storage and GPU fit no verificados; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
-    "gpu_provider": "Google Colab free T4 first; paid fallback only within USD 25 cap",
-    "gpu_tier": "T4_FREE_FIRST; PAID_FALLBACK_MAX_USD_25",
+    "gpu_provider": "Google Colab free T4 preparation only; no paid GPU",
+    "gpu_tier": "T4_FREE_PREPARATION_ONLY_UNVERIFIED",
     "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
     "profile": "first_training_moe",
-    "budget_max_usd": 25
+    "budget_max_usd": 0
   },
   "evaluation": {
     "before_after_loss": true,
@@ -117,15 +117,16 @@
     "lineage": true
   },
   "execution_authorization": {
-    "authorized": true,
-    "authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant",
-    "note": "Autorización expresa para ejecutar el primer entrenamiento real desde cero una vez superados los gates de corpus, tokenizer, registro de fuentes, hardware, coste y seguridad. Evaluación oficial y publicación requieren permisos independientes."
+    "authorized": false,
+    "authorization_reference": null,
+    "note": "Entrenamiento real bloqueado en esta fase. Autorización vigente exclusivamente para ingestión y tokenizer de CISA KEV y GSM8K train."
   },
   "gates": {
-    "no_paid_gpu": false,
+    "no_paid_gpu": true,
     "no_production_training_without_owner_approval": true,
     "no_deploy": true,
-    "no_weight_publication": true
+    "no_weight_publication": true,
+    "training_execution_blocked": true
   },
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
