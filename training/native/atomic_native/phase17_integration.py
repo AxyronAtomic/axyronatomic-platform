@@ -74,7 +74,7 @@ REQUIRED_EVIDENCE_BY_GATE = {
     "owner_execution_authorization": ["owner_authorization:training_execution"],
     "independent_acquisition_incorporation_authorization": ["owner_authorization:gpu_acquisition_use", "owner_authorization:source_incorporation_corpus_build", "phase10_incorporation_state"],
     "budget_approved": ["budget_approval:gpu_acquisition_use|training_execution"],
-    "hardware_onlinegpu_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
+    "hardware_gpuai_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
     "real_preflight": ["preflight_real:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, same operational context as hardware)"],
     "source_snapshots_hashes": ["authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"],
     "authorized_corpus_build": ["corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"],
@@ -195,7 +195,7 @@ def collect_traceability_ledger(registry: EvidenceRegistry, *, today: date | Non
             tr["known_gates"] = ["budget_approved"]
         elif et in ("hardware_evidence", "preflight_real"):
             tr["known_consumers"] = ["phase13_launch_protocol", "phase15_training_orchestrator", "phase17_integration"]
-            tr["known_gates"] = ["hardware_onlinegpu_verified", "real_preflight", "hardware_preflight_real"]
+            tr["known_gates"] = ["hardware_gpuai_verified", "real_preflight", "hardware_preflight_real"]
         elif et in ("corpus_integrity", "tokenizer_integrity"):
             tr["known_consumers"] = ["phase14_evidence_registry", "phase15_training_orchestrator", "phase17_integration"]
             tr["known_gates"] = ["authorized_corpus_build", "splits_provenance_validation", "authorized_tokenizer_build"]
@@ -360,7 +360,7 @@ def build_gate_dependency_matrix(root: str | Path = ".", registry: EvidenceRegis
             blockers.extend(ev.get("findings", {}).get("authorizations") or [])
         if gid == "budget_approved":
             blockers.extend(ev.get("findings", {}).get("budget") or [])
-        if gid == "hardware_onlinegpu_verified":
+        if gid == "hardware_gpuai_verified":
             blockers.extend(ev.get("findings", {}).get("hardware") or [])
         if gid == "real_preflight":
             blockers.extend(ev.get("findings", {}).get("preflight") or [])
@@ -439,8 +439,8 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
         "execution_allowed": False,
         "owner_decisions_pending": [
             "Aprobar/rechazar cada operación de forma independiente y explícita (sin herencia).",
-            "Aprobar presupuesto máximo, límite de gasto y confirmar precio real de OnlineGPU.",
-            "Autorizar uso/adquisición de GPU en OnlineGPU solo con evidencia real verificable.",
+            "Aprobar presupuesto máximo, límite de gasto y confirmar precio real de GPU.ai.",
+            "Autorizar uso/adquisición de GPU en GPU.ai solo con evidencia real verificable.",
             "Aprobar construcción futura de corpus y tokenizer solo tras autorización explícita e independiente.",
             "Emitir aprobación final e independiente de lanzamiento (ventana without fixed calendar date).",
             "Decidir publicación futura en Hugging Face (autorización independiente) si aplica.",
@@ -454,16 +454,16 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
             "huggingface_publication (si aplica)",
         ],
         "evidences_still_missing": p14.get("evidences_pending", []),
-        "budget_and_onlinegpu_price": {
+        "budget_and_gpuai_price": {
             "status": "PENDING_OWNER_CONFIRMATION",
             "max_budget_approved": None,
             "spend_limit_approved": None,
-            "onlinegpu_real_price_confirmed": False,
+            "gpuai_real_price_confirmed": False,
             "no_contracts_no_credits_no_spend": True,
         },
         "hardware_and_preflight_real": {
             "status": "PENDING_MEASUREMENT",
-            "provider_allowed": "OnlineGPU",
+            "provider_allowed": "GPU.ai",
             "required": ["gpu_model_exact", "vram_available", "cuda_version", "bf16_compatible", "pytorch_versions", "ram_available", "storage_mnt_vol_available", "preflight_PASS", "measurement_class_MEASURED_or_PROVIDER_CONFIRMED"],
         },
         "future_authorized_builds": {
