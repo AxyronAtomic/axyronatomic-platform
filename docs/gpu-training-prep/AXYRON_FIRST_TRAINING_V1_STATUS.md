@@ -940,7 +940,7 @@ The owner has superseded the earlier Google Colab T4 route: **OnlineGPU is now t
 - The first controlled run is planned for **On-demand**, not Spot, until checkpoint/restart behavior has been proven. Spot remains a later cost-optimization option.
 - OnlineGPU provisioning is initially manual console + SSH. Its API access is account-enabled separately; the existence of an API key does not establish API access. The native provider module does not make API calls, provision resources, read credentials or incur costs.
 - Public OnlineGPU pricing reviewed 2026-11-13 lists RTX A4000 16 GB from USD 0.03/GPU-hour Spot and USD 0.05/GPU-hour On-demand. Live price, availability, storage charges and account balance must be confirmed before any authorized launch.
-- The existing authorization window remains in force: **no training before 2026-12-01**. No credit was purchased, no volume or GPU instance was created, and no data was uploaded.
+- Superseded: the owner authorized the first real training run on 2026-11-14, subject to the remaining data, tokenizer, hardware, budget and security gates. No paid GPU has been provisioned.
 
 ### Corrected implementation finding — checkpoint architecture metadata
 
@@ -1027,7 +1027,7 @@ The first-training runbook now includes the provider environment variables and C
 | First real training | **0% / not started** |
 | Evaluation and HF weight publication | **0% / not started** |
 
-No GPU was provisioned, no payment or credit purchase occurred, no corpus was promoted, no training was started, and no model weights were published. The existing no-training-before-2026-12-01 and explicit spend/launch authorization gates remain in force.
+No GPU was provisioned, no payment or credit purchase occurred, no corpus was promoted, no training was started, and no model weights were published. The fixed calendar restriction has been removed by the owner's 2026-11-14 instruction. Explicit per-source, technical, budget and launch gates remain in force.
 
 
 ## Addendum 2026-11-13 — quantified corpus blockers from current staging audit
@@ -1065,7 +1065,7 @@ The existing five-step `configs/training_axyron_first_training_v1.json` remains 
 - **OnlineGPU docs:** `ONLINEGPU_CAPACITY_AND_DEPLOYMENT_PLAN.md` y `ONLINEGPU_FIRST_TRAINING_RUNBOOK.md` actualizados con requisitos de arquitectura canónica (108,040,704 total / 70,291,968 activos), VRAM/RAM/CPU/almacenamiento, dependencias, BF16, estrategia de memoria, persistencia/recuperación, seguridad/transferencia y estimación de coste, distinguiendo **estimaciones** de **mediciones reales** (no medidas). Sin aprovisionamiento/alquiler de GPU.
 - **Configuración canónica:** `configs/training_axyron_first_real_training_v1.json` **sin cambios**.
 
-**Estado de bloqueos reales:** 0 fuentes aprobadas, corpus real no construido, tokenizer definitivo no generado, hardware OnlineGPU no medido/aprovisionado, ejecución antes de 2026-12-01 y sin autorización del propietario bloqueada.
+**Estado de bloqueos reales:** 0 fuentes aprobadas, corpus real no construido, tokenizer definitivo no generado, hardware OnlineGPU no medido/aprovisionado, entrenamiento autorizado por el propietario, pero pendiente de corpus real, tokenizer, hardware compatible y gates técnicos.
 
 
 ## Addendum Fase 2 — 2026-11-13 (cierre de fuentes y preparación corpus real, sin ejecución)
