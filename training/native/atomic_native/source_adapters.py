@@ -161,8 +161,20 @@ def adapt_source(spec: SourceSpec) -> Iterator[dict]:
     adapter = ADAPTERS.get(spec.adapter)
     if adapter is None:
         raise ValueError(f"unknown_source_adapter:{spec.adapter}")
-    if not spec.snapshot_sha256 and Path(spec.input_path).is_file():
-        spec = replace(spec, snapshot_sha256=source_snapshot_hash(spec))
+    input_path = Path(spec.input_path)
+    if not input_path.is_file():
+        raise ValueError(f"source_input_snapshot_missing:{spec.source_id}")
+    actual_snapshot_sha256 = source_snapshot_hash(spec)
+    if spec.snapshot_sha256 is not None:
+        expected = str(spec.snapshot_sha256).lower()
+        if len(expected) != 64 or any(ch not in "0123456789abcdef" for ch in expected):
+            raise ValueError(f"source_snapshot_sha256_invalid:{spec.source_id}")
+        if actual_snapshot_sha256 != expected:
+            raise ValueError(f"source_snapshot_hash_mismatch:{spec.source_id}")
+    else:
+        # Compatibility for isolated fixtures. Production registry validation
+        # must bind this computed digest to an explicitly approved snapshot.
+        spec = replace(spec, snapshot_sha256=actual_snapshot_sha256)
     yield from adapter(spec)
 
 
