@@ -164,6 +164,11 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
   if (safeCapabilities.length === 0 || !matchesRequiredProhibitions(safeProhibited)) {
     throw new Error("invalid_worker_definition");
   }
+  // A worker must never receive the capability to approve governance actions,
+  // even when constructed outside the validated persistent catalogue.
+  if (safeCapabilities.includes("aee:governance:approve")) {
+    throw new Error("worker_self_approval_capability_forbidden");
+  }
   return {
     id, name, team, specialty,
     capabilities: safeCapabilities,
