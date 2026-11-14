@@ -44,9 +44,9 @@ def test_revoked_auth_hash_mismatch_and_incompatible_operational_evidence_block(
     for op in ["training_execution", "gpu_acquisition_use", "source_incorporation_corpus_build", "tokenizer_build"]:
         reg4.register(make_evidence_record("owner_authorization", op, _auth(op), scope=f"scope-{op}", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
     reg4.register(make_evidence_record("budget_approval", "budget", {
-        "owner_approved": True, "max_budget_authorized": 100, "currency": "USD", "spend_limit": 50,
-        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 40,
-        "estimated_or_confirmed_total": 45, "recurring_charges_unauthorized_absent": True, "provider": "GPU.ai", "operation": "gpu_acquisition_use",
+        "owner_approved": True, "max_budget_authorized": 25, "currency": "USD", "spend_limit": 25,
+        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 20,
+        "estimated_or_confirmed_total": 20, "recurring_charges_unauthorized_absent": True, "provider": "GPU.ai", "operation": "gpu_acquisition_use",
     }, scope="budget-scope", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
     hw = {
         "measurement_class": "MEASURED", "provider": "GPU.ai", "gpu_model_exact": "A100",
