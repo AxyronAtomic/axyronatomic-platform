@@ -4,6 +4,7 @@ import base64
 import importlib.util
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -13,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
-    _verify_ed25519_signature, build_grant_revalidator,
+    _verify_ed25519_signature, _sha256_file, build_grant_revalidator,
 )
 
 
@@ -32,6 +33,22 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         )
         self.assertEqual(GRANT_FORMAT, "axyron-training-worker-grant-v1")
 
+
+
+    def test_grant_schema_has_unique_required_fields(self):
+        self.assertEqual(len(REQUIRED_PAYLOAD_FIELDS), len(set(REQUIRED_PAYLOAD_FIELDS)))
+        self.assertIn("tokenizer_sidecar_sha256", REQUIRED_PAYLOAD_FIELDS)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "O_NOFOLLOW is not available")
+    def test_digest_reader_rejects_final_component_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "target")
+            link = os.path.join(directory, "link")
+            with open(target, "wb") as handle:
+                handle.write(b"immutable")
+            os.symlink(target, link)
+            with self.assertRaises(OSError):
+                _sha256_file(link)
 
     @unittest.skipUnless(importlib.util.find_spec("cryptography"), "cryptography is optional in CPU test environments")
     def test_ed25519_signature_accepts_exact_payload_and_rejects_tampering(self):
