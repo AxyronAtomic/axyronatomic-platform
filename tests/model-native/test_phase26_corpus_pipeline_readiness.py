@@ -38,6 +38,33 @@ def _spec(source_id, domain, adapter, input_path, destination="training_pool", *
     return SourceSpec(source_id=source_id, domain=domain, adapter=adapter, input_path=str(input_path), destination=destination, **defaults)
 
 
+def _write_test_ingestion_authorization(tmp_path: Path, specs) -> Path:
+    source_ids = sorted({spec.source_id for spec in specs})
+    state = {
+        "format": "axyron-source-authorization-status-v1",
+        "sources": {
+            source_id: {
+                "source_id": source_id,
+                "investigation_completed": True,
+                "legal_review_completed": True,
+                "technical_review_completed": True,
+                "owner_authorization": True,
+                "owner_authorization_reference": "test-fixture-owner-approval",
+                "owner_decision": "APPROVED",
+                "snapshot_verified": True,
+                "incorporation_authorized": True,
+                "hard_block": False,
+                "ingestion_execution_authorized": True,
+                "ingestion_execution_authorization_reference": "test-fixture-ingestion-grant",
+            }
+            for source_id in source_ids
+        },
+    }
+    path = tmp_path / "test-authorization-status.json"
+    path.write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
+    return path
+
+
 def _make_sources(tmp_path: Path):
     cisa_rows = []
     for i in range(12):
@@ -98,6 +125,20 @@ def test_canonical_config_contract_is_compatible():
     assert report["contract"]["execution_allowed"] is False
 
 
+def test_pipeline_blocks_before_writing_without_execution_authorization(tmp_path):
+    specs = _make_sources(tmp_path)
+    out = tmp_path / "must-not-exist"
+    report = run_corpus_pipeline(
+        sources=specs,
+        output_dir=str(out),
+        config=PipelineConfig(seed=7, split_ratios=(0.8, 0.1, 0.1)),
+    )
+    assert report["status"] == "BLOCKED"
+    assert report["execution_allowed"] is False
+    assert report["mode"] == "BLOCKED_BEFORE_INGESTION"
+    assert not out.exists()
+
+
 def test_pipeline_plan_and_build_with_synthetic_fixtures(tmp_path):
     specs = _make_sources(tmp_path)
     cfg = PipelineConfig(seed=7, split_ratios=(0.8, 0.1, 0.1), near_dup_jaccard_threshold=1.0)
@@ -108,7 +149,8 @@ def test_pipeline_plan_and_build_with_synthetic_fixtures(tmp_path):
     assert all(s["snapshot_sha256"] for s in plan["sources"])
 
     out = tmp_path / "out"
-    report = run_corpus_pipeline(sources=specs, output_dir=str(out), config=cfg, canonical_config_path=str(CANONICAL), dataset_name="phase26-fixture")
+    auth_path = _write_test_ingestion_authorization(tmp_path, specs)
+    report = run_corpus_pipeline(sources=specs, output_dir=str(out), config=cfg, canonical_config_path=str(CANONICAL), dataset_name="phase26-fixture", authorization_status_path=str(auth_path))
     assert report["format"] == "axyron-corpus-pipeline-build-report-v1"
     assert report["blockers"] == [], report
     assert report["verification"]["ok"] is True
@@ -151,7 +193,8 @@ def test_rejects_invalid_and_duplicates_with_rejection_log(tmp_path):
     _write_jsonl(path, rows)
     spec = _spec("fixture", "software_engineering", "prepared_jsonl", path, destination="training_pool", authorization="record:auth-spec")
     out = tmp_path / "out"
-    report = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=PipelineConfig(seed=7, split_ratios=(0.6,0.2,0.2), near_dup_jaccard_threshold=1.0))
+    auth_path = _write_test_ingestion_authorization(tmp_path, [spec])
+    report = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=PipelineConfig(seed=7, split_ratios=(0.6,0.2,0.2), near_dup_jaccard_threshold=1.0), authorization_status_path=str(auth_path))
     assert report["counts"]["cleaned"] >= 2
     assert report["counts"]["train"] >= 1 and report["counts"]["validation"] >= 1
     rejects = [json.loads(line) for line in (out / "rejections.jsonl").open()]
@@ -174,9 +217,10 @@ def test_resume_is_idempotent_without_duplicate_records(tmp_path):
     spec = _spec("fixture", "software_engineering", "prepared_jsonl", path, authorization="record:auth-resume")
     out = tmp_path / "out"
     cfg = PipelineConfig(seed=3, split_ratios=(0.8,0.1,0.1), near_dup_jaccard_threshold=1.0)
-    report1 = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=cfg, resume=True)
+    auth_path = _write_test_ingestion_authorization(tmp_path, [spec])
+    report1 = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=cfg, resume=True, authorization_status_path=str(auth_path))
     counts1 = dict(report1["counts"])
-    report2 = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=cfg, resume=True)
+    report2 = run_corpus_pipeline(sources=[spec], output_dir=str(out), config=cfg, resume=True, authorization_status_path=str(auth_path))
     assert report2["counts"] == counts1
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["counts"]["cleaned"] == counts1["cleaned"]
