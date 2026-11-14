@@ -15,7 +15,7 @@ from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
     _verify_ed25519_signature, _sha256_file, build_grant_revalidator,
-    _assert_revalidation_environment,
+    _assert_revalidation_environment, _build_child_environment,
 )
 
 
@@ -180,6 +180,37 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         }
         with mock.patch.dict(os.environ, env):
             _assert_revalidation_environment(args)
+
+    def test_child_environment_pins_grant_scope_and_disables_python_startup_hooks(self):
+        args = mock.Mock(
+            grant="/run/atomic/grant.json",
+            public_key="/run/atomic/owner-ed25519-public.pem",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        inherited = {
+            "ATOMIC_TRAINING_GRANT": "/tmp/attacker-grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/tmp/attacker-key.pem",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "attacker-reference",
+            "ATOMIC_TRAINING_BUDGET_USD": "999",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "999",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "999",
+            "PYTHONINSPECT": "1",
+            "PYTHONSTARTUP": "/tmp/startup.py",
+        }
+        with mock.patch.dict(os.environ, inherited, clear=True):
+            child_env = _build_child_environment(args)
+        self.assertEqual(child_env["ATOMIC_TRAINING_GRANT"], args.grant)
+        self.assertEqual(child_env["ATOMIC_TRAINING_PUBLIC_KEY"], args.public_key)
+        self.assertEqual(child_env["ATOMIC_TRAINING_AUTHORIZATION_REFERENCE"], args.authorization_reference)
+        self.assertEqual(child_env["ATOMIC_TRAINING_BUDGET_USD"], "20.0")
+        self.assertEqual(child_env["ATOMIC_TRAINING_GPU_HOURLY_COST"], "1.0")
+        self.assertEqual(child_env["ATOMIC_TRAINING_MAX_WALL_SECONDS"], "3600.0")
+        self.assertEqual(child_env["PYTHONNOUSERSITE"], "1")
+        self.assertEqual(child_env["PYTHONUNBUFFERED"], "1")
+        self.assertNotIn("PYTHONINSPECT", child_env)
+        self.assertNotIn("PYTHONSTARTUP", child_env)
 
     def test_worker_launch_rejects_missing_revalidation_environment(self):
         args = mock.Mock(
