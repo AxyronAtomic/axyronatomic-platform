@@ -304,6 +304,46 @@ def verify_grant(*, grant_path: str, public_key_path: str,
     }
 
 
+
+def build_grant_revalidator(training_args):
+    """Build a per-boundary verifier from the worker's inherited protected mounts."""
+    required = (
+        "ATOMIC_TRAINING_GRANT", "ATOMIC_TRAINING_PUBLIC_KEY",
+        "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE", "ATOMIC_TRAINING_BUDGET_USD",
+        "ATOMIC_TRAINING_GPU_HOURLY_COST", "ATOMIC_TRAINING_MAX_WALL_SECONDS",
+    )
+    missing = [name for name in required if not os.environ.get(name)]
+    if missing:
+        raise ValueError("worker_revalidation_environment_missing:" + ",".join(missing))
+    from types import SimpleNamespace
+    worker_args = SimpleNamespace(
+        manifest=training_args.manifest,
+        profile=training_args.profile,
+        provider=training_args.provider,
+        authorization_reference=training_args.authorization_reference,
+        budget_approved_usd=training_args.budget_approved_usd,
+        gpu_hourly_cost=training_args.gpu_hourly_cost,
+        max_wall_clock_seconds=training_args.max_wall_clock_seconds,
+    )
+    ids = _source_ids(training_args.manifest)
+
+    def revalidate():
+        return verify_grant(
+            grant_path=os.environ["ATOMIC_TRAINING_GRANT"],
+            public_key_path=os.environ["ATOMIC_TRAINING_PUBLIC_KEY"],
+            manifest_path=training_args.manifest,
+            training_args=training_args,
+            provider=training_args.provider,
+            source_ids=ids,
+            authorization_reference=training_args.authorization_reference,
+            budget_approved_usd=training_args.budget_approved_usd,
+            gpu_hourly_cost=training_args.gpu_hourly_cost,
+            max_wall_clock_seconds=training_args.max_wall_clock_seconds,
+        )
+    revalidate()
+    return revalidate
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="atomic-training-worker")
     parser.add_argument("--grant", required=True)
