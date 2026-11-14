@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Iterable, Iterator
 
@@ -32,6 +32,7 @@ class SourceSpec:
     allow_in_vocab_selection: bool = True
     allow_in_hyperparameter_tuning: bool = True
     notes: tuple[str, ...] = field(default_factory=tuple)
+    snapshot_sha256: str | None = None
 
 
 def _sha256_file(path: Path) -> str:
@@ -55,6 +56,7 @@ def _base_record(spec: SourceSpec, *, record_id: str, text: str, provenance: str
         "domain": spec.domain,
         "group_id": group_id or record_id,
         "source_version": spec.version,
+        "snapshot_sha256": spec.snapshot_sha256,
         "capture_date": spec.captured_at,
         "review_status": "AUTHORIZED_PREPARED",
     }
@@ -155,6 +157,8 @@ def adapt_source(spec: SourceSpec) -> Iterator[dict]:
     adapter = ADAPTERS.get(spec.adapter)
     if adapter is None:
         raise ValueError(f"unknown_source_adapter:{spec.adapter}")
+    if not spec.snapshot_sha256 and Path(spec.input_path).is_file():
+        spec = replace(spec, snapshot_sha256=source_snapshot_hash(spec))
     yield from adapter(spec)
 
 
