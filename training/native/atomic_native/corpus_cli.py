@@ -25,7 +25,7 @@ from .compact_manifest import (
 )
 from .corpus import normalize_text, validate_corpus_metadata
 from .source_registry import REGISTRY_FORMAT, source_registry_report, verify_source_registry
-from .source_authorization import incorporation_gate_status
+from .source_authorization import operation_gate_status
 
 DOMAINS = ("software_engineering", "cybersecurity_defensive", "reasoning")
 MIN_TRAIN_PER_DOMAIN = 100
@@ -354,19 +354,14 @@ def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
         "authorization_status_path": authorization_status,
         "authorization_gate": None,
     }
-    if authorization_status is not None:
-        try:
-            req_sources = sorted({item["source_id"] for item in files}) or None
-            authorization_gate = incorporation_gate_status(authorization_status, req_sources)
-            report["authorization_gate"] = authorization_gate
-            if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed", False):
-                failures = authorization_gate.get("failures") or {"__status__": ["blocked"]}
-                for sid, blks in failures.items():
-                    for b in (blks if isinstance(blks, list) else [blks]):
-                        report["blockers"].append(f"authorization:{sid}:{b}")
-        except Exception as exc:
-            report["authorization_gate"] = {"status": "BLOCKED", "error": str(exc)}
-            report["blockers"].append(f"authorization_status_error:{exc}")
+    req_sources = sorted({item["source_id"] for item in files})
+    authorization_gate = operation_gate_status(authorization_status, "ingestion", req_sources)
+    report["authorization_gate"] = authorization_gate
+    if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed", False):
+        failures = authorization_gate.get("failures") or {"__status__": ["blocked"]}
+        for sid, blks in failures.items():
+            for blocker in (blks if isinstance(blks, list) else [blks]):
+                report["blockers"].append(f"authorization:{sid}:{blocker}")
     if not files:
         report["blockers"].append("source_registry_has_no_approved_sources")
         return report
