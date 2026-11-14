@@ -5,6 +5,7 @@ not a legal opinion and cannot create or infer authorization from a public licen
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import date
@@ -195,6 +196,7 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             ("attribution_requirements", _non_empty(entry.get("attribution_requirements"))),
             ("redistribution_restrictions", _non_empty(entry.get("redistribution_restrictions"))),
             ("snapshot_sha256", _sha256_hex(entry.get("snapshot_sha256"))),
+            ("snapshot_path", _non_empty(entry.get("snapshot_path"))),
             ("captured_at", _iso_date(entry.get("captured_at"))),
             ("reviewed_by", _non_empty(entry.get("reviewed_by"))),
             ("approval_evidence", _non_empty(entry.get("approval_evidence"))),
@@ -222,6 +224,29 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
             continue
         if conditions["attribution"] and str(entry.get("attribution_requirements", "")).strip().upper() in ("", "NONE"):
             blockers.append(f"approved_source_{source_id}_attribution_requirements_missing")
+            continue
+        snapshot_rel = Path(entry["snapshot_path"])
+        if snapshot_rel.is_absolute() or ".." in snapshot_rel.parts:
+            blockers.append(f"approved_source_{source_id}_snapshot_path_unsafe")
+            continue
+        snapshot_root = (registry_file.parent / "snapshots").resolve()
+        snapshot_file = (registry_file.parent / snapshot_rel).resolve()
+        if snapshot_root not in snapshot_file.parents:
+            blockers.append(f"approved_source_{source_id}_snapshot_path_outside_root")
+            continue
+        if not snapshot_file.is_file() or snapshot_file.is_symlink():
+            blockers.append(f"approved_source_{source_id}_snapshot_file_missing_or_unsafe")
+            continue
+        digest = hashlib.sha256()
+        try:
+            with snapshot_file.open("rb") as snapshot_handle:
+                for chunk in iter(lambda: snapshot_handle.read(1024 * 1024), b""):
+                    digest.update(chunk)
+        except OSError:
+            blockers.append(f"approved_source_{source_id}_snapshot_unreadable")
+            continue
+        if digest.hexdigest() != entry["snapshot_sha256"]:
+            blockers.append(f"approved_source_{source_id}_snapshot_hash_mismatch")
             continue
         approved[source_id] = entry
 
