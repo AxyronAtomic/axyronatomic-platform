@@ -58,12 +58,32 @@ def _load_registry(path: str) -> dict:
     return registry
 
 
+def _is_math_markup_phone_match(text: str, match: re.Match[str]) -> bool:
+    """Ignore phone-shaped digit groups inside GSM8K's explicit math markup.
+
+    GSM8K uses $<<expression=result>> for worked arithmetic. A hyphenated
+    subtraction such as 600-150-1200 inside that markup is not a phone number.
+    The exception is deliberately limited to the marked math expression;
+    ordinary phone-number matches elsewhere remain sensitive.
+    """
+    start = text.rfind("<<", 0, match.start())
+    if start < 0:
+        return False
+    end = text.find(">>", match.end())
+    if end < 0:
+        return False
+    # Do not let a distant/unrelated markup pair suppress a match.
+    return ">>" not in text[start + 2:match.start()] and "<<" not in text[match.end():end]
+
+
 def _contains_sensitive(text: str) -> str | None:
     for pattern in _SECRET_PATTERNS:
         if pattern.search(text):
             return "secret"
     for pattern in _PII_PATTERNS:
-        if pattern.search(text):
+        for match in pattern.finditer(text):
+            if pattern is _PII_PATTERNS[1] and _is_math_markup_phone_match(text, match):
+                continue
             return "personal_data"
     return None
 
