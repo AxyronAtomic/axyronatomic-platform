@@ -399,16 +399,6 @@ def build_grant_revalidator(training_args):
             mismatched.append(name)
     if mismatched:
         raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
-    from types import SimpleNamespace
-    worker_args = SimpleNamespace(
-        manifest=training_args.manifest,
-        profile=training_args.profile,
-        provider=training_args.provider,
-        authorization_reference=training_args.authorization_reference,
-        budget_approved_usd=training_args.budget_approved_usd,
-        gpu_hourly_cost=training_args.gpu_hourly_cost,
-        max_wall_clock_seconds=training_args.max_wall_clock_seconds,
-    )
     ids = _source_ids(training_args.manifest)
 
     def revalidate():
