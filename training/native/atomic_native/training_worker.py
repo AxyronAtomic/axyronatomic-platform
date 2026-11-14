@@ -32,15 +32,32 @@ REQUIRED_PAYLOAD_FIELDS = {
 }
 
 
-def _read_regular_file(path: str) -> bytes:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(path, flags)
+def _open_protected_file(path: str, *, label: str) -> int:
+    """Open a root-owned immutable artifact relative to a pinned directory fd."""
+    parent_path, name = os.path.split(os.path.abspath(path))
+    if name in ("", ".", ".."):
+        raise ValueError(f"worker_{label}_path_invalid")
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    directory_fd = os.open(parent_path, directory_flags)
     try:
+        parent = os.fstat(directory_fd)
+        if (not stat.S_ISDIR(parent.st_mode) or parent.st_uid != 0
+                or parent.st_mode & 0o022):
+            raise ValueError(f"worker_{label}_directory_must_be_root_owned_not_group_or_world_writable")
+        file_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+        fd = os.open(name, file_flags, dir_fd=directory_fd)
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            raise ValueError("grant_artifact_must_be_regular_file")
-        if info.st_uid != 0 or info.st_mode & 0o222:
-            raise ValueError("grant_artifact_must_be_root_owned_read_only")
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
+            os.close(fd)
+            raise ValueError(f"worker_{label}_must_be_root_owned_read_only_regular_file")
+        return fd
+    finally:
+        os.close(directory_fd)
+
+
+def _read_regular_file(path: str) -> bytes:
+    fd = _open_protected_file(path, label="grant_artifact")
+    try:
         with os.fdopen(fd, "rb", closefd=False) as handle:
             return handle.read()
     finally:
@@ -60,13 +77,9 @@ def _utc(value: str, field: str) -> datetime:
 
 
 def _sha256_file(path: str) -> str:
-    """Hash a protected regular file without following a final-component symlink."""
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(path, flags)
+    """Hash an immutable artifact through a pinned directory/file descriptor."""
+    fd = _open_protected_file(path, label="digest_input")
     try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
-            raise ValueError("worker_digest_input_must_be_root_owned_read_only_regular_file")
         digest = hashlib.sha256()
         with os.fdopen(fd, "rb", closefd=False) as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
@@ -160,14 +173,8 @@ def _training_plan_digest(training_args) -> str:
 
 
 def _assert_root_read_only(path: str, *, label: str) -> None:
-    info = os.lstat(path)
-    if not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
-        raise ValueError(f"worker_{label}_must_be_regular_file")
-    if info.st_uid != 0 or info.st_mode & 0o222:
-        raise ValueError(f"worker_{label}_must_be_root_owned_read_only")
-    parent = os.stat(os.path.dirname(os.path.realpath(path)))
-    if parent.st_uid != 0 or parent.st_mode & 0o022:
-        raise ValueError(f"worker_{label}_directory_must_be_root_owned_read_only")
+    fd = _open_protected_file(path, label=label)
+    os.close(fd)
 
 
 def _validate_child_command(command: list[str], worker_args) -> object:
