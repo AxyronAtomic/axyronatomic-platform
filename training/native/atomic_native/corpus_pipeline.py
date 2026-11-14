@@ -30,6 +30,7 @@ from .config import sha256_text, stable_json
 from .corpus import normalize_text, validate_corpus_metadata
 from .cross_split_audit import DataPipelineConfig, jaccard
 from .source_adapters import SourceSpec, adapt_source, source_snapshot_hash
+from .source_authorization import operation_gate_status
 from .storage import ArtifactStorage
 
 PIPELINE_STATE_FORMAT = "axyron-corpus-pipeline-state-v1"
@@ -306,13 +307,35 @@ def run_corpus_pipeline(*, sources: list[SourceSpec], output_dir: str, config: P
                         canonical_config_path: str | None = None,
                         tokenizer_config: dict | None = None,
                         dataset_name: str = "axyron_phase26_prepared",
-                        resume: bool = True) -> dict:
+                        resume: bool = True,
+                        authorization_status_path: str | None = None) -> dict:
     """Build split files/manifests from authorized local inputs.
 
     This function is intended for future authorized execution or synthetic tests.
     It does not download data and does not train models or tokenizers.
     """
     config.validate()
+    requested_source_ids = sorted({spec.source_id for spec in sources})
+    authorization_gate = operation_gate_status(
+        authorization_status_path, "ingestion", requested_source_ids
+    )
+    if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed"):
+        blockers = [
+            f"{source_id}:{reason}"
+            for source_id, reasons in authorization_gate.get("failures", {}).items()
+            for reason in reasons
+        ]
+        return {
+            "format": BUILD_REPORT_FORMAT,
+            "mode": "BLOCKED_BEFORE_INGESTION",
+            "execution_allowed": False,
+            "status": "BLOCKED",
+            "blockers": blockers or ["ingestion_execution_authorization_required"],
+            "authorization_gate": authorization_gate,
+            "sources": [],
+            "counts": {"input": 0, "cleaned": 0, "train": 0, "validation": 0,
+                       "test": 0, "evaluation_isolated": 0},
+        }
     storage = ArtifactStorage(output_dir)
     storage.ensure_dir("")
     storage.ensure_dir("splits")
