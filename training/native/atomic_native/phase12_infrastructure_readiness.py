@@ -1,6 +1,6 @@
 """Phase 12: infrastructure/capacity readiness for first real training (PREPARATION ONLY).
 
-Builds OnlineGPU hardware selection/validation plans, canonical memory analysis,
+Builds GPU.ai hardware selection/validation plans, canonical memory analysis,
 training/storage/recovery/security/cost/observability preparation artifacts.
 MUST NOT rent GPU, spend credits, acquire/incorporate/build corpus/tokenizer,
 train, evaluate final test, generate weights/checkpoints, or publish.
@@ -21,7 +21,7 @@ from typing import Any
 
 from .config import AtomicModelConfig, sha256_text, stable_json
 from .execution_gate import MIN_TRAINING_DATE
-from .providers import ONLINEGPU_PROVIDER, estimate_cost, hardware_requirement, provider_catalog
+from .providers import GPUAI_PROVIDER, estimate_cost, hardware_requirement, provider_catalog
 from .resource_estimate import estimate_for_config, evaluate_memory_fit
 from .scaling import get_preset
 
@@ -51,43 +51,19 @@ def load_canonical_config(root: str | Path = ".") -> tuple[dict, AtomicModelConf
     return payload, config, hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def simulated_onlinegpu_inventory() -> dict:
-    """Return SIMULATED OnlineGPU discovery data for planning/validation tests only."""
+def simulated_gpuai_inventory() -> dict:
+    """Return no assumed GPU.ai inventory; provider capabilities remain unverified."""
     return {
         "data_class": SIMULATED,
-        "provider": ONLINEGPU_PROVIDER,
+        "provider": GPUAI_PROVIDER,
         "query_time_utc": _now(),
-        "disclaimer": "Simulated inventory for unit/planning validation; not live provider data, not a quote, no API call, no spend.",
-        "gpus": [
-            {
-                "gpu_type": "RTX A4000",
-                "vram_gib": 16.0,
-                "cuda_capability": [8, 6],
-                "bf16_supported": True,
-                "pytorch_cuda_compatible": True,
-                "available": True,
-                "region": "simulated-eu",
-                "hourly_price_usd": 0.05,
-                "price_source": "provider_published_review_estimate_not_verified_quote",
-                "tier": "ondemand",
-            },
-            {
-                "gpu_type": "RTX A5000",
-                "vram_gib": 24.0,
-                "cuda_capability": [8, 6],
-                "bf16_supported": True,
-                "pytorch_cuda_compatible": True,
-                "available": True,
-                "region": "simulated-eu",
-                "hourly_price_usd": 0.09,
-                "price_source": "simulated_planning_estimate",
-                "tier": "ondemand",
-            },
-        ],
+        "disclaimer": "No GPU.ai inventory, hardware, pricing, availability, or host capabilities have been verified.",
+        "gpus": [],
+        "capabilities_verified": False,
     }
 
 
-def select_onlinegpu_hardware(inventory: dict, required_vram_gib: float, *, require_bf16: bool = True) -> dict:
+def select_gpuai_hardware(inventory: dict, required_vram_gib: float, *, require_bf16: bool = True) -> dict:
     """Select smallest sufficient simulated GPU; no provisioning."""
     gpus = list(inventory.get("gpus") or [])
     eligible = []
@@ -110,7 +86,7 @@ def select_onlinegpu_hardware(inventory: dict, required_vram_gib: float, *, requ
     selected = eligible[0] if eligible else None
     return {
         "data_class": inventory.get("data_class", SIMULATED),
-        "provider": inventory.get("provider", ONLINEGPU_PROVIDER),
+        "provider": inventory.get("provider", GPUAI_PROVIDER),
         "required_vram_gib_estimated": float(required_vram_gib),
         "require_bf16": bool(require_bf16),
         "selected": selected,
@@ -291,7 +267,7 @@ def scan_for_secret_exposure(text: str) -> list[str]:
     return out
 
 
-def estimate_onlinegpu_costs(*, hourly_price_usd: float | None = 0.05, gpu_count: int = 1) -> dict:
+def estimate_gpuai_costs(*, hourly_price_usd: float | None = None, gpu_count: int = 1) -> dict:
     scenarios = []
     defs = [
         ("minimal_prep_validation", 1.0, "short setup/validation window, no training"),
@@ -303,7 +279,7 @@ def estimate_onlinegpu_costs(*, hourly_price_usd: float | None = 0.05, gpu_count
         prep = 0.5
         eval_h = 0.5
         recovery = 0.5
-        storage_est = 2.0 if hourly_price_usd is not None else None
+        storage_est = None
         contingency = (compute.get("estimated_cost_usd") or 0) * 0.2 if compute.get("estimated_cost_usd") is not None else None
         total = None
         if compute.get("estimated_cost_usd") is not None:
@@ -316,7 +292,7 @@ def estimate_onlinegpu_costs(*, hourly_price_usd: float | None = 0.05, gpu_count
             "data_class": "ESTIMATED_UNVERIFIED_PRICE" if hourly_price_usd is not None else NOT_MEASURED,
         })
     return {
-        "provider": ONLINEGPU_PROVIDER,
+        "provider": GPUAI_PROVIDER,
         "hourly_price_usd_input": hourly_price_usd,
         "price_verified": False,
         "disclaimer": "No verified quote; do not assume prices. No payment/deposit/reservation/spend performed.",
@@ -339,8 +315,8 @@ def observability_plan() -> dict:
 def build_readiness_report(root: str | Path = ".") -> dict:
     mem = canonical_memory_analysis(root)
     required_vram = mem["estimated"]["vram_min_estimated_gib"]
-    inventory = simulated_onlinegpu_inventory()
-    selection = select_onlinegpu_hardware(inventory, required_vram_gib=required_vram)
+    inventory = simulated_gpuai_inventory()
+    selection = select_gpuai_hardware(inventory, required_vram_gib=required_vram)
     probe = {
         "data_class": SIMULATED, "cuda_available": True, "system_ram_gib": 64, "storage_gib_free": 200,
         "persistent_volume_mount": "/mnt/vol",
@@ -355,7 +331,7 @@ def build_readiness_report(root: str | Path = ".") -> dict:
         "canonical_config_sha256": cfg_hash,
         "canonical_config_modified": False,
         "provider": {
-            "exclusive": ONLINEGPU_PROVIDER, "catalog": provider_catalog(),
+            "exclusive": GPUAI_PROVIDER, "capabilities_verified": False, "catalog": provider_catalog(),
             "simulated_inventory": inventory, "selection_simulated": selection,
             "probe_validation_simulated": validate_hardware_probe(probe),
             "provisioned": False, "api_called": False, "spend_incurred": False,
@@ -364,7 +340,7 @@ def build_readiness_report(root: str | Path = ".") -> dict:
         "training_optimization": training_optimization_plan(),
         "storage_recovery": storage_recovery_plan(),
         "security": security_controls_plan(),
-        "costs": estimate_onlinegpu_costs(),
+        "costs": estimate_gpuai_costs(),
         "observability": observability_plan(),
         "blocked_operations": [
             "source_acquisition", "data_incorporation", "corpus_build", "tokenizer_build",
