@@ -26,7 +26,7 @@ This plan covers preparation of the first real production model. It does not aut
 
 ## Non-negotiable constraints
 
-- No Google Colab, T4, OnlineGPU or RTX A4000.
+- Do not add legacy provider paths or unverified hardware profiles.
 - No alternative GPU provider for the first training.
 - No external model weights, Qwen/LoRA or demo model as a substitute.
 - No GPU instance, deposit or spend without explicit execution authorization.
