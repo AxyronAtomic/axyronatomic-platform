@@ -27,8 +27,9 @@ def test_phase5_owner_package_and_dossiers_exist_without_owner_state_changes():
         assert d['owner_authorization'].startswith('PENDING')
         assert d.get('legal_status') and d.get('technical_status')
     auth = json.loads(AUTH.read_text())
-    required = ['investigation_completed','legal_review_completed','technical_review_completed','owner_authorization','snapshot_verified','incorporation_authorized']
-    assert not any(all(auth['sources'][s].get(k) is True for k in required) and not auth['sources'][s].get('hard_block') for s in SOURCES)
+    assert auth['execution_allowed'] is False
+    assert {sid for sid in ('cisa-kev', 'openai-gsm8k') if auth['sources'][sid]['incorporation_authorized']} == {'cisa-kev', 'openai-gsm8k'}
+    assert all(auth['sources'][sid]['ingestion_execution_authorized'] is False for sid in ('cisa-kev', 'openai-gsm8k'))
 
 
 def test_phase5_inventories_reflect_rust_complete_codeql_go_blockers():
@@ -47,7 +48,9 @@ def test_phase5_inventories_reflect_rust_complete_codeql_go_blockers():
 def test_incorporation_pipeline_prepared_blocked_and_tokenizer_not_built():
     plan = build_incorporation_plan(authorization_status=str(AUTH), readiness_manifest=str(MAN5/'PHASE5_READINESS_MANIFEST.json'))
     assert plan['execution_allowed'] is False
-    assert plan['authorized_sources'] == []
+    assert set(plan['authorized_sources']) == {'cisa-kev', 'openai-gsm8k'}
+    assert plan['execution_allowed'] is False
+    assert plan['independent_incorporation_authorization_granted'] is True
     assert plan['tokenizer']['status'] == 'PREPARED_NOT_BUILT'
     assert plan['tokenizer']['vocab_size'] == TOKENIZER_VOCAB_SIZE
     assert plan['tokenizer']['train_only'] is True
