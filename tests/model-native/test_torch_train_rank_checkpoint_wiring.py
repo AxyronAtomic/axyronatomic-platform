@@ -50,6 +50,19 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("capture_failures", source)
         self.assertIn("rank_snapshot_capture_failed", source)
 
+    def test_distributed_optimizer_authorization_failure_is_collective_before_step(self):
+        train = find_function("_train_native_impl")
+        source = ast.get_source_segment(TEXT, train)
+        revalidate = source.index("authorization_revalidator()")
+        collective = source.index("optimizer_authorization_statuses = all_gather_objects")
+        failure_guard = source.index("optimizer_authorization_revalidation_failed")
+        optimizer_step = source.index("optimizer.step()")
+        scaler_step = source.index("scaler.step(optimizer)")
+        self.assertLess(revalidate, collective)
+        self.assertLess(collective, failure_guard)
+        self.assertLess(failure_guard, min(optimizer_step, scaler_step))
+        self.assertIn("distributed_state.is_distributed", source[revalidate:failure_guard])
+
     def test_authorization_is_revalidated_after_state_gather_before_checkpoint_publish(self):
         save = find_function("save_checkpoint", find_function("_train_native_impl"))
         source = ast.get_source_segment(TEXT, save)
