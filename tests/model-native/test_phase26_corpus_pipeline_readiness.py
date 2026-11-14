@@ -13,9 +13,17 @@ CANONICAL = ROOT / "configs/training_axyron_first_real_training_v1.json"
 
 def _write_jsonl(path: Path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Source authority and provenance are injected from SourceSpec, never from
+    # untrusted document-level fields in prepared JSONL fixtures.
+    protected = {
+        "source", "source_id", "license", "provenance", "authorization",
+        "domain", "source_version", "snapshot_sha256", "capture_date",
+        "review_status",
+    }
     with path.open("w", encoding="utf-8") as handle:
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            candidate = {key: value for key, value in row.items() if key not in protected}
+            handle.write(json.dumps(candidate, ensure_ascii=False, sort_keys=True) + "\n")
 
 
 def _spec(source_id, domain, adapter, input_path, destination="training_pool", **flags):
