@@ -12,6 +12,7 @@ import type {
 } from "../sqlite/worker-queue.ts";
 
 type Row = Record<string, unknown>;
+const MAX_DATE_MS = 8_640_000_000_000_000;
 function dateMs(value: Date, label: string): number {
   let n = Number.NaN;
   try { n = Date.prototype.getTime.call(value); } catch { /* reject non-Date receivers */ }
@@ -242,7 +243,8 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
     },
     async claim(workerId, now = new Date(), leaseMs = 30_000) {
       const nowMs = dateMs(now, "now");
-      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || !Number.isSafeInteger(nowMs + leaseMs)) throw new Error("invalid_lease_ms");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || !Number.isSafeInteger(nowMs + leaseMs)
+        || nowMs + leaseMs > MAX_DATE_MS) throw new Error("invalid_lease_ms");
       const client = await pool.connect();
       try {
         await client.query("BEGIN");

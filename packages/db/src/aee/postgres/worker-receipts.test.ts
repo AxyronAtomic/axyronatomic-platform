@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import type { AeeWorkerDefinition } from "@axyron/aee-contracts";
 import { createPostgresAeeOutbox } from "./outbox.ts";
 import { createPostgresAeeWorkerReceipts } from "./worker-receipts.ts";
 import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
@@ -10,10 +11,10 @@ const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_UR
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
-const worker = {
-  id: "worker-receipt-test", name: "Receipt test", team: "security" as const,
-  specialty: "idempotency", capabilities: ["aee:read" as const, "aee:security_audit" as const],
-  risk: "read_only" as const, prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+const worker: AeeWorkerDefinition = {
+  id: "worker-receipt-test", name: "Receipt test", team: "security",
+  specialty: "idempotency", capabilities: ["aee:read", "aee:security_audit"],
+  risk: "read_only", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
 };
 const now = new Date("2032-01-01T00:00:00.000Z");
 

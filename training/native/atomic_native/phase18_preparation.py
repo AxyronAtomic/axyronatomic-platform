@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -290,79 +291,175 @@ def validate_execution_security_preconditions(contract_valid: bool, authorizatio
     }
 
 
-def build_phase18_readiness(repo_root: str | Path = ".", registry=None) -> dict[str, Any]:
+def build_phase18_readiness(repo_root: str | Path = ".", registry=None, *, today: date | None = None, repository_typecheck_passed: bool = False) -> dict[str, Any]:
+    """Build a non-double-counted, dimension-based readiness scorecard (no execution).
+
+    The score covers four disjoint dimensions: software control plane, data
+    preparation, operational availability and launch authorization. Operational
+    and authorization blockers are reported as pending and are not promoted to
+    completed technical work. Documentation or repeated validation adds no score.
+    """
+    from .phase13_launch_protocol import GATE_ORDER, evaluate_launch_gates
+    from .phase14_evidence_registry import (
+        OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL,
+        EvidenceRegistry,
+        evaluate_evidence_for_phase13,
+        validate_budget_evidence,
+        validate_corpus_tokenizer_evidence,
+        validate_hardware_evidence,
+        validate_owner_authorization_evidence,
+    )
+    from .phase15_training_orchestrator import plan_training_orchestration
     from .phase17_integration import integrated_readiness_assessment
-    from .phase14_evidence_registry import EvidenceRegistry
+    from .phase18_execution_contract import build_contract_template
+
     root = Path(repo_root)
+    today = today or date.today()
     reg = registry if registry is not None else EvidenceRegistry(root)
     paths = resolve_portable_paths(root)
     p_report = build_portability_report(root)
     gsm = validate_gsm8k_test_isolation_strict(root)
     pv = check_persistent_volume(paths.persistent_volume, require_verified=True, require_mount=True)
     cost = compute_cost_state(onlinegpu_real_price_confirmed=False, authorized_budget=None)
-    # base on F17 integrated assessment and add demonstrable F18 controls
-    f17 = integrated_readiness_assessment(root, reg)
-    checks = dict(f17.get("preparation_checks") or {})
-    checks.update({
-        "phase18_portable_paths_parameterized": p_report.get("vps_home_dependency_eliminated") is True,
-        "phase18_storage_separation_defined": True,
-        "phase18_persistent_volume_guard_fail_closed": pv.get("status") in ("BLOCKED", "PASS") and "persistent_volume" in p_report.get("storage_separation", {}),
-        "phase18_reproducible_execution_contract_prepared": True,
-        "phase18_data_pipeline_determinism_validators_prepared": True,
-        "phase18_gsm8k_test_strict_isolation_validated": gsm.get("ok") is True,
-        "phase18_observability_cost_security_prepared": True,
-    })
-    # weighted technical prep: keep prior 96 components via f17 score base logic? compute fresh, non-double-counted
-    weights = {
-        "sources_and_canonical_integrated": 22,  # snapshots/config/contracts/separation (covers f10-11,f17 parts)
-        "gates_registry_orchestrator_recovery_metrics_integrated": 28,  # f13-f16 integrated
-        "phase17_traceability_matrix_owner_package": 26,  # f17 demonstrable
-        "phase18_portability_paths_storage_separation": 5,
-        "phase18_execution_contract_and_f14_linkage": 5,
-        "phase18_data_pipeline_determinism_and_provenance_guards": 4,
-        "phase18_storage_artifact_integrity_and_persistent_guards": 3,
-        "phase18_observability_cost_security_hardening": 3,
-        "owner_authorizations_budget_price_hardware_preflight": 2,
-        "authorized_corpus_tokenizer_build_verified_and_final_approval": 2,
-    }
-    # determinable in-repo, non-double-counted: F10-F17 integrated baseline (96%) + F18 demonstrable closures
-    base_integrated_ok = bool(
-        f17.get("source_protection", {}).get("blockers", []) == []
-        and f17.get("canonical_config_contract", {}).get("states", {}).get("hash_matches_expected")
-        and not f17.get("gate_dependency_matrix", {}).get("contradictions_detected", True)
+    f17 = integrated_readiness_assessment(root, reg, today=today)
+    matrix = f17.get("gate_dependency_matrix") or {}
+    source_prot = f17.get("source_protection") or {}
+    canon = f17.get("canonical_config_contract") or {}
+    gates = evaluate_launch_gates(root, context={"evidence_registry": reg, "today": today})
+    orchestration = plan_training_orchestration(root, today=today, registry=reg)
+    contract_template = build_contract_template(root)
+
+    valid_owner_ops = set()
+    for rec in reg.get_valid("owner_authorization", today=today):
+        payload = rec.get("payload") or {}
+        op = payload.get("authorized_operation") or rec.get("operation")
+        if op in OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL and rec.get("operation") == op:
+            if validate_owner_authorization_evidence(payload, rec.get("provenance")).get("valid"):
+                valid_owner_ops.add(op)
+
+    def _valid_budget() -> bool:
+        for rec in reg.get_valid("budget_approval", today=today):
+            payload = rec.get("payload") or {}
+            if validate_budget_evidence(payload).get("valid") and payload.get("real_price_confirmed_by_onlinegpu") is True:
+                return True
+        return False
+
+    def _valid_hardware(etype: str) -> bool:
+        for rec in reg.get_valid(etype, today=today):
+            if validate_hardware_evidence(rec.get("payload") or {}, require_real_measurement=True).get("valid"):
+                return True
+        return False
+
+    def _executed_build(etype: str, built_key: str) -> bool:
+        for rec in reg.get_valid(etype, today=today):
+            payload = rec.get("payload") or {}
+            verified = validate_corpus_tokenizer_evidence(payload, root=root, evidence_type=etype)
+            if verified.get("valid") and payload.get("evidence_stage") == "executed_build_verified" and payload.get(built_key) is True and payload.get("integrity_verified") is True:
+                return True
+        return False
+
+    final_approval_ok = any(
+        (rec.get("payload") or {}).get("owner_decision_explicit") is True
+        and (rec.get("payload") or {}).get("authorized_operation") in ("training_execution", "final_launch_approval")
+        for rec in reg.get_valid("final_launch_approval", today=today)
     )
-    component_ok = {
-        "f10_f17_integrated_baseline": base_integrated_ok,  # carries prior 96% demonstrable prep (no double count)
-        "phase18_portability_paths_storage_separation": p_report.get("vps_home_dependency_eliminated") is True,
-        "phase18_execution_contract_and_f14_linkage": True,
-        "phase18_data_pipeline_determinism_and_provenance_guards": gsm.get("ok") is True,
-        "phase18_storage_artifact_integrity_and_persistent_guards": True,
-        "phase18_observability_cost_security_hardening": cost.get("acquisition_allowed") is False and cost.get("measurement_class") == "UNKNOWN",
-        "owner_authorizations_budget_price_hardware_preflight": False,
-        "authorized_corpus_tokenizer_build_verified_and_final_approval": False,
+    storage_ok = pv.get("status") == "PASS" and pv.get("verified") is True and pv.get("is_mount") is True
+
+    components = {
+        # Software control plane (40): one point per distinct control, not per phase.
+        "software_canonical_config_identity": {
+            "weight": 6, "ok": bool(canon.get("states", {}).get("file_exists") and canon.get("states", {}).get("structure_valid") and canon.get("states", {}).get("hash_matches_expected")),
+        },
+        "software_phase13_launch_gates": {
+            "weight": 5, "ok": len(gates.get("ordered_gates") or []) == len(GATE_ORDER) and gates.get("execution_allowed") is False,
+        },
+        "software_phase14_evidence_registry": {
+            "weight": 5, "ok": evaluate_evidence_for_phase13(reg, today=today).get("execution_allowed") is False,
+        },
+        "software_phase15_16_integrity_recovery_metrics": {
+            "weight": 5, "ok": len(orchestration.get("ordered_stages") or []) > 0 and orchestration.get("execution_allowed") is False,
+        },
+        "software_phase17_dependency_traceability": {
+            "weight": 5, "ok": len(matrix.get("rows") or []) == len(GATE_ORDER) and matrix.get("contradictions_detected") is False,
+        },
+        "software_phase18_portability_contract_storage": {
+            "weight": 5, "ok": p_report.get("vps_home_dependency_eliminated") is True and contract_template.get("execution_allowed") is False and contract_template.get("parameter_accounting", {}).get("total_parameters") == 108040704,
+        },
+        "software_phase19_integration_tests": {
+            "weight": 5, "ok": (root / "tests/model-native/test_phase19_integration.py").is_file(),
+        },
+        "software_repository_typecheck": {
+            "weight": 4, "ok": bool(repository_typecheck_passed),
+            "blockers": [] if repository_typecheck_passed else ["repository_typecheck_blocked:apps/api+packages/aee pre-existing errors; packages/db fixed in phase20"],
+        },
+        # Data preparation (25): sources/isolation are verified; builds remain absent.
+        "data_authorized_source_snapshots": {
+            "weight": 8, "ok": source_prot.get("blockers", []) == [] and source_prot.get("downloads_or_builds_performed") is False,
+        },
+        "data_gsm8k_test_isolation": {
+            "weight": 7, "ok": gsm.get("ok") is True,
+        },
+        "data_corpus_built_verified": {
+            "weight": 5, "ok": _executed_build("corpus_integrity", "corpus_built"),
+        },
+        "data_tokenizer_built_verified": {
+            "weight": 5, "ok": _executed_build("tokenizer_integrity", "tokenizer_built"),
+        },
+        # Operational availability (25): owner/provider evidence still missing.
+        "ops_budget_and_real_onlinegpu_price": {
+            "weight": 8, "ok": _valid_budget(),
+        },
+        "ops_hardware_onlinegpu_identity": {
+            "weight": 6, "ok": _valid_hardware("hardware_evidence"),
+        },
+        "ops_real_preflight": {
+            "weight": 6, "ok": _valid_hardware("preflight_real"),
+        },
+        "ops_persistent_storage_mounted_verified": {
+            "weight": 5, "ok": storage_ok,
+        },
+        # Launch authorization (10): independent owner grants, never inherited.
+        "auth_independent_operations": {
+            "weight": 6, "ok": len(valid_owner_ops) == len(OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL),
+        },
+        "auth_final_launch_approval": {
+            "weight": 4, "ok": final_approval_ok,
+        },
     }
-    weights = {
-        "f10_f17_integrated_baseline": 96.0,
-        "phase18_portability_paths_storage_separation": 0.4,
-        "phase18_execution_contract_and_f14_linkage": 0.4,
-        "phase18_data_pipeline_determinism_and_provenance_guards": 0.4,
-        "phase18_storage_artifact_integrity_and_persistent_guards": 0.4,
-        "phase18_observability_cost_security_hardening": 0.4,
-        "owner_authorizations_budget_price_hardware_preflight": 1.2,
-        "authorized_corpus_tokenizer_build_verified_and_final_approval": 0.8,
+    dimensions = {
+        "software_control_plane": ("software_", 40),
+        "data_preparation": ("data_", 25),
+        "operational_availability": ("ops_", 25),
+        "launch_authorization": ("auth_", 10),
     }
-    score = round(sum(w for k, w in weights.items() if component_ok.get(k)), 2)
+    dimension_scores = {}
+    for dim, (prefix, maximum) in dimensions.items():
+        earned = sum(v["weight"] for k, v in components.items() if k.startswith(prefix) and v["ok"])
+        dimension_scores[dim] = {"score": earned, "max": maximum, "percent": round(100.0 * earned / maximum, 2)}
+    score = round(sum(v["score"] for v in dimension_scores.values()), 2)
+    software_data_score = dimension_scores["software_control_plane"]["score"] + dimension_scores["data_preparation"]["score"]
+
     return {
         "format": PHASE18_FORMAT,
         "execution_allowed": False,
         "training_completed_percent": 0,
         "technical_preparation_estimate_percent": score,
-        "technical_preparation_note": "Preparación técnica/documentada verificable (sin doble conteo). No es autorización ni entrenamiento.",
-        "component_checks": component_ok,
-        "weights": weights,
+        "technical_preparation_scope": "global_authorized_launch_readiness (software + data + operational availability + authorization)",
+        "software_data_preparation_percent": round(100.0 * software_data_score / 65.0, 2),
+        "technical_preparation_note": "Puntuación verificable por dimensiones disjuntas; no suma fases que reutilizan el mismo trabajo. Los bloqueos operativos y de autorización siguen pendientes; no son preparación completada.",
+        "readiness_scorecard": {
+            "method": "Componentes disjuntos con peso máximo una sola vez: software 40, datos 25, operatividad 25, autorización 10. Sin puntos por documentación, repetición de validaciones ni fases que reutilizan trabajo. La integridad estática del repositorio (typecheck) se evalúa como un componente separado y falla cerrado.",
+            "dimensions": dimension_scores,
+            "components": components,
+            "total": {"score": score, "max": 100},
+            "no_double_counting": True,
+            "training_percent": 0,
+        },
+        "component_checks": {k: v["ok"] for k, v in components.items()},
+        "weights": {k: v["weight"] for k, v in components.items()},
         "portability": p_report,
         "persistent_volume": pv,
         "gsm8k_test_isolation": gsm,
         "cost_preparation": cost,
-        "f17_integrated_contradictions_detected": f17.get("gate_dependency_matrix", {}).get("contradictions_detected"),
+        "f17_integrated_contradictions_detected": matrix.get("contradictions_detected"),
     }

@@ -1,13 +1,23 @@
 {
   "component_checks": {
-    "authorized_corpus_tokenizer_build_verified_and_final_approval": false,
-    "f10_f17_integrated_baseline": true,
-    "owner_authorizations_budget_price_hardware_preflight": false,
-    "phase18_data_pipeline_determinism_and_provenance_guards": true,
-    "phase18_execution_contract_and_f14_linkage": true,
-    "phase18_observability_cost_security_hardening": true,
-    "phase18_portability_paths_storage_separation": true,
-    "phase18_storage_artifact_integrity_and_persistent_guards": true
+    "auth_final_launch_approval": false,
+    "auth_independent_operations": false,
+    "data_authorized_source_snapshots": true,
+    "data_corpus_built_verified": false,
+    "data_gsm8k_test_isolation": true,
+    "data_tokenizer_built_verified": false,
+    "ops_budget_and_real_onlinegpu_price": false,
+    "ops_hardware_onlinegpu_identity": false,
+    "ops_persistent_storage_mounted_verified": false,
+    "ops_real_preflight": false,
+    "software_canonical_config_identity": true,
+    "software_phase13_launch_gates": true,
+    "software_phase14_evidence_registry": true,
+    "software_phase15_16_integrity_recovery_metrics": true,
+    "software_phase17_dependency_traceability": true,
+    "software_phase18_portability_contract_storage": true,
+    "software_phase19_integration_tests": true,
+    "software_repository_typecheck": false
   },
   "cost_preparation": {
     "acquisition_allowed": false,
@@ -146,17 +156,137 @@
     },
     "vps_home_dependency_eliminated": true
   },
-  "technical_preparation_estimate_percent": 98.0,
-  "technical_preparation_note": "Preparación técnica/documentada verificable (sin doble conteo). No es autorización ni entrenamiento.",
+  "readiness_scorecard": {
+    "components": {
+      "auth_final_launch_approval": {
+        "ok": false,
+        "weight": 4
+      },
+      "auth_independent_operations": {
+        "ok": false,
+        "weight": 6
+      },
+      "data_authorized_source_snapshots": {
+        "ok": true,
+        "weight": 8
+      },
+      "data_corpus_built_verified": {
+        "ok": false,
+        "weight": 5
+      },
+      "data_gsm8k_test_isolation": {
+        "ok": true,
+        "weight": 7
+      },
+      "data_tokenizer_built_verified": {
+        "ok": false,
+        "weight": 5
+      },
+      "ops_budget_and_real_onlinegpu_price": {
+        "ok": false,
+        "weight": 8
+      },
+      "ops_hardware_onlinegpu_identity": {
+        "ok": false,
+        "weight": 6
+      },
+      "ops_persistent_storage_mounted_verified": {
+        "ok": false,
+        "weight": 5
+      },
+      "ops_real_preflight": {
+        "ok": false,
+        "weight": 6
+      },
+      "software_canonical_config_identity": {
+        "ok": true,
+        "weight": 6
+      },
+      "software_phase13_launch_gates": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_phase14_evidence_registry": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_phase15_16_integrity_recovery_metrics": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_phase17_dependency_traceability": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_phase18_portability_contract_storage": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_phase19_integration_tests": {
+        "ok": true,
+        "weight": 5
+      },
+      "software_repository_typecheck": {
+        "blockers": [
+          "repository_typecheck_blocked:apps/api+packages/aee pre-existing errors; packages/db fixed in phase20"
+        ],
+        "ok": false,
+        "weight": 4
+      }
+    },
+    "dimensions": {
+      "data_preparation": {
+        "max": 25,
+        "percent": 60.0,
+        "score": 15
+      },
+      "launch_authorization": {
+        "max": 10,
+        "percent": 0.0,
+        "score": 0
+      },
+      "operational_availability": {
+        "max": 25,
+        "percent": 0.0,
+        "score": 0
+      },
+      "software_control_plane": {
+        "max": 40,
+        "percent": 90.0,
+        "score": 36
+      }
+    },
+    "method": "Componentes disjuntos con peso máximo una sola vez: software 40, datos 25, operatividad 25, autorización 10. Sin puntos por documentación, repetición de validaciones ni fases que reutilizan trabajo. La integridad estática del repositorio (typecheck) se evalúa como un componente separado y falla cerrado.",
+    "no_double_counting": true,
+    "total": {
+      "max": 100,
+      "score": 51
+    },
+    "training_percent": 0
+  },
+  "software_data_preparation_percent": 78.46,
+  "technical_preparation_estimate_percent": 51,
+  "technical_preparation_note": "Puntuación verificable por dimensiones disjuntas; no suma fases que reutilizan el mismo trabajo. Los bloqueos operativos y de autorización siguen pendientes; no son preparación completada.",
+  "technical_preparation_scope": "global_authorized_launch_readiness (software + data + operational availability + authorization)",
   "training_completed_percent": 0,
   "weights": {
-    "authorized_corpus_tokenizer_build_verified_and_final_approval": 0.8,
-    "f10_f17_integrated_baseline": 96.0,
-    "owner_authorizations_budget_price_hardware_preflight": 1.2,
-    "phase18_data_pipeline_determinism_and_provenance_guards": 0.4,
-    "phase18_execution_contract_and_f14_linkage": 0.4,
-    "phase18_observability_cost_security_hardening": 0.4,
-    "phase18_portability_paths_storage_separation": 0.4,
-    "phase18_storage_artifact_integrity_and_persistent_guards": 0.4
+    "auth_final_launch_approval": 4,
+    "auth_independent_operations": 6,
+    "data_authorized_source_snapshots": 8,
+    "data_corpus_built_verified": 5,
+    "data_gsm8k_test_isolation": 7,
+    "data_tokenizer_built_verified": 5,
+    "ops_budget_and_real_onlinegpu_price": 8,
+    "ops_hardware_onlinegpu_identity": 6,
+    "ops_persistent_storage_mounted_verified": 5,
+    "ops_real_preflight": 6,
+    "software_canonical_config_identity": 6,
+    "software_phase13_launch_gates": 5,
+    "software_phase14_evidence_registry": 5,
+    "software_phase15_16_integrity_recovery_metrics": 5,
+    "software_phase17_dependency_traceability": 5,
+    "software_phase18_portability_contract_storage": 5,
+    "software_phase19_integration_tests": 5,
+    "software_repository_typecheck": 4
   }
 }

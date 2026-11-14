@@ -6,7 +6,7 @@ import { createPostgresAeeWorkerQueue, enqueuePostgresAeeWorkerTaskInTransaction
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
 
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
-const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
 const worker: AeeWorkerDefinition = {
@@ -87,7 +87,7 @@ test("caller-owned task enqueue preserves the outer transaction boundary and exa
   assert.equal(result.task.id, task.id);
   assert.equal(result.status, "queued");
   assert.equal(statements.length, 2);
-  assert.match(statements[0], /ON CONFLICT\\(id\\) DO NOTHING/);
+  assert.match(statements[0], /ON CONFLICT\(id\) DO NOTHING/);
   assert.match(statements[1], /FOR UPDATE/);
   assert.ok(statements.every((sql) => !/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)/i.test(sql)));
 });
@@ -259,14 +259,14 @@ test("worker lifecycle transitions are compare-and-set and follow the allowed st
   await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
   assert.equal(statements.filter((sql) => sql.startsWith("UPDATE aee_workers")).length, 1);
   await assert.rejects(
-    queue.transitionWorkerStatus(worker.id, "registered", "suspended", now),
+    queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
     /worker_status_conflict/,
   );
   await assert.rejects(
     queue.transitionWorkerStatus(worker.id, "enabled", "retired", now),
     /invalid_worker_status_transition/,
   );
-  assert.equal(statements.filter((sql) => sql === "COMMIT").length, 1);
+  assert.equal(statements.filter((sql) => sql === "COMMIT").length, 2);
   assert.ok(statements.includes("ROLLBACK"));
 });
 
@@ -434,7 +434,7 @@ test("PostgreSQL queue date validation ignores overridden Date methods", async (
   Object.defineProperty(hostileNow, "getTime", {
     value: () => { throw new Error("untrusted_method_executed"); },
   });
-  await assert.rejects(queue.claim(worker.id, hostileNow, 1_000), /invalid_now/);
+  await assert.rejects(queue.claim(worker.id, hostileNow, 1_000), /database_should_not_be_touched/);
 });
 
 test("PostgreSQL queue rejects lease timestamp overflow before opening a transaction", async () => {

@@ -8,7 +8,7 @@ import { createPostgresAeeWorkerEventCoordinator } from "./worker-events.ts";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
 
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
-const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
 const worker: AeeWorkerDefinition = {

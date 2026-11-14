@@ -1,5 +1,7 @@
 # Fase 19 — Verificación integral, cierre de brechas y aceptación portable
 
+> **Actualización de trazabilidad (Fase 20):** la cifra F19 de **98.0%** se conserva como registro histórico, pero fue sustituida por la recalibración dimensional de F20: **51.0%** actual (software 36/40, datos 15/25, operatividad 0/25, autorización 0/10). Ver `docs/model-native/phase20/PHASE20_TECHNICAL_CLOSURE_REPORT.md`.
+
 **Modo:** `PREPARATION_ONLY_NO_EXECUTION` · **`execution_allowed=false`** · **Entrenamiento real: 0%**
 
 ## 1. Defectos reales encontrados y corregidos
@@ -50,7 +52,9 @@ Coherente y verificado por pruebas: gates F13, registro/validadores F14, integri
 - Aprobación final independiente y ventana de ejecución >= 2026-12-01.
 
 ## 9. Porcentaje de preparación técnica
-**98.0%** de preparación técnica/documentada verificable. Método sin doble conteo (el mismo de `build_phase18_readiness`): base integrada demostrable F10–F17 **96.0** + cinco cierres F18 ya verificados **0.4 × 5 = 2.0**. F19 no añade peso nuevo: corrige y verifica esos componentes. Pendiente **2.0**: autorizaciones/presupuesto/precio/hardware/preflight (**1.2**) y corpus/tokenizer construidos-verificados + aprobación final (**0.8**).
+**Actual F20 (recalibrado): 51.0%** de preparación para lanzamiento autorizado. Dimensiones disjuntas: software **36/40**, datos **15/25**, operatividad **0/25**, autorización **0/10**. Software+datos = **78.46%**. Entrenamiento real **0%**; `execution_allowed=false`.
+
+**Histórico F19: 98.0%** de preparación técnica/documentada verificable. Método anterior: base integrada demostrable F10–F17 **96.0** + cinco cierres F18 ya verificados **0.4 × 5 = 2.0**. Se conserva como registro, pero no es la métrica vigente porque sumaba cierres de fase y no separaba dimensiones.
 
 ## 10. Porcentaje de entrenamiento real
 **0%**. No se inicializó el modelo, no se construyó corpus/tokenizer, no se generaron pesos/checkpoints y no se contactó OnlineGPU.

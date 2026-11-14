@@ -220,10 +220,35 @@ def test_attempted_execution_without_authorization_and_no_auto_activation(tmp_pa
 
 
 def test_phase18_readiness_advances_without_double_counting_and_zero_training(tmp_path):
-    r = build_phase18_readiness(ROOT)
+    r = build_phase18_readiness(ROOT, today=date(2026, 12, 2))
     assert r["execution_allowed"] is False
     assert r["training_completed_percent"] == 0
-    assert r["technical_preparation_estimate_percent"] >= 96.5  # demonstrable advance over 96% without double counting
+    assert r["technical_preparation_estimate_percent"] == 51.0
+    assert r["software_data_preparation_percent"] == 78.46
     assert r["gsm8k_test_isolation"]["ok"] is True
     assert r["cost_preparation"]["measurement_class"] == "UNKNOWN"
-    assert r["component_checks"]["phase18_portability_paths_storage_separation"] is True
+
+    scorecard = r["readiness_scorecard"]
+    assert scorecard["total"]["max"] == 100
+    assert scorecard["total"]["score"] == 51.0
+    assert sum(d["max"] for d in scorecard["dimensions"].values()) == 100
+    assert sum(d["score"] for d in scorecard["dimensions"].values()) == 51.0
+    assert scorecard["dimensions"]["software_control_plane"]["score"] == 36
+    assert scorecard["dimensions"]["data_preparation"]["score"] == 15
+    assert scorecard["dimensions"]["operational_availability"]["score"] == 0
+    assert scorecard["dimensions"]["launch_authorization"]["score"] == 0
+    assert scorecard["no_double_counting"] is True
+
+    assert r["component_checks"]["software_canonical_config_identity"] is True
+    assert r["component_checks"]["software_phase17_dependency_traceability"] is True
+    assert r["component_checks"]["software_phase19_integration_tests"] is True
+    assert r["component_checks"]["software_repository_typecheck"] is False
+    assert r["component_checks"]["data_authorized_source_snapshots"] is True
+    assert r["component_checks"]["data_corpus_built_verified"] is False
+    assert r["component_checks"]["data_tokenizer_built_verified"] is False
+    assert r["component_checks"]["ops_budget_and_real_onlinegpu_price"] is False
+    assert r["component_checks"]["auth_independent_operations"] is False
+
+    hypothetical = build_phase18_readiness(ROOT, today=date(2026, 12, 2), repository_typecheck_passed=True)
+    assert hypothetical["technical_preparation_estimate_percent"] == 55.0
+    assert hypothetical["component_checks"]["software_repository_typecheck"] is True

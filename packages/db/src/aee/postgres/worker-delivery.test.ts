@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import type { AeeWorkerDefinition } from "@axyron/aee-contracts";
 import { createPostgresAeeOutbox } from "./outbox.ts";
 import { createPostgresAeeWorkerReceipts } from "./worker-receipts.ts";
 import { createPostgresAeeWorkerDeliveryCoordinator } from "./worker-delivery.ts";
@@ -8,7 +9,7 @@ import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
 
 const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
-const enabled = !!url && /^postgres(ql)?:\\/\\//i.test(url);
+const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
 test("worker delivery commits receipt completion and outbox acknowledgement atomically",
@@ -21,10 +22,10 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       const receipts = createPostgresAeeWorkerReceipts(pool);
       const delivery = createPostgresAeeWorkerDeliveryCoordinator(pool);
       const workerId = `worker-delivery-${randomUUID()}`;
-      const worker = {
-        id: workerId, name: "Delivery coordinator test", team: "security" as const,
-        specialty: "atomic delivery", capabilities: ["aee:read" as const, "aee:security_audit" as const],
-        risk: "read_only" as const, prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+      const worker: AeeWorkerDefinition = {
+        id: workerId, name: "Delivery coordinator test", team: "security",
+        specialty: "atomic delivery", capabilities: ["aee:read", "aee:security_audit"],
+        risk: "read_only", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
       };
       const now = new Date("2034-01-01T00:00:00.000Z");
       await queue.registerWorker(worker, "enabled", now);
