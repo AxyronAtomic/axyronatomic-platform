@@ -398,6 +398,21 @@ def run_corpus_pipeline(*, sources: list[SourceSpec], output_dir: str, config: P
                 try:
                     record = validate_record_schema(raw, spec)
                     destination = _destination_split(spec, record, config)
+                    # A train_validation_pool may not contribute to the test
+                    # split. Preserve the deterministic original assignment so
+                    # the compact verifier can distinguish this intentional
+                    # test->validation remap from arbitrary split tampering.
+                    original_split = _assign_split(
+                        str(record.get("group_id") or record.get("id")),
+                        config.split_ratios,
+                        config.seed,
+                    )
+                    if (
+                        spec.destination == "train_validation_pool"
+                        and original_split == "test"
+                        and destination == "validation"
+                    ):
+                        record["_split_override"] = "test_to_validation"
                     assert_no_eval_leakage(record, spec, destination=destination)
                     if len(record["text"]) < config.min_chars:
                         raise ValueError("text_too_short")
