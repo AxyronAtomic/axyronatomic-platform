@@ -13,7 +13,7 @@ from atomic_native.launch import build_profile, run_preflight
 
 class ExclusiveProviderPolicyTests(unittest.TestCase):
     def test_only_gpuai_is_exposed(self):
-        self.assertEqual(providers.PROVIDERS, ("onlinegpu",))
+        self.assertEqual(providers.PROVIDERS, ("gpuai",))
         catalog = providers.provider_catalog()
         self.assertEqual(sorted(catalog["providers"]), ["onlinegpu"])
         self.assertEqual(catalog["exclusive_provider"], "onlinegpu")
@@ -27,8 +27,8 @@ class ExclusiveProviderPolicyTests(unittest.TestCase):
             providers.GPUOffer("runpod", "H100", 80, 1, hourly_price_usd=1.0),
         ])
         self.assertIsNone(selection["selected"])
-        self.assertEqual(selection["reason"], "no_onlinegpu_offers_provided")
-        self.assertEqual(len(selection["rejected_non_onlinegpu"]), 1)
+        self.assertEqual(selection["reason"], "no_gpuai_offers_provided")
+        self.assertEqual(len(selection["rejected_non_gpuai"]), 1)
 
     def test_preflight_fails_closed_for_alternative_provider(self):
         report = run_preflight(
