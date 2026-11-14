@@ -244,6 +244,11 @@ def operation_gate_status(path: str | Path | None, operation: str,
                 "failures": {"__status__": [f"operation_authorization_status_unavailable:{exc}"]}}
     enabled_field, reference_field = EXECUTION_PERMISSION_FIELDS[operation]
     failures: dict[str, list[str]] = {}
+    # An explicit global shutdown overrides every per-source grant. Missing
+    # global state remains compatible with older review fixtures; production
+    # status files that set execution_allowed=false stay globally disabled.
+    if data.get("execution_allowed") is False:
+        failures["__global__"] = ["global_execution_disabled"]
     sources = data.get("sources", {})
     for source_id in sorted(set(source_ids)):
         entry = sources.get(source_id)
