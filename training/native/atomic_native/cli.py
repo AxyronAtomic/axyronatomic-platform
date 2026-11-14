@@ -20,6 +20,8 @@ def main(argv=None):
     rs = sub.add_parser("resume"); rs.add_argument("--checkpoint", required=True)
     rt = sub.add_parser("resume-train"); rt.add_argument("--checkpoint", required=True); rt.add_argument("--tokenizer", required=True); rt.add_argument("--text-file", required=True); rt.add_argument("--out-dir", required=True); rt.add_argument("--steps", type=int, default=2)
     a = p.parse_args(argv)
+    if a.cmd in {"train-tokenizer", "train-tiny", "resume-train"}:
+        raise SystemExit("legacy_training_and_tokenizer_cli_disabled: use the separately authorized production pipeline")
     if a.cmd == "train-tokenizer":
         tok = ByteBPETokenizer.train(_read_texts(a.text_file), vocab_size=a.vocab_size)
         h = tok.save(a.out)
