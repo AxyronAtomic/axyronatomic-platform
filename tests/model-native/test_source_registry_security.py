@@ -150,3 +150,17 @@ def test_registry_rejects_snapshot_path_traversal(tmp_path):
     result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
     assert result["status"] == "BLOCKED"
     assert "approved_source_fixture-source_snapshot_path_unsafe" in result["blockers"]
+
+
+def test_registry_rejects_symlinked_snapshot_artifact(tmp_path):
+    registry = _write_registry(tmp_path, [_approved_source()])
+    target = tmp_path / "outside.jsonl"
+    target.write_bytes(b"immutable fixture snapshot\\n")
+    link = tmp_path / "snapshots" / "linked.jsonl"
+    link.symlink_to(target)
+    payload = json.loads(registry.read_text(encoding="utf-8"))
+    payload["sources"][0]["snapshot_path"] = "snapshots/linked.jsonl"
+    registry.write_text(json.dumps(payload), encoding="utf-8")
+    result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
+    assert result["status"] == "BLOCKED"
+    assert "approved_source_fixture-source_snapshot_path_unsafe" in result["blockers"]
