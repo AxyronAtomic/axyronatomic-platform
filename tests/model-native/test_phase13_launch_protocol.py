@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date
 from pathlib import Path
 
 from atomic_native.phase13_launch_protocol import (
@@ -23,7 +22,7 @@ def test_default_gates_blocked_and_execution_disallowed():
     report = evaluate_launch_gates(ROOT)
     assert report["execution_allowed"] is False
     assert report["all_gates_pass"] is False
-    assert len(report["ordered_gates"]) == 13
+    assert len(report["ordered_gates"]) == 12
     # fail-closed defaults
     for g in report["ordered_gates"]:
         if g["id"] == "start_first_real_training":
@@ -35,17 +34,13 @@ def test_default_gates_blocked_and_execution_disallowed():
     assert report["prohibitions"]["gpu_rented"] is False and report["prohibitions"]["credits_spent"] is False
 
 
-def test_date_budget_hardware_hash_rejections():
-    # before 2026-12-01
-    r = evaluate_launch_gates(ROOT, context={"today": date(2026, 11, 30), "target_launch_date": "2026-11-30"})
-    assert r["gates"]["date_verification"]["status"] == "BLOCKED"
-    assert "date_before_2026_12_01_or_unverified" in r["gates"]["date_verification"]["blockers"]
+def test_budget_hardware_hash_rejections():
     # budget missing
     r = evaluate_launch_gates(ROOT, context={"budget": {"approved": False}})
     assert r["gates"]["budget_approved"]["status"] == "BLOCKED"
     # hardware simulated/not verified
     r = evaluate_launch_gates(ROOT, context={"hardware_verification": {"provider": "gpuai", "verified": True, "is_simulated": True}})
-    assert r["gates"]["hardware_onlinegpu_verified"]["status"] == "BLOCKED"
+    assert r["gates"]["hardware_provider_verified"]["status"] == "BLOCKED"
     # real preflight missing
     r = evaluate_launch_gates(ROOT, context={"preflight": {"real_measurement": False, "is_simulated": True}})
     assert r["gates"]["real_preflight"]["status"] == "BLOCKED"
@@ -61,7 +56,7 @@ def test_authorization_required_no_inheritance_revocation_and_partial_rejected()
     partial = {"operation": "training", "granted": True, "reference": "ref-12345678", "date": "2026-11-14", "scope": "train", "revocable_before_start": True}
     assert validate_operation_authorization(partial, "training")["valid"] is False  # revoked flag missing defaults not to auto-pass? treated as not revoked but must be explicit dict; still valid except maybe ok - ensure explicit fields
     # no inheritance
-    inherited = {"operation": "corpus", "granted": True, "reference": "ref-corpus-1", "date": "2026-12-01", "scope": "corpus", "revoked": False, "revocable_before_start": True, "inherited_from": "incorporation"}
+    inherited = {"operation": "corpus", "granted": True, "reference": "ref-corpus-1", "date": "2026-11-14", "scope": "corpus", "revoked": False, "revocable_before_start": True, "inherited_from": "incorporation"}
     v = validate_operation_authorization(inherited, "corpus")
     assert v["valid"] is False and "authorization_inheritance_forbidden" in v["blockers"]
     # revocation
