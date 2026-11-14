@@ -73,6 +73,27 @@ class StreamingTrainingTests(unittest.TestCase):
         )
         return result, out
 
+
+    def test_supplied_read_only_tokenizer_is_not_rewritten(self):
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in self.ingested["manifest"]["train"]], vocab_size=280,
+        )
+        tokenizer_path = os.path.join(self.td.name, "immutable-tokenizer.json")
+        tokenizer.save(tokenizer_path)
+        with open(tokenizer_path, "rb") as handle:
+            original = handle.read()
+        os.chmod(tokenizer_path, 0o444)
+        out = os.path.join(self.td.name, "immutable-tokenizer-run")
+        with mock.patch.object(ByteBPETokenizer, "save", side_effect=AssertionError("supplied-tokenizer-must-not-be-saved")):
+            result = train_from_manifest(
+                self.manifest_path, output_dir=out, config=_config(len(tokenizer)),
+                tokenizer_path=tokenizer_path, streaming=True, steps=1, batch_size=2,
+                eval_interval=1, eval_batches=1, checkpoint_interval=1, device="cpu",
+            )
+        with open(tokenizer_path, "rb") as handle:
+            self.assertEqual(handle.read(), original)
+        self.assertEqual(result["tokenizer_path"], tokenizer_path)
+
     def test_streaming_never_materializes_whole_corpus_tensor(self):
         with mock.patch("atomic_native.torch_train.encode_texts", side_effect=AssertionError("full-corpus-encode")):
             result, out = self._train("bounded", steps=2)
