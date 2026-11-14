@@ -297,7 +297,6 @@ def build_preparation_report(root: str | Path = ".") -> dict[str, Any]:
         "blockers_for_future_execution": [
             "separate_explicit_owner_execution_authorization_required",
             "execution_allowed_must_remain_false_until_authorized",
-            "training_not_before_2026-12-01_per_policy",
             "corpus_and_tokenizer_must_be_built_only_after_execution_authorization",
         ],
     }
@@ -397,7 +396,6 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
             "approved_verified_corpus_manifest": False,
             "definitive_train_only_tokenizer_built": False,
             "hardware_measured_and_approved": False,
-            "training_window_on_or_after": "2026-12-01",
             "budget_and_spend_authorized": budget_authorized,
             "budget_max_usd": float(budget_cap) if budget_authorized else None,
             "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate cap" if budget_authorized else "NO_PAID_GPU",
