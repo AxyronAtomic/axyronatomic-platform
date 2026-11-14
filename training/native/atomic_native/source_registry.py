@@ -229,8 +229,13 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
         if snapshot_rel.is_absolute() or ".." in snapshot_rel.parts:
             blockers.append(f"approved_source_{source_id}_snapshot_path_unsafe")
             continue
-        snapshot_root = (registry_file.parent / "snapshots").resolve()
-        snapshot_file = (registry_file.parent / snapshot_rel).resolve()
+        snapshot_root_path = registry_file.parent / "snapshots"
+        snapshot_candidate = registry_file.parent / snapshot_rel
+        if snapshot_candidate.is_symlink():
+            blockers.append(f"approved_source_{source_id}_snapshot_path_unsafe")
+            continue
+        snapshot_root = snapshot_root_path.resolve()
+        snapshot_file = snapshot_candidate.resolve()
         if snapshot_root not in snapshot_file.parents:
             blockers.append(f"approved_source_{source_id}_snapshot_path_outside_root")
             continue
