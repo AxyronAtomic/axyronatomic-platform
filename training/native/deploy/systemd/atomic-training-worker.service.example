@@ -24,8 +24,13 @@ ExecStart=/opt/axyron-atomic/venv/bin/python -m atomic_native.training_worker \
   --grant /run/atomic/grant.json \
   --public-key /run/atomic/owner-ed25519-public.pem \
   --manifest /workspace/input/manifest.json \
+  --tokenizer /workspace/tokenizer/tokenizer.json \
+  --out-dir /workspace/output/first-real-run \
+  --source-registry /run/atomic/sources.registry.json \
+  --authorization-status /run/atomic/source_authorization_status.json \
   --profile first_training_moe \
   --provider gpuai \
+  --device cuda \
   --authorization-reference ${ATOMIC_TRAINING_AUTHORIZATION_REFERENCE} \
   --budget-approved-usd ${ATOMIC_TRAINING_BUDGET_USD} \
   --gpu-hourly-cost ${ATOMIC_TRAINING_GPU_HOURLY_COST} \
