@@ -187,7 +187,9 @@ def build_gpuai_ssh_spec(*, preset_name: str, image: str, command: list[str] | s
         "gpu_memory_gib": float(gpu_memory_gib),
         "gpu_count": int(gpu_count),
         "region": region,
-        "billing_tier": tier,\n        "provider_capabilities_verified": False,\n        "execution_authorized": False,
+        "billing_tier": tier,
+        "provider_capabilities_verified": False,
+        "execution_authorized": False,
         "initial_training_tier": "UNVERIFIED_NOT_SELECTED",
         "persistent_volume_mount": volume_mount,
         "checkpoint_policy": "write_only_to_persistent_volume_not_ephemeral_nvme",
@@ -195,7 +197,8 @@ def build_gpuai_ssh_spec(*, preset_name: str, image: str, command: list[str] | s
         "command": list(command),
         "checkpoint_transfer": "write only to /mnt/vol; verify SHA-256 after any transfer",
         "secret_handling": "No credentials are read; the provider authentication mechanism is unverified.",
-        "spend": "no_instance_created_no_api_call_no_cost",\n        "provider_verification_required": True,
+        "spend": "no_instance_created_no_api_call_no_cost",
+        "provider_verification_required": True,
     }
 
 
