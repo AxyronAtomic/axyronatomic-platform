@@ -86,6 +86,10 @@ Implemented in the repository (not deployed or executed):
 - The image now keeps `/opt/atomic` root-owned and read-only; only workspace paths remain owned by the unprivileged `atomic` user.
 - Added focused tests for schema, timezone-aware timestamps, child-command restrictions, and scope mismatch.
 
+
+- Added `training/native/docker/compose.training-worker.yml`: read-only container root, unprivileged UID/GID 10001, dropped Linux capabilities, no-new-privileges, no network, GPU passthrough, read-only mounts for corpus/tokenizer/grant/public key/source registry/owner authorization state, and a separate writable output mount. It is a deployment template only; it has not been invoked.
+- The signed payload also binds the training window, source-registry digest, owner-authorization-state digest, tokenizer digest, and complete effective training-plan digest. The worker is restricted to the first-run MoE profile and the approved container paths.
+
 ### Remaining blockers before this can be called a production security boundary
 
 - The image/entrypoint has not been built or executed. The new tests have not been run.
