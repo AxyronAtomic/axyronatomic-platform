@@ -16,6 +16,7 @@ from .corpus import load_manifest
 
 REGISTRY_FORMAT = "axyron-domain-corpus-source-registry-v1"
 SPLITS = ("train", "validation", "test")
+ALLOWED_DOMAINS = {"cybersecurity_defensive", "software_engineering", "advanced_reasoning", "reasoning"}
 _SPDX_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]*$")
 
 
@@ -181,7 +182,8 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
         required = (
             ("name", _non_empty(entry.get("name"))),
             ("source_url", _https_url(entry.get("source_url"))),
-            ("domain", _non_empty(entry.get("domain"))),
+            ("domain", entry.get("domain") in ALLOWED_DOMAINS),
+            ("source_version", _non_empty(entry.get("source_version") or entry.get("version"))),
             ("provenance", _non_empty(entry.get("provenance"))),
             ("license_evidence_url", _https_url(entry.get("license_evidence_url"))),
             ("license", _non_empty(entry.get("license"))),
@@ -246,8 +248,12 @@ def verify_source_registry(manifest_path: str, registry_path: str) -> dict:
                 blockers.append(f"record_source_id_not_approved:{row.get('id', 'unknown')}")
                 continue
             expected_version = entry.get("source_version") or entry.get("version")
-            if expected_version is not None and row.get("source_version") != expected_version:
+            if row.get("source_version") != expected_version:
                 blockers.append(f"record_source_version_mismatch:{row.get('id', 'unknown')}")
+            if row.get("snapshot_sha256") != entry.get("snapshot_sha256"):
+                blockers.append(f"record_snapshot_sha256_mismatch:{row.get('id', 'unknown')}")
+            if row.get("domain") != entry.get("domain"):
+                blockers.append(f"record_domain_mismatch:{row.get('id', 'unknown')}")
             if row.get("license") != entry.get("license"):
                 blockers.append(f"record_license_mismatch:{row.get('id', 'unknown')}")
             if row.get("authorization") != entry.get("authorization_reference"):
