@@ -43,6 +43,7 @@ class SourceRegistryGateTests(unittest.TestCase):
             for row in manifest[split_name]:
                 row.update({
                     "source_id": "approved-python-docs",
+                    "domain": "software_engineering",
                     "source_version": "v1",
                     "snapshot_sha256": snapshot_digest,
                 })
