@@ -21,7 +21,7 @@ from .compact_manifest import (
 from .corpus import load_manifest, verify_manifest
 from .source_registry import license_conditions, source_registry_report, verify_source_registry
 from .tokenizer import ByteBPETokenizer
-from .source_authorization import incorporation_gate_status
+from .source_authorization import operation_gate_status
 
 SIDECAR_FORMAT = "axyron-tokenizer-build-v1"
 
@@ -240,27 +240,28 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
     if not _manifest_is_compact(manifest_path) and not allow_unapproved_test_fixture:
         raise ValueError("compact_manifest_required_for_production_tokenizer")
 
+    # Production tokenizer generation always requires its own explicit execution
+    # grant. The fixture escape hatch is limited to isolated tests without a
+    # production source registry.
+    fixture_mode = bool(allow_unapproved_test_fixture and source_registry is None)
     authorization_gate = None
-    if authorization_status is not None and not allow_unapproved_test_fixture:
-        try:
-            import json as _json
-            from pathlib import Path as _Path
-            # derive requested sources from manifest training rows for stricter check
-            req_sources = []
-            try:
-                for row in _iter_split_rows(manifest_path, "train"):
-                    sid = row.get("source")
-                    if isinstance(sid, str) and sid not in req_sources:
-                        req_sources.append(sid)
-            except Exception:
-                req_sources = None
-            authorization_gate = incorporation_gate_status(authorization_status, req_sources or None)
-        except Exception as exc:
-            authorization_gate = {"status": "BLOCKED", "allowed": False, "failures": {"__status__": [str(exc)]}}
+    if not fixture_mode:
+        req_sources = sorted({
+            str(row.get("source"))
+            for row in _iter_split_rows(manifest_path, "train")
+            if isinstance(row.get("source"), str) and row.get("source")
+        })
+        authorization_gate = operation_gate_status(
+            authorization_status, "tokenizer", req_sources
+        )
         if authorization_gate.get("status") != "PASS" or not authorization_gate.get("allowed", False):
-            raise ValueError("source_authorization_gate_blocked:" + ",".join(
-                b for sid, blks in (authorization_gate.get("failures") or {}).items() for b in ([f"{sid}:{x}" for x in blks] if isinstance(blks, list) else [f"{sid}:{blks}"])
-            ) or "blocked")
+            failures = authorization_gate.get("failures") or {"__status__": ["blocked"]}
+            details = [
+                f"{source_id}:{reason}"
+                for source_id, reasons in failures.items()
+                for reason in (reasons if isinstance(reasons, list) else [str(reasons)])
+            ]
+            raise ValueError("tokenizer_execution_authorization_blocked:" + ",".join(details))
 
     source_gate = None
     if source_registry is not None:
@@ -332,6 +333,7 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
             "manifest_sha256": verification.get("manifest_sha256"),
             "format": verification.get("format"),
         },
+        "authorization_gate": authorization_gate,
         "source_registry_gate": source_gate,
         "source_registry_gate_status": source_gate["status"] if source_gate else "NOT_PROVIDED_TEST_FIXTURE",
         "source_registry_report": source_registry_report(source_registry) if source_registry else None,
@@ -421,6 +423,7 @@ def main(argv=None):
     build.add_argument("--out", required=True)
     build.add_argument("--vocab-size", type=int, default=8192)
     build.add_argument("--source-registry", default=None)
+    build.add_argument("--authorization-status", default=None)
     build.add_argument("--max-train-bytes", type=int, default=None)
     build.add_argument("--special-tokens", default="")
     build.add_argument("--allow-unapproved-test-fixture", action="store_true")
@@ -433,6 +436,7 @@ def main(argv=None):
         payload = build_tokenizer(
             args.manifest, args.out, vocab_size=args.vocab_size,
             source_registry=args.source_registry,
+            authorization_status=args.authorization_status,
             allow_unapproved_test_fixture=args.allow_unapproved_test_fixture,
             max_train_bytes=args.max_train_bytes,
             special_tokens=special_tokens,
