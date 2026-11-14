@@ -46,3 +46,29 @@ A hard production boundary therefore cannot be honestly claimed from a Python in
 ## Current result
 
 This is an implementation assessment, not a completed hardening change. No training, corpus ingestion, tokenizer training, evaluation, checkpoint creation, GPU operation, payment, or Hugging Face publication was performed.
+
+## Additional implementation inspection — existing container is not the boundary
+
+The current `training/native/Dockerfile` creates an unprivileged `atomic` account (UID 10001) and switches to it with `USER atomic`. This is useful container hygiene, but it does **not** meet the production boundary acceptance criteria by itself:
+
+- The image entrypoint accepts an arbitrary command and does not verify a signed owner grant.
+- The Dockerfile creates `/workspace/persistent` and `/workspace/output`, but does not enforce a host-side permission model that denies the ordinary host/repository identity access to production checkpoint storage.
+- The current container definition does not bind a grant to manifest/tokenizer/config hashes, source IDs, provider, time window, and spending cap.
+- The Python module still exposes `train_from_manifest`, `train_native`, and `_train_native_impl` to any process that can import the package.
+- The CLI's source and execution gates are not revalidated by an independent worker immediately before optimizer updates and checkpoint writes.
+
+Consequently, the existing Docker image must not be described as an isolated authorized training worker. Do not simply add a Docker environment variable or a caller-supplied flag and treat it as authorization.
+
+## Implementation order (no deployment)
+
+1. Define and review the signed grant schema and canonical serialization.
+2. Add a verifier using a maintained Ed25519 implementation; accept only a pinned public key supplied outside the repository. Never generate or store a production private key in this project.
+3. Implement a worker entrypoint that verifies grant signature, expiry, revocation state, exact source/manifest/tokenizer/config hashes, provider, time window, and maximum spend.
+4. Define host-side ownership and mount permissions so only the dedicated worker identity can write the production volume; ordinary processes must not be able to impersonate that identity.
+5. Put authorization checks at the worker's optimizer-step and checkpoint-write boundaries, not only at CLI startup.
+6. Keep the developer/test API usable only for temporary fixtures; prove that direct calls cannot write to the production destination.
+7. Add negative tests for tampering, expiry, wrong scope, wrong hashes, revoked grants, missing keys, and direct-call attempts against protected destinations.
+8. Execute the isolated tests in a controlled environment and record evidence. Do not provision a GPU or launch the worker as part of this implementation task.
+
+This sequence is deliberately not replaced by a quick in-process patch: a partial implementation would create false confidence while leaving the same bypass paths open.
+
