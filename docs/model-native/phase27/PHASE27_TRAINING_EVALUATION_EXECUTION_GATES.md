@@ -46,3 +46,22 @@ Additional review found older command-line paths that could create experimental 
 - `55b8ce47520ed30a6e793665a1c857b20334606a`: the legacy synthetic-fixture first-training runner refuses `--execute`; preflight remains available.
 
 These are entrypoint restrictions, not claims that every internal Python function is impossible to call directly. The production execution path remains the native `train_cli`, which now requires both the date/budget/owner-reference gate and the independent per-source training authorization gate.
+
+
+## Checkpoint artifact path hardening — 2026-11-14
+
+- `c3a8ce57e2a073770f590de27086be25fd1ed039`
+  - Legacy checkpoint paths are now accepted only when both payload and sidecar manifest are regular files.
+  - Missing artifacts, directories, and symlinked payload/manifest paths fail closed before checkpoint content is read.
+  - Immutable generation checkpoints retain their existing constrained relative-pointer and regular-file checks.
+- `1d0db5597570afd56f33084f212709b9030cd0b4`
+  - Added regression coverage for valid legacy regular files, symlinked payloads, symlinked manifests, directory payloads, and missing manifests.
+
+This change hardens checkpoint path resolution only. It does not add a signing key or claim cryptographic authenticity; current checkpoint authenticity remains unverified because no signing key is configured.
+
+## Current remaining boundary
+
+- The supported production CLI is protected by date/budget/reference checks plus per-source training authorization and the global shutdown.
+- Low-level Python training/checkpoint functions remain library interfaces used by isolated unit tests and internal code. They are not an authorization boundary against a caller with arbitrary Python execution in the repository environment. Their intended test/production separation remains an item for the next hardening block.
+- No Hugging Face uploader was found in the inspected native training package. Publication must remain disabled until a dedicated publisher enforces the global and per-source publication gates and validates the exact release artifacts.
+- No test has been executed in the VPS for these latest commits.
