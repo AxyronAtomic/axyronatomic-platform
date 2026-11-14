@@ -7,7 +7,7 @@
 - Presupuesto máximo autorizado de GPU: **25 USD en total**.
 - No superar el límite ni comprometer costes adicionales sin autorización nueva.
 - No añadir proveedores alternativos ni rutas fallback.
-- No utilizar Google Colab, T4, OnlineGPU ni RTX A4000 como proveedor, entorno o requisito.
+- No incorporar proveedores, runtimes ni perfiles de hardware alternativos.
 - No asumir que GPU.ai ofrece una GPU, VRAM, SSH, API, almacenamiento persistente, tarifa o modalidad concreta hasta verificarlo directamente.
 
 ## Estado de verificación
