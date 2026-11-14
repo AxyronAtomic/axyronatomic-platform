@@ -25,7 +25,11 @@ GPU provisioning, spending, checkpoint publication, or Hugging Face upload.
    performed before each optimizer update and checkpoint write.
 6. Keep credentials out of command-line arguments, logs, source control and
    image layers. The example `worker.env` must be root-owned mode 0600 and
-   contain only the exact non-secret scope values needed by the launcher.
+   contain only the non-secret scope values `ATOMIC_TRAINING_AUTHORIZATION_REFERENCE`,
+   `ATOMIC_TRAINING_BUDGET_USD`, `ATOMIC_TRAINING_GPU_HOURLY_COST`,
+   `ATOMIC_TRAINING_MAX_WALL_SECONDS` and `ATOMIC_TRAINING_CONFIRM_WINDOW`.
+   The service sets the grant/public-key paths itself; the private signing key
+   must never be present in this file.
 7. Preserve only provider-required GPU device access and runtime libraries.
    Do not expose host root, Docker socket, SSH agent, signing key, unrelated
    host paths or broad writable mounts.
