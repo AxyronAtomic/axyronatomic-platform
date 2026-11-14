@@ -1,5 +1,7 @@
 # Fase 20 — Cierre técnico, corrección TypeScript y paquete de activación
 
+> **Actualización F21:** el typecheck global pasó de **47 a 46 ocurrencias** al corregir el error propio de `apps/api`; los 46 restantes están todos en `packages/aee/src/` y quedan pendientes por el límite de seguridad. Ver `docs/model-native/phase21/PHASE21_TYPECHECK_REMEDIATION_REPORT.md`.
+
 **Modo:** `PREPARATION_ONLY_NO_EXECUTION` · **`execution_allowed=false`** · **Entrenamiento real: 0%**
 
 > Este informe separa lo demostrado de lo pendiente. No se creó ninguna autorización, precio, medición, corpus, tokenizer, checkpoint ni peso. No se contactó OnlineGPU ni se publicó nada.

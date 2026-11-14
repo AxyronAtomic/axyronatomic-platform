@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { AuthorizationService } from "@axyron/aee";
+import type { AeeWorkerTask } from "@axyron/aee-contracts";
 import {
   completeApiAeeWorkerTask,
   createApiAeeWorkerDispatchAuthorizer,
@@ -139,7 +140,7 @@ test("worker lifecycle authorization denial rolls back before changing worker st
 test("worker task authorization and durable enqueue share one PostgreSQL transaction", async () => {
   const fixture = fakePool();
   let authorizationInput: unknown;
-  const task = {
+  const task: AeeWorkerTask = {
     id: "task-01",
     type: "security.audit",
     requiredCapabilities: ["aee:security_audit"],
