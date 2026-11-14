@@ -1,0 +1,196 @@
+"""Isolated training-worker grant verifier.
+
+The worker accepts only an owner-signed Ed25519 grant. The signing private key
+must remain outside this repository and outside the GPU worker. This verifier
+is one layer of the boundary; host-side filesystem permissions and a dedicated
+OS identity are still required to prevent bypassing the launcher.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import stat
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .config import stable_json
+from .launch import build_profile
+from .tokenizer_cli import _iter_split_rows
+
+GRANT_FORMAT = "axyron-training-worker-grant-v1"
+REQUIRED_PAYLOAD_FIELDS = {
+    "format", "grant_id", "issued_at", "not_before", "expires_at",
+    "authorization_reference", "provider", "manifest_sha256",
+    "model_config_sha256", "source_ids", "budget_cap_usd",
+    "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds",
+}
+
+
+def _read_regular_file(path: str) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("grant_artifact_must_be_regular_file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            return handle.read()
+    finally:
+        os.close(fd)
+
+
+def _utc(value: str, field: str) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError(f"grant_{field}_invalid")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(f"grant_{field}_invalid") from exc
+    if parsed.tzinfo is None:
+        raise ValueError(f"grant_{field}_must_be_timezone_aware")
+    return parsed.astimezone(timezone.utc)
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _source_ids(manifest_path: str) -> list[str]:
+    ids = set()
+    for split in ("train", "validation", "test"):
+        for row in _iter_split_rows(manifest_path, split):
+            source_id = row.get("source_id") or row.get("source")
+            if isinstance(source_id, str) and source_id.strip():
+                ids.add(source_id.strip())
+    if not ids:
+        raise ValueError("worker_manifest_has_no_source_ids")
+    return sorted(ids)
+
+
+def _profile_config_digest(profile_name: str) -> str:
+    profile = build_profile(profile_name)
+    encoded = stable_json(profile.config.to_dict()).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def verify_grant(*, grant_path: str, public_key_path: str,
+                 manifest_path: str, profile_name: str, provider: str,
+                 source_ids: list[str], authorization_reference: str,
+                 budget_approved_usd: float, gpu_hourly_cost: float,
+                 max_wall_clock_seconds: float) -> dict:
+    envelope = json.loads(_read_regular_file(grant_path).decode("utf-8"))
+    if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature"}:
+        raise ValueError("worker_grant_envelope_invalid")
+    payload = envelope["payload"]
+    if not isinstance(payload, dict) or set(payload) != REQUIRED_PAYLOAD_FIELDS:
+        raise ValueError("worker_grant_payload_schema_invalid")
+    if payload["format"] != GRANT_FORMAT:
+        raise ValueError("worker_grant_format_invalid")
+
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise RuntimeError("worker_requires_cryptography_ed25519") from exc
+
+    public_key_bytes = _read_regular_file(public_key_path)
+    public_key = serialization.load_pem_public_key(public_key_bytes)
+    if not isinstance(public_key, Ed25519PublicKey):
+        raise ValueError("worker_public_key_must_be_ed25519")
+    try:
+        signature = base64.b64decode(envelope["signature"], validate=True)
+        public_key.verify(signature, stable_json(payload).encode("utf-8"))
+    except Exception as exc:
+        raise ValueError("worker_grant_signature_invalid") from exc
+
+    now = datetime.now(timezone.utc)
+    if _utc(payload["not_before"], "not_before") > now:
+        raise ValueError("worker_grant_not_yet_valid")
+    if _utc(payload["expires_at"], "expires_at") <= now:
+        raise ValueError("worker_grant_expired")
+    if _utc(payload["issued_at"], "issued_at") > now:
+        raise ValueError("worker_grant_issued_in_future")
+
+    if payload["provider"] != provider or provider != "gpuai":
+        raise ValueError("worker_grant_provider_mismatch")
+    if payload["authorization_reference"] != authorization_reference:
+        raise ValueError("worker_grant_authorization_reference_mismatch")
+    if payload["manifest_sha256"] != _sha256_file(manifest_path):
+        raise ValueError("worker_grant_manifest_digest_mismatch")
+    if payload["model_config_sha256"] != _profile_config_digest(profile_name):
+        raise ValueError("worker_grant_model_config_digest_mismatch")
+    granted_sources = payload["source_ids"]
+    if not isinstance(granted_sources, list) or granted_sources != sorted(set(granted_sources)):
+        raise ValueError("worker_grant_source_scope_invalid")
+    if granted_sources != sorted(set(source_ids)):
+        raise ValueError("worker_grant_source_scope_mismatch")
+
+    numeric = ("budget_cap_usd", "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds")
+    for field in numeric:
+        value = payload[field]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+            raise ValueError(f"worker_grant_{field}_invalid")
+    if budget_approved_usd <= 0 or budget_approved_usd > payload["budget_cap_usd"]:
+        raise ValueError("worker_grant_budget_cap_exceeded")
+    if gpu_hourly_cost <= 0 or gpu_hourly_cost > payload["gpu_hourly_cost_cap_usd"]:
+        raise ValueError("worker_grant_gpu_hourly_cost_cap_exceeded")
+    if max_wall_clock_seconds <= 0 or max_wall_clock_seconds > payload["max_wall_clock_seconds"]:
+        raise ValueError("worker_grant_wall_clock_cap_exceeded")
+    estimated_cost = gpu_hourly_cost * max_wall_clock_seconds / 3600.0
+    if estimated_cost > budget_approved_usd:
+        raise ValueError("worker_grant_estimated_cost_exceeds_approved_budget")
+
+    return {
+        "status": "PASS",
+        "grant_id": payload["grant_id"],
+        "provider": provider,
+        "manifest_sha256": payload["manifest_sha256"],
+        "model_config_sha256": payload["model_config_sha256"],
+        "source_ids": granted_sources,
+        "estimated_max_cost_usd": round(estimated_cost, 6),
+        "expires_at": payload["expires_at"],
+    }
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(prog="atomic-training-worker")
+    parser.add_argument("--grant", required=True)
+    parser.add_argument("--public-key", required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--profile", required=True)
+    parser.add_argument("--provider", choices=("gpuai",), required=True)
+    parser.add_argument("--authorization-reference", required=True)
+    parser.add_argument("--budget-approved-usd", type=float, required=True)
+    parser.add_argument("--gpu-hourly-cost", type=float, required=True)
+    parser.add_argument("--max-wall-clock-seconds", type=float, required=True)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        raise SystemExit("worker_training_command_required")
+    ids = _source_ids(args.manifest)
+    report = verify_grant(
+        grant_path=args.grant, public_key_path=args.public_key,
+        manifest_path=args.manifest, profile_name=args.profile,
+        provider=args.provider, source_ids=ids,
+        authorization_reference=args.authorization_reference,
+        budget_approved_usd=args.budget_approved_usd,
+        gpu_hourly_cost=args.gpu_hourly_cost,
+        max_wall_clock_seconds=args.max_wall_clock_seconds,
+    )
+    print(json.dumps({"worker_grant": report}, sort_keys=True), flush=True)
+    completed = subprocess.run(command, check=False)
+    return int(completed.returncode)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
