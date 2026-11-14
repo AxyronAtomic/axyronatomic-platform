@@ -9,7 +9,7 @@
 - Do not hardcode VPS paths, IPs or ports; use portable configuration.
 - Do not provision an instance, deposit funds, create paid storage or incur charges without explicit authorization.
 - Do not exceed 25 USD total.
-- Do not use Colab, T4, OnlineGPU or RTX A4000.
+- Do not add legacy provider paths or unverified hardware profiles.
 - Verify the exact GPU.ai hardware, VRAM, connection method, storage and all tariffs before planning an execution.
 - Use persistent storage for manifests, tokenizer, checkpoints and evidence; verify SHA-256.
 - Keep secrets outside Git and notebook outputs.
