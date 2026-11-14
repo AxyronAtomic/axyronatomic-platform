@@ -1608,7 +1608,39 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 if health is not None:
                     health.observe_grad_norm(step, grad_norm)
                 if authorization_revalidator is not None:
-                    authorization_revalidator()
+                    try:
+                        authorization_revalidator()
+                        optimizer_authorization_status = {
+                            "ok": True, "rank": int(distributed_state.rank)
+                        }
+                    except Exception as authorization_error:
+                        optimizer_authorization_status = {
+                            "ok": False,
+                            "rank": int(distributed_state.rank),
+                            "error": f"{type(authorization_error).__name__}:{authorization_error}",
+                        }
+                    if distributed_state.is_distributed:
+                        optimizer_authorization_statuses = all_gather_objects(
+                            optimizer_authorization_status
+                        )
+                        optimizer_authorization_failures = [
+                            item for item in optimizer_authorization_statuses
+                            if not item.get("ok")
+                        ]
+                    else:
+                        optimizer_authorization_failures = (
+                            [] if optimizer_authorization_status["ok"]
+                            else [optimizer_authorization_status]
+                        )
+                    if optimizer_authorization_failures:
+                        failed_ranks = ",".join(
+                            str(item.get("rank"))
+                            for item in optimizer_authorization_failures
+                        )
+                        raise RuntimeError(
+                            "optimizer_authorization_revalidation_failed:"
+                            f"ranks={failed_ranks}"
+                        )
                 if scaler is not None:
                     scaler.step(optimizer)
                     scaler.update()
