@@ -123,7 +123,9 @@ class StreamingTrainingTests(unittest.TestCase):
         out = os.path.join(self.td.name, "grant-denied")
         def deny():
             raise PermissionError("signed_grant_revoked")
-        with self.assertRaisesRegex(PermissionError, "signed_grant_revoked"):
+        # The training loop wraps a local authorization failure in a
+        # stable fail-closed runtime error before any optimizer step.
+        with self.assertRaisesRegex(RuntimeError, "optimizer_authorization_revalidation_failed"):
             train_from_manifest(
                 self.manifest_path, output_dir=out, config=_config(len(tokenizer)),
                 tokenizer_path=tokenizer_path, streaming=True, steps=1, batch_size=2,
