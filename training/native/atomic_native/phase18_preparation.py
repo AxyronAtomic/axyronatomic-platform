@@ -219,14 +219,14 @@ def verify_storage_preconditions(
     return info
 
 
-def compute_cost_state(*, onlinegpu_real_price_confirmed: bool, price_per_hour: Any = None, estimated_hours: Any = None, authorized_budget: Any = None, spent_so_far: float = 0.0) -> dict[str, Any]:
+def compute_cost_state(*, gpuai_real_price_confirmed: bool, price_per_hour: Any = None, estimated_hours: Any = None, authorized_budget: Any = None, spent_so_far: float = 0.0) -> dict[str, Any]:
     blockers = []
     measurement_class = "UNKNOWN"
     estimated_cost = None
     remaining = None
     stop_required = False
-    if not onlinegpu_real_price_confirmed or price_per_hour in (None, "", False):
-        blockers.append("onlinegpu_real_price_not_confirmed")
+    if not gpuai_real_price_confirmed or price_per_hour in (None, "", False):
+        blockers.append("gpuai_real_price_not_confirmed")
         blockers.append("acquisition_blocked_cost_unknown")
         measurement_class = "UNKNOWN"
     else:
@@ -256,7 +256,7 @@ def compute_cost_state(*, onlinegpu_real_price_confirmed: bool, price_per_hour: 
     return {
         "ok": not blockers,
         "measurement_class": measurement_class,
-        "onlinegpu_real_price_confirmed": bool(onlinegpu_real_price_confirmed),
+        "gpuai_real_price_confirmed": bool(gpuai_real_price_confirmed),
         "estimated_cost": estimated_cost,
         "authorized_budget": authorized_budget,
         "spent_so_far": spent_so_far,
@@ -320,7 +320,7 @@ def build_phase18_readiness(repo_root: str | Path = ".", registry=None, *, today
     p_report = build_portability_report(root)
     gsm = validate_gsm8k_test_isolation_strict(root)
     pv = check_persistent_volume(paths.persistent_volume, require_verified=True, require_mount=True)
-    cost = compute_cost_state(onlinegpu_real_price_confirmed=False, authorized_budget=None)
+    cost = compute_cost_state(gpuai_real_price_confirmed=False, authorized_budget=None)
     f17 = integrated_readiness_assessment(root, reg, today=today)
     matrix = f17.get("gate_dependency_matrix") or {}
     source_prot = f17.get("source_protection") or {}
@@ -340,7 +340,7 @@ def build_phase18_readiness(repo_root: str | Path = ".", registry=None, *, today
     def _valid_budget() -> bool:
         for rec in reg.get_valid("budget_approval", today=today):
             payload = rec.get("payload") or {}
-            if validate_budget_evidence(payload).get("valid") and payload.get("real_price_confirmed_by_onlinegpu") is True:
+            if validate_budget_evidence(payload).get("valid") and payload.get("real_price_confirmed_by_gpuai") is True:
                 return True
         return False
 
@@ -406,10 +406,10 @@ def build_phase18_readiness(repo_root: str | Path = ".", registry=None, *, today
             "weight": 5, "ok": _executed_build("tokenizer_integrity", "tokenizer_built"),
         },
         # Operational availability (25): owner/provider evidence still missing.
-        "ops_budget_and_real_onlinegpu_price": {
+        "ops_budget_and_real_gpuai_price": {
             "weight": 8, "ok": _valid_budget(),
         },
-        "ops_hardware_onlinegpu_identity": {
+        "ops_hardware_gpuai_identity": {
             "weight": 6, "ok": _valid_hardware("hardware_evidence"),
         },
         "ops_real_preflight": {
