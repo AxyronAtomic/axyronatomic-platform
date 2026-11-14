@@ -21,6 +21,8 @@ from pathlib import Path
 
 from .distributed_train import DistributedConfig, environment_summary
 from .execution_gate import evaluate_training_gate
+from .source_authorization import operation_gate_status
+from .tokenizer_cli import _iter_split_rows
 from .launch import build_profile, run_preflight, launch_plan
 from .run_metadata import (
     acquire_run_lock,
@@ -52,6 +54,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--provider", choices=("onlinegpu",), default="onlinegpu",
                         help="Exclusive target provider; first real training uses OnlineGPU")
+    parser.add_argument("--authorization-status", default="data/domain/reviews/owner_decisions/source_authorization_status.json",
+                        help="Independent owner authorization state for sensitive operations")
     parser.add_argument("--source-registry", default="data/domain/sources.registry.json",
                         help="Owner-approved source registry required for real training")
     parser.add_argument("--tokenizer", default=None)
@@ -177,6 +181,30 @@ def main(argv=None):
         raise SystemExit("preflight_failed:real_gpu_execution_not_verifiable_for_cuda_device")
     if training_gate["status"] != "PASS":
         raise SystemExit("training_authorization_failed:" + ",".join(training_gate["blockers"]))
+
+    # A CLI reference and a valid GPU budget are not source-owner permission.
+    # Require an independent per-source training grant immediately before the
+    # only code path that can create checkpoints or update model weights.
+    try:
+        training_source_ids = sorted({
+            str(row.get("source_id") or row.get("source"))
+            for row in _iter_split_rows(args.manifest, "train")
+            if isinstance(row.get("source_id") or row.get("source"), str)
+            and (row.get("source_id") or row.get("source"))
+        })
+    except Exception as exc:
+        raise SystemExit(f"training_source_authorization_manifest_unreadable:{type(exc).__name__}:{exc}") from exc
+    source_execution_gate = operation_gate_status(
+        args.authorization_status, "training", training_source_ids
+    )
+    if source_execution_gate.get("status") != "PASS" or source_execution_gate.get("allowed") is not True:
+        failures = source_execution_gate.get("failures") or {"__status__": ["blocked"]}
+        details = [
+            f"{source_id}:{reason}"
+            for source_id, reasons in failures.items()
+            for reason in (reasons if isinstance(reasons, list) else [str(reasons)])
+        ]
+        raise SystemExit("training_source_execution_authorization_blocked:" + ",".join(details))
     enabled = strategy != "none" and args.world_size > 1
     dconfig = DistributedConfig(
         enabled=enabled, strategy=strategy, backend=args.backend,
