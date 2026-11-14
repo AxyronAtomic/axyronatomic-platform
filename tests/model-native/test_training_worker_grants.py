@@ -25,7 +25,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
                 "format", "grant_id", "issued_at", "not_before", "expires_at",
                 "authorization_reference", "provider", "training_window",
                 "manifest_sha256", "source_registry_sha256", "authorization_status_sha256",
-                "model_config_sha256", "training_plan_sha256", "tokenizer_sha256", "source_ids", "budget_cap_usd",
+                "model_config_sha256", "training_plan_sha256", "tokenizer_sha256",
+                "tokenizer_sidecar_sha256", "source_ids", "budget_cap_usd",
                 "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds",
             },
         )
