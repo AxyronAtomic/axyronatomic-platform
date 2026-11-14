@@ -154,7 +154,7 @@ def _training_document_gate(manifest_path: str, registry_path: str | None) -> di
         for split in ("train", "validation", "test"):
             for row in _iter_split_rows(manifest_path, split):
                 gate["documents_checked"] += 1
-                source_id = row.get("source")
+                source_id = row.get("source_id") or row.get("source")
                 if source_id and source_id not in gate["source_ids"]:
                     gate["source_ids"].append(str(source_id))
                 if split == "train":
@@ -247,9 +247,9 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
     authorization_gate = None
     if not fixture_mode:
         req_sources = sorted({
-            str(row.get("source"))
+            str(row.get("source_id") or row.get("source"))
             for row in _iter_split_rows(manifest_path, "train")
-            if isinstance(row.get("source"), str) and row.get("source")
+            if isinstance(row.get("source_id") or row.get("source"), str) and (row.get("source_id") or row.get("source"))
         })
         authorization_gate = operation_gate_status(
             authorization_status, "tokenizer", req_sources
