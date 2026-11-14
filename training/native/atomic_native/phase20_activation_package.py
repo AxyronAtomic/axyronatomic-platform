@@ -713,7 +713,7 @@ def render_activation_package_markdown(pkg: dict[str, Any]) -> str:
 
     lines += [
         "## Condiciones de ejecución",
-        f"- Fecha mínima: **{pkg['source_of_truth']['min_training_date']}**.",
+        "- Sin fecha mínima fija: se aplican los gates técnicos y autorizaciones independientes.",
         f"- Proveedor permitido: **{pkg['source_of_truth']['provider_allowed']}** exclusivamente.",
         f"- Config canónica: `{pkg['source_of_truth']['canonical_config_sha256']}`.",
         f"- GSM8K test aislado: `{pkg['source_of_truth']['gsm8k_test_sha256']}` ({pkg['source_of_truth']['gsm8k_test_records']} registros).",
