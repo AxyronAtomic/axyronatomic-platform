@@ -9,6 +9,7 @@ from atomic_native.source_authorization import (
     STATUS_FORMAT,
     assert_incorporation_allowed,
     incorporation_gate_status,
+    operation_gate_status,
     report,
     set_state,
     source_blockers,
@@ -101,3 +102,57 @@ def test_set_state_enforces_known_hard_block(tmp_path):
     saved = json.loads(p.read_text())['sources']['pysecpatch-72k']
     assert saved['hard_block'] is True
     assert saved['incorporation_authorized'] is False
+
+
+
+def test_ingestion_gate_requires_separate_explicit_permission(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+    )
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert gate["allowed"] is False
+    assert "missing_explicit_permission:ingestion_execution_authorized" in gate["failures"]["cisa-kev"]
+
+
+def test_ingestion_gate_requires_independent_reference(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference=None,
+    )
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert "missing_authorization_reference:ingestion_execution_authorization_reference" in gate["failures"]["cisa-kev"]
+
+
+def test_ingestion_gate_accepts_only_explicit_separate_grant(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference="record:ingestion-grant-cisa-2026",
+    )
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "PASS"
+    assert gate["allowed"] is True
