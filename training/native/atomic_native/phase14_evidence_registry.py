@@ -147,6 +147,8 @@ def validate_evidence_record(record: dict[str, Any], *, today: date | None = Non
             blockers.append("fabricated_provenance_forbidden")
         if not isinstance(prov.get("source"), str) or not prov.get("source"):
             blockers.append("provenance_source_missing")
+        if not isinstance(prov.get("method"), str) or not prov.get("method"):
+            blockers.append("provenance_method_missing")
     ch = record.get("content_hash")
     if not isinstance(ch, str) or len(ch) < 32:
         blockers.append("missing_content_hash")
@@ -156,8 +158,19 @@ def validate_evidence_record(record: dict[str, Any], *, today: date | None = Non
         if expected != ch:
             blockers.append("content_hash_mismatch")
     # revocation/expiry
-    rev = record.get("revocation") or {}
-    revoked = rev.get("revoked") is True
+    rev = record.get("revocation")
+    if not isinstance(rev, dict) or "revoked" not in rev or not isinstance(rev.get("revoked"), bool):
+        blockers.append("revocation_state_missing_or_invalid")
+        revoked = True  # fail-closed
+    else:
+        revoked = rev.get("revoked") is True
+    if revoked:
+        reason = rev.get("reason") if isinstance(rev, dict) else None
+        rdate = rev.get("revoked_at") if isinstance(rev, dict) else None
+        if not isinstance(reason, str) or len(reason.strip()) < 3:
+            blockers.append("revocation_reason_missing_or_invalid")
+        if not _is_iso_date_like(rdate):
+            blockers.append("revocation_date_missing_or_invalid")
     if revoked:
         blockers.append("evidence_revoked")
     expires = _parse_date(record.get("expires_at"))
@@ -171,33 +184,76 @@ class EvidenceRegistry:
     def __init__(self, root: str | Path = "."):
         self.root = Path(root)
         self.records: dict[str, dict[str, Any]] = {}
+        self.blocked_records: dict[str, dict[str, Any]] = {}
         self.audit: list[dict[str, Any]] = []
 
     def _log(self, action: str, evidence_id: str | None, status: str, details: dict[str, Any] | None = None):
         self.audit.append({"timestamp": _now_iso(), "action": action, "evidence_id": evidence_id, "status": status, "details": details or {}})
 
-    def register(self, record: dict[str, Any], *, today: date | None = None) -> dict[str, Any]:
+    @staticmethod
+    def _validate_audit_entries(entries: Any) -> tuple[list[dict[str, Any]], list[str]]:
+        blockers = []
+        if entries is None:
+            return [], []
+        if not isinstance(entries, list):
+            return [], ["audit_not_a_list"]
+        out = []
+        for i, e in enumerate(entries):
+            if not isinstance(e, dict):
+                blockers.append(f"audit_entry_invalid:{i}")
+                continue
+            if not isinstance(e.get("action"), str) or not e.get("action"):
+                blockers.append(f"audit_action_missing:{i}")
+            if not isinstance(e.get("status"), str) or not e.get("status"):
+                blockers.append(f"audit_status_missing:{i}")
+            if not _is_iso_date_like(e.get("timestamp")):
+                blockers.append(f"audit_timestamp_missing_or_invalid:{i}")
+            out.append(e)
+        return out, blockers
+
+    def register(self, record: dict[str, Any], *, today: date | None = None, allow_replace_revoked: bool = False) -> dict[str, Any]:
         # never activates operations
-        v = validate_evidence_record(record, today=today)
         rid = record.get("evidence_id") if isinstance(record, dict) else None
+        v = validate_evidence_record(record, today=today)
+        if rid in self.records or rid in self.blocked_records:
+            existing = self.records.get(rid) or self.blocked_records.get(rid)
+            # allow only explicit revocation-state update preserving traceability; never silent overwrite
+            existing_revoked = isinstance(existing, dict) and (existing.get("revocation") or {}).get("revoked") is True
+            incoming_revoked = isinstance(record, dict) and (record.get("revocation") or {}).get("revoked") is True
+            if not (allow_replace_revoked and incoming_revoked and v["status"] != "BLOCKED"):
+                v = {**v, "valid": False, "status": "BLOCKED", "blockers": sorted(set((v.get("blockers") or []) + ["duplicate_evidence_id"]))}
         if v["valid"]:
             self.records[rid] = record
+            self.blocked_records.pop(rid, None)
+        else:
+            if isinstance(record, dict) and rid:
+                self.blocked_records[rid] = record
         self._log("register", rid, v["status"], {"blockers": v["blockers"], "type": record.get("evidence_type") if isinstance(record, dict) else None})
         return {**v, "registered": v["valid"], "execution_allowed": False}
 
     def revoke(self, evidence_id: str, reason: str, revoked_at: str | None = None) -> dict[str, Any]:
-        rec = self.records.get(evidence_id)
+        rec = self.records.get(evidence_id) or self.blocked_records.get(evidence_id)
         if not rec:
             self._log("revoke", evidence_id, "BLOCKED", {"reason": "not_found"})
             return {"ok": False, "blockers": ["evidence_not_found"]}
-        rec["revocation"] = {"revoked": True, "reason": reason, "revoked_at": revoked_at or _now_iso()}
+        if not isinstance(reason, str) or len(reason.strip()) < 3:
+            self._log("revoke", evidence_id, "BLOCKED", {"reason": "invalid_reason"})
+            return {"ok": False, "blockers": ["revocation_reason_missing_or_invalid"]}
+        rdate = revoked_at or _now_iso()
+        if not _is_iso_date_like(rdate):
+            self._log("revoke", evidence_id, "BLOCKED", {"reason": "invalid_date"})
+            return {"ok": False, "blockers": ["revocation_date_missing_or_invalid"]}
+        rec["revocation"] = {"revoked": True, "reason": reason, "revoked_at": rdate}
         rec["status"] = "REVOKED"
-        self._log("revoke", evidence_id, "REVOKED", {"reason": reason})
-        return {"ok": True, "status": "REVOKED"}
+        # keep in blocked store so it never becomes valid via stale state
+        self.blocked_records[evidence_id] = rec
+        self.records.pop(evidence_id, None)
+        self._log("revoke", evidence_id, "REVOKED", {"reason": reason, "revoked_at": rdate})
+        return {"ok": True, "status": "REVOKED", "execution_allowed": False}
 
     def get_valid(self, evidence_type: str | None = None, operation: str | None = None, today: date | None = None) -> list[dict[str, Any]]:
         out = []
-        for r in self.records.values():
+        for r in list(self.records.values()):
             v = validate_evidence_record(r, today=today)
             if not v["valid"]:
                 continue
@@ -209,28 +265,94 @@ class EvidenceRegistry:
         return out
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "format": REGISTRY_FORMAT,
             "generated_at": _now_iso(),
             "execution_allowed": False,
-            "records": list(self.records.values()),
+            "records": list(self.records.values()) + [r for rid, r in self.blocked_records.items() if rid not in self.records],
             "audit": self.audit,
         }
+        body = {"format": data["format"], "records": data["records"], "audit": data["audit"], "execution_allowed": False}
+        data["integrity_sha256"] = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        return data
+
+    def save(self, path: str | Path) -> dict[str, Any]:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = self.to_dict()
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # verify before replace
+        loaded = json.loads(tmp.read_text(encoding="utf-8"))
+        expected = loaded.get("integrity_sha256")
+        body = {"format": loaded.get("format"), "records": loaded.get("records"), "audit": loaded.get("audit"), "execution_allowed": loaded.get("execution_allowed")}
+        actual = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        if expected != actual:
+            raise ValueError("registry_integrity_verification_failed_before_commit")
+        tmp.replace(path)
+        return {"path": str(path), "integrity_sha256": actual, "execution_allowed": False}
+
+    @classmethod
+    def load(cls, path: str | Path, root: str | Path = ".") -> "EvidenceRegistry":
+        path = Path(path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        reg = cls.from_dict(data, root=root)
+        return reg
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], root: str | Path = ".") -> "EvidenceRegistry":
         reg = cls(root=root)
-        if isinstance(data, dict):
-            for rec in data.get("records") or []:
-                if isinstance(rec, dict) and rec.get("evidence_id"):
-                    reg.records[rec["evidence_id"]] = rec
-            reg.audit = list(data.get("audit") or [])
+        if not isinstance(data, dict):
+            reg._log("load", None, "BLOCKED", {"blockers": ["registry_not_object"]})
+            return reg
+        if data.get("format") != REGISTRY_FORMAT:
+            reg._log("load", None, "BLOCKED", {"blockers": ["registry_format_invalid"]})
+        audit_entries, audit_blockers = cls._validate_audit_entries(data.get("audit"))
+        reg.audit = audit_entries
+        if audit_blockers:
+            reg._log("load", None, "BLOCKED", {"blockers": audit_blockers})
+        # integrity check if provided
+        expected_integrity = data.get("integrity_sha256")
+        if isinstance(expected_integrity, str):
+            body = {"format": data.get("format"), "records": data.get("records"), "audit": data.get("audit"), "execution_allowed": data.get("execution_allowed")}
+            actual = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+            if actual != expected_integrity:
+                reg._log("load", None, "BLOCKED", {"blockers": ["registry_integrity_sha256_mismatch"]})
+        records = data.get("records")
+        if records is None:
+            records = []
+        if not isinstance(records, list):
+            reg._log("load", None, "BLOCKED", {"blockers": ["records_not_a_list"]})
+            records = []
+        seen = set()
+        for rec in records:
+            if not isinstance(rec, dict):
+                reg._log("load", None, "BLOCKED", {"blockers": ["record_not_object"]})
+                continue
+            rid = rec.get("evidence_id")
+            if rid in seen:
+                reg.blocked_records[rid or f"dup-{len(reg.blocked_records)}"] = rec
+                reg._log("load", rid, "BLOCKED", {"blockers": ["duplicate_evidence_id"]})
+                continue
+            seen.add(rid)
+            v = validate_evidence_record(rec)
+            if v["valid"]:
+                reg.records[rid] = rec
+            else:
+                reg.blocked_records[rid] = rec
+                reg._log("load", rid, v["status"], {"blockers": v["blockers"]})
         return reg
 
 
-def validate_owner_authorization_evidence(payload: dict[str, Any]) -> dict[str, Any]:
+def _is_iso_date_like(value: Any) -> bool:
+    return _parse_date(value) is not None
+
+
+def validate_owner_authorization_evidence(payload: dict[str, Any], provenance: dict[str, Any] | None = None) -> dict[str, Any]:
     """Validate explicit owner authorization evidence; never creates owner approval."""
     blockers = []
+    if not isinstance(payload, dict):
+        return {"valid": False, "blockers": ["payload_missing_or_invalid"]}
     if payload.get("owner_decision_explicit") is not True:
         blockers.append("owner_decision_not_explicit")
     if payload.get("technical_approval_promoted") is True:
@@ -239,15 +361,39 @@ def validate_owner_authorization_evidence(payload: dict[str, Any]) -> dict[str, 
         blockers.append("authorization_inheritance_forbidden")
     if not isinstance(payload.get("authorization_id"), str) or len(payload["authorization_id"].strip()) < 4:
         blockers.append("authorization_id_missing")
-    if not isinstance(payload.get("authorized_operation"), str):
+    if not isinstance(payload.get("authorized_operation"), str) or not payload["authorized_operation"].strip():
         blockers.append("authorized_operation_missing")
     if not isinstance(payload.get("scope_exact"), str) or len(payload["scope_exact"].strip()) < 3:
         blockers.append("scope_exact_missing")
-    if payload.get("revoked") is True:
-        blockers.append("authorization_revoked")
-    status = payload.get("revocation_or_validity") or ("revoked" if payload.get("revoked") else "valid")
-    if status not in ("valid", "vigente", "revoked"):
+    # explicit, verifiable status required (no defaulting)
+    if "revocation_or_validity" not in payload:
         blockers.append("revocation_or_validity_missing")
+    status = payload.get("revocation_or_validity")
+    if status not in ("valid", "vigente", "revoked"):
+        blockers.append("revocation_or_validity_ambiguous_or_invalid")
+    # date required and verifiable
+    auth_date = payload.get("issued_at") or payload.get("date")
+    if not _is_iso_date_like(auth_date):
+        blockers.append("authorization_date_missing_or_invalid")
+    # provenance required and verifiable
+    prov = provenance or payload.get("provenance") or {}
+    if not isinstance(prov, dict) or not prov:
+        blockers.append("provenance_missing")
+    else:
+        if prov.get("fabricated") is True:
+            blockers.append("fabricated_provenance_forbidden")
+        if not isinstance(prov.get("source"), str) or not prov.get("source").strip():
+            blockers.append("provenance_source_missing")
+        if not isinstance(prov.get("method"), str) or not prov.get("method").strip():
+            blockers.append("provenance_method_missing")
+    # revocation/expiry semantics
+    revoked_flag = payload.get("revoked") is True
+    if revoked_flag or status == "revoked":
+        blockers.append("authorization_revoked")
+        if revoked_flag and status == "valid":
+            blockers.append("revocation_state_inconsistent")
+    if payload.get("expired") is True:
+        blockers.append("authorization_expired")
     if payload.get("revocable") is not True:
         blockers.append("revocable_flag_missing")
     return {"valid": len(blockers) == 0, "blockers": blockers}
@@ -304,19 +450,75 @@ def validate_hardware_evidence(payload: dict[str, Any], *, require_real_measurem
     return {"valid": len(blockers) == 0, "blockers": blockers, "measurement_class": cls}
 
 
-def validate_corpus_tokenizer_evidence(payload: dict[str, Any], root: str | Path = ".") -> dict[str, Any]:
+def _build_operation_authorized(root: Path, operation: str) -> bool:
+    auth = root / "data/domain/reviews/owner_decisions/source_authorization_status.json"
+    try:
+        obj = json.loads(auth.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    # explicit independent corpus/tokenizer build authorization must be declared here
+    op = (obj.get("build_authorizations") or {}).get(operation) or {}
+    return op.get("authorized") is True and op.get("revoked") is not True and isinstance(op.get("reference"), str) and len(op.get("reference", "")) >= 4 and isinstance(op.get("scope"), str)
+
+
+def validate_corpus_tokenizer_evidence(payload: dict[str, Any], root: str | Path = ".", *, evidence_type: str | None = None) -> dict[str, Any]:
     root = Path(root)
     blockers = []
-    # must not claim build/download/transform executed
-    if payload.get("downloaded_or_incorporated") is True or payload.get("corpus_built") is True or payload.get("tokenizer_built") is True:
-        blockers.append("corpus_or_tokenizer_execution_not_allowed_in_phase14")
-    # canonical ByteBPE 8192
-    if payload.get("tokenizer_algorithm") not in (None, "ByteBPE"):
-        blockers.append("tokenizer_algorithm_not_canonical")
-    if payload.get("tokenizer_vocab_size") not in (None, 8192):
-        blockers.append("tokenizer_vocab_not_canonical_8192")
-    if payload.get("tokenizer_train_only") is False:
-        blockers.append("tokenizer_must_be_train_only")
+    if not isinstance(payload, dict):
+        return {"valid": False, "blockers": ["payload_missing_or_invalid"]}
+    stage = payload.get("evidence_stage") or ("preparation_no_execution" if (payload.get("corpus_built") is not True and payload.get("tokenizer_built") is not True) else "executed_build")
+    if stage not in ("preparation_no_execution", "future_build_authorized", "executed_build_verified"):
+        blockers.append("evidence_stage_invalid")
+
+    corpus_built = payload.get("corpus_built") is True
+    tokenizer_built = payload.get("tokenizer_built") is True
+    if payload.get("downloaded_or_incorporated") is True and stage == "preparation_no_execution":
+        blockers.append("download_or_incorporation_not_allowed_in_preparation")
+
+    # construction future/executed requires explicit independent authorization and verifiable integrity
+    if stage in ("future_build_authorized", "executed_build_verified") or corpus_built or tokenizer_built:
+        op = "corpus_build" if (evidence_type == "corpus_integrity" or corpus_built) else "tokenizer_build"
+        if not _build_operation_authorized(root, op):
+            blockers.append(f"independent_{op}_authorization_missing")
+        if not isinstance(payload.get("authorization_reference"), str) or len(payload.get("authorization_reference", "").strip()) < 4:
+            blockers.append("build_authorization_reference_missing")
+        if not isinstance(payload.get("scope"), str) or len(payload.get("scope", "").strip()) < 3:
+            blockers.append("build_scope_missing")
+        prov = payload.get("build_provenance") or payload.get("provenance")
+        if not isinstance(prov, dict) or prov.get("fabricated") is True or not prov.get("source"):
+            blockers.append("build_provenance_missing_or_invalid")
+        hashes = payload.get("artifact_hashes") or payload.get("hash_checks") or []
+        if not isinstance(hashes, list) or len(hashes) == 0:
+            blockers.append("build_integrity_hashes_missing")
+        else:
+            for h in hashes:
+                if not isinstance(h, dict) or not isinstance(h.get("path"), str) or not isinstance(h.get("sha256"), str) or len(h.get("sha256", "")) < 32:
+                    blockers.append("build_integrity_hash_invalid")
+    if stage == "executed_build_verified":
+        if not (corpus_built or tokenizer_built):
+            blockers.append("executed_build_flag_missing")
+        if payload.get("integrity_verified") is not True:
+            blockers.append("executed_build_integrity_not_verified")
+
+    # canonical ByteBPE 8192 train-only
+    tok_algo = payload.get("tokenizer_algorithm")
+    tok_vocab = payload.get("tokenizer_vocab_size")
+    tok_train_only = payload.get("tokenizer_train_only")
+    if stage == "preparation_no_execution":
+        if tok_algo not in (None, "ByteBPE"):
+            blockers.append("tokenizer_algorithm_not_canonical")
+        if tok_vocab not in (None, 8192):
+            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_train_only is False:
+            blockers.append("tokenizer_must_be_train_only")
+    else:
+        if tok_algo != "ByteBPE":
+            blockers.append("tokenizer_algorithm_not_canonical_bytebpe")
+        if tok_vocab != 8192:
+            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_train_only is not True:
+            blockers.append("tokenizer_must_be_train_only")
+
     # GSM8K isolation
     iso = check_gsm8k_test_isolation(payload.get("isolation_inputs") or {})
     if not iso["isolated"]:
@@ -328,21 +530,23 @@ def validate_corpus_tokenizer_evidence(payload: dict[str, Any], root: str | Path
         fv = files.get(sid, {})
         if not (fv.get("all_present") and fv.get("all_hashes_match")):
             blockers.append(f"source_integrity_failed:{sid}")
-    # explicit hash checks if provided
+    # explicit hash checks against known authorized snapshots when provided
     expected_hashes = {}
     for sid, info in AUTHORIZED_SOURCES.items():
         for f in info["files"]:
             expected_hashes[f["path"]] = f["sha256"]
     for item in (payload.get("hash_checks") or []):
-        path = item.get("path")
+        if not isinstance(item, dict):
+            continue
+        pathv = item.get("path")
         sha = item.get("sha256")
-        if path in expected_hashes and sha and sha != expected_hashes[path]:
-            blockers.append(f"hash_mismatch:{path}")
+        if pathv in expected_hashes and sha and sha != expected_hashes[pathv]:
+            blockers.append(f"hash_mismatch:{pathv}")
     # GSM8K test must remain isolated (1319)
     test_info = next(f for f in AUTHORIZED_SOURCES["openai-gsm8k"]["files"] if f["role"] == "test_eval_isolated")
     if payload.get("gsm8k_test_records") not in (None, test_info["records"], GSM8K_TEST_RECORDS):
         blockers.append("gsm8k_test_record_count_mismatch")
-    return {"valid": len(blockers) == 0, "blockers": blockers, "phase11_files_verified": files, "gsm8k_isolation": iso}
+    return {"valid": len(blockers) == 0, "blockers": sorted(set(blockers)), "phase11_files_verified": files, "gsm8k_isolation": iso, "evidence_stage": stage}
 
 
 def evaluate_evidence_for_phase13(registry: EvidenceRegistry, *, today: date | None = None) -> dict[str, Any]:
@@ -376,22 +580,22 @@ def evaluate_evidence_for_phase13(registry: EvidenceRegistry, *, today: date | N
     all_pf = [r for r in registry.records.values() if r.get("evidence_type") == "preflight_real"]
     if all_pf and not registry.get_valid("preflight_real", today=today):
         findings["preflight"].append("no_valid_real_preflight_evidence")
-    # authorizations
-    for rec in registry.records.values():
+    # authorizations (consider all records, not just nominally valid ones)
+    for rec in list(registry.records.values()) + list(getattr(registry, "blocked_records", {}).values()):
         if rec.get("evidence_type") == "owner_authorization":
             vrec = validate_evidence_record(rec, today=today)
             if not vrec["valid"]:
                 findings["authorizations"].extend([f"{rec.get('evidence_id')}:{b}" for b in vrec["blockers"]])
-            va = validate_owner_authorization_evidence(rec.get("payload") or {})
+            va = validate_owner_authorization_evidence(rec.get("payload") or {}, rec.get("provenance"))
             if not va["valid"]:
                 findings["authorizations"].extend([f"{rec.get('evidence_id')}:{b}" for b in va["blockers"]])
     # corpus/tokenizer
-    for rec in registry.records.values():
+    for rec in list(registry.records.values()) + list(getattr(registry, "blocked_records", {}).values()):
         if rec.get("evidence_type") in ("corpus_integrity", "tokenizer_integrity"):
             vrec = validate_evidence_record(rec, today=today)
             if not vrec["valid"]:
                 findings["corpus_tokenizer"].extend([f"{rec.get('evidence_id')}:{b}" for b in vrec["blockers"]])
-            vc = validate_corpus_tokenizer_evidence(rec.get("payload") or {}, root=registry.root)
+            vc = validate_corpus_tokenizer_evidence(rec.get("payload") or {}, root=registry.root, evidence_type=rec.get("evidence_type"))
             if not vc["valid"]:
                 findings["corpus_tokenizer"].extend([f"{rec.get('evidence_id')}:{b}" for b in vc["blockers"]])
             if not vc.get("gsm8k_isolation", {}).get("isolated", True):
@@ -468,14 +672,34 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "phase13_launch_protocol_gates_prepared": (root / "docs/model-native/phase13/PHASE13_LAUNCH_GATES.json").exists(),
         "phase14_evidence_registry_prepared": True,
     }
+    def _count_owner_valid():
+        n = 0
+        for r in registry.get_valid("owner_authorization"):
+            va = validate_owner_authorization_evidence(r.get("payload") or {}, r.get("provenance"))
+            if va["valid"]:
+                n += 1
+        return n
+    def _count_budget_valid():
+        n = 0
+        for r in registry.get_valid("budget_approval"):
+            if validate_budget_evidence(r.get("payload") or {})["valid"]:
+                n += 1
+        return n
+    def _count_hw_valid_real(etype):
+        n = 0
+        for r in registry.get_valid(etype):
+            if validate_hardware_evidence(r.get("payload") or {}, require_real_measurement=True)["valid"]:
+                n += 1
+        return n
+
     evidence_available = {
         "source_snapshots_hashes": p11.get("file_verification"),
         "canonical_config_hash": ev_eval.get("canonical_config_sha256"),
         "phase13_baseline_gates": "available",
-        "owner_authorizations_valid": len(registry.get_valid("owner_authorization")),
-        "budget_valid": len(registry.get_valid("budget_approval")),
-        "hardware_real_valid": len(registry.get_valid("hardware_evidence")),
-        "preflight_real_valid": len(registry.get_valid("preflight_real")),
+        "owner_authorizations_valid": _count_owner_valid(),
+        "budget_valid": _count_budget_valid(),
+        "hardware_real_valid": _count_hw_valid_real("hardware_evidence"),
+        "preflight_real_valid": _count_hw_valid_real("preflight_real"),
     }
     evidence_pending = [
         "explicit_owner_authorizations_per_operation",
