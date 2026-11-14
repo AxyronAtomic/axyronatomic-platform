@@ -19,8 +19,9 @@ Date: 2026-11-14
 
 ## Current enforced state
 
-- Global execution: disabled.
-- Per-source ingestion, tokenizer, training, evaluation, and publication permissions remain false.
+- Global operation execution flag: enabled for explicitly authorized operations.
+- Per-source ingestion, tokenizer and first-training grants: enabled only for CISA KEV and GSM8K train.
+- Official evaluation, publication and deployment: remain unauthorized.
 - The owner has now explicitly authorized the first real training run from scratch, limited to approved source scopes. Training remains subject to corpus, tokenizer, registry, hardware, budget and security gates.
 - No corpus ingestion, tokenizer generation, training, checkpoint creation, evaluation, GPU use, or Hugging Face publication was performed.
 
