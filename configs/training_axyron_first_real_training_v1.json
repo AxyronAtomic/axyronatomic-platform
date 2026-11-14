@@ -1,9 +1,9 @@
 {
   "format": "axyron-first-training-config-v1",
-  "name": "axyron_first_real_training_v1",
+  "name": "axyron_gpuai_training_preparation_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
-  "classification": "PRODUCTION_CANDIDATE_FIRST_TRAINING_FROM_SCRATCH",
-  "purpose": "Primera ejecución sustantiva con corpus real aprobado, modelo MoE nativo inicializado aleatoriamente y evaluación independiente. No es el modelo final 250B/125K.",
+  "classification": "ENGINEERING_REFERENCE_ONLY_NOT_PRODUCTION_NOT_AUTHORIZED",
+  "purpose": "Configuración histórica de referencia para preparación y pruebas de ingeniería. El perfil de 108,040,704 parámetros NO es el primer modelo de producción y NO puede presentarse como tal. La configuración final de producción debe definirse, dimensionarse y aprobarse separadamente.",
   "definitive_targets": {
     "total_parameters_target": "250B",
     "architecture": "decoder-only transformer with sparse Mixture-of-Experts (top-k routed + optional shared experts)",
@@ -49,7 +49,7 @@
       "seed": 7,
       "init": "random"
     },
-    "parameter_accounting_note": "Conteo exacto de la implementación declarada: 108,040,704 parámetros totales y 70,291,968 activos por token. La prueba unitaria contrasta el perfil nativo con este archivo."
+    "parameter_accounting_note": "El preset de referencia contiene 108,040,704 parámetros totales y 70,291,968 activos por token. Es una referencia de ingeniería/prototipo, no el primer modelo de producción ni una validación del objetivo 250B/125K."
   },
   "tokenizer": {
     "type": "native_byte_bpe",
@@ -68,7 +68,7 @@
     "authorization_basis": "PER_RECORD_APPROVAL_LEDGER_REQUIRED",
     "license": "PER_RECORD_SOURCE_REGISTRY_REQUIRED",
     "provenance": "PER_RECORD_PINNED_SOURCE_AND_CONTENT_HASH_REQUIRED",
-    "is_production_corpus": true,
+    "is_production_corpus": false,
     "verified": false,
     "split_ratios": [
       0.8,
@@ -93,15 +93,16 @@
     "eval_batches": 4,
     "checkpoint_interval": 100,
     "streaming": true,
-    "device_preference": "Google Colab gratuito compatible con precisión BF16 primero; alternativa de pago solo tras verificar hardware/precio y dentro del límite agregado de 25 USD.",
-    "budget_approved": true,
-    "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU.ai SKU/access/storage and GPU fit no verificados; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
-    "gpu_provider": "Google Colab free T4 first; paid GPU only after hardware/cost preflight and within owner-approved aggregate cap",
-    "gpu_tier": "T4_FREE_FIRST_PAID_FALLBACK_MAX_25_USD",
+    "device_preference": "GPU.ai exclusivamente; GPU, acceso, tarifa y persistencia pendientes de verificación",
+    "budget_approved": false,
+    "context_note": "El preset first_training_moe de 108,040,704 parámetros es solo referencia de ingeniería y no es el primer modelo de producción. No ejecutar con este preset como sustituto del modelo de producción. El objetivo a largo plazo es 250B/125K; la configuración de producción debe ser definida y aprobada tras análisis de viabilidad dentro del techo de 25 USD.",
+    "gpu_provider": "GPU.ai",
+    "gpu_tier": "GPUAI_UNVERIFIED_NO_INSTANCE",
     "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
     "profile": "first_training_moe",
-    "budget_max_usd": 25
+    "budget_max_usd": 25,
+    "budget_ceiling_authorized": true
   },
   "evaluation": {
     "before_after_loss": true,
@@ -117,22 +118,22 @@
     "lineage": true
   },
   "execution_authorization": {
-    "authorized": true,
-    "authorization_reference": "owner-conversation-2026-11-14-authorize-training-evaluation-private-publication-and-gpu-budget",
-    "note": "Owner authorized first real from-scratch training, weights/checkpoints, evaluation, private publication to the designated Hugging Face repository, and GPU spending up to 25 USD aggregate. Execute only after data, hardware, safety and budget gates pass."
+    "authorized": false,
+    "authorization_reference": null,
+    "note": "No existe autorización vigente registrada en esta configuración para ejecutar entrenamiento, crear checkpoints de producción, evaluar o publicar. El presupuesto máximo de GPU está limitado a 25 USD, pero el gasto/ejecución requieren autorización independiente."
   },
   "gates": {
-    "no_paid_gpu": false,
-    "no_production_training_without_owner_approval": false,
-    "no_deploy": false,
-    "no_weight_publication": false,
-    "training_execution_blocked": false
+    "no_paid_gpu": true,
+    "no_production_training_without_owner_approval": true,
+    "no_deploy": true,
+    "no_weight_publication": true,
+    "training_execution_blocked": true
   },
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
-    "huggingface_repository_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-    "release_authorized": true
+    "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "release_authorized": false
   }
 }
