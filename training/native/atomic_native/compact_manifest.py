@@ -324,6 +324,15 @@ def _record_from_line(raw: bytes, line_number: int, defaults: dict) -> dict:
         if not isinstance(merged["domain"], str) or not merged["domain"].strip():
             raise ValueError(f"corpus_domain_must_be_non_empty_string:{line_number}")
         row["domain"] = merged["domain"].strip()
+    # Preserve immutable source-lineage bindings in compact records so the
+    # registry gate can verify the exact approved source, version and snapshot
+    # after ingestion and again before tokenizer/training consumption.
+    for field in ("source_id", "source_version", "snapshot_sha256"):
+        if field in merged:
+            value = merged[field]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"corpus_{field}_must_be_non_empty_string:{line_number}")
+            row[field] = value.strip()
     return row
 
 
