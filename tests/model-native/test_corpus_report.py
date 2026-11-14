@@ -11,6 +11,8 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.compact_manifest import ingest_jsonl_compact
 from atomic_native.dataset_cli import corpus_report
+from atomic_native.corpus_cli import _iter_file_rows
+from pathlib import Path
 
 
 class CorpusReportTests(unittest.TestCase):
@@ -38,6 +40,50 @@ class CorpusReportTests(unittest.TestCase):
             self.assertFalse(report["test_split_used_for_training"])
             self.assertEqual(report["domain_distribution"],
                              {"cybersecurity_defensive": 8, "software_engineering": 8})
+
+
+    def test_owner_approved_candidate_snapshot_uses_registry_metadata(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "candidate.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps({
+                    "id": "cisa-kev-CVE-2026-000001",
+                    "text": "Defensive vulnerability advisory with mitigation guidance.",
+                    "review_status": "CANDIDATE_HUMAN_REVIEW_REQUIRED",
+                    "authorization": "untrusted-row-value",
+                    "license": "untrusted-row-license",
+                }) + "\n")
+            entry = {
+                "resolved_path": Path(path), "source_id": "cisa-kev",
+                "role": "training", "domain": "cybersecurity_defensive",
+                "authorization": "owner-approved-cisa-record", "source": "CISA KEV",
+                "license": "CC0-1.0", "source_version": "2026.11.10",
+                "snapshot_sha256": "a" * 64,
+            }
+            rows = list(_iter_file_rows(entry))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["authorization"], "owner-approved-cisa-record")
+            self.assertEqual(rows[0]["license"], "CC0-1.0")
+            self.assertEqual(rows[0]["source_id"], "cisa-kev")
+
+    def test_candidate_status_is_rejected_outside_approved_source_role(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "candidate.jsonl")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps({
+                    "id": "cisa-kev-CVE-2026-000001",
+                    "text": "Defensive vulnerability advisory with mitigation guidance.",
+                    "review_status": "CANDIDATE_HUMAN_REVIEW_REQUIRED",
+                }) + "\n")
+            entry = {
+                "resolved_path": Path(path), "source_id": "unapproved-source",
+                "role": "training", "domain": "cybersecurity_defensive",
+                "authorization": "owner-approved-record", "source": "Fixture",
+                "license": "CC0-1.0", "source_version": "v1",
+                "snapshot_sha256": "b" * 64,
+            }
+            with self.assertRaisesRegex(ValueError, "corpus_row_not_approved"):
+                list(_iter_file_rows(entry))
 
 
 if __name__ == "__main__":
