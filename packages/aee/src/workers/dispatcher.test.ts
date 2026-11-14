@@ -589,3 +589,36 @@ test("dispatcher rejects arrays with overridden methods without invoking them", 
   assert.equal(methodCalls, 0);
   assert.match(calls.retryError, /invalid_worker_event_payload/);
 });
+
+
+test("worker route registration rejects malformed identities and unsafe topics before binding", () => {
+  const { outbox } = fakeOutbox();
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = { claim: async () => ({ status: "busy" as const }), complete: async () => {}, release: async () => {} };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never, async () => true);
+  const handler = async () => {};
+  for (const workerId of ["", "   ", "x".repeat(121), null, 7] as never[]) {
+    assert.throws(() => dispatcher.registerForWorker(workerId, "security", "security.scan.completed", "aee:security_audit", handler), /invalid_worker_id/);
+  }
+  for (const topic of ["", " ", "../admin", "topic with spaces", "x".repeat(201), null] as never[]) {
+    assert.throws(() => dispatcher.registerForWorker("worker-07", "security", topic, "aee:security_audit", handler), /invalid_worker_event_route/);
+  }
+});
+
+test("worker route registration rejects a second identity binding for the same team and topic", () => {
+  const { outbox } = fakeOutbox();
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = { claim: async () => ({ status: "busy" as const }), complete: async () => {}, release: async () => {} };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never, async () => true);
+  const handler = async () => {};
+  dispatcher.registerForWorker("worker-07", "security", "security.scan.completed", "aee:security_audit", handler);
+  assert.throws(() => dispatcher.registerForWorker("worker-08", "security", "security.scan.completed", "aee:security_audit", handler), /worker_event_route_already_registered/);
+});
