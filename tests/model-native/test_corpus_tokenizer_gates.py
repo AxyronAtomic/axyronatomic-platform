@@ -81,6 +81,27 @@ def _approved_registry(root: Path):
     return registry_path
 
 
+def _tokenizer_authorization_status(root: Path):
+    sources = {}
+    for domain in DOMAINS:
+        source_id = domain + '-source'
+        sources[source_id] = {
+            'source_id': source_id, 'domain': domain,
+            'investigation_completed': True, 'legal_review_completed': True,
+            'technical_review_completed': True, 'owner_authorization': True,
+            'snapshot_verified': True, 'incorporation_authorized': True,
+            'hard_block': False, 'block_reason': None, 'owner_decision': 'APPROVED',
+            'owner_authorization_reference': 'record:owner-approval-' + source_id,
+            'tokenizer_execution_authorized': True,
+            'tokenizer_execution_authorization_reference': 'record:tokenizer-grant-' + source_id,
+        }
+    path = root / 'authorization.json'
+    path.write_text(json.dumps({
+        'format': 'axyron-source-authorization-status-v1',
+        'execution_allowed': True, 'sources': sources,
+    }), encoding='utf-8')
+    return path
+
 def test_blocked_registry_reports_no_approval(tmp_path):
     registry = {
         "format": "axyron-domain-corpus-source-registry-v1",
@@ -120,12 +141,14 @@ def test_build_and_tokenizer_only_from_train(tmp_path):
     assert report["evaluation_records"] == 150
     assert report["source_registry_gate"]["status"] == "PASS"
     assert report["test_split_used_for_training"] is False
+    authorization_status = _tokenizer_authorization_status(tmp_path)
     manifest = json.loads((out / "manifest" / "manifest.json").read_text())
     assert manifest["counts"]["train"] + manifest["counts"]["validation"] + manifest["counts"]["test"] == 300
 
     sidecar = build_tokenizer(
         report["manifest_path"], str(out / "tokenizer.json"),
         vocab_size=300, source_registry=str(registry_path),
+        authorization_status=str(authorization_status),
     )
     assert sidecar["vocab_size"] == 300
     assert sidecar["trained_on"] == ["train"]
@@ -176,15 +199,17 @@ def test_tokenizer_build_rejects_unapproved_source_document(tmp_path):
     registry["sources"] = [s for s in registry["sources"] if s["id"] != "software_engineering-source"]
     tampered_registry = tmp_path / "registry_without_sw.json"
     tampered_registry.write_text(json.dumps(registry), encoding="utf-8")
+    authorization_status = _tokenizer_authorization_status(tmp_path)
     with pytest.raises(ValueError, match="source_registry_gate_blocked|tokenizer_training_gate_blocked|record_source_not_approved"):
-        build_tokenizer(report["manifest_path"], str(tmp_path / "tokenizer.json"), vocab_size=300, source_registry=str(tampered_registry))
+        build_tokenizer(report["manifest_path"], str(tmp_path / "tokenizer.json"), vocab_size=300, source_registry=str(tampered_registry), authorization_status=str(authorization_status))
 
 
 def test_tokenizer_verify_fails_when_sidecar_claims_validation_used(tmp_path):
     registry_path = _approved_registry(tmp_path)
     report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
     out = tmp_path / "tokenizer.json"
-    build_tokenizer(report["manifest_path"], str(out), vocab_size=300, source_registry=str(registry_path))
+    authorization_status = _tokenizer_authorization_status(tmp_path)
+    build_tokenizer(report["manifest_path"], str(out), vocab_size=300, source_registry=str(registry_path), authorization_status=str(authorization_status))
     sidecar_path = Path(str(out) + ".manifest.json")
     sidecar = json.loads(sidecar_path.read_text())
     sidecar["validation_used"] = True
