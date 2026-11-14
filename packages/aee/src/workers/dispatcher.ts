@@ -187,18 +187,22 @@ export class AeeWorkerEventDispatcher {
     requiredCapability: AeeWorkerCapability,
     handler: AeeWorkerEventHandler,
   ): void {
-    if (!workerId.trim()) throw new Error("invalid_worker_id");
+    if (typeof workerId !== "string" || !workerId.trim() || workerId.length > 120) {
+      throw new Error("invalid_worker_id");
+    }
     if (typeof requiredCapability !== "string"
       || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(requiredCapability)) {
       throw new Error("worker_route_capability_invalid");
     }
+    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+      || typeof topic !== "string" || !topic.trim() || topic.length > 200
+      || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(topic)
+      || typeof handler !== "function") {
+      throw new Error("invalid_worker_event_route");
+    }
     if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
     if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
     if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
-    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
-      || !topic.trim() || typeof handler !== "function") {
-      throw new Error("invalid_worker_event_route");
-    }
     const key = this.routeKey(team, topic);
     if (this.handlers.has(key)) throw new Error("worker_event_route_already_registered");
     this.handlers.set(key, { handler, workerId, requiredCapability });
