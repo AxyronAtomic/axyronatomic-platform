@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
-    _verify_ed25519_signature,
+    _verify_ed25519_signature, build_grant_revalidator,
 )
 
 
@@ -51,6 +51,32 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             _verify_ed25519_signature(
                 {**payload, "grant_id": "grant-tampered-001"}, signature, public_key
             )
+
+
+    def test_grant_revalidator_rechecks_signed_scope_each_time(self):
+        args = mock.Mock(
+            manifest="/workspace/input/manifest.json",
+            profile="first_training_moe", provider="gpuai",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        env = {
+            "ATOMIC_TRAINING_GRANT": "/run/atomic/grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/run/atomic/owner-ed25519-public.pem",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "owner-approval-2026-11",
+            "ATOMIC_TRAINING_BUDGET_USD": "20",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
+        }
+        with mock.patch.dict(os.environ, env), \
+             mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]), \
+             mock.patch("atomic_native.training_worker.verify_grant", return_value={"status": "PASS"}) as verify:
+            revalidate = build_grant_revalidator(args)
+            self.assertEqual(verify.call_count, 1)
+            revalidate()
+            self.assertEqual(verify.call_count, 2)
+            self.assertEqual(verify.call_args.kwargs["source_ids"], ["source-a"])
 
     def test_timestamps_must_include_timezone(self):
         with self.assertRaisesRegex(ValueError, "timezone_aware"):
