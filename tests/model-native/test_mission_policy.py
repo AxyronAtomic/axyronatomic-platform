@@ -12,12 +12,12 @@ from atomic_native.launch import build_profile, run_preflight
 
 
 class ExclusiveProviderPolicyTests(unittest.TestCase):
-    def test_only_onlinegpu_is_exposed(self):
+    def test_only_gpuai_is_exposed(self):
         self.assertEqual(providers.PROVIDERS, ("onlinegpu",))
         catalog = providers.provider_catalog()
         self.assertEqual(sorted(catalog["providers"]), ["onlinegpu"])
         self.assertEqual(catalog["exclusive_provider"], "onlinegpu")
-        self.assertEqual(catalog["credentials_referenced_by_name_only"], ["SPOT_API_KEY", "HF_TOKEN"])
+        self.assertEqual(catalog["credentials_referenced_by_name_only"], ["HF_TOKEN"])
         self.assertFalse(hasattr(providers, "build_runpod_spec"))
         self.assertFalse(hasattr(providers, "build_generic_ssh_spec"))
 
