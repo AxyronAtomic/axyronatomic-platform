@@ -363,7 +363,7 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
     training_cfg = cfg.get("training") if isinstance(cfg.get("training"), dict) else {}
     budget_cap = training_cfg.get("budget_max_usd")
     budget_authorized = (
-        training_cfg.get("budget_approved") is True
+        training_cfg.get("budget_ceiling_authorized") is True
         and isinstance(budget_cap, (int, float))
         and not isinstance(budget_cap, bool)
         and 0 < float(budget_cap) <= 25.0
@@ -398,7 +398,7 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
             "hardware_measured_and_approved": False,
             "budget_and_spend_authorized": budget_authorized,
             "budget_max_usd": float(budget_cap) if budget_authorized else None,
-            "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate cap" if budget_authorized else "NO_PAID_GPU",
+            "gpu_priority": "GPU.ai only; no acquisition until real price and operational gates are verified" if budget_authorized else "NO_PAID_GPU",
         },
         "preparation_ready": files_ok and auth_ok and others_blocked,
         "blocked_operations": [c["id"] for c in PREPARED_COMMANDS if c["execution_state"] == "BLOCKED_DO_NOT_RUN"],
