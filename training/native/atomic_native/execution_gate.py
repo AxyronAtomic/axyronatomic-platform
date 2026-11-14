@@ -2,7 +2,7 @@
 
 The gate is deliberately independent of pre-flight: a healthy machine is not a
 training authorization. Real profiles require an explicit owner reference, a
-confirmed window on or after 2026-11-14, and a bounded cost inside the approved
+confirmed window on or after 2026-12-01, and a bounded cost inside the approved
 budget. No profile, including ``smoke_test``, is exempt from authorization. Test
 fixtures may exercise pure functions, but the CLI never turns a smoke profile
 into an authorized training run.
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-MIN_TRAINING_DATE = date(2026, 11, 14)
+MIN_TRAINING_DATE = date(2026, 12, 1)
 GATE_FORMAT = "atomic-training-execution-gate-v1"
 GENERIC_REFERENCES = {"approved", "authorized", "yes", "true", "ok", "none", "test"}
 
@@ -58,7 +58,7 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
             blockers.append("training_window_invalid_iso_date")
         else:
             if window < MIN_TRAINING_DATE:
-                blockers.append("training_window_before_2026_11_14")
+                blockers.append("training_window_before_2026_12_01")
             if window > current_date:
                 blockers.append("training_window_not_yet_open")
             report["confirmed_training_window"] = window.isoformat()
