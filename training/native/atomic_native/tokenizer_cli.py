@@ -105,16 +105,10 @@ def _source_policy_blockers(registry: dict) -> list[str]:
         conditions = license_conditions(license_name) if license_name else {}
         if conditions.get("copyleft") and entry.get("copyleft_review_status") != "CLEARED":
             blockers.append(f"source_{source_id}_classification_c_pending_copyleft_review")
-    for entry in registry.get("candidate_sources", []) or []:
-        if not isinstance(entry, dict):
-            continue
-        source_id = str(entry.get("id", "unknown"))
-        blockers.append(f"source_{source_id}_classification_c_not_approved")
-    for entry in registry.get("excluded_sources", []) or []:
-        if not isinstance(entry, dict):
-            continue
-        source_id = str(entry.get("id", "unknown"))
-        blockers.append(f"source_{source_id}_classification_d_excluded")
+    # Candidate and excluded registry entries are not corpus inputs. The
+    # manifest/source-registry gate below verifies every actual corpus row
+    # against an approved source ID, so unrelated deferred/excluded entries
+    # must not prevent tokenizer construction from the approved subset.
     return sorted(set(blockers))
 
 
