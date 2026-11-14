@@ -38,6 +38,8 @@ def _read_regular_file(path: str) -> bytes:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("grant_artifact_must_be_regular_file")
+        if info.st_uid != 0 or info.st_mode & 0o222:
+            raise ValueError("grant_artifact_must_be_root_owned_read_only")
         with os.fdopen(fd, "rb", closefd=False) as handle:
             return handle.read()
     finally:
@@ -159,6 +161,13 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_provider_mismatch")
     if payload["authorization_reference"] != authorization_reference:
         raise ValueError("worker_grant_authorization_reference_mismatch")
+    manifest_stat = os.lstat(manifest_path)
+    manifest_parent_stat = os.stat(os.path.dirname(os.path.realpath(manifest_path)))
+    if (not stat.S_ISREG(manifest_stat.st_mode) or stat.S_ISLNK(manifest_stat.st_mode)
+            or manifest_stat.st_uid != 0 or manifest_stat.st_mode & 0o222):
+        raise ValueError("worker_manifest_must_be_root_owned_read_only")
+    if manifest_parent_stat.st_uid != 0 or manifest_parent_stat.st_mode & 0o222:
+        raise ValueError("worker_corpus_directory_must_be_root_owned_read_only")
     if payload["manifest_sha256"] != _sha256_file(manifest_path):
         raise ValueError("worker_grant_manifest_digest_mismatch")
     if payload["model_config_sha256"] != _profile_config_digest(training_args):
