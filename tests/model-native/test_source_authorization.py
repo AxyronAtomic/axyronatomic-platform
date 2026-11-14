@@ -156,3 +156,51 @@ def test_ingestion_gate_accepts_only_explicit_separate_grant(tmp_path):
     gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
     assert gate["status"] == "PASS"
     assert gate["allowed"] is True
+
+
+def test_revoked_source_blocks_incorporation_even_when_all_approval_states_are_true(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        revoked=True,
+        revocation_reference="record:revocation-cisa-2026",
+    )
+    entry = json.loads(p.read_text())["sources"]["cisa-kev"]
+    assert "source_authorization_revoked" in source_blockers(entry)
+
+
+def test_nested_revocation_status_blocks_operation_gate(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference="record:ingestion-grant-cisa-2026",
+        revocation={"status": "SUSPENDED", "reference": "record:suspension-cisa-2026"},
+    )
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert "source_authorization_revoked" in gate["failures"]["cisa-kev"]
+
+
+def test_unknown_or_non_revoked_source_remains_subject_to_existing_gates(tmp_path):
+    p = _base_status(tmp_path / "auth.json", revocation_status="ACTIVE")
+    entry = json.loads(p.read_text())["sources"]["cisa-kev"]
+    assert "source_authorization_revoked" not in source_blockers(entry)
+
+
+def test_revocation_status_is_case_insensitive_and_fail_closed(tmp_path):
+    p = _base_status(tmp_path / "auth.json", revocation_status="withdrawn")
+    entry = json.loads(p.read_text())["sources"]["cisa-kev"]
+    assert "source_authorization_revoked" in source_blockers(entry)
