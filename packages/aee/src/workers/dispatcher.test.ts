@@ -204,6 +204,24 @@ test("dispatcher refuses execution when governed dispatch authorization is denie
   assert.match(calls.retryError, /worker_dispatch_authorization_denied/);
 });
 
+test("dispatcher rejects governance approval capability at route registration", () => {
+  const { outbox } = fakeOutbox();
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = { claim: async () => ({ status: "claimed" as const }), complete: async () => {}, release: async () => {} };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never, async () => true);
+  assert.throws(
+    () => dispatcher.registerForWorker(
+      "worker-01", "security", "security.approval.requested",
+      "aee:governance:approve", async () => {},
+    ),
+    /worker_self_approval_capability_forbidden/,
+  );
+});
+
 test("worker route registration fails closed without durable receipt delivery", () => {
   const { outbox } = fakeOutbox();
   const memoryStore = {
