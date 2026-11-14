@@ -34,6 +34,7 @@ from .run_metadata import (
 )
 from .scaling import SCALE_ORDER
 from .torch_train import checkpoint_artifact_paths, train_from_manifest
+from .training_worker import build_grant_revalidator
 
 
 def _model_id() -> str | None:
@@ -205,6 +206,12 @@ def main(argv=None):
             for reason in (reasons if isinstance(reasons, list) else [str(reasons)])
         ]
         raise SystemExit("training_source_execution_authorization_blocked:" + ",".join(details))
+    authorization_revalidator = None
+    if (args.device or "").startswith("cuda"):
+        try:
+            authorization_revalidator = build_grant_revalidator(args)
+        except Exception as exc:
+            raise SystemExit(f"training_worker_grant_revalidation_unavailable:{type(exc).__name__}:{exc}") from exc
     enabled = strategy != "none" and args.world_size > 1
     dconfig = DistributedConfig(
         enabled=enabled, strategy=strategy, backend=args.backend,
@@ -238,6 +245,7 @@ def main(argv=None):
                 max_wall_clock_seconds=args.max_wall_clock_seconds,
                 gpu_hourly_cost=args.gpu_hourly_cost,
                 scheduler_total_steps=args.scheduler_total_steps,
+                authorization_revalidator=authorization_revalidator,
             )
         except Exception as exc:
             if real_run and rank == 0:
