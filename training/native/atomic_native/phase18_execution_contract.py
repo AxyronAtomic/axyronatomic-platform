@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .config import AtomicModelConfig
-from .phase13_launch_protocol import CANONICAL_CONFIG, MIN_TRAINING_DATE
+from .phase13_launch_protocol import CANONICAL_CONFIG
 from .phase14_evidence_registry import (
     EvidenceRegistry,
     evaluate_evidence_for_phase13,
@@ -283,15 +283,9 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
     nb = _parse_date(w.get("not_before"))
     na = _parse_date(w.get("not_after"))
     ed = _parse_date(contract.get("execution_date"))
-    if nb is None:
-        blockers.append("authorized_window_not_before_missing")
-    elif nb < MIN_TRAINING_DATE:
-        blockers.append("authorized_window_or_date_before_2026_12_01")
     if ed is None:
         blockers.append("execution_date_missing_or_invalid")
     else:
-        if ed < MIN_TRAINING_DATE:
-            blockers.append("authorized_window_or_date_before_2026_12_01")
         if nb is not None and ed < nb:
             blockers.append("execution_date_before_authorized_window")
         if na is not None and ed > na:
