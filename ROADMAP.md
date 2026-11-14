@@ -77,6 +77,6 @@ Estados válidos: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTER
 - No introducir rutas heredadas ni proveedores alternativos.
 - No proveedor GPU alternativo a GPU.ai para el primer entrenamiento.
 - No fechas fijas de entrenamiento que no estén vigentes en el Documento Maestro.
-- No AXYRON ATOMIC 2, Qwen/LoRA ni pesos externos como modelo fundacional.
+- No utilizar modelos externos, adaptadores o pesos preentrenados como sustituto del modelo fundacional propio.
 - No ramas ni repositorios alternativos; trabajar en master.
 - No entrenamiento, evaluación ni publicación sin su autorización independiente.
