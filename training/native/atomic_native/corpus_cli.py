@@ -352,7 +352,8 @@ def _write_jsonl(path: Path, rows: Iterable[dict]) -> str:
 
 def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
                  seed: int = 42, split: tuple[float, float, float] = (0.8, 0.1, 0.1),
-                 authorization_status: str | None = None) -> dict:
+                 authorization_status: str | None = None,
+                 allow_partial: bool = False) -> dict:
     """Build training manifest and evaluation suite from approved files only."""
     registry = _load_registry(registry_path)
     root = Path(staging_dir).resolve()
@@ -397,11 +398,20 @@ def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
         report["coverage"]["training"][row["domain"]] += 1
     for row in evaluation_rows:
         report["coverage"]["evaluation"][row["domain"]] += 1
+    coverage_blockers = []
     for role, required in (("training", MIN_TRAIN_PER_DOMAIN), ("evaluation", MIN_EVAL_PER_DOMAIN)):
         for domain in DOMAINS:
             actual = report["coverage"][role][domain]
             if actual < required:
-                report["blockers"].append(f"{role}_coverage_below_minimum:{domain}:{actual}<{required}")
+                coverage_blockers.append(
+                    f"{role}_coverage_below_minimum:{domain}:{actual}<{required}"
+                )
+    report["coverage_blockers"] = coverage_blockers
+    # Partial corpus preparation is an explicit engineering mode. It may
+    # materialize only approved/hash-verified data, but it never clears the
+    # full-domain readiness gate and is reported as PARTIAL, not PASS.
+    if not allow_partial:
+        report["blockers"].extend(coverage_blockers)
     if any(not isinstance(row.get("prompt"), str) or not row.get("prompt")
            or not isinstance(row.get("completion"), str) or not row.get("completion")
            for row in evaluation_rows):
@@ -429,7 +439,11 @@ def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
     verification = verify_compact_manifest(ingest["manifest_path"])
     source_gate = verify_source_registry(ingest["manifest_path"], registry_path)
     report.update({
-        "status": "PASS" if source_gate["status"] == "PASS" else "BLOCKED",
+        "status": (
+            "BLOCKED" if source_gate["status"] != "PASS"
+            else "PARTIAL" if coverage_blockers
+            else "PASS"
+        ),
         "manifest_path": ingest["manifest_path"],
         "manifest_sha256": ingest["manifest_sha256"],
         "counts": ingest["counts"],
@@ -466,6 +480,11 @@ def main(argv=None):
     build.add_argument("--seed", type=int, default=42)
     build.add_argument("--split", type=_split, default=(0.8, 0.1, 0.1))
     build.add_argument("--authorization-status", default=None)
+    build.add_argument(
+        "--allow-partial-corpus",
+        action="store_true",
+        help="Materialize approved data while preserving unmet coverage as PARTIAL blockers",
+    )
     args = parser.parse_args(argv)
 
     if args.cmd == "review":
@@ -480,7 +499,8 @@ def main(argv=None):
         return output
     output = build_corpus(args.registry, args.staging_dir, args.out_dir,
                           seed=args.seed, split=args.split,
-                          authorization_status=getattr(args, "authorization_status", None))
+                          authorization_status=getattr(args, "authorization_status", None),
+                          allow_partial=getattr(args, "allow_partial_corpus", False))
     print(json.dumps(output, ensure_ascii=False))
     return output
 
