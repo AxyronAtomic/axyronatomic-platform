@@ -72,34 +72,22 @@ def _make_sources(tmp_path: Path):
     for i in range(12):
         cisa_rows.append({
             "id": f"cisa-{i}", "text": f"Defensive advisory record {i} for vulnerability handling and mitigation guidance.",
-            "source": "CISA KEV", "license": "CC0-1.0", "provenance": f"fixture://cisa/{i}",
-            "authorization": "record:cisa-fixture-auth", "domain": "cybersecurity_defensive", "group_id": f"cisa-g-{i}",
-            "source_version": "2026.11.10", "capture_date": "2026-11-10",
         })
     swe_rows = []
     for i in range(12):
         swe_rows.append({
             "id": f"swe-{i}", "text": f"Software engineering example {i}: write deterministic functions and tests with clear contracts.",
-            "source": "Python docs fixture", "license": "MIT", "provenance": f"fixture://swe/{i}",
-            "authorization": "record:swe-fixture-auth", "domain": "software_engineering", "group_id": f"swe-g-{i}",
-            "source_version": "main", "capture_date": "2026-11-13",
         })
     gsm_train_rows = []
     for i in range(12):
         gsm_train_rows.append({
             "id": f"gsm8k-train-{i}", "text": f"Problem: What is {i} + {i+1}?\nSolution: The answer is {2*i+1}. #### {2*i+1}",
-            "source": "openai/gsm8k", "license": "MIT", "provenance": f"fixture://gsm8k/train/{i}",
-            "authorization": "record:gsm8k-fixture-auth", "domain": "reasoning", "group_id": f"gsm-g-{i}",
-            "source_version": "740312", "capture_date": "2026-11-13",
         })
     gsm_test_rows = []
     for i in range(8):
         gsm_test_rows.append({
             "id": f"gsm8k-main-test-{i}", "text": f"Problem: eval {i}\nSolution: eval answer {i}. #### {i}",
             "prompt": f"eval {i}", "completion": f"answer {i}",
-            "source": "openai/gsm8k", "license": "MIT", "provenance": f"fixture://gsm8k/main/test/{i}",
-            "authorization": "record:gsm8k-fixture-auth", "domain": "reasoning", "group_id": f"gsm-test-{i}",
-            "source_version": "740312", "capture_date": "2026-11-13",
         })
     cisa = tmp_path / "cisa.jsonl"
     swe = tmp_path / "swe.jsonl"
