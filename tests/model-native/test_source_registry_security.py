@@ -55,7 +55,9 @@ def _write_manifest(tmp_path, row_overrides=None):
         "license": "MIT",
         "authorization": "owner-approval-fixture-2026",
         "source_version": "v1",
-        "snapshot_sha256": "a" * 64,
+        "snapshot_sha256": hashlib.sha256(
+            (tmp_path / "snapshots" / "fixture.jsonl").read_bytes()
+        ).hexdigest(),
     }
     row.update(row_overrides or {})
     manifest = {
