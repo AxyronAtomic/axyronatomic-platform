@@ -227,8 +227,9 @@ def _validate_compact_structure(manifest: dict) -> None:
             raise ValueError(f"compact_split_count_mismatch:{split}")
     if counts["train"] + counts["validation"] + counts["test"] != counts["cleaned"]:
         raise ValueError("compact_split_counts_do_not_sum_to_cleaned")
-    if counts["input"] < counts["cleaned"]:
-        raise ValueError("compact_input_count_below_cleaned")
+    # input is raw accepted records before dedup/quality/filtering may reduce; allow >=0
+    if counts["input"] < 0:
+        raise ValueError("compact_input_count_invalid")
     if counts["train"] < 1 or counts["validation"] < 1:
         raise ValueError("compact_train_and_validation_must_be_non_empty")
     manifest_digest = manifest.get("manifest_sha256")

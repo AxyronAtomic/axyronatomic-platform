@@ -10,13 +10,41 @@ from __future__ import annotations
 import hashlib
 import heapq
 from collections import defaultdict, OrderedDict
+from dataclasses import dataclass
 from typing import Iterable, Mapping
 
 from .config import sha256_text
 from .corpus import CorpusDocument, normalize_text
-from .data_pipeline import DataPipelineConfig, jaccard
 
 SPLITS = ("train", "validation", "test")
+
+
+def jaccard(left: set[str], right: set[str]) -> float:
+    if not left and not right:
+        return 1.0
+    union = left | right
+    if not union:
+        return 0.0
+    return len(left & right) / len(union)
+
+
+@dataclass
+class DataPipelineConfig:
+    min_chars: int = 1
+    near_dup_shingle_size: int = 3
+    near_dup_jaccard_threshold: float = 0.5
+    max_near_dup_candidates: int = 20
+
+    def validate(self) -> None:
+        if not isinstance(self.min_chars, int) or isinstance(self.min_chars, bool) or self.min_chars < 0:
+            raise ValueError("min_chars_must_be_non_negative_integer")
+        if not isinstance(self.near_dup_shingle_size, int) or isinstance(self.near_dup_shingle_size, bool) or self.near_dup_shingle_size < 1:
+            raise ValueError("near_dup_shingle_size_must_be_positive_integer")
+        value = self.near_dup_jaccard_threshold
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value != value or value < 0.0 or value > 1.0:
+            raise ValueError("near_dup_jaccard_threshold_must_be_between_0_and_1")
+        if not isinstance(self.max_near_dup_candidates, int) or isinstance(self.max_near_dup_candidates, bool) or self.max_near_dup_candidates < 1:
+            raise ValueError("max_near_dup_candidates_must_be_positive_integer")
 
 
 def _bounded_shingles(text: str, size: int, limit: int) -> set[str]:

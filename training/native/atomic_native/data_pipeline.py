@@ -30,8 +30,18 @@ from typing import Iterable, Iterator, Sequence
 try:
     import torch
     from torch.utils.data import Dataset, IterableDataset, DataLoader
-except ImportError as exc:  # pragma: no cover
-    raise ImportError("PyTorch is required for the dataset pipeline") from exc
+    _TORCH_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    torch = None  # type: ignore[assignment]
+    Dataset = object  # type: ignore[assignment,misc]
+    IterableDataset = object  # type: ignore[assignment,misc]
+    DataLoader = None  # type: ignore[assignment]
+    _TORCH_AVAILABLE = False
+
+
+def _require_torch() -> None:
+    if not _TORCH_AVAILABLE:
+        raise ImportError("PyTorch is required for the dataset pipeline")
 
 from .config import sha256_text, stable_json
 from .corpus import CorpusDocument, normalize_text, validate_corpus_metadata
@@ -283,6 +293,7 @@ class PackedCorpus:
         return max(0, (self.num_tokens - 1) // self.sequence_length)
 
     def content_hash(self) -> str:
+        _require_torch()
         import io
         buffer = io.BytesIO()
         torch.save({
@@ -298,6 +309,7 @@ class PackedCorpus:
 def pack_documents(documents: Sequence[CorpusDocument], tokenizer, sequence_length: int,
                    *, separator_token_id: int | None = None,
                    source_manifest_hash: str | None = None) -> PackedCorpus:
+    _require_torch()
     if not isinstance(sequence_length, int) or isinstance(sequence_length, bool) or sequence_length < 2:
         raise ValueError("sequence_length_must_be_at_least_two")
     tokens: list[int] = []
@@ -324,6 +336,7 @@ class PackedTokenDataset(Dataset):
     """Fixed packed corpus; each item is one (input, target) sequence."""
 
     def __init__(self, packed: PackedCorpus):
+        _require_torch()
         if (not isinstance(packed.sequence_length, int) or isinstance(packed.sequence_length, bool)
                 or packed.sequence_length < 1):
             raise ValueError("packed_corpus_sequence_length_invalid")
@@ -364,6 +377,7 @@ class StreamingPackedDataset(IterableDataset):
                  shuffle_buffer: int = 1000,
                  rank: int = 0, world_size: int = 1,
                  seed: int = 42):
+        _require_torch()
         if not isinstance(sequence_length, int) or isinstance(sequence_length, bool) or sequence_length < 2:
             raise ValueError("sequence_length_must_be_at_least_two")
         if not isinstance(shuffle_buffer, int) or isinstance(shuffle_buffer, bool) or shuffle_buffer < 0:
