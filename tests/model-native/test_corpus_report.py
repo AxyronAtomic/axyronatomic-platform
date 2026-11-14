@@ -66,6 +66,22 @@ class CorpusReportTests(unittest.TestCase):
             self.assertEqual(rows[0]["license"], "CC0-1.0")
             self.assertEqual(rows[0]["source_id"], "cisa-kev")
 
+    def test_gsm8k_math_markup_is_not_misclassified_as_phone_number(self):
+        from atomic_native.corpus_cli import _contains_sensitive
+
+        text = "Spent $<<6000-600-150-1200-2000=2050>>2050 on gifts."
+        self.assertIsNone(_contains_sensitive(text))
+
+    def test_real_phone_number_is_still_detected(self):
+        from atomic_native.corpus_cli import _contains_sensitive
+
+        self.assertEqual(_contains_sensitive("Call the office at 212-555-0198."), "personal_data")
+
+    def test_email_is_still_detected(self):
+        from atomic_native.corpus_cli import _contains_sensitive
+
+        self.assertEqual(_contains_sensitive("Contact security@example.org."), "personal_data")
+
     def test_candidate_status_is_rejected_outside_approved_source_role(self):
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, "candidate.jsonl")
