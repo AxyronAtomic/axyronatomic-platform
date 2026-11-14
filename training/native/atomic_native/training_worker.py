@@ -76,14 +76,49 @@ def _source_ids(manifest_path: str) -> list[str]:
     return sorted(ids)
 
 
-def _profile_config_digest(profile_name: str) -> str:
-    profile = build_profile(profile_name)
+def _profile_config_digest(training_args) -> str:
+    overrides = {}
+    if training_args.precision:
+        overrides["precision"] = training_args.precision
+    if training_args.context_length:
+        overrides["context_length"] = training_args.context_length
+    if training_args.attention_backend:
+        overrides["attention_backend"] = training_args.attention_backend
+    if training_args.world_size > 1:
+        overrides["world_size"] = training_args.world_size
+    if training_args.grad_checkpointing and training_args.no_grad_checkpointing:
+        raise ValueError("worker_training_config_flags_conflict")
+    if training_args.grad_checkpointing:
+        overrides["grad_checkpointing"] = True
+    if training_args.no_grad_checkpointing:
+        overrides["grad_checkpointing"] = False
+    profile = build_profile(training_args.profile, **overrides)
     encoded = stable_json(profile.config.to_dict()).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _validate_child_command(command: list[str], worker_args) -> object:
+    if command[:3] != ["python3", "-m", "atomic_native.train_cli"]:
+        raise ValueError("worker_only_allows_native_training_cli")
+    from .train_cli import _parser
+    training_args = _parser().parse_args(command[3:])
+    expected = {
+        "manifest": worker_args.manifest,
+        "profile": worker_args.profile,
+        "provider": worker_args.provider,
+        "authorization_reference": worker_args.authorization_reference,
+        "budget_approved_usd": worker_args.budget_approved_usd,
+        "gpu_hourly_cost": worker_args.gpu_hourly_cost,
+        "max_wall_clock_seconds": worker_args.max_wall_clock_seconds,
+    }
+    for field, value in expected.items():
+        if getattr(training_args, field) != value:
+            raise ValueError(f"worker_child_command_{field}_does_not_match_grant_request")
+    return training_args
+
+
 def verify_grant(*, grant_path: str, public_key_path: str,
-                 manifest_path: str, profile_name: str, provider: str,
+                 manifest_path: str, training_args, provider: str,
                  source_ids: list[str], authorization_reference: str,
                  budget_approved_usd: float, gpu_hourly_cost: float,
                  max_wall_clock_seconds: float) -> dict:
@@ -126,7 +161,7 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_authorization_reference_mismatch")
     if payload["manifest_sha256"] != _sha256_file(manifest_path):
         raise ValueError("worker_grant_manifest_digest_mismatch")
-    if payload["model_config_sha256"] != _profile_config_digest(profile_name):
+    if payload["model_config_sha256"] != _profile_config_digest(training_args):
         raise ValueError("worker_grant_model_config_digest_mismatch")
     granted_sources = payload["source_ids"]
     if not isinstance(granted_sources, list) or granted_sources != sorted(set(granted_sources)):
@@ -177,10 +212,11 @@ def main(argv=None) -> int:
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         raise SystemExit("worker_training_command_required")
+    training_args = _validate_child_command(command, args)
     ids = _source_ids(args.manifest)
     report = verify_grant(
         grant_path=args.grant, public_key_path=args.public_key,
-        manifest_path=args.manifest, profile_name=args.profile,
+        manifest_path=args.manifest, training_args=training_args,
         provider=args.provider, source_ids=ids,
         authorization_reference=args.authorization_reference,
         budget_approved_usd=args.budget_approved_usd,
