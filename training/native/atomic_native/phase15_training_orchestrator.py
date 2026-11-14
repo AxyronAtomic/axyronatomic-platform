@@ -120,8 +120,8 @@ def plan_training_orchestration(root: str | Path = ".", *, today: date | None = 
     if hw_recs and not provider_ok:
         pblock.append("gpuai_not_verified")
     stage_results["gpuai_verified"] = _stage("PASS" if (hw_recs and pf_recs and provider_ok and not [b for b in pblock if b]) else "BLOCKED", pblock + ([] if provider_ok else []), deps_ok, {"valid_real_hardware_evidences": len(hw_recs)})
-    stage_results["hardware_preflight_real"] = _stage("PASS" if not hp_block else "BLOCKED", hp_block, deps_ok and stage_results["onlinegpu_verified"]["status"] == "PASS", {"hardware_valid": len(hw_recs), "preflight_valid": len(pf_recs)})
-    deps_ok = deps_ok and stage_results["onlinegpu_verified"]["status"] == "PASS" and stage_results["hardware_preflight_real"]["status"] == "PASS"
+    stage_results["hardware_preflight_real"] = _stage("PASS" if not hp_block else "BLOCKED", hp_block, deps_ok and stage_results["gpuai_verified"]["status"] == "PASS", {"hardware_valid": len(hw_recs), "preflight_valid": len(pf_recs)})
+    deps_ok = deps_ok and stage_results["gpuai_verified"]["status"] == "PASS" and stage_results["hardware_preflight_real"]["status"] == "PASS"
 
     # 6/7 corpus & tokenizer: independent auths + verifiable hashes/provenance in executed evidence
     corpus_recs = [r for r in registry.get_valid("corpus_integrity", today=today) if validate_corpus_tokenizer_evidence(r.get("payload") or {}, root=root, evidence_type="corpus_integrity")["valid"]]
