@@ -39,7 +39,7 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(len(REQUIRED_PAYLOAD_FIELDS), len(set(REQUIRED_PAYLOAD_FIELDS)))
         self.assertIn("tokenizer_sidecar_sha256", REQUIRED_PAYLOAD_FIELDS)
 
-    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "O_NOFOLLOW is not available")
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and os.geteuid() == 0, "requires root-owned temp directory and O_NOFOLLOW")
     def test_digest_reader_rejects_final_component_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
             target = os.path.join(directory, "target")
