@@ -463,8 +463,8 @@ class ProviderTest(unittest.TestCase):
         self.assertTrue(catalog["no_api_calls"])
         self.assertTrue(catalog["no_spend"])
         self.assertEqual(catalog["credentials_referenced_by_name_only"],
-                         ["SPOT_API_KEY", "HF_TOKEN"])
-        self.assertEqual(catalog["exclusive_provider"], "onlinegpu")
+                         ["HF_TOKEN"])
+        self.assertEqual(catalog["exclusive_provider"], "gpuai")
         self.assertNotIn("hf_", json.dumps(catalog))
 
     def test_hardware_requirement_and_offer_selection(self):
@@ -472,12 +472,12 @@ class ProviderTest(unittest.TestCase):
         self.assertGreaterEqual(requirement.min_gpu_count, 1)
         offers = [
             GPUOffer("runpod", "A100", 80, 8, hourly_price_usd=2.0),
-            GPUOffer("onlinegpu", "H100", 80, 8, hourly_price_usd=3.0),
+            GPUOffer("gpuai", "H100", 80, 8, hourly_price_usd=3.0),
         ]
         selection = select_offer(requirement, offers)
         self.assertEqual(selection["selected"]["provider"], "onlinegpu")
         self.assertEqual(selection["selected"]["gpu_type"], "H100")
-        self.assertEqual(len(selection["rejected_non_onlinegpu"]), 1)
+        self.assertEqual(len(selection["rejected_non_gpuai"]), 1)
 
     def test_cost_is_not_invented_without_price(self):
         result = estimate_cost(None, 8, 10)
