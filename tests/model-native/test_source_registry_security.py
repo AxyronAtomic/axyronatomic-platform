@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 from atomic_native.source_registry import REGISTRY_FORMAT, verify_source_registry
 
 
 def _write_registry(tmp_path, sources):
+    snapshot_dir = tmp_path / "snapshots"
+    snapshot_dir.mkdir(exist_ok=True)
+    snapshot = snapshot_dir / "fixture.jsonl"
+    snapshot.write_bytes(b"immutable fixture snapshot\\n")
+    digest = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+    for source in sources:
+        if source.get("status") == "APPROVED":
+            source.setdefault("snapshot_path", "snapshots/fixture.jsonl")
+            source.setdefault("snapshot_sha256", digest)
     path = tmp_path / "sources.registry.json"
     path.write_text(json.dumps({"format": REGISTRY_FORMAT, "sources": sources}), encoding="utf-8")
     return path
@@ -122,3 +132,21 @@ def test_nested_suspension_blocks_approved_source(tmp_path):
     result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
     assert result["status"] == "BLOCKED"
     assert "approved_source_fixture-source_revoked" in result["blockers"]
+
+
+def test_registry_verifies_actual_snapshot_bytes_and_rejects_tampering(tmp_path):
+    registry = _write_registry(tmp_path, [_approved_source()])
+    manifest = _write_manifest(tmp_path)
+    assert verify_source_registry(str(manifest), str(registry))["status"] == "PASS"
+
+    (tmp_path / "snapshots" / "fixture.jsonl").write_bytes(b"tampered snapshot\\n")
+    result = verify_source_registry(str(manifest), str(registry))
+    assert result["status"] == "BLOCKED"
+    assert "approved_source_fixture-source_snapshot_hash_mismatch" in result["blockers"]
+
+
+def test_registry_rejects_snapshot_path_traversal(tmp_path):
+    registry = _write_registry(tmp_path, [_approved_source(snapshot_path="../outside.jsonl")])
+    result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
+    assert result["status"] == "BLOCKED"
+    assert "approved_source_fixture-source_snapshot_path_unsafe" in result["blockers"]
