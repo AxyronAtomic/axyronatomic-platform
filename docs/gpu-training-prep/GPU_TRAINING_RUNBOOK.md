@@ -1,6 +1,6 @@
-# GPU Training Runbook — OnlineGPU
+# GPU Training Runbook — GPU.ai
 
-Este runbook prepara la primera ejecución del modelo nativo **AxyronAtomic-v1.0-APEX-AEE** en OnlineGPU. No ejecuta compras, crea instancias ni inicia entrenamiento automáticamente.
+Este runbook prepara la primera ejecución del modelo nativo **AxyronAtomic-v1.0-APEX-AEE** en GPU.ai. No ejecuta compras, crea instancias ni inicia entrenamiento automáticamente.
 
 ## 0. Bloqueos obligatorios antes de gastar o entrenar
 
@@ -54,23 +54,23 @@ PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli verify \
 
 El builder rechaza validation/test, exige sidecar de procedencia y falla si el vocabulario entrenado no alcanza exactamente 8192. No convertir candidatos sin aprobar en datos de entrenamiento.
 
-## 2. OnlineGPU: instancia y almacenamiento
+## 2. GPU.ai: instancia y almacenamiento
 
 Documentación oficial:
-- https://onlinegpu.io/docs/quickstart
-- https://onlinegpu.io/docs/api
-- https://onlinegpu.io/gpus/rtx-a4000
+- https://gpuai.io/docs/quickstart
+- https://gpuai.io/docs/api
+- https://gpuai.io/gpus/rtx-a4000
 
-La RTX A4000 de 16 GB es solo una candidata provisional para el perfil `first_training_moe`; el ajuste de memoria no está confirmado hasta medir la instancia exacta. Tarifas y disponibilidad se confirman en la consola antes de cualquier compra. Los precios y la disponibilidad deben confirmarse en la consola antes de lanzar. La plataforma publica un saldo prepago mínimo de $30; los volúmenes persistentes tienen coste adicional. No comprar saldo ni crear instancia hasta tener presupuesto máximo aprobado.
+No se ha seleccionado una GPU concreta. Catálogo, VRAM, disponibilidad, tarifas, mínimos de depósito, almacenamiento persistente y facturación de GPU.ai están pendientes de verificación. No comprar saldo ni crear instancia hasta tener presupuesto máximo aprobado.
 
-La API REST solo funciona cuando OnlineGPU habilita el acceso para la cuenta; una API key por sí sola no garantiza habilitación. Para el primer entrenamiento usar el flujo de consola + SSH, sin automatización API.
+No asumir que GPU.ai ofrece API, SSH o consola con las capacidades requeridas. El método operativo se definirá únicamente después de verificar la documentación oficial y el acceso de la cuenta.
 
 Al provisionar, elegir:
 - 1 GPU inicialmente, salvo que el preflight justifique otra configuración.
 - Región disponible más cercana al almacenamiento de origen.
 - Plantilla PyTorch compatible o imagen propia validada.
 - Volumen persistente montado en `/mnt/vol`.
-- **On-demand para la primera ejecución controlada**, de acuerdo con la decisión de capacidad vigente. Spot queda para fases posteriores, después de validar checkpoint/reanudación ante su aviso de reclaim de 2 minutos.
+- La modalidad de ejecución (on-demand, spot u otra) queda pendiente de verificar en GPU.ai; no asumir condiciones de interrupción o facturación.
 - NVMe local únicamente como scratch: se borra al terminar la instancia.
 
 Conectar por SSH y verificar antes de transferir datos:
@@ -92,7 +92,7 @@ No seguir si CUDA, VRAM, PyTorch o volumen no coinciden con el perfil aprobado.
 
 ## 3. Transferencia e integridad
 
-Preparar corpus, manifiesto y tokenizer en el VPS sin GPU; transferir exclusivamente esos artefactos autorizados y la configuración a OnlineGPU. Guardar tokenizer, datos y checkpoints en el volumen persistente. Verificar SHA-256 después de transferir; no enviar claves ni tokens junto con los artefactos.
+Preparar corpus, manifiesto y tokenizer en el VPS sin GPU; transferir exclusivamente esos artefactos autorizados y la configuración a GPU.ai. Guardar tokenizer, datos y checkpoints en el volumen persistente. Verificar SHA-256 después de transferir; no enviar claves ni tokens junto con los artefactos.
 
 Estructura sugerida en el volumen:
 
@@ -108,14 +108,14 @@ Estructura sugerida en el volumen:
 
 ## 4. Preflight en la GPU real
 
-La primera etapa será el perfil `first_training_moe`, no el perfil denso `small_model` ni un salto directo a 7B. El perfil vigente es un MoE nativo pequeño de 108,040,704 parámetros totales, vocabulario 8192 y contexto 512; se usa para el primer ciclo real con corpus aprobado. No se debe presentar como el modelo final ni como evidencia de calidad/convergencia. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI valida el marcador OnlineGPU, CUDA y soporte BF16 real, y que el directorio de salida/checkpoints esté dentro del volumen persistente. En OnlineGPU el tokenizer preparado en CPU es obligatorio: el preflight bloquea si falta o si su vocabulario no coincide exactamente con 8192; no se construye en la GPU. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente, evidencia HTTPS de licencia y fuente, hash/fecha de snapshot, atribución, restricciones de redistribución, revisor y evidencia de aprobación; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada y CC BY-NC/SA exigen revisión comercial o de redistribución explícita. La ejecución real exige además `--authorization-reference`, `--confirm-training-window` (>= 2026-12-01), `--budget-approved-usd`, `--gpu-hourly-cost` y `--max-wall-clock-seconds`; el CLI escribe `run_metadata.json` y bloquea ejecuciones concurrentes con `.training-run.lock`.
+La primera etapa será el perfil `first_training_moe`, no el perfil denso `small_model` ni un salto directo a 7B. El perfil vigente es un MoE nativo pequeño de 108,040,704 parámetros totales, vocabulario 8192 y contexto 512; se usa para el primer ciclo real con corpus aprobado. No se debe presentar como el modelo final ni como evidencia de calidad/convergencia. Hasta el 2026-12-01 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI valida el marcador GPU.ai, CUDA y soporte BF16 real, y que el directorio de salida/checkpoints esté dentro del volumen persistente. El preflight no demuestra por sí solo que el proveedor haya sido verificado ni autoriza gasto. En GPU.ai el tokenizer preparado en CPU es obligatorio: el preflight bloquea si falta o si su vocabulario no coincide exactamente con 8192; no se construye en la GPU. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente, evidencia HTTPS de licencia y fuente, hash/fecha de snapshot, atribución, restricciones de redistribución, revisor y evidencia de aprobación; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada y CC BY-NC/SA exigen revisión comercial o de redistribución explícita. La ejecución real exige además `--authorization-reference`, `--confirm-training-window` (>= 2026-12-01), `--budget-approved-usd`, `--gpu-hourly-cost` y `--max-wall-clock-seconds`; el CLI escribe `run_metadata.json` y bloquea ejecuciones concurrentes con `.training-run.lock`.
 
 ```bash
-export AXYRON_GPU_PROVIDER=onlinegpu
+export AXYRON_GPU_PROVIDER=gpuai
 export AXYRON_PERSISTENT_VOLUME=/mnt/vol
 PYTHONPATH=training/native python3 -m atomic_native.train_cli \
   --profile first_training_moe \
-  --provider onlinegpu \
+  --provider gpuai \
   --source-registry data/domain/sources.registry.json \
   --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
   --tokenizer /mnt/vol/axyron-first-training/tokenizer/tokenizer.json \
@@ -125,7 +125,7 @@ PYTHONPATH=training/native python3 -m atomic_native.train_cli \
 
 Interpretación:
 - `PASS`: precondiciones técnicas verificadas; no implica aprobación legal ni autorización de ejecución.
-- `BLOCKED`: falta un requisito obligatorio (incluida la aprobación formal de las fuentes o la configuración OnlineGPU); corregir antes de continuar.
+- `BLOCKED`: falta un requisito obligatorio (incluida la aprobación formal de las fuentes o la configuración GPU.ai); corregir antes de continuar.
 - `FAIL`: condición inválida, como CUDA, memoria o tokenizer incompatible; no ejecutar.
 - El perfil de 250B permanece bloqueado. No saltar escalas sin evidencia.
 
@@ -150,7 +150,7 @@ Solo después de aprobación del corpus, preflight completo, presupuesto autoriz
 
 ## 7. Cierre y control de coste
 
-- Transferir checkpoints y evidencia fuera de OnlineGPU.
+- Transferir checkpoints y evidencia fuera de GPU.ai.
 - Verificar SHA-256 de cada artefacto transferido.
 - Registrar minutos facturados, tarifa efectiva y coste de almacenamiento.
 - Detener la instancia al terminar. La instancia detenida no consume cómputo, pero el volumen persistente sigue facturándose mientras exista.
@@ -158,4 +158,4 @@ Solo después de aprobación del corpus, preflight completo, presupuesto autoriz
 
 ## 8. Escalado
 
-Escalar únicamente tras revisar calidad, memoria, throughput, checkpoint/reanudación y coste de la ejecución anterior. La RTX A4000 de 16 GB es un candidato para el perfil pequeño; no se presume que soporte entrenamiento completo de modelos de 7B o superiores. Seleccionar más VRAM o varias GPU solo con cálculo de memoria y prueba verificable.
+Escalar únicamente tras revisar calidad, memoria, throughput, checkpoint/reanudación y coste de la ejecución anterior. La GPU concreta y su VRAM deben seleccionarse tras verificar el catálogo GPU.ai y medir la memoria requerida; no se presume capacidad para modelos de 7B o superiores. Seleccionar más VRAM o varias GPU solo con cálculo de memoria y prueba verificable.
