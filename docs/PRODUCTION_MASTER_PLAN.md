@@ -16,7 +16,7 @@ Preparación no significa ejecución; implementación local no significa servici
 - AEE: diez motores especializados existentes más una capa objetivo de treinta trabajadores autónomos.
 - GPU del primer entrenamiento: GPU.ai exclusivamente.
 - Presupuesto máximo GPU: 25 USD en total. No superar sin autorización adicional.
-- No Colab, T4, OnlineGPU ni RTX A4000.
+- No incorporar rutas heredadas ni proveedores alternativos.
 - Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado y único destino autorizado.
 - No publicar artefactos sin autorización expresa.
 - Tres aprobaciones separadas: entrenamiento, evaluación y publicación.
