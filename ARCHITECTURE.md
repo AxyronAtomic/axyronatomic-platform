@@ -47,7 +47,7 @@ QvaPay es la integración comercial prevista, pero los contratos, firmas, webhoo
 
 ## 7. Infraestructura GPU y límites
 
-GPU.ai es el único proveedor autorizado para preparar el primer entrenamiento. El presupuesto máximo de GPU autorizado es 25 USD. No utilizar ni documentar Colab, T4, OnlineGPU o RTX A4000 como ruta alternativa o requisito. La disponibilidad de una GPU concreta, su memoria, método de conexión, persistencia y tarifa debe verificarse en GPU.ai antes de configurar una ejecución.
+GPU.ai es el único proveedor autorizado para preparar el primer entrenamiento. El presupuesto máximo de GPU autorizado es 25 USD. No incorporar rutas heredadas, proveedores alternativos ni perfiles de hardware no verificados. La disponibilidad de una GPU concreta, su memoria, método de conexión, persistencia y tarifa debe verificarse en GPU.ai antes de configurar una ejecución.
 
 No crear instancias, depositar fondos ni incurrir en gasto sin autorización de ejecución correspondiente. No superar 25 USD. El VPS es temporal y no debe convertirse en dependencia arquitectónica.
 
