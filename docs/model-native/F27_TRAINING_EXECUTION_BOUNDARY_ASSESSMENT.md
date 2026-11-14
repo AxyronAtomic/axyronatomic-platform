@@ -116,3 +116,10 @@ No grant was created, no key was generated, no corpus/tokenizer/checkpoint was w
 - Added a focused test for repeated callback invocation. The callback is defense-in-depth within the controlled worker process; host-side identity separation, immutable mounts, and restricted output ownership remain essential and are not yet deployed or validated.
 
 - Extended the signed scope to include the tokenizer sidecar SHA-256 and the complete runtime invocation (device, strategy/backend, input/output paths, authorization reference/window, budget/runtime values, streaming/resume and health-check mode). The reference worker rejects non-default strategy/backend overrides and verifies the sidecar as a root-owned read-only artifact.
+
+## Additional worker hardening and regression coverage — 2026-11-14
+
+- Protected grant, public-key, corpus manifest, tokenizer, tokenizer sidecar, source registry and owner-authorization artifacts are now opened relative to a pinned directory file descriptor. Both directory and file are checked for root ownership and disallowed write permissions; final-component symlinks are rejected with `O_NOFOLLOW`.
+- SHA-256 calculation uses the already-open protected file descriptor rather than reopening a pathname after a separate check, reducing final-component replacement races.
+- Added unit coverage for required-field uniqueness, sidecar inclusion, no-follow symlink rejection (when tests run as root), repeat grant revalidation, optimizer/checkpoint callback boundaries, and denial before checkpoint publication.
+- The new tests are committed but not executed in this environment. GitHub Actions were not triggered. No real corpus, tokenizer, checkpoint, grant, key, GPU instance, or training run was created.
