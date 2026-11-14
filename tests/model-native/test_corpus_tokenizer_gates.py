@@ -47,6 +47,10 @@ def _approved_registry(root: Path):
             {"path": str(train_path), "role": "training", "domain": domain, "sha256": _sha(train_path)},
             {"path": str(eval_path), "role": "evaluation", "domain": domain, "sha256": _sha(eval_path)},
         ]
+        snapshot_path = root / "snapshots" / f"{source_id}.jsonl"
+        snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+        snapshot_path.write_bytes(train_path.read_bytes())
+        snapshot_digest = _sha(snapshot_path)
         sources.append({
             "id": source_id,
             "status": "APPROVED",
@@ -64,7 +68,9 @@ def _approved_registry(root: Path):
             "redistribution_restrictions": "fixture-only",
             "reviewed_by": "fixture-owner",
             "approval_evidence": f"fixture-approval:{source_id}",
-            "snapshot_sha256": "0" * 64,
+            "snapshot_sha256": snapshot_digest,
+            "snapshot_path": f"snapshots/{source_id}.jsonl",
+            "source_version": "fixture-v1",
             "captured_at": "2026-11-13",
             "corpus_files": source_files,
         })
