@@ -1,0 +1,65 @@
+services:
+  axyron-training-worker:
+    image: ${AXYRON_TRAINING_IMAGE:?Set the immutable, reviewed training image}
+    container_name: axyron-training-worker
+    user: "10001:10001"
+    init: true
+    read_only: true
+    network_mode: "none"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1g
+    environment:
+      ATOMIC_REQUIRE_CUDA: "1"
+      ATOMIC_TRAINING_GRANT: /run/atomic/grant.json
+      ATOMIC_TRAINING_PUBLIC_KEY: /run/atomic/owner-ed25519-public.pem
+      ATOMIC_TRAINING_MANIFEST: /workspace/input/manifest.json
+      ATOMIC_TRAINING_PROFILE: first_training_moe
+      ATOMIC_TRAINING_PROVIDER: gpuai
+      ATOMIC_TRAINING_AUTHORIZATION_REFERENCE: ${AXYRON_TRAINING_AUTHORIZATION_REFERENCE:?Owner approval reference required}
+      ATOMIC_TRAINING_BUDGET_USD: ${AXYRON_TRAINING_BUDGET_USD:?Approved budget cap required}
+      ATOMIC_TRAINING_GPU_HOURLY_COST: ${AXYRON_TRAINING_GPU_HOURLY_COST:?Verified hourly cost required}
+      ATOMIC_TRAINING_MAX_WALL_SECONDS: ${AXYRON_TRAINING_MAX_WALL_SECONDS:?Approved runtime cap required}
+    volumes:
+      - ${AXYRON_CORPUS_DIR:?Root-owned read-only corpus directory}:/workspace/input:ro
+      - ${AXYRON_TOKENIZER_DIR:?Root-owned read-only tokenizer directory}:/workspace/tokenizer:ro
+      - ${AXYRON_GRANT_FILE:?Root-owned signed grant file}:/run/atomic/grant.json:ro
+      - ${AXYRON_PUBLIC_KEY_FILE:?Pinned root-owned Ed25519 public key}:/run/atomic/owner-ed25519-public.pem:ro
+      - ${AXYRON_SOURCE_REGISTRY_FILE:?Approved source registry file}:/run/atomic/sources.registry.json:ro
+      - ${AXYRON_AUTHORIZATION_STATUS_FILE:?Owner authorization status file}:/run/atomic/source_authorization_status.json:ro
+      - ${AXYRON_OUTPUT_DIR:?Dedicated writable output directory}:/workspace/output:rw
+    command:
+      - python3
+      - -m
+      - atomic_native.train_cli
+      - --profile
+      - first_training_moe
+      - --provider
+      - gpuai
+      - --source-registry
+      - /run/atomic/sources.registry.json
+      - --authorization-status
+      - /run/atomic/source_authorization_status.json
+      - --manifest
+      - /workspace/input/manifest.json
+      - --tokenizer
+      - /workspace/tokenizer/tokenizer.json
+      - --out-dir
+      - /workspace/output/first-real-run
+      - --device
+      - cuda
+      - --authorization-reference
+      - ${AXYRON_TRAINING_AUTHORIZATION_REFERENCE:?Owner approval reference required}
+      - --confirm-training-window
+      - ${AXYRON_TRAINING_WINDOW:?Owner-confirmed ISO date required}
+      - --budget-approved-usd
+      - ${AXYRON_TRAINING_BUDGET_USD:?Approved budget cap required}
+      - --gpu-hourly-cost
+      - ${AXYRON_TRAINING_GPU_HOURLY_COST:?Verified hourly cost required}
+      - --max-wall-clock-seconds
+      - ${AXYRON_TRAINING_MAX_WALL_SECONDS:?Approved runtime cap required}
+    restart: "no"
