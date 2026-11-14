@@ -714,13 +714,13 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "Aprobar/rechazar independientemente cada operación del paquete de aprobación",
         "Autorizar presupuesto máximo y confirmar precio real GPU.ai",
         "Autorizar y proporcionar evidencia verificable de hardware/preflight real cuando corresponda",
-        "Emitir aprobación final de lanzamiento (independiente) en ventana >= 2026-12-01",
+        "Emitir aprobación final de lanzamiento (independiente) cuando los gates técnicos estén completos",
     ]
     gpuai_deps = [
         "Proveedor exclusivo GPU.ai", "Precio real confirmado por proveedor", "GPU modelo/VRAM/CUDA/BF16 medidos", "Espacio /mnt/vol verificado", "Preflight real PASS", "Sin contratación/gasto en esta fase",
     ]
     blocked_gates = {
-        "date_verification": "requiere ventana >= 2026-12-01 y autorización/fecha verificada",
+        "date_verification": "sin fecha mínima fija; requiere autorización y gates técnicos verificados",
         "owner_execution_authorization": "pendiente decisión expresa e independiente del propietario",
         "independent_acquisition_incorporation_authorization": "requiere autorizaciones explícitas de operación verificadas",
         "budget_approved": "falta aprobación, límite y precio real confirmado",
@@ -739,7 +739,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "Presupuesto aprobado, límite compatible y precio real GPU.ai confirmado",
         "Hardware GPU.ai real medido/confirmado y preflight real PASS (CUDA,BF16,VRAM,RAM,/mnt/vol)",
         "Corpus y tokenizer construidos y validados solo tras autorización explícita (ByteBPE 8192, train-only, GSM8K test aislado)",
-        "Aprobación final de lanzamiento independiente, fecha >= 2026-12-01",
+        "Aprobación final de lanzamiento independiente, sin fecha fija y con gates completos",
     ]
     return {
         "format": "axyron-phase14-readiness-report-v1",
