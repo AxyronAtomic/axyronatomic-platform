@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 import {
+  AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -12,6 +14,71 @@ import type {
 } from "../sqlite/worker-queue.ts";
 
 type Row = Record<string, unknown>;
+const REQUIRED_WORKER_PROHIBITIONS = [
+  "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+] as const;
+
+function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_definition");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"] as const;
+  if (Object.keys(descriptors).length !== keys.length
+    || Object.keys(descriptors).some((key) => !(keys as readonly string[]).includes(key))) {
+    throw new Error("invalid_worker_definition");
+  }
+  const read = (key: typeof keys[number]): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor?.enumerable || !("value" in descriptor)) throw new Error("invalid_worker_definition");
+    return descriptor.value;
+  };
+  const id = read("id");
+  const name = read("name");
+  const team = read("team");
+  const specialty = read("specialty");
+  const risk = read("risk");
+  const copyStrings = (list: unknown): string[] => {
+    if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype
+      || Object.getOwnPropertySymbols(list).length) throw new Error("invalid_worker_definition");
+    const entries = Object.getOwnPropertyDescriptors(list);
+    const length = entries.length?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || Object.keys(entries).length !== length + 1) {
+      throw new Error("invalid_worker_definition");
+    }
+    const result: string[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = entries[String(index)];
+      if (!descriptor?.enumerable || !("value" in descriptor)
+        || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+        throw new Error("invalid_worker_definition");
+      }
+      result.push(descriptor.value);
+    }
+    if (new Set(result).size !== result.length) throw new Error("invalid_worker_definition");
+    return result;
+  };
+  const capabilities = copyStrings(read("capabilities"));
+  const prohibited = copyStrings(read("prohibited"));
+  if (typeof id !== "string" || !id.trim()
+    || typeof name !== "string" || !name.trim()
+    || typeof specialty !== "string" || !specialty.trim()
+    || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+    || !["read_only", "proposal", "controlled_write"].includes(String(risk))
+    || capabilities.length === 0
+    || capabilities.some((item) => !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(item))
+    || capabilities.includes("aee:governance:approve")
+    || prohibited.length !== REQUIRED_WORKER_PROHIBITIONS.length
+    || REQUIRED_WORKER_PROHIBITIONS.some((item) => !prohibited.includes(item))) {
+    throw new Error("invalid_worker_definition");
+  }
+  return {
+    id, name, team: team as AeeWorkerDefinition["team"], specialty,
+    capabilities: Object.freeze(capabilities) as unknown as AeeWorkerDefinition["capabilities"],
+    risk: risk as AeeWorkerDefinition["risk"],
+    prohibited: REQUIRED_WORKER_PROHIBITIONS,
+  };
+}
 const MAX_DATE_MS = 8_640_000_000_000_000;
 function dateMs(value: Date, label: string): number {
   let n = Number.NaN;
@@ -182,26 +249,27 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
   return {
     async registerWorker(definition, status = "registered", now = new Date()) {
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
+      const safeDefinition = snapshotWorkerDefinition(definition);
       const timestamp = dateMs(now, "now");
-      if (!definition.id.trim()) throw new Error("invalid_worker_id");
       await pool.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
         team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
         WHERE aee_workers.status IN ('registered','suspended')`,
-      [definition.id, definition.team, encode(definition), status, timestamp]);
+      [safeDefinition.id, safeDefinition.team, encode(safeDefinition), status, timestamp]);
     },
     async registerWorkers(definitions, status = "registered", now = new Date()) {
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
+      const safeDefinitions = definitions.map(snapshotWorkerDefinition);
       const timestamp = dateMs(now, "now");
       const ids = new Set<string>();
-      for (const definition of definitions) {
-        if (!definition.id.trim() || ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
+      for (const definition of safeDefinitions) {
+        if (ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
         ids.add(definition.id);
       }
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        for (const definition of definitions) {
+        for (const definition of safeDefinitions) {
           await client.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
             VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
             team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
