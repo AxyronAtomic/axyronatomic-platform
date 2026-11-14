@@ -27,7 +27,7 @@ GRANT_FORMAT = "axyron-training-worker-grant-v1"
 REQUIRED_PAYLOAD_FIELDS = {
     "format", "grant_id", "issued_at", "not_before", "expires_at",
     "authorization_reference", "provider", "training_window", "manifest_sha256", "source_registry_sha256", "authorization_status_sha256",
-    "model_config_sha256", "training_plan_sha256", "tokenizer_sha256", "source_ids", "budget_cap_usd",
+    "model_config_sha256", "training_plan_sha256", "tokenizer_sha256", "tokenizer_sidecar_sha256", "tokenizer_sidecar_sha256", "source_ids", "budget_cap_usd",
     "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds",
 }
 
@@ -127,6 +127,25 @@ def _training_plan_digest(training_args) -> str:
     plan = {
         "profile": profile.to_dict(),
         "scheduler_total_steps": training_args.scheduler_total_steps,
+        "runtime": {
+            "provider": training_args.provider,
+            "device": training_args.device,
+            "strategy": training_args.strategy,
+            "backend": training_args.backend,
+            "manifest": training_args.manifest,
+            "tokenizer": training_args.tokenizer,
+            "source_registry": training_args.source_registry,
+            "authorization_status": training_args.authorization_status,
+            "out_dir": training_args.out_dir,
+            "authorization_reference": training_args.authorization_reference,
+            "confirm_training_window": training_args.confirm_training_window,
+            "budget_approved_usd": training_args.budget_approved_usd,
+            "gpu_hourly_cost": training_args.gpu_hourly_cost,
+            "max_wall_clock_seconds": training_args.max_wall_clock_seconds,
+            "streaming": training_args.streaming,
+            "resume": training_args.resume,
+            "no_health_checks": training_args.no_health_checks,
+        },
     }
     return hashlib.sha256(stable_json(plan).encode("utf-8")).hexdigest()
 
@@ -178,6 +197,8 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         "world_size": 1,
         "streaming": True,
         "no_health_checks": False,
+        "strategy": None,
+        "backend": None,
     }
     for field, value in fixed_runtime.items():
         if getattr(training_args, field) != value:
@@ -251,6 +272,8 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_training_window_mismatch")
     _assert_root_read_only(manifest_path, label="manifest")
     _assert_root_read_only(training_args.tokenizer, label="tokenizer")
+    tokenizer_sidecar = training_args.tokenizer + ".manifest.json"
+    _assert_root_read_only(tokenizer_sidecar, label="tokenizer_sidecar")
     _assert_root_read_only(training_args.source_registry, label="source_registry")
     _assert_root_read_only(training_args.authorization_status, label="authorization_status")
     if payload["manifest_sha256"] != _sha256_file(manifest_path):
@@ -265,6 +288,8 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_training_plan_digest_mismatch")
     if payload["tokenizer_sha256"] != _sha256_file(training_args.tokenizer):
         raise ValueError("worker_grant_tokenizer_digest_mismatch")
+    if payload["tokenizer_sidecar_sha256"] != _sha256_file(tokenizer_sidecar):
+        raise ValueError("worker_grant_tokenizer_sidecar_digest_mismatch")
     granted_sources = payload["source_ids"]
     if (not isinstance(granted_sources, list)
             or any(not isinstance(source_id, str) or not source_id.strip() for source_id in granted_sources)
