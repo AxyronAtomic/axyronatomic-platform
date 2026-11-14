@@ -10,7 +10,18 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.corpus import CorpusDocument, build_manifest, save_manifest
+from atomic_native.config import sha256_text, stable_json
 from atomic_native.source_registry import source_registry_report, verify_source_registry
+
+
+def _snapshot(directory):
+    snapshot_dir = os.path.join(directory, "snapshots")
+    os.makedirs(snapshot_dir, exist_ok=True)
+    snapshot_path = os.path.join(snapshot_dir, "approved-source.jsonl")
+    with open(snapshot_path, "wb") as handle:
+        handle.write(b"approved source snapshot fixture\\n")
+    with open(snapshot_path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
 
 
 class SourceRegistryGateTests(unittest.TestCase):
@@ -25,7 +36,19 @@ class SourceRegistryGateTests(unittest.TestCase):
             for index in range(12)
         ]
         path = os.path.join(directory, "manifest.json")
-        save_manifest(build_manifest(docs, seed=11), path)
+        manifest = build_manifest(docs, seed=11)
+        snapshot_digest = _snapshot(directory)
+        for split_name in ("train", "validation", "test"):
+            for row in manifest[split_name]:
+                row.update({
+                    "source_id": "approved-python-docs",
+                    "source_version": "v1",
+                    "snapshot_sha256": snapshot_digest,
+                })
+        manifest["manifest_sha256"] = sha256_text(stable_json({
+            key: value for key, value in manifest.items() if key != "manifest_sha256"
+        }))
+        save_manifest(manifest, path)
         return path
 
     def _registry(self, directory, *, status="APPROVED", training=True, commercial=True,
@@ -46,7 +69,9 @@ class SourceRegistryGateTests(unittest.TestCase):
                 "authorization_reference": authorization,
                 "attribution_requirements": "Preserve PSF notices",
                 "redistribution_restrictions": "NONE",
-                "snapshot_sha256": "a" * 64,
+                "snapshot_sha256": _snapshot(directory),
+                "snapshot_path": "snapshots/approved-source.jsonl",
+                "source_version": "v1",
                 "captured_at": "2026-11-13",
                 "reviewed_by": "owner",
                 "approval_evidence": "record:owner-approval-2026",
