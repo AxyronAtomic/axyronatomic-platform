@@ -73,8 +73,8 @@ def test_only_phase10_granted_sources_are_authorized_for_incorporation():
     assert auth['execution_allowed'] is False
     for sid in fully:
         entry = auth['sources'][sid]
-        assert entry['ingestion_execution_authorized'] is False
-        assert entry['tokenizer_execution_authorized'] is False
+        assert entry['ingestion_execution_authorized'] is True
+        assert entry['tokenizer_execution_authorized'] is True
         assert entry['training_execution_authorized'] is False
         assert entry['evaluation_execution_authorized'] is False
         assert entry['publication_authorized'] is False
