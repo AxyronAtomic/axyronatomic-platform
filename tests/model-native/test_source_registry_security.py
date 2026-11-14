@@ -37,7 +37,7 @@ def _approved_source(**overrides):
         "authorization_reference": "owner-approval-fixture-2026",
         "attribution_requirements": "Preserve copyright and license notice",
         "redistribution_restrictions": "No source redistribution",
-        "snapshot_sha256": "a" * 64,
+        "snapshot_sha256": hashlib.sha256(b"immutable fixture snapshot\\n").hexdigest(),
         "captured_at": "2026-11-14",
         "reviewed_by": "owner-review-record",
         "approval_evidence": "owner-decision-record",
