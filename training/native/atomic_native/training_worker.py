@@ -356,6 +356,18 @@ def build_grant_revalidator(training_args):
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
         raise ValueError("worker_revalidation_environment_missing:" + ",".join(missing))
+    expected_environment = {
+        "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": str(training_args.authorization_reference),
+        "ATOMIC_TRAINING_BUDGET_USD": str(training_args.budget_approved_usd),
+        "ATOMIC_TRAINING_GPU_HOURLY_COST": str(training_args.gpu_hourly_cost),
+        "ATOMIC_TRAINING_MAX_WALL_SECONDS": str(training_args.max_wall_clock_seconds),
+    }
+    mismatched = [
+        name for name, expected in expected_environment.items()
+        if os.environ.get(name) != expected
+    ]
+    if mismatched:
+        raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
     from types import SimpleNamespace
     worker_args = SimpleNamespace(
         manifest=training_args.manifest,
