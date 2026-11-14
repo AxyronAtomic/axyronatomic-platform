@@ -54,7 +54,7 @@ El porcentaje de implementación, cobertura de pruebas, validación externa y pr
 
 - GPU.ai exclusivamente para el primer entrenamiento.
 - Presupuesto máximo GPU: 25 USD.
-- No Colab, T4, OnlineGPU ni RTX A4000.
+- No incorporar rutas heredadas ni proveedores alternativos.
 - No iniciar entrenamiento, evaluación o publicación sin autorización independiente.
 - Hugging Face canónico debe permanecer privado.
 - El propietario realiza las pruebas manuales del VPS.
