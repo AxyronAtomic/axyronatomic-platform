@@ -86,7 +86,20 @@ def iter_jsonl_records(path: str | Path) -> Iterator[dict]:
 
 def adapt_prepared_jsonl(spec: SourceSpec) -> Iterator[dict]:
     """Pass-through adapter for already-prepared candidate JSONL with metadata enrichment."""
+    protected_input_fields = {
+        "source", "source_id", "license", "provenance", "authorization",
+        "domain", "source_version", "snapshot_sha256", "capture_date",
+        "review_status",
+    }
     for row in iter_jsonl_records(spec.input_path):
+        # Authority and provenance are supplied exclusively by the approved
+        # SourceSpec/registry. Never silently ignore or accept document-level
+        # attempts to replace those values.
+        collisions = sorted(protected_input_fields.intersection(row))
+        if collisions:
+            raise ValueError(
+                "source_adapter_metadata_override_forbidden:" + ",".join(collisions)
+            )
         text = row.get("text")
         prompt = row.get("prompt")
         completion = row.get("completion")
