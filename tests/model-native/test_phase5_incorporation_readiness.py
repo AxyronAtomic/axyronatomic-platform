@@ -29,7 +29,7 @@ def test_phase5_owner_package_and_dossiers_exist_without_owner_state_changes():
     auth = json.loads(AUTH.read_text())
     assert auth['execution_allowed'] is False
     assert {sid for sid in ('cisa-kev', 'openai-gsm8k') if auth['sources'][sid]['incorporation_authorized']} == {'cisa-kev', 'openai-gsm8k'}
-    assert all(auth['sources'][sid]['ingestion_execution_authorized'] is True for sid in ('cisa-kev', 'openai-gsm8k')) and all(auth['sources'][sid]['tokenizer_execution_authorized'] is True for sid in ('cisa-kev', 'openai-gsm8k'))
+    assert all(auth['sources'][sid]['ingestion_execution_authorized'] is True and auth['sources'][sid]['tokenizer_execution_authorized'] is True for sid in ('cisa-kev', 'openai-gsm8k'))
 
 
 def test_phase5_inventories_reflect_rust_complete_codeql_go_blockers():
