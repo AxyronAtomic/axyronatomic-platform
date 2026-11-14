@@ -1,0 +1,48 @@
+# F27 — Training execution boundary assessment
+
+**Status:** BLOCKED / design decision recorded  
+**Date:** 2026-11-14  
+**Scope:** Native PyTorch entrypoints only. This document does not authorize corpus processing, tokenizer generation, checkpoint creation, GPU provisioning, training, evaluation, or publication.
+
+## Confirmed call paths
+
+- `train_cli.main()` performs the profile preflight, global training-window/budget authorization, and per-source training authorization before it calls `train_from_manifest()`.
+- `train_from_manifest()` is independently importable from `atomic_native.torch_train`. It verifies the manifest and tokenizer flow, then calls `_train_native_impl()` directly. It does not itself require proof that the CLI authorization gates ran.
+- `train_native()` is a public low-level text API and calls `_train_native_impl()` directly. Its documentation correctly says caller-supplied texts cannot establish corpus provenance.
+- `_train_native_impl()` is a Python module function. Python naming conventions do not make it inaccessible.
+- Existing streaming tests call `train_from_manifest()` directly with temporary toy fixtures. Existing native unit tests call `train_native()` directly. Any boundary change must preserve legitimate isolated test coverage without introducing a pytest, environment-variable, boolean-flag, or caller-controlled bypass.
+
+## Security conclusion
+
+The CLI checks are useful workflow controls, but they are not a complete execution boundary while the same interpreter can import and call the training functions directly. A private function name, an underscore-prefixed argument, a boolean parameter, or a capability factory in the same importable process would not provide a meaningful security boundary against arbitrary Python code running as the same OS user.
+
+A hard production boundary therefore cannot be honestly claimed from a Python in-process wrapper alone. It requires separation of authority and execution, for example:
+
+1. Keep the ordinary repository/developer process unable to write to the production training output and checkpoint locations.
+2. Put the production trainer behind a dedicated worker/service identity with filesystem permissions unavailable to the ordinary process.
+3. Have that worker independently validate a signed, scoped, expiring owner authorization artifact; bind it to the approved source IDs, manifest digest, model/config digest, provider, execution window, and spending ceiling.
+4. Keep the signing private key outside the repository and outside the training worker. The worker receives only the verification key.
+5. Re-check authorization at the worker boundary immediately before any tokenizer write, optimizer step, or checkpoint write. Fail closed on missing, expired, revoked, mismatched, or malformed evidence.
+6. Keep test fixtures on temporary paths and ensure test execution cannot obtain the production worker identity or its signing authority.
+
+## Safe interim behavior
+
+- Preserve the global `execution_allowed: false` state.
+- Preserve all per-operation and per-source authorization gates.
+- Do not add a caller-controlled `authorized=true`, pytest detection, environment-variable bypass, or an in-process token that is presented as a hard security boundary.
+- Do not weaken direct-call unit tests by turning them into production-like runs. Tests remain toy-fixture validation only.
+- Until the isolated worker and signed-authorization design is implemented and independently verified, treat direct Python training APIs as developer-level primitives, not as a protected production interface. The first real training remains blocked.
+
+## Acceptance criteria for the next implementation block
+
+- A normal repository process cannot write to the production checkpoint destination.
+- The production worker rejects missing, invalid, expired, revoked, or scope-mismatched signed authorization.
+- Authorization is bound to exact manifest/config/model hashes, approved sources, provider, time window, and maximum spend.
+- No secret signing material is committed to Git or placed on the GPU host.
+- Direct CLI and direct API invocation both fail closed when the production worker boundary is absent.
+- Unit tests use only temporary toy fixtures and do not create a production corpus, production tokenizer, or production checkpoint.
+- Tests are executed and their results recorded before this boundary is marked complete.
+
+## Current result
+
+This is an implementation assessment, not a completed hardening change. No training, corpus ingestion, tokenizer training, evaluation, checkpoint creation, GPU operation, payment, or Hugging Face publication was performed.
