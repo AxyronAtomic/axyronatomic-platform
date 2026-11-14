@@ -8,7 +8,7 @@
 - Dominio: https://axyronatomic.com
 - Repositorio oficial: https://github.com/AxyronAtomic/axyronatomic-platform
 - Rama de trabajo: master
-- Repositorio canónico de artefactos: https://huggingface.co/AxyronAtomic/AXYRONATOMIC-v1.0-APEX-AEE (debe permanecer privado)
+- Repositorio canónico de artefactos: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE (debe permanecer privado)
 
 ## Alcance integral
 
