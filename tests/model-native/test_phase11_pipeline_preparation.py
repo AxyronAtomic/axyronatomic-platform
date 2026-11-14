@@ -67,6 +67,9 @@ def test_phase11_gsm8k_test_isolated_tokenizer_prepared_not_built_and_no_executi
     assert g['incorporation_executed'] is False and g['weights_checkpoints_generated'] is False
     assert g['gpu_rented_or_credits_spent'] is False and g['published_to_huggingface'] is False
     assert gates['execution_allowed'] is False
+    assert gates['future_execution_preconditions']['budget_and_spend_authorized'] is True
+    assert gates['future_execution_preconditions']['budget_max_usd'] == 25
+    assert gates['gates']['gpu_budget_authorized'] is True
     assert gates['preparation_ready'] is True
     assert all(c['execution_state'] == 'BLOCKED_DO_NOT_RUN' for c in report['prepared_commands'] if c['id'].startswith('future_'))
 
