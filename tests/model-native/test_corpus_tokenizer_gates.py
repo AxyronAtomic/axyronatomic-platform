@@ -98,6 +98,8 @@ def _tokenizer_authorization_status(root: Path):
             'snapshot_verified': True, 'incorporation_authorized': True,
             'hard_block': False, 'block_reason': None, 'owner_decision': 'APPROVED',
             'owner_authorization_reference': 'record:owner-approval-' + source_id,
+            'ingestion_execution_authorized': True,
+            'ingestion_execution_authorization_reference': 'record:ingestion-grant-' + source_id,
             'tokenizer_execution_authorized': True,
             'tokenizer_execution_authorization_reference': 'record:tokenizer-grant-' + source_id,
         }
@@ -142,7 +144,7 @@ def test_blocked_registry_reports_no_approval(tmp_path):
 def test_build_and_tokenizer_only_from_train(tmp_path):
     registry_path = _approved_registry(tmp_path)
     out = tmp_path / "out"
-    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(out))
+    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(out), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
     assert report["status"] == "PASS", report
     assert report["evaluation_records"] == 150
     assert report["source_registry_gate"]["status"] == "PASS"
@@ -173,7 +175,7 @@ def test_build_and_tokenizer_only_from_train(tmp_path):
 
 def test_tokenizer_refuses_unapproved_fixture_by_default(tmp_path):
     registry_path = _approved_registry(tmp_path)
-    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
+    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
     with pytest.raises(ValueError, match="source_registry_required"):
         build_tokenizer(report["manifest_path"], str(tmp_path / "tokenizer.json"), vocab_size=300)
 
@@ -184,12 +186,12 @@ def test_builder_rejects_tampered_snapshot(tmp_path):
     registry["sources"][0]["corpus_files"][0]["sha256"] = "f" * 64
     registry_path.write_text(json.dumps(registry), encoding="utf-8")
     with pytest.raises(ValueError, match="snapshot_hash_mismatch"):
-        build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
+        build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
 
 
 def test_tokenizer_build_rejects_tampered_manifest(tmp_path):
     registry_path = _approved_registry(tmp_path)
-    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
+    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
     manifest_path = Path(report["manifest_path"])
     manifest = json.loads(manifest_path.read_text())
     manifest["counts"]["train"] = manifest["counts"]["train"] + 1
@@ -200,7 +202,7 @@ def test_tokenizer_build_rejects_tampered_manifest(tmp_path):
 
 def test_tokenizer_build_rejects_unapproved_source_document(tmp_path):
     registry_path = _approved_registry(tmp_path)
-    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
+    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
     registry = json.loads(registry_path.read_text())
     registry["sources"] = [s for s in registry["sources"] if s["id"] != "software_engineering-source"]
     tampered_registry = tmp_path / "registry_without_sw.json"
@@ -212,7 +214,7 @@ def test_tokenizer_build_rejects_unapproved_source_document(tmp_path):
 
 def test_tokenizer_verify_fails_when_sidecar_claims_validation_used(tmp_path):
     registry_path = _approved_registry(tmp_path)
-    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"))
+    report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))
     out = tmp_path / "tokenizer.json"
     authorization_status = _tokenizer_authorization_status(tmp_path)
     build_tokenizer(report["manifest_path"], str(out), vocab_size=300, source_registry=str(registry_path), authorization_status=str(authorization_status))
