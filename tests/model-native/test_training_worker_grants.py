@@ -15,7 +15,7 @@ from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
     _verify_ed25519_signature, _sha256_file, build_grant_revalidator,
-    _assert_revalidation_environment, _build_child_environment,
+    _assert_revalidation_environment, _build_child_environment, main,
 )
 
 
@@ -180,6 +180,33 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         }
         with mock.patch.dict(os.environ, env):
             _assert_revalidation_environment(args)
+
+    def test_worker_executes_validated_module_with_pinned_environment(self):
+        argv = [
+            "--grant", "/run/atomic/grant.json",
+            "--public-key", "/run/atomic/owner-ed25519-public.pem",
+            "--manifest", "/workspace/input/manifest.json",
+            "--profile", "first_training_moe",
+            "--provider", "gpuai",
+            "--authorization-reference", "owner-approval-2026-11",
+            "--budget-approved-usd", "20",
+            "--gpu-hourly-cost", "1",
+            "--max-wall-clock-seconds", "3600",
+            "--", "python3", "-m", "atomic_native.train_cli",
+            "--profile", "first_training_moe",
+        ]
+        with mock.patch("atomic_native.training_worker._validate_child_command", return_value=object()), \
+             mock.patch("atomic_native.training_worker._assert_revalidation_environment"), \
+             mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]), \
+             mock.patch("atomic_native.training_worker.verify_grant", return_value={"status": "PASS"}), \
+             mock.patch("atomic_native.training_worker.subprocess.run", return_value=mock.Mock(returncode=0)) as run:
+            self.assertEqual(main(argv), 0)
+        command = run.call_args.args[0]
+        child_env = run.call_args.kwargs["env"]
+        self.assertEqual(command, [sys.executable, "-m", "atomic_native.train_cli", "--profile", "first_training_moe"])
+        self.assertEqual(child_env["ATOMIC_TRAINING_GRANT"], "/run/atomic/grant.json")
+        self.assertEqual(child_env["ATOMIC_TRAINING_PUBLIC_KEY"], "/run/atomic/owner-ed25519-public.pem")
+        self.assertTrue(run.call_args.kwargs["close_fds"])
 
     def test_child_environment_pins_grant_scope_and_disables_python_startup_hooks(self):
         args = mock.Mock(
