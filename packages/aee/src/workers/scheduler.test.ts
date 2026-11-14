@@ -108,3 +108,16 @@ test("scheduler catalog rejects unknown teams, risks, capabilities and altered p
     );
   }
 });
+
+test("scheduler catalog rejects worker self-approval capability", () => {
+  const valid = AEE_WORKERS[0]!;
+  const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
+  const selfApproving = {
+    ...valid,
+    capabilities: [...valid.capabilities, "aee:governance:approve"],
+  };
+  assert.throws(
+    () => new AeeWorkerScheduler(fakeQueue, [selfApproving as never]),
+    /worker_self_approval_capability_forbidden/,
+  );
+});
