@@ -1,3 +1,5 @@
+> **HISTORICAL AUDIT:** dated 2026-11-10 and tied to an earlier branch/baseline. Any old provider references, percentages and branch instructions in this file are historical only. Current project status is docs/PROJECT_PROGRESS.md; current GPU policy is GPU_PROVIDERS.md; current launch gates are docs/PRODUCTION_GATES.md. The first training provider is GPU.ai, the GPU budget ceiling is 25 USD, and training/evaluation/publication require independent approvals.
+
 # PHASE 15 — PRODUCTION LAUNCH READINESS AUDIT
 
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
