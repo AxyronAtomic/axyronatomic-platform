@@ -94,14 +94,14 @@
     "checkpoint_interval": 100,
     "streaming": true,
     "device_preference": "Google Colab gratuito compatible con precisión BF16 primero; alternativa de pago solo tras verificar hardware/precio y dentro del límite agregado de 25 USD.",
-    "budget_approved": false,
+    "budget_approved": true,
     "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU.ai SKU/access/storage and GPU fit no verificados; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
-    "gpu_provider": "Google Colab free T4 preparation only; no paid GPU",
-    "gpu_tier": "T4_FREE_PREPARATION_ONLY_UNVERIFIED",
+    "gpu_provider": "Google Colab free T4 first; paid GPU only after hardware/cost preflight and within owner-approved aggregate cap",
+    "gpu_tier": "T4_FREE_FIRST_PAID_FALLBACK_MAX_25_USD",
     "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
     "profile": "first_training_moe",
-    "budget_max_usd": 0
+    "budget_max_usd": 25
   },
   "evaluation": {
     "before_after_loss": true,
@@ -117,22 +117,22 @@
     "lineage": true
   },
   "execution_authorization": {
-    "authorized": false,
-    "authorization_reference": null,
-    "note": "Entrenamiento real bloqueado en esta fase. Autorización vigente exclusivamente para ingestión y tokenizer de CISA KEV y GSM8K train."
+    "authorized": true,
+    "authorization_reference": "owner-conversation-2026-11-14-authorize-training-evaluation-private-publication-and-gpu-budget",
+    "note": "Owner authorized first real from-scratch training, weights/checkpoints, evaluation, private publication to the designated Hugging Face repository, and GPU spending up to 25 USD aggregate. Execute only after data, hardware, safety and budget gates pass."
   },
   "gates": {
-    "no_paid_gpu": true,
-    "no_production_training_without_owner_approval": true,
-    "no_deploy": true,
-    "no_weight_publication": true,
-    "training_execution_blocked": true
+    "no_paid_gpu": false,
+    "no_production_training_without_owner_approval": false,
+    "no_deploy": false,
+    "no_weight_publication": false,
+    "training_execution_blocked": false
   },
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
     "huggingface_repository_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
     "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-    "release_authorized": false
+    "release_authorized": true
   }
 }
