@@ -132,7 +132,7 @@ PRESETS: dict[str, ScalePreset] = {
         notes=(
             "First substantive real-data MoE training profile from random initialization.",
             "108,040,704 total parameters; 70,291,968 active parameters per token.",
-            "The 16 GiB GPU candidate remains unverified until measured on the exact OnlineGPU SKU.",
+            "GPU.ai hardware tier and VRAM remain unverified until measured on the exact provider SKU.",
             "Not the final 250B/125K model and not a quality/convergence guarantee.",
         ),
     ),
