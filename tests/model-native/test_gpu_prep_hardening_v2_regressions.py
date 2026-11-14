@@ -28,6 +28,9 @@ from atomic_native.torch_train import (
 
 
 def _manifest_path(checkpoint):
+    # New checkpoints are generation symlinks; legacy fixtures are regular files.
+    if os.path.islink(checkpoint):
+        return checkpoint_artifact_paths(checkpoint)[1]
     return checkpoint + '.manifest.json'
 
 
