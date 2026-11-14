@@ -1,101 +1,71 @@
-> **Update 2026-11-13:** The Colab T4 path in this historical progress snapshot is superseded. OnlineGPU is the selected provider for the first real training; no OnlineGPU hardware validation or training is claimed yet. The canonical HF repository is `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+# AXYRON ATOMIC — AEE progress (historical evidence register)
 
-# AXYRON ATOMIC — progreso técnico y fases
-**Corte:** 2026-11-10  
-**Rama de trabajo:** `master`  
-**Commit de código auditado:** `01e18eb2c0463134a104dfeae9cc851548b0ded7`  
-**CI de ese commit:** GitHub Actions run [42842107773](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/42842107773), concluido SUCCESS (jobs `test` y `native-torch`).
+**Document role:** historical technical snapshot, not the current global project dashboard.  
+**Canonical current plan:** docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md  
+**Current project-wide progress:** docs/PROJECT_PROGRESS.md  
+**Alignment correction:** 2026-11-14
 
-## Cómo leer los porcentajes
-Son estimaciones de ingeniería, no certificaciones ni promesas de fecha.  
-- **Implementación:** código funcional presente frente al alcance de esa fase.
-- **Pruebas locales/CI:** contratos cubiertos por pruebas automatizadas en CI.
-- **Validación real:** hardware, proveedor o servicio externo autorizado. Los mocks, SQLite y CI CPU no cuentan como GPU real.
-- El promedio de implementación no significa que el modelo esté terminado. Sin entrenamiento real, el modelo final sigue al **0% de entrenamiento y calidad demostrada**.
+## Important status correction
 
-## 1. Fases del modelo nativo
+This file originally recorded a technical snapshot dated 2026-11-10 and contained percentages and provider assumptions that are no longer valid as current status. Those figures must not be reused as present-day progress. In particular, all references to Colab/T4, OnlineGPU, or RTX A4000 as a training route are superseded. GPU.ai is the sole provider for the first training, with a total GPU budget ceiling of 25 USD.
 
-| Fase | Alcance | Implementación | Pruebas locales/CI | Validación real | Pendiente principal |
-|---|---|---:|---:|---:|---|
-| M0 | Identidad, linaje y arquitectura objetivo `init=random` | 95% | 90% | 0% | Cerrar especificación final y auditoría de parámetros |
-| M1 | Arquitectura Transformer nativa | 80% | 80% | 0% | Ampliar búsqueda de dimensiones y validar escalado |
-| M2 | Tokenizer propio byte-level BPE | 85% | 80% | 0% | Validación con corpus autorizado representativo |
-| M3 | Ingesta, derechos, procedencia y separación train/validation/test | 70% | 70% | 0% | Incorporar corpus real autorizado y revisar licencias |
-| M4 | Entrenador PyTorch nativo | 80% | 80% | 0% | Medición de memoria/throughput en GPU y campañas largas |
-| M5 | Checkpoints, reanudación y crecimiento de arquitectura | 75% | 75% | 0% | Ensayos de interrupción/reanudación en GPU real |
-| M6 | Evaluación y comparación de candidatos | 55% | 50% | 0% | Benchmark de dominios, seguridad y evaluación independiente |
-| M7 | GPU Bridge / flujo Colab T4 | 65% | 60% | 0% | Sesión Colab autorizada, transferencia y recuperación reales |
-| M8 | Viabilidad demostrada de 10B | 30% | 25% | 0% | Prueba de memoria, coste, duración y paralelismo medidos |
-| M9 | Entrenamiento real desde cero | 0% | 0% | 0% | Requiere corpus, hardware y autorización de ejecución |
-| M10 | Calidad final, empaquetado y release HF | 15% | 10% | 0% | Pesos entrenados, benchmark reproducible, auditoría y permiso de publicación |
+The AEE must be evaluated as part of the entire AXYRON ATOMIC project. Its progress percentage is only a subsystem breakdown and must never be presented as the overall project percentage.
 
-**Lectura ejecutiva:** la infraestructura de software para empezar experimentos nativos está bastante avanzada; el modelo entrenado todavía no existe. No se debe confundir el trainer probado en CPU con un modelo que ya aprendió.
+## AEE architecture
 
-### Restricción de hardware
-Una NVIDIA T4 de 16 GB no permite asumir entrenamiento completo desde cero de 10B parámetros en configuración convencional. Solo una medición real puede cerrar viabilidad; una estimación o un preset de 10B no demuestra que quepa. La T4 puede servir para pruebas pequeñas y validación del flujo. No se inicia una GPU ni se incurre en costes sin autorización expresa.
+The AEE baseline consists of ten existing specialized engines:
 
-## 2. Los diez motores del Autonomous Evolution Engine
+1. atomic_core
+2. memory
+3. learning
+4. research
+5. optimization
+6. training
+7. experiment
+8. evaluation
+9. evolution
+10. recovery
 
-| Motor | Implementación | Pruebas locales/CI | Estado real y principal brecha |
-|---|---:|---:|---|
-| Core Orchestrator | 45% | 40% | Parcial; falta coordinar el ciclo completo y aplicar políticas entre motores |
-| Memory Engine | 75% | 75% | Store SQLite, procedencia, expiración, aprobación/revocación; falta retrieval semántico, retención operativa y backup/restore |
-| Learning Engine | 65% | 65% | Propuestas basadas en fuentes aprobadas; falta aprendizaje continuo validado y conexión de extremo a extremo |
-| Research Engine | 75% | 75% | Registro de fuentes/extractos, derechos y revisión humana; falta colector verificado y evaluación de calidad de fuentes |
-| Optimization Engine | 30% | 25% | Growth de profundidad/contexto y parámetros de entrenamiento; falta búsqueda/optimización reproducible |
-| Training Engine | 70% | 70% | Trainer, checkpoints, resume y smoke CPU; falta scheduler y GPU real |
-| Experiment Engine | 70% | 70% | Specs deterministas, SQLite, revisiones y eventos append-only; falta cola/scheduler multi-host |
-| Evaluation Engine | 55% | 50% | Reports validation-only y políticas; falta benchmark completo, evidencia independiente y pruebas adversariales |
-| Evolution Engine | 55% | 50% | Comparación, champion y crecimiento con aprobación; falta ciclo integrado y rollback ejecutable |
-| Recovery Engine | 45% | 40% | Planner conservador; falta scanner de checkpoints, reinicio real y simulacros de desastre |
+The approved direction adds a distinct worker-execution layer with thirty initial autonomous workers across ten teams. Workers use engine capabilities; they are not extra engines and must not duplicate or bypass engine contracts.
 
-**AEE global estimado:** 58% de implementación; 55% de cobertura de pruebas locales; 0% de validación operativa real. Ninguno de los diez motores debe etiquetarse como completo. El AEE todavía no es autónomo.
+The thirty-worker design is an architectural target, not evidence that thirty workers or a complete autonomous scheduler are operational.
 
-### Avance nuevo incluido en el commit 01e18eb
-- Registro de candidatos de dataset derivado exclusivamente de propuestas Learning aprobadas.
-- Manifiesto determinista con SHA-256, IDs/revisiones de fuentes, procedencia y estados de derechos.
-- Estado inicial pending; aprobación humana independiente, revisión de revisiones y revalidación de fuentes antes de aprobar.
-- Eventos append-only y conflictos de revisión.
-- El candidato es solo metadato/procedencia: no copia texto, no exporta corpus, no inicia entrenamiento ni modifica pesos.
-- Pruebas nuevas para pending, duplicados, aprobación humana, conflicto de revisión y revocación de fuentes.
-- CI completó correctamente compileall, todas las pruebas nativas, smoke ingest-train-infer-evaluate, typecheck, pruebas de workspaces y build.
+## Historical implementation evidence (2026-11-10 snapshot)
 
-## 3. Fases de la plataforma que rodea al modelo
+The earlier review recorded:
+- Ten engine descriptors in the registry, each marked base_local.
+- Local implementations and tests across several engines.
+- A persistent cycle/state-machine foundation with authorization and evidence preflight.
+- Limitations in end-to-end orchestration, durable task scheduling, independent evidence trust, production authorization and recovery execution.
+- No verified integrated Worker Runtime, Worker Manager, Worker Registry, durable task DAG scheduler, team message bus or dynamic resource scaler at that snapshot.
 
-Estas fases pertenecen al SaaS/plataforma, no equivalen al avance del modelo nativo.
+These are dated observations, not a claim about the current HEAD. Re-check the actual code and current tests before changing any status.
 
-| Fase | Alcance del roadmap | Implementación estimada | Bloqueo principal |
-|---|---|---:|---|
-| 0 | Auditoría y entorno | 85% | Verificar completamente permisos y artefactos HF |
-| 1 | Arquitectura y estructura | 80% | ADRs y decisiones técnicas finales |
-| 2 | Frontend | 55% | UX, i18n, accesibilidad y streaming real |
-| 3 | Backend/API | 65% | Hardening y separación runtime |
-| 4 | Base de datos | 75% | Consolidación y validación operativa completa |
-| 5 | Autenticación/RBAC | 70% | Email, reset, MFA y hardening de sesión |
-| 6 | Suscripciones/créditos | 65% | Renovaciones y administración completa |
-| 7 | QvaPay | 40% | Contrato oficial, firma/webhooks y pruebas reales autorizadas |
-| 8 | GPU Bridge/orquestación | 70% | Colab/GPU y transporte real |
-| 9 | Integración privada del modelo | 20% | Endpoint y acceso técnico autorizado |
-| 10 | Chat/historial/consumo | 50% | Inferencia real, streaming y cancelación |
-| 11 | Administración | 55% | CRUD, filtros y auditoría operativa |
-| 12 | Seguridad/pruebas | 55% | Threat model, carga, E2E, observabilidad y backups |
-| 13 | Documentación/preparación | 55% | Sincronización de evidencias y gates reales |
+## Worker implementation acceptance
 
-**Preparación global de producción:** no certificada y no lista. No hay despliegue ni servicios comerciales validados por este corte.
+The thirty-worker layer is not complete until the repository contains and validates:
+- isolated Worker Runtime and lifecycle;
+- Worker Manager and versioned Worker Registry;
+- typed, versioned task/message/result contracts;
+- durable scheduler with dependencies, leases, fencing, retries and cancellation;
+- policy adapter and scoped authorization;
+- tiered, versioned memory with provenance;
+- independent evaluation and append-only audit evidence;
+- resource governor for CPU, RAM, GPU, tokens, concurrency, storage, wall time and spend;
+- recovery and replacement of interrupted workers;
+- security tests for prompt injection, tool misuse, data exfiltration, poisoned memory and cross-team access.
 
-## 4. Próxima secuencia para terminar el modelo más rápido
-1. Cerrar y probar el contrato de exportación desde candidatos aprobados a un corpus versionado; mantener revisión de derechos y separación estricta de splits.
-2. Completar la coordinación Core entre Research → Memory → Learning → Dataset Candidate → Experiment → Training → Evaluation → Evolution → Recovery, sin autoejecución.
-3. Cerrar benchmark y evidencia verificable de evaluación.
-4. Medir en Colab T4 un modelo pequeño y el flujo completo, sin asumir que 10B cabe.
-5. Decidir tamaño objetivo con datos medidos; preparar entrenamiento escalable si 10B excede T4.
-6. Ejecutar entrenamiento desde cero solo con corpus/hardware autorizados.
-7. Auditar checkpoint, calidad y linaje; empaquetar para Hugging Face y pedir autorización separada de publicación.
+## Governance invariants
 
-## 5. Reglas que siguen vigentes
-- Desarrollo directamente en `master`; no crear ramas nuevas.
-- `main` permanece intacta hasta autorización explícita de producción.
-- No usar Qwen, DeepSeek ni ATOMIC 1.1 como base, profesor, corpus o dependencia.
-- No imprimir secretos ni leer/copiar `.env`.
-- No iniciar GPU, generar gastos, desplegar, migrar VPS o publicar pesos sin autorización expresa.
-- La infraestructura actual debe seguir siendo portable para futura salida del VPS; no migrarla ni retirarla todavía.
+- Deny by default and least privilege.
+- Workers cannot grant themselves authority, self-approve, self-promote or publish.
+- No ordinary worker directly mutates model weights.
+- Training, evaluation, publication, deployment and destructive operations require the appropriate separate human authorization.
+- Worker claims remain untrusted until independently verified.
+- Memory sharing must be scoped, versioned, attributable and auditable.
+
+## Reporting
+
+Report AEE progress only from current code, tests and recorded evidence. Keep separate columns for implementation, local tests and external/production validation. Do not carry forward the percentages from the 2026-11-10 snapshot without re-auditing and re-measuring.
+
+For the overall project indicator, use docs/PROJECT_PROGRESS.md and include every AXYRON ATOMIC domain: model, AEE, SaaS, backend/API, data, GPU infrastructure, security, commercial system, IP, operations and integration.
