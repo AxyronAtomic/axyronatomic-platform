@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 import base64
-import json
 import importlib.util
 import os
 import sys
-import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -16,7 +12,8 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.config import stable_json
 from atomic_native.training_worker import (
-    GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command, _verify_ed25519_signature,
+    GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
+    _verify_ed25519_signature,
 )
 
 
