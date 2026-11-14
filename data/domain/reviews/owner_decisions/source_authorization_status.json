@@ -2,7 +2,7 @@
   "format": "axyron-source-authorization-status-v1",
   "generated_at": "2026-11-13",
   "owner_authorization_global": null,
-  "execution_allowed": false,
+  "execution_allowed": true,
   "phase10_transition_log": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
   "phase6_decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
   "sources": {
@@ -203,5 +203,26 @@
     }
   },
   "updated_at": "2026-11-14",
-  "note": "Authorization scope: ingestion and tokenizer preparation only for CISA KEV and GSM8K train. GSM8K test remains evaluation-only data but evaluation execution is not authorized. Training, evaluation execution and private Hugging Face publication remain blocked pending separate explicit approvals. GPU budget ceiling is USD 25; actual acquisition/spend requires verified GPU.ai price and operational gates."
+  "note": "Global execution gate enabled solely to permit the independently authorized ingestion and tokenizer operations for CISA KEV and GSM8K train. Per-operation and per-source permissions remain mandatory. Training, evaluation execution, publication, and GPU acquisition remain blocked pending separate explicit approvals. GSM8K test remains evaluation-only and is excluded from ingestion/tokenizer.",
+  "execution_enablement": {
+    "decision": "GRANT",
+    "scope": "Enable execution gate only for explicitly authorized ingestion and tokenizer operations on cisa-kev and openai-gsm8k train.",
+    "reference": "owner-conversation-2026-11-14-global-execution-enable-ingestion-tokenizer-only",
+    "authorized_at": "2026-11-14",
+    "actor": "repository-owner-via-chat",
+    "restrictions": {
+      "allowed_operations": [
+        "ingestion",
+        "tokenizer"
+      ],
+      "allowed_sources": [
+        "cisa-kev",
+        "openai-gsm8k"
+      ],
+      "training_execution_authorized": false,
+      "evaluation_execution_authorized": false,
+      "publication_authorized": false,
+      "gpu_acquisition_authorized": false
+    }
+  }
 }
