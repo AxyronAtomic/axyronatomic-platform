@@ -23,7 +23,6 @@ from .phase13_launch_protocol import (
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
     HF_DESTINATION,
-    MIN_TRAINING_DATE,
     check_gsm8k_test_isolation,
     validate_operation_authorization,
 )
@@ -51,7 +50,7 @@ OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL = (
     "huggingface_publication",
 )
 
-ALLOWED_GPU_PROVIDERS = {"OnlineGPU", "onlinegpu"}
+ALLOWED_GPU_PROVIDERS = {"GPU.ai", "gpu.ai"}
 
 
 def _now_iso() -> str:
