@@ -138,7 +138,7 @@ El contenedor oficial intercepta la invocación `python3 -m atomic_native.train_
 - `ATOMIC_TRAINING_MANIFEST`, `ATOMIC_TRAINING_PROFILE`, `ATOMIC_TRAINING_PROVIDER`.
 - `ATOMIC_TRAINING_AUTHORIZATION_REFERENCE`, `ATOMIC_TRAINING_BUDGET_USD`, `ATOMIC_TRAINING_GPU_HOURLY_COST`, `ATOMIC_TRAINING_MAX_WALL_SECONDS`.
 
-El grant `axyron-training-worker-grant-v1` liga timestamps con zona horaria, referencia de autorización, proveedor GPU.ai, SHA-256 del manifiesto, hash de configuración efectiva, IDs exactos de fuentes y límites de presupuesto/coste/tiempo. La firma se calcula sobre JSON canónico. La clave privada no se guarda en GitHub ni en la imagen.
+El grant `axyron-training-worker-grant-v1` liga timestamps con zona horaria, referencia de autorización, proveedor GPU.ai, SHA-256 del manifiesto y tokenizer, hash de configuración/plan de entrenamiento efectivos, IDs exactos de fuentes y límites de presupuesto/coste/tiempo. La firma se calcula sobre JSON canónico. La clave privada no se guarda en GitHub ni en la imagen.
 
 El manifiesto, su directorio de corpus, el grant y la clave pública deben estar montados root-owned y read-only. Los checkpoints/salidas se montan por separado con permisos de escritura limitados al usuario `atomic`. El código de `/opt/atomic` es root-owned y read-only en la imagen. **No ejecutar entrenamiento en un contenedor que no cumpla esas condiciones.**
 
