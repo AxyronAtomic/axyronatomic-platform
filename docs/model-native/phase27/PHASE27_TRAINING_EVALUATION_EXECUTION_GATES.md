@@ -21,7 +21,7 @@ Date: 2026-11-14
 
 - Global execution: disabled.
 - Per-source ingestion, tokenizer, training, evaluation, and publication permissions remain false.
-- The first training date remains no earlier than 2026-12-01 and still requires independent owner authorization.
+- The owner has now explicitly authorized the first real training run from scratch, limited to approved source scopes. Training remains subject to corpus, tokenizer, registry, hardware, budget and security gates.
 - No corpus ingestion, tokenizer generation, training, checkpoint creation, evaluation, GPU use, or Hugging Face publication was performed.
 
 ## Verification status
@@ -45,7 +45,7 @@ Additional review found older command-line paths that could create experimental 
 - `41ba3b521710e185689289f6d5897cf19f19c22e`: direct `atomic-native-torch` training execution is disabled; its preflight-only path remains available.
 - `55b8ce47520ed30a6e793665a1c857b20334606a`: the legacy synthetic-fixture first-training runner refuses `--execute`; preflight remains available.
 
-These are entrypoint restrictions, not claims that every internal Python function is impossible to call directly. The production execution path remains the native `train_cli`, which now requires both the date/budget/owner-reference gate and the independent per-source training authorization gate.
+These are entrypoint restrictions, not claims that every internal Python function is impossible to call directly. The production execution path remains the native `train_cli`, which now requires the budget/owner-reference gate and the independent per-source training authorization gate.
 
 
 ## Checkpoint artifact path hardening — 2026-11-14
@@ -61,7 +61,7 @@ This change hardens checkpoint path resolution only. It does not add a signing k
 
 ## Current remaining boundary
 
-- The supported production CLI is protected by date/budget/reference checks plus per-source training authorization and the global shutdown.
+- The supported production CLI is protected by budget/reference checks plus per-source training authorization and the global shutdown.
 - Low-level Python training/checkpoint functions remain library interfaces used by isolated unit tests and internal code. They are not an authorization boundary against a caller with arbitrary Python execution in the repository environment. Their intended test/production separation remains an item for the next hardening block.
 - No Hugging Face uploader was found in the inspected native training package. Publication must remain disabled until a dedicated publisher enforces the global and per-source publication gates and validates the exact release artifacts.
 - No test has been executed in the VPS for these latest commits.
