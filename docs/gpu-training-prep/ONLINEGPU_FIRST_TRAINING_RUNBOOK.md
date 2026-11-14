@@ -1,120 +1,107 @@
-# OnlineGPU — first real training runbook
+# AXYRON ATOMIC — First real training runbook (GPU.ai)
 
-**Status:** preparation in progress; no GPU instance or persistent volume has been provisioned.
-**Provider:** OnlineGPU (manual console + SSH; no provider API provisioning implemented).
-**Model:** AxyronAtomic-v1.0-APEX-AEE
-**Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (publication locked)
-**Training window:** no earlier than 2026-12-01, and only after a separate explicit owner authorization.
+> Legacy filename retained for repository history. This document supersedes all previous OnlineGPU-specific assumptions.
 
-## 1. Binding decisions
+**Status:** preparation only; no GPU instance, volume, payment, corpus build, tokenizer build, training, checkpoint, or publication is authorized.  
+**Provider:** GPU.ai only (selected provider; current account/catalog capabilities not yet verified).  
+**Model:** `AxyronAtomic-v1.0-APEX-AEE`  
+**Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (publication separately locked).  
+**Earliest permitted training date:** 2026-12-01, with a separate explicit owner authorization. As of 2026-11-14, real training is blocked.
 
-- Google Colab T4 is retired from the first-training workflow. T4 notebooks and scripts are archival only.
-- OnlineGPU is the selected first GPU provider. The initial billing tier is on-demand; Spot is deferred until interruption and resume have been validated.
-- Persistent checkpoints and run outputs must be written only under `/mnt/vol`.
-- The HF repository above is the only intended model destination. Changing the destination does not authorize uploading weights.
-- No account funding, credit purchase, instance launch, storage purchase, dataset upload, training execution, deployment, or model publication is authorized by this runbook.
+## 1. Non-negotiable decisions
 
-## 2. Canonical architecture and resource requirements (estimates unless measured)
+- Train from scratch with random initialization. No Qwen, LoRA, external model weights, distillation, or substitute demo model.
+- Preserve the canonical `first_training_moe` configuration. No architecture reduction or silent hyperparameter changes.
+- GPU.ai is the exclusive planned GPU provider. Do not infer SKU, VRAM, region, SSH/API access, persistent storage, pricing, deposit, or billing behavior.
+- Do not provision, deposit, pay, contact the provider, upload private data, or start a GPU job without the corresponding separate owner authorization.
+- The current global execution control remains `execution_allowed=false`.
+- No corpus, definitive tokenizer, model weights, or checkpoints may be created before their independent authorizations.
+- GSM8K test (1319 records) is reserved for final evaluation only; never use it for training, tokenizer construction, vocabulary selection, or hyperparameter tuning.
+- Do not publish model weights, corpus, tokenizer, or checkpoints to Hugging Face without separate publication approval.
 
-Canonical config: `configs/training_axyron_first_real_training_v1.json` (`first_training_moe`, 12L, d_model 512, 8 heads/4 KV, d_ff 1024 SwiGLU, 4 routed + 1 shared experts, top-2, vocab 8192, ctx 512, BF16, grad checkpointing, seed 7, random init). Declared accounting: **108,040,704 total / 70,291,968 active params/token**. **No parameter or architecture changes.**
+## 2. Canonical first-run profile
 
-| Item | Estimate (planning) | Measured |
-|---|---|---|
-| VRAM | >=16 GB candidate class for attempt (RTX A4000 16 GB provisional); actual fit unknown for BF16 + activations/optimizer/checkpoints at ctx 512, batch 1, accum 4 | **No** (preflight/memory estimate/peak required) |
-| System RAM | >=32 GB recommended (>=64 GB preferred margin) for environment, verification and overhead | **No** |
-| CPU | >=8 vCPU recommended for prep/verification overhead; tokenizer built on VPS CPU | **No** |
-| Storage | Persistent `/mnt/vol` sized for approved corpus + tokenizer + checkpoints/logs/metadata with margin; exact size corpus-dependent | **No** |
-| Dependencies | Linux, NVIDIA driver/CUDA/PyTorch compatible stack, Python deps for `training/native`, hash/git tools; pinned versions recorded | **No** |
-| BF16 | Native CUDA BF16 support required (preflight fail-closed) | **No** |
-| Memory strategy | BF16, grad checkpointing, batch 1, grad accum 4, streaming, periodic eval/checkpoint; no silent offload/reduction | Configured only |
-| Persistence/recovery | Durable artifacts on `/mnt/vol`, hash-verified transfer, strict resume from newest verified checkpoint | **No** |
-| Security/transfer | SSH keys, no secrets in repo/logs, encrypted transfer channels where applicable, least privilege, artifact hash verification | **No** |
-| Cost | Provider-published estimate only (e.g. A4000 on-demand ~USD 0.05/GPU-h, 2026-11-13 review) + storage/fees; actual cost requires approved quote/duration/cap | **No spend** |
+Config: `configs/training_axyron_first_real_training_v1.json`.
 
-## 3. Findings that must be closed before launch
+- 12 layers; d_model 512; 8 attention heads / 4 KV heads; d_ff 1024.
+- Vocab 8192; context 512 (maximum configured 8192); dynamic RoPE / 16.
+- RMSNorm, SwiGLU, tied embeddings.
+- 4 routed + 1 shared experts; top-2 routing.
+- BF16; seed 7; random initialization.
+- Declared accounting: 108,040,704 total parameters / 70,291,968 active parameters per token.
+- Planned profile defaults: 1,000 steps, batch 1, gradient accumulation 4, streaming, gradient checkpointing. These are planning defaults, not tuned or quality-validated.
 
-| Finding | Current evidence | Required closure |
-|---|---|---|
-| Production data rights | `data/domain/sources.registry.json` has `sources: []`; 9 candidates pending (C), 5 excluded (D); no approved sources | Approve exact sources with training + commercial use, cleared rights review, evidence URLs, immutable snapshots and authorization references; preserve per-record source/license/authorization match |
-| Production corpus | No approved real corpus/manifest for production | Build a separate real corpus from approved sources; deduplicate, split, hash, verify provenance and prevent train/validation/test leakage |
-| Tokenizer readiness | Build/verify CLI enforces train-only + manifest/source gates when registry provided; no approved train corpus available | Prepare tokenizer on VPS CPU from approved train split only (vocab 8192 target), record hash/version/config/provenance in sidecar |
-| Hardware fit | RTX A4000 16 GB provisional candidate; no measured preflight exists | Check exact GPU SKU/VRAM in OnlineGPU; run native memory estimate and hardware preflight; stop if it does not fit |
-| Provider integration | `providers.py` creates a declarative SSH plan only; `api_integration=manual_console_and_ssh_no_api_calls` | Provision manually only after approval; verify SSH, CUDA, driver/PyTorch compatibility and durable volume mount |
-| Checkpoint durability | Trainer writes generation-based checkpoints; provider policy requires persistent storage | Verify write/read/hash/resume against `/mnt/vol` before first paid training job |
-| Release destination | Main training config identifies `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` and `release_authorized=false` | Recheck every release script/metadata before any later publication; never publish without separate approval |
+No architecture/configuration changes are permitted to force fit on a smaller GPU. If exact GPU memory fit cannot be demonstrated, stop and reassess only with owner approval.
 
-## 3. Preparation sequence (no paid compute)
+## 3. Critical path to the first authorized run
 
-1. **Source approval:** populate the source registry only after rights and owner authorization are actually documented. Candidate status is not approval. Do not acquire gated data until the account owner accepts its terms.
-2. **Corpus construction on the existing preparation environment:** ingest only the approved JSONL records with exact source IDs, licenses, provenance and authorization references. Use compact manifests; retain train, validation and test splits separately.
-3. **Corpus verification:** run `python -m atomic_native.dataset_cli verify --manifest <manifest>`, then the source-registry gate through native preflight. The gate must report zero blockers and every record must map to an approved source.
-4. **Architecture lock:** use the `first_training_moe` profile defined in `configs/training_axyron_first_real_training_v1.json`: 12 layers, width 512, vocab 8192, context 512, 4 routed + 1 shared experts, top-2 routed activation, BF16, random initialization, 1000 planned optimizer steps (batch 1, gradient accumulation 4). The declared implementation computes 108,040,704 total parameters and 70,291,968 active parameters/token. This is the first substantive real-data training plan, not the final 250B model and not a convergence or model-quality guarantee. Do not substitute the dense `small_model` preset.
-5. **Tokenizer lock:** build ByteBPE on the VPS CPU using only the approved train split, target vocabulary 8192, and persist its SHA-256 plus provenance. Transfer that tokenizer to `/mnt/vol`; OnlineGPU preflight now blocks if the tokenizer artifact is absent or its vocabulary does not match. Do not spend GPU time building the tokenizer.
-6. **Offline launch plan:** produce a dry-run/preflight report using profile `first_training_moe`, the real manifest, OnlineGPU provider marker, and persistent output path under `/mnt/vol`. Supply the VPS-prepared tokenizer path; its hash and train-only provenance must be verified before transfer. Any BLOCKED, FAIL or unmeasured hardware requirement stops progression.
-7. **Owner approval:** only after steps 1–6 are complete, request approval for the exact OnlineGPU GPU, count, region, tier, storage, estimated duration and hard spending cap. Do not infer approval from this plan.
+### A. Source and corpus authorization
 
-## 4. OnlineGPU host contract
+1. Complete source-specific legal/technical review and owner decisions.
+2. Record independent permissions for incorporation, tokenizer construction, training, and evaluation.
+3. Verify immutable source snapshots, exact hashes, licenses, provenance, and allowed use.
+4. Keep source registry and authorization status consistent; missing or revoked evidence blocks the operation.
+5. Only after authorization, build the production corpus with strict train/validation/test separation and compact manifests.
+6. Verify manifest hashes, source mapping, deduplication, contamination checks, and split counts.
 
-After separate approval and manual provisioning:
+Current state: no production corpus is built. CISA KEV and GSM8K have prior source approval records, but that does not grant all operational permissions; incorporation/training remain independently gated. Other sources remain subject to their own decisions. GSM8K test stays evaluation-only.
 
-- Persistent volume mounted at `/mnt/vol`.
-- Set `AXYRON_GPU_PROVIDER=onlinegpu`.
-- Set `AXYRON_PERSISTENT_VOLUME=/mnt/vol`.
-- Keep repository checkout, logs, tokenizer, corpus manifests, checkpoints and run artifacts on durable storage as appropriate; do not put secrets in Git or logs.
-- Verify `nvidia-smi`, CUDA visibility, PyTorch CUDA build, GPU name/VRAM, native BF16 capability, free disk and volume read/write. The launch preflight now fails closed if CUDA BF16 support is not verified.
-- Record the exact instance SKU, region, driver, CUDA, PyTorch versions and storage details in the run evidence.
-- Use SSH keys and provider secret storage. Never put HF tokens or provider credentials in the repository.
-- Stop/terminate compute explicitly after checkpoint integrity and transfer verification. Confirm the persistent volume's separate billing and delete it only when its contents are backed up and no longer needed.
+### B. Definitive tokenizer (VPS CPU preparation)
 
-## 5. Native training entry point
+1. Build ByteBPE with vocab 8192 from the approved training split only.
+2. Never read validation/test during tokenizer training.
+3. Record tokenizer SHA-256, source manifest hash, config, version, and provenance sidecar.
+4. Verify tokenizer vocabulary matches the canonical model config.
+5. Do not build the tokenizer until its independent authorization is true.
 
-The production-oriented path is `python -m atomic_native.train_cli --profile first_training_moe`, not `atomic_native.first_training`. The latter is explicitly a synthetic-fixture validation runner and is not suitable for the production corpus. The substantive profile is wired through scaling, launch planning, resource estimation and the OnlineGPU preflight. The earlier 8.9M/5-step profile was too close to a pipeline smoke test and is superseded.
+### C. GPU.ai verification (no provisioning)
 
-The CLI's production preflight checks the corpus manifest, source registry, CUDA, actual CUDA BF16 support, OnlineGPU marker, persistent output path, mandatory VPS-prepared tokenizer/model vocabulary match, memory estimate, storage and validation split. The source registry is currently empty, so the production gate is expected to block.
+Before considering any GPU use, verify from GPU.ai's official documentation/account:
+- Exact GPU SKU, VRAM, region, availability, and CUDA capability.
+- Supported access path (SSH, console, or API) and account prerequisites.
+- Persistent storage semantics, mount path, capacity, retention, and storage charges.
+- GPU hourly rate, billing granularity, deposits/credits, startup/shutdown billing, taxes/fees, and cancellation behavior.
+- Linux image, NVIDIA driver, CUDA, PyTorch and BF16 compatibility.
 
-The source and corpus audit report is available without training or spend:
+Record dated source links and a total-cost ceiling. Do not launch an instance merely to discover these details.
 
-    PYTHONPATH=training/native python -m atomic_native.dataset_cli report \
-      --registry data/domain/sources.registry.json --manifest <verified-manifest>
+### D. Isolated production execution boundary
 
-A real execution is additionally gated by an explicit owner reference, a confirmed window on or after 2026-12-01, an approved budget, and a bounded cost:
+The CLI's authorization checks alone do not protect Python training functions from direct in-process calls. Before production training, implement and verify:
+- A dedicated worker identity separated from the ordinary repository/developer process.
+- Filesystem permissions preventing ordinary processes from writing to production checkpoint destinations.
+- Signed, scoped, expiring owner authorization verified by the worker using a public key; signing private key stays outside Git and outside the GPU host.
+- Binding of the grant to exact source IDs, corpus manifest hash, tokenizer hash, model/config hash, provider, execution window, and maximum spend.
+- Fail-closed checks immediately before tokenizer writes, optimizer updates, and checkpoint writes.
+- No pytest, environment-variable, boolean-flag, or caller-controlled bypass represented as a security boundary.
 
-    PYTHONPATH=training/native python -m atomic_native.train_cli \
-      --profile first_training_moe --provider onlinegpu \
-      --manifest /mnt/vol/axyron-first-training/corpus/manifest.json \
-      --tokenizer /mnt/vol/axyron-first-training/tokenizer/tokenizer.json \
-      --out-dir /mnt/vol/axyron-first-training/runs/first-real-run \
-      --device cuda \
-      --authorization-reference record:<owner-approval> \
-      --confirm-training-window 2026-12-01 \
-      --budget-approved-usd <cap> \
-      --gpu-hourly-cost <quoted-rate> \
-      --max-wall-clock-seconds <seconds>
+### E. Preflight and first run
 
-The CLI writes `run_metadata.json` with the authorization reference, config/corpus/tokenizer hashes, git commit, provider, seed, precision, steps, tokens processed, checkpoint manifest hash, timestamps and estimated maximum cost. It refuses a second concurrent run in the same output directory through `.training-run.lock`. Dry-run and preflight only report the authorization gate; they never start training.
+1. Verify repository commit and clean worktree.
+2. Verify the authorized corpus manifest and train-only tokenizer hashes.
+3. Verify exact GPU.ai machine, persistent storage, CUDA, BF16, and memory fit.
+4. Verify output/checkpoint paths are on the confirmed persistent volume and protected by worker identity.
+5. Produce a complete offline launch plan and cost bound.
+6. Obtain explicit owner authorization for this exact run and date (not implied by approval to prepare).
+7. Execute only the canonical `first_training_moe` profile, from random initialization, with no unapproved changes.
+8. Record run metadata, metrics, source/config/tokenizer hashes, and checkpoint integrity. Stop on any gate failure, OOM, unexpected cost, or integrity mismatch.
 
-**Do not execute a training command yet.** The architecture is now a substantive 108M-parameter MoE plan, but the production source registry is empty and the selected OnlineGPU hardware has not been measured. The 1000-step schedule remains a planning default, not a tuned schedule. No GPU SKU or memory fit is confirmed. Until 2026-12-01 the date gate also blocks real execution.
+## 4. Progress accounting (as of 2026-11-14)
 
-## 6. Evidence required to declare the first run complete
+| Workstream | Status |
+|---|---:|
+| Software/security implementation recorded in F27 | 100%* |
+| Data preparation | 68% |
+| Operational readiness | 0% |
+| Independent authorizations | 0% |
+| First real training | 0% |
+| Final evaluation | 0% |
+| Hugging Face publication | 0% |
 
-- Approved source registry and verified real-corpus manifest, with counts and SHA-256.
-- Tokenizer hash, exact vocabulary and train-split-only provenance.
-- Exact model config/hash, parameter count and random-initialization lineage (no pretrained base, no Qwen, no LoRA).
-- OnlineGPU hardware preflight with actual GPU model, VRAM, CUDA/PyTorch versions and measured peak memory.
-- Training logs with finite losses/gradients, before/after evaluation, validation metrics and generation smoke test.
-- Checkpoint + sidecar manifest hashes; successful strict resume from persistent storage.
-- Independent evaluation report and dataset leakage review.
-- HF release checklist targeting `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; publication remains separately locked.
+*The production worker isolation/signature boundary remains an open implementation and verification item. The 100% refers only to the previously scoped software/security block, not overall production readiness.
 
-## 7. Current status
+## 5. Explicitly not done
 
-- Provider selected: yes; resource provisioned: no.
-- HF destination configured in the main training config: yes; release authorized: no.
-- Production sources approved: 0.
-- Production corpus: not built/verified.
-- First-run architecture/profile: implemented as a 108,040,704-parameter MoE profile; alignment test added but not executed in this environment.
-- Tokenizer path: VPS CPU preparation is required; OnlineGPU checks the exact 8192 vocabulary before model initialization.
-- OnlineGPU hardware fit: unmeasured on a physical instance.
-- Real training: not started.
-- Evaluation of a real trained model: not started.
-- Weights published: no.
+No production corpus or definitive tokenizer has been generated. No production model weights/checkpoints exist. No training or evaluation has run. No GPU.ai instance/storage has been provisioned, no payment/deposit has been made, and nothing has been uploaded to Hugging Face.
+
+**Execution remains disabled. Preparation must not be represented as training progress.**
