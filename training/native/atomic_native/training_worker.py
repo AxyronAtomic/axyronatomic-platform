@@ -464,9 +464,15 @@ def _build_child_environment(args) -> dict[str, str]:
         "PYTHONNOUSERSITE": "1",
         "PYTHONUNBUFFERED": "1",
     })
-    # These interpreter hooks execute code before the module entry point.
-    child_env.pop("PYTHONINSPECT", None)
-    child_env.pop("PYTHONSTARTUP", None)
+    # Remove inherited interpreter/import hooks and dynamic-loader injection.
+    # PYTHONPATH/PYTHONHOME can replace the code loaded by the child; LD_PRELOAD
+    # and LD_AUDIT can inject native code before Python starts.
+    for name in (
+        "PYTHONINSPECT", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME",
+        "PYTHONUSERBASE", "PYTHONEXECUTABLE", "PYTHONWARNINGS",
+        "PYTHONBREAKPOINT", "LD_PRELOAD", "LD_AUDIT",
+    ):
+        child_env.pop(name, None)
     return child_env
 
 
