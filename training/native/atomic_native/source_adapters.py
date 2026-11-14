@@ -61,6 +61,10 @@ def _base_record(spec: SourceSpec, *, record_id: str, text: str, provenance: str
         "review_status": "AUTHORIZED_PREPARED",
     }
     if extra:
+        protected = set(row)
+        collisions = sorted(protected.intersection(extra))
+        if collisions:
+            raise ValueError("source_adapter_metadata_override_forbidden:" + ",".join(collisions))
         row.update(extra)
     return row
 
