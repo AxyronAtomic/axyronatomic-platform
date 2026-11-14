@@ -93,6 +93,10 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
     if (capabilityList.length === 0 || !matchesRequiredProhibitions(prohibitedList)) {
       throw new Error("invalid_worker_catalog");
     }
+    // Governance approval is an operator privilege, never a worker capability.
+    if (capabilityList.includes("aee:governance:approve")) {
+      throw new Error("worker_self_approval_capability_forbidden");
+    }
     ids.add(id);
     snapshots.push({
       id,
