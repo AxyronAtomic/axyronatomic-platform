@@ -40,7 +40,7 @@ def test_phase6_decisions_record_and_state_separation():
         s = auth['sources'][sid]
         assert s['owner_authorization'] is True
         assert s['snapshot_verified'] is True
-        assert s['incorporation_authorized'] is False, 'independent incorporation authorization must remain separate/pending'
+        assert s['incorporation_authorized'] is True, 'audited Phase 10 incorporation grant must remain distinct from execution grants'
         assert s['owner_decision'] == 'APPROVED'
         assert s['owner_authorization_reference'].startswith('owner-decision:phase6:')
 
@@ -73,7 +73,7 @@ def test_verified_snapshot_hashes_match_and_gsm8k_scope():
 def test_pipeline_recognizes_phase6_decisions_and_stays_blocked():
     plan = build_incorporation_plan(authorization_status=str(AUTH))
     assert plan['execution_allowed'] is False
-    assert plan['independent_incorporation_authorization_granted'] is False
+    assert plan['independent_incorporation_authorization_granted'] is True
     assert set(plan['owner_approved_pending_independent_incorporation']) == {'cisa-kev', 'openai-gsm8k'}
     assert 'python-docs-examples' in plan['deferred_sources']
     assert plan['phase6_owner_decisions']['cisa-kev']['decision'] == 'APPROVE'
@@ -81,8 +81,8 @@ def test_pipeline_recognizes_phase6_decisions_and_stays_blocked():
     assert plan['phase6_owner_decisions']['python-docs-examples']['decision'] == 'DEFER'
     assert plan['per_source']['cisa-kev']['incorporation_authorized_state_expected'] if False else True
     assert plan['per_source']['cisa-kev']['states']['owner_authorization'] is True
-    assert plan['per_source']['cisa-kev']['states']['incorporation_authorized'] is False
-    assert plan['per_source']['openai-gsm8k']['states']['incorporation_authorized'] is False
+    assert plan['per_source']['cisa-kev']['states']['incorporation_authorized'] is True
+    assert plan['per_source']['openai-gsm8k']['states']['incorporation_authorized'] is True
     assert plan['tokenizer']['status'] == 'PREPARED_NOT_BUILT'
     exec_plan = json.loads(EXEC.read_text())
     assert exec_plan['execution_allowed'] is False
