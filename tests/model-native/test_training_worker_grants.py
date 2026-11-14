@@ -137,6 +137,25 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "environment_scope_mismatch"):
                 _assert_revalidation_environment(args)
 
+    def test_worker_launch_accepts_equivalent_numeric_environment_values(self):
+        args = mock.Mock(
+            grant="/run/atomic/grant.json",
+            public_key="/run/atomic/owner-ed25519-public.pem",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        env = {
+            "ATOMIC_TRAINING_GRANT": "/run/atomic/grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/run/atomic/owner-ed25519-public.pem",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "owner-approval-2026-11",
+            "ATOMIC_TRAINING_BUDGET_USD": "20",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
+        }
+        with mock.patch.dict(os.environ, env):
+            _assert_revalidation_environment(args)
+
     def test_worker_launch_rejects_missing_revalidation_environment(self):
         args = mock.Mock(
             grant="/run/atomic/grant.json",
