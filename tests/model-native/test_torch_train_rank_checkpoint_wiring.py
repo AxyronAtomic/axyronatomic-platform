@@ -50,6 +50,19 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("capture_failures", source)
         self.assertIn("rank_snapshot_capture_failed", source)
 
+    def test_authorization_is_revalidated_after_state_gather_before_checkpoint_publish(self):
+        save = find_function("save_checkpoint", find_function("_train_native_impl"))
+        source = ast.get_source_segment(TEXT, save)
+        gather = source.index("gather_full_optimizer_state_dict")
+        revalidate = source.index("authorization_revalidator()")
+        status_collective = source.index("authorization_statuses = all_gather_objects")
+        publish = source.index("_save_training_checkpoint(")
+        self.assertLess(gather, revalidate)
+        self.assertLess(revalidate, status_collective)
+        self.assertLess(status_collective, publish)
+        self.assertIn("checkpoint_authorization_revalidation_failed", source)
+        self.assertIn("authorization_failures", source)
+
     def test_validated_rank_bundle_is_forwarded_to_checkpoint_writer(self):
         save = find_function("save_checkpoint", find_function("_train_native_impl"))
         writer_calls = [
