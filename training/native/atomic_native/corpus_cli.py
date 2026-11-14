@@ -173,13 +173,26 @@ def review_report(registry_path: str, staging_dir: str) -> dict:
         "training": {domain: 0 for domain in DOMAINS},
         "evaluation": {domain: 0 for domain in DOMAINS},
     }
-    for path in sorted(Path(staging_dir).resolve().glob("initial_sources_v1/*.jsonl")):
-        role = "evaluation" if "eval" in path.name or "test" in path.name else "training"
-        with path.open("r", encoding="utf-8") as handle:
-            for line in handle:
+    # Coverage is calculated only from hash-verified files explicitly attached
+    # to APPROVED registry entries. Staged candidates (including deferred or
+    # blocked sources) remain visible in the audit section but never inflate
+    # usable training/evaluation coverage.
+    for file_entry in _approved_files(registry, Path(staging_dir).resolve()):
+        role = str(file_entry["role"])
+        with file_entry["resolved_path"].open("r", encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, start=1):
                 if not line.strip():
                     continue
-                domain = str(json.loads(line).get("domain", "unspecified"))
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    raise ValueError(
+                        f"approved_source_{file_entry['source_id']}_row_not_object:{line_number}"
+                    )
+                domain = str(row.get("domain", file_entry["domain"]))
+                if domain != file_entry["domain"]:
+                    raise ValueError(
+                        f"approved_source_{file_entry['source_id']}_domain_mismatch:{line_number}"
+                    )
                 if domain in coverage[role]:
                     coverage[role][domain] += 1
     deficits = []
