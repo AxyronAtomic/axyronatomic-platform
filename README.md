@@ -69,7 +69,8 @@ El informe de progreso debe mostrar primero AVANCE GLOBAL DE TODO AXYRON ATOMIC,
 - [Proveedor GPU exclusivo](./GPU_PROVIDERS.md)
 - [Runbook GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
 - [Arquitectura AEE de 30 trabajadores](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
-- [Progreso técnico AEE](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md)
+- [Progreso técnico AEE (registro histórico)](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md)
+- [Índice de documentación histórica obsoleta](./docs/LEGACY_DOCUMENTS_INDEX.md)
 
 ## Regla de cierre
 
