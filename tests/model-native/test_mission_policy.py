@@ -15,13 +15,13 @@ class ExclusiveProviderPolicyTests(unittest.TestCase):
     def test_only_gpuai_is_exposed(self):
         self.assertEqual(providers.PROVIDERS, ("gpuai",))
         catalog = providers.provider_catalog()
-        self.assertEqual(sorted(catalog["providers"]), ["onlinegpu"])
-        self.assertEqual(catalog["exclusive_provider"], "onlinegpu")
+        self.assertEqual(sorted(catalog["providers"]), ["gpuai"])
+        self.assertEqual(catalog["exclusive_provider"], "gpuai")
         self.assertEqual(catalog["credentials_referenced_by_name_only"], ["HF_TOKEN"])
         self.assertFalse(hasattr(providers, "build_runpod_spec"))
         self.assertFalse(hasattr(providers, "build_generic_ssh_spec"))
 
-    def test_non_onlinegpu_offer_is_rejected_without_fallback(self):
+    def test_non_gpuai_offer_is_rejected_without_fallback(self):
         requirement = providers.hardware_requirement("first_training_moe", gpu_memory_gib=16)
         selection = providers.select_offer(requirement, [
             providers.GPUOffer("runpod", "H100", 80, 1, hourly_price_usd=1.0),
