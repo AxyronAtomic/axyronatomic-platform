@@ -452,8 +452,22 @@ def _assert_revalidation_environment(args) -> None:
 
 
 def _build_child_environment(args) -> dict[str, str]:
-    """Pin the child process to the exact grant scope checked by this worker."""
-    child_env = os.environ.copy()
+    """Build a minimal child environment; never forward unrelated host secrets."""
+    inherited = os.environ
+    # Preserve only provider/runtime settings needed to locate Python and CUDA.
+    # Credentials, cloud tokens, SSH variables and arbitrary application
+    # settings are intentionally not inherited by the training process.
+    allowed_runtime = (
+        "PATH", "HOME", "TMPDIR", "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER",
+        "NVIDIA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME", "CUDA_PATH",
+        "PYTORCH_CUDA_ALLOC_CONF", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+    )
+    child_env = {
+        name: inherited[name]
+        for name in allowed_runtime
+        if name in inherited
+    }
     child_env.update({
         "ATOMIC_TRAINING_GRANT": args.grant,
         "ATOMIC_TRAINING_PUBLIC_KEY": args.public_key,
@@ -464,15 +478,6 @@ def _build_child_environment(args) -> dict[str, str]:
         "PYTHONNOUSERSITE": "1",
         "PYTHONUNBUFFERED": "1",
     })
-    # Remove inherited interpreter/import hooks and dynamic-loader injection.
-    # PYTHONPATH/PYTHONHOME can replace the code loaded by the child; LD_PRELOAD
-    # and LD_AUDIT can inject native code before Python starts.
-    for name in (
-        "PYTHONINSPECT", "PYTHONSTARTUP", "PYTHONPATH", "PYTHONHOME",
-        "PYTHONUSERBASE", "PYTHONEXECUTABLE", "PYTHONWARNINGS",
-        "PYTHONBREAKPOINT", "LD_PRELOAD", "LD_AUDIT",
-    ):
-        child_env.pop(name, None)
     return child_env
 
 
