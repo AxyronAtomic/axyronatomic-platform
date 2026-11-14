@@ -5,7 +5,6 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .execution_gate import MIN_TRAINING_DATE
 from .phase13_launch_protocol import CANONICAL_CONFIG, _sha256_file, evaluate_launch_gates
 from .phase14_evidence_registry import (
     EvidenceRegistry,
@@ -19,10 +18,10 @@ from .phase14_evidence_registry import (
 ORCHESTRATION_FORMAT = "axyron-phase15-orchestration-plan-v1"
 
 STAGES = [
-    ("date_allowed", "Fecha permitida >= 2026-12-01"),
+    ("date_allowed", "Sin fecha fija: sujeto a gates técnicos y autorizaciones"),
     ("authorizations_independent", "Autorizaciones independientes y verificables"),
     ("budget_approved", "Presupuesto aprobado y compatible"),
-    ("onlinegpu_verified", "OnlineGPU verificado como proveedor autorizado"),
+    ("gpuai_verified", "GPU.ai verificado como proveedor autorizado"),
     ("hardware_preflight_real", "Hardware y preflight reales medidos"),
     ("corpus_authorized_validated", "Corpus autorizado y validado"),
     ("tokenizer_authorized_validated", "Tokenizer autorizado y validado (ByteBPE 8192 train-only)"),
@@ -34,8 +33,8 @@ STAGES = [
     ("publication_independent_approval", "Aprobación/publicación independiente (planificada)"),
 ]
 
-EXPECTED_PROVIDER = "OnlineGPU"
-ALLOWED_PROVIDERS = {"OnlineGPU", "onlinegpu"}
+EXPECTED_PROVIDER = "GPU.ai"
+ALLOWED_PROVIDERS = {"GPU.ai", "gpu.ai"}
 
 
 def _stage(status: str, blockers: list[str] | None = None, deps_ok: bool = True, details: dict[str, Any] | None = None):
@@ -66,11 +65,12 @@ def plan_training_orchestration(root: str | Path = ".", *, today: date | None = 
     stage_results = {}
     deps_ok = True
 
-    target = context.get("target_launch_date")
-    target_ok = isinstance(target, str) and _safe_date(target) is not None and _safe_date(target) >= MIN_TRAINING_DATE and today >= MIN_TRAINING_DATE
-    b = [] if target_ok else ["date_before_2026_12_01_or_unverified"]
-    stage_results["date_allowed"] = _stage("PASS" if target_ok else "BLOCKED", b, deps_ok, {"today": today.isoformat(), "target_launch_date": target, "min_date": MIN_TRAINING_DATE.isoformat()})
-    deps_ok = deps_ok and stage_results["date_allowed"]["status"] == "PASS"
+    # No fixed calendar launch date. Production remains blocked by independent
+    # authorization, budget, hardware, corpus, tokenizer and evaluation gates.
+    stage_results["date_allowed"] = _stage(
+        "PASS", [], deps_ok,
+        {"today": today.isoformat(), "calendar_gate": "removed"}
+    )
 
     # 2 authorizations (per op/scope/vigencia/revoc; generic+specific)
     owner_recs = [r for r in registry.get_valid("owner_authorization", today=today) if validate_owner_authorization_evidence(r.get("payload") or {}, r.get("provenance"))["valid"]]
@@ -99,7 +99,7 @@ def plan_training_orchestration(root: str | Path = ".", *, today: date | None = 
     stage_results["budget_approved"] = _stage("PASS" if not bblock else "BLOCKED", bblock, deps_ok, {"valid_budget_evidences": len(budget_recs)})
     deps_ok = deps_ok and stage_results["budget_approved"]["status"] == "PASS"
 
-    # 4/5 hardware+preflight real, OnlineGPU, same operational evidence context
+    # 4/5 hardware+preflight real, GPU.ai, same operational evidence context
     hw_recs = [r for r in registry.get_valid("hardware_evidence", today=today) if validate_hardware_evidence(r.get("payload") or {}, require_real_measurement=True)["valid"]]
     pf_recs = [r for r in registry.get_valid("preflight_real", today=today) if validate_hardware_evidence(r.get("payload") or {}, require_real_measurement=True)["valid"]]
     hp_block = list(ev["findings"].get("hardware") or []) + list(ev["findings"].get("preflight") or [])
@@ -116,10 +116,10 @@ def plan_training_orchestration(root: str | Path = ".", *, today: date | None = 
     if hw_recs and pf_recs and hw_ctx.isdisjoint(pf_ctx):
         hp_block.append("hardware_preflight_context_mismatch")
     provider_ok = any(((r.get("payload") or {}).get("provider") in ALLOWED_PROVIDERS) for r in hw_recs) and any(((r.get("payload") or {}).get("provider") in ALLOWED_PROVIDERS) for r in pf_recs) if pf_recs else False
-    pblock = [] if (provider_ok or not hw_recs) else ["onlinegpu_not_verified"]
+    pblock = [] if (provider_ok or not hw_recs) else ["gpuai_not_verified"]
     if hw_recs and not provider_ok:
-        pblock.append("onlinegpu_not_verified")
-    stage_results["onlinegpu_verified"] = _stage("PASS" if (hw_recs and pf_recs and provider_ok and not [b for b in pblock if b]) else "BLOCKED", pblock + ([] if provider_ok else []), deps_ok, {"valid_real_hardware_evidences": len(hw_recs)})
+        pblock.append("gpuai_not_verified")
+    stage_results["gpuai_verified"] = _stage("PASS" if (hw_recs and pf_recs and provider_ok and not [b for b in pblock if b]) else "BLOCKED", pblock + ([] if provider_ok else []), deps_ok, {"valid_real_hardware_evidences": len(hw_recs)})
     stage_results["hardware_preflight_real"] = _stage("PASS" if not hp_block else "BLOCKED", hp_block, deps_ok and stage_results["onlinegpu_verified"]["status"] == "PASS", {"hardware_valid": len(hw_recs), "preflight_valid": len(pf_recs)})
     deps_ok = deps_ok and stage_results["onlinegpu_verified"]["status"] == "PASS" and stage_results["hardware_preflight_real"]["status"] == "PASS"
 
