@@ -108,7 +108,7 @@ Estructura sugerida en el volumen:
 
 ## 4. Preflight en la GPU real
 
-La primera etapa será el perfil `first_training_moe`, no el perfil denso `small_model` ni un salto directo a 7B. El perfil vigente es un MoE nativo pequeño de 108,040,704 parámetros totales, vocabulario 8192 y contexto 512; se usa para el primer ciclo real con corpus aprobado. No se debe presentar como el modelo final ni como evidencia de calidad/convergencia. Hasta el 2026-11-14 solo se prepara el entorno y los artefactos; no se inicia entrenamiento. El CLI valida el marcador GPU.ai, CUDA y soporte BF16 real, y que el directorio de salida/checkpoints esté dentro del volumen persistente. El preflight no demuestra por sí solo que el proveedor haya sido verificado ni autoriza gasto. En GPU.ai el tokenizer preparado en CPU es obligatorio: el preflight bloquea si falta o si su vocabulario no coincide exactamente con 8192; no se construye en la GPU. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente, evidencia HTTPS de licencia y fuente, hash/fecha de snapshot, atribución, restricciones de redistribución, revisor y evidencia de aprobación; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada y CC BY-NC/SA exigen revisión comercial o de redistribución explícita. La ejecución real exige además `--authorization-reference`, `--confirm-training-window` (>= 2026-11-14), `--budget-approved-usd`, `--gpu-hourly-cost` y `--max-wall-clock-seconds`; el CLI escribe `run_metadata.json` y bloquea ejecuciones concurrentes con `.training-run.lock`.
+La primera etapa será el perfil `first_training_moe`, no el perfil denso `small_model` ni un salto directo a 7B. El perfil vigente es un MoE nativo pequeño de 108,040,704 parámetros totales, vocabulario 8192 y contexto 512; se usa para el primer ciclo real con corpus aprobado. No se debe presentar como el modelo final ni como evidencia de calidad/convergencia. La fecha mínima configurada por el propietario es 2026-11-14; no sustituye las autorizaciones independientes ni la verificación del entorno. El CLI valida el marcador GPU.ai, CUDA y soporte BF16 real, y que el directorio de salida/checkpoints esté dentro del volumen persistente. El preflight no demuestra por sí solo que el proveedor haya sido verificado ni autoriza gasto. En GPU.ai el tokenizer preparado en CPU es obligatorio: el preflight bloquea si falta o si su vocabulario no coincide exactamente con 8192; no se construye en la GPU. También comprueba el registro de autorizaciones contra cada fila de los tres splits. El esquema aprobado exige `status=APPROVED`, `training_use_allowed=true`, `commercial_use_allowed=true`, `rights_review_status=CLEARED`, referencia de autorización coincidente, evidencia HTTPS de licencia y fuente, hash/fecha de snapshot, atribución, restricciones de redistribución, revisor y evidencia de aprobación; GPL-2.0/GPL-3.0 requieren además revisión copyleft despejada y CC BY-NC/SA exigen revisión comercial o de redistribución explícita. La ejecución real exige además `--authorization-reference`, `--confirm-training-window` (>= 2026-11-14), `--budget-approved-usd`, `--gpu-hourly-cost` y `--max-wall-clock-seconds`; el CLI escribe `run_metadata.json` y bloquea ejecuciones concurrentes con `.training-run.lock`. En el contenedor oficial, la invocación de entrenamiento debe pasar por `atomic_native.training_worker` con grant Ed25519.
 
 ```bash
 export AXYRON_GPU_PROVIDER=gpuai
@@ -128,6 +128,21 @@ Interpretación:
 - `BLOCKED`: falta un requisito obligatorio (incluida la aprobación formal de las fuentes o la configuración GPU.ai); corregir antes de continuar.
 - `FAIL`: condición inválida, como CUDA, memoria o tokenizer incompatible; no ejecutar.
 - El perfil de 250B permanece bloqueado. No saltar escalas sin evidencia.
+
+### 4.1 Boundary del worker firmado
+
+El contenedor oficial intercepta la invocación `python3 -m atomic_native.train_cli` y la pasa por `atomic_native.training_worker`. Requiere estas variables, suministradas por el operador del host:
+
+- `ATOMIC_TRAINING_GRANT`: envelope firmado por el propietario.
+- `ATOMIC_TRAINING_PUBLIC_KEY`: clave pública Ed25519 provisionada fuera del repositorio.
+- `ATOMIC_TRAINING_MANIFEST`, `ATOMIC_TRAINING_PROFILE`, `ATOMIC_TRAINING_PROVIDER`.
+- `ATOMIC_TRAINING_AUTHORIZATION_REFERENCE`, `ATOMIC_TRAINING_BUDGET_USD`, `ATOMIC_TRAINING_GPU_HOURLY_COST`, `ATOMIC_TRAINING_MAX_WALL_SECONDS`.
+
+El grant `axyron-training-worker-grant-v1` liga timestamps con zona horaria, referencia de autorización, proveedor GPU.ai, SHA-256 del manifiesto, hash de configuración efectiva, IDs exactos de fuentes y límites de presupuesto/coste/tiempo. La firma se calcula sobre JSON canónico. La clave privada no se guarda en GitHub ni en la imagen.
+
+El manifiesto, su directorio de corpus, el grant y la clave pública deben estar montados root-owned y read-only. Los checkpoints/salidas se montan por separado con permisos de escritura limitados al usuario `atomic`. El código de `/opt/atomic` es root-owned y read-only en la imagen. **No ejecutar entrenamiento en un contenedor que no cumpla esas condiciones.**
+
+El wrapper de entrada es una protección del camino soportado, no una frontera suficiente contra un operador privilegiado o una ejecución fuera del contenedor controlado. La identidad/servicio del host, los mounts y la revalidación antes de optimizer/checkpoint todavía requieren integración y validación. No crear grants ni claves como parte de la preparación ordinaria.
 
 ## 5. Primera ejecución real
 
