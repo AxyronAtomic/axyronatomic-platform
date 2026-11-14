@@ -333,6 +333,11 @@ def _record_from_line(raw: bytes, line_number: int, defaults: dict) -> dict:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"corpus_{field}_must_be_non_empty_string:{line_number}")
             row[field] = value.strip()
+    if "_split_override" in merged:
+        override = merged["_split_override"]
+        if override != "test_to_validation":
+            raise ValueError(f"corpus_split_override_invalid:{line_number}")
+        row["_split_override"] = override
     return row
 
 
@@ -486,8 +491,16 @@ def _scan_split(manifest: dict, split: str, base_dir: str,
             _remember(connection, "id", record_id, line_number)
             _remember(connection, "text", row["sha256"], line_number)
             expected_split = _assign_split(row.get("group_id", record_id), tuple(manifest["split_ratios"]), manifest["seed"])
-            if expected_split != split:
-                raise ValueError(f"compact_record_assigned_to_wrong_split:{split}:{record_id}")
+            split_override = row.get("_split_override")
+            if split_override is None:
+                if expected_split != split:
+                    raise ValueError(f"compact_record_assigned_to_wrong_split:{split}:{record_id}")
+            elif not (
+                split_override == "test_to_validation"
+                and expected_split == "test"
+                and split == "validation"
+            ):
+                raise ValueError(f"compact_record_split_override_invalid:{split}:{record_id}")
             records += 1
     if digest.hexdigest() != entry["sha256"]:
         raise ValueError(f"compact_split_digest_mismatch:{split}")
