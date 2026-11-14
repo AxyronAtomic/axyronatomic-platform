@@ -1,5 +1,7 @@
 import type Database from "better-sqlite3";
 import {
+  AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -31,6 +33,77 @@ export interface SqliteAeeWorkerQueue {
 }
 
 type Row = Record<string, unknown>;
+
+const REQUIRED_WORKER_PROHIBITIONS = [
+  "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+] as const;
+
+/** Validate and detach worker definitions at the persistence boundary. */
+function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) {
+    throw new Error("invalid_worker_definition");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"] as const;
+  if (Object.keys(descriptors).length !== keys.length
+    || Object.keys(descriptors).some((key) => !(keys as readonly string[]).includes(key))) {
+    throw new Error("invalid_worker_definition");
+  }
+  const read = (key: typeof keys[number]): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor?.enumerable || !("value" in descriptor)) {
+      throw new Error("invalid_worker_definition");
+    }
+    return descriptor.value;
+  };
+  const id = read("id");
+  const name = read("name");
+  const team = read("team");
+  const specialty = read("specialty");
+  const risk = read("risk");
+  const copyStrings = (list: unknown): string[] => {
+    if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype
+      || Object.getOwnPropertySymbols(list).length) throw new Error("invalid_worker_definition");
+    const entries = Object.getOwnPropertyDescriptors(list);
+    const length = entries.length?.value;
+    if (!Number.isSafeInteger(length) || length < 0
+      || Object.keys(entries).length !== length + 1) throw new Error("invalid_worker_definition");
+    const result: string[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = entries[String(index)];
+      if (!descriptor?.enumerable || !("value" in descriptor)
+        || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+        throw new Error("invalid_worker_definition");
+      }
+      result.push(descriptor.value);
+    }
+    if (new Set(result).size !== result.length) throw new Error("invalid_worker_definition");
+    return result;
+  };
+  const capabilities = copyStrings(read("capabilities"));
+  const prohibited = copyStrings(read("prohibited"));
+  if (typeof id !== "string" || !id.trim()
+    || typeof name !== "string" || !name.trim()
+    || typeof specialty !== "string" || !specialty.trim()
+    || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+    || !["read_only", "proposal", "controlled_write"].includes(String(risk))
+    || capabilities.length === 0
+    || capabilities.some((capability) => !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
+    || capabilities.includes("aee:governance:approve")
+    || prohibited.length !== REQUIRED_WORKER_PROHIBITIONS.length
+    || REQUIRED_WORKER_PROHIBITIONS.some((item) => !prohibited.includes(item))) {
+    throw new Error("invalid_worker_definition");
+  }
+  return {
+    id, name, team: team as AeeWorkerDefinition["team"], specialty,
+    capabilities: Object.freeze(capabilities) as unknown as AeeWorkerDefinition["capabilities"],
+    risk: risk as AeeWorkerDefinition["risk"],
+    prohibited: REQUIRED_WORKER_PROHIBITIONS,
+  };
+}
+
 function validDate(value: Date, label: string): number {
   let time: number;
   try {
@@ -110,15 +183,15 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
 
   return {
     registerWorker(definition, status = "registered", now = new Date()) {
+      const safeDefinition = snapshotWorkerDefinition(definition);
       const timestamp = validDate(now, "now");
-      if (!definition.id.trim()) throw new Error("invalid_worker_id");
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
       sqlite.prepare(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES(?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET team=excluded.team, definition_json=excluded.definition_json,
         updated_at_ms=excluded.updated_at_ms
         WHERE aee_workers.status IN ('registered','suspended')`)
-        .run(definition.id, definition.team, encode(definition), status, timestamp, timestamp);
+        .run(safeDefinition.id, safeDefinition.team, encode(safeDefinition), status, timestamp, timestamp);
     },
     transitionWorkerStatus(workerId, expected, next, now = new Date()) {
       const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
