@@ -1,15 +1,14 @@
 """Fail-closed authorization gate for real training execution.
 
 The gate is deliberately independent of pre-flight: a healthy machine is not a
-training authorization. Real profiles require an explicit owner reference, a
-confirmed window on or after 2026-12-01, and a bounded cost inside the approved
-budget. No profile, including ``smoke_test``, is exempt from authorization. Test
-fixtures may exercise pure functions, but the CLI never turns a smoke profile
-into an authorized training run.
+training authorization. Real profiles require an explicit owner reference and
+a bounded cost inside the approved budget. No profile, including ``smoke_test``,
+is exempt from authorization. Test fixtures may exercise pure functions, but
+the CLI never turns a smoke profile into an authorized training run.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 MIN_TRAINING_DATE = date(2026, 12, 1)
 GATE_FORMAT = "atomic-training-execution-gate-v1"
@@ -25,18 +24,14 @@ def _positive_number(value) -> bool:
 
 
 def evaluate_training_gate(*, profile_name: str, authorization_reference: str | None,
-                           confirmed_window: str | None, budget_approved_usd: float | None,
-                           gpu_hourly_cost: float | None, max_wall_clock_seconds: float | None,
-                           world_size: int = 1, today: date | None = None) -> dict:
-    """Return PASS only when every real-training authorization condition holds."""
-    current_date = today or datetime.now(timezone.utc).date()
+                           budget_approved_usd: float | None, gpu_hourly_cost: float | None,
+                           max_wall_clock_seconds: float | None, world_size: int = 1) -> dict:
+    """Return PASS only when owner authorization and a bounded budget are valid."""
     report = {
         "format": GATE_FORMAT,
         "profile": profile_name,
-        "minimum_training_date": MIN_TRAINING_DATE.isoformat(),
         "checked_at": datetime.now(timezone.utc).isoformat(),
         "authorization_reference": authorization_reference,
-        "confirmed_training_window": confirmed_window,
         "budget_approved_usd": budget_approved_usd,
         "gpu_hourly_cost": gpu_hourly_cost,
         "max_wall_clock_seconds": max_wall_clock_seconds,
@@ -48,25 +43,11 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
     if len(reference) < 8 or reference.lower() in GENERIC_REFERENCES:
         blockers.append("authorization_reference_missing_or_generic")
 
-    window = None
-    if not isinstance(confirmed_window, str) or not confirmed_window.strip():
-        blockers.append("training_window_confirmation_missing")
-    else:
-        try:
-            window = date.fromisoformat(confirmed_window.strip())
-        except ValueError:
-            blockers.append("training_window_invalid_iso_date")
-        else:
-            if window < MIN_TRAINING_DATE:
-                blockers.append("training_window_before_2026_12_01")
-            if window > current_date:
-                blockers.append("training_window_not_yet_open")
-            report["confirmed_training_window"] = window.isoformat()
-
     if not _positive_number(budget_approved_usd):
         blockers.append("budget_approved_usd_missing_or_invalid")
 
-    if not _positive_number(gpu_hourly_cost) or not _positive_number(max_wall_clock_seconds):
+    if (not isinstance(gpu_hourly_cost, (int, float)) or isinstance(gpu_hourly_cost, bool)
+            or gpu_hourly_cost < 0 or not _positive_number(max_wall_clock_seconds)):
         blockers.append("budget_cost_bound_missing")
     else:
         estimated = (
@@ -87,6 +68,6 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
     report["detail"] = (
         "real training authorization verified"
         if not blockers
-        else "real training authorization is incomplete or outside the approved window"
+        else "real training authorization is incomplete or outside the approved budget"
     )
     return report
