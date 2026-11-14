@@ -22,12 +22,12 @@ def _gate(**overrides):
     values = {
         "profile_name": "first_training_moe",
         "authorization_reference": "record:owner-training-approval-2026-11",
-        "confirmed_window": "2026-11-14",
+        "confirmed_window": "2026-12-01",
         "budget_approved_usd": 100.0,
         "gpu_hourly_cost": 2.0,
         "max_wall_clock_seconds": 3600.0,
         "world_size": 1,
-        "today": date(2026, 11, 14),
+        "today": date(2026, 12, 1),
     }
     values.update(overrides)
     return evaluate_training_gate(**values)
@@ -55,11 +55,11 @@ class TrainingExecutionGateTests(unittest.TestCase):
             self.assertIn(blocker, report["blockers"])
 
     def test_window_cannot_precede_owner_selected_date(self):
-        report = _gate(confirmed_window="2026-11-13")
-        self.assertIn("training_window_before_2026_11_14", report["blockers"])
+        report = _gate(confirmed_window="2026-11-30")
+        self.assertIn("training_window_before_2026_12_01", report["blockers"])
 
     def test_future_window_cannot_be_used_early(self):
-        report = _gate(confirmed_window="2026-11-15", today=date(2026, 11, 14))
+        report = _gate(confirmed_window="2026-12-02", today=date(2026, 12, 1))
         self.assertIn("training_window_not_yet_open", report["blockers"])
 
     def test_estimated_cost_must_fit_approved_budget(self):
@@ -79,7 +79,7 @@ class TrainingExecutionGateTests(unittest.TestCase):
             build_profile("first_training_moe"), manifest_path="m.json",
             tokenizer_path="t.json", output_dir="out",
             authorization_reference="record:owner-training-approval-2026-11",
-            confirm_training_window="2026-11-14", budget_approved_usd=100.0,
+            confirm_training_window="2026-12-01", budget_approved_usd=100.0,
             gpu_hourly_cost=2.0, max_wall_clock_seconds=3600.0,
         )
         self.assertIn("--authorization-reference", command)
