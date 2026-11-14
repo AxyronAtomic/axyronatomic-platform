@@ -318,9 +318,8 @@ def build_readiness_report(root: str | Path = ".") -> dict:
     inventory = simulated_gpuai_inventory()
     selection = select_gpuai_hardware(inventory, required_vram_gib=required_vram)
     probe = {
-        "data_class": SIMULATED, "cuda_available": True, "system_ram_gib": 64, "storage_gib_free": 200,
-        "persistent_volume_mount": "/mnt/vol",
-        "gpus": [{"vram_gib": 16.0, "bf16_supported": True, "pytorch_cuda_compatible": True, "cuda_capability": [8, 6]}],
+        "data_class": SIMULATED, "cuda_available": False, "system_ram_gib": None,
+        "storage_gib_free": None, "persistent_volume_mount": None, "gpus": [],
     }
     _, _, cfg_hash = load_canonical_config(root)
     return {
