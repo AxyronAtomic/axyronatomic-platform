@@ -58,8 +58,8 @@ GATE_DEPENDENCIES = {
     "owner_execution_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase13_launch_protocol.validate_operation_authorization"]},
     "independent_acquisition_incorporation_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase11_pipeline_preparation.build_preparation_report"]},
     "budget_approved": {"depends_on": ["independent_acquisition_incorporation_authorization"], "validators": ["phase14_evidence_registry.validate_budget_evidence"]},
-    "hardware_gpuai_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
-    "real_preflight": {"depends_on": ["hardware_gpuai_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "hardware_provider_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "real_preflight": {"depends_on": ["hardware_provider_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
     "source_snapshots_hashes": {"depends_on": [], "validators": ["phase11_pipeline_preparation.verify_files", "phase17_integration.validate_source_protection"]},
     "authorized_corpus_build": {"depends_on": ["owner_execution_authorization", "source_snapshots_hashes"], "validators": ["phase14_evidence_registry.validate_corpus_tokenizer_evidence", "phase17_integration.validate_source_protection"]},
     "splits_provenance_validation": {"depends_on": ["authorized_corpus_build"], "validators": ["phase13_launch_protocol.check_gsm8k_test_isolation", "phase14_evidence_registry.validate_corpus_tokenizer_evidence"]},
@@ -74,7 +74,7 @@ REQUIRED_EVIDENCE_BY_GATE = {
     "owner_execution_authorization": ["owner_authorization:training_execution"],
     "independent_acquisition_incorporation_authorization": ["owner_authorization:gpu_acquisition_use", "owner_authorization:source_incorporation_corpus_build", "phase10_incorporation_state"],
     "budget_approved": ["budget_approval:gpu_acquisition_use|training_execution"],
-    "hardware_gpuai_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
+    "hardware_provider_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
     "real_preflight": ["preflight_real:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, same operational context as hardware)"],
     "source_snapshots_hashes": ["authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"],
     "authorized_corpus_build": ["corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"],
@@ -195,7 +195,7 @@ def collect_traceability_ledger(registry: EvidenceRegistry, *, today: date | Non
             tr["known_gates"] = ["budget_approved"]
         elif et in ("hardware_evidence", "preflight_real"):
             tr["known_consumers"] = ["phase13_launch_protocol", "phase15_training_orchestrator", "phase17_integration"]
-            tr["known_gates"] = ["hardware_gpuai_verified", "real_preflight", "hardware_preflight_real"]
+            tr["known_gates"] = ["hardware_provider_verified", "real_preflight", "hardware_preflight_real"]
         elif et in ("corpus_integrity", "tokenizer_integrity"):
             tr["known_consumers"] = ["phase14_evidence_registry", "phase15_training_orchestrator", "phase17_integration"]
             tr["known_gates"] = ["authorized_corpus_build", "splits_provenance_validation", "authorized_tokenizer_build"]
@@ -360,7 +360,7 @@ def build_gate_dependency_matrix(root: str | Path = ".", registry: EvidenceRegis
             blockers.extend(ev.get("findings", {}).get("authorizations") or [])
         if gid == "budget_approved":
             blockers.extend(ev.get("findings", {}).get("budget") or [])
-        if gid == "hardware_gpuai_verified":
+        if gid == "hardware_provider_verified":
             blockers.extend(ev.get("findings", {}).get("hardware") or [])
         if gid == "real_preflight":
             blockers.extend(ev.get("findings", {}).get("preflight") or [])
