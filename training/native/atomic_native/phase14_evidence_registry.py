@@ -627,7 +627,7 @@ def build_owner_approval_package() -> dict[str, Any]:
         ("gpu_acquisition_use", "Adquisición y utilización de GPU (GPU.ai exclusivamente)", "Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados."),
         ("source_incorporation_corpus_build", "Incorporación de fuentes y construcción del corpus", "Construcción autorizada del corpus desde alcances ya autorizados para incorporación (CISA KEV, GSM8K train); GSM8K test aislado."),
         ("tokenizer_build", "Construcción del tokenizer", "ByteBPE vocab 8192 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test."),
-        ("training_execution", "Ejecución del entrenamiento real", "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, no antes de 2026-12-01, con gates/preflight/hardware real verificados."),
+        ("training_execution", "Ejecución del entrenamiento real", "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, con gates/preflight/hardware real verificados y autorización independiente vigente."),
         ("final_evaluation", "Evaluación final", "Evaluación final autorizada; GSM8K test (1319) utilizable solo aquí si se autoriza explícitamente."),
         ("huggingface_publication", "Publicación en Hugging Face", f"Publicación futura solo en {HF_DESTINATION} con comprobaciones privacidad/integridad/licencia; autorización independiente."),
     ]
