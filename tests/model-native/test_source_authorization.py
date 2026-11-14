@@ -33,7 +33,7 @@ def _base_status(path: Path, source_id: str = 'cisa-kev', **overrides):
         'notes': 'pending',
     }
     entry.update(overrides)
-    data = {'format': STATUS_FORMAT, 'sources': {source_id: entry}}
+    data = {'format': STATUS_FORMAT, 'execution_allowed': True, 'sources': {source_id: entry}}
     path.write_text(json.dumps(data), encoding='utf-8')
     return path
 
@@ -227,3 +227,21 @@ def test_global_execution_shutdown_overrides_per_source_grant(tmp_path):
     assert gate["status"] == "BLOCKED"
     assert gate["allowed"] is False
     assert "global_execution_disabled" in gate["failures"]["__global__"]
+
+
+def test_missing_global_execution_permission_fails_closed(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference="record:ingestion-grant-cisa-2026",
+    )
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    payload.pop("execution_allowed")
+    p.write_text(json.dumps(payload), encoding="utf-8")
+
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert gate["allowed"] is False
+    assert gate["failures"]["__global__"] == [
+        "global_execution_permission_missing_or_invalid"
+    ]
