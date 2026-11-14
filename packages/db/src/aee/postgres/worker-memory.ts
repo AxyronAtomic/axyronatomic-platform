@@ -29,15 +29,76 @@ function map(row: Row): AeeWorkerMemoryRecord {
   };
 }
 function stableJson(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    const encoded = JSON.stringify(value);
-    if (encoded === undefined) throw new Error("invalid_worker_memory_content");
-    return encoded;
+  let nodes = 0;
+  let bytes = 0;
+  const maxNodes = 10_000;
+  const maxDepth = 16;
+  const maxBytes = 256 * 1024;
+  const visit = (input: unknown, depth: number): string => {
+    nodes += 1;
+    if (nodes > maxNodes || depth > maxDepth) throw new Error("invalid_worker_memory_content");
+    if (input === null) { bytes += 4; return "null"; }
+    if (typeof input === "boolean") { bytes += 5; return input ? "true" : "false"; }
+    if (typeof input === "number") {
+      if (!Number.isFinite(input)) throw new Error("invalid_worker_memory_content");
+      bytes += 16;
+      return JSON.stringify(input);
+    }
+    if (typeof input === "string") {
+      bytes += input.length * 3;
+      return JSON.stringify(input);
+    }
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype || Object.getOwnPropertySymbols(input).length) {
+        throw new Error("invalid_worker_memory_content");
+      }
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      const length = descriptors.length?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > maxNodes) {
+        throw new Error("invalid_worker_memory_content");
+      }
+      const keys = Object.keys(descriptors).filter((key) => key !== "length");
+      if (keys.length !== length || keys.some((key) => !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= length)) {
+        throw new Error("invalid_worker_memory_content");
+      }
+      const values: string[] = [];
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = descriptors[String(index)];
+        if (!descriptor?.enumerable || !("value" in descriptor)) {
+          throw new Error("invalid_worker_memory_content");
+        }
+        values.push(visit(descriptor.value, depth + 1));
+      }
+      return `[${values.join(",")}]`;
+    }
+    if (typeof input !== "object") throw new Error("invalid_worker_memory_content");
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error("invalid_worker_memory_content");
+    }
+    if (Object.getOwnPropertySymbols(input).length) throw new Error("invalid_worker_memory_content");
+    const descriptors = Object.getOwnPropertyDescriptors(input);
+    const entries: Array<[string, string]> = [];
+    for (const key of Object.keys(descriptors).sort()) {
+      if (key === "__proto__" || key === "prototype" || key === "constructor") {
+        throw new Error("invalid_worker_memory_content");
+      }
+      const descriptor = descriptors[key];
+      if (!descriptor?.enumerable || !("value" in descriptor)) {
+        throw new Error("invalid_worker_memory_content");
+      }
+      bytes += key.length * 3;
+      entries.push([JSON.stringify(key), visit(descriptor.value, depth + 1)]);
+    }
+    return `{${entries.map(([key, item]) => `${key}:${item}`).join(",")}}`;
+  };
+  try {
+    const json = visit(value, 0);
+    if (bytes > maxBytes) throw new Error("invalid_worker_memory_content");
+    return json;
+  } catch {
+    throw new Error("invalid_worker_memory_content");
   }
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>)
-    .sort(([a], [b]) => a.localeCompare(b));
-  return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
 }
 function encode(value: unknown): { json: string; hash: string } {
   const json = stableJson(value);

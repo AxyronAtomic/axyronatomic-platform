@@ -54,3 +54,40 @@ test("worker memory rejects workers without the required capability", { skip: !e
     }), /capability_denied/);
   } finally { await pool.end(); }
 });
+
+test("worker memory rejects unsafe JSON values before opening a write transaction", async () => {
+  let connections = 0;
+  const pool = {
+    async query() {
+      return { rows: [{
+        team: "security", status: "enabled",
+        definition_json: JSON.stringify({ capabilities: ["aee:memory:write"] }),
+      }], rowCount: 1 };
+    },
+    async connect() { connections += 1; throw new Error("database_write_must_not_start"); },
+  };
+  const memory = createPostgresAeeWorkerMemory(pool as never);
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  const accessor = Object.defineProperty({}, "secret", {
+    enumerable: true,
+    get() { throw new Error("getter_must_not_run"); },
+  });
+  const sparse = new Array(2);
+  const invalidValues = [
+    cyclic, accessor, sparse, { value: Number.NaN },
+    { value: Number.POSITIVE_INFINITY }, { value: undefined },
+    Object.assign(Object.create({ inherited: true }), { own: true }),
+    { constructor: "shadowed" },
+  ];
+  for (const content of invalidValues) {
+    await assert.rejects(
+      memory.put({
+        workerId: worker.id, namespace: "security/private", key: "unsafe",
+        content, now,
+      }),
+      /invalid_worker_memory_content/,
+    );
+  }
+  assert.equal(connections, 0);
+});
