@@ -74,7 +74,8 @@ def test_pipeline_recognizes_phase6_decisions_and_stays_blocked():
     plan = build_incorporation_plan(authorization_status=str(AUTH))
     assert plan['execution_allowed'] is False
     assert plan['independent_incorporation_authorization_granted'] is True
-    assert set(plan['owner_approved_pending_independent_incorporation']) == {'cisa-kev', 'openai-gsm8k'}
+    assert plan['owner_approved_pending_independent_incorporation'] == []
+    assert set(plan['authorized_sources']) >= {'cisa-kev', 'openai-gsm8k'}
     assert 'python-docs-examples' in plan['deferred_sources']
     assert plan['phase6_owner_decisions']['cisa-kev']['decision'] == 'APPROVE'
     assert plan['phase6_owner_decisions']['openai-gsm8k']['decision'] == 'APPROVE'
