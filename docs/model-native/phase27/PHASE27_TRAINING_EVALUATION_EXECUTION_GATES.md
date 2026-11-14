@@ -65,3 +65,16 @@ This change hardens checkpoint path resolution only. It does not add a signing k
 - Low-level Python training/checkpoint functions remain library interfaces used by isolated unit tests and internal code. They are not an authorization boundary against a caller with arbitrary Python execution in the repository environment. Their intended test/production separation remains an item for the next hardening block.
 - No Hugging Face uploader was found in the inspected native training package. Publication must remain disabled until a dedicated publisher enforces the global and per-source publication gates and validates the exact release artifacts.
 - No test has been executed in the VPS for these latest commits.
+
+
+## Global execution permission is now fail-closed — 2026-11-14
+
+- `ea2acf1c6f575b9c9f74299c6d8970d484db1476`
+  - Sensitive operation gates now require `execution_allowed` to be the literal boolean `true`.
+  - Explicit `false`, missing values, strings, numbers, and other malformed values block every sensitive operation before per-source grants are considered.
+  - A per-source grant can no longer implicitly activate execution when the global control is absent.
+- `2209963be9cfa8a0119b4f48c95e36454448bdb3`
+  - Authorization fixtures now explicitly declare global enablement only in isolated tests that exercise a successful gate.
+  - Added a regression test proving that a missing global permission blocks even when a source has an otherwise complete operation grant.
+
+The canonical owner authorization file remains globally disabled. This code change does not grant permission, change the production authorization record, or execute any operation.
