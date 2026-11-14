@@ -4,6 +4,7 @@ services:
     container_name: axyron-training-worker
     user: "10001:10001"
     init: true
+    gpus: all
     read_only: true
     network_mode: "none"
     cap_drop:
