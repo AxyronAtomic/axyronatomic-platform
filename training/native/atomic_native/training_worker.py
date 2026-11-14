@@ -183,6 +183,22 @@ def _validate_child_command(command: list[str], worker_args) -> object:
     return training_args
 
 
+def _verify_ed25519_signature(payload: dict, signature_b64: str, public_key_bytes: bytes) -> None:
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise RuntimeError("worker_requires_cryptography_ed25519") from exc
+    public_key = serialization.load_pem_public_key(public_key_bytes)
+    if not isinstance(public_key, Ed25519PublicKey):
+        raise ValueError("worker_public_key_must_be_ed25519")
+    try:
+        signature = base64.b64decode(signature_b64, validate=True)
+        public_key.verify(signature, stable_json(payload).encode("utf-8"))
+    except Exception as exc:
+        raise ValueError("worker_grant_signature_invalid") from exc
+
+
 def verify_grant(*, grant_path: str, public_key_path: str,
                  manifest_path: str, training_args, provider: str,
                  source_ids: list[str], authorization_reference: str,
@@ -209,21 +225,9 @@ def verify_grant(*, grant_path: str, public_key_path: str,
                 or any(character not in "0123456789abcdef" for character in digest)):
             raise ValueError(f"worker_grant_{digest_field}_invalid")
 
-    try:
-        from cryptography.hazmat.primitives import serialization
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    except ImportError as exc:
-        raise RuntimeError("worker_requires_cryptography_ed25519") from exc
-
-    public_key_bytes = _read_regular_file(public_key_path)
-    public_key = serialization.load_pem_public_key(public_key_bytes)
-    if not isinstance(public_key, Ed25519PublicKey):
-        raise ValueError("worker_public_key_must_be_ed25519")
-    try:
-        signature = base64.b64decode(envelope["signature"], validate=True)
-        public_key.verify(signature, stable_json(payload).encode("utf-8"))
-    except Exception as exc:
-        raise ValueError("worker_grant_signature_invalid") from exc
+    _verify_ed25519_signature(
+        payload, envelope["signature"], _read_regular_file(public_key_path)
+    )
 
     now = datetime.now(timezone.utc)
     if _utc(payload["not_before"], "not_before") > now:
