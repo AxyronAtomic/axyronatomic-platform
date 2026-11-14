@@ -251,6 +251,8 @@ def _approved_files(registry: dict, staging_dir: Path) -> list[dict]:
                 "authorization": entry.get("authorization_reference"),
                 "license": entry.get("license"),
                 "source": entry.get("name"),
+                "source_version": entry.get("source_version") or entry.get("version"),
+                "snapshot_sha256": entry.get("snapshot_sha256"),
             })
     return files
 
@@ -291,6 +293,9 @@ def _iter_file_rows(file_entry: dict) -> Iterator[dict]:
                 "provenance": provenance,
                 "authorization": authorization,
                 "domain": domain,
+                "source_id": file_entry["source_id"],
+                "source_version": file_entry.get("source_version"),
+                "snapshot_sha256": file_entry.get("snapshot_sha256"),
                 "group_id": str(row.get("group_id") or row.get("id") or line_number),
             }
             if row.get("prompt") is not None or row.get("completion") is not None:
