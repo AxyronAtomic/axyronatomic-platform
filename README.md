@@ -24,7 +24,7 @@ Proyecto en construcción progresiva desde entorno de desarrollo, sin despliegue
 - Sin demo pública ni inferencia sin autenticación.
 - El código, entrenamiento, pruebas y motor evolutivo permanecen en GitHub; los pesos y artefactos liberados irán al repositorio Hugging Face oficial.
 - No subir pesos ni publicar checkpoints antes de completar y auditar el modelo, terminar el entrenamiento/evaluación autorizados y aprobar expresamente la liberación.
-- El entrenamiento GPU se prepara para **OnlineGPU**; no se inicia una instancia ni se incurre en gastos sin autorización explícita del propietario.
+- El entrenamiento GPU se prepara exclusivamente para **GPU.ai**; no se inicia una instancia ni se incurre en gastos sin autorización explícita del propietario.
 - Sin secretos en Git; usar `.env.example` como referencia.
 
 ## Documentación
@@ -37,4 +37,4 @@ La identidad del modelo es **AxyronAtomic-v1.0-APEX-AEE**. El objetivo es inicia
 
 ## Entrenamiento
 
-El primer entrenamiento real sigue bloqueado hasta verificar y aprobar el corpus, el manifiesto, el tokenizer, la configuración y el presupuesto. El proveedor GPU elegido es OnlineGPU. La selección final de GPU y tarifa debe verificarse en el catálogo/cuenta antes de autorizar la instancia. Consulta [GPU_PROVIDERS.md](./GPU_PROVIDERS.md) y [docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md).
+El primer entrenamiento real sigue bloqueado hasta verificar y aprobar el corpus, el manifiesto, el tokenizer, la configuración y el presupuesto. El proveedor GPU elegido es GPU.ai. La selección final de GPU y tarifa debe verificarse en el catálogo/cuenta antes de autorizar la instancia. Consulta [GPU_PROVIDERS.md](./GPU_PROVIDERS.md) y [docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md).
