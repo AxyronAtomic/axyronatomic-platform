@@ -15,6 +15,7 @@ from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
     _verify_ed25519_signature, _sha256_file, build_grant_revalidator,
+    _assert_revalidation_environment,
 )
 
 
@@ -115,6 +116,38 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             with self.assertRaisesRegex(ValueError, "environment_scope_mismatch"):
                 build_grant_revalidator(args)
+
+    def test_worker_launch_binds_initial_grant_to_child_environment(self):
+        args = mock.Mock(
+            grant="/run/atomic/grant.json",
+            public_key="/run/atomic/owner-ed25519-public.pem",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        env = {
+            "ATOMIC_TRAINING_GRANT": "/run/atomic/other-grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/run/atomic/owner-ed25519-public.pem",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "owner-approval-2026-11",
+            "ATOMIC_TRAINING_BUDGET_USD": "20.0",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "1.0",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600.0",
+        }
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaisesRegex(ValueError, "environment_scope_mismatch"):
+                _assert_revalidation_environment(args)
+
+    def test_worker_launch_rejects_missing_revalidation_environment(self):
+        args = mock.Mock(
+            grant="/run/atomic/grant.json",
+            public_key="/run/atomic/owner-ed25519-public.pem",
+            authorization_reference="owner-approval-2026-11",
+            budget_approved_usd=20.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(ValueError, "environment_missing"):
+                _assert_revalidation_environment(args)
 
     def test_timestamps_must_include_timezone(self):
         with self.assertRaisesRegex(ValueError, "timezone_aware"):
