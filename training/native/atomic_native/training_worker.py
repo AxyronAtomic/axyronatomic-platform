@@ -138,7 +138,7 @@ def _assert_root_read_only(path: str, *, label: str) -> None:
     if info.st_uid != 0 or info.st_mode & 0o222:
         raise ValueError(f"worker_{label}_must_be_root_owned_read_only")
     parent = os.stat(os.path.dirname(os.path.realpath(path)))
-    if parent.st_uid != 0 or parent.st_mode & 0o222:
+    if parent.st_uid != 0 or parent.st_mode & 0o022:
         raise ValueError(f"worker_{label}_directory_must_be_root_owned_read_only")
 
 
