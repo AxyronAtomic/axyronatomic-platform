@@ -451,6 +451,25 @@ def _assert_revalidation_environment(args) -> None:
         raise ValueError("worker_revalidation_environment_scope_mismatch:" + ",".join(mismatched))
 
 
+def _build_child_environment(args) -> dict[str, str]:
+    """Pin the child process to the exact grant scope checked by this worker."""
+    child_env = os.environ.copy()
+    child_env.update({
+        "ATOMIC_TRAINING_GRANT": args.grant,
+        "ATOMIC_TRAINING_PUBLIC_KEY": args.public_key,
+        "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": args.authorization_reference,
+        "ATOMIC_TRAINING_BUDGET_USD": str(args.budget_approved_usd),
+        "ATOMIC_TRAINING_GPU_HOURLY_COST": str(args.gpu_hourly_cost),
+        "ATOMIC_TRAINING_MAX_WALL_SECONDS": str(args.max_wall_clock_seconds),
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONUNBUFFERED": "1",
+    })
+    # These interpreter hooks execute code before the module entry point.
+    child_env.pop("PYTHONINSPECT", None)
+    child_env.pop("PYTHONSTARTUP", None)
+    return child_env
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="atomic-training-worker")
     parser.add_argument("--grant", required=True)
@@ -480,7 +499,11 @@ def main(argv=None) -> int:
         max_wall_clock_seconds=args.max_wall_clock_seconds,
     )
     print(json.dumps({"worker_grant": report}, sort_keys=True), flush=True)
-    completed = subprocess.run(command, check=False)
+    child_command = [sys.executable, *command[1:]]
+    child_environment = _build_child_environment(args)
+    completed = subprocess.run(
+        child_command, check=False, env=child_environment, close_fds=True
+    )
     return int(completed.returncode)
 
 
