@@ -37,6 +37,65 @@ def _approved_source(**overrides):
     return entry
 
 
+def _write_manifest(tmp_path, row_overrides=None):
+    row = {
+        "id": "record-1",
+        "source_id": "fixture-source",
+        "domain": "software_engineering",
+        "license": "MIT",
+        "authorization": "owner-approval-fixture-2026",
+        "source_version": "v1",
+        "snapshot_sha256": "a" * 64,
+    }
+    row.update(row_overrides or {})
+    manifest = {
+        "version": "atomic-corpus-manifest-v1",
+        "train": [row],
+        "validation": [{**row, "id": "record-2"}],
+        "test": [],
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return path
+
+
+def test_manifest_rows_must_match_approved_source_snapshot_version_and_domain(tmp_path):
+    registry = _write_registry(tmp_path, [_approved_source()])
+    manifest = _write_manifest(tmp_path)
+    result = verify_source_registry(str(manifest), str(registry))
+    assert result["status"] == "PASS", result
+    assert result["records_checked"] == 2
+
+    altered_manifest = _write_manifest(tmp_path, {"snapshot_sha256": "b" * 64})
+    altered = verify_source_registry(str(altered_manifest), str(registry))
+    assert altered["status"] == "BLOCKED"
+    assert "record_snapshot_sha256_mismatch:record-1" in altered["blockers"]
+    assert "record_snapshot_sha256_mismatch:record-2" in altered["blockers"]
+
+    wrong_version = _write_manifest(tmp_path, {"source_version": "v2"})
+    version_result = verify_source_registry(str(wrong_version), str(registry))
+    assert "record_source_version_mismatch:record-1" in version_result["blockers"]
+
+    wrong_domain = _write_manifest(tmp_path, {"domain": "cybersecurity_defensive"})
+    domain_result = verify_source_registry(str(wrong_domain), str(registry))
+    assert "record_domain_mismatch:record-1" in domain_result["blockers"]
+
+
+def test_approved_source_requires_explicit_version_and_supported_domain(tmp_path):
+    registry = _write_registry(tmp_path, [
+        _approved_source(source_version=None, version=None),
+    ])
+    result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
+    assert result["status"] == "BLOCKED"
+    assert "approved_source_fixture-source_invalid_source_version" in result["blockers"]
+
+    registry = _write_registry(tmp_path, [
+        _approved_source(domain="unspecified"),
+    ])
+    result = verify_source_registry(str(tmp_path / "not-read.json"), str(registry))
+    assert "approved_source_fixture-source_invalid_domain" in result["blockers"]
+
+
 def test_duplicate_source_ids_block_registry_even_if_one_entry_is_pending(tmp_path):
     registry = _write_registry(tmp_path, [
         _approved_source(),
