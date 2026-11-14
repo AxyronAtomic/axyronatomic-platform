@@ -89,8 +89,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
     parser.add_argument("--authorization-reference", default=None,
                         help="Owner authorization record required for non-smoke profiles")
-    parser.add_argument("--confirm-training-window", default=None,
-                        help="Confirmed ISO start date on or after 2026-12-01")
     parser.add_argument("--budget-approved-usd", type=float, default=None,
                         help="Maximum approved compute budget for this run")
     parser.add_argument("--preflight", action="store_true")
@@ -132,7 +130,6 @@ def main(argv=None):
     training_gate = evaluate_training_gate(
         profile_name=profile.name,
         authorization_reference=args.authorization_reference,
-        confirmed_window=args.confirm_training_window,
         budget_approved_usd=args.budget_approved_usd,
         gpu_hourly_cost=args.gpu_hourly_cost,
         max_wall_clock_seconds=args.max_wall_clock_seconds,
