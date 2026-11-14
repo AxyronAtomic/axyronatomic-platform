@@ -47,12 +47,15 @@ use a root-owned wrapper or a reviewed argument-file mechanism if the provider
 cannot pass the exact values directly. Never solve this by invoking a shell
 with untrusted values.
 
-The worker currently removes inherited `PYTHONPATH`, `PYTHONHOME`,
-`PYTHONUSERBASE`, interpreter hooks, `LD_PRELOAD` and `LD_AUDIT` from the
-child environment. It deliberately preserves provider runtime variables such
-as CUDA device visibility and library configuration; the host must supply
-those from a trusted service/container definition. This is defense in depth,
-not a substitute for OS-level isolation.
+The worker constructs the child environment from a strict allowlist:
+Python executable lookup, temporary/home paths, CUDA device visibility,
+CUDA library paths, allocator settings and CPU thread limits. It does not
+forward arbitrary host environment variables, cloud credentials, Hugging Face
+tokens, GitHub tokens, SSH agent settings or unrelated application secrets.
+Grant-scope variables are then pinned from the verified worker arguments.
+The host must supply allowlisted provider runtime variables from a trusted
+service/container definition. This is defense in depth, not a substitute for
+OS-level isolation.
 
 ## Activation gate
 
