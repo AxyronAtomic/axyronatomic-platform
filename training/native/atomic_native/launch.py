@@ -308,7 +308,7 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("gpuai_cuda", "PASS", "CUDA device visible")
         if provider_marker != "gpuai":
             add("gpuai_provider_marker", "BLOCKED",
-                "set AXYRON_GPU_PROVIDER=GPU.ai on the GPU.ai host")
+                "set AXYRON_GPU_PROVIDER=gpuai only after verifying the GPU.ai host environment")
         else:
             add("gpuai_provider_marker", "PASS", "GPU.ai provider marker confirmed")
         if not volume_root.is_dir():
