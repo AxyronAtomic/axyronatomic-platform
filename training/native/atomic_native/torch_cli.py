@@ -86,6 +86,8 @@ def main(argv=None):
         print(json.dumps(result, ensure_ascii=False))
         return result
 
+    raise SystemExit("direct_torch_training_cli_disabled: only the independently authorized train_cli path may execute training")
+
     if args.total_memory_gib is not None or args.free_memory_gib is not None:
         parser.error("--total-memory-gib and --free-memory-gib are only valid with --preflight-only")
 
