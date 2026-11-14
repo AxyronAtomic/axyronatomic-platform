@@ -156,7 +156,6 @@ def main(argv=None):
             output_dir=args.out_dir, gpu_hourly_cost=args.gpu_hourly_cost,
             max_wall_clock_seconds=args.max_wall_clock_seconds,
             authorization_reference=args.authorization_reference,
-            confirm_training_window=args.confirm_training_window,
             budget_approved_usd=args.budget_approved_usd,
         )
         output = {
