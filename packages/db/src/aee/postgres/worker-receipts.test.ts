@@ -18,6 +18,39 @@ const worker: AeeWorkerDefinition = {
 };
 const now = new Date("2032-01-01T00:00:00.000Z");
 
+test("worker receipt payload canonicalization rejects accessors and unsafe JSON before database access", async () => {
+  let getterInvoked = false;
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const accessorPayload = { value: "safe" };
+  Object.defineProperty(accessorPayload, "value", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: accessorPayload, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(getterInvoked, false);
+  assert.equal(connected, false);
+
+  const sparse = new Array(2);
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: { sparse }, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(connected, false);
+
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: cyclic, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(connected, false);
+});
+
 test("worker receipt migration is loaded exactly once", () => {
   const ids = loadCorePgMigrations().map(x => x.id);
   assert.equal(ids.filter(x => x === "0017_aee_worker_event_receipts").length, 1);

@@ -17,12 +17,74 @@ export interface PostgresAeeWorkerReceipts {
   reapExpired(now?: Date): Promise<number>;
 }
 function stable(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    const v=JSON.stringify(value); if(v===undefined) throw new Error("invalid_worker_receipt_payload"); return v;
+  const ancestors = new Set<object>();
+  let nodes = 0;
+  const normalize = (entry: unknown, depth: number): unknown => {
+    nodes += 1;
+    if (nodes > 10_000 || depth > 16) throw new Error("invalid_worker_receipt_payload");
+    if (entry === null || typeof entry === "string" || typeof entry === "boolean") return entry;
+    if (typeof entry === "number") {
+      if (!Number.isFinite(entry)) throw new Error("invalid_worker_receipt_payload");
+      return Object.is(entry, -0) ? 0 : entry;
+    }
+    if (typeof entry !== "object" || ancestors.has(entry)) {
+      throw new Error("invalid_worker_receipt_payload");
+    }
+    ancestors.add(entry);
+    try {
+      if (Array.isArray(entry)) {
+        if (Object.getPrototypeOf(entry) !== Array.prototype || Object.getOwnPropertySymbols(entry).length) {
+          throw new Error("invalid_worker_receipt_payload");
+        }
+        const descriptors = Object.getOwnPropertyDescriptors(entry);
+        const length = descriptors.length?.value;
+        if (!Number.isSafeInteger(length) || length < 0 || length > 10_000
+          || Object.keys(descriptors).length !== length + 1) {
+          throw new Error("invalid_worker_receipt_payload");
+        }
+        const result: unknown[] = [];
+        for (let index = 0; index < length; index += 1) {
+          const descriptor = descriptors[String(index)];
+          if (!descriptor?.enumerable || !("value" in descriptor)) {
+            throw new Error("invalid_worker_receipt_payload");
+          }
+          result.push(normalize(descriptor.value, depth + 1));
+        }
+        return result;
+      }
+      const prototype = Object.getPrototypeOf(entry);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new Error("invalid_worker_receipt_payload");
+      }
+      if (Object.getOwnPropertySymbols(entry).length) throw new Error("invalid_worker_receipt_payload");
+      const descriptors = Object.getOwnPropertyDescriptors(entry);
+      const result: Record<string, unknown> = {};
+      for (const key of Object.keys(descriptors).sort()) {
+        const descriptor = descriptors[key];
+        if (["__proto__", "prototype", "constructor"].includes(key)
+          || !descriptor.enumerable || !("value" in descriptor)) {
+          throw new Error("invalid_worker_receipt_payload");
+        }
+        Object.defineProperty(result, key, {
+          value: normalize(descriptor.value, depth + 1),
+          enumerable: true, configurable: true, writable: true,
+        });
+      }
+      return result;
+    } finally {
+      ancestors.delete(entry);
+    }
+  };
+  let encoded: string;
+  try {
+    encoded = JSON.stringify(normalize(value, 0));
+  } catch {
+    throw new Error("invalid_worker_receipt_payload");
   }
-  if(Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
-  return `{${Object.entries(value as Record<string,unknown>).sort(([a],[b])=>a.localeCompare(b))
-    .map(([k,v])=>`${JSON.stringify(k)}:${stable(v)}`).join(",")}}`;
+  if (new TextEncoder().encode(encoded).byteLength > 256 * 1024) {
+    throw new Error("invalid_worker_receipt_payload");
+  }
+  return encoded;
 }
 function encode(value: unknown): string { const v=JSON.stringify(value); if(v===undefined) throw new Error("invalid_worker_receipt_result"); return v; }
 /** Durable per-event/per-worker idempotency receipt. Handlers must still make external effects idempotent. */
