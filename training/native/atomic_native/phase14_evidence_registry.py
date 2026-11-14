@@ -405,11 +405,15 @@ def validate_budget_evidence(payload: dict[str, Any]) -> dict[str, Any]:
     max_budget = payload.get("max_budget_authorized")
     if not isinstance(max_budget, (int, float)) or isinstance(max_budget, bool) or max_budget <= 0:
         blockers.append("max_budget_missing_or_invalid")
+    elif max_budget > 25:
+        blockers.append("max_budget_exceeds_owner_authorized_usd25_ceiling")
     if not isinstance(payload.get("currency"), str) or len(payload["currency"]) not in (3, 4):
         blockers.append("currency_missing_or_invalid")
     spend_limit = payload.get("spend_limit")
     if not isinstance(spend_limit, (int, float)) or isinstance(spend_limit, bool) or spend_limit <= 0:
         blockers.append("spend_limit_missing_or_invalid")
+    elif spend_limit > 25:
+        blockers.append("spend_limit_exceeds_owner_authorized_usd25_ceiling")
     if payload.get("real_price_confirmed_by_gpuai") is not True:
         blockers.append("real_price_not_confirmed_by_gpuai")
     if payload.get("documented_estimated_cost") in (None, "", False):
@@ -421,6 +425,8 @@ def validate_budget_evidence(payload: dict[str, Any]) -> dict[str, Any]:
     est = payload.get("estimated_or_confirmed_total")
     if isinstance(est, (int, float)) and isinstance(max_budget, (int, float)) and est > max_budget:
         blockers.append("cost_incompatible_with_limit")
+    if isinstance(est, (int, float)) and isinstance(spend_limit, (int, float)) and est > spend_limit:
+        blockers.append("estimated_cost_exceeds_spend_limit")
     # no account consultation/payment evidence generation allowed
     if payload.get("payment_made") is True or payload.get("funds_deposited") is True:
         blockers.append("payment_or_deposit_not_allowed_in_phase14")
@@ -724,7 +730,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "owner_execution_authorization": "pendiente decisión expresa e independiente del propietario",
         "independent_acquisition_incorporation_authorization": "requiere autorizaciones explícitas de operación verificadas",
         "budget_approved": "falta aprobación, límite y precio real confirmado",
-        "hardware_gpuai_verified": "falta evidencia MEASURED/PROVIDER_CONFIRMED real",
+        "hardware_provider_verified": "falta evidencia MEASURED/PROVIDER_CONFIRMED real",
         "real_preflight": "falta preflight real medido (no simulado)",
         "authorized_corpus_build": "no construido; requiere autorización y ejecución futura autorizada",
         "splits_provenance_validation": "pendiente de build autorizado/verificado",
