@@ -72,3 +72,27 @@ Consequently, the existing Docker image must not be described as an isolated aut
 
 This sequence is deliberately not replaced by a quick in-process patch: a partial implementation would create false confidence while leaving the same bypass paths open.
 
+
+
+## Signed worker implementation progress — 2026-11-14
+
+Implemented in the repository (not deployed or executed):
+
+- `atomic_native.training_worker` verifies an Ed25519-signed envelope using a public key supplied as a protected file. The private signing key is not part of the repository or image.
+- The grant has an exact schema and binds grant ID, issue/not-before/expiry timestamps, owner authorization reference, GPU.ai provider, manifest SHA-256, model-config SHA-256, exact sorted source IDs, budget cap, hourly-cost cap, and wall-clock cap.
+- The worker verifies the signature over canonical JSON, rejects expired/not-yet-valid grants, checks the manifest digest and requires the manifest and its parent corpus directory to be root-owned and read-only.
+- The worker parses the child training CLI command and requires its manifest, profile, provider, owner reference, budget, hourly cost, and runtime values to match the values checked against the grant. It also hashes the effective profile configuration, including supported model-config overrides.
+- The container entrypoint routes the supported `python3 -m atomic_native.train_cli` invocation through the verifier and requires explicit grant/public-key/scope environment variables.
+- The image now keeps `/opt/atomic` root-owned and read-only; only workspace paths remain owned by the unprivileged `atomic` user.
+- Added focused tests for schema, timezone-aware timestamps, child-command restrictions, and scope mismatch.
+
+### Remaining blockers before this can be called a production security boundary
+
+- The image/entrypoint has not been built or executed. The new tests have not been run.
+- Host-side deployment must mount the corpus, manifest, grant, and public key read-only from root-owned paths; mount the output/checkpoint directory separately with narrowly scoped write permission.
+- The worker must run under a dedicated OS identity with no write permission to source code, corpus, tokenizer inputs, or unrelated host paths. The ordinary operator process must not possess that identity or its writable output path.
+- The public key must be provisioned through a trusted out-of-band channel and pinned by the host operator. The private key must remain in an owner-controlled signing environment.
+- The container entrypoint is a supported-path guard, not a defense against a privileged host operator, container override, or direct execution outside the controlled service. A host service/launcher and filesystem/identity policy are still required to make bypass materially harder.
+- Revalidation immediately before optimizer updates and each checkpoint write remains to be integrated into the isolated worker execution path.
+
+No grant was created, no key was generated, no corpus/tokenizer/checkpoint was written, no GPU instance was provisioned, and no training or deployment was performed.
