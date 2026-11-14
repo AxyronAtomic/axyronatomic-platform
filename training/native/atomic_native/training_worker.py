@@ -170,6 +170,8 @@ def _validate_child_command(command: list[str], worker_args) -> object:
     fixed_runtime = {
         "profile": "first_training_moe",
         "device": "cuda",
+        "manifest": "/workspace/input/manifest.json",
+        "tokenizer": "/workspace/tokenizer/tokenizer.json",
         "out_dir": "/workspace/output/first-real-run",
         "source_registry": "/run/atomic/sources.registry.json",
         "authorization_status": "/run/atomic/source_authorization_status.json",
