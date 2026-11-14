@@ -16,6 +16,8 @@ UMask=0077
 EnvironmentFile=/etc/axyron-atomic/worker.env
 Environment=PYTHONNOUSERSITE=1
 Environment=PYTHONUNBUFFERED=1
+Environment=ATOMIC_TRAINING_GRANT=/run/atomic/grant.json
+Environment=ATOMIC_TRAINING_PUBLIC_KEY=/run/atomic/owner-ed25519-public.pem
 
 # The grant and public key are read-only inputs; output is the only writable mount.
 ExecStart=/opt/axyron-atomic/venv/bin/python -m atomic_native.training_worker \
@@ -28,7 +30,14 @@ ExecStart=/opt/axyron-atomic/venv/bin/python -m atomic_native.training_worker \
   --budget-approved-usd ${ATOMIC_TRAINING_BUDGET_USD} \
   --gpu-hourly-cost ${ATOMIC_TRAINING_GPU_HOURLY_COST} \
   --max-wall-clock-seconds ${ATOMIC_TRAINING_MAX_WALL_SECONDS} \
-  -- python3 -m atomic_native.train_cli
+  -- python3 -m atomic_native.train_cli \\
+  --manifest /workspace/input/manifest.json \\
+  --profile first_training_moe \\
+  --provider gpuai \\
+  --authorization-reference ${ATOMIC_TRAINING_AUTHORIZATION_REFERENCE} \\
+  --budget-approved-usd ${ATOMIC_TRAINING_BUDGET_USD} \\
+  --gpu-hourly-cost ${ATOMIC_TRAINING_GPU_HOURLY_COST} \\
+  --max-wall-clock-seconds ${ATOMIC_TRAINING_MAX_WALL_SECONDS}
 
 NoNewPrivileges=true
 CapabilityBoundingSet=
