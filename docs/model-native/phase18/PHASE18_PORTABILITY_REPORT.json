@@ -1,0 +1,81 @@
+{
+  "blockers": [
+    "persistent_volume:persistent_volume_missing"
+  ],
+  "environment": {
+    "machine": "x86_64",
+    "numpy_version": null,
+    "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+    "python_implementation": "CPython",
+    "python_version": "3.12.3",
+    "torch_cuda_version": null,
+    "torch_version": null
+  },
+  "execution_allowed": false,
+  "format": "axyron-phase18-portability-v1",
+  "non_portable_absolute_paths": [],
+  "path_issues": [
+    {
+      "key": "repo_root",
+      "path": "/home/korzadi/axyronatomic-platform",
+      "reason": "workspace_path_under_configurable_repo_root"
+    },
+    {
+      "key": "config_dir",
+      "path": "/home/korzadi/axyronatomic-platform/configs",
+      "reason": "workspace_path_under_configurable_repo_root"
+    },
+    {
+      "key": "data_dir",
+      "path": "/home/korzadi/axyronatomic-platform/data",
+      "reason": "workspace_path_under_configurable_repo_root"
+    },
+    {
+      "key": "artifact_dir",
+      "path": "/home/korzadi/axyronatomic-platform/artifacts",
+      "reason": "workspace_path_under_configurable_repo_root"
+    },
+    {
+      "key": "logs_dir",
+      "path": "/home/korzadi/axyronatomic-platform/artifacts/logs",
+      "reason": "workspace_path_under_configurable_repo_root"
+    },
+    {
+      "key": "metrics_dir",
+      "path": "/home/korzadi/axyronatomic-platform/artifacts/metrics",
+      "reason": "workspace_path_under_configurable_repo_root"
+    }
+  ],
+  "paths": {
+    "artifact_dir": "/home/korzadi/axyronatomic-platform/artifacts",
+    "config_dir": "/home/korzadi/axyronatomic-platform/configs",
+    "data_dir": "/home/korzadi/axyronatomic-platform/data",
+    "logs_dir": "/home/korzadi/axyronatomic-platform/artifacts/logs",
+    "metrics_dir": "/home/korzadi/axyronatomic-platform/artifacts/metrics",
+    "persistent_artifacts_dir": "/mnt/vol/artifacts",
+    "persistent_data_dir": "/mnt/vol/data",
+    "persistent_runs_dir": "/mnt/vol/runs",
+    "persistent_volume": "/mnt/vol",
+    "repo_root": "/home/korzadi/axyronatomic-platform",
+    "temp_dir": "/tmp/axyron-atomic"
+  },
+  "persistent_volume_check": {
+    "blockers": [
+      "persistent_volume_missing"
+    ],
+    "exists": false,
+    "free_bytes": null,
+    "is_dir": false,
+    "min_free_bytes_required": 0,
+    "path": "/mnt/vol",
+    "status": "BLOCKED",
+    "total_bytes": null,
+    "verified": false
+  },
+  "storage_separation": {
+    "artifacts": "/home/korzadi/axyronatomic-platform/artifacts",
+    "persistent": "/mnt/vol",
+    "temporary": "/tmp/axyron-atomic"
+  },
+  "vps_home_dependency_eliminated": true
+}

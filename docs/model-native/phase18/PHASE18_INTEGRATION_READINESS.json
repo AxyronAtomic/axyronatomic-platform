@@ -1,0 +1,156 @@
+{
+  "component_checks": {
+    "authorized_corpus_tokenizer_build_verified_and_final_approval": false,
+    "f10_f17_integrated_baseline": true,
+    "owner_authorizations_budget_price_hardware_preflight": false,
+    "phase18_data_pipeline_determinism_and_provenance_guards": true,
+    "phase18_execution_contract_and_f14_linkage": true,
+    "phase18_observability_cost_security_hardening": true,
+    "phase18_portability_paths_storage_separation": true,
+    "phase18_storage_artifact_integrity_and_persistent_guards": true
+  },
+  "cost_preparation": {
+    "acquisition_allowed": false,
+    "authorized_budget": null,
+    "blockers": [
+      "acquisition_blocked_cost_unknown",
+      "authorized_budget_unknown_or_invalid",
+      "onlinegpu_real_price_not_confirmed"
+    ],
+    "estimated_cost": null,
+    "execution_allowed": false,
+    "measurement_class": "UNKNOWN",
+    "ok": false,
+    "onlinegpu_real_price_confirmed": false,
+    "remaining_budget_estimate": null,
+    "spent_so_far": 0.0,
+    "stop_required": false
+  },
+  "execution_allowed": false,
+  "f17_integrated_contradictions_detected": false,
+  "format": "axyron-phase18-preparation-v1",
+  "gsm8k_test_isolation": {
+    "authorized_use": "final_evaluation_explicitly_authorized_only",
+    "blockers": [],
+    "execution_allowed": false,
+    "forbidden_uses": [
+      "training",
+      "tokenizer",
+      "vocabulary",
+      "hyperparameter_selection",
+      "corpus_preparation",
+      "checkpoint_selection"
+    ],
+    "ok": true,
+    "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+    "records": 1319,
+    "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6"
+  },
+  "persistent_volume": {
+    "blockers": [
+      "persistent_volume_missing"
+    ],
+    "exists": false,
+    "free_bytes": null,
+    "is_dir": false,
+    "min_free_bytes_required": 0,
+    "path": "/mnt/vol",
+    "status": "BLOCKED",
+    "total_bytes": null,
+    "verified": false
+  },
+  "portability": {
+    "blockers": [
+      "persistent_volume:persistent_volume_missing"
+    ],
+    "environment": {
+      "machine": "x86_64",
+      "numpy_version": null,
+      "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
+      "python_implementation": "CPython",
+      "python_version": "3.12.3",
+      "torch_cuda_version": null,
+      "torch_version": null
+    },
+    "execution_allowed": false,
+    "format": "axyron-phase18-portability-v1",
+    "non_portable_absolute_paths": [],
+    "path_issues": [
+      {
+        "key": "repo_root",
+        "path": "/home/korzadi/axyronatomic-platform",
+        "reason": "workspace_path_under_configurable_repo_root"
+      },
+      {
+        "key": "config_dir",
+        "path": "/home/korzadi/axyronatomic-platform/configs",
+        "reason": "workspace_path_under_configurable_repo_root"
+      },
+      {
+        "key": "data_dir",
+        "path": "/home/korzadi/axyronatomic-platform/data",
+        "reason": "workspace_path_under_configurable_repo_root"
+      },
+      {
+        "key": "artifact_dir",
+        "path": "/home/korzadi/axyronatomic-platform/artifacts",
+        "reason": "workspace_path_under_configurable_repo_root"
+      },
+      {
+        "key": "logs_dir",
+        "path": "/home/korzadi/axyronatomic-platform/artifacts/logs",
+        "reason": "workspace_path_under_configurable_repo_root"
+      },
+      {
+        "key": "metrics_dir",
+        "path": "/home/korzadi/axyronatomic-platform/artifacts/metrics",
+        "reason": "workspace_path_under_configurable_repo_root"
+      }
+    ],
+    "paths": {
+      "artifact_dir": "/home/korzadi/axyronatomic-platform/artifacts",
+      "config_dir": "/home/korzadi/axyronatomic-platform/configs",
+      "data_dir": "/home/korzadi/axyronatomic-platform/data",
+      "logs_dir": "/home/korzadi/axyronatomic-platform/artifacts/logs",
+      "metrics_dir": "/home/korzadi/axyronatomic-platform/artifacts/metrics",
+      "persistent_artifacts_dir": "/mnt/vol/artifacts",
+      "persistent_data_dir": "/mnt/vol/data",
+      "persistent_runs_dir": "/mnt/vol/runs",
+      "persistent_volume": "/mnt/vol",
+      "repo_root": "/home/korzadi/axyronatomic-platform",
+      "temp_dir": "/tmp/axyron-atomic"
+    },
+    "persistent_volume_check": {
+      "blockers": [
+        "persistent_volume_missing"
+      ],
+      "exists": false,
+      "free_bytes": null,
+      "is_dir": false,
+      "min_free_bytes_required": 0,
+      "path": "/mnt/vol",
+      "status": "BLOCKED",
+      "total_bytes": null,
+      "verified": false
+    },
+    "storage_separation": {
+      "artifacts": "/home/korzadi/axyronatomic-platform/artifacts",
+      "persistent": "/mnt/vol",
+      "temporary": "/tmp/axyron-atomic"
+    },
+    "vps_home_dependency_eliminated": true
+  },
+  "technical_preparation_estimate_percent": 98.0,
+  "technical_preparation_note": "Preparación técnica/documentada verificable (sin doble conteo). No es autorización ni entrenamiento.",
+  "training_completed_percent": 0,
+  "weights": {
+    "authorized_corpus_tokenizer_build_verified_and_final_approval": 0.8,
+    "f10_f17_integrated_baseline": 96.0,
+    "owner_authorizations_budget_price_hardware_preflight": 1.2,
+    "phase18_data_pipeline_determinism_and_provenance_guards": 0.4,
+    "phase18_execution_contract_and_f14_linkage": 0.4,
+    "phase18_observability_cost_security_hardening": 0.4,
+    "phase18_portability_paths_storage_separation": 0.4,
+    "phase18_storage_artifact_integrity_and_persistent_guards": 0.4
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "activates_training": false,
+  "architecture": "decoder-only transformer with sparse MoE (first_training_moe canonical)",
+  "authorized_budget": null,
+  "authorized_window": {
+    "not_after": null,
+    "not_before": "2026-12-01"
+  },
+  "canonical_config_hash": "72777caa3c9ef8ee5e5c4b0ccbc4ba938a15ea8f3004a543e68ccfd07099a80e",
+  "canonical_config_path": "configs/training_axyron_first_real_training_v1.json",
+  "corpus_hash": null,
+  "corpus_identity": null,
+  "dependency_versions": {
+    "numpy": null
+  },
+  "execution_allowed": false,
+  "execution_context": null,
+  "execution_date": null,
+  "f14_registry_path": null,
+  "format": "axyron-phase18-execution-contract-v1",
+  "hardware_evidence_id": null,
+  "instance": null,
+  "linked_evidence_ids": [],
+  "model_identity": "AXYRON ATOMIC — Autonomous Evolution Engine",
+  "model_version": "AxyronAtomic-v1.0-APEX-AEE",
+  "notes": [
+    "Contrato de preparación; no constituye autorización ni ejecución.",
+    "Debe validarse y vincularse a evidencias F14 válidas, vigentes y no revocadas antes de cualquier ejecución futura."
+  ],
+  "onlinegpu_real_price_confirmed": false,
+  "owner_authorization_evidence_id": null,
+  "owner_authorization_id": null,
+  "provider": "OnlineGPU",
+  "python_version": "3.12.3",
+  "random_initialization_method": "random_from_scratch",
+  "seed": 7,
+  "spend_limit": null,
+  "status": "TEMPLATE_PREPARATION_ONLY",
+  "storage_directories": {
+    "artifacts": "/home/korzadi/axyronatomic-platform/artifacts",
+    "logs": "/home/korzadi/axyronatomic-platform/artifacts/logs",
+    "metrics": "/home/korzadi/axyronatomic-platform/artifacts/metrics",
+    "persistent_volume": "/mnt/vol",
+    "runs": "/mnt/vol/runs",
+    "temporary": "/tmp/axyron-atomic"
+  },
+  "tokenizer_hash": null,
+  "tokenizer_identity": null,
+  "torch_version": null
+}
