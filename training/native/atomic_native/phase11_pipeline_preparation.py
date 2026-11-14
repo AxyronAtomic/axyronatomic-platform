@@ -359,6 +359,16 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
     auth_ok = all(v["ready_for_incorporation_state"] for v in report["authorization_verification"]["authorized_sources"].values())
     others_blocked = report["authorization_verification"]["no_unauthorized_incorporation"]
     gsm_test = (root / AUTHORIZED_SOURCES["openai-gsm8k"]["files"][1]["path"])
+    cfg_path = root / CANONICAL_CONFIG
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
+    training_cfg = cfg.get("training") if isinstance(cfg.get("training"), dict) else {}
+    budget_cap = training_cfg.get("budget_max_usd")
+    budget_authorized = (
+        training_cfg.get("budget_approved") is True
+        and isinstance(budget_cap, (int, float))
+        and not isinstance(budget_cap, bool)
+        and 0 < float(budget_cap) <= 25.0
+    )
     return {
         "format": GATES_FORMAT,
         "generated_at": report["generated_at"],
@@ -379,6 +389,7 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
             "incorporation_executed": False,
             "weights_checkpoints_generated": False,
             "gpu_rented_or_credits_spent": False,
+            "gpu_budget_authorized": budget_authorized,
             "published_to_huggingface": False,
         },
         "future_execution_preconditions": {
@@ -387,7 +398,9 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
             "definitive_train_only_tokenizer_built": False,
             "hardware_measured_and_approved": False,
             "training_window_on_or_after": "2026-12-01",
-            "budget_and_spend_authorized": False,
+            "budget_and_spend_authorized": budget_authorized,
+            "budget_max_usd": float(budget_cap) if budget_authorized else None,
+            "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate cap" if budget_authorized else "NO_PAID_GPU",
         },
         "preparation_ready": files_ok and auth_ok and others_blocked,
         "blocked_operations": [c["id"] for c in PREPARED_COMMANDS if c["execution_state"] == "BLOCKED_DO_NOT_RUN"],
