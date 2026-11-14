@@ -21,8 +21,8 @@ from atomic_native.launch import build_profile, build_train_command
 def _gate(**overrides):
     values = {
         "profile_name": "first_training_moe",
-        "authorization_reference": "record:owner-training-approval-2026-12",
-        "confirmed_window": "2026-12-01",
+        "authorization_reference": "record:owner-training-approval-2026-11",
+        "confirmed_window": "2026-11-14",
         "budget_approved_usd": 100.0,
         "gpu_hourly_cost": 2.0,
         "max_wall_clock_seconds": 3600.0,
@@ -54,12 +54,12 @@ class TrainingExecutionGateTests(unittest.TestCase):
         ):
             self.assertIn(blocker, report["blockers"])
 
-    def test_window_cannot_precede_first_authorized_date(self):
-        report = _gate(confirmed_window="2026-11-30")
+    def test_window_cannot_precede_owner_selected_date(self):
+        report = _gate(confirmed_window="2026-11-13")
         self.assertIn("training_window_before_2026_12_01", report["blockers"])
 
     def test_future_window_cannot_be_used_early(self):
-        report = _gate(confirmed_window="2026-12-05", today=date(2026, 12, 2))
+        report = _gate(confirmed_window="2026-11-15", today=date(2026, 12, 2))
         self.assertIn("training_window_not_yet_open", report["blockers"])
 
     def test_estimated_cost_must_fit_approved_budget(self):
@@ -78,12 +78,12 @@ class TrainingExecutionGateTests(unittest.TestCase):
         command = build_train_command(
             build_profile("first_training_moe"), manifest_path="m.json",
             tokenizer_path="t.json", output_dir="out",
-            authorization_reference="record:owner-training-approval-2026-12",
-            confirm_training_window="2026-12-01", budget_approved_usd=100.0,
+            authorization_reference="record:owner-training-approval-2026-11",
+            confirm_training_window="2026-11-14", budget_approved_usd=100.0,
             gpu_hourly_cost=2.0, max_wall_clock_seconds=3600.0,
         )
         self.assertIn("--authorization-reference", command)
-        self.assertIn("record:owner-training-approval-2026-12", command)
+        self.assertIn("record:owner-training-approval-2026-11", command)
         self.assertIn("--confirm-training-window", command)
         self.assertIn("--budget-approved-usd", command)
 
@@ -140,8 +140,8 @@ class TrainCliExecutionGateTests(unittest.TestCase):
             with mock.patch.object(train_cli, "run_preflight", return_value=self._pass_report()), \
                  mock.patch.object(train_cli, "evaluate_training_gate",
                                    return_value={"status": "PASS", "blockers": [],
-                                                 "authorization_reference": "record:owner-training-approval-2026-12",
-                                                 "confirmed_training_window": "2026-12-01",
+                                                 "authorization_reference": "record:owner-training-approval-2026-11",
+                                                 "confirmed_training_window": "2026-11-14",
                                                  "budget_approved_usd": 100.0,
                                                  "estimated_max_cost_usd": 2.0}), \
                  mock.patch.object(train_cli, "train_from_manifest", side_effect=fake_train), \
@@ -157,7 +157,7 @@ class TrainCliExecutionGateTests(unittest.TestCase):
             metadata = json.load(open(metadata_path, encoding="utf-8"))
             self.assertEqual(metadata["status"], "COMPLETED")
             self.assertEqual(metadata["authorization_reference"],
-                             "record:owner-training-approval-2026-12")
+                             "record:owner-training-approval-2026-11")
             self.assertFalse(os.path.exists(os.path.join(td, ".training-run.lock")))
 
     def test_existing_run_lock_blocks_second_execution(self):
