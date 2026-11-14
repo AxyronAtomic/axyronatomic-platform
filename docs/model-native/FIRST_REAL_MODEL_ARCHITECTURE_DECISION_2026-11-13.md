@@ -33,4 +33,4 @@
 - Approved corpus/manifest/eval for all domains.
 - Tokenizer trained from approved train split with vocab exactly matching approved config.
 - OnlineGPU hardware measurements (BF16/FP16, memory, throughput, `/mnt/vol`, SSH, checkpoint/resume, real quote/cost).
-- Explicit owner authorization + reference + budget + window >= 2026-12-01.
+- Explicit owner authorization + reference + approved budget + all technical, source-rights and security gates; no fixed calendar window.
