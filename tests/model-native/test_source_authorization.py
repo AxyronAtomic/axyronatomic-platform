@@ -204,3 +204,26 @@ def test_revocation_status_is_case_insensitive_and_fail_closed(tmp_path):
     p = _base_status(tmp_path / "auth.json", revocation_status="withdrawn")
     entry = json.loads(p.read_text())["sources"]["cisa-kev"]
     assert "source_authorization_revoked" in source_blockers(entry)
+
+
+def test_global_execution_shutdown_overrides_per_source_grant(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        tokenizer_execution_authorized=True,
+        tokenizer_execution_authorization_reference="record:tokenizer-grant-cisa-2026",
+    )
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    payload["execution_allowed"] = False
+    p.write_text(json.dumps(payload), encoding="utf-8")
+
+    gate = operation_gate_status(p, "tokenizer", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert gate["allowed"] is False
+    assert "global_execution_disabled" in gate["failures"]["__global__"]
