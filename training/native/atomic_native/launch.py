@@ -295,40 +295,40 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("source_registry_authorization", "BLOCKED",
                 "requires an existing corpus manifest and source registry")
 
-    if provider is not None and provider != "onlinegpu":
+    if provider is not None and provider != "gpuai":
         add("provider_policy", "FAIL",
-            f"provider {provider!r} is not authorized; the first real training workload is OnlineGPU-only")
+            f"provider {provider!r} is not authorized; the first real training workload is GPU.ai-only")
 
-    if provider == "onlinegpu":
+    if provider == "gpuai":
         provider_marker = os.environ.get("AXYRON_GPU_PROVIDER", "").strip().lower()
         volume_root = Path(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol")).resolve()
         if not cuda_available:
-            add("onlinegpu_cuda", "BLOCKED", "OnlineGPU preflight requires a visible CUDA GPU")
+            add("gpuai_cuda", "BLOCKED", "GPU.ai preflight requires a visible CUDA GPU")
         else:
-            add("onlinegpu_cuda", "PASS", "CUDA device visible")
-        if provider_marker != "onlinegpu":
-            add("onlinegpu_provider_marker", "BLOCKED",
-                "set AXYRON_GPU_PROVIDER=onlinegpu on the OnlineGPU host")
+            add("gpuai_cuda", "PASS", "CUDA device visible")
+        if provider_marker != "gpuai":
+            add("gpuai_provider_marker", "BLOCKED",
+                "set AXYRON_GPU_PROVIDER=GPU.ai on the GPU.ai host")
         else:
-            add("onlinegpu_provider_marker", "PASS", "OnlineGPU provider marker confirmed")
+            add("gpuai_provider_marker", "PASS", "GPU.ai provider marker confirmed")
         if not volume_root.is_dir():
-            add("onlinegpu_persistent_volume", "BLOCKED",
+            add("gpuai_persistent_volume", "BLOCKED",
                 f"persistent volume directory missing: {volume_root}")
         elif output_dir:
             try:
                 output_real = str(Path(output_dir).resolve())
                 volume_real = str(volume_root.resolve())
                 if os.path.commonpath((volume_real, output_real)) != volume_real:
-                    add("onlinegpu_persistent_volume", "FAIL",
+                    add("gpuai_persistent_volume", "FAIL",
                         f"output directory must remain inside {volume_real}")
                 else:
-                    add("onlinegpu_persistent_volume", "PASS",
+                    add("gpuai_persistent_volume", "PASS",
                         f"output directory is inside persistent volume {volume_real}")
             except ValueError:
-                add("onlinegpu_persistent_volume", "FAIL",
+                add("gpuai_persistent_volume", "FAIL",
                     "output directory and persistent volume are on different filesystem roots")
         else:
-            add("onlinegpu_persistent_volume", "BLOCKED",
+            add("gpuai_persistent_volume", "BLOCKED",
                 "output directory required to verify persistent checkpoint destination")
 
     supplied_vocab = _tokenizer_vocab_size(tokenizer_path)
@@ -341,10 +341,10 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
             add("tokenizer", "FAIL",
                 f"tokenizer vocab {supplied_vocab} != model vocab {profile.config.vocab_size}")
     else:
-        tokenizer_status = "BLOCKED" if provider == "onlinegpu" else "PASS"
+        tokenizer_status = "BLOCKED" if provider == "gpuai" else "PASS"
         tokenizer_detail = (
-            "OnlineGPU requires a CPU-prepared tokenizer artifact with train-split-only provenance; transfer it to persistent storage"
-            if provider == "onlinegpu" else
+            "GPU.ai requires a CPU-prepared tokenizer artifact with train-split-only provenance; transfer it to persistent storage"
+            if provider == "gpuai" else
             f"no external tokenizer supplied; native manifest flow may learn vocab_size={profile.config.vocab_size} from train split only"
         )
         add("tokenizer", tokenizer_status, tokenizer_detail)
@@ -373,10 +373,10 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
     static = static_memory_gib(profile.config.parameter_count(), profile.precision)
     checkpoint_gib = static["fp32_weights_grads_adamw_gib"]
     if free_disk_gib is None:
-        # Prefer the mounted persistent volume for OnlineGPU. The final run directory
+        # Prefer the mounted persistent volume for GPU.ai. The final run directory
         # may not exist yet, so probing only its parent can incorrectly mark storage unknown.
         probe_paths = []
-        if provider == "onlinegpu":
+        if provider == "gpuai":
             probe_paths.append(os.environ.get("AXYRON_PERSISTENT_VOLUME", "/mnt/vol"))
         probe_paths.extend([checkpoint_dir, output_dir])
         for candidate in probe_paths:
@@ -392,9 +392,9 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                 except OSError:
                     continue
     if free_disk_gib is None:
-        storage_status = "BLOCKED" if provider == "onlinegpu" else "NOT_VERIFIABLE"
+        storage_status = "BLOCKED" if provider == "gpuai" else "NOT_VERIFIABLE"
         add("storage", storage_status,
-            "cannot measure free space on the OnlineGPU persistent volume" if provider == "onlinegpu"
+            "cannot measure free space on the GPU.ai persistent volume" if provider == "gpuai"
             else "no checkpoint directory or free space information")
     else:
         required = checkpoint_gib * 2.0
