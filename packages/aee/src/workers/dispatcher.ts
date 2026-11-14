@@ -194,6 +194,11 @@ export class AeeWorkerEventDispatcher {
       || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(requiredCapability)) {
       throw new Error("worker_route_capability_invalid");
     }
+    // Dispatch routes must never grant workers the authority to approve
+    // governance requests, even if a caller bypasses the worker catalogue.
+    if (requiredCapability === "aee:governance:approve") {
+      throw new Error("worker_self_approval_capability_forbidden");
+    }
     if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
       || typeof topic !== "string" || !topic.trim() || topic.length > 200
       || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(topic)
