@@ -74,7 +74,7 @@ Estados válidos: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTER
 
 ## Decisiones que no deben reintroducirse
 
-- No Google Colab, T4, OnlineGPU ni RTX A4000.
+- No introducir rutas heredadas ni proveedores alternativos.
 - No proveedor GPU alternativo a GPU.ai para el primer entrenamiento.
 - No fechas fijas de entrenamiento que no estén vigentes en el Documento Maestro.
 - No AXYRON ATOMIC 2, Qwen/LoRA ni pesos externos como modelo fundacional.
