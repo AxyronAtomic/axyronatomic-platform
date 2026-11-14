@@ -67,8 +67,11 @@ class RankCheckpointWiringTests(unittest.TestCase):
         save = find_function("save_checkpoint", find_function("_train_native_impl"))
         source = ast.get_source_segment(TEXT, save)
         gather = source.index("gather_full_optimizer_state_dict")
-        revalidate = source.index("authorization_revalidator()")
-        status_collective = source.index("authorization_statuses = all_gather_objects")
+        # save_checkpoint also performs an initial authorization check before
+        # collecting state. Assert the second check, after the gather, is the
+        # one that gates publication.
+        revalidate = source.index("authorization_revalidator()", gather)
+        status_collective = source.index("authorization_statuses = all_gather_objects", revalidate)
         publish = source.index("_save_training_checkpoint(")
         self.assertLess(gather, revalidate)
         self.assertLess(revalidate, status_collective)
