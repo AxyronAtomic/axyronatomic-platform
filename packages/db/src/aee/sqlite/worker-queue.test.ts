@@ -181,6 +181,45 @@ test("SQLite catalog re-registration cannot overwrite an enabled worker definiti
   } finally { f.close(); }
 });
 
+test("SQLite persistence boundary rejects self-approving worker definitions", () => {
+  const f = fixture();
+  try {
+    assert.throws(
+      () => f.queue.registerWorker({
+        ...worker,
+        id: "self-approving-worker",
+        capabilities: [...worker.capabilities, "aee:governance:approve"],
+      } as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(
+      f.db.prepare("SELECT 1 FROM aee_workers WHERE id=?").get("self-approving-worker"),
+      undefined,
+    );
+  } finally { f.close(); }
+});
+
+test("SQLite persistence boundary rejects accessor-backed worker definitions without invoking them", () => {
+  const f = fixture();
+  try {
+    let invoked = false;
+    const hostile = Object.defineProperties({}, {
+      id: { enumerable: true, get() { invoked = true; return "hostile-worker"; } },
+      name: { enumerable: true, value: "Hostile worker" },
+      team: { enumerable: true, value: "security" },
+      specialty: { enumerable: true, value: "test" },
+      capabilities: { enumerable: true, value: ["aee:read"] },
+      risk: { enumerable: true, value: "read_only" },
+      prohibited: { enumerable: true, value: [...worker.prohibited] },
+    });
+    assert.throws(
+      () => f.queue.registerWorker(hostile as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(invoked, false);
+  } finally { f.close(); }
+});
+
 test("expired queued SQLite tasks are dead-lettered instead of remaining permanently queued", () => {
   const f = fixture();
   try {
