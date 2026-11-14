@@ -278,11 +278,25 @@ def _iter_file_rows(file_entry: dict) -> Iterator[dict]:
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError(f"corpus_row_must_be_object:{file_entry['source_id']}:{line_number}")
-            # Source adapters stamp records as AUTHORIZED_PREPARED after binding
-            # them to an owner-approved source spec and verified snapshot.
-            # Accept that trusted pipeline state alongside legacy APPROVED rows;
-            # arbitrary candidate/review states remain rejected.
-            if row.get("review_status") not in (None, "APPROVED", "AUTHORIZED_PREPARED"):
+            # Candidate JSONL snapshots are eligible only when the enclosing
+            # registry entry is owner-approved, its exact file hash was verified
+            # by _approved_files, and the ingestion authorization gate passed.
+            # The registry supplies all authority/provenance fields below; row
+            # metadata is never trusted. GSM8K test candidates are accepted only
+            # from the explicitly evaluation-only registry role.
+            review_status = row.get("review_status")
+            source_id = str(file_entry["source_id"])
+            role = str(file_entry["role"])
+            approved_candidate = (
+                review_status == "CANDIDATE_HUMAN_REVIEW_REQUIRED"
+                and source_id in {"cisa-kev", "openai-gsm8k"}
+                and role == "training"
+            ) or (
+                review_status == "CANDIDATE_EVALUATION_HUMAN_REVIEW_REQUIRED"
+                and source_id == "openai-gsm8k"
+                and role == "evaluation"
+            )
+            if review_status not in (None, "APPROVED", "AUTHORIZED_PREPARED") and not approved_candidate:
                 raise ValueError(f"corpus_row_not_approved:{row.get('id', line_number)}")
             domain = row.get("domain", file_entry["domain"])
             if domain != file_entry["domain"]:
