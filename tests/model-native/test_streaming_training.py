@@ -94,6 +94,44 @@ class StreamingTrainingTests(unittest.TestCase):
             self.assertEqual(handle.read(), original)
         self.assertEqual(result["tokenizer_path"], tokenizer_path)
 
+
+    def test_authorization_revalidated_before_optimizer_and_checkpoint(self):
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in self.ingested["manifest"]["train"]], vocab_size=280,
+        )
+        tokenizer_path = os.path.join(self.td.name, "grant-tokenizer.json")
+        tokenizer.save(tokenizer_path)
+        calls = []
+        def revalidate():
+            calls.append("verified")
+        out = os.path.join(self.td.name, "grant-revalidated")
+        train_from_manifest(
+            self.manifest_path, output_dir=out, config=_config(len(tokenizer)),
+            tokenizer_path=tokenizer_path, streaming=True, steps=1, batch_size=2,
+            eval_interval=1, eval_batches=1, checkpoint_interval=1, device="cpu",
+            authorization_revalidator=revalidate,
+        )
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertTrue(os.path.isfile(os.path.join(out, "checkpoint-last.pt")))
+
+    def test_authorization_denial_prevents_checkpoint_publication(self):
+        tokenizer = ByteBPETokenizer.train(
+            [row["text"] for row in self.ingested["manifest"]["train"]], vocab_size=280,
+        )
+        tokenizer_path = os.path.join(self.td.name, "denied-tokenizer.json")
+        tokenizer.save(tokenizer_path)
+        out = os.path.join(self.td.name, "grant-denied")
+        def deny():
+            raise PermissionError("signed_grant_revoked")
+        with self.assertRaisesRegex(PermissionError, "signed_grant_revoked"):
+            train_from_manifest(
+                self.manifest_path, output_dir=out, config=_config(len(tokenizer)),
+                tokenizer_path=tokenizer_path, streaming=True, steps=1, batch_size=2,
+                eval_interval=1, eval_batches=1, checkpoint_interval=1, device="cpu",
+                authorization_revalidator=deny,
+            )
+        self.assertFalse(os.path.exists(os.path.join(out, "checkpoint-last.pt")))
+
     def test_streaming_never_materializes_whole_corpus_tensor(self):
         with mock.patch("atomic_native.torch_train.encode_texts", side_effect=AssertionError("full-corpus-encode")):
             result, out = self._train("bounded", steps=2)
