@@ -16,7 +16,7 @@ import os
 import stat
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from .config import stable_json
@@ -26,7 +26,7 @@ from .tokenizer_cli import _iter_split_rows
 GRANT_FORMAT = "axyron-training-worker-grant-v1"
 REQUIRED_PAYLOAD_FIELDS = {
     "format", "grant_id", "issued_at", "not_before", "expires_at",
-    "authorization_reference", "provider", "manifest_sha256",
+    "authorization_reference", "provider", "training_window", "manifest_sha256", "source_registry_sha256", "authorization_status_sha256",
     "model_config_sha256", "training_plan_sha256", "tokenizer_sha256", "source_ids", "budget_cap_usd",
     "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds",
 }
@@ -200,7 +200,10 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_id_invalid")
     if not isinstance(payload["authorization_reference"], str) or len(payload["authorization_reference"].strip()) < 8:
         raise ValueError("worker_grant_authorization_reference_invalid")
-    for digest_field in ("manifest_sha256", "model_config_sha256", "training_plan_sha256", "tokenizer_sha256"):
+    for digest_field in (
+        "manifest_sha256", "source_registry_sha256", "authorization_status_sha256",
+        "model_config_sha256", "training_plan_sha256", "tokenizer_sha256",
+    ):
         digest = payload[digest_field]
         if (not isinstance(digest, str) or len(digest) != 64
                 or any(character not in "0123456789abcdef" for character in digest)):
@@ -234,10 +237,22 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_provider_mismatch")
     if payload["authorization_reference"] != authorization_reference:
         raise ValueError("worker_grant_authorization_reference_mismatch")
+    try:
+        date.fromisoformat(payload["training_window"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError("worker_grant_training_window_invalid") from exc
+    if payload["training_window"] != training_args.confirm_training_window:
+        raise ValueError("worker_grant_training_window_mismatch")
     _assert_root_read_only(manifest_path, label="manifest")
     _assert_root_read_only(training_args.tokenizer, label="tokenizer")
+    _assert_root_read_only(training_args.source_registry, label="source_registry")
+    _assert_root_read_only(training_args.authorization_status, label="authorization_status")
     if payload["manifest_sha256"] != _sha256_file(manifest_path):
         raise ValueError("worker_grant_manifest_digest_mismatch")
+    if payload["source_registry_sha256"] != _sha256_file(training_args.source_registry):
+        raise ValueError("worker_grant_source_registry_digest_mismatch")
+    if payload["authorization_status_sha256"] != _sha256_file(training_args.authorization_status):
+        raise ValueError("worker_grant_authorization_status_digest_mismatch")
     if payload["model_config_sha256"] != _profile_config_digest(training_args):
         raise ValueError("worker_grant_model_config_digest_mismatch")
     if payload["training_plan_sha256"] != _training_plan_digest(training_args):
