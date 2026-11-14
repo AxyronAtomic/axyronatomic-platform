@@ -11,6 +11,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 import stat
 import subprocess
@@ -132,6 +133,15 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_payload_schema_invalid")
     if payload["format"] != GRANT_FORMAT:
         raise ValueError("worker_grant_format_invalid")
+    if not isinstance(payload["grant_id"], str) or len(payload["grant_id"].strip()) < 8:
+        raise ValueError("worker_grant_id_invalid")
+    if not isinstance(payload["authorization_reference"], str) or len(payload["authorization_reference"].strip()) < 8:
+        raise ValueError("worker_grant_authorization_reference_invalid")
+    for digest_field in ("manifest_sha256", "model_config_sha256"):
+        digest = payload[digest_field]
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)):
+            raise ValueError(f"worker_grant_{digest_field}_invalid")
 
     try:
         from cryptography.hazmat.primitives import serialization
@@ -173,7 +183,9 @@ def verify_grant(*, grant_path: str, public_key_path: str,
     if payload["model_config_sha256"] != _profile_config_digest(training_args):
         raise ValueError("worker_grant_model_config_digest_mismatch")
     granted_sources = payload["source_ids"]
-    if not isinstance(granted_sources, list) or granted_sources != sorted(set(granted_sources)):
+    if (not isinstance(granted_sources, list)
+            or any(not isinstance(source_id, str) or not source_id.strip() for source_id in granted_sources)
+            or granted_sources != sorted(set(granted_sources))):
         raise ValueError("worker_grant_source_scope_invalid")
     if granted_sources != sorted(set(source_ids)):
         raise ValueError("worker_grant_source_scope_mismatch")
@@ -181,9 +193,13 @@ def verify_grant(*, grant_path: str, public_key_path: str,
     numeric = ("budget_cap_usd", "gpu_hourly_cost_cap_usd", "max_wall_clock_seconds")
     for field in numeric:
         value = payload[field]
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(float(value)) or value <= 0):
             raise ValueError(f"worker_grant_{field}_invalid")
-    if budget_approved_usd <= 0 or budget_approved_usd > payload["budget_cap_usd"]:
+    request_values = (budget_approved_usd, gpu_hourly_cost, max_wall_clock_seconds)
+    if any(not math.isfinite(float(value)) or value <= 0 for value in request_values):
+        raise ValueError("worker_request_cost_or_runtime_invalid")
+    if budget_approved_usd > payload["budget_cap_usd"]:
         raise ValueError("worker_grant_budget_cap_exceeded")
     if gpu_hourly_cost <= 0 or gpu_hourly_cost > payload["gpu_hourly_cost_cap_usd"]:
         raise ValueError("worker_grant_gpu_hourly_cost_cap_exceeded")
