@@ -6,7 +6,7 @@
 **Provider:** GPU.ai only (selected provider; current account/catalog capabilities not yet verified).  
 **Model:** `AxyronAtomic-v1.0-APEX-AEE`  
 **Hugging Face destination:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (publication separately locked).  
-**Earliest permitted training date:** 2026-12-01, with a separate explicit owner authorization. As of 2026-11-14, real training is blocked.
+**Earliest permitted training date:** 2026-11-14, with a separate explicit owner authorization. The owner-selected minimum date is 2026-11-14. The date alone does not authorize a run; independent source, execution, and spending approvals remain mandatory.
 
 ## 1. Non-negotiable decisions
 
