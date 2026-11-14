@@ -46,7 +46,7 @@ def test_date_budget_hardware_hash_rejections():
     assert r["gates"]["budget_approved"]["status"] == "BLOCKED"
     # hardware simulated/not verified
     r = evaluate_launch_gates(ROOT, context={"hardware_verification": {"provider": "gpuai", "verified": True, "is_simulated": True}})
-    assert r["gates"]["hardware_gpuai_verified"]["status"] == "BLOCKED"
+    assert r["gates"]["hardware_onlinegpu_verified"]["status"] == "BLOCKED"
     # real preflight missing
     r = evaluate_launch_gates(ROOT, context={"preflight": {"real_measurement": False, "is_simulated": True}})
     assert r["gates"]["real_preflight"]["status"] == "BLOCKED"
