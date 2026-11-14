@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import importlib.util
 import os
 import sys
 import tempfile
@@ -13,8 +14,9 @@ from unittest import mock
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
+from atomic_native.config import stable_json
 from atomic_native.training_worker import (
-    GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
+    GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command, _verify_ed25519_signature,
 )
 
 
@@ -31,6 +33,27 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             },
         )
         self.assertEqual(GRANT_FORMAT, "axyron-training-worker-grant-v1")
+
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"), "cryptography is optional in CPU test environments")
+    def test_ed25519_signature_accepts_exact_payload_and_rejects_tampering(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        payload = {"format": GRANT_FORMAT, "grant_id": "grant-unit-test-001"}
+        signature = base64.b64encode(
+            private_key.sign(stable_json(payload).encode("utf-8"))
+        ).decode("ascii")
+        _verify_ed25519_signature(payload, signature, public_key)
+        with self.assertRaisesRegex(ValueError, "signature_invalid"):
+            _verify_ed25519_signature(
+                {**payload, "grant_id": "grant-tampered-001"}, signature, public_key
+            )
 
     def test_timestamps_must_include_timezone(self):
         with self.assertRaisesRegex(ValueError, "timezone_aware"):
