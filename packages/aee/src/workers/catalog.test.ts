@@ -35,3 +35,44 @@ test("catalog sync rejects worker self-approval and incomplete prohibited action
   unsafe[0] = { ...unsafe[0], prohibited: ["infra:mutate", "gpu:provision", "production:deploy"] as never };
   await assert.rejects(() => registerAeeWorkerCatalog({ async registerWorker() {} }, unsafe), /worker_prohibited_capabilities_missing/);
 });
+
+test("catalog rejects unknown teams, risks, capabilities and duplicate capabilities before writes", async () => {
+  let writes = 0;
+  const store = { async registerWorker() { writes += 1; } };
+  const cases = [
+    { ...AEE_WORKERS[0], team: "unknown" as never },
+    { ...AEE_WORKERS[0], risk: "admin" as never },
+    { ...AEE_WORKERS[0], capabilities: ["aee:read", "unknown:capability"] as never },
+    { ...AEE_WORKERS[0], capabilities: ["aee:read", "aee:read"] as never },
+    { ...AEE_WORKERS[0], capabilities: ["aee:plan"] as never },
+  ];
+  for (const invalid of cases) {
+    const catalogue = [...AEE_WORKERS];
+    catalogue[0] = invalid;
+    await assert.rejects(() => registerAeeWorkerCatalog(store, catalogue));
+  }
+  assert.equal(writes, 0);
+});
+
+test("catalog snapshots and freezes definitions before persistence", async () => {
+  let received: readonly (typeof AEE_WORKERS[number])[] | undefined;
+  await registerAeeWorkerCatalog({
+    async registerWorker() {},
+    async registerWorkers(definitions) { received = definitions; },
+  }, AEE_WORKERS);
+  assert.ok(received);
+  assert.ok(Object.isFrozen(received));
+  assert.ok(Object.isFrozen(received[0]));
+  assert.ok(Object.isFrozen(received[0].capabilities));
+  assert.ok(Object.isFrozen(received[0].prohibited));
+});
+
+test("catalog rejects malformed worker records before the first write", async () => {
+  let writes = 0;
+  const catalogue = [...AEE_WORKERS] as Array<(typeof AEE_WORKERS)[number]>;
+  catalogue[0] = Object.create(null) as (typeof AEE_WORKERS)[number];
+  await assert.rejects(() => registerAeeWorkerCatalog({
+    async registerWorker() { writes += 1; },
+  }, catalogue));
+  assert.equal(writes, 0);
+});
