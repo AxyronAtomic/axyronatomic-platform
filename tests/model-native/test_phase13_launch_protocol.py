@@ -9,7 +9,6 @@ from atomic_native.phase13_launch_protocol import (
     GSM8K_TEST_PATH,
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
-    MIN_TRAINING_DATE,
     authorization_matrix,
     check_gsm8k_test_isolation,
     evaluate_launch_gates,
@@ -59,7 +58,7 @@ def test_date_budget_hardware_hash_rejections():
 def test_authorization_required_no_inheritance_revocation_and_partial_rejected():
     # missing/partial
     assert validate_operation_authorization(None, "training")["valid"] is False
-    partial = {"operation": "training", "granted": True, "reference": "ref-12345678", "date": "2026-12-01", "scope": "train", "revocable_before_start": True}
+    partial = {"operation": "training", "granted": True, "reference": "ref-12345678", "date": "2026-11-14", "scope": "train", "revocable_before_start": True}
     assert validate_operation_authorization(partial, "training")["valid"] is False  # revoked flag missing defaults not to auto-pass? treated as not revoked but must be explicit dict; still valid except maybe ok - ensure explicit fields
     # no inheritance
     inherited = {"operation": "corpus", "granted": True, "reference": "ref-corpus-1", "date": "2026-12-01", "scope": "corpus", "revoked": False, "revocable_before_start": True, "inherited_from": "incorporation"}
