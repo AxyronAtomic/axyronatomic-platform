@@ -45,8 +45,8 @@
       "ingestion_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
       "tokenizer_execution_authorized": true,
       "tokenizer_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
-      "training_execution_authorized": false,
-      "training_execution_authorization_reference": null,
+      "training_execution_authorized": true,
+      "training_execution_authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant",
       "evaluation_execution_authorized": false,
       "evaluation_execution_authorization_reference": null,
       "publication_authorized": false,
@@ -148,8 +148,8 @@
       "ingestion_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
       "tokenizer_execution_authorized": true,
       "tokenizer_execution_authorization_reference": "owner-conversation-2026-11-14-ingestion-tokenizer-only",
-      "training_execution_authorized": false,
-      "training_execution_authorization_reference": null,
+      "training_execution_authorized": true,
+      "training_execution_authorization_reference": "owner-conversation-2026-11-14-first-real-training-grant",
       "evaluation_execution_authorized": false,
       "evaluation_execution_authorization_reference": null,
       "publication_authorized": false,
@@ -203,5 +203,5 @@
     }
   },
   "updated_at": "2026-11-14",
-  "note": "Explicit owner authorization recorded on 2026-11-14 for ingestion and tokenizer execution only, limited to cisa-kev and openai-gsm8k approved scopes. Training, evaluation and publication remain explicitly unauthorized."
+  "note": "Explicit owner authorization recorded 2026-11-14 for ingestion, tokenizer and first real training from scratch, limited to the approved CISA KEV and GSM8K train scopes. GSM8K test remains excluded from training/tokenizer. Official evaluation and publication remain unauthorized."
 }
