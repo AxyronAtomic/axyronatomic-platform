@@ -26,6 +26,6 @@
 ## Principios
 
 - Distinguir coste estimado, tarifa verificada y gasto real.
-- No reutilizar precios de OnlineGPU, Colab ni otros proveedores para estimar GPU.ai.
+- No reutilizar precios de proveedores ajenos para estimar GPU.ai.
 - Registrar recibos, tiempo facturado y coste real tras una ejecución autorizada.
 - No iniciar trabajos pagados sin control de presupuesto y autorización humana.
