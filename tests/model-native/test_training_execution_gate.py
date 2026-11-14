@@ -27,7 +27,7 @@ def _gate(**overrides):
         "gpu_hourly_cost": 2.0,
         "max_wall_clock_seconds": 3600.0,
         "world_size": 1,
-        "today": date(2026, 12, 2),
+        "today": date(2026, 11, 14),
     }
     values.update(overrides)
     return evaluate_training_gate(**values)
@@ -56,10 +56,10 @@ class TrainingExecutionGateTests(unittest.TestCase):
 
     def test_window_cannot_precede_owner_selected_date(self):
         report = _gate(confirmed_window="2026-11-13")
-        self.assertIn("training_window_before_2026_12_01", report["blockers"])
+        self.assertIn("training_window_before_2026_11_14", report["blockers"])
 
     def test_future_window_cannot_be_used_early(self):
-        report = _gate(confirmed_window="2026-11-15", today=date(2026, 12, 2))
+        report = _gate(confirmed_window="2026-11-15", today=date(2026, 11, 14))
         self.assertIn("training_window_not_yet_open", report["blockers"])
 
     def test_estimated_cost_must_fit_approved_budget(self):
