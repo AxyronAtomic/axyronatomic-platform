@@ -208,6 +208,7 @@ def provider_catalog() -> dict:
         "providers": {
             "gpuai": {
                 "kind": "gpu_provider_selected_capabilities_unverified",
+                "provider_capabilities_verified": False,
                 "api_integration": "NOT_CONFIGURED_PROVIDER_CAPABILITIES_UNVERIFIED",
                 "optional_cli_credential_env": None,
                 "persistent_storage": "UNVERIFIED_REQUIRES_PROVIDER_CONFIRMATION",
