@@ -89,6 +89,32 @@ class TrainingExecutionGateTests(unittest.TestCase):
 
 
 class TrainCliExecutionGateTests(unittest.TestCase):
+    def _write_authorized_fixture(self, root):
+        manifest = os.path.join(root, "manifest.json")
+        with open(manifest, "w", encoding="utf-8") as handle:
+            json.dump({
+                "version": "atomic-corpus-manifest-v1",
+                "train": [{"id": "r1", "source_id": "fixture-source", "text": "authorized fixture text"}],
+                "validation": [{"id": "r2", "source_id": "fixture-source", "text": "validation fixture text"}],
+                "test": [{"id": "r3", "source_id": "fixture-source", "text": "test fixture text"}],
+                "counts": {"train": 1, "validation": 1, "test": 1},
+            }, handle)
+        status = os.path.join(root, "authorization.json")
+        entry = {
+            "source_id": "fixture-source", "domain": "software_engineering",
+            "investigation_completed": True, "legal_review_completed": True,
+            "technical_review_completed": True, "owner_authorization": True,
+            "snapshot_verified": True, "incorporation_authorized": True,
+            "hard_block": False, "block_reason": None, "owner_decision": "APPROVED",
+            "owner_authorization_reference": "record:fixture-owner-approval",
+            "training_execution_authorized": True,
+            "training_execution_authorization_reference": "record:fixture-training-grant",
+        }
+        with open(status, "w", encoding="utf-8") as handle:
+            json.dump({"format": "axyron-source-authorization-status-v1",
+                       "execution_allowed": True, "sources": {"fixture-source": entry}}, handle)
+        return manifest, status
+
     def _pass_report(self):
         return {"format": "atomic-preflight-report-v1", "status": "PASS",
                 "blockers": [], "not_verifiable": []}
@@ -107,6 +133,7 @@ class TrainCliExecutionGateTests(unittest.TestCase):
 
     def test_real_training_writes_metadata_and_releases_lock(self):
         with tempfile.TemporaryDirectory() as td:
+            manifest, authorization_status = self._write_authorized_fixture(td)
             def fake_train(*args, **kwargs):
                 return {"step": 1, "history": [], "checkpoint": None}
 
@@ -120,7 +147,8 @@ class TrainCliExecutionGateTests(unittest.TestCase):
                  mock.patch.object(train_cli, "train_from_manifest", side_effect=fake_train), \
                  contextlib.redirect_stdout(io.StringIO()):
                 train_cli.main([
-                    "--profile", "first_training_moe", "--manifest", "m.json",
+                    "--profile", "first_training_moe", "--manifest", manifest,
+                    "--authorization-status", authorization_status,
                     "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
                     "--out-dir", td,
                 ])
@@ -134,6 +162,7 @@ class TrainCliExecutionGateTests(unittest.TestCase):
 
     def test_existing_run_lock_blocks_second_execution(self):
         with tempfile.TemporaryDirectory() as td:
+            manifest, authorization_status = self._write_authorized_fixture(td)
             with open(os.path.join(td, ".training-run.lock"), "w", encoding="utf-8") as handle:
                 handle.write("{}\n")
             with mock.patch.object(train_cli, "run_preflight", return_value=self._pass_report()), \
@@ -143,7 +172,8 @@ class TrainCliExecutionGateTests(unittest.TestCase):
                  contextlib.redirect_stdout(io.StringIO()):
                 with self.assertRaisesRegex(SystemExit, "training_run_lock_exists"):
                     train_cli.main([
-                        "--profile", "first_training_moe", "--manifest", "m.json",
+                        "--profile", "first_training_moe", "--manifest", manifest,
+                        "--authorization-status", authorization_status,
                         "--tokenizer", "t.json", "--steps", "1", "--device", "cpu",
                         "--out-dir", td,
                     ])
