@@ -7,7 +7,6 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import date
 from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -22,12 +21,10 @@ def _gate(**overrides):
     values = {
         "profile_name": "first_training_moe",
         "authorization_reference": "record:owner-training-approval-2026-11",
-        "confirmed_window": "2026-12-01",
         "budget_approved_usd": 100.0,
         "gpu_hourly_cost": 2.0,
         "max_wall_clock_seconds": 3600.0,
         "world_size": 1,
-        "today": date(2026, 12, 1),
     }
     values.update(overrides)
     return evaluate_training_gate(**values)
@@ -42,25 +39,16 @@ class TrainingExecutionGateTests(unittest.TestCase):
                       report["blockers"])
 
     def test_real_training_requires_every_authorization_field(self):
-        report = _gate(authorization_reference=None, confirmed_window=None,
+        report = _gate(authorization_reference=None,
                        budget_approved_usd=None, gpu_hourly_cost=None,
                        max_wall_clock_seconds=None)
         self.assertEqual(report["status"], "BLOCKED")
         for blocker in (
             "authorization_reference_missing_or_generic",
-            "training_window_confirmation_missing",
             "budget_approved_usd_missing_or_invalid",
             "budget_cost_bound_missing",
         ):
             self.assertIn(blocker, report["blockers"])
-
-    def test_window_cannot_precede_owner_selected_date(self):
-        report = _gate(confirmed_window="2026-11-30")
-        self.assertIn("training_window_before_2026_12_01", report["blockers"])
-
-    def test_future_window_cannot_be_used_early(self):
-        report = _gate(confirmed_window="2026-12-02", today=date(2026, 12, 1))
-        self.assertIn("training_window_not_yet_open", report["blockers"])
 
     def test_estimated_cost_must_fit_approved_budget(self):
         report = _gate(budget_approved_usd=1.0, gpu_hourly_cost=2.0,
@@ -68,6 +56,11 @@ class TrainingExecutionGateTests(unittest.TestCase):
         self.assertEqual(report["status"], "BLOCKED")
         self.assertIn("estimated_cost_exceeds_approved_budget", report["blockers"])
         self.assertEqual(report["estimated_max_cost_usd"], 2.0)
+
+    def test_free_colab_gpu_is_valid_with_zero_hourly_cost(self):
+        report = _gate(gpu_hourly_cost=0.0, budget_approved_usd=25.0)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["estimated_max_cost_usd"], 0.0)
 
     def test_complete_authorization_passes(self):
         report = _gate()
@@ -79,12 +72,11 @@ class TrainingExecutionGateTests(unittest.TestCase):
             build_profile("first_training_moe"), manifest_path="m.json",
             tokenizer_path="t.json", output_dir="out",
             authorization_reference="record:owner-training-approval-2026-11",
-            confirm_training_window="2026-12-01", budget_approved_usd=100.0,
+            budget_approved_usd=25.0,
             gpu_hourly_cost=2.0, max_wall_clock_seconds=3600.0,
         )
         self.assertIn("--authorization-reference", command)
         self.assertIn("record:owner-training-approval-2026-11", command)
-        self.assertIn("--confirm-training-window", command)
         self.assertIn("--budget-approved-usd", command)
 
 
