@@ -2,6 +2,7 @@
   "format": "axyron-source-authorization-status-v1",
   "generated_at": "2026-11-13",
   "owner_authorization_global": null,
+  "execution_allowed": false,
   "phase10_transition_log": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
   "phase6_decision_record": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
   "sources": {
