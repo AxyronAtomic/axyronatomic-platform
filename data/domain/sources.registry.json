@@ -1,6 +1,6 @@
 {
   "format": "axyron-domain-corpus-source-registry-v1",
-  "status": "CANDIDATES_IDENTIFIED_HUMAN_REVIEW_REQUIRED",
+  "status": "APPROVED_SOURCES_RECORDED_SNAPSHOT_MATERIALIZATION_PENDING",
   "purpose": "Registro de datasets de dominio real antes de su adquisición e incorporación al corpus",
   "domains": [
     "software_engineering",
@@ -44,8 +44,53 @@
     "require_redistribution_review_for_sharealike_terms": true,
     "spdx_expression_syntax_validation": true
   },
-  "sources": [],
-  "note": "No source is marked APPROVED. CyberSet must be filtered by config and row-level upstream rights; non-commercial/research-only records are excluded, verified GPL-2.0/GPL-3.0 may be isolated for copyleft review, and unknown/no-license code is excluded. CodeQL is pinned to an immutable commit but its recursive tree inventory is truncated and partial. No new records are approved or added to the training corpus. Production launch now fails closed unless each corpus record maps to a source entry with explicit APPROVED status, cleared rights review, commercial and training use enabled, exact license/evidence URLs, and a matching authorization reference. GPL-2.0/GPL-3.0 records additionally require copyleft_review_status=CLEARED.",
+  "sources": [
+    {
+      "id": "cisa-kev",
+      "status": "APPROVED",
+      "name": "CISA Known Exploited Vulnerabilities catalog — official JSON snapshot",
+      "domain": "cybersecurity_defensive",
+      "provenance": "Official CISA KEV catalogVersion 2026.11.10; derived candidate JSONL from the approved official JSON snapshot; defensive vulnerability metadata only; third-party linked payloads, CISA/DHS seals and endorsement claims excluded.",
+      "source_url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      "license_evidence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
+      "license": "CC0-1.0",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-decision:phase6:2026-11-13:cisa-kev:APPROVE",
+      "attribution_requirements": "No legal attribution required by CC0-1.0; retain CISA source URL, catalog version, CVE identifiers and provenance for traceability; do not use CISA/DHS seals or imply endorsement.",
+      "redistribution_restrictions": "Only official KEV metadata covered by CC0-1.0; exclude third-party linked payloads, logos and seals.",
+      "snapshot_sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "snapshot_path": "snapshots/cisa-kev-2026.11.10-candidate.jsonl",
+      "source_version": "2026.11.10",
+      "captured_at": "2026-11-12",
+      "reviewed_by": "repository-owner",
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
+    },
+    {
+      "id": "openai-gsm8k",
+      "status": "APPROVED",
+      "name": "OpenAI GSM8K main configuration — training split only",
+      "domain": "reasoning",
+      "provenance": "openai/gsm8k main configuration pinned to revision 740312add88f781978c0658806c59bc2815b9866; only the 7,473-record train candidate is eligible for deterministic train/validation partitioning. The 1,319-record test candidate is evaluation-only and excluded from this training snapshot.",
+      "source_url": "https://huggingface.co/datasets/openai/gsm8k",
+      "license_evidence_url": "https://huggingface.co/datasets/openai/gsm8k/blob/main/README.md",
+      "license": "MIT",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-decision:phase6:2026-11-13:openai-gsm8k:APPROVE",
+      "attribution_requirements": "Preserve the MIT copyright and license notice and the dataset citation/provenance.",
+      "redistribution_restrictions": "Preserve MIT notice and attribution; GSM8K test split must remain isolated for evaluation and must never enter training, validation, tokenizer or vocabulary selection.",
+      "snapshot_sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "snapshot_path": "snapshots/openai-gsm8k-main-train-740312add88f.jsonl",
+      "source_version": "740312add88f781978c0658806c59bc2815b9866",
+      "captured_at": "2026-11-12",
+      "reviewed_by": "repository-owner",
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
+    }
+  ],
+  "note": "Owner-approved source scope is limited to CISA KEV official defensive metadata and GSM8K main train split. Registry entries preserve owner approval references and exact staging candidate hashes. Snapshot files must still be materialized under data/domain/snapshots/ and physically SHA-256 verified on the VPS before source-registry verification can pass. GSM8K test (1,319 records) remains evaluation-only and is never eligible for training, validation, tokenizer or vocabulary selection. All other candidate sources remain unapproved/excluded.",
   "candidate_sources": [
     {
       "id": "python-docs-examples",
