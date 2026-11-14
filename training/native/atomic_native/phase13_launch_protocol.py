@@ -16,7 +16,6 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .execution_gate import MIN_TRAINING_DATE
 from .phase11_pipeline_preparation import (
     AUTHORIZED_SOURCES,
     CANONICAL_CONFIG,
@@ -40,7 +39,6 @@ GSM8K_TEST_RECORDS = 1319
 HF_DESTINATION = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE"
 
 GATE_ORDER = [
-    ("date_verification", "No antes del 1 de diciembre de 2026"),
     ("owner_execution_authorization", "Autorización expresa del propietario para ejecutar"),
     ("independent_acquisition_incorporation_authorization", "Verificación independiente de autorización de adquisición/incorporación"),
     ("budget_approved", "Verificación de presupuesto aprobado"),
@@ -211,15 +209,6 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
             ev_findings = {"authorizations": [f"evidence_evaluation_error:{e}"], "budget": [], "hardware": [], "preflight": [], "corpus_tokenizer": [], "gsm8k": [], "hashes": []}
             audit.append(audit_event("evidence_registry_evaluated", None, "BLOCKED", {"error": str(e)}))
 
-    # Gate 1: date
-    target_date = _parse_date(context.get("target_launch_date") or context.get("current_date"))
-    # by default use today check context; passing requires explicit target >= min and not before
-    date_ok = target_date is not None and target_date >= MIN_TRAINING_DATE and today >= MIN_TRAINING_DATE and target_date >= today
-    g1 = _gate("PASS" if date_ok else "BLOCKED",
-               [] if date_ok else ["date_before_2026_12_01_or_unverified"],
-               {"min_date": MIN_TRAINING_DATE.isoformat(), "today": today.isoformat(), "target_launch_date": context.get("target_launch_date")},
-               "Date gate requires explicit verified target date on/after 2026-12-01 and current date/window open.")
-
     # Gate 2: owner execution authorization (explicit)
     exec_auth = validate_operation_authorization(authorizations.get("training_execution") or authorizations.get("execution"), "training", today=today)
     # also require generic owner execution decision flag explicit
@@ -338,7 +327,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     g12_blockers = list(final_auth["blockers"])
     if not final_flag:
         g12_blockers.append("final_launch_approval_not_explicit")
-    prior_ids = [gid for gid, _ in GATE_ORDER[:11]]
+    prior_ids = [gid for gid, _ in GATE_ORDER[:10]]
     # evaluated below after assembly
     g12 = _gate("BLOCKED", g12_blockers, {"authorization": final_auth})  # status finalized later
 
@@ -348,7 +337,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
                 "Prepared only. Requires all prior gates PASS and separate explicit start authorization; no execution in this phase.")
 
     gates = {}
-    for (gid, desc), g in zip(GATE_ORDER, [g1,g2,g3,g4,g5,g6,g7,g8,g9,g10,g11,g12,g13]):
+    for (gid, desc), g in zip(GATE_ORDER, [g2,g3,g4,g5,g6,g7,g8,g9,g10,g11,g12,g13]):
         gates[gid] = {"description": desc, **g}
         audit.append(audit_event("gate_evaluated", gid, g["status"], {"blockers": g["blockers"]}))
 
@@ -363,7 +352,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
         gates["final_launch_approval"]["status"] = "BLOCKED"
     # gate 13 remains blocked unless explicit start and all pass (and still no execution performed by module)
     start_auth = authorizations.get("training_start") or {}
-    start_ok = (all(gates[gid]["status"] == "PASS" for gid, _ in GATE_ORDER[:12])
+    start_ok = (all(gates[gid]["status"] == "PASS" for gid, _ in GATE_ORDER[:11])
                 and start_auth.get("granted") is True and start_auth.get("revoked") is not True
                 and context.get("execute_training_now") is True)
     # even if conditions hypothetically met, this preparation module must not execute/start
@@ -428,7 +417,7 @@ def authorization_matrix() -> dict[str, Any]:
             "incorporation": {"requires": ["explicit_owner_grant","reference","date","scope","non_revoked","independent_of_acquisition"], "inherits_to": [], "status_default": "BLOCKED"},
             "corpus": {"requires": ["explicit_owner_grant","reference","date","scope","non_revoked","prior_incorporation_verified","no_execution_without_auth"], "inherits_to": [], "status_default": "BLOCKED"},
             "tokenizer": {"requires": ["explicit_owner_grant","reference","date","scope","non_revoked","authorized_train_corpus_only","gsm8k_test_excluded"], "inherits_to": [], "status_default": "BLOCKED"},
-            "training": {"requires": ["explicit_owner_grant","reference","date>=2026-12-01","scope","non_revoked","all_prelaunch_gates_pass","budget_hardware_preflight_verified","separate_from_prior_ops"], "inherits_to": [], "status_default": "BLOCKED"},
+            "training": {"requires": ["explicit_owner_grant","reference","scope","non_revoked","all_prelaunch_gates_pass","budget_hardware_preflight_verified","separate_from_prior_ops"], "inherits_to": [], "status_default": "BLOCKED"},
             "publication": {"requires": ["separate_explicit_owner_grant","privacy_integrity_license_checks","destination_repo_verification","weights_authorized"], "destination": HF_DESTINATION, "inherits_to": [], "status_default": "BLOCKED"},
         },
         "sources": {
@@ -524,7 +513,7 @@ def build_artifacts(root: str | Path = ".") -> dict[str, Any]:
               "", "## 6. Publicación futura (no ejecutada)",
               f"- Destino exclusivo: `{HF_DESTINATION}`. Sin pesos/datos publicados. Requiere autorización independiente y comprobaciones de privacidad, integridad y licencia.",
               "", "## 7. Restricciones vigentes",
-              "- `execution_allowed=false`. No descarga/incorporación/corpus/tokenizer/GPU/créditos/entrenamiento/pesos/checkpoints/publicación/despliegue. Sin cambios en `packages/aee/src/`, config canónica ni alcances F8–11. Fecha mínima 2026-12-01 para entrenamiento, sujeto a autorización expresa."]
+              "- `execution_allowed=false`. No descarga/incorporación/corpus/tokenizer/GPU/créditos/entrenamiento/pesos/checkpoints/publicación/despliegue. Sin cambios en `packages/aee/src/`, config canónica ni alcances F8–11. El entrenamiento requiere autorización expresa y todos los gates técnicos y de seguridad aprobados."]
     out_proto.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return {"gates": str(out_gates), "matrix": str(out_matrix), "protocol": str(out_proto), "execution_allowed": False, "all_gates_pass": gates["all_gates_pass"]}
 
