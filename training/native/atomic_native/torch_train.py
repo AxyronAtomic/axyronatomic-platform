@@ -1808,7 +1808,8 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         validation_texts = [] if streaming else [row["text"] for row in validation_rows]
     if tokenizer_path is not None and tokenizer_out is not None:
         raise ValueError("tokenizer_path_and_tokenizer_out_are_mutually_exclusive")
-    if tokenizer_path is not None:
+    supplied_tokenizer = tokenizer_path is not None
+    if supplied_tokenizer:
         tokenizer = ByteBPETokenizer.load(tokenizer_path)
         if config is None:
             raise ValueError("supplied_tokenizer_requires_explicit_config")
@@ -1820,8 +1821,9 @@ def train_from_manifest(manifest_path, *, output_dir, config=None, config_kwargs
         tokenizer = ByteBPETokenizer.train(
             train_texts, vocab_size, max_tokens=tokenizer_max_tokens,
         )
-    tokenizer_path = tokenizer_out or tokenizer_path or os.path.join(output_dir, "tokenizer.json")
-    tokenizer.save(tokenizer_path)
+    if not supplied_tokenizer:
+        tokenizer_path = tokenizer_out or os.path.join(output_dir, "tokenizer.json")
+        tokenizer.save(tokenizer_path)
     if config is not None and config_kwargs:
         raise ValueError("config_and_config_kwargs_are_mutually_exclusive")
     if config is None:
