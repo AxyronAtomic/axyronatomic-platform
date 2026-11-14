@@ -19,7 +19,6 @@ from .phase13_launch_protocol import (
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
     HF_DESTINATION,
-    MIN_TRAINING_DATE,
     evaluate_launch_gates,
     validate_operation_authorization,
 )
@@ -59,8 +58,8 @@ GATE_DEPENDENCIES = {
     "owner_execution_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase13_launch_protocol.validate_operation_authorization"]},
     "independent_acquisition_incorporation_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase11_pipeline_preparation.build_preparation_report"]},
     "budget_approved": {"depends_on": ["independent_acquisition_incorporation_authorization"], "validators": ["phase14_evidence_registry.validate_budget_evidence"]},
-    "hardware_onlinegpu_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
-    "real_preflight": {"depends_on": ["hardware_onlinegpu_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "hardware_gpuai_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "real_preflight": {"depends_on": ["hardware_gpuai_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
     "source_snapshots_hashes": {"depends_on": [], "validators": ["phase11_pipeline_preparation.verify_files", "phase17_integration.validate_source_protection"]},
     "authorized_corpus_build": {"depends_on": ["owner_execution_authorization", "source_snapshots_hashes"], "validators": ["phase14_evidence_registry.validate_corpus_tokenizer_evidence", "phase17_integration.validate_source_protection"]},
     "splits_provenance_validation": {"depends_on": ["authorized_corpus_build"], "validators": ["phase13_launch_protocol.check_gsm8k_test_isolation", "phase14_evidence_registry.validate_corpus_tokenizer_evidence"]},
@@ -71,11 +70,11 @@ GATE_DEPENDENCIES = {
 }
 
 REQUIRED_EVIDENCE_BY_GATE = {
-    "date_verification": ["context:target_launch_date>=2026-12-01"],
+    "date_verification": ["no_fixed_calendar_gate; technical_and_owner_gates_apply"],
     "owner_execution_authorization": ["owner_authorization:training_execution"],
     "independent_acquisition_incorporation_authorization": ["owner_authorization:gpu_acquisition_use", "owner_authorization:source_incorporation_corpus_build", "phase10_incorporation_state"],
     "budget_approved": ["budget_approval:gpu_acquisition_use|training_execution"],
-    "hardware_onlinegpu_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, OnlineGPU)"],
+    "hardware_onlinegpu_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
     "real_preflight": ["preflight_real:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, same operational context as hardware)"],
     "source_snapshots_hashes": ["authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"],
     "authorized_corpus_build": ["corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"],
@@ -443,7 +442,7 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
             "Aprobar presupuesto máximo, límite de gasto y confirmar precio real de OnlineGPU.",
             "Autorizar uso/adquisición de GPU en OnlineGPU solo con evidencia real verificable.",
             "Aprobar construcción futura de corpus y tokenizer solo tras autorización explícita e independiente.",
-            "Emitir aprobación final e independiente de lanzamiento (ventana >= 2026-12-01).",
+            "Emitir aprobación final e independiente de lanzamiento (ventana without fixed calendar date).",
             "Decidir publicación futura en Hugging Face (autorización independiente) si aplica.",
         ],
         "independent_authorizations_required": [
