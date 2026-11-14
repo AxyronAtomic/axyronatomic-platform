@@ -9,7 +9,7 @@ Wants=network-online.target
 Type=oneshot
 User=axyron-trainer
 Group=axyron-trainer
-WorkingDirectory=/opt/axyronatomic/training/native
+WorkingDirectory=/opt/axyron-atomic/training/native
 UMask=0077
 
 # Root-owned, read-only environment file. Never put the signing private key here.
@@ -42,7 +42,8 @@ ExecStart=/opt/axyron-atomic/venv/bin/python -m atomic_native.training_worker \
   --authorization-reference ${ATOMIC_TRAINING_AUTHORIZATION_REFERENCE} \
   --budget-approved-usd ${ATOMIC_TRAINING_BUDGET_USD} \
   --gpu-hourly-cost ${ATOMIC_TRAINING_GPU_HOURLY_COST} \
-  --max-wall-clock-seconds ${ATOMIC_TRAINING_MAX_WALL_SECONDS}
+  --max-wall-clock-seconds ${ATOMIC_TRAINING_MAX_WALL_SECONDS} \\
+  --confirm-training-window ${ATOMIC_TRAINING_CONFIRM_WINDOW}
 
 NoNewPrivileges=true
 CapabilityBoundingSet=
