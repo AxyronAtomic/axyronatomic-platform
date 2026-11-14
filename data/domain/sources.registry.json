@@ -65,7 +65,15 @@
       "source_version": "2026.11.10",
       "captured_at": "2026-11-12",
       "reviewed_by": "repository-owner",
-      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "initial_sources_v1/cisa_kev_candidate.jsonl",
+          "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+          "domain": "cybersecurity_defensive"
+        }
+      ]
     },
     {
       "id": "openai-gsm8k",
@@ -87,7 +95,21 @@
       "source_version": "740312add88f781978c0658806c59bc2815b9866",
       "captured_at": "2026-11-12",
       "reviewed_by": "repository-owner",
-      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "domain": "reasoning"
+        },
+        {
+          "role": "evaluation",
+          "path": "initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "domain": "reasoning"
+        }
+      ]
     }
   ],
   "note": "Owner-approved source scope is limited to CISA KEV official defensive metadata and GSM8K main train split. Registry entries preserve owner approval references and exact staging candidate hashes. Snapshot files must still be materialized under data/domain/snapshots/ and physically SHA-256 verified on the VPS before source-registry verification can pass. GSM8K test (1,319 records) remains evaluation-only and is never eligible for training, validation, tokenizer or vocabulary selection. All other candidate sources remain unapproved/excluded.",
