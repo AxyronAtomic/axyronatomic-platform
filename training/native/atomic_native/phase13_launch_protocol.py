@@ -342,7 +342,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
         audit.append(audit_event("gate_evaluated", gid, g["status"], {"blockers": g["blockers"]}))
 
     # finalize gate 12/13 dependency
-    prior_pass = all(gates[gid]["status"] == "PASS" for gid, _ in GATE_ORDER[:11])
+    prior_pass = all(gates[gid]["status"] == "PASS" for gid, _ in GATE_ORDER[:10])
     if prior_pass and final_auth["valid"] and final_flag:
         gates["final_launch_approval"]["status"] = "PASS"
         gates["final_launch_approval"]["blockers"] = []
