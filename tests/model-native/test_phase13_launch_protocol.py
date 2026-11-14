@@ -60,7 +60,7 @@ def test_authorization_required_no_inheritance_revocation_and_partial_rejected()
     v = validate_operation_authorization(inherited, "corpus")
     assert v["valid"] is False and "authorization_inheritance_forbidden" in v["blockers"]
     # revocation
-    revoked = {"operation": "tokenizer", "granted": True, "reference": "ref-tokenizer-1", "date": "2026-12-01", "scope": "tokenizer", "revoked": True, "revocable_before_start": True}
+    revoked = {"operation": "tokenizer", "granted": True, "reference": "ref-tokenizer-1", "date": "2026-11-14", "scope": "tokenizer", "revoked": True, "revocable_before_start": True}
     v = validate_operation_authorization(revoked, "tokenizer")
     assert v["valid"] is False and "authorization_revoked" in v["blockers"]
     r = evaluate_launch_gates(ROOT, authorizations={"acquisition": revoked})
