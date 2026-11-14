@@ -19,7 +19,6 @@ from .phase13_launch_protocol import (
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
     HF_DESTINATION,
-    MIN_TRAINING_DATE,
 )
 from .phase14_evidence_registry import (
     OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL,
@@ -61,7 +60,7 @@ AUTHORIZATION_SPECS = [
         "id": "auth_gpu_acquisition_use",
         "evidence_type": "owner_authorization",
         "operation": "gpu_acquisition_use",
-        "purpose": "Permitir contratar/usar una instancia GPU exclusivamente en OnlineGPU, sin iniciar entrenamiento por sí sola.",
+        "purpose": "Permitir contratar/usar una instancia GPU exclusivamente en GPU.ai, sin iniciar entrenamiento por sí sola.",
         "responsible": "Propietario (owner) mediante decisión explícita e independiente.",
         "expected_format": "Registro de evidencia F14 (owner_authorization) con payload y procedencia verificables.",
         "required_fields": _COMMON_OWNER_FIELDS,
@@ -75,10 +74,10 @@ AUTHORIZATION_SPECS = [
         "valid_when": [
             "Operación exacta gpu_acquisition_use, alcance explícito y no heredado.",
             "Autorización vigente, no revocada, revocable antes del inicio.",
-            "Presupuesto y precio real OnlineGPU confirmados antes de cualquier adquisición.",
+            "Presupuesto y precio real GPU.ai confirmados antes de cualquier adquisición.",
         ],
         "blocked_while_missing": ["adquisición/uso de GPU", "preflight real", "entrenamiento"],
-        "gate_ids": ["independent_acquisition_incorporation_authorization", "hardware_onlinegpu_verified", "real_preflight"],
+        "gate_ids": ["independent_acquisition_incorporation_authorization", "hardware_gpuai_verified", "real_preflight"],
     },
     {
         "id": "auth_source_incorporation_corpus_build",
@@ -130,10 +129,10 @@ AUTHORIZATION_SPECS = [
         "id": "auth_training_execution",
         "evidence_type": "owner_authorization",
         "operation": "training_execution",
-        "purpose": "Autorizar el primer entrenamiento real desde inicialización aleatoria, no antes del 1 de diciembre de 2026.",
+        "purpose": "Autorizar el primer entrenamiento real desde inicialización aleatoria, sujeto a autorización independiente y gates técnicos.",
         "responsible": "Propietario mediante decisión explícita e independiente.",
         "expected_format": "Registro de evidencia F14 (owner_authorization) vinculado al contrato de ejecución F18 y a todas las evidencias previas.",
-        "required_fields": _COMMON_OWNER_FIELDS + ["ventana de ejecución >= 2026-12-01"],
+        "required_fields": _COMMON_OWNER_FIELDS + ["ventana de ejecución explícita y vigente"],
         "validation_methods": [
             "phase14_evidence_registry.validate_evidence_record",
             "phase14_evidence_registry.validate_owner_authorization_evidence",
@@ -143,7 +142,7 @@ AUTHORIZATION_SPECS = [
         ],
         "provenance_or_hash": "content_hash SHA-256; vinculación explícita a owner_authorization_evidence_id y presupuesto/hardware.",
         "valid_when": [
-            "Operación exacta training_execution y fecha/ventana >= 2026-12-01.",
+            "Operación exacta training_execution y ventana explícita y vigente.",
             "Todos los gates previos PASS con evidencias independientes vigentes.",
             "Contrato F18 válido, execution_allowed=false y autorización no inferida.",
         ],
@@ -201,7 +200,7 @@ OPERATIONAL_SPECS = [
         "evidence_type": "budget_approval",
         "operation": "training_execution",
         "purpose": "Aprobar el presupuesto máximo, la moneda y el límite de gasto antes de adquirir/usar GPU.",
-        "responsible": "Propietario (aprobación) con coste documentado y referencia de precio OnlineGPU.",
+        "responsible": "Propietario (aprobación) con coste documentado y referencia de precio GPU.ai.",
         "expected_format": "Evidencia budget_approval F14 con importe, moneda, límite, coste estimado/documentado y referencia de precio del proveedor.",
         "required_fields": [
             "owner_approved=true",
@@ -226,14 +225,14 @@ OPERATIONAL_SPECS = [
         "gate_ids": ["budget_approved"],
     },
     {
-        "id": "op_real_onlinegpu_price",
+        "id": "op_real_gpuai_price",
         "evidence_type": "budget_approval",
         "operation": "training_execution",
-        "purpose": "Confirmar el precio real y verificable de OnlineGPU, no una estimación simulada.",
-        "responsible": "Proveedor OnlineGPU / propietario con referencia de precio observada.",
+        "purpose": "Confirmar el precio real y verificable de GPU.ai, no una estimación simulada.",
+        "responsible": "Proveedor GPU.ai / propietario con referencia de precio observada.",
         "expected_format": "Evidencia budget_approval F14 con confirmación explícita, referencia de precio del proveedor y fecha de observación.",
         "required_fields": [
-            "real_price_confirmed_by_onlinegpu=true",
+            "real_price_confirmed_by_gpuai=true",
             "provider_price_reference (no vacío)",
             "provider_price_observed_at (ISO date)",
             "currency (ISO)",
@@ -247,7 +246,7 @@ OPERATIONAL_SPECS = [
         ],
         "provenance_or_hash": "content_hash SHA-256; referencia/fecha del proveedor y coste confirmado.",
         "valid_when": [
-            "Precio real confirmado por OnlineGPU con referencia y fecha verificables.",
+            "Precio real confirmado por GPU.ai con referencia y fecha verificables.",
             "Coste numérico compatible con el presupuesto y el límite aprobados.",
             "No se inventan precios ni se consulta la cuenta por este paquete.",
         ],
@@ -255,15 +254,15 @@ OPERATIONAL_SPECS = [
         "gate_ids": ["budget_approved"],
     },
     {
-        "id": "op_hardware_onlinegpu_identity",
+        "id": "op_hardware_gpuai_identity",
         "evidence_type": "hardware_evidence",
         "operation": "gpu_acquisition_use",
-        "purpose": "Identificar el hardware real disponible en OnlineGPU y sus capacidades mínimas.",
-        "responsible": "Proveedor OnlineGPU / propietario con evidencia de la instancia real.",
+        "purpose": "Identificar el hardware real disponible en GPU.ai y sus capacidades mínimas.",
+        "responsible": "Proveedor GPU.ai / propietario con evidencia de la instancia real.",
         "expected_format": "Evidencia hardware_evidence F14 con clase MEASURED o PROVIDER_CONFIRMED y referencia de instancia.",
         "required_fields": [
             "measurement_class=MEASURED|PROVIDER_CONFIRMED",
-            "provider=OnlineGPU",
+            "provider=GPU.ai",
             "gpu_model_exact",
             "vram_available",
             "cuda_version",
@@ -283,22 +282,22 @@ OPERATIONAL_SPECS = [
         ],
         "provenance_or_hash": "content_hash SHA-256; medición/procedencia del proveedor, no fabricada ni simulada.",
         "valid_when": [
-            "Proveedor exclusivo OnlineGPU y hardware real medido/confirmado.",
+            "Proveedor exclusivo GPU.ai y hardware real medido/confirmado.",
             "Capacidades CUDA/BF16/VRAM/RAM/almacenamiento presentes y compatibles.",
         ],
         "blocked_while_missing": ["preflight real", "entrenamiento"],
-        "gate_ids": ["hardware_onlinegpu_verified"],
+        "gate_ids": ["hardware_gpuai_verified"],
     },
     {
         "id": "op_real_preflight",
         "evidence_type": "preflight_real",
         "operation": "gpu_acquisition_use",
         "purpose": "Demostrar con medición real que CUDA, BF16, VRAM, RAM y almacenamiento cumplen el contrato.",
-        "responsible": "Proveedor OnlineGPU / operador autorizado.",
+        "responsible": "Proveedor GPU.ai / operador autorizado.",
         "expected_format": "Evidencia preflight_real F14 con resultados reales y contexto operativo idéntico al hardware.",
         "required_fields": [
             "measurement_class=MEASURED|PROVIDER_CONFIRMED",
-            "provider=OnlineGPU",
+            "provider=GPU.ai",
             "cuda, bf16, vram, ram, storage = true",
             "preflight_result=PASS",
             "measurement_date",
@@ -459,7 +458,7 @@ OPERATIONAL_SPECS = [
         ],
         "provenance_or_hash": "content_hash SHA-256; decisión del propietario con fecha y alcance exactos.",
         "valid_when": [
-            "Todos los gates previos PASS y ventana >= 2026-12-01.",
+            "Todos los gates previos PASS y autorización vigente.",
             "Aprobación independiente, vigente y no inferida del hash/config.",
         ],
         "blocked_while_missing": ["inicio de entrenamiento", "evaluación final", "publicación"],
@@ -584,7 +583,7 @@ def build_activation_evidence_package(root: str | Path = ".", registry: Evidence
 
     operational = []
     for spec in OPERATIONAL_SPECS:
-        spec_is_price = spec["id"] == "op_real_onlinegpu_price"
+        spec_is_price = spec["id"] == "op_real_gpuai_price"
         if spec["evidence_type"].startswith("runtime_storage_probe"):
             if spec["id"] == "op_persistent_volume_mount":
                 current = storage
@@ -626,8 +625,8 @@ def build_activation_evidence_package(root: str | Path = ".", registry: Evidence
             "gsm8k_test_path": GSM8K_TEST_PATH,
             "gsm8k_test_sha256": GSM8K_TEST_SHA256,
             "gsm8k_test_records": GSM8K_TEST_RECORDS,
-            "min_training_date": MIN_TRAINING_DATE.isoformat(),
-            "provider_allowed": "OnlineGPU",
+            "calendar_gate": "removed",
+            "provider_allowed": "GPU.ai",
             "publication_destination_if_authorized": HF_DESTINATION,
         },
         "current_state": {
@@ -655,7 +654,7 @@ def build_activation_evidence_package(root: str | Path = ".", registry: Evidence
             "all_evidence_present_valid": valid_count == len(all_items),
             "all_authorizations_independent": all(i["current_status"]["status"] == "PRESENT_VALID" for i in authorizations),
             "all_operational_evidence_valid": all(i["current_status"]["status"] == "PRESENT_VALID" for i in operational),
-            "training_date_window": f">= {MIN_TRAINING_DATE.isoformat()}",
+            "training_date_window": "no_fixed_calendar_date",
             "requires_separate_explicit_start_authorization": True,
         },
     }
@@ -721,7 +720,7 @@ def render_activation_package_markdown(pkg: dict[str, Any]) -> str:
         "- Todas las autorizaciones son independientes, explícitas, vigentes, no revocadas y no heredadas.",
         "- La aprobación final y el inicio del entrenamiento requieren autorización separada.",
         "",
-        "**`execution_allowed=false`** — ninguna ruta de este paquete inicia entrenamiento, construye datos, contacta OnlineGPU ni publica artefactos.",
+        "**`execution_allowed=false`** — ninguna ruta de este paquete inicia entrenamiento, construye datos, contacta GPU.ai ni publica artefactos.",
     ]
     return "\n".join(lines) + "\n"
 
