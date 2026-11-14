@@ -15,7 +15,7 @@ const task = {
 test("worker lifecycle delegates mutation to the atomic governed executor", async () => {
   const calls: unknown[] = [];
   const governance = new AeeWorkerGovernance({
-    async authorize(input) {
+    async authorize(input: unknown) {
       calls.push({ type: "authorize", input });
       return { executionPermitted: false } as never;
     },

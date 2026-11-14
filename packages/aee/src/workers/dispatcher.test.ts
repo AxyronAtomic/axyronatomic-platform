@@ -21,7 +21,7 @@ function fakeOutbox(event = makeEvent()) {
   const calls = { acknowledged: 0, retried: 0, retryError: "" };
   const outbox = {
     publish: async () => {},
-    claim: async () => [{ event, lease }],
+    claim: async (owner: string) => [{ event, lease: { ...lease, owner } }],
     acknowledge: async () => { calls.acknowledged += 1; },
     retry: async (_lease: AeeOutboxLease, error: string) => { calls.retried += 1; calls.retryError = error; },
     reapExpired: async () => 0,
@@ -268,13 +268,16 @@ test("dispatcher refuses to acknowledge a handler result after its outbox lease 
   let currentTime = new Date("2035-01-01T00:00:01.000Z");
   let acknowledgements = 0;
   let releasedAt: Date | null = null;
+  // Read through a function so control-flow analysis keeps the declared type
+  // instead of assuming the closure never ran.
+  const readReleasedAt = (): Date | null => releasedAt;
   const memoryStore = {
     assertWorker: async () => {}, assertWorkerCapability: async () => {},
     put: async () => ({} as never), get: async () => null, list: async () => [],
   };
   const receipts = {
-    claim: async () => ({ status: "claimed" as const, lease: {
-      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+    claim: async (input: { owner: string }) => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: input.owner,
       expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
     } }),
     complete: async () => {},
@@ -298,7 +301,7 @@ test("dispatcher refuses to acknowledge a handler result after its outbox lease 
   assert.equal(summary.delivered, 0);
   assert.equal(summary.retried, 1);
   assert.equal(acknowledgements, 0);
-  assert.equal(releasedAt?.toISOString(), "2035-01-01T00:02:00.000Z");
+  assert.equal(readReleasedAt()?.toISOString(), "2035-01-01T00:02:00.000Z");
   assert.match(calls.retryError, /worker_outbox_lease_expired/);
 });
 
@@ -316,8 +319,8 @@ test("dispatcher gives handlers an isolated copy of the event payload", async ()
     put: async () => ({} as never), get: async () => null, list: async () => [],
   };
   const receipts = {
-    claim: async () => ({ status: "claimed" as const, lease: {
-      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+    claim: async (input: { owner: string }) => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: input.owner,
       expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
     } }),
     complete: async () => {}, release: async () => {},
@@ -388,8 +391,8 @@ test("authorization cannot mutate the payload delivered to the worker handler", 
     put: async () => ({} as never), get: async () => null, list: async () => [],
   };
   const receipts = {
-    claim: async () => ({ status: "claimed" as const, lease: {
-      eventId: "evt-1", workerId: "worker-30", owner: "dispatcher-test",
+    claim: async (input: { owner: string }) => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: input.owner,
       expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
     } }),
     complete: async () => {}, release: async () => {},

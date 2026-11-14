@@ -15,6 +15,7 @@ import {
   type AeeWorkerMemorySession,
   type AeeWorkerMemoryStore,
 } from "./memory-session.ts";
+import { ownPropertyDescriptors } from "./own-descriptors.ts";
 
 
 const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
@@ -47,7 +48,7 @@ function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknow
       if (Object.getPrototypeOf(input) !== Array.prototype || Object.getOwnPropertySymbols(input).length) {
         throw new Error("invalid_worker_event_payload");
       }
-      const descriptors = Object.getOwnPropertyDescriptors(input);
+      const descriptors = ownPropertyDescriptors(input);
       const length = descriptors.length?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_EVENT_PAYLOAD_NODES) {
         throw new Error("invalid_worker_event_payload");
@@ -229,6 +230,7 @@ export class AeeWorkerEventDispatcher {
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
         this.assertOutboxLeaseActive(lease, event.id, owner, this.currentTime());
         const handlerPayload = cloneWorkerEventPayload(event.payload);
+        await this.memoryStore.assertWorker(registration.workerId, team);
         await this.memoryStore.assertWorkerCapability(
           registration.workerId, team, registration.requiredCapability,
         );
@@ -336,9 +338,13 @@ export class AeeWorkerEventDispatcher {
   ): void {
     if (!lease || lease.id !== eventId || lease.owner !== owner
       || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1
-      || !(lease.expiresAt instanceof Date) || !Number.isFinite(lease.expiresAt.getTime())
-      || lease.expiresAt.getTime() <= now.getTime()) {
+      || !(lease.expiresAt instanceof Date) || !Number.isFinite(lease.expiresAt.getTime())) {
       throw new Error("worker_outbox_lease_invalid_or_expired");
+    }
+    // Identity is valid here, so report expiration separately. Both paths fail
+    // closed; the distinct code lets the dispatcher surface the real cause.
+    if (lease.expiresAt.getTime() <= now.getTime()) {
+      throw new Error("worker_outbox_lease_expired");
     }
   }
 

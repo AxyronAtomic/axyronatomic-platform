@@ -292,6 +292,9 @@ export class CycleService {
     if (preflight.kind === "recover") {
       return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, withRequestHash({ error: preflight.reason, requestedAction: action })!, now);
     }
+    // Recovery already returned above; every reachable path now advances with a
+    // concrete transition definition. Fail closed instead of dereferencing null.
+    if (!definition) throw new CycleError("invalid_transition");
 
     try {
       return await this.store.transaction(async (tx) => {

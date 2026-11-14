@@ -1,16 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { AeeWorkerCapability, AeeWorkerDefinition } from "@axyron/aee-contracts";
 import { AEE_WORKERS } from "./registry.ts";
 import { AeeWorkerRuntime } from "./runtime.ts";
 
 const workerId = "worker-06";
 const worker = AEE_WORKERS.find((entry) => entry.id === workerId)!;
 const start = new Date("2030-01-01T00:00:00.000Z");
-function makeTask(id: string) {
+type MutableWorkerDefinition = Omit<AeeWorkerDefinition, "capabilities" | "prohibited"> & {
+  capabilities: AeeWorkerCapability[];
+  prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"];
+};
+function makeTask(id: string): {
+  id: string;
+  type: string;
+  requiredCapabilities: AeeWorkerCapability[];
+  risk: "read_only";
+  payload: { input: string };
+  createdAt: Date;
+  deadlineAt: Date;
+} {
   return {
-    id, type: "unit_task", requiredCapabilities: ["aee:security_audit"] as const,
-    risk: "read_only" as const, payload: { input: "safe" },
-    createdAt: start, deadlineAt: new Date("2030-01-01T01:00:00.000Z"),
+    id, type: "unit_task", requiredCapabilities: ["aee:security_audit"],
+    risk: "read_only", payload: { input: "safe" },
+    // Each task owns independent date objects so mutations in one test cannot
+    // leak into later task fixtures.
+    createdAt: new Date(start), deadlineAt: new Date(start.getTime() + 3_600_000),
   };
 }
 function runtime(maxAttempts = 2) {
@@ -207,7 +222,7 @@ test("runtime rejects duplicate worker identifiers", () => {
 });
 
 test("runtime snapshots worker definitions and their permission arrays", () => {
-  const supplied = {
+  const supplied: MutableWorkerDefinition = {
     ...worker,
     capabilities: [...worker.capabilities],
     prohibited: [...worker.prohibited],
@@ -224,13 +239,13 @@ test("runtime snapshots worker definitions and their permission arrays", () => {
 test("runtime rejects unknown and duplicate worker capabilities", () => {
   const unknown = { ...worker, capabilities: ["aee:read", "aee:unknown"] };
   const duplicate = { ...worker, capabilities: ["aee:read", "aee:read"] };
-  assert.throws(() => new AeeWorkerRuntime([unknown]), /invalid_worker_definition|invalid_worker_capabilities/);
-  assert.throws(() => new AeeWorkerRuntime([duplicate]), /invalid_worker_capabilities/);
+  assert.throws(() => new AeeWorkerRuntime([unknown as never]), /invalid_worker_definition|invalid_worker_capabilities/);
+  assert.throws(() => new AeeWorkerRuntime([duplicate as never]), /invalid_worker_capabilities/);
 });
 
 test("runtime rejects definitions that weaken mandatory prohibitions", () => {
   const weakened = { ...worker, prohibited: ["infra:mutate"] };
-  assert.throws(() => new AeeWorkerRuntime([weakened]), /invalid_worker_definition/);
+  assert.throws(() => new AeeWorkerRuntime([weakened as never]), /invalid_worker_definition/);
 });
 
 
@@ -363,9 +378,11 @@ test("enqueue rejects invalid Date instances without invoking overridden methods
   const instance = runtime();
   const task = makeTask("task-invalid-date");
   let getterCalls = 0;
-  Object.defineProperty(task.createdAt, "getTime", {
+  const invalid = new Date(Number.NaN);
+  Object.defineProperty(invalid, "getTime", {
     value: () => { getterCalls += 1; return start.getTime(); },
   });
+  task.createdAt = invalid;
   assert.throws(() => instance.enqueue(task), /invalid_task_window/);
   assert.equal(getterCalls, 0);
   assert.equal(instance.getTask(task.id), null);

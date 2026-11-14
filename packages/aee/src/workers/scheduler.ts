@@ -1,6 +1,4 @@
 import {
-  AEE_WORKER_CAPABILITIES,
-  AEE_WORKER_TEAMS,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
   type AeeWorkerStatus,
@@ -12,6 +10,14 @@ import {
   type SqliteAeeWorkerQueue,
 } from "@axyron/db";
 import { AEE_WORKERS } from "./registry.ts";
+import { ownPropertyDescriptors } from "./own-descriptors.ts";
+import {
+  REQUIRED_PROHIBITIONS,
+  isWorkerCapability,
+  isWorkerRisk,
+  isWorkerTeam,
+  matchesRequiredProhibitions,
+} from "./worker-definition.ts";
 
 /**
  * Durable scheduler facade over the SQLite queue. It only manages task state
@@ -30,14 +36,19 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
       || Object.getOwnPropertySymbols(supplied).length) {
       throw new Error("invalid_worker_catalog");
     }
-    const descriptors = Object.getOwnPropertyDescriptors(supplied);
-    const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"];
+    const descriptors = ownPropertyDescriptors(supplied);
+    const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"] as const;
     if (Object.keys(descriptors).length !== keys.length
-      || Object.keys(descriptors).some((key) => !keys.includes(key))
-      || keys.some((key) => !descriptors[key]?.enumerable || !("value" in descriptors[key]!))) {
+      || Object.keys(descriptors).some((key) => !(keys as readonly string[]).includes(key))) {
       throw new Error("invalid_worker_catalog");
     }
-    const read = (key: string): unknown => descriptors[key]!.value;
+    const read = (key: typeof keys[number]): unknown => {
+      const descriptor = descriptors[key];
+      if (!descriptor || !descriptor.enumerable || !("value" in descriptor)) {
+        throw new Error("invalid_worker_catalog");
+      }
+      return descriptor.value;
+    };
     const id = read("id");
     const name = read("name");
     const team = read("team");
@@ -49,14 +60,14 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
       if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype
         || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_catalog");
       const items: string[] = [];
-      const listDescriptors = Object.getOwnPropertyDescriptors(value);
+      const listDescriptors = ownPropertyDescriptors(value);
       const length = listDescriptors.length?.value;
       if (!Number.isSafeInteger(length) || length < 0 || Object.keys(listDescriptors).length !== length + 1) {
         throw new Error("invalid_worker_catalog");
       }
       for (let index = 0; index < length; index += 1) {
-        const descriptor = listDescriptors[String(index) as keyof typeof listDescriptors];
-        if (!descriptor?.enumerable || !("value" in descriptor)
+        const descriptor = listDescriptors[String(index)];
+        if (!descriptor || !descriptor.enumerable || !("value" in descriptor)
           || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
           throw new Error("invalid_worker_catalog");
         }
@@ -70,30 +81,27 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
     }
     if (typeof name !== "string" || !name.trim()
       || typeof specialty !== "string" || !specialty.trim()
-      || typeof team !== "string" || !AEE_WORKER_TEAMS.includes(team as typeof AEE_WORKER_TEAMS[number])
-      || (risk !== "read_only" && risk !== "proposal" && risk !== "controlled_write")) {
+      || typeof team !== "string" || !isWorkerTeam(team)
+      || typeof risk !== "string" || !isWorkerRisk(risk)) {
       throw new Error("invalid_worker_catalog");
     }
-    const capabilityList = copyList(capabilities);
+    const capabilityList = copyList(capabilities).map((capability) => {
+      if (!isWorkerCapability(capability)) throw new Error("invalid_worker_catalog");
+      return capability;
+    });
     const prohibitedList = copyList(prohibited);
-    if (capabilityList.length === 0
-      || capabilityList.some((capability) => !AEE_WORKER_CAPABILITIES.includes(
-        capability as typeof AEE_WORKER_CAPABILITIES[number],
-      ))
-      || prohibitedList.join("\\0") !== [
-        "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
-      ].join("\\0")) {
+    if (capabilityList.length === 0 || !matchesRequiredProhibitions(prohibitedList)) {
       throw new Error("invalid_worker_catalog");
     }
     ids.add(id);
     snapshots.push({
       id,
       name,
-      team: team as AeeWorkerDefinition["team"],
+      team,
       specialty,
-      capabilities: capabilityList as AeeWorkerDefinition["capabilities"],
-      risk: risk as AeeWorkerDefinition["risk"],
-      prohibited: prohibitedList as AeeWorkerDefinition["prohibited"],
+      capabilities: capabilityList,
+      risk,
+      prohibited: REQUIRED_PROHIBITIONS,
     });
   }
   return snapshots;

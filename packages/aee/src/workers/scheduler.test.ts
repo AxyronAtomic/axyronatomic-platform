@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import Database from "better-sqlite3";
+import type { AeeWorkerCapability, AeeWorkerDefinition } from "@axyron/aee-contracts";
 import { migrateSchema, createSqliteAeeWorkerQueue } from "@axyron/db";
 import { AEE_WORKERS } from "./registry.ts";
 import { AeeWorkerScheduler } from "./scheduler.ts";
@@ -46,7 +47,9 @@ test("scheduler snapshots its catalog and rejects duplicate worker identities", 
   try {
     migrateSchema(db);
     const original = AEE_WORKERS[0]!;
-    const supplied = {
+    const supplied: Omit<AeeWorkerDefinition, "capabilities"> & {
+      capabilities: AeeWorkerCapability[];
+    } = {
       ...original,
       capabilities: [...original.capabilities],
       prohibited: [...original.prohibited],
