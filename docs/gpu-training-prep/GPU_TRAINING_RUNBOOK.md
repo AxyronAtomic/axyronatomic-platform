@@ -51,7 +51,7 @@ Antes de diseñar la ejecución, verificar directamente:
 - tarifa, facturación, mínimos y cargos adicionales;
 - límites de tiempo, interrupción y recuperación.
 
-No inventar endpoints, tarifas ni capacidades. No reutilizar especificaciones de otros proveedores. No usar Google Colab, T4, OnlineGPU ni RTX A4000.
+No inventar endpoints, tarifas ni capacidades. No reutilizar especificaciones de otros proveedores. No usar rutas heredadas ni proveedores alternativos.
 
 ## 3. Viabilidad y presupuesto
 
