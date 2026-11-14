@@ -138,16 +138,16 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
             "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
         }
-        with mock.patch.dict(os.environ, env), \\
-             mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]), \\
-             mock.patch(
-                 "atomic_native.training_worker.verify_grant",
-                 side_effect=[{"status": "PASS"}, ValueError("worker_grant_revoked_or_hash_changed")],
-             ) as verify:
-            revalidate = build_grant_revalidator(args)
-            with self.assertRaisesRegex(ValueError, "revoked_or_hash_changed"):
-                revalidate()
-            self.assertEqual(verify.call_count, 2)
+        with mock.patch.dict(os.environ, env):
+            with mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]):
+                with mock.patch(
+                    "atomic_native.training_worker.verify_grant",
+                    side_effect=[{"status": "PASS"}, ValueError("worker_grant_revoked_or_hash_changed")],
+                ) as verify:
+                    revalidate = build_grant_revalidator(args)
+                    with self.assertRaisesRegex(ValueError, "revoked_or_hash_changed"):
+                        revalidate()
+                    self.assertEqual(verify.call_count, 2)
 
     def test_grant_revalidator_rejects_environment_scope_mismatch(self):
         args = mock.Mock(
