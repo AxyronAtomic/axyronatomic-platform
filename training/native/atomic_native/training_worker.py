@@ -167,6 +167,19 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         raise ValueError("worker_requires_real_training_command")
     if training_args.tokenizer_max_tokens is not None:
         raise ValueError("worker_tokenizer_must_be_prebuilt")
+    fixed_runtime = {
+        "profile": "first_training_moe",
+        "device": "cuda",
+        "out_dir": "/workspace/output/first-real-run",
+        "source_registry": "/run/atomic/sources.registry.json",
+        "authorization_status": "/run/atomic/source_authorization_status.json",
+        "world_size": 1,
+        "streaming": True,
+        "no_health_checks": False,
+    }
+    for field, value in fixed_runtime.items():
+        if getattr(training_args, field) != value:
+            raise ValueError(f"worker_runtime_{field}_outside_approved_container_profile")
     return training_args
 
 
