@@ -43,19 +43,18 @@ def test_canonical_config_intact_and_memory_analysis():
     assert mem["estimated"]["vram_recommended_estimated_gib"] >= mem["estimated"]["vram_min_estimated_gib"] > 0
 
 
-def test_simulated_hardware_selection_bf16_and_validation():
+def test_gpuai_inventory_is_unverified_and_hardware_selection_fails_closed():
     inv = simulated_gpuai_inventory()
     assert inv["data_class"] == SIMULATED and inv["disclaimer"]
+    assert inv["provider"] == "gpuai"
+    assert inv["gpus"] == [] and inv["capabilities_verified"] is False
     sel = select_gpuai_hardware(inv, required_vram_gib=16.0, require_bf16=True)
-    assert sel["data_class"] == SIMULATED
-    assert sel["selected"]["gpu_type"] == "RTX A4000"
-    assert sel["selected"]["bf16_supported"] is True and sel["selected"]["vram_gib"] >= 16.0
+    assert sel["selected"] is None
+    assert sel["eligible"] == []
     assert sel["provisioned"] is False and sel["api_called"] is False and sel["spend_incurred"] is False
-    sel_big = select_gpuai_hardware(inv, required_vram_gib=20.0, require_bf16=True)
-    assert sel_big["selected"]["gpu_type"] == "RTX A5000"
     probe = {
-        "data_class": SIMULATED, "cuda_available": True, "system_ram_gib": 64, "storage_gib_free": 200,
-        "persistent_volume_mount": "/mnt/vol",
+        "data_class": SIMULATED, "cuda_available": True, "system_ram_gib": 64,
+        "storage_gib_free": 200, "persistent_volume_mount": "/mnt/vol",
         "gpus": [{"vram_gib": 16.0, "bf16_supported": True, "pytorch_cuda_compatible": True}],
     }
     v = validate_hardware_probe(probe)
@@ -70,9 +69,9 @@ def test_cost_estimation_limits_and_no_spend():
     assert "no payment" in costs["disclaimer"].lower() or "No payment" in costs["disclaimer"]
     assert len(costs["scenarios"]) >= 3
     for s in costs["scenarios"]:
-        assert s["compute"]["estimated_cost_usd"] is not None
-        assert s["total_estimated_usd"] is not None
-        assert s["data_class"] == "ESTIMATED_UNVERIFIED_PRICE"
+        assert s["compute"]["estimated_cost_usd"] is None
+        assert s["total_estimated_usd"] is None
+        assert s["data_class"] == "NOT_MEASURED"
     assert costs["configurable_limits"]["enforce_before_execution"] is True
     unknown = estimate_gpuai_costs(hourly_price_usd=None)
     assert all(s["compute"]["estimated_cost_usd"] is None for s in unknown["scenarios"])
