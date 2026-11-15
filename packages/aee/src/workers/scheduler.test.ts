@@ -109,6 +109,22 @@ test("scheduler catalog rejects unknown teams, risks, capabilities and altered p
   }
 });
 
+test("scheduler catalog enforces bounded worker identity fields", () => {
+  const valid = AEE_WORKERS[0]!;
+  const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
+  const invalidDefinitions = [
+    { ...valid, id: "w".repeat(121) },
+    { ...valid, name: "n".repeat(161) },
+    { ...valid, specialty: "s".repeat(501) },
+  ];
+  for (const definition of invalidDefinitions) {
+    assert.throws(
+      () => new AeeWorkerScheduler(fakeQueue, [definition as never]),
+      /invalid_or_duplicate_worker_id|invalid_worker_catalog/,
+    );
+  }
+});
+
 test("scheduler catalog requires the baseline read capability", () => {
   const valid = AEE_WORKERS[0]!;
   const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
