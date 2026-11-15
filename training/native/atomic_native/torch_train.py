@@ -908,6 +908,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             except Exception as e:
                 raise ValueError(f"dcp_scheduler_state_load_failed:{e}") from e
         elif scheduler is not None and payload.get("scheduler_state") is None:
+            if strict_resume and cs.get("scheduler_required"):
+                raise ValueError("dcp_resume_missing_scheduler_state")
             recovery_warnings.append("dcp_scheduler_state_missing_scheduler_unchanged")
         stored_precision = stored_training.get("precision", "fp32")
         scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16") or bool(cs.get("grad_scaler_required"))
@@ -915,17 +917,16 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             if scaler is None:
                 raise ValueError("dcp_resume_requires_grad_scaler")
             if payload.get("grad_scaler_state") is None:
+                if strict_resume:
+                    raise ValueError("dcp_resume_missing_grad_scaler_state")
                 recovery_warnings.append("dcp_grad_scaler_state_missing")
             else:
                 try:
                     scaler.load_state_dict(payload["grad_scaler_state"])
                 except Exception as e:
                     raise ValueError(f"dcp_grad_scaler_state_load_failed:{e}") from e
-        elif scaler is not None and payload.get("grad_scaler_state") is not None:
-            try:
-                scaler.load_state_dict(payload["grad_scaler_state"])
-            except Exception:
-                pass
+        elif scaler is not None:
+            raise ValueError("resume_grad_scaler_not_applicable")
         # validate rank snapshot bundle if present
         rsb = payload.get("rank_snapshot_bundle")
         if rsb is not None:
