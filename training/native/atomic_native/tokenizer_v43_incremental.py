@@ -1,0 +1,181 @@
+"""Incremental in-memory ByteBPE learner (V4.3).
+
+V4.3 keeps the live linked-list corpus in compact arrays and maintains
+pair-to-position postings incrementally. Unlike V4.1 it does not rescan every
+corpus position for every merge; unlike V4.2 it does not issue one SQLite
+statement per node. V2 remains the semantic oracle.
+
+This is an isolated implementation until differential tests and real-corpus
+resource measurements pass. The postings sets trade memory for merge speed.
+"""
+from __future__ import annotations
+
+import heapq
+from array import array
+
+
+def learn_merges_v43(texts, *, vocab_size=512, special_tokens=(), max_tokens=None):
+    """Learn deterministic V2-compatible BPE merges from a one-shot iterable."""
+    if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
+        raise ValueError("vocab_size_must_be_between_256_and_1000000")
+    if max_tokens is not None and (
+        not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens < 1
+    ):
+        raise ValueError("max_tokens_must_be_positive_integer_or_none")
+    if isinstance(texts, (str, bytes)):
+        raise ValueError("texts_must_be_a_sequence_of_strings")
+    try:
+        iterator = iter(texts)
+    except TypeError as exc:
+        raise ValueError("texts_must_be_a_sequence_of_strings") from exc
+
+    special_tokens = tuple(special_tokens)
+    if len(set(special_tokens)) != len(special_tokens):
+        raise ValueError("special_tokens_must_be_unique")
+    if any(not isinstance(name, str) or not name for name in special_tokens):
+        raise ValueError("special_tokens_must_be_non_empty_strings")
+    if 256 + len(special_tokens) > vocab_size:
+        raise ValueError("vocab_size_too_small_for_special_tokens")
+
+    token_bytes = [bytes((i,)) for i in range(256)]
+    token_ids = {token: i for i, token in enumerate(token_bytes)}
+    values = array("i")
+    previous = array("i")
+    following = array("i")
+    alive = bytearray()
+    pair_positions = {}
+    remaining = max_tokens
+
+    # Compact linked-list nodes. Each document starts and ends independently.
+    for text in iterator:
+        if not isinstance(text, str):
+            raise ValueError("tokenizer_training_texts_must_be_strings")
+        if not text:
+            continue
+        raw = text.encode("utf-8")
+        if remaining is not None:
+            raw = raw[:remaining]
+            remaining -= len(raw)
+        if not raw:
+            if remaining == 0:
+                break
+            continue
+        start = len(values)
+        for offset, byte in enumerate(raw):
+            node = len(values)
+            values.append(byte)
+            previous.append(node - 1 if offset else -1)
+            following.append(node + 1 if offset + 1 < len(raw) else -1)
+            alive.append(1)
+            if offset:
+                pair_positions.setdefault((raw[offset - 1], byte), set()).add(node - 1)
+        if remaining == 0:
+            break
+
+    merges = []
+    if not values:
+        return merges
+
+    # Heap entries are invalidated by per-pair versions. Pair bytes provide the
+    # exact same deterministic tie-break ordering as V2.
+    versions = {}
+    heap = []
+
+    def publish(pair):
+        positions = pair_positions.get(pair)
+        version = versions.get(pair, 0) + 1
+        versions[pair] = version
+        count = len(positions) if positions else 0
+        if count >= 2:
+            left, right = pair
+            heapq.heappush(
+                heap,
+                (-count, token_bytes[left], token_bytes[right], left, right, version),
+            )
+
+    for pair in pair_positions:
+        publish(pair)
+
+    merge_budget = vocab_size - 256 - len(special_tokens)
+    while len(merges) < merge_budget:
+        best = None
+        while heap:
+            neg_count, _, _, left_id, right_id, version = heapq.heappop(heap)
+            pair = (left_id, right_id)
+            positions = pair_positions.get(pair)
+            if versions.get(pair) == version and positions and len(positions) == -neg_count:
+                best = pair
+                break
+        if best is None:
+            break
+
+        left_id, right_id = best
+        merged_bytes = token_bytes[left_id] + token_bytes[right_id]
+        new_id = token_ids.get(merged_bytes)
+        if new_id is None:
+            new_id = len(token_bytes)
+            token_bytes.append(merged_bytes)
+            token_ids[merged_bytes] = new_id
+        merges.append((token_bytes[left_id], token_bytes[right_id]))
+
+        # Snapshot candidate positions in corpus order, exactly matching the
+        # left-to-right non-overlapping merge pass used by V2.
+        candidates = sorted(pair_positions.get(best, ()))
+        touched = set()
+
+        def remove_edge(node):
+            if node < 0 or not alive[node]:
+                return
+            right = following[node]
+            if right < 0 or not alive[right]:
+                return
+            pair = (values[node], values[right])
+            positions = pair_positions.get(pair)
+            if positions is not None and node in positions:
+                positions.remove(node)
+                if not positions:
+                    pair_positions.pop(pair, None)
+                touched.add(pair)
+
+        def add_edge(node):
+            if node < 0 or not alive[node]:
+                return
+            right = following[node]
+            if right < 0 or not alive[right]:
+                return
+            pair = (values[node], values[right])
+            pair_positions.setdefault(pair, set()).add(node)
+            touched.add(pair)
+
+        for node in candidates:
+            if not alive[node] or values[node] != left_id:
+                continue
+            right = following[node]
+            if right < 0 or not alive[right] or values[right] != right_id:
+                continue
+
+            before = previous[node]
+            after = following[right]
+
+            # Remove the three old local edges before changing links.
+            remove_edge(before)
+            remove_edge(node)
+            remove_edge(right)
+
+            values[node] = new_id
+            following[node] = after
+            if after >= 0:
+                previous[after] = node
+            alive[right] = 0
+            previous[right] = -1
+            following[right] = -1
+
+            # Add the at-most-two new boundary edges.
+            add_edge(before)
+            add_edge(node)
+
+        # Publish each changed pair once per merge, not once per node.
+        for pair in touched:
+            publish(pair)
+
+    return merges
