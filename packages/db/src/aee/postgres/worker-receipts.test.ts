@@ -51,6 +51,33 @@ test("worker receipt payload canonicalization rejects accessors and unsafe JSON 
   assert.equal(connected, false);
 });
 
+test("worker receipt claim rejects malformed identities and out-of-range leases before database access", async () => {
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const base = {
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: { ok: true }, owner: "consumer-1", now,
+  };
+  for (const input of [
+    { ...base, eventId: null as never },
+    { ...base, workerId: 7 as never },
+    { ...base, owner: "x".repeat(201) },
+  ]) {
+    await assert.rejects(receipts.claim(input), /invalid_worker_receipt_claim/);
+  }
+  await assert.rejects(
+    receipts.claim({ ...base, now: new Date(8_640_000_000_000_000), leaseMs: 1_000 }),
+    /invalid_worker_receipt_claim/,
+  );
+  await assert.rejects(
+    receipts.claim({ ...base, leaseMs: 86_400_001 }),
+    /invalid_worker_receipt_claim/,
+  );
+  assert.equal(connected, false);
+});
+
 test("worker receipt migration is loaded exactly once", () => {
   const ids = loadCorePgMigrations().map(x => x.id);
   assert.equal(ids.filter(x => x === "0017_aee_worker_event_receipts").length, 1);
