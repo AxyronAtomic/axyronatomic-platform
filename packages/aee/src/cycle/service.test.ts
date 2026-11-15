@@ -13,7 +13,7 @@ const harnesses: GovernanceHarness[] = [];
 const commit = "1".repeat(40);
 function fakeAuthorization(consumed = true): AuthorizationService {
   return {
-    consumeForAction: async (input: { requestId: string }) => ({
+    consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => ({
       consumed,
       requestId: input.requestId,
       reason: consumed ? "authorization_consumed" : "authorization_not_consumed",
@@ -137,7 +137,7 @@ test("cycle advance requires and consumes an exact scoped governance authorizati
   const admin = harness.addUser(undefined, "admin");
   let captured: { engine: string; action: string; resource: { type: string; id: string }; payload?: Record<string, unknown>; allowConsumedReplay?: boolean } | undefined;
   const authorization = {
-    consumeForAction: async (input: any) => {
+    consumeForActionInTransaction: async (_tx: unknown, input: any) => {
       captured = input;
       return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
     },
