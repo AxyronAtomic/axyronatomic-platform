@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import {
   AEE_WORKER_CAPABILITIES,
   AEE_WORKER_TEAMS,
+  AEE_WORKER_LEGACY_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -88,6 +89,7 @@ function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefiniti
     || typeof name !== "string" || !name.trim()
     || typeof specialty !== "string" || !specialty.trim()
     || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+      && !(AEE_WORKER_LEGACY_TEAMS as readonly string[]).includes(team)
     || typeof risk !== "string"
     || !["read_only", "proposal", "controlled_write"].includes(risk)
     || capabilities.length === 0
