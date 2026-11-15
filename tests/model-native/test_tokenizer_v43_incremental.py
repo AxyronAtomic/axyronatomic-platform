@@ -52,8 +52,10 @@ class TokenizerV43IncrementalTests(unittest.TestCase):
     def test_large_document_and_document_boundaries(self):
         docs = ["x" * 8193 + "a", "b", "ab" * 2048, "c"]
         self.assert_matches_v2(docs, 512)
-        merges = learn_merges_v43(docs, vocab_size=512)
-        self.assertNotIn((b"a", b"b"), merges)
+        # The pair a+b is frequent inside the third document, so it is valid
+        # there. Only assert that separate one-byte documents do not create it.
+        boundary_only = learn_merges_v43(["a", "b"], vocab_size=257)
+        self.assertNotIn((b"a", b"b"), boundary_only)
 
     def test_one_shot_generator(self):
         class OneShot:
