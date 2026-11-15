@@ -6,7 +6,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 
 from atomic_native.tokenizer import ByteBPETokenizer
-from atomic_native.tokenizer_v43_incremental import learn_merges_v43
+from atomic_native.tokenizer_v43_incremental import learn_merges_incremental
 
 sys.path.insert(0, os.path.join(ROOT, "tests", "fixtures"))
 from tokenizer_v2_reference import ByteBPETokenizer as V2ByteBPETokenizer
@@ -18,7 +18,7 @@ class TokenizerV43IncrementalTests(unittest.TestCase):
             iter(docs), vocab_size=vocab_size,
             max_tokens=max_tokens, special_tokens=special,
         )
-        merges = learn_merges_v43(
+        merges = learn_merges_incremental(
             iter(docs), vocab_size=vocab_size,
             max_tokens=max_tokens, special_tokens=special,
         )
@@ -54,7 +54,7 @@ class TokenizerV43IncrementalTests(unittest.TestCase):
         self.assert_matches_v2(docs, 512)
         # The pair a+b is frequent inside the third document, so it is valid
         # there. Only assert that separate one-byte documents do not create it.
-        boundary_only = learn_merges_v43(["a", "b"], vocab_size=257)
+        boundary_only = learn_merges_incremental(["a", "b"], vocab_size=257)
         self.assertNotIn((b"a", b"b"), boundary_only)
 
     def test_one_shot_generator(self):
@@ -70,22 +70,22 @@ class TokenizerV43IncrementalTests(unittest.TestCase):
 
         docs = ["ab" * 100, "", "ñ✓" * 20]
         source = OneShot(docs)
-        merges = learn_merges_v43(source, vocab_size=300)
+        merges = learn_merges_incremental(source, vocab_size=300)
         self.assertEqual(source.calls, 1)
         expected = V2ByteBPETokenizer.train(docs, vocab_size=300)
         self.assertEqual(merges, expected.merges)
 
     def test_validation(self):
         with self.assertRaisesRegex(ValueError, "texts_must_be_a_sequence_of_strings"):
-            learn_merges_v43("not-documents")
+            learn_merges_incremental("not-documents")
         with self.assertRaisesRegex(ValueError, "tokenizer_training_texts_must_be_strings"):
-            learn_merges_v43(["ok", 123])
+            learn_merges_incremental(["ok", 123])
         with self.assertRaises(ValueError):
-            learn_merges_v43(["x"], vocab_size=255)
+            learn_merges_incremental(["x"], vocab_size=255)
         with self.assertRaises(ValueError):
-            learn_merges_v43(["x"], max_tokens=0)
+            learn_merges_incremental(["x"], max_tokens=0)
         with self.assertRaises(ValueError):
-            learn_merges_v43(["x"], special_tokens=("bos", "bos"))
+            learn_merges_incremental(["x"], special_tokens=("bos", "bos"))
 
 
 if __name__ == "__main__":
