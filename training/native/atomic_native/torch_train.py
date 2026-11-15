@@ -949,18 +949,30 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
                 rng_status["python"] = "RESTORED"
             else:
                 rng_status["python"] = "MISSING"
+                if strict_resume:
+                    raise ValueError("dcp_resume_missing_rng_state:python")
+        except ValueError:
+            raise
         except Exception as e:
             rng_status["python"] = "FAILED"
             rng_status["details"].append(f"python_rng_restore_failed:{e}")
+            if strict_resume:
+                raise ValueError(f"dcp_resume_rng_restore_failed_python:{e}") from e
         try:
             if payload.get("rng_state") is not None:
                 torch.random.set_rng_state(torch.tensor(payload["rng_state"], dtype=torch.uint8))
                 rng_status["torch_cpu"] = "RESTORED"
             else:
                 rng_status["torch_cpu"] = "MISSING"
+                if strict_resume:
+                    raise ValueError("dcp_resume_missing_rng_state:torch_cpu")
+        except ValueError:
+            raise
         except Exception as e:
             rng_status["torch_cpu"] = "FAILED"
             rng_status["details"].append(f"torch_cpu_rng_restore_failed:{e}")
+            if strict_resume:
+                raise ValueError(f"dcp_resume_rng_restore_failed_torch_cpu:{e}") from e
         try:
             if payload.get("numpy_rng_state") is not None:
                 import numpy as _np
