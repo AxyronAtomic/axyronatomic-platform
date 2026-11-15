@@ -163,7 +163,7 @@ export class AeeWorkerEventDispatcher {
     const batchSize = options.batchSize ?? 20;
     const retryBaseMs = options.retryBaseMs ?? 1_000;
     const retryMaxMs = options.retryMaxMs ?? 60_000;
-    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || leaseMs > 86_400_000
       || !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 100
       || !Number.isSafeInteger(retryBaseMs) || retryBaseMs < 0
       || !Number.isSafeInteger(retryMaxMs) || retryMaxMs < retryBaseMs) {
