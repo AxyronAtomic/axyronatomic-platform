@@ -46,3 +46,4 @@ Required logical contents (via `load_dcp_experimental_dir` state template expect
 - Automatic migration of old `.pt` checkpoints to DCP.
 - Full bitwise RNG reproducibility guarantees across all backends unless explicitly verified.
 - Production-grade DCP training integration beyond the minimal experimental path described here.
+- End-to-end resume of `train_from_manifest` (streaming) from a DCP pointer in this experimental path is not yet validated; use legacy `.pt` checkpoints for streaming resume until tested.
