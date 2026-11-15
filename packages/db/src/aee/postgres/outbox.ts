@@ -91,8 +91,10 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
       const c=await pool.connect(); try { await c.query("BEGIN");
         const rows=await c.query("SELECT * FROM aee_worker_outbox WHERE status='pending' AND available_at_ms<=$1 AND attempts<max_attempts ORDER BY available_at_ms,created_at_ms,id FOR UPDATE SKIP LOCKED LIMIT $2",[n,limit]);
         const claimed=[] as Array<{event:AeeOutboxEvent;lease:AeeOutboxLease}>;
+        const expiresAtMs = n + leaseMs;
+        if (!Number.isSafeInteger(expiresAtMs) || !Number.isFinite(new Date(expiresAtMs).getTime())) throw new Error("invalid_outbox_claim");
         for(const raw of rows.rows as Row[]) {
-          const expiresAt=new Date(n+leaseMs);
+          const expiresAt=new Date(expiresAtMs);
           const seq=await c.query("UPDATE aee_worker_outbox_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
           const token=Number((seq.rows[0] as Row).fencing_token);
           const upd=await c.query("UPDATE aee_worker_outbox SET status='leased',attempts=attempts+1,lease_owner=$1,lease_expires_at_ms=$2,fencing_token=$3,updated_at_ms=$4 WHERE id=$5 AND status='pending' RETURNING *",[owner,expiresAt.getTime(),token,n,raw.id]);
