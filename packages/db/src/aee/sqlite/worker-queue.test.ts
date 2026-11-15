@@ -306,3 +306,18 @@ test("SQLite queue rejects lease timestamp overflow before claiming work", () =>
     assert.equal(f.queue.getTask("lease-overflow-task")?.status, "queued");
   } finally { f.close(); }
 });
+
+
+test("SQLite persistence boundary rejects coercible non-string risk without invoking it", () => {
+  const f = fixture();
+  try {
+    let invoked = false;
+    const hostileRisk = { toString() { invoked = true; return "read_only"; } };
+    assert.throws(
+      () => f.queue.registerWorker({ ...worker, id: "hostile-risk-worker", risk: hostileRisk } as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(invoked, false);
+    assert.equal(f.db.prepare("SELECT 1 FROM aee_workers WHERE id=?").get("hostile-risk-worker"), undefined);
+  } finally { f.close(); }
+});
