@@ -388,7 +388,15 @@ def distributed_available_for(strategy: str) -> dict:
 # Checkpoint gathering
 # ---------------------------------------------------------------------------
 def gather_full_state_dict(model) -> dict:
-    """Return a full (unsharded) CPU state_dict for DDP/FSDP/none."""
+    """Return a full (unsharded) CPU state_dict for DDP/FSDP/none.
+
+    WARNING (30B scalability): for FSDP this uses FULL_STATE_DICT with
+    offload_to_cpu=True and rank0_only=True (see torch_train save path). This
+    concentrates model/optimizer full state on rank0 CPU during save and is not
+    the sharded DCP path described in docs/model-native/AXYRON_FSDP_SHARDED_CHECKPOINT_DESIGN.md.
+    A scalable sharded writer (S1–S6) is not implemented; do not treat this as
+    production-safe for 30B without that work.
+    """
     if hasattr(model, "module") and not _is_fsdp(model):
         return {key: value.detach().cpu() for key, value in model.module.state_dict().items()}
     if _is_fsdp(model):
@@ -431,6 +439,10 @@ def gather_full_optimizer_state_dict(model, optimizer) -> dict:
     FSDP optimizer state is sharded; the generic ``optimizer.state_dict()`` only
     contains the local shard. This helper uses the FSDP API to produce a full
     CPU state dict. DDP/none fall back to the ordinary state dict.
+
+    WARNING (30B scalability): this full gather concentrates optimizer state on
+    rank0 CPU in the current save flow; not a sharded DCP checkpoint. See
+    docs/model-native/AXYRON_FSDP_SHARDED_CHECKPOINT_DESIGN.md.
     """
     if _is_fsdp(model):
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP

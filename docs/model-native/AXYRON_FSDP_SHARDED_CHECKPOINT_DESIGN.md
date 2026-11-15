@@ -129,16 +129,23 @@ No introducir fallback silencioso a `FULL_STATE_DICT`. Si DCP no está disponibl
 ## 8. Plan de implementación por etapas
 
 - **S1 — compatibilidad:** identificar versión PyTorch objetivo y probar APIs DCP/FSDP sin modificar el camino de producción.
-- **S2 — writer experimental:** crear generación staging y escribir estado distribuido en un directorio temporal.
-- **S3 — integridad/publicación:** manifiesto, hashes, fsync según filesystem, publicación atómica y fallos simulados.
+- **S2 — writer experimental (parcial):** `training/native/atomic_native/dcp_experimental.py` escribe staging DCP (`torch.distributed.checkpoint.save`) con metadatos base; requiere proceso distribuido inicializado (experimental, no integrado en entrenamiento).
+- **S3 — integridad/publicación (parcial, experimental):** rank0 escribe `dcp_experimental_manifest.json` con SHA-256 por archivo y `fsync`; publicación atómica opcional a `publish_dir/<generation_id>`. Pruebas `test_dcp_experimental_s3.py` verifican manifest/hashes. Pendiente: fallos simulados, corrupción de shards, interrupciones y limpieza de staging.
+- **S4 — reader (parcial, experimental):** `verify_dcp_experimental_dir` valida manifest, paths seguros, tamaños y SHA-256; `load_dcp_experimental_dir` verifica y llama `torch.distributed.checkpoint.load` (colectivo). Prueba gloo 1 proceso (`test_dcp_experimental_s4.py`) cubre save→verificación→load básico. Pendiente: topología estricta, restore transaccional completo (optim/scheduler/extra), pruebas multi-rank reales.
+
+- **S5 — integración (decisión actual):** **no integrado** en `torch_train`/`save_training_checkpoint`. Camino de producción: checkpoint monolítico por generaciones con `FULL_STATE_DICT`/gather (no escalable a 30B). DCP experimental solo en `atomic_native.dcp_experimental`; activación futura requiere flag explícito y save/load colectivos validados. Legacy monolítico se conserva hasta ruta sharded validada end-to-end.
+
+- **S6 — validación (parcial):** pruebas gloo 1 proceso para writer/reader experimental OK. **Pendiente:** pruebas multiproceso gloo/NCCL multi-rank estables en el entorno objetivo, fallos/interrupciones simuladas, corrupción de shards y medición de RAM host por rank (CPU/GPU worker real).
 - **S4 — reader:** recuperación DCP, estado por rank, verificación de topología y restauración transaccional.
 - **S5 — integración:** seleccionar explícitamente el formato sharded; mantener el formato monolítico legacy solo para lectura/compatibilidad según política.
 - **S6 — validación:** pruebas CPU/GPU multiproceso, interrupciones y medición de RAM host por rank.
 
-## 9. Estado y decisión
+## 9. Estado y decisión (actualizado)
 
-**No implementado:** writer DCP, reader DCP, manifiesto de shards, publicación distribuida y recuperación FSDP distribuida.
+**S1 (evidencia local, venv actual):** `torch==2.15.0+cpu` (Python 3.12). `torch.distributed.checkpoint` importable (`HAS_DCP=1`) con APIs (`save/load/state_dict_saver/load_state_dict`, etc.). FSDP state-dict APIs importables. **Pendiente obligatorio antes de habilitar:** versión PyTorch/CUDA/NCCL real del worker GPU.ai, pruebas multiproceso reales y política de filesystem (local por nodo vs compartido).
 
-**Implementado previamente:** helpers de estado completo FSDP, publicación monolítica por generaciones, manifiesto/hash del checkpoint, captura de snapshots por rank y guardas de recuperación distribuida.
+**No implementado (producción):** writer DCP, reader DCP, manifiesto de shards DCP, publicación distribuida transaccional y recuperación FSDP distribuida integrada al entrenamiento. El guardado FSDP actual usa `FULL_STATE_DICT`+gather a rank0 (no escalable a 30B).
 
-**Decisión:** mantener el reanudado distribuido bloqueado y no presentar el guardado FSDP actual como escalable a 30B. El siguiente cambio de código debe comenzar por S1: prueba de compatibilidad DCP contra la versión PyTorch fijada, sin tocar el camino estable hasta tener evidencia.
+**Implementado previamente:** helpers de estado completo FSDP, publicación monolítica por generaciones, manifiesto/hash, snapshots por rank y guardas de recuperación distribuida.
+
+**Decisión:** mantener `distributed_resume_not_verified`. Próximo paso de código: **S2** (writer experimental en staging, fuera del camino estable) y luego S3–S4 con pruebas.
