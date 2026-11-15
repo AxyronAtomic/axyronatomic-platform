@@ -50,8 +50,48 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
     previous = array("i")
     following = array("i")
     alive = bytearray()
+    # Intrusive doubly-linked postings: each live edge position belongs to
+    # exactly one pair, avoiding a Python set entry per corpus position.
+    posting_previous = array("i")
+    posting_following = array("i")
+    # pair -> [head node, tail node, occurrence count]
     pair_positions = {}
     remaining = max_tokens
+
+    def add_posting(pair, node):
+        entry = pair_positions.get(pair)
+        if entry is None:
+            pair_positions[pair] = [node, node, 1]
+            posting_previous[node] = -1
+            posting_following[node] = -1
+            return
+        tail = entry[1]
+        posting_previous[node] = tail
+        posting_following[node] = -1
+        posting_following[tail] = node
+        entry[1] = node
+        entry[2] += 1
+
+    def remove_posting(pair, node):
+        entry = pair_positions.get(pair)
+        if entry is None:
+            return False
+        before = posting_previous[node]
+        after = posting_following[node]
+        if before >= 0:
+            posting_following[before] = after
+        else:
+            entry[0] = after
+        if after >= 0:
+            posting_previous[after] = before
+        else:
+            entry[1] = before
+        posting_previous[node] = -1
+        posting_following[node] = -1
+        entry[2] -= 1
+        if entry[2] == 0:
+            pair_positions.pop(pair, None)
+        return True
 
     # Compact linked-list nodes. Each document starts and ends independently.
     for text in iterator:
@@ -73,8 +113,10 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             previous.append(node - 1 if offset else -1)
             following.append(node + 1 if offset + 1 < len(raw) else -1)
             alive.append(1)
+            posting_previous.append(-1)
+            posting_following.append(-1)
             if offset:
-                pair_positions.setdefault(_pair_key(raw[offset - 1], byte), set()).add(node - 1)
+                add_posting(_pair_key(raw[offset - 1], byte), node - 1)
         if remaining == 0:
             break
 
@@ -91,7 +133,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
         positions = pair_positions.get(pair)
         version = versions.get(pair, 0) + 1
         versions[pair] = version
-        count = len(positions) if positions else 0
+        count = positions[2] if positions else 0
         if count >= 2:
             left, right = pair >> _PAIR_BITS, pair & _PAIR_MASK
             heapq.heappush(
@@ -109,7 +151,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             neg_count, _, _, left_id, right_id, version = heapq.heappop(heap)
             pair = _pair_key(left_id, right_id)
             positions = pair_positions.get(pair)
-            if versions.get(pair) == version and positions and len(positions) == -neg_count:
+            if versions.get(pair) == version and positions and positions[2] == -neg_count:
                 best = pair
                 break
         if best is None:
@@ -126,7 +168,13 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
 
         # Snapshot candidate positions in corpus order, exactly matching the
         # left-to-right non-overlapping merge pass used by V2.
-        candidates = sorted(pair_positions.get(best, ()))
+        posting = pair_positions.get(best)
+        candidates = array("i")
+        if posting is not None:
+            candidate = posting[0]
+            while candidate >= 0:
+                candidates.append(candidate)
+                candidate = posting_following[candidate]
         touched = set()
 
         def remove_edge(node):
@@ -136,11 +184,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             if right < 0 or not alive[right]:
                 return
             pair = _pair_key(values[node], values[right])
-            positions = pair_positions.get(pair)
-            if positions is not None and node in positions:
-                positions.remove(node)
-                if not positions:
-                    pair_positions.pop(pair, None)
+            if remove_posting(pair, node):
                 touched.add(pair)
 
         def add_edge(node):
@@ -150,7 +194,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             if right < 0 or not alive[right]:
                 return
             pair = _pair_key(values[node], values[right])
-            pair_positions.setdefault(pair, set()).add(node)
+            add_posting(pair, node)
             touched.add(pair)
 
         for node in candidates:
