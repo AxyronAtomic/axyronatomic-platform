@@ -1,0 +1,8 @@
+[Unit]
+Description=AXYRON ATOMIC platform healthcheck
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/home/korzadi/axyronatomic-platform/scripts/ops/healthcheck-platform.sh

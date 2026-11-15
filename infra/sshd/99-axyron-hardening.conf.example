@@ -1,0 +1,16 @@
+# Example drop-in for /etc/ssh/sshd_config.d/99-axyron-hardening.conf
+# APPLY ONLY after confirming working key-based access and console recovery path.
+# Test: sshd -t && systemctl reload ssh
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 4
+LoginGraceTime 30
+AllowAgentForwarding no
+AllowTcpForwarding no
+PermitEmptyPasswords no
+ClientAliveInterval 300
+ClientAliveCountMax 2

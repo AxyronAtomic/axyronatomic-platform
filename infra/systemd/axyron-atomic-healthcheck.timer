@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic AXYRON ATOMIC healthcheck
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=axyron-atomic-healthcheck.service
+
+[Install]
+WantedBy=timers.target

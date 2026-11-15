@@ -1,0 +1,17 @@
+[Unit]
+Description=AXYRON ATOMIC PostgreSQL backup + restore verification
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=PG_CONTAINER=axyronatomic-platform-postgres-1
+Environment=PGDATABASE=axyron_atomic_dev
+Environment=PGUSER=axyron
+Environment=BACKUP_DIR=/var/backups/axyronatomic
+ExecStart=/home/korzadi/axyronatomic-platform/scripts/ops/pg-backup-verify-restore.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

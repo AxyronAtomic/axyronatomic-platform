@@ -1,0 +1,26 @@
+[Unit]
+Description=AXYRON ATOMIC API (Node/Hono)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=korzadi
+Group=korzadi
+WorkingDirectory=/home/korzadi/axyronatomic-platform/apps/api
+Environment=NODE_ENV=production
+EnvironmentFile=-/etc/axyron-atomic/api.env
+ExecStart=/usr/bin/env node --import tsx src/node-server.ts
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/korzadi/axyronatomic-platform/apps/api/data /home/korzadi/axyronatomic-platform/data /var/lib/axyron-atomic
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

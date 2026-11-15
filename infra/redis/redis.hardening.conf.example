@@ -1,0 +1,18 @@
+# Example hardening for dedicated platform Redis (apply via compose/config + restart).
+# Validate client compatibility and persistence requirements before enabling.
+bind 127.0.0.1 ::1
+protected-mode yes
+port 6379
+# requirepass <set-via-secret-injection-not-committed>
+# aclfile /usr/local/etc/redis/users.acl
+appendonly yes
+appendfsync everysec
+save 900 1
+save 300 10
+save 60 10000
+maxmemory 256mb
+maxmemory-policy noeviction
+timeout 0
+tcp-keepalive 300
+rename-command FLUSHALL ""
+rename-command FLUSHDB ""
