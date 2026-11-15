@@ -77,6 +77,19 @@ test("worker receipt completion rejects executable result properties before data
   assert.equal(connected, false);
 });
 
+test("worker receipt complete and release reject malformed leases before database access", async () => {
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  await assert.rejects(receipts.complete(null as never), /invalid_worker_receipt_lease/);
+  await assert.rejects(receipts.release({
+    eventId: "event-1", workerId: "worker-1", owner: "x".repeat(201),
+    expiresAt: now, fencingToken: 1,
+  }), /invalid_worker_receipt_lease/);
+  assert.equal(connected, false);
+});
+
 test("worker receipt claim rejects malformed identities and out-of-range leases before database access", async () => {
   let connected = false;
   const receipts = createPostgresAeeWorkerReceipts({
