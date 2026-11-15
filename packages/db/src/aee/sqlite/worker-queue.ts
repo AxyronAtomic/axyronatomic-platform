@@ -88,7 +88,8 @@ function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefiniti
     || typeof name !== "string" || !name.trim()
     || typeof specialty !== "string" || !specialty.trim()
     || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
-    || !["read_only", "proposal", "controlled_write"].includes(String(risk))
+    || typeof risk !== "string"
+    || !["read_only", "proposal", "controlled_write"].includes(risk)
     || capabilities.length === 0
     || capabilities.some((capability) => !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
     || capabilities.includes("aee:governance:approve")
