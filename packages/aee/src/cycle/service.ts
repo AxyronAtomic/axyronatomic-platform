@@ -345,57 +345,7 @@ export class CycleService {
       }
       throw error;
     }
-    try {
-      return await this.store.transaction(async (tx) => {
-        const cycle = await tx.getCycle(cycleId);
-        if (!cycle) throw new CycleError("cycle_not_found");
-        if (cycle.version !== preflight.cycle.version) throw new CycleError("cycle_concurrency_conflict");
-        await this.assertActor(tx, cycle, actorId);
-        if (terminal(cycle)) throw new CycleError("cycle_terminal");
-        if (cycle.status === "paused") throw new CycleError("cycle_paused");
-        if (!["recovering", "decided"].includes(cycle.state) && now > cycle.timeoutAt) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId, withRequestHash({ error: "cycle_timeout", requestedAction: action })!, now);
-        }
-        if (!["recovering", "decided"].includes(cycle.state) && (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, withRequestHash({ error: "cycle_budget_exhausted", requestedAction: action })!, now);
-        }
-        const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, withRequestHash(definition.output), now);
-        const nextStatus = definition.to === "completed" ? "completed" as const : cycle.status;
-        const updated = await tx.updateCycle(cycle.id, cycle.version, {
-          state: definition.to,
-          status: nextStatus,
-          budget: {
-            ...cycle.budget,
-            usedSteps: cycle.budget.usedSteps + 1,
-            usedCost: cycle.budget.usedCost + cost,
-          },
-          lastError: null,
-          updatedAt: now,
-        });
-        if (!updated) throw new CycleError("cycle_concurrency_conflict");
-        return { cycle: updated, transition: publicTransition(transition), idempotent: false, output: publicTransition(transition).output };
-      });
-    } catch (error) {
-      if ((error as { code?: string }).code === "unique_violation" || (error as { code?: string }).code === "cycle_concurrency_conflict") {
-        const raced = await this.store.transaction(async (tx) => {
-          const transition = await tx.findCycleTransition(cycleId, stepKey);
-          if (!transition) return null;
-          const cycle = await tx.getCycle(cycleId);
-          if (!cycle) return null;
-          await this.assertActor(tx, cycle, actorId);
-          if (transition.actor !== actorId) throw new CycleError("actor_not_allowed");
-          if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
-            throw new CycleError("invalid_transition");
-          }
-          if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
-          return { cycle, transition };
-        });
-        if (raced) {
-          return { cycle: raced.cycle, transition: publicTransition(raced.transition), idempotent: true, output: publicTransition(raced.transition).output };
-        }
-      }
-      throw error;
-    }
+
   }
 
   private async assertActor(
