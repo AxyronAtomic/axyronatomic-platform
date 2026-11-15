@@ -1,9 +1,26 @@
 /** Governed contracts for the 30-worker AEE execution layer. */
+/** Canonical ten-team architecture from the approved 30-worker plan. */
 export const AEE_WORKER_TEAMS = [
+  "coordination_central_intelligence",
+  "memory_knowledge",
+  "research",
+  "autonomous_learning",
+  "model_training",
+  "experimentation",
+  "evaluation",
+  "evolution_optimization",
+  "cybersecurity",
+  "recovery_audit",
+] as const;
+
+/** Legacy labels remain accepted for already-persisted worker definitions. */
+export const AEE_WORKER_LEGACY_TEAMS = [
   "core_governance", "security", "software_engineering", "reasoning",
   "research_evaluation", "training_operations",
 ] as const;
-export type AeeWorkerTeam = typeof AEE_WORKER_TEAMS[number];
+export type AeeWorkerTeam =
+  | typeof AEE_WORKER_TEAMS[number]
+  | typeof AEE_WORKER_LEGACY_TEAMS[number];
 
 export const AEE_WORKER_CAPABILITIES = [
   "aee:read", "aee:plan", "aee:research", "aee:analyze",
