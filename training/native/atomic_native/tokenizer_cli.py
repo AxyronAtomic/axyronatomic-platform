@@ -21,6 +21,7 @@ from .compact_manifest import (
 from .corpus import load_manifest, verify_manifest
 from .source_registry import license_conditions, source_registry_report, verify_source_registry
 from .tokenizer import ByteBPETokenizer
+from .tokenizer_v43_incremental import learn_merges_v43
 from .source_authorization import operation_gate_status
 
 SIDECAR_FORMAT = "axyron-tokenizer-build-v1"
@@ -214,7 +215,7 @@ def _train_texts(manifest_path: str, *, max_train_bytes: int | None):
         raise ValueError("compact_train_split_has_no_text")
 
 
-def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192,
+def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 32768,
                     source_registry: str | None = None,
                     authorization_status: str | None = None,
                     allow_unapproved_test_fixture: bool = False,
@@ -268,7 +269,10 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
         raise ValueError("tokenizer_training_gate_blocked:" + ",".join(training_gate.get("blockers", [])))
 
     texts = _train_texts(manifest_path, max_train_bytes=max_train_bytes)
-    tokenizer = ByteBPETokenizer.train(texts, vocab_size=vocab_size, special_tokens=special_tokens)
+    # Production path uses the incremental V4.3 learner. V2/V4.1 remain available
+    # as references; validation/test splits are never passed to this iterator.
+    merges = learn_merges_v43(texts, vocab_size=vocab_size, special_tokens=special_tokens)
+    tokenizer = ByteBPETokenizer(merges, special_tokens=special_tokens)
     if len(tokenizer.vocab) != vocab_size:
         raise ValueError(f"tokenizer_vocab_size_mismatch:{len(tokenizer.vocab)}!={vocab_size}")
     probe = "AxyronAtomic tokenizer verification: syntax, security, reasoning.\n" * 3
@@ -296,6 +300,7 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
     sidecar = {
         "format": SIDECAR_FORMAT,
         "mode": "PRODUCTION_TRAIN_SPLIT_ONLY",
+        "training_algorithm": "byte_bpe_v4_3_incremental",
         "tokenizer_path": str(out),
         "tokenizer_sha256": _sha256_file(str(out)),
         "tokenizer_hash": tokenizer_hash,
@@ -415,7 +420,7 @@ def main(argv=None):
     build = sub.add_parser("build", help="Train ByteBPE from the verified train split only")
     build.add_argument("--manifest", required=True)
     build.add_argument("--out", required=True)
-    build.add_argument("--vocab-size", type=int, default=8192)
+    build.add_argument("--vocab-size", type=int, default=32768)
     build.add_argument("--source-registry", default=None)
     build.add_argument("--authorization-status", default=None)
     build.add_argument("--max-train-bytes", type=int, default=None)
