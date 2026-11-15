@@ -68,7 +68,7 @@ function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefiniti
     if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype
       || Object.getOwnPropertySymbols(list).length) throw new Error("invalid_worker_definition");
     const entries = Object.getOwnPropertyDescriptors(list);
-    const length = entries.length?.value;
+    const length = entries.length?.value as unknown;
     if (!Number.isSafeInteger(length) || length < 0
       || Object.keys(entries).length !== length + 1) throw new Error("invalid_worker_definition");
     const result: string[] = [];

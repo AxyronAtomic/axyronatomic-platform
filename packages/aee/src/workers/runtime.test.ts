@@ -4,7 +4,7 @@ import type { AeeWorkerCapability, AeeWorkerDefinition } from "@axyron/aee-contr
 import { AEE_WORKERS } from "./registry.ts";
 import { AeeWorkerRuntime } from "./runtime.ts";
 
-const workerId = "worker-06";
+const workerId = "worker-26";
 const worker = AEE_WORKERS.find((entry) => entry.id === workerId)!;
 const start = new Date("2030-01-01T00:00:00.000Z");
 type MutableWorkerDefinition = Omit<AeeWorkerDefinition, "capabilities" | "prohibited"> & {

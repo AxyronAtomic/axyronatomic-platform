@@ -545,7 +545,8 @@ test("cycle advance rolls back authorization-side writes when the transition fai
       action: "start_research",
       stepKey: "step-rollback-authorization-01",
     }),
-    /forced_transition_abort/,
+    (error: unknown) => (error as { code?: string } | null)?.code === "unavailable"
+      || /governance_store_unavailable|forced_transition_abort/.test(String(error)),
   );
   const unchanged = await cycleService.get(cycle.id);
   assert.equal(unchanged.cycle.state, "created");

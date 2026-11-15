@@ -23,7 +23,7 @@ function snapshotPayload(value: unknown): Readonly<Record<string, unknown>> {
     if (!input || typeof input !== 'object' || Object.getOwnPropertySymbols(input).length) throw new Error('invalid_outbox_payload');
     if (Array.isArray(input)) {
       if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error('invalid_outbox_payload');
-      const descriptors = Object.getOwnPropertyDescriptors(input); const length = descriptors.length?.value;
+      const descriptors = Object.getOwnPropertyDescriptors(input); const length = descriptors.length?.value as unknown;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_PAYLOAD_NODES) throw new Error('invalid_outbox_payload');
       const keys = Object.keys(descriptors).filter((key) => key !== 'length');
       if (keys.length !== length || keys.some((key) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length)) throw new Error('invalid_outbox_payload');
@@ -87,12 +87,15 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
         VALUES($1,$2,$3,$4::jsonb,'pending',0,$5,$6,$6,$6)`,[input.id,input.team,input.topic,json(payload),max,now]);
     },
     async claim(owner,now=new Date(),leaseMs=30000,limit=20) {
-      const n=timestamp(now); if(typeof owner!=="string"||!owner.trim()||owner.length>200||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000||!Number.isSafeInteger(limit)||limit<1||limit>100) throw new Error("invalid_outbox_claim");
+      const n=timestamp(now);
+      if(typeof owner!=="string"||!owner.trim()||owner.length>200
+        ||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000
+        ||!Number.isSafeInteger(limit)||limit<1||limit>100) throw new Error("invalid_outbox_claim");
+      const expiresAtMs = n + leaseMs;
+      if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= n || !Number.isFinite(new Date(expiresAtMs).getTime())) throw new Error("invalid_outbox_claim");
       const c=await pool.connect(); try { await c.query("BEGIN");
         const rows=await c.query("SELECT * FROM aee_worker_outbox WHERE status='pending' AND available_at_ms<=$1 AND attempts<max_attempts ORDER BY available_at_ms,created_at_ms,id FOR UPDATE SKIP LOCKED LIMIT $2",[n,limit]);
         const claimed=[] as Array<{event:AeeOutboxEvent;lease:AeeOutboxLease}>;
-        const expiresAtMs = n + leaseMs;
-        if (!Number.isSafeInteger(expiresAtMs) || !Number.isFinite(new Date(expiresAtMs).getTime())) throw new Error("invalid_outbox_claim");
         for(const raw of rows.rows as Row[]) {
           const expiresAt=new Date(expiresAtMs);
           const seq=await c.query("UPDATE aee_worker_outbox_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
