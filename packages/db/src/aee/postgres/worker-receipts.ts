@@ -40,7 +40,7 @@ function stable(value: unknown): string {
           throw new Error("invalid_worker_receipt_payload");
         }
         const descriptors = Object.getOwnPropertyDescriptors(entry);
-        const length = descriptors.length?.value as unknown;
+        const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
         if (!Number.isSafeInteger(length) || length < 0 || length > 10_000
           || Object.keys(descriptors).length !== length + 1) {
           throw new Error("invalid_worker_receipt_payload");

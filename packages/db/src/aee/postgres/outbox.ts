@@ -23,7 +23,7 @@ function snapshotPayload(value: unknown): Readonly<Record<string, unknown>> {
     if (!input || typeof input !== 'object' || Object.getOwnPropertySymbols(input).length) throw new Error('invalid_outbox_payload');
     if (Array.isArray(input)) {
       if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error('invalid_outbox_payload');
-      const descriptors = Object.getOwnPropertyDescriptors(input); const length = descriptors.length?.value as unknown;
+      const descriptors = Object.getOwnPropertyDescriptors(input); const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_PAYLOAD_NODES) throw new Error('invalid_outbox_payload');
       const keys = Object.keys(descriptors).filter((key) => key !== 'length');
       if (keys.length !== length || keys.some((key) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length)) throw new Error('invalid_outbox_payload');

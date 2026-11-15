@@ -24,7 +24,7 @@ function encodeResult(value: unknown): string {
     if (Array.isArray(input)) {
       if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error("invalid_worker_receipt_result");
       const descriptors = Object.getOwnPropertyDescriptors(input);
-      const length = descriptors.length?.value as unknown;
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_RESULT_NODES) {
         throw new Error("invalid_worker_receipt_result");
       }
