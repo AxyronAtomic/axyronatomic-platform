@@ -73,7 +73,7 @@ export async function registerAeeWorkerCatalog(
       if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype
         || Object.getOwnPropertySymbols(value).length) throw new Error(code);
       const arrayDescriptors = ownPropertyDescriptors(value);
-      const length = arrayDescriptors.length?.value;
+      const length = (arrayDescriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > max
         || Object.keys(arrayDescriptors).length !== length + 1) throw new Error(code);
       const result: string[] = [];

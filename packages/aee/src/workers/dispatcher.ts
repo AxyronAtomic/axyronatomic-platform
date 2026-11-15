@@ -49,7 +49,7 @@ function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknow
         throw new Error("invalid_worker_event_payload");
       }
       const descriptors = ownPropertyDescriptors(input);
-      const length = descriptors.length?.value;
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_EVENT_PAYLOAD_NODES) {
         throw new Error("invalid_worker_event_payload");
       }

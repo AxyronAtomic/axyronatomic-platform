@@ -61,7 +61,7 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
         || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_catalog");
       const items: string[] = [];
       const listDescriptors = ownPropertyDescriptors(value);
-      const length = listDescriptors.length?.value;
+      const length = (listDescriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || Object.keys(listDescriptors).length !== length + 1) {
         throw new Error("invalid_worker_catalog");
       }
