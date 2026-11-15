@@ -1,6 +1,5 @@
 import {
   AEE_WORKER_CAPABILITIES,
-  AEE_WORKER_TEAMS,
   type AeeWorkerCapability,
   type AeeWorkerTeam,
 } from "@axyron/aee-contracts";
@@ -16,6 +15,7 @@ import {
   type AeeWorkerMemoryStore,
 } from "./memory-session.ts";
 import { ownPropertyDescriptors } from "./own-descriptors.ts";
+import { isWorkerTeam } from "./worker-definition.ts";
 
 
 const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
@@ -199,7 +199,7 @@ export class AeeWorkerEventDispatcher {
     if (requiredCapability === "aee:governance:approve") {
       throw new Error("worker_self_approval_capability_forbidden");
     }
-    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+    if (!isWorkerTeam(team)
       || typeof topic !== "string" || !topic.trim() || topic.length > 200
       || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(topic)
       || typeof handler !== "function") {
@@ -358,7 +358,7 @@ export class AeeWorkerEventDispatcher {
   }
 
   private isTeam(value: string): value is AeeWorkerTeam {
-    return (AEE_WORKER_TEAMS as readonly string[]).includes(value);
+    return isWorkerTeam(value);
   }
 
   private routeKey(team: string, topic: string): string {
