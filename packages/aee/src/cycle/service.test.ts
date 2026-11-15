@@ -234,7 +234,7 @@ test("invalid lifecycle controls are rejected during preflight before authorizat
   const admin = harness.addUser(undefined, "admin");
   let consumptions = 0;
   const authorization = {
-    consumeForAction: async () => {
+    consumeForActionInTransaction: async () => {
       consumptions += 1;
       return { consumed: true, requestId: "auth", reason: "authorization_consumed" };
     },
@@ -430,7 +430,7 @@ test("finalize evidence preconditions do not consume one-time authorization", as
   });
   let authorizationConsumptions = 0;
   const authorization = {
-    consumeForAction: async (input: { requestId: string }) => {
+    consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => {
       authorizationConsumptions += 1;
       return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
     },
@@ -469,6 +469,58 @@ test("finalize evidence preconditions do not consume one-time authorization", as
   );
   assert.equal(authorizationConsumptions, beforeFinalize);
   assert.equal((await service.get(cycle.id)).cycle.state, "decided");
+});
+
+test("cycle advance rolls back authorization-side writes when the transition fails", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  const cycleService = new CycleService(harness.store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (tx: any, input: { actorId: string; nonce: string }) => {
+        const inserted = await tx.insertReplayNonce({
+          id: "rollback-replay-nonce",
+          actorId: input.actorId,
+          scope: "authorization_consume",
+          nonce: input.nonce,
+          createdAt: harness.now(),
+          expiresAt: new Date(harness.now().getTime() + 60_000),
+        });
+        assert.equal(inserted, true);
+        throw new Error("forced_transition_abort");
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await cycleService.create({
+    actorId: admin,
+    idempotencyKey: "cycle-rollback-authorization-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  await assert.rejects(
+    advance(cycleService, {
+      cycleId: cycle.id,
+      actorId: admin,
+      action: "start_research",
+      stepKey: "step-rollback-authorization-01",
+    }),
+    /forced_transition_abort/,
+  );
+  const unchanged = await cycleService.get(cycle.id);
+  assert.equal(unchanged.cycle.state, "created");
+  assert.equal(unchanged.transitions.length, 0);
+
+  const replayNonceCanBeInserted = await harness.store.transaction((tx) => tx.insertReplayNonce({
+    id: "rollback-replay-nonce-retry",
+    actorId: admin,
+    scope: "authorization_consume",
+    nonce: "nonce-step-rollback-authorization-01",
+    createdAt: harness.now(),
+    expiresAt: new Date(harness.now().getTime() + 60_000),
+  }));
+  assert.equal(replayNonceCanBeInserted, true);
 });
 
 test("concurrent advances with the same step key resolve idempotently", async () => {
