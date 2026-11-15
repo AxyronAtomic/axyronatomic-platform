@@ -11,6 +11,16 @@ import heapq
 from array import array
 
 
+# vocab_size is capped at 1,000,000, so each token ID fits in 20 bits.
+# A packed integer avoids allocating a two-element tuple for every pair key.
+_PAIR_BITS = 20
+_PAIR_MASK = (1 << _PAIR_BITS) - 1
+
+
+def _pair_key(left: int, right: int) -> int:
+    return (left << _PAIR_BITS) | right
+
+
 def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_tokens=None):
     """Learn deterministic V2-compatible BPE merges from a one-shot iterable."""
     if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
@@ -57,7 +67,6 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             if remaining == 0:
                 break
             continue
-        start = len(values)
         for offset, byte in enumerate(raw):
             node = len(values)
             values.append(byte)
@@ -65,7 +74,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             following.append(node + 1 if offset + 1 < len(raw) else -1)
             alive.append(1)
             if offset:
-                pair_positions.setdefault((raw[offset - 1], byte), set()).add(node - 1)
+                pair_positions.setdefault(_pair_key(raw[offset - 1], byte), set()).add(node - 1)
         if remaining == 0:
             break
 
@@ -84,7 +93,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
         versions[pair] = version
         count = len(positions) if positions else 0
         if count >= 2:
-            left, right = pair
+            left, right = pair >> _PAIR_BITS, pair & _PAIR_MASK
             heapq.heappush(
                 heap,
                 (-count, token_bytes[left], token_bytes[right], left, right, version),
@@ -98,7 +107,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
         best = None
         while heap:
             neg_count, _, _, left_id, right_id, version = heapq.heappop(heap)
-            pair = (left_id, right_id)
+            pair = _pair_key(left_id, right_id)
             positions = pair_positions.get(pair)
             if versions.get(pair) == version and positions and len(positions) == -neg_count:
                 best = pair
@@ -106,7 +115,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
         if best is None:
             break
 
-        left_id, right_id = best
+        left_id, right_id = best >> _PAIR_BITS, best & _PAIR_MASK
         merged_bytes = token_bytes[left_id] + token_bytes[right_id]
         new_id = token_ids.get(merged_bytes)
         if new_id is None:
@@ -126,7 +135,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             right = following[node]
             if right < 0 or not alive[right]:
                 return
-            pair = (values[node], values[right])
+            pair = _pair_key(values[node], values[right])
             positions = pair_positions.get(pair)
             if positions is not None and node in positions:
                 positions.remove(node)
@@ -140,7 +149,7 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             right = following[node]
             if right < 0 or not alive[right]:
                 return
-            pair = (values[node], values[right])
+            pair = _pair_key(values[node], values[right])
             pair_positions.setdefault(pair, set()).add(node)
             touched.add(pair)
 
