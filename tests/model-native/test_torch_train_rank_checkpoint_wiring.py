@@ -189,5 +189,21 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("NotImplementedError", source)
 
 
+    def test_checkpoint_restore_uses_distributed_model_and_optimizer_helpers(self):
+        source = ast.get_source_segment(TEXT, find_function("load_training_checkpoint"))
+        self.assertIn('load_full_state_dict(model, payload["model_state"])', source)
+        self.assertIn(
+            'load_full_optimizer_state_dict(model, optimizer, payload["optimizer_state"])',
+            source,
+        )
+        self.assertNotIn('unwrap_model(model).load_state_dict(payload["model_state"])', source)
+        self.assertNotIn('optimizer.load_state_dict(payload["optimizer_state"])', source)
+
+    def test_distributed_resume_guard_remains_fail_closed_after_restore_wiring(self):
+        guard = ast.get_source_segment(TEXT, find_function("_validate_resume_topology"))
+        self.assertIn("distributed_resume_not_verified", guard)
+        self.assertIn("NotImplementedError", guard)
+
+
 if __name__ == "__main__":
     unittest.main()
