@@ -1,12 +1,9 @@
-"""Incremental in-memory ByteBPE learner (V4.3).
+"""Production incremental ByteBPE merge learner.
 
-V4.3 keeps the live linked-list corpus in compact arrays and maintains
-pair-to-position postings incrementally. Unlike V4.1 it does not rescan every
-corpus position for every merge; unlike V4.2 it does not issue one SQLite
-statement per node. V2 remains the semantic oracle.
-
-This is an isolated implementation until differential tests and real-corpus
-resource measurements pass. The postings sets trade memory for merge speed.
+The live corpus is represented by compact linked-list arrays. Pair occurrence
+postings are updated only at boundaries affected by each merge, avoiding a
+full-corpus recount for every vocabulary entry. Pair candidates are processed
+in corpus order to preserve deterministic, non-overlapping merge semantics.
 """
 from __future__ import annotations
 
@@ -14,7 +11,7 @@ import heapq
 from array import array
 
 
-def learn_merges_v43(texts, *, vocab_size=512, special_tokens=(), max_tokens=None):
+def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_tokens=None):
     """Learn deterministic V2-compatible BPE merges from a one-shot iterable."""
     if not isinstance(vocab_size, int) or isinstance(vocab_size, bool) or not 256 <= vocab_size <= 1_000_000:
         raise ValueError("vocab_size_must_be_between_256_and_1000000")
