@@ -351,10 +351,15 @@ class MoeFeedForward(nn.Module):
             if token_positions.numel() == 0:
                 continue
             if capacity is not None and token_positions.numel() > capacity:
-                keep = torch.randperm(token_positions.numel(), device=x.device)[:capacity]
+                # Keep the strongest router assignments for this expert instead
+                # of dropping an arbitrary random subset. This makes capacity
+                # overflow reproducible for fixed router outputs and preserves
+                # the highest-confidence routes.
+                assignment_weights = weights[token_positions, slot_positions].float()
+                keep = torch.topk(assignment_weights, k=capacity, sorted=False).indices
                 dropped = dropped + float(token_positions.numel() - capacity)
-                token_positions = token_positions[keep]
-                slot_positions = slot_positions[keep]
+                token_positions = token_positions.index_select(0, keep)
+                slot_positions = slot_positions.index_select(0, keep)
             if token_positions.numel() == 0:
                 continue
             expert_counts[expert_index] = float(token_positions.numel())
