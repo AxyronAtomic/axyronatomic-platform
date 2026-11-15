@@ -109,6 +109,19 @@ test("scheduler catalog rejects unknown teams, risks, capabilities and altered p
   }
 });
 
+test("scheduler catalog requires the baseline read capability", () => {
+  const valid = AEE_WORKERS[0]!;
+  const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
+  const withoutRead = {
+    ...valid,
+    capabilities: valid.capabilities.filter((capability) => capability !== "aee:read"),
+  };
+  assert.throws(
+    () => new AeeWorkerScheduler(fakeQueue, [withoutRead as never]),
+    /invalid_worker_catalog/,
+  );
+});
+
 test("scheduler catalog rejects worker self-approval capability", () => {
   const valid = AEE_WORKERS[0]!;
   const fakeQueue = {} as import("@axyron/db").SqliteAeeWorkerQueue;
