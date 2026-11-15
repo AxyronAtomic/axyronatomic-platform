@@ -984,6 +984,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         except Exception as e:
             rng_status["numpy"] = "FAILED"
             rng_status["details"].append(f"numpy_rng_restore_failed:{e}")
+            if strict_resume:
+                raise ValueError(f"dcp_resume_rng_restore_failed_numpy:{e}") from e
         try:
             if payload.get("cuda_rng_state") is not None and torch.cuda.is_available():
                 states = [torch.tensor(s, dtype=torch.uint8) for s in payload["cuda_rng_state"]]
@@ -994,6 +996,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         except Exception as e:
             rng_status["cuda"] = "FAILED"
             rng_status["details"].append(f"cuda_rng_restore_failed:{e}")
+            if strict_resume:
+                raise ValueError(f"dcp_resume_rng_restore_failed_cuda:{e}") from e
         recovery = {
             "mode": recovery_mode,
             "strict_resume": bool(strict_resume),
