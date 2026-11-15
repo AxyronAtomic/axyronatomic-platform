@@ -167,6 +167,7 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
     },
     async complete(lease,result={},now=new Date()) {
+      assertLease(lease);
       const n=time(now), json=encode(result), c=await pool.connect();
       try { await c.query("BEGIN"); await lock(c,lease,n);
         const r=await c.query(`UPDATE aee_worker_event_receipts SET status='completed',result_json=$1::jsonb,
@@ -177,6 +178,7 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
     },
     async release(lease,now=new Date()) {
+      assertLease(lease);
       const n=time(now),c=await pool.connect();
       try { await c.query("BEGIN"); await lock(c,lease,n);
         const r=await c.query(`DELETE FROM aee_worker_event_receipts WHERE event_id=$1 AND worker_id=$2 AND status='processing' AND fencing_token=$3`,
