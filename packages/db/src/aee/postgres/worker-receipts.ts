@@ -211,8 +211,9 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await lock(client, receiptLease, n);
+        // Match claim() lock order (outbox, then receipt) to avoid cross-path deadlocks.
         await lockOutbox(client, outboxLease, n);
+        await lock(client, receiptLease, n);
         const receipt = await client.query(
           `UPDATE aee_worker_event_receipts SET status='completed',result_json=$1::jsonb,
             lease_owner=NULL,lease_expires_at_ms=NULL,updated_at_ms=$2
