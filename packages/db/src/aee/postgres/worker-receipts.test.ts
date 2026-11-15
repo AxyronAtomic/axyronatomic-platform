@@ -163,3 +163,54 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
       await pool.end();
     }
   });
+
+test("worker receipt completion and outbox acknowledgement commit atomically", {
+  skip: !enabled && "isolated PostgreSQL is not configured",
+}, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const outbox = createPostgresAeeOutbox(pool);
+    const receipts = createPostgresAeeWorkerReceipts(pool);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+    const eventId = randomUUID();
+    const payload = { taskId: "atomic-finalize", accepted: true };
+    await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+    const [outboxClaim] = await outbox.claim("dispatcher-atomic", now, 5_000);
+    assert.ok(outboxClaim);
+    const receiptClaim = await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-atomic", now, leaseMs: 5_000,
+    });
+    assert.equal(receiptClaim.status, "claimed");
+    if (receiptClaim.status !== "claimed") throw new Error("expected_atomic_receipt_claim");
+
+    await assert.rejects(
+      receipts.completeAndAcknowledge(
+        receiptClaim.lease,
+        { ...outboxClaim.lease, fencingToken: outboxClaim.lease.fencingToken + 1 },
+        { accepted: true },
+        new Date(now.getTime() + 1),
+      ),
+      /stale_or_invalid_outbox_lease/,
+    );
+    assert.equal((await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-retry", now: new Date(now.getTime() + 2),
+    })).status, "busy");
+    assert.equal((await outbox.list("leased")).some(event => event.id === eventId), true);
+
+    await receipts.completeAndAcknowledge(
+      receiptClaim.lease, outboxClaim.lease, { accepted: true }, new Date(now.getTime() + 3),
+    );
+    assert.equal((await outbox.list("delivered")).some(event => event.id === eventId), true);
+    assert.deepEqual(await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-duplicate", now: new Date(now.getTime() + 4),
+    }), { status: "completed" });
+  } finally {
+    await pool.end();
+  }
+});
