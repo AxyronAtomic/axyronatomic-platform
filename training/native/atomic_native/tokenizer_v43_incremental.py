@@ -169,16 +169,16 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
         # Snapshot candidate positions in corpus order, exactly matching the
         # left-to-right non-overlapping merge pass used by V2.
         posting = pair_positions.get(best)
-        candidates = array("i")
+        candidates = []
         if posting is not None:
             candidate = posting[0]
             while candidate >= 0:
                 candidates.append(candidate)
                 candidate = posting_following[candidate]
         # New/updated edges can be inserted into a posting after older edges;
-        # sort the snapshot by original node index to preserve V2 left-to-right
-        # non-overlapping semantics. The postings themselves remain compact.
-        candidates = sorted(candidates)
+        # sort in place by original node index to preserve V2 left-to-right
+        # non-overlapping semantics without retaining a second snapshot.
+        candidates.sort()
         touched = set()
 
         def remove_edge(node):
