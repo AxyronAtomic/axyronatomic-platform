@@ -214,7 +214,8 @@ export class AeeWorkerEventDispatcher {
   }
 
   async dispatchOnce(owner: string, at?: Date): Promise<AeeWorkerDispatchSummary> {
-    if (!owner.trim()) throw new Error("invalid_dispatch_owner");
+    if (typeof owner !== "string" || !owner.trim() || owner.length > 200
+      || owner.includes("\u0000")) throw new Error("invalid_dispatch_owner");
     const now = at ?? this.currentTime();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_dispatch_time");
     const leaseMs = this.options.leaseMs ?? 30_000;
