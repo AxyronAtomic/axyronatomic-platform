@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AEE_WORKERS, getAeeWorker } from "./registry.ts";
+import { isWorkerTeam } from "./worker-definition.ts";
 import { AEE_WORKER_TEAMS } from "@axyron/aee-contracts";
 
 test("registers exactly 30 unique worker roles across the ten canonical teams", () => {
@@ -38,4 +39,11 @@ test("worker lookup does not synthesize unknown roles", () => {
   assert.equal(getAeeWorker("worker-01")?.name, "Task Planner");
   assert.equal(getAeeWorker("worker-30")?.name, "Independent Auditor");
   assert.equal(getAeeWorker("worker-31"), null);
+});
+
+test("accepts legacy persisted team labels while recognizing canonical teams", () => {
+  assert.equal(isWorkerTeam("security"), true);
+  assert.equal(isWorkerTeam("core_governance"), true);
+  assert.equal(isWorkerTeam("cybersecurity"), true);
+  assert.equal(isWorkerTeam("unknown_team"), false);
 });
