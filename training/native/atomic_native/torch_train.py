@@ -43,6 +43,8 @@ from .distributed_train import (
     init_process_group,
     wrap_model,
     unwrap_model,
+    load_full_state_dict,
+    load_full_optimizer_state_dict,
     gather_full_state_dict,
     gather_full_optimizer_state_dict,
     all_reduce_mean_value,
@@ -940,9 +942,9 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         # caller supplied scaler but checkpoint/config does not require it
         raise ValueError("resume_grad_scaler_not_applicable")
 
-    unwrap_model(model).load_state_dict(payload["model_state"])
+    load_full_state_dict(model, payload["model_state"])
     if optimizer is not None:
-        optimizer.load_state_dict(payload["optimizer_state"])
+        load_full_optimizer_state_dict(model, optimizer, payload["optimizer_state"])
     if scheduler is not None and payload.get("scheduler_state") is not None:
         scheduler.load_state_dict(payload["scheduler_state"])
 
