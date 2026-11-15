@@ -11,6 +11,7 @@ test("PostgreSQL outbox rejects malformed runtime inputs before database access"
  const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");
  await assert.rejects(outbox.publish({id:"event",team:"security",topic:"task.created",payload:[] as any,now}),/invalid_outbox_event/);
  await assert.rejects(outbox.claim({} as any,now),/invalid_outbox_claim/);
+ await assert.rejects(outbox.claim("worker",new Date(8_640_000_000_000_000),86_400_000,1),/invalid_outbox_claim/);
  await assert.rejects(outbox.retry({id:"e",owner:"worker",expiresAt:now,fencingToken:1},"bad",now,-1),/invalid_retry_input/);
 })
 test("PostgreSQL outbox rejects executable and non-JSON payload properties before database access", async () => {
