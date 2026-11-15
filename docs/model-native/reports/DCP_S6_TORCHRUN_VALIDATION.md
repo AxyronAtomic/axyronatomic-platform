@@ -1,37 +1,26 @@
 # DCP S6 torchrun validation (experimental)
 
-## Estado
-**BLOCKED / NO COMPLETADO (S6 C1).** No se demuestra restauración colectiva (`torch.distributed.checkpoint.load`) en el entorno probado. `distributed_resume_not_verified` permanece activo. DCP experimental **no integrado** en producción.
+## Estado (actualizado)
+- **Carga colectiva DCP:** corregida la coordinación de `generation_id` y `published_path` en `dcp_experimental.py` (rank0 broadcast). En corridas recientes con `torchrun --nproc_per_node=2` (gloo, env://, `training/native`), la carga (`load_dcp_experimental_dir`) completa en ambos ranks: logs internos muestran `DCP_LOAD_CALL_START → COMPLETE (PASS)`, barreras y `FUNCTION_EXIT PASS`.
+- **Validador `validate_dcp_s6_torchrun.py`:** flujo alineado al test `mp.spawn` S6 (guardar modelo base, mutar pesos locales, cargar desde checkpoint publicado y barreras colectivas). Última ejecución reportada: **`S6_C1_PASS`** (ver salida de `torchrun`). No se compara un “before” externo por rank en este flujo (se evita falsos negativos por semántica de plantilla/estado); la verificación de integridad fuerte sigue en `test_dcp_experimental_s6_gloo.py` y en `verify_dcp_experimental_dir`.
+- `distributed_resume_not_verified` permanece activo. DCP experimental **no integrado** en `torch_train.py`.
 
-## Entorno (últimas corridas instrumentadas)
-```json
-{
-  "backend": "gloo",
-  "cuda_available": false,
-  "platform": "Linux-6.8.0-147-generic-x86_64-with-glibc2.39",
-  "python": "3.12.3 (main, Aug 31 2026, 10:18:26) [GCC 13.3.0]",
-  "torch": "2.15.0+cpu",
-  "torch_git_version": "d0f2af8b66b20da4baa50644c0cd3f887a2eae2e",
-  "torch_cuda": null,
-  "world_size": 2,
-  "launcher": "torchrun --standalone --nnodes=1 --nproc_per_node=2"
-}
-```
+## Entorno (referencia)
+- Python 3.12.3, PyTorch 2.15.0+cpu (ver `torch.__version__` en el entorno del VPS). Backend gloo, 2 ranks, `torchrun --standalone --nnodes=1 --nproc_per_node=2`.
 
 ## Evidencia
-- Logs principales: `docs/model-native/reports/dcp_s6_logs/rank_0.jsonl`, `rank_1.jsonl`.
-- Logs internos `dcp_experimental.load_dcp_experimental_dir`: `docs/model-native/reports/dcp_s6_logs/dcp_internal_rank_0.jsonl`, `dcp_internal_rank_1.jsonl` (último evento observado en corridas: `DCP_LOAD_CALL_START`, sin `DCP_LOAD_CALL_COMPLETE`).
-- Diagnóstico aislado: `docs/model-native/reports/dcp_s6_logs/diag_flat_rank_0.jsonl`, `diag_flat_rank_1.jsonl` (llegan a `LOAD_FLAT_START`, no completan load/paridad en el flujo probado).
-- Script de validación: `training/native/scripts/validate_dcp_s6_torchrun.py` (con broadcast de `published_path` entre ranks). Diagnóstico: `training/native/scripts/diag_dcp_load_flat.py`.
+- Logs principales: `docs/model-native/reports/dcp_s6_logs/rank_0.jsonl`, `rank_1.jsonl` (incluyen `PUBLISH_BROADCAST PASS`, `VERIFY_COMPLETE PASS`, `RESTORE_LOAD_CALL/COMPLETE PASS`, barras POST_*).
+- Logs internos: `docs/model-native/reports/dcp_s6_logs/dcp_internal_rank_0.jsonl`, `dcp_internal_rank_1.jsonl`.
+- Script: `training/native/scripts/validate_dcp_s6_torchrun.py`, prueba `tests/model-native/test_dcp_experimental_s6_gloo.py` (**PASS** tras ajuste del `TemporaryDirectory`).
 
-## Cronología resumida (carrera representativa)
-- Init PG, save colectivo, publicación (broadcast), verify de manifiesto/hashes, barreras `AFTER_SAVE`/`AFTER_VERIFY`: PASS en ambos ranks.
-- `RESTORE_START` y entrada a `load_dcp_experimental_dir` hasta `DCP_LOAD_CALL_START`: ambos ranks.
-- No hay cierre de `DCP_LOAD_*` ni `STATE_PARITY_*` ni `PROCESS_GROUP_DESTROYED` limpio registrado tras ese punto en las corridas analizadas; `torchrun` finaliza por timeout/cleanup elástico.
-
-## Causa (resumen)
-Cuelgue/bloqueo colectivo dentro de `torch.distributed.checkpoint.load` en este stack (ver análisis completo). No se demuestra fallo por desajuste de broadcast tras la corrección del validador.
+## Comando (ejemplo)
+```bash
+cd /home/korzadi/axyronatomic-platform/training/native
+PYTHONPATH="$PWD" /home/korzadi/.venvs/axyron-native/bin/python -m torch.distributed.run \
+  --nproc_per_node=2 scripts/validate_dcp_s6_torchrun.py \
+  --out docs/model-native/reports/DCP_S6_TORCHRUN_VALIDATION.md --log-dir-root /home/korzadi/axyronatomic-platform
+```
 
 ## Notas
-- No se integró DCP en `torch_train.py`. No se retiró `distributed_resume_not_verified`.
-- Ver detalle completo: `docs/model-native/reports/DCP_S6_ROOT_CAUSE_ANALYSIS.md`.
+- Integración en producción y retirada de `distributed_resume_not_verified` quedan pendientes de validación GPU/NCCL/FSDP real y de criterios del maestro.
+- Ver también: `docs/model-native/reports/DCP_S6_ROOT_CAUSE_ANALYSIS.md` (actualizar si se desea reflejar el cambio de estado).

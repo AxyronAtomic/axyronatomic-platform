@@ -254,7 +254,7 @@ def load_dcp_experimental_dir(
     _dcp_mark("DCP_LOAD_POSTPROCESS_COMPLETE", "PASS")
 
     _dcp_mark("DCP_LOAD_FUNCTION_EXIT", "PASS", seconds=round(time.perf_counter() - t0, 4))
-    return {"ok": True, "path": apath, "manifest": manifest}
+    return {"ok": True, "path": apath, "manifest": manifest, "state": state_dict_template}
 
 
 def write_dcp_staging_experimental(
@@ -286,28 +286,49 @@ def write_dcp_staging_experimental(
 
     rank = dist.get_rank() if dist.is_initialized() else 0
     world_size = dist.get_world_size() if dist.is_initialized() else 1
-    generation_id = uuid.uuid4().hex
+
+    # Coordinate a single generation id across all ranks (critical for collective correctness).
+    if rank == 0:
+        generation_id = uuid.uuid4().hex
+        gid_list = [generation_id]
+    else:
+        gid_list = [None]
+    dist.broadcast_object_list(gid_list, src=0)
+    generation_id = gid_list[0]
+    if not isinstance(generation_id, str) or len(generation_id) < 8:
+        raise RuntimeError("invalid_generation_id_broadcast")
+
     root_abs = os.path.abspath(root_dir)
     staging = _staging_dir(root_abs, generation_id)
 
+    stage_err: dict[str, str] | None = None
     if rank == 0:
-        os.makedirs(root_abs, exist_ok=True)
-        if os.path.exists(staging):
-            shutil.rmtree(staging)
-        os.makedirs(staging, exist_ok=True)
-        meta = {
-            "format": CHECKPOINT_DCP_EXPERIMENTAL_FORMAT,
-            "generation_id": generation_id,
-            "staging_dir": staging,
-            "world_size": world_size,
-            "torch_version": torch.__version__,
-        }
-        meta_path = os.path.join(staging, "dcp_experimental_meta.json")
-        with open(meta_path, "w", encoding="utf-8") as f:
-            json.dump(meta, f, indent=2, sort_keys=True)
-            f.write("\n")
-        _fsync_directory(staging)
+        try:
+            os.makedirs(root_abs, exist_ok=True)
+            if os.path.exists(staging):
+                shutil.rmtree(staging)
+            os.makedirs(staging, exist_ok=True)
+            meta = {
+                "format": CHECKPOINT_DCP_EXPERIMENTAL_FORMAT,
+                "generation_id": generation_id,
+                "staging_dir": staging,
+                "world_size": world_size,
+                "torch_version": torch.__version__,
+            }
+            meta_path = os.path.join(staging, "dcp_experimental_meta.json")
+            with open(meta_path, "w", encoding="utf-8") as f:
+                json.dump(meta, f, indent=2, sort_keys=True)
+                f.write("\n")
+            _fsync_directory(staging)
+        except Exception as e:
+            stage_err = {"err": f"{type(e).__name__}:{e}"}
     dist.barrier()
+
+    # Propagate staging prep errors to all ranks before collective save.
+    err_list = [stage_err]
+    dist.broadcast_object_list(err_list, src=0)
+    if err_list[0] is not None:
+        raise RuntimeError(f"dcp_staging_prep_failed:{err_list[0]['err']}")
 
     state_dict: dict[str, Any] = {"model": model}
     if optimizer is not None:
@@ -329,12 +350,16 @@ def write_dcp_staging_experimental(
                 dest = os.path.join(pub_root, generation_id)
                 _atomic_replace_dir(staging, dest)
                 published_path = dest
-                # staging path no longer exists after move into dest; record dest
                 staging = dest
         except Exception:
             dist.barrier()
             raise
     dist.barrier()
+
+    # Broadcast published_path to all ranks so every rank can verify/load the same location.
+    pub_list = [published_path]
+    dist.broadcast_object_list(pub_list, src=0)
+    published_path = pub_list[0]
 
     result: dict[str, Any] = {
         "ok": True,

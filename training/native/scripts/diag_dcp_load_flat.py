@@ -53,10 +53,17 @@ def main() -> int:
     from atomic_native import dcp_experimental
 
     seed = 7
-    pub_root = Path(tempfile.mkdtemp(prefix=f"diag_flat_pub_r{rank}_"))
+    common_root = Path(os.environ.get("DCP_DIAG_ROOT", "/tmp/dcp_diag_flat_shared"))
+    if rank == 0:
+        common_root.mkdir(parents=True, exist_ok=True)
+        lst_root = [str(common_root)]
+    else:
+        lst_root = [None]
+    dist.broadcast_object_list(lst_root, src=0)
+    common_root = Path(lst_root[0])
     try:
         # Save phase (collective)
-        _mark(logp, "SAVE_START", "START", str(pub_root))
+        _mark(logp, "SAVE_START", "START", str(common_root))
         g = torch.Generator().manual_seed(seed + rank * 13)
         model = torch.nn.Linear(4, 3)
         with torch.no_grad():
@@ -64,11 +71,11 @@ def main() -> int:
             model.bias.add_(torch.randn(model.bias.shape, generator=g) * 0.01)
         saved_sd = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         saved = dcp_experimental.write_dcp_staging_experimental(
-            root_dir=str(pub_root / "staging"),
+            root_dir=str(common_root / "staging"),
             model=model,
             optimizer=None,
             extra_state=None,
-            publish_dir=str(pub_root / "published"),
+            publish_dir=str(common_root / "published"),
         )
         _mark(logp, "SAVE_DONE", "PASS")
         dist.barrier()
@@ -95,19 +102,12 @@ def main() -> int:
         try:
             dcp_experimental.load_dcp_experimental_dir(
                 path=ppath,
-                state_dict_template={"model": flat_template},  # try nested as written? Or flat
+                state_dict_template={"model": flat_template},
                 expected_world_size=world,
             )
-            _mark(logp, "LOAD_FLAT_NESTED_CALL", "PASS")
+            _mark(logp, "LOAD_FLAT_CALL", "PASS")
         except Exception as e:
-            _mark(logp, "LOAD_FLAT_NESTED_CALL", "FAIL", f"{type(e).__name__}:{e}")
-            # Try alternative: some DCP versions expect the saved top-level keys; we saved state_dict under "model" key in write
-            try:
-                flat2 = {f"model.{k}": torch.zeros_like(v) for k, v in saved_sd.items()}
-                # This path is unlikely; log and fail
-                _mark(logp, "ALT_SKIP", "SKIP", "not attempted")
-            except Exception:
-                pass
+            _mark(logp, "LOAD_FLAT_CALL", "FAIL", f"{type(e).__name__}:{e}")
             _mark(logp, "LOAD_FLAT_FAIL", "FAIL", traceback.format_exc()[:2000])
             return 1
 

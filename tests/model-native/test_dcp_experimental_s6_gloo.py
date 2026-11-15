@@ -115,18 +115,18 @@ class DcpExperimentalS6GlooTests(unittest.TestCase):
                 pass
             manager.shutdown()
 
-        oks = [i for i in items if isinstance(i, dict) and i.get("ok") is True]
-        paths = [i for i in items if isinstance(i, dict) and isinstance(i.get("ppath"), str)]
-        self.assertGreaterEqual(len(paths), 1, f"missing ppath message; got: {items}")
-        self.assertGreaterEqual(len(oks), 1, f"missing ok message; got: {items}")
-        ppath = paths[0]["ppath"]
-        self.assertTrue(os.path.isdir(ppath))
-        man = os.path.join(ppath, "dcp_experimental_manifest.json")
-        self.assertTrue(os.path.isfile(man))
-        with open(man, "r", encoding="utf-8") as f:
-            payload = json.load(f)
-        self.assertEqual(payload.get("format"), "axyron-dcp-experimental-staging-v1")
-        self.assertEqual(payload.get("world_size"), 2)
+            oks = [i for i in items if isinstance(i, dict) and i.get("ok") is True]
+            paths = [i for i in items if isinstance(i, dict) and isinstance(i.get("ppath"), str)]
+            self.assertGreaterEqual(len(paths), 1, f"missing ppath message; got: {items}")
+            self.assertGreaterEqual(len(oks), 1, f"missing ok message; got: {items}")
+            ppath = paths[0]["ppath"]
+            self.assertTrue(os.path.isdir(ppath), ppath)
+            man = os.path.join(ppath, "dcp_experimental_manifest.json")
+            self.assertTrue(os.path.isfile(man))
+            with open(man, "r", encoding="utf-8") as f:
+                payload = json.load(f)
+            self.assertEqual(payload.get("format"), "axyron-dcp-experimental-staging-v1")
+            self.assertEqual(payload.get("world_size"), 2)
 
 
 if __name__ == "__main__":
