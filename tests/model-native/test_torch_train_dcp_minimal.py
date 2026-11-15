@@ -116,6 +116,38 @@ class DcpTrainMinimalTests(unittest.TestCase):
                 payload = json.load(f)
             self.assertIn("grad_scaler_state", payload)
 
+    def test_dcp_train_payload_corrupt_fails(self):
+        texts = ["AXYRON ATOMIC cybersecurity software engineering reasoning " * 8 for _ in range(4)]
+        validation = ["validation document for native model " * 8 for _ in range(3)]
+        tokenizer = ByteBPETokenizer.train(texts, vocab_size=280)
+        cfg = AtomicModelConfig(vocab_size=len(tokenizer), context_length=8, n_layers=1, d_model=16, n_heads=2, d_ff=32, seed=11)
+        with tempfile.TemporaryDirectory() as td:
+            result = train_native(
+                cfg, tokenizer, texts, validation,
+                output_dir=td, steps=1, batch_size=2, learning_rate=1e-3,
+                eval_interval=1, eval_batches=1, checkpoint_interval=1, device="cpu",
+                corpus_manifest_hash="test-manifest", checkpoint_backend="dcp",
+            )
+            checkpoint = os.path.join(td, "checkpoint-last.pt")
+            ptr = checkpoint + ".dcp.json"
+            import json
+            with open(ptr, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            payload_path = os.path.join(meta["dcp_dir"], "train_payload.json")
+            with open(payload_path, "w", encoding="utf-8") as f:
+                f.write("{not-json")
+            from atomic_native.torch_model import AtomicTorchDecoder
+            import torch
+            model2 = AtomicTorchDecoder(cfg)
+            optim2 = torch.optim.AdamW(model2.parameters())
+            corpus_hash = sha256_text("test-manifest\n" + "\n".join(texts) + "\n--VALIDATION--\n" + "\n".join(validation))
+            with self.assertRaisesRegex(ValueError, "dcp_train_payload_invalid"):
+                load_training_checkpoint(
+                    checkpoint, model2, optim2,
+                    tokenizer_hash=tokenizer.hash(), corpus_hash=corpus_hash, config=cfg, device="cpu",
+                    training_config=result["training_config"], strict_resume=False, allow_legacy_incomplete=True,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
