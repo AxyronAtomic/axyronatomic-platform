@@ -9,7 +9,41 @@ export interface AeeOutboxEvent {
 }
 export interface AeeOutboxLease { id: string; owner: string; expiresAt: Date; fencingToken: number }
 type Row = Record<string, unknown>;
-function json(value: unknown): string { const v=JSON.stringify(value); if(v===undefined) throw new Error("invalid_outbox_payload"); return v; }
+const MAX_PAYLOAD_BYTES = 256 * 1024;
+const MAX_PAYLOAD_DEPTH = 16;
+const MAX_PAYLOAD_NODES = 10_000;
+/** Snapshot JSON data without invoking getters or toJSON hooks. */
+function snapshotPayload(value: unknown): Readonly<Record<string, unknown>> {
+  let nodes = 0; let bytes = 0;
+  const visit = (input: unknown, depth: number): unknown => {
+    nodes += 1; if (nodes > MAX_PAYLOAD_NODES || depth > MAX_PAYLOAD_DEPTH) throw new Error('invalid_outbox_payload');
+    if (input === null || typeof input === 'boolean') { bytes += 5; return input; }
+    if (typeof input === 'string') { bytes += input.length * 3; return input; }
+    if (typeof input === 'number') { if (!Number.isFinite(input)) throw new Error('invalid_outbox_payload'); bytes += 16; return input; }
+    if (!input || typeof input !== 'object' || Object.getOwnPropertySymbols(input).length) throw new Error('invalid_outbox_payload');
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error('invalid_outbox_payload');
+      const descriptors = Object.getOwnPropertyDescriptors(input); const length = descriptors.length?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > MAX_PAYLOAD_NODES) throw new Error('invalid_outbox_payload');
+      const keys = Object.keys(descriptors).filter((key) => key !== 'length');
+      if (keys.length !== length || keys.some((key) => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length)) throw new Error('invalid_outbox_payload');
+      const copy: unknown[] = [];
+      for (let i = 0; i < length; i += 1) { const descriptor = descriptors[String(i)]; if (!descriptor || !descriptor.enumerable || !('value' in descriptor)) throw new Error('invalid_outbox_payload'); copy.push(visit(descriptor.value, depth + 1)); }
+      return copy;
+    }
+    const prototype = Object.getPrototypeOf(input); if (prototype !== Object.prototype && prototype !== null) throw new Error('invalid_outbox_payload');
+    const descriptors = Object.getOwnPropertyDescriptors(input); const copy: Record<string, unknown> = Object.create(null);
+    for (const key of Reflect.ownKeys(descriptors)) {
+      if (typeof key !== 'string' || key === '__proto__' || key === 'prototype' || key === 'constructor') throw new Error('invalid_outbox_payload');
+      const descriptor = descriptors[key]; if (!descriptor.enumerable || !('value' in descriptor)) throw new Error('invalid_outbox_payload');
+      bytes += key.length * 3; copy[key] = visit(descriptor.value, depth + 1);
+    }
+    return copy;
+  };
+  try { if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_outbox_payload'); const copy = visit(value, 0) as Record<string, unknown>; if (bytes > MAX_PAYLOAD_BYTES) throw new Error('invalid_outbox_payload'); return copy; }
+  catch { throw new Error('invalid_outbox_payload'); }
+}
+function json(value: Readonly<Record<string, unknown>>): string { const serialized = JSON.stringify(value); if (serialized === undefined) throw new Error('invalid_outbox_payload'); return serialized; }
 function map(row: Row): AeeOutboxEvent {
   const payload = typeof row.payload_json === "string" ? JSON.parse(row.payload_json) : row.payload_json;
   return { id:String(row.id),team:String(row.team),topic:String(row.topic),payload:payload as Record<string,unknown>,
@@ -48,8 +82,9 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
     async publish(input) {
       const now=timestamp(input.now??new Date()); const max=input.maxAttempts??8;
       if(typeof input.id!=="string"||!input.id.trim()||input.id.length>200||typeof input.team!=="string"||!input.team.trim()||input.team.length>120||typeof input.topic!=="string"||!input.topic.trim()||input.topic.length>200||!input.payload||typeof input.payload!=="object"||Array.isArray(input.payload)||!Number.isSafeInteger(max)||max<1||max>1000) throw new Error("invalid_outbox_event");
+      const payload = snapshotPayload(input.payload);
       await pool.query(`INSERT INTO aee_worker_outbox(id,team,topic,payload_json,status,attempts,max_attempts,available_at_ms,created_at_ms,updated_at_ms)
-        VALUES($1,$2,$3,$4::jsonb,'pending',0,$5,$6,$6,$6)`,[input.id,input.team,input.topic,json(input.payload),max,now]);
+        VALUES($1,$2,$3,$4::jsonb,'pending',0,$5,$6,$6,$6)`,[input.id,input.team,input.topic,json(payload),max,now]);
     },
     async claim(owner,now=new Date(),leaseMs=30000,limit=20) {
       const n=timestamp(now); if(typeof owner!=="string"||!owner.trim()||owner.length>200||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000||!Number.isSafeInteger(limit)||limit<1||limit>100) throw new Error("invalid_outbox_claim");
