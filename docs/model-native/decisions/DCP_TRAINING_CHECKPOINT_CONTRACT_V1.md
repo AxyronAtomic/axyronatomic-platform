@@ -30,17 +30,19 @@ Required logical contents (via `load_dcp_experimental_dir` state template expect
 - `rank_snapshot_bundle` (dict or null) — validated by existing rank snapshot validators when non-null
 
 ## Optional / not guaranteed in v1 (must be explicit on load)
-- RNG restoration (`torch`/`python`/`numpy`/`cuda`) is **not restored** by `torch_train.py` DCP load in v1 unless explicitly implemented; load must record a warning/recovery note.
+- RNG restoration is **best-effort and minimal** in `torch_train.py` DCP load (python/torch CPU, numpy/cuda best-effort). In `strict_resume=True`, missing/restoring failures for python/torch CPU raise; numpy/cuda failures/warnings are recorded in `recovery.rng` but do not by themselves satisfy full reproducibility guarantees.
 - Streaming dataset exact resume depends on `dataset_state` being present and compatible; if absent, caller must resume only with explicit non-strict semantics and accept non-reproducible continuation.
 
 ## Load behavior (v1)
 - Validate pointer format and `dcp_dir` exists.
 - Load `model` and `optimizer` from DCP into provided instances.
-- Restore `scheduler_state` into provided scheduler if both non-null; if scheduler is provided but `scheduler_state` is null, treat as error in strict resume contexts (same intent as legacy strict rules).
-- Restore `grad_scaler_state` into provided scaler if applicable per training config/precision rules (mirror legacy validation intent where feasible).
-- Return `step`, `metrics`, and a `recovery` dict indicating `mode="dcp_experimental"` plus warnings (e.g. RNG not restored).
+- Restore `scheduler_state` into provided scheduler if both non-null; in strict resume, if scheduler is required by `critical_state` and state is missing → error.
+- Restore `grad_scaler_state` into provided scaler if applicable per training config/precision/`critical_state` rules; in strict resume, required-but-missing scaler state → error.
+- Validate `rank_snapshot_bundle` if present.
+- Return `(step, metrics, recovery, dataset_state)` where `dataset_state` may be `None`.
 
 ## Non-goals (v1)
-- Distributed/DTensor/FSDP sharded resume.
+- Distributed/DTensor/FSDP sharded resume (save rejects distributed mode in `torch_train.py`).
 - Automatic migration of old `.pt` checkpoints to DCP.
-- Guaranteeing bitwise-identical RNG continuity unless a future version adds and verifies it.
+- Full bitwise RNG reproducibility guarantees across all backends unless explicitly verified.
+- Production-grade DCP training integration beyond the minimal experimental path described here.
