@@ -100,6 +100,16 @@ function encode(value: unknown): string {
 /** Durable per-event/per-worker idempotency receipt. Handlers must still make external effects idempotent. */
 export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerReceipts {
   const time=(d:Date)=>{const n=d.getTime();if(!Number.isSafeInteger(n))throw new Error("invalid_worker_receipt_time");return n;};
+  function assertLease(lease: AeeWorkerReceiptLease): void {
+    if (!lease || typeof lease !== "object"
+      || typeof lease.eventId !== "string" || !lease.eventId.trim() || lease.eventId.length > 200
+      || typeof lease.workerId !== "string" || !lease.workerId.trim() || lease.workerId.length > 120
+      || typeof lease.owner !== "string" || !lease.owner.trim() || lease.owner.length > 200
+      || !(lease.expiresAt instanceof Date) || !Number.isSafeInteger(lease.expiresAt.getTime())
+      || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1) {
+      throw new Error("invalid_worker_receipt_lease");
+    }
+  }
   async function lock(client:{query:Pool["query"]},lease:AeeWorkerReceiptLease,now:number) {
     const r=await client.query("SELECT status,lease_owner,lease_expires_at_ms,fencing_token FROM aee_worker_event_receipts WHERE event_id=$1 AND worker_id=$2 FOR UPDATE",[lease.eventId,lease.workerId]);
     const x=r.rows[0] as Row|undefined;
