@@ -228,6 +228,11 @@ def cleanup_process_group() -> None:
 
 
 def unwrap_model(model):
+    # FSDP exposes a `.module` attribute but must remain wrapped: unwrapping
+    # bypasses sharding-aware parameter/state handling. DDP can be safely
+    # unwrapped for ordinary module-level operations.
+    if _is_fsdp(model):
+        return model
     return model.module if hasattr(model, "module") else model
 
 
