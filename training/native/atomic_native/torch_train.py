@@ -998,6 +998,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             rng_status["details"].append(f"cuda_rng_restore_failed:{e}")
             if strict_resume:
                 raise ValueError(f"dcp_resume_rng_restore_failed_cuda:{e}") from e
+        if strict_resume and (rng_status["python"] != "RESTORED" or rng_status["torch_cpu"] != "RESTORED"):
+            raise ValueError("dcp_resume_rng_not_fully_restored_strict")
         recovery = {
             "mode": recovery_mode,
             "strict_resume": bool(strict_resume),
