@@ -536,6 +536,39 @@ test("concurrent advances with the same step key resolve idempotently", async ()
   assert.equal((await service.get(cycle.id)).transitions.length, 1);
 });
 
+test("concurrent different steps cannot both consume authorization for one cycle version", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let authorizationConsumptions = 0;
+  const service = new CycleService(harness.store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => {
+        authorizationConsumptions += 1;
+        return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await service.create({
+    actorId: admin,
+    idempotencyKey: "cycle-concurrent-distinct-steps-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  const results = await Promise.allSettled([
+    advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-distinct-a-0001" }),
+    advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-distinct-b-0001" }),
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  assert.equal(authorizationConsumptions, 1);
+  const state = await service.get(cycle.id);
+  assert.equal(state.transitions.length, 1);
+  assert.equal(state.cycle.version, cycle.version + 1);
+});
+
 test("state machine exposes every engine and only known transitions", () => {
   const machine = cycleStateMachine();
   assert.equal(activeCycleStates().includes("completed"), false);
