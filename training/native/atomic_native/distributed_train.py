@@ -411,7 +411,17 @@ def _is_fsdp(model) -> bool:
 
 
 def load_full_state_dict(model, state_dict: dict) -> None:
-    target = model.module if hasattr(model, "module") and not _is_fsdp(model) else model
+    """Load a full model state dict through the wrapper's supported API."""
+    if _is_fsdp(model):
+        from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
+        from torch.distributed.fsdp import StateDictType, FullStateDictConfig
+        with FSDP.state_dict_type(
+            model, StateDictType.FULL_STATE_DICT,
+            FullStateDictConfig(offload_to_cpu=True, rank0_only=False),
+        ):
+            model.load_state_dict(state_dict)
+        return
+    target = model.module if hasattr(model, "module") else model
     target.load_state_dict(state_dict)
 
 
