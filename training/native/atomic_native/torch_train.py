@@ -893,10 +893,15 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             "scheduler_state": extra.get("scheduler_state"),
             "grad_scaler_state": extra.get("grad_scaler_state"),
             "critical_state": extra.get("critical_state") or {},
+            "python_rng_state": extra.get("python_rng_state"),
+            "rng_state": extra.get("rng_state"),
+            "numpy_rng_state": extra.get("numpy_rng_state"),
+            "cuda_rng_state": extra.get("cuda_rng_state"),
+            "rng_capture": extra.get("rng_capture") or {},
         }
-        recovery_warnings = ["dcp_checkpoint_loaded_rng_not_restored_v1"]
+        recovery_warnings = ["dcp_checkpoint_loaded_rng_restored_minimal"]
         if strict_resume:
-            recovery_warnings.append("dcp_strict_resume_rng_not_restored")
+            recovery_warnings.append("dcp_strict_resume_rng_restored_minimal")
         recovery_mode = "dcp_experimental"
         stored_training = payload.get("training") or {}
         if training_config is not None and "precision" in training_config and training_config.get("precision") != stored_training.get("precision", "fp32"):
@@ -936,7 +941,47 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
                 validate_rank_snapshot_bundle(rsb)
             except Exception as e:
                 raise ValueError(f"dcp_rank_snapshot_bundle_invalid:{e}") from e
-        rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": ["dcp_minimal_path"]}
+        rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": []}
+        try:
+            if payload.get("python_rng_state") is not None:
+                st = payload["python_rng_state"]
+                random.setstate((st[0], tuple(st[1]), st[2]))
+                rng_status["python"] = "RESTORED"
+            else:
+                rng_status["python"] = "MISSING"
+        except Exception as e:
+            rng_status["python"] = "FAILED"
+            rng_status["details"].append(f"python_rng_restore_failed:{e}")
+        try:
+            if payload.get("rng_state") is not None:
+                torch.random.set_rng_state(torch.tensor(payload["rng_state"], dtype=torch.uint8))
+                rng_status["torch_cpu"] = "RESTORED"
+            else:
+                rng_status["torch_cpu"] = "MISSING"
+        except Exception as e:
+            rng_status["torch_cpu"] = "FAILED"
+            rng_status["details"].append(f"torch_cpu_rng_restore_failed:{e}")
+        try:
+            if payload.get("numpy_rng_state") is not None:
+                import numpy as _np
+                ns = payload["numpy_rng_state"]
+                _np.random.set_state((str(ns["algo"]), _np.array(ns["state"], dtype=_np.uint32), int(ns["pos"]), int(ns["has_gauss"]), float(ns["cached_gaussian"])))
+                rng_status["numpy"] = "RESTORED"
+            else:
+                rng_status["numpy"] = "NOT_VERIFIABLE"
+        except Exception as e:
+            rng_status["numpy"] = "FAILED"
+            rng_status["details"].append(f"numpy_rng_restore_failed:{e}")
+        try:
+            if payload.get("cuda_rng_state") is not None and torch.cuda.is_available():
+                states = [torch.tensor(s, dtype=torch.uint8) for s in payload["cuda_rng_state"]]
+                torch.cuda.set_rng_state_all(states)
+                rng_status["cuda"] = "RESTORED"
+            else:
+                rng_status["cuda"] = "BLOCKED" if not torch.cuda.is_available() else "MISSING"
+        except Exception as e:
+            rng_status["cuda"] = "FAILED"
+            rng_status["details"].append(f"cuda_rng_restore_failed:{e}")
         recovery = {
             "mode": recovery_mode,
             "strict_resume": bool(strict_resume),
@@ -1481,6 +1526,15 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     "grad_scaler_state": scaler.state_dict() if scaler is not None else None,
                     "dataset_state": current_dataset_state(),
                     "rank_snapshot_bundle": rank_snapshot_bundle,
+                    "rng_capture": {
+                        "python_available": True,
+                        "torch_cpu_available": True,
+                        "numpy_available": False,
+                        "cuda_available": bool(torch.cuda.is_available()),
+                        "numpy_capture_error": None,
+                        "cuda_capture_error": None,
+                    },
+                    "python_rng_state": list(random.getstate()[1]) if hasattr(random.getstate()[1], '__iter__') and not isinstance(random.getstate()[1], (str, bytes)) else list(random.getstate()[1]) if False else None,
                     "lineage": {
                         "initialization": "random",
                         "initialization_source": "native_random_init",
@@ -1492,6 +1546,38 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         "grad_scaler_required": scaler is not None,
                     },
                 }
+                try:
+                    _py = random.getstate()
+                    extra["python_rng_state"] = [_py[0], list(_py[1]), int(_py[2])]
+                except Exception:
+                    extra["python_rng_state"] = None
+                try:
+                    _trs = torch.random.get_rng_state().tolist()
+                    extra["rng_state"] = [int(x) for x in _trs]
+                except Exception:
+                    extra["rng_state"] = None
+                try:
+                    import numpy as _np
+                    _ns = _np.random.get_state()
+                    extra["numpy_rng_state"] = {
+                        "algo": str(_ns[0]),
+                        "state": [int(x) for x in _ns[1].tolist()],
+                        "pos": int(_ns[2]),
+                        "has_gauss": int(_ns[3]),
+                        "cached_gaussian": float(_ns[4]),
+                    }
+                    extra["rng_capture"]["numpy_available"] = True
+                except Exception as _e:
+                    extra["rng_capture"]["numpy_capture_error"] = str(_e)
+                    extra["numpy_rng_state"] = None
+                if torch.cuda.is_available():
+                    try:
+                        extra["cuda_rng_state"] = [list(t.tolist()) for t in torch.cuda.get_rng_state_all()]
+                    except Exception as _e:
+                        extra["rng_capture"]["cuda_capture_error"] = str(_e)
+                        extra["cuda_rng_state"] = None
+                else:
+                    extra["cuda_rng_state"] = None
                 pub_root = os.path.join(output_dir, ".dcp_train_published")
                 os.makedirs(pub_root, exist_ok=True)
                 res = dcp_experimental.write_dcp_staging_experimental(

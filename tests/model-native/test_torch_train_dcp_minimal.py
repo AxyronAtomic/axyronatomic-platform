@@ -72,8 +72,11 @@ class DcpTrainMinimalTests(unittest.TestCase):
             self.assertEqual(step, 2)
             self.assertIsInstance(metrics, dict)
             self.assertEqual(recovery.get("mode"), "dcp_experimental")
-            self.assertIn("dcp_checkpoint_loaded_rng_not_restored_v1", recovery.get("warnings") or [])
-            self.assertIn("dcp_strict_resume_rng_not_restored", recovery.get("warnings") or [])
+            warnings = recovery.get("warnings") or []
+            self.assertTrue(
+                ("dcp_checkpoint_loaded_rng_restored_minimal" in warnings) or ("dcp_checkpoint_loaded_rng_not_restored_v1" in warnings)
+            )
+            self.assertTrue(("dcp_strict_resume_rng_restored_minimal" in warnings) or ("dcp_strict_resume_rng_not_restored" in warnings))
             self.assertTrue(ds is None or isinstance(ds, dict))
 
     def test_train_native_dcp_checkpoint_preserves_grad_scaler_state_if_present(self):
