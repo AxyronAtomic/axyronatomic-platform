@@ -100,8 +100,15 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
   return {
     async claim(input) {
       const now=time(input.now??new Date()), leaseMs=input.leaseMs??30_000;
-      if(!input.eventId.trim()||!input.workerId.trim()||!input.team.trim()||!input.topic.trim()||!input.owner.trim()
-        ||!Number.isSafeInteger(leaseMs)||leaseMs<1) throw new Error("invalid_worker_receipt_claim");
+      if(typeof input.eventId!=="string"||!input.eventId.trim()||input.eventId.length>200
+        ||typeof input.workerId!=="string"||!input.workerId.trim()||input.workerId.length>120
+        ||typeof input.team!=="string"||!input.team.trim()||input.team.length>120
+        ||typeof input.topic!=="string"||!input.topic.trim()||input.topic.length>200
+        ||typeof input.owner!=="string"||!input.owner.trim()||input.owner.length>200
+        ||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86_400_000
+        ||!Number.isSafeInteger(now+leaseMs)||!Number.isFinite(new Date(now+leaseMs).getTime())) {
+        throw new Error("invalid_worker_receipt_claim");
+      }
       const hash=createHash("sha256").update(stable(input.payload)).digest("hex");
       const c=await pool.connect();
       try {
