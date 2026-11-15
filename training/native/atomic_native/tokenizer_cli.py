@@ -21,7 +21,7 @@ from .compact_manifest import (
 from .corpus import load_manifest, verify_manifest
 from .source_registry import license_conditions, source_registry_report, verify_source_registry
 from .tokenizer import ByteBPETokenizer
-from .tokenizer_v43_incremental import learn_merges_v43
+from .tokenizer_v43_incremental import learn_merges_incremental
 from .source_authorization import operation_gate_status
 
 SIDECAR_FORMAT = "axyron-tokenizer-build-v1"
@@ -269,9 +269,9 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 3276
         raise ValueError("tokenizer_training_gate_blocked:" + ",".join(training_gate.get("blockers", [])))
 
     texts = _train_texts(manifest_path, max_train_bytes=max_train_bytes)
-    # Production path uses the incremental V4.3 learner. V2/V4.1 remain available
-    # as references; validation/test splits are never passed to this iterator.
-    merges = learn_merges_v43(texts, vocab_size=vocab_size, special_tokens=special_tokens)
+    # Only the train split reaches this incremental learner. Validation/test rows
+    # are checked for provenance and isolation, never used to learn merges.
+    merges = learn_merges_incremental(texts, vocab_size=vocab_size, special_tokens=special_tokens)
     tokenizer = ByteBPETokenizer(merges, special_tokens=special_tokens)
     if len(tokenizer.vocab) != vocab_size:
         raise ValueError(f"tokenizer_vocab_size_mismatch:{len(tokenizer.vocab)}!={vocab_size}")
@@ -300,7 +300,7 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 3276
     sidecar = {
         "format": SIDECAR_FORMAT,
         "mode": "PRODUCTION_TRAIN_SPLIT_ONLY",
-        "training_algorithm": "byte_bpe_v4_3_incremental",
+        "training_algorithm": "byte_bpe_incremental",
         "tokenizer_path": str(out),
         "tokenizer_sha256": _sha256_file(str(out)),
         "tokenizer_hash": tokenizer_hash,
