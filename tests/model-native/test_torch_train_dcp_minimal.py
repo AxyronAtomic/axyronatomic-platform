@@ -67,13 +67,13 @@ class DcpTrainMinimalTests(unittest.TestCase):
                 device="cpu",
                 scheduler=sched2,
                 training_config=tc,
-                strict_resume=False,
-                allow_legacy_incomplete=True,
+                strict_resume=True,
             )
             self.assertEqual(step, 2)
             self.assertIsInstance(metrics, dict)
             self.assertEqual(recovery.get("mode"), "dcp_experimental")
             self.assertIn("dcp_checkpoint_loaded_rng_not_restored_v1", recovery.get("warnings") or [])
+            self.assertIn("dcp_strict_resume_rng_not_restored", recovery.get("warnings") or [])
             self.assertTrue(ds is None or isinstance(ds, dict))
 
     def test_train_native_dcp_checkpoint_preserves_grad_scaler_state_if_present(self):
