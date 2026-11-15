@@ -18,6 +18,7 @@ test("PostgreSQL outbox rejects executable and non-JSON payload properties befor
   const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
   await assert.rejects(outbox.publish({ id: "event-cycle", team: "security", topic: "task.created", payload: cyclic }), /invalid_outbox_payload/);
   await assert.rejects(outbox.publish({ id: "event-prototype", team: "security", topic: "task.created", payload: Object.create({ inherited: true }) }), /invalid_outbox_payload/);
+  await assert.rejects(outbox.publish({ id: "event-expanded", team: "security", topic: "task.created", payload: { value: "\\n".repeat(50_000) } }), /invalid_outbox_payload/);
 });
 test("PostgreSQL outbox validates leases and status filters before database access",async()=>{
  const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");
