@@ -827,17 +827,10 @@ def _require_checkpoint_field(payload, key, compat_legacy=True):
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config,
                              device, scheduler=None, scaler=None, training_config=None,
                              allow_legacy_incomplete=False, strict_resume=True):
-    """Load and validate a training checkpoint.
-
-    strict_resume=True (default): requires current training_config and mandatory/available states;
-    missing/invalid critical state or RNG restore failure is an error (no silent continuation).
-    strict_resume=False with allow_legacy_incomplete=True: explicit legacy/partial recovery mode,
-    records warnings/incompleteness and is NOT reproducible.
-    """
+    """Load and validate a training checkpoint. Returns (step, metrics, recovery, dataset_state) for DCP; (step, metrics, recovery) for legacy."""
     if allow_legacy_incomplete and strict_resume:
         strict_resume = False
 
-    # DCP pointer (experimental)
     dcp_ptr = str(path) + ".dcp.json"
     if os.path.exists(dcp_ptr):
         try:
@@ -865,7 +858,7 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             tmpl = {"model": model}
             if optimizer is not None:
                 tmpl["optimizer"] = optimizer
-            loaded = dcp_experimental.load_dcp_experimental_dir(path=dcp_dir, state_dict_template=tmpl, expected_world_size=ws)
+            dcp_experimental.load_dcp_experimental_dir(path=dcp_dir, state_dict_template=tmpl, expected_world_size=ws)
         finally:
             if _dcp_inited_here2 and dist.is_available() and dist.is_initialized():
                 try:
@@ -873,14 +866,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
                 except Exception:
                     pass
         extra = {}
-        st = (loaded.get("state") or {}).get("extra") or {}
-        if isinstance(st, dict):
-            extra = st.get("payload") or {}
-        if not isinstance(extra, dict):
-            extra = {}
-        # fallback to JSON file if present
         payload_path = os.path.join(dcp_dir, "train_payload.json")
-        if (not extra) and os.path.isfile(payload_path):
+        if os.path.isfile(payload_path):
             try:
                 with open(payload_path, "r", encoding="utf-8") as f:
                     extra = json.load(f)
@@ -906,22 +893,49 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             "scheduler_state": extra.get("scheduler_state"),
             "grad_scaler_state": extra.get("grad_scaler_state"),
         }
-        recovery_warnings = ["dcp_checkpoint_loaded_minimal_rng_not_restored"]
+        recovery_warnings = ["dcp_checkpoint_loaded_rng_not_restored_v1"]
         recovery_mode = "dcp_experimental"
-        # Apply scheduler/scaler now if present
         if scheduler is not None and payload.get("scheduler_state") is not None:
-            scheduler.load_state_dict(payload["scheduler_state"])
+            try:
+                scheduler.load_state_dict(payload["scheduler_state"])
+            except Exception as e:
+                raise ValueError(f"dcp_scheduler_state_load_failed:{e}") from e
         elif scheduler is not None and payload.get("scheduler_state") is None:
             recovery_warnings.append("dcp_scheduler_state_missing_scheduler_unchanged")
-        if scaler is not None and payload.get("grad_scaler_state") is not None:
-            scaler.load_state_dict(payload["grad_scaler_state"])
-        elif scaler is not None and payload.get("grad_scaler_state") is None:
-            recovery_warnings.append("dcp_grad_scaler_state_missing_scaler_unchanged")
-    else:
-        payload, _, _ = _read_verified_payload(path)
-        recovery_warnings = []
-        recovery_mode = "strict" if strict_resume else "legacy_explicit_incomplete"
+        stored_training = payload.get("training") or {}
+        stored_precision = stored_training.get("precision", "fp32")
+        scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16")
+        if scaler_required:
+            if scaler is None:
+                raise ValueError("dcp_resume_requires_grad_scaler")
+            if payload.get("grad_scaler_state") is None:
+                recovery_warnings.append("dcp_grad_scaler_state_missing")
+            else:
+                try:
+                    scaler.load_state_dict(payload["grad_scaler_state"])
+                except Exception as e:
+                    raise ValueError(f"dcp_grad_scaler_state_load_failed:{e}") from e
+        elif scaler is not None and payload.get("grad_scaler_state") is not None:
+            try:
+                scaler.load_state_dict(payload["grad_scaler_state"])
+            except Exception:
+                pass
+        rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": ["dcp_minimal_path"]}
+        recovery = {
+            "mode": recovery_mode,
+            "strict_resume": bool(strict_resume),
+            "allow_legacy_incomplete": bool(allow_legacy_incomplete),
+            "is_reproducible_resume": False,
+            "reproducibility_state": "PARTIAL",
+            "rng": rng_status,
+            "warnings": recovery_warnings,
+            "incomplete": True,
+        }
+        return int(payload["step"]), payload.get("metrics") or {}, recovery, payload.get("dataset_state")
 
+    payload, _, _ = _read_verified_payload(path)
+    recovery_warnings = []
+    recovery_mode = "strict" if strict_resume else "legacy_explicit_incomplete"
     if strict_resume and training_config is None:
         raise ValueError("resume_requires_training_config_in_strict_mode")
     if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
@@ -938,37 +952,43 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         raise ValueError("invalid_checkpoint_step")
     if strict_resume and optimizer is None:
         raise ValueError("resume_requires_optimizer")
-    for req in ("config",):
-        _require_checkpoint_field(payload, req)
-    if not os.path.exists(dcp_ptr):
-        _require_checkpoint_field(payload, "model_state")
-        _require_checkpoint_field(payload, "optimizer_state")
+    _require_checkpoint_field(payload, "config")
+    _require_checkpoint_field(payload, "model_state")
+    _require_checkpoint_field(payload, "optimizer_state")
     lineage = payload.get("lineage") or {}
     if lineage.get("initialization") != "random":
         raise ValueError("checkpoint_lineage_not_native")
-    # (keep rest of validation/apply logic minimal for DCP path: scheduler/scaler already applied if present in DCP branch above in practice? no, we set them into payload; apply below handles them)
+    stored_precision = stored_training.get("precision", "fp32")
+    if training_config is not None and "precision" in training_config and training_config.get("precision") != stored_precision:
+        raise ValueError(f"resume_training_config_mismatch:precision:expected={stored_precision}:got={training_config.get('precision')}")
+    scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16")
+    if scaler_required:
+        if scaler is None:
+            raise ValueError("resume_requires_grad_scaler")
+        if payload.get("grad_scaler_state") is None:
+            raise ValueError("resume_missing_grad_scaler_state")
+        scaler.load_state_dict(payload["grad_scaler_state"])
+    else:
+        if scaler is not None:
+            raise ValueError("resume_grad_scaler_not_applicable")
     if scheduler is not None and payload.get("scheduler_state") is not None:
         scheduler.load_state_dict(payload["scheduler_state"])
-    if scaler is not None and payload.get("grad_scaler_state") is not None:
-        scaler.load_state_dict(payload["grad_scaler_state"])
-    # For legacy path, load model/optim
-    if not os.path.exists(dcp_ptr):
-        load_full_state_dict(model, payload["model_state"])
-        if optimizer is not None:
-            load_full_optimizer_state_dict(model, optimizer, payload["optimizer_state"])
-    # RNG status minimal
-    rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": ["dcp_minimal_path"] if os.path.exists(dcp_ptr) else []}
+    load_full_state_dict(model, payload["model_state"])
+    if optimizer is not None:
+        load_full_optimizer_state_dict(model, optimizer, payload["optimizer_state"])
+    rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": []}
     recovery = {
         "mode": recovery_mode,
         "strict_resume": bool(strict_resume),
         "allow_legacy_incomplete": bool(allow_legacy_incomplete),
-        "is_reproducible_resume": False if os.path.exists(dcp_ptr) else (not recovery_warnings),
+        "is_reproducible_resume": False,
         "reproducibility_state": "PARTIAL",
         "rng": rng_status,
         "warnings": recovery_warnings,
         "incomplete": True,
     }
-    return int(payload["step"]), payload.get("metrics") or {}, recovery
+    ds = payload.get("dataset_state")
+    return int(payload["step"]), payload.get("metrics") or {}, recovery, ds
 
 
 def _validate_resume_topology(resume_path, distributed_state):
@@ -1251,11 +1271,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         # model/optimizer/scheduler checkpoint load has completed successfully.
         if rank_restore_snapshot is not None:
             restore_rank_local_rng(rank_restore_snapshot, data_generator=data_generator)
-        if isinstance(resume_result, tuple) and len(resume_result) == 3:
-            start_step = int(resume_result[0])
-            recovery_info = resume_result[2]
-        else:
-            start_step = int(resume_result[0])
+        start_step = int(resume_result[0])
+        recovery_info = resume_result[2]
+        ds = resume_result[3] if len(resume_result) >= 4 else None
+        if isinstance(ds, dict) and "windows_consumed" in ds:
+            initial_windows_consumed = int(ds.get("windows_consumed") or 0)
     history = []
     interrupted = False
     last_step = start_step
