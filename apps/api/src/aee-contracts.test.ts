@@ -157,6 +157,19 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(persistenceBody.available, true);
   assert.equal(persistenceBody.status, "healthy");
   assert.equal(persistenceBody.reason, "sqlite_persistence_query_succeeded");
+
+  const engines = await app.request("/api/aee/engines", { headers: user.headers });
+  assert.equal(engines.status, 200);
+  const enginesBody = await engines.json();
+  assert.equal(enginesBody.ok, true);
+  assert.equal(enginesBody.count, 10);
+
+  const workers = await app.request("/api/aee/workers/catalog", { headers: user.headers });
+  assert.equal(workers.status, 200);
+  const workersBody = await workers.json();
+  assert.equal(workersBody.ok, true);
+  assert.equal(workersBody.count, 30);
+  assert.equal(workersBody.teamCount, 10);
 });
 
 after(async () => {

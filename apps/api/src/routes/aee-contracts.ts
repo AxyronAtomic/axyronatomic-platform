@@ -4,7 +4,7 @@ import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
-import { AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
+import { AEE_ENGINES, AEE_WORKERS, AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
@@ -119,6 +119,23 @@ aeeContracts.get("/summary", async (c) => {
   } catch (error) {
     return unavailableResponse(c, error);
   }
+});
+
+aeeContracts.get("/engines", (c) => c.json({
+  ok: true,
+  count: AEE_ENGINES.length,
+  engines: AEE_ENGINES,
+}));
+
+aeeContracts.get("/workers/catalog", (c) => {
+  const teams = [...new Set(AEE_WORKERS.map((w) => w.team))].sort();
+  return c.json({
+    ok: true,
+    count: AEE_WORKERS.length,
+    teamCount: teams.length,
+    teams,
+    workers: AEE_WORKERS,
+  });
 });
 
 export async function checkAeePersistence(
