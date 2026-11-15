@@ -229,9 +229,8 @@ export class CycleService {
     });
     if (existing) return { cycle: existing.cycle, transition: publicTransition(existing.transition), idempotent: true, output: publicTransition(existing.transition).output };
 
-    // Domain services own their own transactions. Resolve authorization and
-    // evidence before opening the cycle mutation transaction so SQLite cannot
-    // deadlock on a nested transaction.
+    // Read-only preflight determines the transition and checks actor/state.
+    // Authorization is intentionally deferred to the mutation transaction below.
     const preflight = await this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
@@ -302,7 +301,7 @@ export class CycleService {
           );
         }
         if (!definition) throw new CycleError("invalid_transition");
-        if (![ "recovering", "decided" ].includes(cycle.state) && now > cycle.timeoutAt) {
+        if (!["recovering", "decided"].includes(cycle.state) && now > cycle.timeoutAt) {
           return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId,
             withRequestHash({ error: "cycle_timeout", requestedAction: action })!, now);
         }
@@ -356,18 +355,6 @@ export class CycleService {
     const actor = await tx.getActor(actorId);
     if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
     if (cycle.createdBy !== actorId && actor.role !== "admin") throw new CycleError("actor_not_allowed");
-  }
-
-  private async recover(
-    cycle: CycleRecord,
-    actorId: string,
-    stepKey: string,
-    reason: CycleErrorCode,
-    requestedAction: string,
-    output: Record<string, unknown>,
-    now: Date,
-  ): Promise<CycleResult> {
-    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, requestedAction, actorId, output, now));
   }
 
   private async recoverInTransaction(
