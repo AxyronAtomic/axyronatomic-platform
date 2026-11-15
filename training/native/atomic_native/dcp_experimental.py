@@ -13,8 +13,11 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import tempfile
+import time
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
 try:
@@ -24,6 +27,42 @@ except ImportError as exc:  # pragma: no cover
 
 CHECKPOINT_DCP_EXPERIMENTAL_FORMAT = "axyron-dcp-experimental-staging-v1"
 DCP_EXPERIMENTAL_MANIFEST = "dcp_experimental_manifest.json"
+
+
+def _dcp_log_path() -> str | None:
+    return os.environ.get("DCP_S6_INTERNAL_LOG", "") or None
+
+
+def _dcp_mark(op: str, state: str, msg: str = "", **extra: Any) -> None:
+    lp = _dcp_log_path()
+    if not lp:
+        return
+    try:
+        import torch.distributed as dist
+
+        rank = dist.get_rank() if (dist.is_available() and dist.is_initialized()) else -1
+        world = dist.get_world_size() if (dist.is_available() and dist.is_initialized()) else -1
+    except Exception:
+        rank, world = -1, -1
+    rec = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "pid": os.getpid(),
+        "rank": rank,
+        "world": world,
+        "op": op,
+        "state": state,
+        "msg": msg,
+    }
+    for k, v in extra.items():
+        if k not in rec:
+            rec[k] = v
+    try:
+        with open(lp, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, default=str) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+    except Exception as e:
+        print(f"[DCP_MARK_FAIL] {op} {state}: {e}", file=sys.stderr)
 
 
 def _require_torch_dist():
@@ -179,16 +218,43 @@ def load_dcp_experimental_dir(
     Caller must pass the same object structure used conceptually for save (e.g. {"model": model}).
     All ranks must call with the same ``path``.
     """
+    t0 = time.perf_counter()
+    _dcp_mark("DCP_LOAD_FUNCTION_ENTER", "START", path=path)
     _require_torch_dist()
     import torch.distributed as dist
     import torch.distributed.checkpoint as dcp
 
-    manifest = verify_dcp_experimental_dir(path, expected_world_size=expected_world_size)
+    _dcp_mark("DCP_LOAD_VALIDATE_INPUT", "START", path=path, expected_world_size=expected_world_size)
+    apath = os.path.abspath(path)
+    manifest = verify_dcp_experimental_dir(apath, expected_world_size=expected_world_size)
+    _dcp_mark("DCP_LOAD_VALIDATE_COMPLETE", "PASS", manifest_files=len(manifest.get("files") or []))
     if expected_world_size is not None and manifest.get("world_size") != int(expected_world_size):
         raise ValueError("dcp_load_world_size_mismatch")
-    dcp.load(state_dict_template, checkpoint_id=os.path.abspath(path))
-    dist.barrier()
-    return {"ok": True, "path": os.path.abspath(path), "manifest": manifest}
+
+    _dcp_mark("DCP_LOAD_STATE_DICT_PREPARE", "START", keys=list(state_dict_template.keys()))
+    # no mutation here beyond what caller passed; just log intent
+    _dcp_mark("DCP_LOAD_STATE_DICT_READY", "PASS")
+
+    _dcp_mark("DCP_LOAD_CALL_START", "START", checkpoint_id=apath)
+    try:
+        dcp.load(state_dict_template, checkpoint_id=apath)
+    except Exception as e:
+        _dcp_mark("DCP_LOAD_CALL_COMPLETE", "FAIL", err=f"{type(e).__name__}:{e}")
+        raise
+    _dcp_mark("DCP_LOAD_CALL_COMPLETE", "PASS", seconds=round(time.perf_counter() - t0, 4))
+
+    _dcp_mark("DCP_LOAD_POSTPROCESS_START", "START")
+    _dcp_mark("DCP_LOAD_BARRIER_START", "START")
+    try:
+        dist.barrier()
+    except Exception as e:
+        _dcp_mark("DCP_LOAD_BARRIER_COMPLETE", "FAIL", err=f"{type(e).__name__}:{e}")
+        raise
+    _dcp_mark("DCP_LOAD_BARRIER_COMPLETE", "PASS")
+    _dcp_mark("DCP_LOAD_POSTPROCESS_COMPLETE", "PASS")
+
+    _dcp_mark("DCP_LOAD_FUNCTION_EXIT", "PASS", seconds=round(time.perf_counter() - t0, 4))
+    return {"ok": True, "path": apath, "manifest": manifest}
 
 
 def write_dcp_staging_experimental(
