@@ -205,5 +205,42 @@ class RankCheckpointWiringTests(unittest.TestCase):
         self.assertIn("NotImplementedError", guard)
 
 
+    def test_fsdp_full_state_gather_is_cpu_offloaded_and_rank_zero_only(self):
+        distributed_path = ROOT / "training" / "native" / "atomic_native" / "distributed_train.py"
+        distributed_text = distributed_path.read_text(encoding="utf-8")
+        distributed_tree = ast.parse(distributed_text)
+        gather_model = find_function("gather_full_state_dict", distributed_tree)
+        gather_optimizer = find_function("gather_full_optimizer_state_dict", distributed_tree)
+        model_source = ast.get_source_segment(distributed_text, gather_model)
+        optimizer_source = ast.get_source_segment(distributed_text, gather_optimizer)
+        self.assertIn("FullStateDictConfig(offload_to_cpu=True, rank0_only=True)", model_source)
+        self.assertIn("FullStateDictConfig(offload_to_cpu=True, rank0_only=True)", optimizer_source)
+        self.assertIn("FullOptimStateDictConfig(offload_to_cpu=True, rank0_only=True)", optimizer_source)
+        self.assertIn("FSDP.optim_state_dict(model, optimizer)", optimizer_source)
+
+    def test_fsdp_restore_uses_all_rank_full_state_and_optimizer_conversion(self):
+        distributed_path = ROOT / "training" / "native" / "atomic_native" / "distributed_train.py"
+        distributed_text = distributed_path.read_text(encoding="utf-8")
+        distributed_tree = ast.parse(distributed_text)
+        restore_model = find_function("load_full_state_dict", distributed_tree)
+        restore_optimizer = find_function("load_full_optimizer_state_dict", distributed_tree)
+        model_source = ast.get_source_segment(distributed_text, restore_model)
+        optimizer_source = ast.get_source_segment(distributed_text, restore_optimizer)
+        self.assertIn("FullStateDictConfig(offload_to_cpu=True, rank0_only=False)", model_source)
+        self.assertIn("model.load_state_dict(state_dict)", model_source)
+        self.assertIn("FSDP.optim_state_dict_to_load", optimizer_source)
+        self.assertIn("optimizer.load_state_dict(loaded)", optimizer_source)
+        self.assertIn("rank0_only=False", optimizer_source)
+
+    def test_fsdp_model_wrapper_is_not_unwrapped(self):
+        distributed_path = ROOT / "training" / "native" / "atomic_native" / "distributed_train.py"
+        distributed_text = distributed_path.read_text(encoding="utf-8")
+        distributed_tree = ast.parse(distributed_text)
+        unwrap = find_function("unwrap_model", distributed_tree)
+        source = ast.get_source_segment(distributed_text, unwrap)
+        self.assertIn("if _is_fsdp(model)", source)
+        self.assertIn("return model", source)
+
+
 if __name__ == "__main__":
     unittest.main()
