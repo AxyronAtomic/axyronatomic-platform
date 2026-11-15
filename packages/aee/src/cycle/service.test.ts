@@ -478,7 +478,7 @@ test("cycle advance passes the exact mutation transaction to authorization", asy
   let activeTransaction: unknown;
   let authorizationTransaction: unknown;
   const store = {
-    transaction: <T>(work: (tx: Parameters<Parameters<typeof harness.store.transaction>[0]>[0]) => Promise<T>) =>
+    transaction: <T>(work: (tx: any) => Promise<T>) =>
       harness.store.transaction((tx) => {
         activeTransaction = tx;
         return work(tx);
