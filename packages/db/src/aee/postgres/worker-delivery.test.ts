@@ -124,6 +124,34 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       );
       assert.equal((await outbox.list("delivered")).some(event => event.id === replayEventId), true);
 
+      // Expired receipt leases must be reclaimed with a new fencing token.
+      const expiryEventId = randomUUID();
+      await outbox.publish({ id: expiryEventId, team: "security", topic: "scan.completed", payload, now });
+      const [expiryOutbox] = await outbox.claim("delivery-expiry", new Date(now.getTime() + 20), 5_000, 1);
+      assert.ok(expiryOutbox);
+      const firstReceipt = await receipts.claim({
+        eventId: expiryEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-expiry", now: new Date(now.getTime() + 20), leaseMs: 10,
+      });
+      assert.equal(firstReceipt.status, "claimed");
+      if (firstReceipt.status !== "claimed") throw new Error("expected_first_expiring_receipt");
+      const reclaimedReceipt = await receipts.claim({
+        eventId: expiryEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-expiry-reclaimed", now: new Date(now.getTime() + 31), leaseMs: 5_000,
+      });
+      assert.equal(reclaimedReceipt.status, "claimed");
+      if (reclaimedReceipt.status !== "claimed") throw new Error("expected_reclaimed_receipt");
+      assert.ok(reclaimedReceipt.lease.fencingToken > firstReceipt.lease.fencingToken);
+      await assert.rejects(
+        delivery.completeAndAcknowledge(
+          firstReceipt.lease, expiryOutbox.lease, {}, new Date(now.getTime() + 32),
+        ),
+        /stale_or_invalid_worker_receipt_lease/,
+      );
+      await delivery.completeAndAcknowledge(
+        reclaimedReceipt.lease, expiryOutbox.lease, { reclaimed: true }, new Date(now.getTime() + 33),
+      );
+
       const rollbackEventId = randomUUID();
       await outbox.publish({ id: rollbackEventId, team: "security", topic: "scan.completed", payload, now });
       const [rollbackClaim] = await outbox.claim("delivery-test", new Date(now.getTime() + 10), 5_000, 1);
