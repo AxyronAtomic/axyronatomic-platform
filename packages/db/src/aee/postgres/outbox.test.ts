@@ -7,6 +7,7 @@ const url=process.env.TEST_DATABASE_URL||process.env.AXYRON_TEST_DATABASE_URL||"
 const enabled=!!url&&/^postgres(ql)?:\/\//i.test(url);
 if(process.env.CI==="true"&&!enabled)throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 test("outbox migration is loaded exactly once",()=>{const ids=loadCorePgMigrations().map(x=>x.id);assert.equal(ids.filter(x=>x==="0015_aee_worker_outbox").length,1);});
+test("PostgreSQL outbox rejects malformed runtime inputs before database access",async()=>{\n const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");\n await assert.rejects(outbox.publish({id:"event",team:"security",topic:"task.created",payload:[] as any,now}),/invalid_outbox_event/);\n await assert.rejects(outbox.claim({} as any,now),/invalid_outbox_claim/);\n await assert.rejects(outbox.retry({id:"e",owner:"worker",expiresAt:now,fencingToken:1},"bad",now,-1),/invalid_retry_input/);\n});
 test("PostgreSQL outbox claims, acknowledges and rejects stale leases",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
  const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
  const id=randomUUID();const now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"security",topic:"task.completed",payload:{taskId:"task-1"},now});
