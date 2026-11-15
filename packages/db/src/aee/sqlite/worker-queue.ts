@@ -20,6 +20,14 @@ export interface DurableWorkerTaskRecord {
   result: Readonly<Record<string, unknown>> | null;
   lastError: string | null;
 }
+export interface DurableWorkerRecord {
+  id: string;
+  team: AeeWorkerDefinition["team"];
+  definition: AeeWorkerDefinition;
+  status: AeeWorkerStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface SqliteAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): void;
   setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): void;
@@ -29,6 +37,8 @@ export interface SqliteAeeWorkerQueue {
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): void;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): void;
   reapExpired(now?: Date): number;
+  getWorker(workerId: string): DurableWorkerRecord | null;
+  listWorkers(limit?: number): DurableWorkerRecord[];
   getTask(taskId: string): DurableWorkerTaskRecord | null;
   listTasks(status?: DurableWorkerTaskStatus, limit?: number): DurableWorkerTaskRecord[];
 }
@@ -125,6 +135,17 @@ function encode(value: unknown): string {
 function decode<T>(value: unknown): T {
   if (typeof value !== "string") throw new Error("invalid_persisted_json");
   return JSON.parse(value) as T;
+}
+function mapWorker(row: Row): DurableWorkerRecord {
+  const definition = decode<AeeWorkerDefinition>(row.definition_json);
+  return {
+    id: String(row.id),
+    team: String(row.team) as AeeWorkerDefinition["team"],
+    definition,
+    status: String(row.status) as AeeWorkerStatus,
+    createdAt: new Date(Number(row.created_at_ms)),
+    updatedAt: new Date(Number(row.updated_at_ms)),
+  };
 }
 function mapTask(row: Row): DurableWorkerTaskRecord {
   const task = decode<AeeWorkerTask>(row.task_json);
@@ -327,6 +348,16 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     getTask(taskId) {
       const row = sqlite.prepare("SELECT * FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
       return row ? mapTask(row) : null;
+    },
+    getWorker(workerId) {
+      if (typeof workerId !== "string" || !workerId.trim()) return null;
+      const row = sqlite.prepare("SELECT * FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+      return row ? mapWorker(row) : null;
+    },
+    listWorkers(limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const rows = sqlite.prepare("SELECT * FROM aee_workers ORDER BY id LIMIT ?").all(limit) as Row[];
+      return rows.map(mapWorker);
     },
     listTasks(status, limit = 100) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");

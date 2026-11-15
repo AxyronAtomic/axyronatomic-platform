@@ -117,6 +117,16 @@ function decode<T>(value: unknown): T {
   if (value && typeof value === "object") return value as T;
   throw new Error("invalid_persisted_json");
 }
+function mapWorker(row: Row): DurableWorkerRecord {
+  return {
+    id: String(row.id),
+    team: String(row.team) as AeeWorkerDefinition["team"],
+    definition: decode<AeeWorkerDefinition>(row.definition_json),
+    status: String(row.status) as AeeWorkerStatus,
+    createdAt: new Date(Number(row.created_at_ms)),
+    updatedAt: new Date(Number(row.updated_at_ms)),
+  };
+}
 function mapTask(row: Row): DurableWorkerTaskRecord {
   const task = decode<AeeWorkerTask>(row.task_json);
   task.createdAt = new Date(task.createdAt);
@@ -134,6 +144,14 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
     lastError: row.last_error == null ? null : String(row.last_error),
   };
 }
+export interface DurableWorkerRecord {
+  id: string;
+  team: AeeWorkerDefinition["team"];
+  definition: AeeWorkerDefinition;
+  status: AeeWorkerStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface PostgresAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
   registerWorkers(definitions: readonly AeeWorkerDefinition[], status?: AeeWorkerStatus, now?: Date): Promise<void>;
@@ -144,6 +162,8 @@ export interface PostgresAeeWorkerQueue {
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
   reapExpired(now?: Date): Promise<number>;
+  getWorker(workerId: string): Promise<DurableWorkerRecord | null>;
+  listWorkers(limit?: number): Promise<DurableWorkerRecord[]>;
   getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
   listTasks(status?: DurableWorkerTaskStatus, limit?: number): Promise<DurableWorkerTaskRecord[]>;
 }
@@ -419,6 +439,16 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       } finally {
         client.release();
       }
+    },
+    async getWorker(workerId) {
+      if (typeof workerId !== "string" || !workerId.trim()) return null;
+      const r = await pool.query("SELECT * FROM aee_workers WHERE id=$1", [workerId]);
+      return r.rows[0] ? mapWorker(r.rows[0] as Row) : null;
+    },
+    async listWorkers(limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const r = await pool.query("SELECT * FROM aee_workers ORDER BY id LIMIT $1", [limit]);
+      return (r.rows as Row[]).map(mapWorker);
     },
     async getTask(taskId) {
       const r = await pool.query("SELECT * FROM aee_worker_tasks WHERE id=$1", [taskId]);

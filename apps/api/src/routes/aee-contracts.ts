@@ -5,6 +5,8 @@ import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
 import { AEE_ENGINES, AEE_WORKERS, AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
+import { createPostgresAeeWorkerQueue, createSqliteAeeWorkerQueue } from "@axyron/db";
+import { state, getPg } from "../lib/state.ts";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
@@ -136,6 +138,91 @@ aeeContracts.get("/workers/catalog", (c) => {
     teams,
     workers: AEE_WORKERS,
   });
+});
+
+
+function getWorkerQueue() {
+  if (isPostgresRuntime()) return createPostgresAeeWorkerQueue(getPg());
+  return createSqliteAeeWorkerQueue(state.sqlite);
+}
+
+function sanitizeTask(record: any) {
+  return {
+    id: record?.task?.id,
+    type: record?.task?.type,
+    status: record?.status,
+    attempts: record?.attempts,
+    maxAttempts: record?.maxAttempts,
+    workerId: record?.assignment?.workerId ?? null,
+    leaseExpiresAt: record?.assignment?.leaseExpiresAt ? new Date(record.assignment.leaseExpiresAt).toISOString() : null,
+    fencingToken: record?.assignment?.fencingToken ?? null,
+    lastError: record?.lastError ?? null,
+    createdAt: record?.task?.createdAt ? new Date(record.task.createdAt).toISOString() : null,
+    deadlineAt: record?.task?.deadlineAt ? new Date(record.task.deadlineAt).toISOString() : null,
+  };
+}
+
+function sanitizeWorker(record: any) {
+  return {
+    id: record?.id,
+    team: record?.team,
+    status: record?.status,
+    name: record?.definition?.name ?? null,
+    specialty: record?.definition?.specialty ?? null,
+    risk: record?.definition?.risk ?? null,
+    capabilities: record?.definition?.capabilities ?? [],
+    createdAt: record?.createdAt ? new Date(record.createdAt).toISOString() : null,
+    updatedAt: record?.updatedAt ? new Date(record.updatedAt).toISOString() : null,
+  };
+}
+
+
+aeeContracts.get("/workers", async (c) => {
+  try {
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const queue = getWorkerQueue();
+    const workers = await Promise.resolve(queue.listWorkers(limit));
+    return c.json({ ok: true, count: workers.length, workers: workers.map(sanitizeWorker) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+  }
+});
+
+aeeContracts.get("/workers/tasks", async (c) => {
+  try {
+    const status = c.req.query("status");
+    const allowed = ["queued", "leased", "completed", "dead_letter"] as const;
+    if (status !== undefined && !allowed.includes(status as any)) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const queue = getWorkerQueue();
+    const tasks = await Promise.resolve(queue.listTasks(status as any, limit));
+    return c.json({ ok: true, count: tasks.length, tasks: tasks.map(sanitizeTask) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+  }
+});
+
+aeeContracts.get("/workers/tasks/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    if (!id || id.length > 200) return c.json({ ok: false, error: "invalid_request" }, 400);
+    const queue = getWorkerQueue();
+    const task = await Promise.resolve(queue.getTask(id));
+    if (!task) return c.json({ ok: false, error: "task_not_found" }, 404);
+    return c.json({ ok: true, task: sanitizeTask(task) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+  }
 });
 
 export async function checkAeePersistence(
