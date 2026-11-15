@@ -86,7 +86,17 @@ function stable(value: unknown): string {
   }
   return encoded;
 }
-function encode(value: unknown): string { const v=JSON.stringify(value); if(v===undefined) throw new Error("invalid_worker_receipt_result"); return v; }
+/** Serialize result data without executing getters or user-defined toJSON hooks. */
+function encode(value: unknown): string {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("invalid_worker_receipt_result");
+  }
+  try {
+    return stable(value);
+  } catch {
+    throw new Error("invalid_worker_receipt_result");
+  }
+}
 /** Durable per-event/per-worker idempotency receipt. Handlers must still make external effects idempotent. */
 export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerReceipts {
   const time=(d:Date)=>{const n=d.getTime();if(!Number.isSafeInteger(n))throw new Error("invalid_worker_receipt_time");return n;};
