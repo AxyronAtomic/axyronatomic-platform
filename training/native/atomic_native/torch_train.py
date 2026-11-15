@@ -929,7 +929,6 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
                     raise ValueError(f"dcp_grad_scaler_state_load_failed:{e}") from e
         elif scaler is not None:
             raise ValueError("resume_grad_scaler_not_applicable")
-        # validate rank snapshot bundle if present
         rsb = payload.get("rank_snapshot_bundle")
         if rsb is not None:
             try:
