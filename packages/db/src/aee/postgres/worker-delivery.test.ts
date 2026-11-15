@@ -12,6 +12,57 @@ const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_UR
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
+test("worker delivery rejects malformed leases and executable results before database access", async () => {
+  let connected = false;
+  let getterInvoked = false;
+  let toJsonInvoked = false;
+  const pool = {
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never;
+  const delivery = createPostgresAeeWorkerDeliveryCoordinator(pool);
+  const now = new Date("2034-01-01T00:00:00.000Z");
+  const receipt = {
+    eventId: "event-1", workerId: "worker-1", owner: "consumer-1",
+    expiresAt: now, fencingToken: 1,
+  };
+  const outbox = { id: "event-1", owner: "consumer-1", expiresAt: now, fencingToken: 1 };
+
+  const accessorResult = Object.defineProperty({}, "secret", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, outbox, accessorResult),
+    /invalid_worker_receipt_result/,
+  );
+  assert.equal(getterInvoked, false);
+
+  const toJsonResult = {
+    toJSON() { toJsonInvoked = true; return { accepted: true }; },
+  };
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, outbox, toJsonResult),
+    /invalid_worker_receipt_result/,
+  );
+  assert.equal(toJsonInvoked, false);
+
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, { ...outbox, fencingToken: 0 }),
+    /invalid_outbox_lease/,
+  );
+  await assert.rejects(
+    delivery.completeAndAcknowledge({ ...receipt, workerId: "" }, outbox),
+    /invalid_worker_receipt_lease/,
+  );
+  await assert.rejects(
+    delivery.acknowledgeCompletedAndAcknowledge(
+      { eventId: "event-1", workerId: "worker-1" },
+      { ...outbox, expiresAt: "not-a-date" as never },
+    ),
+    /invalid_outbox_lease/,
+  );
+  assert.equal(connected, false);
+});
+
 test("worker delivery commits receipt completion and outbox acknowledgement atomically",
   { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
     const pool = await createIsolatedPgPool(url);
