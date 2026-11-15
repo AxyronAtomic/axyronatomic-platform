@@ -220,18 +220,35 @@ class CausalSelfAttention(nn.Module):
             y = _manual_attention(q, k, v, manual_mask, self.dropout if self.training else 0.0)
         else:
             self.last_kernel = "sdpa_dispatch"
-            k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
             kwargs = {}
             if attn_mask is not None:
                 kwargs["attn_mask"] = attn_mask
             elif is_causal:
                 kwargs["is_causal"] = True
+            dropout_p = self.dropout if self.training else 0.0
             with _sdpa_context(self.attention_backend):
-                y = F.scaled_dot_product_attention(
-                    q, k_expanded, v_expanded,
-                    dropout_p=self.dropout if self.training else 0.0,
-                    **kwargs,
-                )
+                if self.n_kv_heads == self.n_heads:
+                    y = F.scaled_dot_product_attention(
+                        q, k, v, dropout_p=dropout_p, **kwargs,
+                    )
+                else:
+                    # Prefer native grouped-query attention to avoid materializing
+                    # repeated K/V heads. Older PyTorch versions may not accept
+                    # enable_gqa; only that API-compatibility failure triggers the
+                    # expanded-head fallback.
+                    try:
+                        y = F.scaled_dot_product_attention(
+                            q, k, v, dropout_p=dropout_p,
+                            enable_gqa=True, **kwargs,
+                        )
+                    except TypeError as exc:
+                        if "enable_gqa" not in str(exc):
+                            raise
+                        k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
+                        y = F.scaled_dot_product_attention(
+                            q, k_expanded, v_expanded,
+                            dropout_p=dropout_p, **kwargs,
+                        )
         y = y.transpose(1, 2).contiguous().view(batch, length, width)
         return self.proj(y), present
 
