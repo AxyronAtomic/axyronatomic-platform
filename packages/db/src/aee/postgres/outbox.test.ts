@@ -8,6 +8,17 @@ const enabled=!!url&&/^postgres(ql)?:\/\//i.test(url);
 if(process.env.CI==="true"&&!enabled)throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 test("outbox migration is loaded exactly once",()=>{const ids=loadCorePgMigrations().map(x=>x.id);assert.equal(ids.filter(x=>x==="0015_aee_worker_outbox").length,1);});
 test("PostgreSQL outbox rejects malformed runtime inputs before database access",async()=>{\n const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");\n await assert.rejects(outbox.publish({id:"event",team:"security",topic:"task.created",payload:[] as any,now}),/invalid_outbox_event/);\n await assert.rejects(outbox.claim({} as any,now),/invalid_outbox_claim/);\n await assert.rejects(outbox.retry({id:"e",owner:"worker",expiresAt:now,fencingToken:1},"bad",now,-1),/invalid_retry_input/);\n})
+test("PostgreSQL outbox rejects executable and non-JSON payload properties before database access", async () => {
+  let getterCalls = 0;
+  const pool = { query: async () => { throw new Error("database_must_not_be_called"); } } as any;
+  const outbox = createPostgresAeeOutbox(pool);
+  const accessorPayload = Object.defineProperty({}, "secret", { enumerable: true, get() { getterCalls += 1; return "executed"; } });
+  await assert.rejects(outbox.publish({ id: "event-accessor", team: "security", topic: "task.created", payload: accessorPayload }), /invalid_outbox_payload/);
+  assert.equal(getterCalls, 0);
+  const cyclic: Record<string, unknown> = {}; cyclic.self = cyclic;
+  await assert.rejects(outbox.publish({ id: "event-cycle", team: "security", topic: "task.created", payload: cyclic }), /invalid_outbox_payload/);
+  await assert.rejects(outbox.publish({ id: "event-prototype", team: "security", topic: "task.created", payload: Object.create({ inherited: true }) }), /invalid_outbox_payload/);
+});
 test("PostgreSQL outbox validates leases and status filters before database access",async()=>{
  const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");
  await assert.rejects(outbox.acknowledge({id:"",owner:"worker",expiresAt:now,fencingToken:1},now),/invalid_outbox_lease/);
