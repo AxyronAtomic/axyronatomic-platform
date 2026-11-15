@@ -895,6 +895,8 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             "critical_state": extra.get("critical_state") or {},
         }
         recovery_warnings = ["dcp_checkpoint_loaded_rng_not_restored_v1"]
+        if strict_resume:
+            recovery_warnings.append("dcp_strict_resume_rng_not_restored")
         recovery_mode = "dcp_experimental"
         stored_training = payload.get("training") or {}
         if training_config is not None and "precision" in training_config and training_config.get("precision") != stored_training.get("precision", "fp32"):
