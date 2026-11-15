@@ -471,6 +471,45 @@ test("finalize evidence preconditions do not consume one-time authorization", as
   assert.equal((await service.get(cycle.id)).cycle.state, "decided");
 });
 
+test("cycle advance passes the exact mutation transaction to authorization", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let activeTransaction: unknown;
+  let authorizationTransaction: unknown;
+  const store = {
+    transaction: <T>(work: (tx: Parameters<Parameters<typeof harness.store.transaction>[0]>[0]) => Promise<T>) =>
+      harness.store.transaction((tx) => {
+        activeTransaction = tx;
+        return work(tx);
+      }),
+  };
+  const service = new CycleService(store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (tx: unknown, input: { requestId: string }) => {
+        authorizationTransaction = tx;
+        return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await service.create({
+    actorId: admin,
+    idempotencyKey: "cycle-same-transaction-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  await advance(service, {
+    cycleId: cycle.id,
+    actorId: admin,
+    action: "start_research",
+    stepKey: "step-same-transaction-01",
+  });
+  assert.ok(authorizationTransaction);
+  assert.equal(authorizationTransaction, activeTransaction);
+});
+
 test("cycle advance rolls back authorization-side writes when the transition fails", async () => {
   const harness = createGovernanceHarness();
   harnesses.push(harness);
