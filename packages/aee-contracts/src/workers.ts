@@ -66,10 +66,15 @@ export function evaluateAeeWorkerAssignment(input: {
 }): AeeWorkerDispatchDecision {
   const { worker, status, task, now, leaseExpiresAt } = input;
   if (status !== "enabled") return { allowed: false, reason: "worker_not_enabled" };
-  if (RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
+  // TypeScript types do not protect this policy boundary from persisted or
+  // externally supplied runtime data. Unknown risk labels must fail closed.
+  if (!Object.hasOwn(RISK_RANK, task.risk) || !Object.hasOwn(RISK_RANK, worker.risk)
+    || RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
     return { allowed: false, reason: "risk_escalation" };
   }
-  if (task.requiredCapabilities.some((capability) => !worker.capabilities.includes(capability))) {
+  if (!Array.isArray(task.requiredCapabilities) || !Array.isArray(worker.capabilities)
+    || task.requiredCapabilities.some((capability) => typeof capability !== "string"
+      || !worker.capabilities.includes(capability))) {
     return { allowed: false, reason: "missing_capability" };
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())
