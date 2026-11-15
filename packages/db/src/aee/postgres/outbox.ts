@@ -30,6 +30,13 @@ export interface PostgresAeeOutbox {
 /** Durable PostgreSQL outbox. Consumers perform delivery only after claiming a fenced lease. */
 export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
   const timestamp=(d:Date)=>{const n=d.getTime();if(!Number.isSafeInteger(n))throw new Error("invalid_outbox_time");return n;};
+  function assertLease(lease:AeeOutboxLease):void {
+    if(!lease||typeof lease!=="object"||typeof lease.id!=="string"||!lease.id.trim()||lease.id.length>200
+      ||typeof lease.owner!=="string"||!lease.owner.trim()||lease.owner.length>200
+      ||!(lease.expiresAt instanceof Date)||!Number.isSafeInteger(lease.expiresAt.getTime())
+      ||!Number.isSafeInteger(lease.fencingToken)||lease.fencingToken<1)
+      throw new Error("invalid_outbox_lease");
+  }
   async function lockLease(client: {query:Pool["query"]}, lease:AeeOutboxLease, now:number) {
     const r=await client.query("SELECT status,lease_owner,lease_expires_at_ms,fencing_token FROM aee_worker_outbox WHERE id=$1 FOR UPDATE",[lease.id]);
     const x=r.rows[0] as Row|undefined;
@@ -59,11 +66,11 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
         await c.query("COMMIT");return claimed;
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
     },
-    async acknowledge(lease,now=new Date()) {const n=timestamp(now),c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
+    async acknowledge(lease,now=new Date()) {assertLease(lease);const n=timestamp(now),c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
       const r=await c.query("UPDATE aee_worker_outbox SET status='delivered',lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1 WHERE id=$2 AND status='leased' AND fencing_token=$3",[n,lease.id,lease.fencingToken]);
       if(r.rowCount!==1)throw new Error("stale_or_invalid_outbox_lease");await c.query("COMMIT");
       }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}},
-    async retry(lease,error,now=new Date(),delayMs=1000) {const n=timestamp(now);if(typeof error!=="string"||!Number.isSafeInteger(delayMs)||delayMs<0||delayMs>86400000)throw new Error("invalid_retry_input");const c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
+    async retry(lease,error,now=new Date(),delayMs=1000) {assertLease(lease);const n=timestamp(now);if(typeof error!=="string"||error.length>10000||!Number.isSafeInteger(delayMs)||delayMs<0||delayMs>86400000||!Number.isSafeInteger(n+delayMs))throw new Error("invalid_retry_input");const c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
       const r=await c.query(`UPDATE aee_worker_outbox SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'pending' END,
         available_at_ms=$1,last_error=$2,lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$3
         WHERE id=$4 AND status='leased' AND fencing_token=$5`,[n+delayMs,error.slice(0,2000),n,lease.id,lease.fencingToken]);
@@ -72,7 +79,7 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
     async reapExpired(now=new Date()) {const n=timestamp(now);const r=await pool.query(`UPDATE aee_worker_outbox SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'pending' END,
       available_at_ms=$1,last_error='lease_expired',lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
       WHERE status='leased' AND lease_expires_at_ms<=$1`,[n]);return r.rowCount??0;},
-    async list(status,limit=100) {if(!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("invalid_outbox_limit");
+    async list(status,limit=100) {if((status!==undefined&&!["pending","leased","delivered","dead_letter"].includes(status))||!Number.isSafeInteger(limit)||limit<1||limit>500)throw new Error("invalid_outbox_limit");
       const r=status===undefined?await pool.query("SELECT * FROM aee_worker_outbox ORDER BY created_at_ms,id LIMIT $1",[limit]):
         await pool.query("SELECT * FROM aee_worker_outbox WHERE status=$1 ORDER BY created_at_ms,id LIMIT $2",[status,limit]);
       return (r.rows as Row[]).map(map);}
