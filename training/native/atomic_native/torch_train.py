@@ -42,7 +42,6 @@ from .distributed_train import (
     DistributedConfig,
     init_process_group,
     wrap_model,
-    unwrap_model,
     load_full_state_dict,
     load_full_optimizer_state_dict,
     gather_full_state_dict,
