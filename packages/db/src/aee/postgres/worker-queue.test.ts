@@ -476,3 +476,21 @@ test("PostgreSQL queue rejects lease timestamp overflow before opening a transac
   await assert.rejects(queue.claim(worker.id, nearLimit, 2_000_000), /invalid_lease_ms/);
   assert.equal(connections, 0);
 });
+
+
+test("PostgreSQL persistence boundary rejects coercible non-string risk without invoking it", async () => {
+  let databaseTouched = false;
+  const pool = {
+    async query() { databaseTouched = true; return { rows: [], rowCount: 1 }; },
+    async connect() { databaseTouched = true; throw new Error("database_should_not_be_touched"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  let invoked = false;
+  const hostileRisk = { toString() { invoked = true; return "read_only"; } };
+  await assert.rejects(
+    queue.registerWorker({ ...worker, id: "hostile-risk-worker", risk: hostileRisk } as never, "registered", now),
+    /invalid_worker_definition/,
+  );
+  assert.equal(invoked, false);
+  assert.equal(databaseTouched, false);
+});
