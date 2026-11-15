@@ -43,7 +43,7 @@ function snapshotPayload(value: unknown): Readonly<Record<string, unknown>> {
   try { if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid_outbox_payload'); const copy = visit(value, 0) as Record<string, unknown>; if (bytes > MAX_PAYLOAD_BYTES) throw new Error('invalid_outbox_payload'); return copy; }
   catch { throw new Error('invalid_outbox_payload'); }
 }
-function json(value: Readonly<Record<string, unknown>>): string { const serialized = JSON.stringify(value); if (serialized === undefined) throw new Error('invalid_outbox_payload'); return serialized; }
+function json(value: Readonly<Record<string, unknown>>): string { const serialized = JSON.stringify(value); if (serialized === undefined || serialized.length * 3 > MAX_PAYLOAD_BYTES) throw new Error('invalid_outbox_payload'); return serialized; }
 function map(row: Row): AeeOutboxEvent {
   const payload = typeof row.payload_json === "string" ? JSON.parse(row.payload_json) : row.payload_json;
   return { id:String(row.id),team:String(row.team),topic:String(row.topic),payload:payload as Record<string,unknown>,
