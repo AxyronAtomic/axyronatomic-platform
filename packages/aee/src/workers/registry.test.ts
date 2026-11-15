@@ -1,11 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AEE_WORKERS, getAeeWorker } from "./registry.ts";
+import { AEE_WORKER_TEAMS } from "@axyron/aee-contracts";
 
-test("registers exactly 30 unique worker roles across six teams", () => {
+test("registers exactly 30 unique worker roles across the ten canonical teams", () => {
   assert.equal(AEE_WORKERS.length, 30);
   assert.equal(new Set(AEE_WORKERS.map((worker) => worker.id)).size, 30);
-  assert.equal(new Set(AEE_WORKERS.map((worker) => worker.team)).size, 6);
+  assert.deepEqual([...new Set(AEE_WORKERS.map((worker) => worker.team))].sort(), [...AEE_WORKER_TEAMS].sort());
+  const counts = Object.fromEntries(AEE_WORKER_TEAMS.map((team) => [
+    team, AEE_WORKERS.filter((worker) => worker.team === team).length,
+  ]));
+  assert.deepEqual(counts, {
+    coordination_central_intelligence: 3,
+    memory_knowledge: 3,
+    research: 3,
+    autonomous_learning: 4,
+    model_training: 3,
+    experimentation: 3,
+    evaluation: 3,
+    evolution_optimization: 3,
+    cybersecurity: 3,
+    recovery_audit: 2,
+  });
 });
 
 test("every worker has an explicit least-privilege profile", () => {
@@ -19,6 +35,7 @@ test("every worker has an explicit least-privilege profile", () => {
 });
 
 test("worker lookup does not synthesize unknown roles", () => {
-  assert.equal(getAeeWorker("worker-01")?.name, "Core Coordinator");
+  assert.equal(getAeeWorker("worker-01")?.name, "Task Planner");
+  assert.equal(getAeeWorker("worker-30")?.name, "Independent Auditor");
   assert.equal(getAeeWorker("worker-31"), null);
 });
