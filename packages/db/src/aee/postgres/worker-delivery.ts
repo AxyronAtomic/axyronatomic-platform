@@ -118,7 +118,9 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
     async acknowledgeCompletedAndAcknowledge(receipt, outbox, now = new Date()) {
       assertOutboxLease(outbox);
       if (!receipt || typeof receipt.eventId !== "string" || !receipt.eventId.trim()
-        || typeof receipt.workerId !== "string" || !receipt.workerId.trim()) {
+        || receipt.eventId.length > 200
+        || typeof receipt.workerId !== "string" || !receipt.workerId.trim()
+        || receipt.workerId.length > 120) {
         throw new Error("invalid_worker_receipt_identity");
       }
       const current = timestamp(now);
