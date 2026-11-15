@@ -51,6 +51,32 @@ test("worker receipt payload canonicalization rejects accessors and unsafe JSON 
   assert.equal(connected, false);
 });
 
+test("worker receipt completion rejects executable result properties before database access", async () => {
+  let getterInvoked = false;
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const lease = {
+    eventId: "event-1", workerId: "worker-1", owner: "consumer-1",
+    expiresAt: now, fencingToken: 1,
+  };
+  const accessorResult = Object.defineProperty({}, "value", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(receipts.complete(lease, accessorResult), /invalid_worker_receipt_result/);
+  assert.equal(getterInvoked, false);
+  assert.equal(connected, false);
+
+  let toJsonInvoked = false;
+  const toJsonResult = {
+    toJSON() { toJsonInvoked = true; return { accepted: true }; },
+  };
+  await assert.rejects(receipts.complete(lease, toJsonResult), /invalid_worker_receipt_result/);
+  assert.equal(toJsonInvoked, false);
+  assert.equal(connected, false);
+});
+
 test("worker receipt claim rejects malformed identities and out-of-range leases before database access", async () => {
   let connected = false;
   const receipts = createPostgresAeeWorkerReceipts({
