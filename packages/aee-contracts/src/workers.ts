@@ -72,10 +72,16 @@ export function evaluateAeeWorkerAssignment(input: {
     || RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
     return { allowed: false, reason: "risk_escalation" };
   }
-  if (!Array.isArray(task.requiredCapabilities) || !Array.isArray(worker.capabilities)
-    || task.requiredCapabilities.some((capability) => typeof capability !== "string"
-      || !worker.capabilities.includes(capability))) {
+  if (!worker || typeof worker.id !== "string" || !worker.id.trim()
+    || !task || !Array.isArray(task.requiredCapabilities)
+    || !Array.isArray(worker.capabilities)) {
     return { allowed: false, reason: "missing_capability" };
+  }
+  // Iterate rather than using Array#some: sparse arrays skip holes in callbacks.
+  for (const capability of task.requiredCapabilities) {
+    if (typeof capability !== "string" || !worker.capabilities.includes(capability)) {
+      return { allowed: false, reason: "missing_capability" };
+    }
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())
     || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
