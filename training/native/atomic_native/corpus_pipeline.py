@@ -29,6 +29,7 @@ from .compact_manifest import (
 from .config import sha256_text, stable_json
 from .corpus import normalize_text, validate_corpus_metadata
 from .cross_split_audit import DataPipelineConfig, jaccard
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .source_adapters import SourceSpec, adapt_source, source_snapshot_hash
 from .source_authorization import operation_gate_status
 from .storage import ArtifactStorage
@@ -488,7 +489,7 @@ def run_corpus_pipeline(*, sources: list[SourceSpec], output_dir: str, config: P
             "sources": source_reports,
             "canonical_config_path": canonical_config_path,
         },
-        "tokenizer": tokenizer_config or {"train_split_only": True, "vocab_size": 8192},
+        "tokenizer": tokenizer_config or {"train_split_only": True, "vocab_size": CANONICAL_TOKENIZER_VOCAB_SIZE},
         "splits": {
             name: {
                 "path": f"splits/{name}.jsonl",

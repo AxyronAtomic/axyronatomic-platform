@@ -21,12 +21,12 @@
     {"step": 7, "name": "deduplicate", "action": "Deduplicate by normalized content hash/id within and across approved sources as configured; record dedup report", "gate": "dedup report"},
     {"step": 8, "name": "split_train_validation_test", "action": "Create deterministic train/validation/test splits (seeded, reproducible); keep official eval/test-only sets (e.g. GSM8K test) isolated from train/tokenizer", "gate": "no train/eval leakage"},
     {"step": 9, "name": "generate_reproducible_manifest", "action": "Emit compact corpus manifest with split files, hashes, counts, provenance, license refs, authorization refs, config/version; verify manifest integrity", "gate": "manifest verify PASS + source/authorization gates PASS"},
-    {"step": 10, "name": "build_tokenizer_train_only", "action": "Build ByteBPE vocab 8192 from approved train split only; write tokenizer artifact, SHA-256, and sidecar with manifest hash/provenance/config/version; verify roundtrip and train-only gates", "gate": "tokenizer verify PASS"}
+    {"step": 10, "name": "build_tokenizer_train_only", "action": "Build ByteBPE vocab 32768 from approved train split only; write tokenizer artifact, SHA-256, and sidecar with manifest hash/provenance/config/version; verify roundtrip and train-only gates", "gate": "tokenizer verify PASS"}
   ],
   "tokenizer_definitive_procedure": {
     "status": "PREPARED_NOT_BUILT",
     "algorithm": "ByteBPE",
-    "vocab_size": 8192,
+    "vocab_size": 32768,
     "train_only": true,
     "inputs_allowed": "approved train split records only from authorized, verified corpus manifest",
     "inputs_forbidden": ["validation", "test", "eval-only sets", "non-approved sources", "non-authorized data"],
@@ -36,7 +36,7 @@
       "verifiable_hash": "SHA-256 of tokenizer artifact and sidecar recorded"
     },
     "sidecar_required_fields": ["format", "vocab_size", "trained_on", "train_only", "manifest_path", "manifest_sha256", "source_registry", "authorization_status", "source_ids", "training_documents_used", "validation_used", "test_used", "artifact_sha256", "provenance", "version"],
-    "build_command_template": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <APPROVED_MANIFEST> --out <TOKENIZER_OUT> --vocab-size 8192 --source-registry <APPROVED_REGISTRY> --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+    "build_command_template": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <APPROVED_MANIFEST> --out <TOKENIZER_OUT> --vocab-size 32768 --source-registry <APPROVED_REGISTRY> --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
     "block_reason_now": "no_approved_sources_no_owner_authorization_no_verified_corpus_manifest"
   },
   "blocked_sources_policy": {

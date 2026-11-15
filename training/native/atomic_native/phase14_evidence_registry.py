@@ -17,6 +17,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .phase11_pipeline_preparation import AUTHORIZED_SOURCES, CANONICAL_CONFIG, build_preparation_report
 from .phase13_launch_protocol import (
     GSM8K_TEST_PATH,
@@ -505,22 +506,22 @@ def validate_corpus_tokenizer_evidence(payload: dict[str, Any], root: str | Path
         if payload.get("integrity_verified") is not True:
             blockers.append("executed_build_integrity_not_verified")
 
-    # canonical ByteBPE 8192 train-only
+    # canonical ByteBPE train-only
     tok_algo = payload.get("tokenizer_algorithm")
     tok_vocab = payload.get("tokenizer_vocab_size")
     tok_train_only = payload.get("tokenizer_train_only")
     if stage == "preparation_no_execution":
         if tok_algo not in (None, "ByteBPE"):
             blockers.append("tokenizer_algorithm_not_canonical")
-        if tok_vocab not in (None, 8192):
-            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_vocab not in (None, CANONICAL_TOKENIZER_VOCAB_SIZE):
+            blockers.append("tokenizer_vocab_not_canonical_32768")
         if tok_train_only is False:
             blockers.append("tokenizer_must_be_train_only")
     else:
         if tok_algo != "ByteBPE":
             blockers.append("tokenizer_algorithm_not_canonical_bytebpe")
-        if tok_vocab != 8192:
-            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_vocab != CANONICAL_TOKENIZER_VOCAB_SIZE:
+            blockers.append("tokenizer_vocab_not_canonical_32768")
         if tok_train_only is not True:
             blockers.append("tokenizer_must_be_train_only")
 
@@ -632,7 +633,7 @@ def build_owner_approval_package() -> dict[str, Any]:
     items = [
         ("gpu_acquisition_use", "Adquisición y utilización de GPU (GPU.ai exclusivamente)", "Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados."),
         ("source_incorporation_corpus_build", "Incorporación de fuentes y construcción del corpus", "Construcción autorizada del corpus desde alcances ya autorizados para incorporación (CISA KEV, GSM8K train); GSM8K test aislado."),
-        ("tokenizer_build", "Construcción del tokenizer", "ByteBPE vocab 8192 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test."),
+        ("tokenizer_build", "Construcción del tokenizer", "ByteBPE vocab 32768 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test."),
         ("training_execution", "Ejecución del entrenamiento real", "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, con gates/preflight/hardware real verificados y autorización independiente vigente."),
         ("final_evaluation", "Evaluación final", "Evaluación final autorizada; GSM8K test (1319) utilizable solo aquí si se autoriza explícitamente."),
         ("huggingface_publication", "Publicación en Hugging Face", f"Publicación futura solo en {HF_DESTINATION} con comprobaciones privacidad/integridad/licencia; autorización independiente."),
@@ -712,7 +713,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "real_gpuai_hardware_evidence_measured",
         "real_preflight_measured_cuda_bf16_vram_ram_storage_mnt_vol",
         "authorized_corpus_build_evidence_future",
-        "authorized_tokenizer_build_evidence_future_train_only_bytebpe_8192",
+        "authorized_tokenizer_build_evidence_future_train_only_bytebpe_32768",
         "final_launch_approval_evidence",
         "independent_publication_authorization_evidence_if_applicable",
     ]
@@ -734,7 +735,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "real_preflight": "falta preflight real medido (no simulado)",
         "authorized_corpus_build": "no construido; requiere autorización y ejecución futura autorizada",
         "splits_provenance_validation": "pendiente de build autorizado/verificado",
-        "authorized_tokenizer_build": "no construido; ByteBPE 8192 train-only pendiente",
+        "authorized_tokenizer_build": "no construido; ByteBPE 32768 train-only pendiente",
         "final_launch_approval": "pendiente aprobación final independiente y gates previos",
         "start_first_real_training": "bloqueado hasta cumplimiento total y autorización expresa",
         "passing_with_current_evidence": ["source_snapshots_hashes", "canonical_config_validation"],
@@ -744,7 +745,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "Todas las autorizaciones explícitas, vigentes, no revocadas y no heredadas por operación",
         "Presupuesto aprobado, límite compatible y precio real GPU.ai confirmado",
         "Hardware GPU.ai real medido/confirmado y preflight real PASS (CUDA,BF16,VRAM,RAM,/mnt/vol)",
-        "Corpus y tokenizer construidos y validados solo tras autorización explícita (ByteBPE 8192, train-only, GSM8K test aislado)",
+        "Corpus y tokenizer construidos y validados solo tras autorización explícita (ByteBPE 32768, train-only, GSM8K test aislado)",
         "Aprobación final de lanzamiento independiente, sin fecha fija y con gates completos",
     ]
     return {

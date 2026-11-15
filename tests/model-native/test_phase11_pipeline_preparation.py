@@ -47,7 +47,7 @@ def test_phase11_gsm8k_test_isolated_tokenizer_prepared_not_built_and_no_executi
     report = build_preparation_report(ROOT)
     tok = report['tokenizer']
     assert tok['status'] == 'PREPARED_NOT_BUILT'
-    assert tok['algorithm'] == 'ByteBPE' and tok['vocab_size'] == 8192 and tok['train_only'] is True
+    assert tok['algorithm'] == 'ByteBPE' and tok['vocab_size'] == 32768 and tok['train_only'] is True
     assert tok['gsm8k_test_1319_excluded_from_tokenizer'] is True
     assert tok['test_excluded'] is True and tok['validation_excluded_from_build'] is True
 
@@ -79,13 +79,13 @@ def test_phase11_canonical_config_and_exclusions_unchanged():
     arch = cfg['architecture']['config']
     assert cfg['architecture']['preset_reference'] == 'first_training_moe'
     assert (arch['n_layers'], arch['d_model'], arch['n_heads'], arch['n_kv_heads'], arch['d_ff']) == (12, 512, 8, 4, 1024)
-    assert (arch['vocab_size'], arch['context_length'], arch['max_context_length']) == (8192, 512, 8192)
+    assert (arch['vocab_size'], arch['context_length'], arch['max_context_length']) == (32768, 512, 8192)
     assert (arch['n_routed_experts'], arch['n_shared_experts'], arch['n_activated_experts']) == (4, 1, 2)
     assert arch['mlp_type'] == 'swiglu' and arch['norm_type'] == 'rmsnorm' and arch['position_encoding'] == 'rope'
     assert cfg['training']['precision'] == 'bf16'
     report = build_preparation_report(ROOT)
     assert report['canonical_model']['modified'] is False
-    assert report['canonical_model']['key_params']['vocab_size'] == 8192
+    assert report['canonical_model']['key_params']['vocab_size'] == 32768
     excluded = report['excluded_sources']
     assert excluded['python-docs-examples'] == 'DEFER'
     for sid in ['rust-book-official','go-official-docs-examples','github-codeql-query-source','pysecpatch-72k','code-security-vulnerability-dataset','cyberset-code-filtered']:

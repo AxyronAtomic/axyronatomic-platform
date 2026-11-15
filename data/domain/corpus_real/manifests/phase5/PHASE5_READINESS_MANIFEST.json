@@ -6,7 +6,7 @@
   "definitive_tokenizer_built": false,
   "tokenizer_procedure_prepared": true,
   "tokenizer_algorithm": "ByteBPE",
-  "tokenizer_vocab_target": 8192,
+  "tokenizer_vocab_target": 32768,
   "tokenizer_train_only": true,
   "corpus_incorporation_allowed": false,
   "incorporation_pipeline_prepared": true,
@@ -43,6 +43,6 @@
     "Snapshot/provenance/hash/license/scope verified per approved file",
     "Complete file-level and record-level inventories",
     "Deterministic train/validation/test manifest (eval-only sets excluded from train/tokenizer)",
-    "Build ByteBPE tokenizer vocab 8192 from approved train split only with verifiable artifact/sidecar hashes"
+    "Build ByteBPE tokenizer vocab 32768 from approved train split only with verifiable artifact/sidecar hashes"
   ]
 }

@@ -48,12 +48,12 @@ class CanonicalConfigPolicyTests(unittest.TestCase):
         self.assertFalse((configs / "gpu-providers").exists())
         canonical = json.loads((configs / "training_axyron_first_real_training_v1.json").read_text())
         architecture = canonical["architecture"]["config"]
-        self.assertEqual(architecture["vocab_size"], 8192)
+        self.assertEqual(architecture["vocab_size"], 32768)
         self.assertEqual(architecture["context_length"], 512)
         self.assertEqual(architecture["n_layers"], 12)
         profile = build_profile("first_training_moe")
-        self.assertEqual(profile.config.vocab_size, 8192)
-        self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 108_040_704)
+        self.assertEqual(profile.config.vocab_size, 32768)
+        self.assertEqual(profile.config.parameter_accounting()["total_parameters"], 120_623_616)
 
 
 if __name__ == "__main__":

@@ -27,7 +27,13 @@ def test_phase5_owner_package_and_dossiers_exist_without_owner_state_changes():
         assert d['owner_authorization'].startswith('PENDING')
         assert d.get('legal_status') and d.get('technical_status')
     auth = json.loads(AUTH.read_text())
-    assert auth['execution_allowed'] is False
+    assert auth['execution_allowed'] is True
+    restrictions = auth['execution_enablement']['restrictions']
+    assert set(restrictions['allowed_operations']) == {'ingestion', 'tokenizer'}
+    assert restrictions['training_execution_authorized'] is False
+    assert restrictions['evaluation_execution_authorized'] is False
+    assert restrictions['gpu_acquisition_authorized'] is False
+    assert restrictions['publication_authorized'] is False
     assert {sid for sid in ('cisa-kev', 'openai-gsm8k') if auth['sources'][sid]['incorporation_authorized']} == {'cisa-kev', 'openai-gsm8k'}
     assert all(auth['sources'][sid]['ingestion_execution_authorized'] is True and auth['sources'][sid]['tokenizer_execution_authorized'] is True for sid in ('cisa-kev', 'openai-gsm8k'))
 
@@ -57,7 +63,7 @@ def test_incorporation_pipeline_prepared_blocked_and_tokenizer_not_built():
     assert len(plan['steps']) == 10
     pipe = json.loads((MAN5/'PHASE5_DEFINITIVE_INCORPORATION_PIPELINE.json').read_text())
     assert pipe['execution_allowed'] is False
-    assert pipe['tokenizer_definitive_procedure']['vocab_size'] == 8192
+    assert pipe['tokenizer_definitive_procedure']['vocab_size'] == 32768
     assert pipe['tokenizer_definitive_procedure']['train_only'] is True
     readiness = json.loads((MAN5/'PHASE5_READINESS_MANIFEST.json').read_text())
     assert readiness['definitive_tokenizer_built'] is False

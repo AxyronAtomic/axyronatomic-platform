@@ -31,6 +31,7 @@ from .phase14_evidence_registry import (
     validate_hardware_evidence,
     validate_owner_authorization_evidence,
 )
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .phase17_integration import EXPECTED_CANONICAL_CONFIG_SHA256
 from .phase18_execution_contract import (
     EXPECTED_MODEL_IDENTITY,
@@ -106,7 +107,7 @@ AUTHORIZATION_SPECS = [
         "id": "auth_tokenizer_build",
         "evidence_type": "owner_authorization",
         "operation": "tokenizer_build",
-        "purpose": "Autorizar la construcción del tokenizer ByteBPE vocab 8192 exclusivamente con datos de entrenamiento.",
+        "purpose": f"Autorizar la construcción del tokenizer ByteBPE vocab {CANONICAL_TOKENIZER_VOCAB_SIZE} exclusivamente con datos de entrenamiento.",
         "responsible": "Propietario mediante decisión explícita e independiente.",
         "expected_format": "Registro de evidencia F14 (owner_authorization) + evidencia posterior de tokenizer ejecutado/verificado.",
         "required_fields": _COMMON_OWNER_FIELDS,
@@ -116,10 +117,10 @@ AUTHORIZATION_SPECS = [
             "phase13_launch_protocol.validate_operation_authorization",
             "phase14_evidence_registry.validate_corpus_tokenizer_evidence",
         ],
-        "provenance_or_hash": "content_hash SHA-256 de la autorización; SHA-256 del artefacto ByteBPE 8192.",
+        "provenance_or_hash": f"content_hash SHA-256 de la autorización; SHA-256 del artefacto ByteBPE {CANONICAL_TOKENIZER_VOCAB_SIZE}.",
         "valid_when": [
             "Operación exacta tokenizer_build y alcance train-only.",
-            "ByteBPE con vocab_size=8192, gsm8k_test_excluded=true, sin GSM8K test.",
+            f"ByteBPE con vocab_size={CANONICAL_TOKENIZER_VOCAB_SIZE}, gsm8k_test_excluded=true, sin GSM8K test.",
             "Build posterior con hash y procedencia verificables.",
         ],
         "blocked_while_missing": ["construcción del tokenizer", "entrenamiento"],
@@ -408,7 +409,7 @@ OPERATIONAL_SPECS = [
         "id": "op_tokenizer_build_verified",
         "evidence_type": "tokenizer_integrity",
         "operation": "tokenizer_build",
-        "purpose": "Demostrar que el tokenizer ByteBPE 8192 fue construido solo con train y verificado.",
+        "purpose": f"Demostrar que el tokenizer ByteBPE {CANONICAL_TOKENIZER_VOCAB_SIZE} fue construido solo con train y verificado.",
         "responsible": "Operador autorizado tras la autorización independiente de tokenizer.",
         "expected_format": "Evidencia tokenizer_integrity F14 con evidence_stage=executed_build_verified, hash y procedencia.",
         "required_fields": [
@@ -416,7 +417,7 @@ OPERATIONAL_SPECS = [
             "tokenizer_built=true",
             "integrity_verified=true",
             "tokenizer_algorithm=ByteBPE",
-            "tokenizer_vocab_size=8192",
+            f"tokenizer_vocab_size={CANONICAL_TOKENIZER_VOCAB_SIZE}",
             "tokenizer_train_only=true",
             "gsm8k_test_excluded=true",
             "authorization_reference",
@@ -429,7 +430,7 @@ OPERATIONAL_SPECS = [
         ],
         "provenance_or_hash": "SHA-256 del artefacto tokenizer y procedencia del build.",
         "valid_when": [
-            "ByteBPE vocab 8192 exclusivamente train-only.",
+            f"ByteBPE vocab {CANONICAL_TOKENIZER_VOCAB_SIZE} exclusivamente train-only.",
             "Sin GSM8K test y con hash/procedencia verificables.",
         ],
         "blocked_while_missing": ["entrenamiento"],

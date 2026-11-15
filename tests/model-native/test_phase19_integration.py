@@ -288,10 +288,10 @@ def test_contract_identity_and_canonical_parameter_integration(tmp_path):
     assert contract["model_identity"] == EXPECTED_MODEL_IDENTITY
     assert contract["model_organization"] == "AxyronAtomic"
     assert contract["model_version"] == "AxyronAtomic-v1.0-APEX-AEE"
-    assert contract["architecture_parameters"]["vocab_size"] == 8192
+    assert contract["architecture_parameters"]["vocab_size"] == 32768
     assert contract["parameter_accounting"] == {
-        "total_parameters": 108040704,
-        "active_parameters_per_token": 70291968,
+        "total_parameters": 120623616,
+        "active_parameters_per_token": 82874880,
         "uses_moe": True,
         "moe_layers": 12,
         "n_routed_experts": 4,

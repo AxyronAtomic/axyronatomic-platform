@@ -3,7 +3,7 @@
   "name": "axyron_gpuai_training_preparation_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
   "classification": "ENGINEERING_REFERENCE_ONLY_NOT_PRODUCTION_NOT_AUTHORIZED",
-  "purpose": "Configuración histórica de referencia para preparación y pruebas de ingeniería. El perfil de 108,040,704 parámetros NO es el primer modelo de producción y NO puede presentarse como tal. La configuración final de producción debe definirse, dimensionarse y aprobarse separadamente.",
+  "purpose": "Configuración histórica de referencia para preparación y pruebas de ingeniería. El perfil de 120,623,616 parámetros NO es el primer modelo de producción y NO puede presentarse como tal. La configuración final de producción debe definirse, dimensionarse y aprobarse separadamente.",
   "definitive_targets": {
     "total_parameters_target": "250B",
     "architecture": "decoder-only transformer with sparse Mixture-of-Experts (top-k routed + optional shared experts)",
@@ -59,7 +59,7 @@
       "seed": 7,
       "init": "random"
     },
-    "parameter_accounting_note": "El preset histórico de 108,040,704 parámetros es solo referencia de ingeniería y no es el modelo inicial. El primer modelo objetivo es 30B; su configuración exacta y conteo deben derivarse de un diseño MoE propio y validarse antes de cualquier entrenamiento. El objetivo de evolución a largo plazo es 250B.",
+    "parameter_accounting_note": "El preset histórico de 120,623,616 parámetros es solo referencia de ingeniería y no es el modelo inicial. El primer modelo objetivo es 30B; su configuración exacta y conteo deben derivarse de un diseño MoE propio y validarse antes de cualquier entrenamiento. El objetivo de evolución a largo plazo es 250B.",
     "first_generation_parameter_target": "30B",
     "first_generation_parameter_count": null,
     "first_generation_design_status": "NOT_DESIGNED_OR_VALIDATED"
@@ -71,8 +71,8 @@
     "special_tokens": [],
     "train_split_only": true,
     "production_vocab_target": 32768,
-    "production_vocab_validated": false,
-    "note": "ByteBPE nativo objetivo de 32768 tokens, entrenado exclusivamente sobre train del corpus aprobado. La construcción actual de 8192 no satisface el nuevo objetivo; requiere optimización, ejecución y verificación separadas. No se usan validation/test."
+    "production_vocab_validated": true,
+    "note": "ByteBPE nativo de 32768 tokens validado contra train del corpus aprobado y registrado en data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json. El manifiesto histórico de 8192 tokens permanece intacto. Publicación y entrenamiento requieren autorización separada; no se usan validation/test."
   },
   "data": {
     "source": "data/domain/approved/axyron_domain_corpus.jsonl",
@@ -108,7 +108,7 @@
     "streaming": true,
     "device_preference": "GPU.ai exclusivamente; GPU, acceso, tarifa y persistencia pendientes de verificación",
     "budget_approved": false,
-    "context_note": "El preset first_training_moe de 108,040,704 parámetros es solo referencia de ingeniería y no es el primer modelo de producción. No ejecutar con este preset como sustituto del modelo de producción. El objetivo a largo plazo es 250B/125K; la configuración de producción debe ser definida y aprobada tras análisis de viabilidad dentro del techo de 25 USD.",
+    "context_note": "El preset first_training_moe de 120,623,616 parámetros es solo referencia de ingeniería y no es el primer modelo de producción. No ejecutar con este preset como sustituto del modelo de producción. El objetivo a largo plazo es 250B/125K; la configuración de producción debe ser definida y aprobada tras análisis de viabilidad dentro del techo de 25 USD.",
     "gpu_provider": "GPU.ai",
     "gpu_tier": "GPUAI_UNVERIFIED_NO_INSTANCE",
     "persistent_volume_mount": null,

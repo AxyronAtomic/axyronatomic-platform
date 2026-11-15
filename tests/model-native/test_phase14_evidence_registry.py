@@ -171,20 +171,20 @@ def test_hardware_simulated_rejected_for_measured_preflight_not_verified():
 def test_gsm8k_test_contamination_rejected_and_corpus_tokenizer_controls():
     v = validate_corpus_tokenizer_evidence({
         "evidence_stage": "preparation_no_execution",
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "isolation_inputs": {"training_paths": ["data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"]},
     }, root=ROOT)
     assert v["valid"] is False and any("gsm8k" in b for b in v["blockers"])
     ok = validate_corpus_tokenizer_evidence({
         "evidence_stage": "preparation_no_execution",
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "isolation_inputs": {}, "gsm8k_test_records": 1319,
     }, root=ROOT)
     assert ok["gsm8k_isolation"]["isolated"] is True
     # future/executed build without independent authorization must fail
     built = validate_corpus_tokenizer_evidence({
         "evidence_stage": "executed_build_verified", "corpus_built": True, "tokenizer_built": False,
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "integrity_verified": True,
     }, root=ROOT, evidence_type="corpus_integrity")
     assert built["valid"] is False and "independent_corpus_build_authorization_missing" in built["blockers"]

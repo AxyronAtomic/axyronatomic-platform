@@ -49,8 +49,8 @@ def test_first_training_moe_profile_matches_authoritative_config():
         assert config[key] == declared[key], key
     assert profile.precision == "bf16" and profile.steps == 1_000
     assert profile.preset_name == "first_training_moe"
-    assert profile.config.parameter_accounting()["total_parameters"] == 108_040_704
-    assert profile.config.parameter_accounting()["active_parameters_per_token"] == 70_291_968
+    assert profile.config.parameter_accounting()["total_parameters"] == 120_623_616
+    assert profile.config.parameter_accounting()["active_parameters_per_token"] == 82_874_880
 
 
 def test_first_training_command_uses_vps_prepared_tokenizer():

@@ -24,6 +24,7 @@ from .compact_manifest import (
     verify_compact_manifest,
 )
 from .corpus import normalize_text, validate_corpus_metadata
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .source_registry import REGISTRY_FORMAT, source_registry_report, verify_source_registry
 from .source_authorization import operation_gate_status
 
@@ -472,7 +473,7 @@ def build_corpus(registry_path: str, staging_dir: str, out_dir: str, *,
     ingest = ingest_jsonl_compact(
         str(training_input), str(manifest_dir), seed=seed, split=split,
         dataset_name="axyron_domain_corpus_v1",
-        tokenizer_config={"train_split_only": True, "vocab_size": 8192},
+        tokenizer_config={"train_split_only": True, "vocab_size": CANONICAL_TOKENIZER_VOCAB_SIZE},
     )
     verification = verify_compact_manifest(ingest["manifest_path"])
     source_gate = verify_source_registry(ingest["manifest_path"], registry_path)

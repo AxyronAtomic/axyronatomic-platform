@@ -245,3 +245,75 @@ def test_missing_global_execution_permission_fails_closed(tmp_path):
     assert gate["failures"]["__global__"] == [
         "global_execution_permission_missing_or_invalid"
     ]
+
+
+def test_global_execution_scope_rejects_operation_outside_allowlist(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        tokenizer_execution_authorized=True,
+        tokenizer_execution_authorization_reference="record:tokenizer-grant-cisa-2026",
+    )
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    payload["execution_enablement"] = {
+        "restrictions": {"allowed_operations": ["ingestion"], "allowed_sources": ["cisa-kev"]}
+    }
+    p.write_text(json.dumps(payload), encoding="utf-8")
+
+    gate = operation_gate_status(p, "tokenizer", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert "operation_not_in_global_execution_scope:tokenizer" in gate["failures"]["__global__"]
+
+
+def test_global_execution_scope_rejects_source_outside_allowlist(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference="record:ingestion-grant-cisa-2026",
+    )
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    payload["execution_enablement"] = {
+        "restrictions": {"allowed_operations": ["ingestion"], "allowed_sources": ["openai-gsm8k"]}
+    }
+    p.write_text(json.dumps(payload), encoding="utf-8")
+
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "BLOCKED"
+    assert "source_not_in_global_execution_scope" in gate["failures"]["cisa-kev"]
+
+
+def test_global_execution_scope_accepts_declared_operation_and_source(tmp_path):
+    p = _base_status(
+        tmp_path / "auth.json",
+        legal_review_completed=True,
+        technical_review_completed=True,
+        owner_authorization=True,
+        snapshot_verified=True,
+        incorporation_authorized=True,
+        owner_decision="APPROVED",
+        owner_authorization_reference="record:owner-approval-cisa-2026",
+        ingestion_execution_authorized=True,
+        ingestion_execution_authorization_reference="record:ingestion-grant-cisa-2026",
+    )
+    payload = json.loads(p.read_text(encoding="utf-8"))
+    payload["execution_enablement"] = {
+        "restrictions": {"allowed_operations": ["ingestion"], "allowed_sources": ["cisa-kev"]}
+    }
+    p.write_text(json.dumps(payload), encoding="utf-8")
+
+    gate = operation_gate_status(p, "ingestion", ["cisa-kev"])
+    assert gate["status"] == "PASS"
+    assert gate["allowed"] is True

@@ -12,10 +12,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .source_authorization import report as authorization_report
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
+from .source_authorization import execution_scope_status, report as authorization_report
 
 PIPELINE_FORMAT = "axyron-phase6-definitive-incorporation-pipeline-v1"
-TOKENIZER_VOCAB_SIZE = 8192
+TOKENIZER_VOCAB_SIZE = CANONICAL_TOKENIZER_VOCAB_SIZE
 
 STEPS = [
     "acquire_authorized_snapshot",
@@ -99,14 +100,13 @@ def build_incorporation_plan(source_ids: list[str] | None = None,
             "blockers": source_blockers,
         }
         (authorized if ok else blocked).append(sid)
-    # Per-source incorporation status is not an execution grant. Keep the
-    # global owner kill-switch authoritative even after a Phase 10 source
-    # incorporation transition has been recorded.
-    try:
-        authorization_document = json.loads(Path(authorization_status).read_text(encoding="utf-8"))
-        global_execution_allowed = authorization_document.get("execution_allowed") is True
-    except Exception:
-        global_execution_allowed = False
+    # Per-source incorporation status is not an execution grant. The global
+    # execution scope must explicitly include incorporation for the requested
+    # sources before this prepared plan can execute.
+    execution_scope = execution_scope_status(
+        authorization_status, "incorporation", sorted(authorized)
+    )
+    global_execution_allowed = execution_scope.get("allowed") is True
 
     readiness = None
     if readiness_manifest and Path(readiness_manifest).exists():
@@ -119,6 +119,7 @@ def build_incorporation_plan(source_ids: list[str] | None = None,
         "generated_at": _now(),
         "mode": "PREPARED_BLOCKED_NO_ACQUISITION_NO_INCORPORATION",
         "execution_allowed": global_execution_allowed and len(authorized) > 0 and all(per_source[s].get("eligible_for_post_authorization_execution") for s in authorized),
+        "execution_scope_gate": execution_scope,
         "independent_incorporation_authorization_granted": len(authorized) > 0,
         "authorization_status_path": authorization_status,
         "requested_sources": requested,

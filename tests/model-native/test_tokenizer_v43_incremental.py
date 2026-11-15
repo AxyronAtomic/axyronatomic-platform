@@ -1,4 +1,5 @@
 import os
+import random
 import sys
 import unittest
 
@@ -48,6 +49,27 @@ class TokenizerV43IncrementalTests(unittest.TestCase):
             ):
                 with self.subTest(docs=docs[:2], vocab=vocab_size, limit=limit, special=special):
                     self.assert_matches_v2(docs, vocab_size, limit, special)
+
+    def test_overlapping_run_pair_revival_matches_v2(self):
+        docs = ["a" * 21, "a" * 60, "a" * 63, "a" * 64, "a" * 56, "a" * 134]
+        for vocab_size, limit in ((320, 300), (300, None), (512, None), (400, 257)):
+            with self.subTest(vocab=vocab_size, limit=limit):
+                self.assert_matches_v2(docs, vocab_size, limit)
+
+    def test_deterministic_random_corpora_match_v2(self):
+        rng = random.Random(20261115)
+        for case in range(120):
+            alphabet = rng.choice(("a", "ab", "abc", "abcd", "aab", "abcde"))
+            docs = [
+                "".join(rng.choice(alphabet) for _ in range(rng.randint(0, 180)))
+                for _ in range(rng.randint(1, 12))
+            ]
+            vocab_size = rng.choice((256, 257, 260, 264, 270, 280, 300, 320))
+            limit = rng.choice((None, None, 7, 17, 50, 120))
+            special = rng.choice(((), (), ("bos",), ("bos", "eos", "pad")))
+            vocab_size = max(vocab_size, 256 + len(special))
+            with self.subTest(case=case):
+                self.assert_matches_v2(docs, vocab_size, limit, special)
 
     def test_large_document_and_document_boundaries(self):
         docs = ["x" * 8193 + "a", "b", "ab" * 2048, "c"]

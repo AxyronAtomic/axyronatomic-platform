@@ -5,6 +5,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .phase13_launch_protocol import CANONICAL_CONFIG, _sha256_file, evaluate_launch_gates
 from .phase14_evidence_registry import (
     EvidenceRegistry,
@@ -24,7 +25,7 @@ STAGES = [
     ("gpuai_verified", "GPU.ai verificado como proveedor autorizado"),
     ("hardware_preflight_real", "Hardware y preflight reales medidos"),
     ("corpus_authorized_validated", "Corpus autorizado y validado"),
-    ("tokenizer_authorized_validated", "Tokenizer autorizado y validado (ByteBPE 8192 train-only)"),
+    ("tokenizer_authorized_validated", f"Tokenizer autorizado y validado (ByteBPE {CANONICAL_TOKENIZER_VOCAB_SIZE} train-only)"),
     ("canonical_config", "Configuración canónica intacta"),
     ("random_initialization", "Inicialización aleatoria desde cero (planificada)"),
     ("training_real", "Entrenamiento real (planificado, no ejecutado)"),

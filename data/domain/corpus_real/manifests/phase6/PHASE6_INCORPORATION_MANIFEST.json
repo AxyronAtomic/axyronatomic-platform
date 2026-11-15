@@ -122,13 +122,13 @@
   "conditions_preventing_execution": [
     "Independent incorporation/execution authorization not granted (incorporation_authorized=false for all sources, including owner-approved CISA KEV and GSM8K).",
     "No approved complete train corpus manifest exists for authorized sources.",
-    "Definitive tokenizer (ByteBPE vocab 8192, train-only) must not be built without authorized complete train corpus manifest.",
+    "Definitive tokenizer (ByteBPE vocab 32768, train-only) must not be built without authorized complete train corpus manifest.",
     "Pipeline mode remains blocked; no acquisition/incorporation/corpus build executed."
   ],
   "tokenizer_preparation": {
     "status": "PREPARED_NOT_BUILT",
     "algorithm": "ByteBPE",
-    "vocab_size": 8192,
+    "vocab_size": 32768,
     "train_only": true,
     "eligible_train_inputs_after_independent_authorization": [
       "cisa-kev approved train split (derived post-authorization)",

@@ -4,6 +4,12 @@ The live corpus is represented by compact linked-list arrays. Pair occurrence
 postings are updated only at boundaries affected by each merge, avoiding a
 full-corpus recount for every vocabulary entry. Pair candidates are processed
 in corpus order to preserve deterministic, non-overlapping merge semantics.
+
+Pair metadata lives in typed arrays indexed by a compact pair slot instead of
+one Python list per pair. Candidate snapshots use ``array('i')`` rather than
+lists of Python integers. The posting append order keeps every pair's
+occurrences in ascending node order, so snapshots are normally consumed
+without sorting; an explicit ordering flag keeps a safe fallback.
 """
 from __future__ import annotations
 
@@ -15,6 +21,8 @@ from array import array
 # A packed integer avoids allocating a two-element tuple for every pair key.
 _PAIR_BITS = 20
 _PAIR_MASK = (1 << _PAIR_BITS) - 1
+_MAX_NODES = (1 << 31) - 1
+_NEGATIVE_ONE = array("i", [-1])
 
 
 def _pair_key(left: int, right: int) -> int:
@@ -49,48 +57,108 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
     values = array("i")
     previous = array("i")
     following = array("i")
-    alive = bytearray()
     # Intrusive doubly-linked postings: each live edge position belongs to
     # exactly one pair, avoiding a Python set entry per corpus position.
     posting_previous = array("i")
     posting_following = array("i")
-    # pair -> [head node, tail node, occurrence count]
-    pair_positions = {}
+    # pair -> compact slot; per-slot key, head, tail, count, version, order.
+    pair_index = {}
+    pair_keys = array("q")
+    pair_head = array("i")
+    pair_tail = array("i")
+    pair_count = array("i")
+    pair_version = array("i")
+    pair_mark = array("i")
+    pair_ordered = bytearray()
+    touched_slots = []
+    epoch = 0
     remaining = max_tokens
 
-    def add_posting(pair, node):
-        entry = pair_positions.get(pair)
-        if entry is None:
-            pair_positions[pair] = [node, node, 1]
+    def add_posting(
+        pair,
+        node,
+        pair_index=pair_index,
+        pair_keys=pair_keys,
+        pair_head=pair_head,
+        pair_tail=pair_tail,
+        pair_count=pair_count,
+        pair_version=pair_version,
+        pair_mark=pair_mark,
+        pair_ordered=pair_ordered,
+        posting_previous=posting_previous,
+        posting_following=posting_following,
+        touched_slots=touched_slots,
+    ):
+        slot = pair_index.get(pair)
+        if slot is None:
+            slot = len(pair_head)
+            pair_index[pair] = slot
+            pair_keys.append(pair)
+            pair_head.append(node)
+            pair_tail.append(node)
+            pair_count.append(1)
+            pair_version.append(0)
+            pair_mark.append(0)
+            pair_ordered.append(1)
             posting_previous[node] = -1
             posting_following[node] = -1
-            return
-        tail = entry[1]
-        posting_previous[node] = tail
-        posting_following[node] = -1
-        posting_following[tail] = node
-        entry[1] = node
-        entry[2] += 1
+        elif pair_tail[slot] < 0:
+            pair_head[slot] = node
+            pair_tail[slot] = node
+            pair_count[slot] = 1
+            pair_ordered[slot] = 1
+            posting_previous[node] = -1
+            posting_following[node] = -1
+        else:
+            tail = pair_tail[slot]
+            if node < tail:
+                pair_ordered[slot] = 0
+            posting_previous[node] = tail
+            posting_following[node] = -1
+            posting_following[tail] = node
+            pair_tail[slot] = node
+            pair_count[slot] += 1
+        if pair_mark[slot] != epoch:
+            pair_mark[slot] = epoch
+            touched_slots.append(slot)
 
-    def remove_posting(pair, node):
-        entry = pair_positions.get(pair)
-        if entry is None:
+    def remove_posting(
+        pair,
+        node,
+        pair_index=pair_index,
+        pair_head=pair_head,
+        pair_tail=pair_tail,
+        pair_count=pair_count,
+        pair_mark=pair_mark,
+        pair_ordered=pair_ordered,
+        posting_previous=posting_previous,
+        posting_following=posting_following,
+        touched_slots=touched_slots,
+    ):
+        slot = pair_index.get(pair)
+        if slot is None:
             return False
         before = posting_previous[node]
         after = posting_following[node]
         if before >= 0:
             posting_following[before] = after
         else:
-            entry[0] = after
+            pair_head[slot] = after
         if after >= 0:
             posting_previous[after] = before
         else:
-            entry[1] = before
+            pair_tail[slot] = before
         posting_previous[node] = -1
         posting_following[node] = -1
-        entry[2] -= 1
-        if entry[2] == 0:
-            pair_positions.pop(pair, None)
+        count = pair_count[slot] - 1
+        pair_count[slot] = count
+        if count == 0:
+            pair_head[slot] = -1
+            pair_tail[slot] = -1
+            pair_ordered[slot] = 1
+        if pair_mark[slot] != epoch:
+            pair_mark[slot] = epoch
+            touched_slots.append(slot)
         return True
 
     # Compact linked-list nodes. Each document starts and ends independently.
@@ -107,16 +175,26 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             if remaining == 0:
                 break
             continue
-        for offset, byte in enumerate(raw):
-            node = len(values)
-            values.append(byte)
-            previous.append(node - 1 if offset else -1)
-            following.append(node + 1 if offset + 1 < len(raw) else -1)
-            alive.append(1)
-            posting_previous.append(-1)
-            posting_following.append(-1)
-            if offset:
-                add_posting(_pair_key(raw[offset - 1], byte), node - 1)
+        start = len(values)
+        length = len(raw)
+        if start + length > _MAX_NODES:
+            raise ValueError("tokenizer_corpus_exceeds_int32_node_capacity")
+        values.extend(raw)
+        previous.append(-1)
+        if length > 1:
+            previous.extend(range(start, start + length - 1))
+        following.extend(range(start + 1, start + length))
+        following.append(-1)
+        posting_previous.extend(_NEGATIVE_ONE * length)
+        posting_following.extend(_NEGATIVE_ONE * length)
+        view = memoryview(raw)
+        left_byte = view[0]
+        node = start
+        for offset in range(1, length):
+            byte = view[offset]
+            add_posting((left_byte << _PAIR_BITS) | byte, node)
+            left_byte = byte
+            node += 1
         if remaining == 0:
             break
 
@@ -124,40 +202,67 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
     if not values:
         return merges
 
-    # Heap entries are invalidated by per-pair versions. Pair bytes provide the
-    # exact same deterministic tie-break ordering as V2.
-    versions = {}
     heap = []
 
-    def publish(pair):
-        positions = pair_positions.get(pair)
-        version = versions.get(pair, 0) + 1
-        versions[pair] = version
-        count = positions[2] if positions else 0
+    def publish_slot(
+        slot,
+        pair_keys=pair_keys,
+        pair_version=pair_version,
+        pair_count=pair_count,
+        token_bytes=token_bytes,
+        heap=heap,
+    ):
+        version = pair_version[slot] + 1
+        pair_version[slot] = version
+        count = pair_count[slot]
         if count >= 2:
-            left, right = pair >> _PAIR_BITS, pair & _PAIR_MASK
+            pair = pair_keys[slot]
+            left = pair >> _PAIR_BITS
+            right = pair & _PAIR_MASK
             heapq.heappush(
                 heap,
-                (-count, token_bytes[left], token_bytes[right], left, right, version),
+                (-count, token_bytes[left], token_bytes[right], left, right, slot, version),
             )
 
-    for pair in pair_positions:
-        publish(pair)
+    for slot in range(len(pair_head)):
+        publish_slot(slot)
 
     merge_budget = vocab_size - 256 - len(special_tokens)
     while len(merges) < merge_budget:
-        best = None
+        if len(heap) > (len(pair_head) << 2) + 4096:
+            fresh = []
+            for slot in range(len(pair_head)):
+                count = pair_count[slot]
+                if count < 2:
+                    continue
+                version = pair_version[slot] + 1
+                pair_version[slot] = version
+                pair = pair_keys[slot]
+                left = pair >> _PAIR_BITS
+                right = pair & _PAIR_MASK
+                fresh.append(
+                    (-count, token_bytes[left], token_bytes[right], left, right, slot, version)
+                )
+            heap[:] = fresh
+            heapq.heapify(heap)
+
+        best = -1
+        best_slot = -1
         while heap:
-            neg_count, _, _, left_id, right_id, version = heapq.heappop(heap)
-            pair = _pair_key(left_id, right_id)
-            positions = pair_positions.get(pair)
-            if versions.get(pair) == version and positions and positions[2] == -neg_count:
-                best = pair
+            neg_count, _, _, left_id, right_id, slot, version = heapq.heappop(heap)
+            if (
+                pair_version[slot] == version
+                and pair_count[slot] == -neg_count
+                and -neg_count >= 2
+            ):
+                best = (left_id << _PAIR_BITS) | right_id
+                best_slot = slot
                 break
-        if best is None:
+        if best < 0:
             break
 
-        left_id, right_id = best >> _PAIR_BITS, best & _PAIR_MASK
+        left_id = best >> _PAIR_BITS
+        right_id = best & _PAIR_MASK
         merged_bytes = token_bytes[left_id] + token_bytes[right_id]
         new_id = token_ids.get(merged_bytes)
         if new_id is None:
@@ -166,70 +271,47 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             token_ids[merged_bytes] = new_id
         merges.append((token_bytes[left_id], token_bytes[right_id]))
 
-        # Snapshot candidate positions in corpus order, exactly matching the
-        # left-to-right non-overlapping merge pass used by V2.
-        posting = pair_positions.get(best)
-        candidates = []
-        if posting is not None:
-            candidate = posting[0]
-            while candidate >= 0:
-                candidates.append(candidate)
-                candidate = posting_following[candidate]
-        # New/updated edges can be inserted into a posting after older edges;
-        # sort in place by original node index to preserve V2 left-to-right
-        # non-overlapping semantics without retaining a second snapshot.
-        candidates.sort()
-        touched = set()
+        candidates = array("i")
+        candidate = pair_head[best_slot]
+        while candidate >= 0:
+            candidates.append(candidate)
+            candidate = posting_following[candidate]
+        if not pair_ordered[best_slot] and len(candidates) > 1:
+            candidates = array("i", sorted(candidates.tolist()))
 
-        def remove_edge(node):
-            if node < 0 or not alive[node]:
-                return
-            right = following[node]
-            if right < 0 or not alive[right]:
-                return
-            pair = _pair_key(values[node], values[right])
-            if remove_posting(pair, node):
-                touched.add(pair)
-
-        def add_edge(node):
-            if node < 0 or not alive[node]:
-                return
-            right = following[node]
-            if right < 0 or not alive[right]:
-                return
-            pair = _pair_key(values[node], values[right])
-            add_posting(pair, node)
-            touched.add(pair)
+        epoch += 1
+        touched_slots.clear()
 
         for node in candidates:
-            if not alive[node] or values[node] != left_id:
+            if values[node] < 0 or values[node] != left_id:
                 continue
             right = following[node]
-            if right < 0 or not alive[right] or values[right] != right_id:
+            if right < 0 or values[right] < 0 or values[right] != right_id:
                 continue
 
             before = previous[node]
             after = following[right]
 
-            # Remove the three old local edges before changing links.
-            remove_edge(before)
-            remove_edge(node)
-            remove_edge(right)
+            if before >= 0:
+                remove_posting((values[before] << _PAIR_BITS) | left_id, before)
+            remove_posting(best, node)
+            if after >= 0:
+                remove_posting((right_id << _PAIR_BITS) | values[after], right)
 
             values[node] = new_id
             following[node] = after
             if after >= 0:
                 previous[after] = node
-            alive[right] = 0
+            values[right] = -1
             previous[right] = -1
             following[right] = -1
 
-            # Add the at-most-two new boundary edges.
-            add_edge(before)
-            add_edge(node)
+            if before >= 0:
+                add_posting((values[before] << _PAIR_BITS) | new_id, before)
+            if after >= 0:
+                add_posting((new_id << _PAIR_BITS) | values[after], node)
 
-        # Publish each changed pair once per merge, not once per node.
-        for pair in touched:
-            publish(pair)
+        for slot in touched_slots:
+            publish_slot(slot)
 
     return merges

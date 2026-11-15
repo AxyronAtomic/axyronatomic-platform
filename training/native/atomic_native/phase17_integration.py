@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE, PRODUCTION_VOCAB_REGISTRY
 from .phase11_pipeline_preparation import AUTHORIZED_SOURCES, CANONICAL_CONFIG, build_preparation_report
 from .phase13_launch_protocol import (
     GATE_ORDER,
@@ -34,9 +35,10 @@ from .phase14_evidence_registry import (
     validate_owner_authorization_evidence,
 )
 from .phase15_training_orchestrator import plan_training_orchestration
+from .production_vocab import validate_production_artifact
 
 PHASE17_FORMAT = "axyron-phase17-integration-v1"
-EXPECTED_CANONICAL_CONFIG_SHA256 = "336df5473ddb982517c7547f5cf46c3e5614debaeb7bbd02b3a2b6e86c36bfef"
+EXPECTED_CANONICAL_CONFIG_SHA256 = "d56d2cf4d17d987a1780ada3d5bfad1b80f9a351a02b751a2dd938ef6dee9294"
 
 TRACEABILITY_FIELDS = (
     "evidence_id",
@@ -79,8 +81,8 @@ REQUIRED_EVIDENCE_BY_GATE = {
     "source_snapshots_hashes": ["authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"],
     "authorized_corpus_build": ["corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"],
     "splits_provenance_validation": ["corpus_integrity/splits evidence with provenance and GSM8K isolation"],
-    "authorized_tokenizer_build": ["tokenizer_integrity:tokenizer_build (executed_build_verified, ByteBPE 8192, train-only)"],
-    "canonical_config_validation": ["canonical_config_contract:72777caa...9980e"],
+    "authorized_tokenizer_build": ["tokenizer_integrity:tokenizer_build (executed_build_verified, ByteBPE 32768, train-only)"],
+    "canonical_config_validation": ["canonical_config_contract:dfb9d4f0...63424"],
     "final_launch_approval": ["final_launch_approval/training owner authorization (independent, explicit)"],
     "start_first_real_training": ["all prior gates PASS + explicit start authorization (outside preparation)"],
 }
@@ -227,10 +229,17 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
     hash_value = _sha256_file(path) if exists else None
     hash_matches_expected = hash_value == EXPECTED_CANONICAL_CONFIG_SHA256 if hash_value else False
     key_checks = {}
+    production_validation = validate_production_artifact(
+        root=root,
+        registry_path=PRODUCTION_VOCAB_REGISTRY,
+        require_registry=True,
+    )
+    production_ok = production_validation.get("status") == "PASS"
     if exists:
         try:
             cfg = json.loads(path.read_text(encoding="utf-8"))
             arch = ((cfg.get("architecture") or {}).get("config") or {})
+            tok = cfg.get("tokenizer") or {}
             key_checks = {
                 "preset_reference": cfg.get("architecture", {}).get("preset_reference") == "first_training_moe",
                 "n_layers_12": arch.get("n_layers") == 12,
@@ -238,12 +247,16 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
                 "n_heads_8": arch.get("n_heads") == 8,
                 "n_kv_heads_4": arch.get("n_kv_heads") == 4,
                 "d_ff_1024": arch.get("d_ff") == 1024,
-                "vocab_size_8192": arch.get("vocab_size") == 8192,
+                "vocab_size_32768": arch.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE,
                 "context_length_512": arch.get("context_length") == 512,
                 "n_routed_experts_4": arch.get("n_routed_experts") == 4,
                 "n_shared_experts_1": arch.get("n_shared_experts") == 1,
                 "n_activated_experts_2": arch.get("n_activated_experts") == 2,
                 "precision_bf16": (cfg.get("training") or {}).get("precision") == "bf16",
+                "tokenizer_vocab_32768": tok.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE,
+                "production_vocab_target_32768": tok.get("production_vocab_target") == CANONICAL_TOKENIZER_VOCAB_SIZE,
+                "production_vocab_validated_flag": tok.get("production_vocab_validated") is True,
+                "production_vocab_artifact_registry": production_ok,
             }
             structure_valid = all(key_checks.values())
         except Exception:
@@ -255,6 +268,9 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
         blockers.append("canonical_config_structure_invalid")
     if exists and not hash_matches_expected:
         blockers.append("canonical_config_hash_mismatch_vs_expected")
+    if not production_ok:
+        blockers.append("production_vocab_artifact_invalid")
+        blockers.extend(f"production_vocab:{item}" for item in production_validation.get("blockers", []) or [])
     # explicit separation of states
     owner_approved = False  # cannot be inferred automatically
     return {
@@ -266,9 +282,15 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
             "file_exists": exists,
             "structure_valid": structure_valid,
             "hash_matches_expected": hash_matches_expected,
+            "production_vocab_validated": production_ok,
             "approved_by_owner": owner_approved,
         },
         "key_checks": key_checks,
+        "production_vocab": {
+            "registry_path": PRODUCTION_VOCAB_REGISTRY,
+            "status": production_validation.get("status"),
+            "blockers": production_validation.get("blockers", []),
+        },
         "blockers": blockers,
         "execution_allowed": False,
         "authorization_inferred": False,
@@ -293,14 +315,19 @@ def validate_source_protection(root: str | Path = ".") -> dict[str, Any]:
         blockers.append("gsm8k_test_record_count_mismatch")
     if (test_f.get("expected_sha256") or test_f.get("actual_sha256")) != GSM8K_TEST_SHA256:
         blockers.append("gsm8k_test_sha256_mismatch")
-    # verify no build/download artifacts present for corpora/tokenizer outputs
+    # Authorized ingestion may produce data/domain/approved with a verified
+    # compact manifest. Runtime outputs, unmanifested corpus directories and
+    # checkpoints remain forbidden in this preparation layer.
+    authorized_corpus_dir = root / "data/domain/approved"
+    authorized_corpus_manifest = authorized_corpus_dir / "manifest/manifest.json"
     forbidden_outputs = [
-        root / "data/domain/approved",
         root / "data/domain/processed",
         root / "training/tokenizer_out",
         root / "checkpoints",
     ]
     present_forbidden = [str(p.relative_to(root)) for p in forbidden_outputs if p.exists()]
+    if authorized_corpus_dir.exists() and not authorized_corpus_manifest.is_file():
+        present_forbidden.append("data/domain/approved")
     if present_forbidden:
         blockers.append("forbidden_build_or_runtime_artifacts_present")
     return {
@@ -468,7 +495,7 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
         },
         "future_authorized_builds": {
             "corpus_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION",
-            "tokenizer_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION (ByteBPE 8192, train-only)",
+            "tokenizer_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION (ByteBPE 32768, train-only)",
             "gsm8k_test_1319_isolated": True,
         },
         "integrity_validations_pending": [

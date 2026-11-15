@@ -16,6 +16,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .phase11_pipeline_preparation import (
     AUTHORIZED_SOURCES,
     CANONICAL_CONFIG,
@@ -47,7 +48,7 @@ GATE_ORDER = [
     ("source_snapshots_hashes", "Verificación de snapshots y hashes de las fuentes"),
     ("authorized_corpus_build", "Construcción autorizada del corpus"),
     ("splits_provenance_validation", "Validación de splits y procedencia"),
-    ("authorized_tokenizer_build", "Construcción del tokenizer ByteBPE 8192 exclusivamente con train"),
+    ("authorized_tokenizer_build", f"Construcción del tokenizer ByteBPE {CANONICAL_TOKENIZER_VOCAB_SIZE} exclusivamente con train"),
     ("canonical_config_validation", "Validación de configuración canónica"),
     ("final_launch_approval", "Aprobación final del lanzamiento"),
     ("start_first_real_training", "Inicio del primer entrenamiento real"),
@@ -287,11 +288,11 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
     g9_blockers.extend([b for b in ev_ct if "corpus" in b or "gsm8k" in b])
     g9 = _gate("PASS" if splits_ok and not [b for b in ev_ct if "corpus" in b] else "BLOCKED", g9_blockers, {"splits_validation": splits, "gsm8k_isolation": gsm_iso, "evidence_findings": ev_ct + ev_gsm})
 
-    # Gate 10: authorized tokenizer build (ByteBPE 8192 train-only)
+    # Gate 10: authorized tokenizer build (ByteBPE train-only)
     tok_auth = validate_operation_authorization(authorizations.get("tokenizer"), "tokenizer", today=today)
     tok_done = context.get("tokenizer_build") or {}
     tok_ok = (tok_auth["valid"] and tok_done.get("completed") is True and tok_done.get("verified") is True
-              and tok_done.get("algorithm") == "ByteBPE" and tok_done.get("vocab_size") == 8192
+              and tok_done.get("algorithm") == "ByteBPE" and tok_done.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE
               and tok_done.get("train_only") is True and tok_done.get("gsm8k_test_excluded") is True
               and tok_done.get("sha256") and gsm_iso["isolated"] is True and not ev_gsm)
     g10_blockers = list(tok_auth["blockers"]) + ([] if tok_done.get("completed") else ["tokenizer_not_built_or_not_verified"])
@@ -313,7 +314,7 @@ def evaluate_launch_gates(root: str | Path = ".", *, authorizations: dict[str, A
             arch = ((cfg.get("architecture") or {}).get("config") or {})
             cfg_ok = (cfg.get("architecture", {}).get("preset_reference") == "first_training_moe"
                       and arch.get("n_layers") == 12 and arch.get("d_model") == 512 and arch.get("n_heads") == 8
-                      and arch.get("n_kv_heads") == 4 and arch.get("d_ff") == 1024 and arch.get("vocab_size") == 8192
+                      and arch.get("n_kv_heads") == 4 and arch.get("d_ff") == 1024 and arch.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE
                       and arch.get("context_length") == 512 and arch.get("n_routed_experts") == 4
                       and arch.get("n_shared_experts") == 1 and arch.get("n_activated_experts") == 2
                       and (cfg.get("training") or {}).get("precision") == "bf16")

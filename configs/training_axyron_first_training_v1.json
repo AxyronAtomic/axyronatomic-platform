@@ -54,9 +54,9 @@
     "vocab_size": 1024,
     "special_tokens": [],
     "train_split_only": true,
-    "production_vocab_target": 65536,
+    "production_vocab_target": 32768,
     "production_vocab_validated": false,
-    "note": "El flujo nativo actual no inyecta BOS/EOS/PAD; la configuración refleja exactamente el tokenizer entrenado desde el split train. No declarar tokens especiales hasta implementar y probar su inserción en el stream."
+    "note": "Configuración sintética de fixture; su vocabulario local de 1024 no es el vocabulario de producción. El objetivo de producción canónico es 32768 y su validación independiente vive en data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json. El flujo nativo actual no inyecta BOS/EOS/PAD; no declarar tokens especiales hasta implementar y probar su inserción en el stream."
   },
   "data": {
     "source": "data/test/axyron_first_training_v1/corpus.jsonl",

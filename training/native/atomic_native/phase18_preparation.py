@@ -383,7 +383,7 @@ def build_phase18_readiness(repo_root: str | Path = ".", registry=None, *, today
             "weight": 5, "ok": len(matrix.get("rows") or []) == len(GATE_ORDER) and matrix.get("contradictions_detected") is False,
         },
         "software_phase18_portability_contract_storage": {
-            "weight": 5, "ok": p_report.get("vps_home_dependency_eliminated") is True and contract_template.get("execution_allowed") is False and contract_template.get("parameter_accounting", {}).get("total_parameters") == 108040704,
+            "weight": 5, "ok": p_report.get("vps_home_dependency_eliminated") is True and contract_template.get("execution_allowed") is False and contract_template.get("parameter_accounting", {}).get("total_parameters") == 120623616,
         },
         "software_phase19_integration_tests": {
             "weight": 5, "ok": (root / "tests/model-native/test_phase19_integration.py").is_file(),

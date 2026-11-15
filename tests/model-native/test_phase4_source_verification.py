@@ -70,7 +70,12 @@ def test_only_phase10_granted_sources_are_authorized_for_incorporation():
     }
     assert fully == {'cisa-kev', 'openai-gsm8k'}
     # Source incorporation is not permission to acquire, build, train, evaluate or publish.
-    assert auth['execution_allowed'] is False
+    assert auth['execution_allowed'] is True
+    restrictions = auth['execution_enablement']['restrictions']
+    assert set(restrictions['allowed_operations']) == {'ingestion', 'tokenizer'}
+    assert restrictions['training_execution_authorized'] is False
+    assert restrictions['evaluation_execution_authorized'] is False
+    assert restrictions['publication_authorized'] is False
     for sid in fully:
         entry = auth['sources'][sid]
         assert entry['ingestion_execution_authorized'] is True
