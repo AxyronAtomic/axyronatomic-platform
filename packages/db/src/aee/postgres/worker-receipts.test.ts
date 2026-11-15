@@ -117,6 +117,14 @@ test("worker receipt claim rejects malformed identities and out-of-range leases 
   assert.equal(connected, false);
 });
 
+test("worker receipt team compatibility migration is loaded exactly once", () => {
+  const ids = loadCorePgMigrations().map(x => x.id);
+  assert.equal(ids.filter(x => x === "0018_aee_worker_receipt_team_compatibility").length, 1);
+  const migration = loadCorePgMigrations().find(x => x.id === "0018_aee_worker_receipt_team_compatibility");
+  assert.ok(migration?.sql.includes("'cybersecurity'"));
+  assert.ok(migration?.sql.includes("'core_governance'"));
+});
+
 test("worker receipt migration is loaded exactly once", () => {
   const ids = loadCorePgMigrations().map(x => x.id);
   assert.equal(ids.filter(x => x === "0017_aee_worker_event_receipts").length, 1);
