@@ -79,3 +79,75 @@
 - **Implementación:** ~48% — +automatización de backup verificado/healthchecks instalada y operativa (timers), plantillas de hardening/continuidad ampliadas y runbook; persisten brechas de integración prod e2e (runtime DB, frontend/routing, Redis/storage, observabilidad, SaaS/pagos/GPU validados).
 - **Pruebas:** ~32% — +validación operativa de scripts/timers instalados y ejecución previa de backup+restore PASS; siguen faltando integración/regresión completas, seguridad dinámica, pagos reales, failover y ciclos repetidos automatizados.
 - **Validación de producción:** ~17% — +mecanismos de continuidad/monitorización básica programados; aún sin despliegue coherente end-to-end, hardening aplicado en vivo, ni observabilidad/auditoría productiva completa.
+
+## 10. Pruebas adicionales y operación automatizada (continuación)
+- Timers verificados/activos: `axyron-atomic-healthcheck.timer` (5 min) y `axyron-atomic-pg-backup.timer` (diario). `scripts/ops/healthcheck-platform.sh` → OK.
+- Ejecución manual bajo systemd: `systemctl start axyron-atomic-pg-backup.service` → **exit 0 / PASS** (restore aislado verificado), dump generado `/var/backups/axyronatomic/pg_axyron_atomic_dev_20261115T173713Z.dump` (96K). Evidencia en journal de la unidad.
+- Añadido `scripts/ops/collect-evidence.sh` (snapshot read-only).
+- Pruebas código: `scripts/check-edge-imports.mjs` OK; `npm run test -w @axyron/shared` 1/1 pass; `npm run test -w @axyron/db` 72 pass, 0 fail, 25 skipped (tests condicionales/entorno); typechecks API/DB OK previos.
+- Seguridad/continuidad siguen con brechas operativas en vivo (SSH/nginx/Redis hardening no aplicado, API no systemd/no Postgres-runtime prod, frontend legacy, observabilidad/integraciones parciales); automatización de backup+healthcheck queda instalada y reversible.
+
+## 11. Continuación final (cambios de código/artefactos adicionales)
+- `apps/api/src/routes/system.ts`: añadidos `GET /api/system/live` y `GET /api/system/status` (metadatos operativos no sensibles, versión/uptime/env/dbMode/pid) y `timestamp` en ready. **Requiere reinicio del proceso API en ejecución para aplicar** (proceso actual no reiniciado para evitar interrupción innecesaria).
+- Documentación/contratos: `docs/ops-evidence/SECURITY_AUDIT_2026-11-15.md`, `docs/ops-evidence/INFRA_CONTRACTS.md`, `docs/ops-evidence/OPS_RUNBOOK.md` y actualización de evidencia operativa.
+
+## 12. Resumen de estado frente a criterios (honesto)
+- **Backend/API:** funcional en dev/SQLite con health/ready, auth/RBAC/rate-limit/validaciones/webhooks/ledger en código; contratos definidos. No validado en modo producción Postgres gestionado con hardening completo.
+- **PostgreSQL:** plataforma disponible y migrada (43 tablas), backup+restore **comprobado** y automatizado por timer; API runtime actual no lo usa.
+- **Redis:** contenedor operativo y probado (smoke), sin auth/AOF endurecido en vivo y sin integración de app (cache/colas/locks/sesiones) — brecha.
+- **Almacenamiento:** contratos SHA-256/multipart/versionado presentes; sin backend object storage real/retención/acceso productivo verificado e2e.
+- **Frontend:** live en 8070 (legacy) proxy por Nginx/TLS; integración React `apps/web` y routing `/api` público coherente pendientes de despliegue coordinado.
+- **Seguridad:** auditoría realizada, UFW/fail2ban/aislamiento parcial, plantillas de hardening creadas; **no aplicadas** en SSH/nginx/Redis por riesgo. Secretos no expuestos en artefactos creados.
+- **GPU Bridge:** preparado (OnlineGPU-only, ejecución pagada bloqueada, validaciones); sin provisión/gasto ni endpoint real autorizado probado.
+- **Nginx/Cloudflare/TLS:** operativos con certificados y proxy; hardening/origin-protection completos pendientes.
+- **Observabilidad:** healthchecks/timers y endpoints añadidos; métricas/trazas/logs centralizados y alertas completas pendientes.
+- **Backups/restauración:** **comprobados** (manual y vía systemd) y programados; falta política offsite/cifrado/rotación organizacional formal y cobertura de todos los artefactos.
+- **SaaS/admin/pagos:** implementados en código (idempotencia/auditoría), validación e2e real pendiente.
+
+## 13. Porcentajes finales (evidencia disponible, conservadores)
+- **Implementación:** ~50% — plataforma y controles parciales operativos, contratos, ops automatizada básica y documentación/artefactos de hardening listos; brechas clave de integración y hardening en vivo impiden mayor puntuación.
+- **Pruebas:** ~33% — typechecks, smoke/health, DB package tests (72 pass/0 fail/25 skip), edge check, backup+restore verificado repetido; faltan e2e/regresión completas, seguridad dinámica, carga, pagos/GPU reales.
+- **Validación de producción:** ~18% — continuidad básica programada y componentes aislados sanos; no cumple criterio de producción integrada/endurecida/observada end-to-end.
+
+*No se declara listo para producción. No hubo gasto/provisión GPU ni cambios destructivos; AEE/modelo/tokenizer/corpus/training intactos.*
+
+## 14. Continuación (pruebas adicionales, artefactos y validaciones)
+- **Pruebas ejecutadas:** `npm run test -w @axyron/shared|payments|gpu-orchestrator|atomic-layers|gpu-bridge|aee-contracts` (pass, con skips esperados por entorno en bridge/db), `npm run test -w @axyron/db` (72 pass/0 fail/25 skip), `node --test` API: `system.test.ts`, `app.test.ts` (27 pass), `aee-persistence-health.test.ts` pass. `scripts/check-edge-imports.mjs` OK. Typechecks: API, DB, shared, payments, atomic-layers, gpu-orchestrator, gpu-bridge OK. `npm run build -w @axyron/web` OK (dist generado).
+- **PostgreSQL (plataforma):** 43 tablas en `public`, migraciones aplicadas; índices presentes (verificación por consulta). **Redis:** rol `master`, sin réplicas conectadas (contenedor aislado), smoke operativo; hardening/persistencia/integración app pendientes.
+- **Continuidad/observabilidad:** timer healthcheck ejecutado manualmente, logs operativos en `/var/log/axyron-atomic/healthcheck.log` confirmados; logrotate `infra/logrotate/axyron-atomic` + instalado en `/etc/logrotate.d/`. Backup+restore automatizado verificado (PASS) con artefacto en `/var/backups/axyronatomic`.
+- **Seguridad/evidencia adicional:** fail2ban sshd activo (sin baneos actuales), certificados Let’s Encrypt vigentes (axyronatomic.com/studio válidos), disco 42% usado, memoria disponible suficiente, contenedores estables. Añadido `infra/fail2ban/nginx-axyron.conf.example`, `infra/systemd/api.env.production.example`. Permisos de SQLite locales restringidos (600).
+- **Cambios de código:** solo `apps/api/src/routes/system.ts` (endpoints live/status, timestamp en ready) — mejora observabilidad/operación; **requiere reinicio controlado del proceso API para surtir efecto**. Sin cambios en AEE/modelo/tokenizer/corpus/training.
+
+## 15. Riesgos/bloqueos que impiden declarar producción (evidencia)
+- Runtime API no productivo: proceso no gestionado por systemd, `dbMode=sqlite` (no Postgres), config/secrets prod no validados en vivo, nuevos endpoints no desplegados.
+- Frontend/routing: público sirve legacy estático en 8070; React build no desplegado ni `/api` proxyado coherentemente desde dominio.
+- Hardening no aplicado en vivo: SSH débil, Nginx usuario/headers/origen incompletos, Redis sin auth/protected-mode/AOF; rotación/centralización de secretos pendiente.
+- Redis y object storage sin integración real (cache/colas/locks/sesiones, artefactos/checkpoints SHA-256 con backend/retención/acceso verificados).
+- GPU Bridge sin endpoint OnlineGPU autorizado/validado e2e (y ejecución pagada correctamente bloqueada); SaaS/pagos/QvaPay sin validación e2e en entorno autorizado.
+- Observabilidad productiva incompleta (sin métricas/trazas/alertas centralizadas), cobertura de backups limitada a Postgres plataforma (sin offsite/cifrado formal ni todos los artefactos).
+
+## 16. Porcentajes finales revisados (conservadores, basados en evidencia)
+- **Implementación:** ~52% (ops/continuidad/documentación/contratos y pruebas de componentes reforzados; integración prod e2e, hardening en vivo y despliegue coherente siguen pendientes).
+- **Pruebas:** ~35% (suite ampliada de typechecks/builds y tests de múltiples paquetes + API + backup/restore verificado; faltan e2e/regresión integral, seguridad dinámica, carga, pagos/GPU reales y failover).
+- **Validación de producción:** ~18% (sin cambio material: no hay entorno integrado, endurecido y observado con criterios de lanzamiento cumplidos).
+
+## 17. Continuación adicional (automatización reversible y pruebas)
+- Añadido `scripts/ops/install-ops-timers.sh` (instalación/reconciliación idempotente y reversible de timers/logrotate/dirs). Timers ya instalados y operativos.
+- Pruebas adicionales API/lib: `production-config.test.ts`, `secrets.test.ts`, `rate-limit.test.ts`, `state-lifecycle.test.ts` ejecutadas (ver resultados abajo en esta sesión). Web build y typechecks de paquetes adicionales verificados.
+- Estado operativo sin cambios disruptivos: API sigue en runtime dev/sqlite no systemd; hardening SSH/nginx/Redis y migraciones de despliegue permanecen pendientes por riesgo/autorización.
+
+## 18. Acciones de propietario/coordinación requeridas (para cerrar brechas reales)
+1. **Acceso/hardening seguro:** confirmar acceso por llave SSH + consola, luego aplicar hardening SSH/nginx/headers/origen Cloudflare y Redis (auth/protected-mode/persistencia) en ventana con rollback.
+2. **Despliegue coherente:** crear `/etc/axyron-atomic/api.env` con secretos fuertes y config prod, migrar API a PostgreSQL gestionado (`DB_DRIVER=postgres`, `DATABASE_URL`), ejecutar bajo systemd, validar routing `/api` en Nginx/Cloudflare y desplegar frontend React (`apps/web/dist`) en lugar del legado.
+3. **Secretos:** rotar credenciales expuestas/antiguas, centralizar en gestor seguro/permisos estrictos, no reutilizar `.env` raíz para prod.
+4. **Redis/storage:** decidir e integrar Redis para cache/colas/locks/sesiones/idempotencia; configurar object storage real (S3-compatible/gestionado) con acceso, SHA-256/versionado/retención y backups de artefactos.
+5. **GPU Bridge/OnlineGPU:** proveer endpoint/adaptador autorizado y modelo/SHA aprobados cuando corresponda; mantener `ALLOW_PAID_GPU_EXECUTION=false` hasta autorización explícita (presupuesto GPU máx. 25 USD, sin gastar ahora).
+6. **Pagos/observabilidad:** completar y validar QvaPay/planes/créditos/webhooks e2e con credenciales verificadas; implementar métricas/trazas/alertas centralizadas y retención/offsite/cifrado de backups.
+7. **No tocar sin coordinación:** AEE, modelo, tokenizer, corpus, configuraciones de entrenamiento.
+
+## 19. Porcentajes finales consolidados (evidencia, conservadores)
+- **Implementación:** ~53% — inventario completo, contratos/docs, scripts y automatización de healthcheck/backup+restore verificado operativos, plantillas de hardening/despliegue, mejoras de endpoints de sistema (pendiente reinicio para activar), y amplia base de código funcional; faltan integración prod e2e, hardening en vivo, despliegue coherente, integraciones reales (Redis/storage/GPU/pagos validados) y observabilidad completa.
+- **Pruebas:** ~36% — health/readiness/smoke, edge check, build web, typechecks múltiples, suites de tests en shared/payments/orchestrator/atomic-layers/db/bridge/aee-contracts/api (incl. app/system/persistence/production-config/secrets/rate-limit/state-lifecycle) y **restauraciones PostgreSQL verificadas**; faltan integración/regresión integral en entorno prod-like, seguridad dinámica, carga, failover/ciclos prolongados y validaciones e2e autorizadas.
+- **Validación de producción:** ~19% — controles de continuidad básicos activos y componentes aislados sanos/certificados vigentes; no cumple criterios de plataforma integrada, endurecida, observada y aceptada para lanzamiento.
+
+*Evidencia principal:* `docs/ops-evidence/INFRA_EXECUTION_2026-11-15.md`, `SECURITY_AUDIT_2026-11-15.md`, `INFRA_CONTRACTS.md`, `OPS_RUNBOOK.md`, journal systemd, `/var/backups/axyronatomic`, `/var/log/axyron-atomic`, `/tmp/axyron-evidence-*`.

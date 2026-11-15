@@ -1,0 +1,15 @@
+# Example additional jails for nginx (validate filter/log paths before enabling)
+[nginx-http-auth]
+enabled = true
+port    = http,https
+logpath = %(nginx_error_log)s
+
+[nginx-botsearch]
+enabled = true
+port    = http,https
+logpath = %(nginx_access_log)s
+
+[nginx-limit-req]
+enabled = true
+port    = http,https
+logpath = %(nginx_error_log)s

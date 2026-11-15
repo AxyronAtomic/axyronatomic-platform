@@ -1,15 +1,45 @@
 import { Hono } from "hono";
+import { readFileSync } from "node:fs";
 import { state } from "../lib/state.ts";
 
 export const system = new Hono();
 
+let serviceVersion = "unknown";
+try {
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  serviceVersion = typeof pkg.version === "string" ? pkg.version : serviceVersion;
+} catch {}
+
+system.get("/live", (c) => c.json({
+  ok: true,
+  service: "AXYRON ATOMIC API",
+  live: true,
+  timestamp: new Date().toISOString(),
+  uptimeSec: Math.floor(process.uptime()),
+  version: serviceVersion,
+}));
+
 system.get("/ready", async (c) => {
   const mode = state.mode;
+  const checks: Record<string, unknown> = { dbMode: mode };
   try {
     if (mode === "postgres") await state.pg.query("SELECT 1");
     else state.sqlite.prepare("SELECT 1").get();
-    return c.json({ ok: true, service: "AXYRON ATOMIC API", ready: true, checks: { database: "ok", dbMode: mode } }, 200);
+    checks.database = "ok";
+    return c.json({ ok: true, service: "AXYRON ATOMIC API", ready: true, timestamp: new Date().toISOString(), checks }, 200);
   } catch {
-    return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, checks: { database: "unavailable", dbMode: mode } }, 503);
+    checks.database = "unavailable";
+    return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, timestamp: new Date().toISOString(), checks }, 503);
   }
 });
+
+system.get("/status", (c) => c.json({
+  ok: true,
+  service: "AXYRON ATOMIC API",
+  env: process.env.APP_ENV || process.env.NODE_ENV || "unknown",
+  dbMode: state.mode,
+  pid: process.pid,
+  uptimeSec: Math.floor(process.uptime()),
+  timestamp: new Date().toISOString(),
+  version: serviceVersion,
+}));
