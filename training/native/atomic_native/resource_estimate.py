@@ -380,13 +380,16 @@ def estimate_decoder_resources(*, vocab_size: int, context_length: int,
         warnings.append("attention_backend_runtime_dispatch_not_verified_conservative_materialized_estimate_used")
     if backend.requested in ("flash", "efficient", "xformers") and not backend.effective_verified:
         warnings.append("requested_efficient_attention_not_verified_no_memory_reduction_assumed")
+    if n_routed_experts > 0:
+        warnings.append("moe_memory_includes_all_routed_and_shared_expert_parameters_not_only_active_experts")
     if context_length >= 32000:
         warnings.append("context_length_not_validated_for_current_architecture")
     if batch_size * n_heads * context_length * context_length >= 10**12:
         warnings.append("configuration_likely_exceeds_single_gpu_memory_due_to_attention_scores")
 
     assumptions = (
-        "THEORETICAL: parameter count from AtomicTorchDecoder untied-embedding architecture and exact tensor dimensions.",
+        "THEORETICAL: parameter count from the instantiated model configuration's parameter_count() and exact tensor dimensions; all routed/shared expert weights are resident even when not active for a token.",
+        "THEORETICAL: active_parameters describes per-token compute, not the amount of model weight memory required for a complete MoE model.",
         "THEORETICAL: conventional/materialized attention score tensors scale as batch*n_heads*seq^2 per layer when stored.",
         "ESTIMATED: params/grads/AdamW states remain FP32 in current trainer; autocast/mixed precision adds temporary cast copies and negligible scaler state.",
         "ESTIMATED: activation, attention temp/workspace, CUDA runtime and reserved-memory overheads are proxies, not measured peaks.",
