@@ -30,6 +30,18 @@ function fakeOutbox(event = makeEvent()) {
   return { outbox, calls };
 }
 
+test("dispatcher rejects malformed owner values before claiming work", async () => {
+  let claims = 0;
+  const outbox = {
+    publish: async () => {}, claim: async () => { claims += 1; return []; },
+    acknowledge: async () => {}, retry: async () => {}, reapExpired: async () => 0, list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  const dispatcher = new AeeWorkerEventDispatcher(outbox);
+  for (const owner of [null, undefined, 1, {}, "", "   ", "x".repeat(201)] as unknown[]) {
+    await assert.rejects(dispatcher.dispatchOnce(owner as string), /invalid_dispatch_owner/);
+  }
+  assert.equal(claims, 0);
+});
 test("dispatcher rejects identity-free registration and retries the unbound event", async () => {
   const { outbox, calls } = fakeOutbox();
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
