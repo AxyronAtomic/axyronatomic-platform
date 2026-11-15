@@ -30,6 +30,17 @@ function fakeOutbox(event = makeEvent()) {
   return { outbox, calls };
 }
 
+test("dispatcher enforces the persistence lease ceiling at construction", () => {
+  const { outbox } = fakeOutbox();
+  assert.throws(
+    () => new AeeWorkerEventDispatcher(outbox, { leaseMs: 86_400_001 }),
+    /invalid_dispatcher_options/,
+  );
+  assert.doesNotThrow(
+    () => new AeeWorkerEventDispatcher(outbox, { leaseMs: 86_400_000 }),
+  );
+});
+
 test("dispatcher rejects malformed owner values before claiming work", async () => {
   let claims = 0;
   const outbox = {
