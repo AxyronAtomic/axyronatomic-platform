@@ -175,6 +175,10 @@ def learn_merges_incremental(texts, *, vocab_size=512, special_tokens=(), max_to
             while candidate >= 0:
                 candidates.append(candidate)
                 candidate = posting_following[candidate]
+        # New/updated edges can be inserted into a posting after older edges;
+        # sort the snapshot by original node index to preserve V2 left-to-right
+        # non-overlapping semantics. The postings themselves remain compact.
+        candidates = sorted(candidates)
         touched = set()
 
         def remove_edge(node):
