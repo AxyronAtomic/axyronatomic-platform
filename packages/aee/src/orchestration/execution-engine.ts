@@ -55,6 +55,12 @@ export interface AeeExecutionEngineOptions {
   now?: () => Date;
   defaultLeaseMs?: number;
   defaultTaskTimeoutMs?: number;
+  onAssigned?: (input: {
+    task: AeePlanTaskRecord;
+    objective: AeeObjectiveRecord;
+    assignment: AeeWorkerAssignment;
+    now: Date;
+  }) => void | Promise<void>;
 }
 
 const RISK_RANK = { read_only: 0, proposal: 1, controlled_write: 2 } as const;
@@ -86,6 +92,7 @@ export class AeeExecutionEngine {
   private readonly now: () => Date;
   private readonly defaultLeaseMs: number;
   private readonly defaultTaskTimeoutMs: number;
+  private readonly onAssigned: AeeExecutionEngineOptions["onAssigned"];
 
   constructor(options: AeeExecutionEngineOptions) {
     this.queue = options.queue;
@@ -95,6 +102,7 @@ export class AeeExecutionEngine {
     this.now = options.now ?? (() => new Date());
     this.defaultLeaseMs = options.defaultLeaseMs ?? 60_000;
     this.defaultTaskTimeoutMs = options.defaultTaskTimeoutMs ?? 10 * 60_000;
+    this.onAssigned = options.onAssigned;
     if (!Number.isSafeInteger(this.defaultLeaseMs) || this.defaultLeaseMs < 1
       || !Number.isSafeInteger(this.defaultTaskTimeoutMs) || this.defaultTaskTimeoutMs < 1) {
       throw new Error("invalid_execution_engine_options");
@@ -155,6 +163,9 @@ export class AeeExecutionEngine {
     const dispatched = await this.claimWithEligibleWorker(task, now);
     if (!dispatched) return { kind: "unassigned", workerId: null, error: "no_eligible_worker" };
     const { assignment } = dispatched;
+    if (this.onAssigned) {
+      await this.onAssigned({ task, objective, assignment, now: this.now() });
+    }
 
     let rawResult: Readonly<Record<string, unknown>>;
     try {

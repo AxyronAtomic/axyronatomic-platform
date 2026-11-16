@@ -233,7 +233,10 @@ test("governance protected routes fail closed when persistence is unavailable", 
   try { state.sqlite.close(); } catch {}
   const res = await app.request("/api/aee/governance/decisions", { headers: admin.headers });
   assert.equal(res.status, 503, "authentication must fail closed when its SQLite store is unavailable");
-  assert.deepEqual(await res.json(), { ok: false, error: "authentication_store_unavailable" });
+  const body = await res.json() as any;
+  assert.equal(body.ok, false);
+  assert.equal(body.error, "authentication_store_unavailable");
+  assert.match(String(body.requestId || ""), /^[A-Za-z0-9._:-]{8,}/);
 });
 
 after(async () => {

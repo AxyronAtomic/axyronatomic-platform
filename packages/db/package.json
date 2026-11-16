@@ -7,7 +7,7 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test --import tsx src/*.test.ts src/aee/postgres/*.test.ts",
+    "test": "node --test --import tsx src/*.test.ts src/aee/postgres/*.test.ts src/aee/postgres-orchestration.integration.test.ts",
     "migrate:dev": "tsx src/migrate.ts"
   },
   "dependencies": {

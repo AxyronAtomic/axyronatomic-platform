@@ -6,6 +6,7 @@ import {
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
+  assertProductionSecurityConfiguration,
 } from "./lib/production-config.ts";
 
 const port = Number(process.env.PORT || 8787);
@@ -14,6 +15,7 @@ async function main() {
   // Fail closed before database initialization: do not create local SQLite
   // files or start serving when production secrets/persistence are unsafe.
   assertProductionPersistenceConfiguration(process.env);
+  assertProductionSecurityConfiguration(process.env);
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);

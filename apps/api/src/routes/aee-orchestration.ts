@@ -3,14 +3,25 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
-import { AuthorizationError, AuthorizationService, AeeOrchestrator } from "@axyron/aee";
 import {
+  AuthorizationError,
+  AuthorizationService,
+  AeeOrchestrator,
+  AeeWorkerOrganization,
+  createAeeEngineInvoker,
+  createWorkerTaskHandlers,
+} from "@axyron/aee";
+import {
+  createPostgresAeeOrchestrationOps,
   createPostgresAeeOrchestrationStore,
   createPostgresAeeWorkerQueue,
+  createPostgresGovernanceTransaction,
   createSqliteAeeOrchestrationStore,
   createSqliteAeeWorkerQueue,
 } from "@axyron/db";
 import { getGovernanceStore, initState, isPostgresRuntime, state } from "../lib/state.ts";
+import type { GovernanceTransaction } from "@axyron/aee-contracts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const aeeOrchestration = new Hono<Authed>();
 aeeOrchestration.use("*", requireAuth, requireAdmin);
@@ -32,6 +43,12 @@ function unavailable(c: any, error: unknown) {
     aee_task_graph_dependency_cycle: 400,
     aee_task_graph_unknown_dependency: 400,
     aee_planner_invalid_steps: 400,
+    unknown_worker: 400,
+    invalid_message_kind: 400,
+    invalid_message_recipient: 400,
+    invalid_message_payload: 400,
+    invalid_limit: 400,
+    worker_collaboration_denied: 403,
   };
   if (known[message]) return c.json({ ok: false, error: message }, known[message]);
   return c.json({ ok: false, error: "aee_orchestration_operation_failed" }, 503);
@@ -47,18 +64,95 @@ async function consume(input: {
   return result;
 }
 
-async function getOrchestrator() {
-  await initState();
-  if (isPostgresRuntime()) {
-    const pg = state.pg;
+async function withAuthorizedMutation<T>(input: {
+  actorId: string;
+  requestId: string;
+  nonce: string;
+  action: string;
+  resource: { type: string; id: string };
+  payload?: Record<string, unknown>;
+  run: (orchestrator: AeeOrchestrator) => Promise<T>;
+}): Promise<T> {
+  const runtime = await initState();
+  const organization = new AeeWorkerOrganization({
+    invoker: createAeeEngineInvoker({ db: runtime.db, actorId: input.actorId }),
+  });
+  const handlers = createWorkerTaskHandlers(organization);
+  const authorization = new AuthorizationService(await getGovernanceStore());
+
+  if (runtime.mode === "postgres") {
+    if (!runtime.pg) throw new Error("postgres_pool_not_initialized");
+    const client = await runtime.pg.connect();
+    try {
+      await client.query("BEGIN");
+      const tx = createPostgresGovernanceTransaction(client);
+      const consumed = await authorization.consumeForActionInTransaction(tx, {
+        engine: "atomic_core",
+        requestId: input.requestId,
+        actorId: input.actorId,
+        nonce: input.nonce,
+        action: input.action,
+        resource: input.resource,
+        payload: input.payload,
+      });
+      if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
+      const orchestrator = new AeeOrchestrator({
+        store: createPostgresAeeOrchestrationOps(client),
+        queue: createPostgresAeeWorkerQueue(runtime.pg),
+        handlers,
+      });
+      const result = await input.run(orchestrator);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  if (!runtime.sqlite) throw new Error("sqlite_runtime_not_initialized");
+  const governanceStore = await getGovernanceStore();
+  return governanceStore.transaction(async (tx) => {
+    const consumed = await authorization.consumeForActionInTransaction(tx, {
+      engine: "atomic_core",
+      requestId: input.requestId,
+      actorId: input.actorId,
+      nonce: input.nonce,
+      action: input.action,
+      resource: input.resource,
+      payload: input.payload,
+    });
+    if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
+    const orchestrator = new AeeOrchestrator({
+      store: createSqliteAeeOrchestrationStore(runtime.sqlite!),
+      queue: createSqliteAeeWorkerQueue(runtime.sqlite!),
+      handlers,
+    });
+    return input.run(orchestrator);
+  });
+}
+
+async function getOrchestrator(actorId: string) {
+  const runtime = await initState();
+  const organization = new AeeWorkerOrganization({
+    invoker: createAeeEngineInvoker({ db: runtime.db, actorId }),
+  });
+  const handlers = createWorkerTaskHandlers(organization);
+  if (runtime.mode === "postgres") {
+    if (!runtime.pg) throw new Error("postgres_pool_not_initialized");
     return new AeeOrchestrator({
-      store: createPostgresAeeOrchestrationStore(pg),
-      queue: createPostgresAeeWorkerQueue(pg),
+      store: createPostgresAeeOrchestrationStore(runtime.pg),
+      queue: createPostgresAeeWorkerQueue(runtime.pg),
+      handlers,
     });
   }
+  if (!runtime.sqlite) throw new Error("sqlite_runtime_not_initialized");
   return new AeeOrchestrator({
-    store: createSqliteAeeOrchestrationStore(state.sqlite),
-    queue: createSqliteAeeWorkerQueue(state.sqlite),
+    store: createSqliteAeeOrchestrationStore(runtime.sqlite),
+    queue: createSqliteAeeWorkerQueue(runtime.sqlite),
+    handlers,
   });
 }
 
@@ -95,11 +189,202 @@ function serializeObjective(objective: Awaited<ReturnType<AeeOrchestrator["listO
   };
 }
 
+function serializeMessage(message: Awaited<ReturnType<AeeOrchestrator["listWorkerMessages"]>>[number]) {
+  return { ...message, createdAt: message.createdAt.toISOString() };
+}
+
+function serializeMetrics<T extends { generatedAt: Date }>(metrics: T): T {
+  return { ...metrics, generatedAt: metrics.generatedAt.toISOString() } as T;
+}
+
+aeeOrchestration.get("/health", async (c) => {
+  const user = c.get("user");
+  try {
+    const orchestrator = await getOrchestrator(String(user.id));
+    return c.json({ ok: true, health: serializeMetrics(await orchestrator.health()) });
+  } catch (error) { return unavailable(c, error); }
+});
+
+aeeOrchestration.get("/metrics", async (c) => {
+  const user = c.get("user");
+  try {
+    const orchestrator = await getOrchestrator(String(user.id));
+    return c.json({ ok: true, metrics: serializeMetrics(await orchestrator.metrics()) });
+  } catch (error) { return unavailable(c, error); }
+});
+
+aeeOrchestration.get("/workers", async (c) => {
+  const user = c.get("user");
+  try {
+    const runtime = await initState();
+    const queue = runtime.mode === "postgres"
+      ? (!runtime.pg ? (() => { throw new Error("postgres_pool_not_initialized"); })() : createPostgresAeeWorkerQueue(runtime.pg))
+      : (!runtime.sqlite ? (() => { throw new Error("sqlite_runtime_not_initialized"); })() : createSqliteAeeWorkerQueue(runtime.sqlite));
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    const workers = await (queue as any).listWorkers(Number.isSafeInteger(limit) ? limit : 100);
+    return c.json({ ok: true, count: workers.length, workers });
+  } catch (error) { return unavailable(c, error); }
+});
+
+const workerTransitionZ = z.object({
+  expected: z.enum(["registered", "enabled", "suspended"]),
+  next: z.enum(["enabled", "suspended", "retired"]),
+}).merge(authZ).strict();
+
+aeeOrchestration.post("/workers/:workerId/transition", requirePermission("admin:write"), async (c) => {
+  const user = c.get("user");
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
+  const parsed = workerTransitionZ.safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  try {
+    const workerId = c.req.param("workerId");
+    const actionByNext = { enabled: "worker_enable", suspended: "worker_suspend", retired: "worker_retire" } as const;
+    const authzInput = {
+      requestId: parsed.data.authorizationRequestId,
+      actorId: String(user.id),
+      nonce: parsed.data.authorizationNonce,
+      engine: "atomic_core" as const,
+      action: actionByNext[parsed.data.next],
+      resource: { type: "aee_worker", id: workerId },
+      payload: { workerId, expected: parsed.data.expected, next: parsed.data.next },
+      allowConsumedReplay: true,
+    };
+    const runtime = await initState();
+    const now = new Date();
+    if (runtime.mode === "postgres") {
+      if (!runtime.pg) throw new Error("postgres_pool_not_initialized");
+      const { transitionPostgresAeeWorkerStatusInTransaction, createPostgresGovernanceTransaction } = await import("@axyron/db");
+      const authorization = new AuthorizationService(await getGovernanceStore());
+      const client = await runtime.pg.connect();
+      try {
+        await client.query("BEGIN");
+        const tx = createPostgresGovernanceTransaction(client);
+        const consumed = await authorization.consumeForActionInTransaction(tx, authzInput);
+        if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
+        await transitionPostgresAeeWorkerStatusInTransaction(client, { workerId, expected: parsed.data.expected, next: parsed.data.next, now });
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    } else {
+      if (!runtime.sqlite) throw new Error("sqlite_runtime_not_initialized");
+      const authorization = new AuthorizationService(await getGovernanceStore());
+      await (await getGovernanceStore()).transaction(async (tx) => {
+        const consumed = await authorization.consumeForActionInTransaction(tx, authzInput);
+        if (!consumed.consumed) throw new AuthorizationError("request_not_pending");
+        const allowed: Record<string, readonly string[]> = {
+          registered: ["enabled", "retired"], enabled: ["suspended"], suspended: ["enabled", "retired"], retired: [],
+        };
+        if (!allowed[parsed.data.expected]?.includes(parsed.data.next)) throw new Error("invalid_worker_status_transition");
+        const current = runtime.sqlite!.prepare("SELECT status FROM aee_workers WHERE id=?").get(workerId) as any;
+        if (!current) throw new Error("worker_not_found");
+        if (String(current.status) !== parsed.data.expected) throw new Error("worker_status_conflict");
+        if (parsed.data.next === "retired") {
+          const active = runtime.sqlite!.prepare("SELECT 1 FROM aee_worker_tasks WHERE worker_id=? AND status='leased' LIMIT 1").get(workerId);
+          if (active) throw new Error("worker_has_active_leases");
+        }
+        const changed = runtime.sqlite!.prepare("UPDATE aee_workers SET status=?,updated_at_ms=? WHERE id=? AND status=?")
+          .run(parsed.data.next, now.getTime(), workerId, parsed.data.expected);
+        if (changed.changes !== 1) throw new Error("worker_status_conflict");
+      });
+    }
+    return c.json({ ok: true, workerId, status: parsed.data.next });
+  } catch (error) { return unavailable(c, error); }
+});
+
+aeeOrchestration.post("/supervise", requirePermission("admin:write"), async (c) => {
+  const user = c.get("user");
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
+  const parsed = authZ.strict().safeParse(body ?? {});
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  try {
+    await consume({
+      requestId: parsed.data.authorizationRequestId,
+      actorId: String(user.id),
+      nonce: parsed.data.authorizationNonce,
+      action: "objective_supervise",
+      resource: { type: "aee_orchestration", id: "supervisor" },
+      payload: {},
+    });
+    const orchestrator = await getOrchestrator(String(user.id));
+    const summary = await orchestrator.supervise({ actorId: String(user.id) });
+    return c.json({ ok: true, summary });
+  } catch (error) { return unavailable(c, error); }
+});
+
+aeeOrchestration.get("/objectives/:id/messages", async (c) => {
+  const user = c.get("user");
+  try {
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    const orchestrator = await getOrchestrator(String(user.id));
+    const messages = await orchestrator.listWorkerMessages(
+      c.req.param("id"), Number.isSafeInteger(limit) ? limit : 100,
+    );
+    return c.json({ ok: true, count: messages.length, messages: messages.map(serializeMessage) });
+  } catch (error) { return unavailable(c, error); }
+});
+
+const messageZ = z.object({
+  fromWorkerId: z.string().min(1).max(200),
+  toWorkerId: z.string().min(1).max(200).optional(),
+  toTeam: z.string().min(1).max(80).optional(),
+  kind: z.enum(["task", "delegation", "result", "error", "status", "review_request"]).optional(),
+  taskId: z.string().min(1).max(200).nullable().optional(),
+  idempotencyKey: z.string().min(8).max(200),
+  payload: z.record(z.unknown()).optional(),
+}).merge(authZ).strict();
+
+aeeOrchestration.post("/objectives/:id/messages", requirePermission("admin:write"), async (c) => {
+  const user = c.get("user");
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
+  const parsed = messageZ.safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  try {
+    const objectiveId = c.req.param("id");
+    const message = await withAuthorizedMutation({
+      actorId: String(user.id),
+      requestId: parsed.data.authorizationRequestId,
+      nonce: parsed.data.authorizationNonce,
+      action: "worker_message_send",
+      resource: { type: "aee_objective", id: objectiveId },
+      payload: {
+        fromWorkerId: parsed.data.fromWorkerId,
+        toWorkerId: parsed.data.toWorkerId ?? null,
+        toTeam: parsed.data.toTeam ?? null,
+        kind: parsed.data.kind ?? "status",
+      },
+      run: (orchestrator) => orchestrator.sendWorkerMessage({
+        objectiveId,
+        fromWorkerId: parsed.data.fromWorkerId,
+        toWorkerId: parsed.data.toWorkerId ?? null,
+        toTeam: parsed.data.toTeam ? parsed.data.toTeam as any : null,
+        kind: parsed.data.kind,
+        taskId: parsed.data.taskId ?? null,
+        idempotencyKey: parsed.data.idempotencyKey,
+        payload: parsed.data.payload as Record<string, unknown> | undefined,
+      }),
+    });
+    return c.json({ ok: true, message: serializeMessage(message) }, 201);
+  } catch (error) { return unavailable(c, error); }
+});
+
 aeeOrchestration.get("/objectives", async (c) => {
+  const user = c.get("user");
   try {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 50 : Number(limitRaw);
-    const orchestrator = await getOrchestrator();
+    const orchestrator = await getOrchestrator(String(user.id));
     const objectives = await orchestrator.listObjectives(Number.isSafeInteger(limit) ? limit : 50);
     return c.json({ ok: true, count: objectives.length, objectives: objectives.map(serializeObjective) });
   } catch (error) { return unavailable(c, error); }
@@ -107,7 +392,9 @@ aeeOrchestration.get("/objectives", async (c) => {
 
 aeeOrchestration.post("/objectives", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     title: z.string().min(3).max(200),
     description: z.string().min(3).max(8000),
@@ -129,34 +416,34 @@ aeeOrchestration.post("/objectives", requirePermission("admin:write"), async (c)
       priority: parsed.data.priority ?? 50,
       idempotencyKey: parsed.data.idempotencyKey,
     };
-    await consume({
-      requestId: parsed.data.authorizationRequestId,
+    const snapshot = await withAuthorizedMutation({
       actorId: String(user.id),
+      requestId: parsed.data.authorizationRequestId,
       nonce: parsed.data.authorizationNonce,
       action: "objective_submit",
       resource: { type: "aee_objective", id: parsed.data.idempotencyKey },
       payload,
-    });
-    const orchestrator = await getOrchestrator();
-    const snapshot = await orchestrator.submitObjective({
-      actorId: String(user.id),
-      title: parsed.data.title,
-      description: parsed.data.description,
-      kind: parsed.data.kind,
-      priority: parsed.data.priority,
-      maxCycles: parsed.data.maxCycles,
-      deadlineAt,
-      metadata: parsed.data.metadata as Record<string, unknown> | undefined,
-      idempotencyKey: parsed.data.idempotencyKey,
-      correlationId: parsed.data.correlationId,
+      run: (orchestrator) => orchestrator.submitObjective({
+        actorId: String(user.id),
+        title: parsed.data.title,
+        description: parsed.data.description,
+        kind: parsed.data.kind,
+        priority: parsed.data.priority,
+        maxCycles: parsed.data.maxCycles,
+        deadlineAt,
+        metadata: parsed.data.metadata as Record<string, unknown> | undefined,
+        idempotencyKey: parsed.data.idempotencyKey,
+        correlationId: parsed.data.correlationId,
+      }),
     });
     return c.json({ ok: true, snapshot: serializeSnapshot(snapshot) }, 201);
   } catch (error) { return unavailable(c, error); }
 });
 
 aeeOrchestration.get("/objectives/:id", async (c) => {
+  const user = c.get("user");
   try {
-    const orchestrator = await getOrchestrator();
+    const orchestrator = await getOrchestrator(String(user.id));
     const snapshot = await orchestrator.getSnapshot(c.req.param("id"));
     return c.json({ ok: true, snapshot: serializeSnapshot(snapshot) });
   } catch (error) { return unavailable(c, error); }
@@ -164,7 +451,9 @@ aeeOrchestration.get("/objectives/:id", async (c) => {
 
 aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({ maxCycles: z.number().int().min(1).max(1000).optional() }).merge(authZ).strict().safeParse(body ?? {});
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
   try {
@@ -177,7 +466,7 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
       resource: { type: "aee_objective", id: objectiveId },
       payload: { objectiveId, maxCycles: parsed.data.maxCycles ?? 8 },
     });
-    const orchestrator = await getOrchestrator();
+    const orchestrator = await getOrchestrator(String(user.id));
     await orchestrator.installWorkerCatalog();
     const result = await orchestrator.runObjective({ objectiveId, actorId: String(user.id), maxCycles: parsed.data.maxCycles });
     return c.json({
@@ -194,21 +483,22 @@ const interruptZ = z.object({ reason: z.string().min(3).max(500) }).merge(authZ)
 for (const action of ["pause", "resume", "cancel"] as const) {
   aeeOrchestration.post(`/objectives/:id/${action}`, requirePermission("admin:write"), async (c) => {
     const user = c.get("user");
-    const body = await c.req.json().catch(() => null);
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+    const body = bodyRes.data;
     const parsed = interruptZ.safeParse(body);
     if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
     try {
       const objectiveId = c.req.param("id");
-      await consume({
-        requestId: parsed.data.authorizationRequestId,
+      const objective = await withAuthorizedMutation({
         actorId: String(user.id),
+        requestId: parsed.data.authorizationRequestId,
         nonce: parsed.data.authorizationNonce,
         action: `objective_${action}`,
         resource: { type: "aee_objective", id: objectiveId },
         payload: { objectiveId, reason: parsed.data.reason },
+        run: (orchestrator) => orchestrator[action]({ objectiveId, actorId: String(user.id), reason: parsed.data.reason }),
       });
-      const orchestrator = await getOrchestrator();
-      const objective = await orchestrator[action]({ objectiveId, actorId: String(user.id), reason: parsed.data.reason });
       return c.json({ ok: true, objective: serializeObjective(objective) });
     } catch (error) { return unavailable(c, error); }
   });
@@ -216,7 +506,9 @@ for (const action of ["pause", "resume", "cancel"] as const) {
 
 aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     objectiveIds: z.array(z.string().min(1).max(200)).max(200).optional(),
     maxObjectives: z.number().int().min(1).max(200).optional(),
@@ -236,7 +528,7 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
         objectiveCount: parsed.data.objectiveIds?.length ?? null,
       },
     });
-    const orchestrator = await getOrchestrator();
+    const orchestrator = await getOrchestrator(String(user.id));
     await orchestrator.installWorkerCatalog();
     const results = await orchestrator.runAutonomousCycles({
       actorId: String(user.id),

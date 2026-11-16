@@ -26,4 +26,4 @@ export { createPostgresAeeWorkerReceipts, type PostgresAeeWorkerReceipts, type A
 export { createPostgresAeeWorkerDeliveryCoordinator, type PostgresAeeWorkerDeliveryCoordinator } from "./aee/postgres/worker-delivery.ts";
 export { PostgresAeeWorkerRecovery, type PostgresAeeWorkerRecoverySummary } from "./aee/postgres/worker-recovery.ts";
 export { createSqliteAeeOrchestrationStore } from "./aee/sqlite/orchestration-store.ts";
-export { createPostgresAeeOrchestrationStore } from "./aee/postgres/orchestration-store.ts";
+export { createPostgresAeeOrchestrationStore, createPostgresAeeOrchestrationOps } from "./aee/postgres/orchestration-store.ts";

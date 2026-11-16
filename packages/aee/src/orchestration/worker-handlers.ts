@@ -70,7 +70,10 @@ function workerInput(
   dependencyResults: AeeTaskExecutionContext["dependencyResults"],
 ): Record<string, unknown> {
   const base = contextInput(objective, task);
-  const facts = { ...base.metadata, ...base.payload };
+  const metadata: Record<string, unknown> = base.metadata;
+  const payload: Record<string, unknown> = base.payload;
+  const workerBase = { objective: base.objective, context: base.context };
+  const facts = { ...metadata, ...payload };
   const upstream = Object.entries(dependencyResults);
   const firstUpstream = upstream[0]?.[1];
   const subject = firstString(
@@ -83,45 +86,43 @@ function workerInput(
     [...strings(facts.references), ...strings(facts.sources), ...upstream.map(([id]) => id)],
     ["objective-declared-context"],
   );
-  const constraints = clampList(strings(facts.constraints), strings(base.metadata.constraints), 200);
+  const constraints = clampList(strings(facts.constraints), strings(metadata.constraints), 200);
   const parameters = {
-    payloadKeys: Object.keys(base.payload).sort(),
+    payloadKeys: Object.keys(payload).sort(),
     dependencyKeys: upstream.map(([id]) => id).sort(),
     upstreamSummary: typeof firstUpstream?.summary === "string" ? firstUpstream.summary : null,
-    measurements: asRecord(base.metadata.measurements),
+    measurements: asRecord(metadata.measurements),
   };
 
   switch (task.type) {
     case "objective_analysis":
     case "technical_analysis":
-      return { ...base, subject, references, parameters };
+      return { ...workerBase, subject, references, parameters };
     case "dependency_planning": {
-      const explicitSteps = Array.isArray(facts.steps) ? facts.steps : [];
       return {
-        ...base,
+        ...workerBase,
         constraints,
         requiredEngines: clampList(strings(facts.requiredEngines), ["atomic_core"], 10),
-        context: { ...base.context, steps: explicitSteps },
       };
     }
     case "source_research":
       return {
-        ...base,
+        ...workerBase,
         topic: subject,
-        sources: clampList([...strings(facts.sources), ...strings(base.metadata.sources)], []),
+        sources: clampList([...strings(facts.sources), ...strings(metadata.sources)], []),
       };
     case "security_audit":
       return {
-        ...base,
+        ...workerBase,
         target: subject.slice(0, 500),
-        scope: clampList([...strings(facts.scope), ...strings(base.metadata.targets)], ["declared_scope"]),
+        scope: clampList([...strings(facts.scope), ...strings(metadata.targets)], ["declared_scope"]),
         controls: clampList(strings(facts.controls), [
           "authorization_required", "least_privilege", "no_secret_exposure",
         ]),
       };
     case "vulnerability_triage":
       return {
-        ...base,
+        ...workerBase,
         findingId: firstString(facts.findingId, task.id).slice(0, 200),
         description: firstString(facts.description, objective.description, "declared vulnerability triage").slice(0, 4_000),
         cvss: firstNumber(0, 10, facts.cvss, 0),
@@ -129,15 +130,15 @@ function workerInput(
       };
     case "defense_planning":
       return {
-        ...base,
+        ...workerBase,
         vulnerabilityId: firstString(facts.vulnerabilityId, task.dependsOn[0], task.id).slice(0, 200),
         mitigations: clampList(strings(facts.mitigations), ["require explicit authorization before remediation"]),
         constraints,
       };
     case "benchmark_measurement": {
-      const measurements = asRecord(base.metadata.measurements);
+      const measurements = asRecord(metadata.measurements);
       return {
-        ...base,
+        ...workerBase,
         subject,
         suite: firstString(facts.suite, objective.kind, "declared_measurements").slice(0, 200),
         metrics: clampList(
@@ -147,9 +148,9 @@ function workerInput(
       };
     }
     case "quality_evaluation": {
-      const measurements = asRecord(base.metadata.measurements);
+      const measurements = asRecord(metadata.measurements);
       return {
-        ...base,
+        ...workerBase,
         subjectType: "aee_objective",
         subjectId: objective.id.slice(0, 200),
         suite: firstString(facts.suite, `${objective.kind}_quality`).slice(0, 200),
@@ -159,11 +160,11 @@ function workerInput(
     }
     case "regression_check":
     case "test_planning": {
-      const measurements = asRecord(base.metadata.measurements);
-      const baseline = asRecord(base.metadata.baseline);
-      const current = asRecord(base.metadata.candidate);
+      const measurements = asRecord(metadata.measurements);
+      const baseline = asRecord(metadata.baseline);
+      const current = asRecord(metadata.candidate);
       return {
-        ...base,
+        ...workerBase,
         subjectId: firstString(facts.subjectId, objective.id).slice(0, 200),
         baseline: Object.keys(baseline).length ? baseline : measurements,
         current: Object.keys(current).length ? current : measurements,
@@ -171,27 +172,27 @@ function workerInput(
     }
     case "learning_analysis":
       return {
-        ...base,
+        ...workerBase,
         learningId: firstString(facts.learningId, objective.id).slice(0, 200),
-        metrics: { ...asRecord(base.metadata.measurements), dependencyCount: upstream.length },
+        metrics: { ...asRecord(metadata.measurements), dependencyCount: upstream.length },
       };
     case "data_curation":
       return {
-        ...base,
-        datasetRef: firstString(facts.datasetRef, strings(base.metadata.datasets)[0], objective.id).slice(0, 300),
+        ...workerBase,
+        datasetRef: firstString(facts.datasetRef, strings(metadata.datasets)[0], objective.id).slice(0, 300),
         expectedRecords: Math.max(0, Math.trunc(firstNumber(0, Number.MAX_SAFE_INTEGER, facts.expectedRecords, 0))),
         checks: clampList(strings(facts.checks), ["provenance", "schema", "duplicates"]),
       };
     case "learning_plan":
       return {
-        ...base,
+        ...workerBase,
         constraints,
         requiredEngines: clampList(strings(facts.requiredEngines), ["learning", "evaluation"], 10),
       };
     case "code_review":
     case "architecture_review":
       return {
-        ...base,
+        ...workerBase,
         subject,
         rationale: firstString(facts.rationale, task.title, "review declared change without mutating it").slice(0, 4_000),
         parameters,
@@ -199,47 +200,47 @@ function workerInput(
     case "recovery_diagnosis":
     case "recovery_planning":
       return {
-        ...base,
+        ...workerBase,
         sourceType: firstString(facts.sourceType, "objective").slice(0, 120),
         sourceId: firstString(facts.sourceId, objective.id).slice(0, 200),
         symptoms: clampList(
-          [...strings(facts.symptoms), ...strings(base.metadata.failures), ...upstream.map(([, value]) => String(value.summary ?? ""))],
+          [...strings(facts.symptoms), ...strings(metadata.failures), ...upstream.map(([, value]) => String(value.summary ?? ""))],
           ["no failure symptoms declared"],
         ),
       };
     case "training_readiness":
       return {
-        ...base,
-        modelRef: firstString(facts.modelRef, strings(base.metadata.targets)[0], "declared_model").slice(0, 300),
-        datasetRef: firstString(facts.datasetRef, strings(base.metadata.datasets)[0], "declared_dataset").slice(0, 300),
-        budget: { constraints, config: asRecord(base.metadata.trainingConfig) },
+        ...workerBase,
+        modelRef: firstString(facts.modelRef, strings(metadata.targets)[0], "declared_model").slice(0, 300),
+        datasetRef: firstString(facts.datasetRef, strings(metadata.datasets)[0], "declared_dataset").slice(0, 300),
+        budget: { constraints, config: asRecord(metadata.trainingConfig) },
       };
     case "training_telemetry_review":
       return {
-        ...base,
+        ...workerBase,
         jobRef: firstString(facts.jobRef, objective.id).slice(0, 300),
-        metrics: asRecord(base.metadata.measurements),
+        metrics: asRecord(metadata.measurements),
         thresholds: asRecord(facts.thresholds),
       };
     case "experiment_design":
       return {
-        ...base,
+        ...workerBase,
         hypothesis: firstString(facts.hypothesis, objective.description, task.title).slice(0, 2_000),
         variables: asRecord(facts.variables),
         successCriteria: clampList(strings(facts.successCriteria), constraints.length ? constraints : ["bounded evidence recorded"]),
       };
     case "experiment_readiness":
       return {
-        ...base,
+        ...workerBase,
         experimentId: firstString(facts.experimentId, objective.id).slice(0, 200),
         resources: asRecord(facts.resources),
         authorizationRef: typeof facts.authorizationRef === "string" ? facts.authorizationRef.slice(0, 120) : undefined,
       };
     case "experiment_analysis":
       return {
-        ...base,
+        ...workerBase,
         experimentId: firstString(facts.experimentId, objective.id).slice(0, 200),
-        observations: { ...asRecord(base.metadata.results), dependencyCount: upstream.length },
+        observations: { ...asRecord(metadata.results), dependencyCount: upstream.length },
       };
     case "result_verification": {
       const reviewOf = strings(asRecord(task.payload).reviewOf);
@@ -251,17 +252,16 @@ function workerInput(
         verifiedResults[target] = hashCanonical(envelope);
       }
       return {
-        ...base,
+        ...workerBase,
         subjectType: "objective_result",
         subjectId: task.id.slice(0, 200),
         producerWorkerId: "worker-02",
         evidenceRefs: clampList(Object.keys(verifiedResults), ["no_dependency_results"]),
         criteria: ["recomputed_result_hash", "upstream_verified", "independent_review"],
-        parameters: { reviewOf, verifiedResults },
       };
     }
     default:
-      return { ...base, subject, references, parameters };
+      return { ...workerBase, subject, references, parameters };
   }
 }
 

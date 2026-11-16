@@ -171,7 +171,7 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
       assertOutboxLease(outbox);
       const current = timestamp(now);
       const encoded = encodeResult(result);
-      if (receipt.eventId !== outbox.id || receipt.owner !== outbox.owner) {
+      if (receipt.eventId !== outbox.id) {
         throw new Error("worker_delivery_lease_identity_mismatch");
       }
 

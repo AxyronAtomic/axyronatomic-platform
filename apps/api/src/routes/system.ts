@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
 import { state } from "../lib/state.ts";
+import { getMetricsSnapshot } from "../lib/metrics.ts";
 
 export const system = new Hono();
 
@@ -42,4 +43,11 @@ system.get("/status", (c) => c.json({
   uptimeSec: Math.floor(process.uptime()),
   timestamp: new Date().toISOString(),
   version: serviceVersion,
+}));
+
+system.get("/metrics", (c) => c.json({
+  ok: true,
+  service: "AXYRON ATOMIC API",
+  timestamp: new Date().toISOString(),
+  metrics: getMetricsSnapshot(),
 }));

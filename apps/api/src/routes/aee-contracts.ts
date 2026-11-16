@@ -4,6 +4,7 @@ import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import {
   AEE_ENGINES,
   AEE_WORKERS,
@@ -48,7 +49,9 @@ function unavailableResponse(c: any, error: unknown) {
 // not merely the admin:read permission applied to the route group.
 aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     mode: z.enum(["disabled", "advisory", "guarded"]),
     policyProfile: z.string().min(3).max(80).optional(),
@@ -80,7 +83,9 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
 
 aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     engine: z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]),
     action: z.string().min(2).max(80).regex(/^[a-zA-Z0-9._:-]+$/),

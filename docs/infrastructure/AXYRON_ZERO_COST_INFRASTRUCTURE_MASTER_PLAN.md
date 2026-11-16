@@ -343,3 +343,70 @@ The architecture is considered **prepared**, not deployed, only when:
 - No VPS-specific dependency is required by the target architecture.
 
 Production readiness requires separate service-real validation and owner approval. A zero-cost plan is not itself evidence of production readiness.
+
+## 11. Live VPS audit snapshot (read-only, 2026-11-16)
+
+**Estado:** `AUDITADO (parcial, solo lectura)` — no sustituye a inventario completo con tamaños/hashes de datos ni evidencia de restore.
+
+### 11.1 Entorno verificado
+- OS: Ubuntu 24.04.5 LTS (noble), kernel `6.8.0-147-generic`, x86_64.
+- Recursos: 4 vCPU, 15 GiB RAM (4.5 GiB usados, ~11 GiB disponibles), disco `/` 193G total / 50G usado / 144G libre.
+- Herramientas: Node `v22.23.4`, npm `10.9.9`, Python `3.12.3`, Docker `29.9.2`, Git `2.43.0`.
+- Workspace npm con `apps/*` y `packages/*`; Node engine `>=20`.
+
+### 11.2 Git y sincronización (Fase A — Protección)
+- Rama local: `master` en `38ce55c` (`[origin/master]`, sin commits locales pendientes según tracking al momento de la inspección).
+- `origin/master` HEAD remoto observado: `38ce55c` (local y remoto alineados en HEAD; verificar nuevamente antes de cualquier commit/push).
+- `main` diverge de `master` (histórico): no usar como fuente de verdad sin reconciliación explícita.
+- **Cambios activos detectados (NO tocar/commitear sin coordinación):**
+  - Modificados: `apps/api/src/aee-orchestration.test.ts`, `apps/api/src/app.ts`, `apps/api/src/lib/production-config.test.ts`, `apps/api/src/lib/production-config.ts`, `apps/api/src/middleware/request-log.test.ts`, `apps/api/src/middleware/request-log.ts`, `apps/api/src/node-server.ts`, `apps/api/src/openapi.ts`, `apps/api/src/routes/aee-orchestration.ts`, `apps/api/src/routes/system.ts`, `apps/api/src/system.test.ts`, `docs/architecture/ADR-008-api-request-correlation-and-error-boundary.md`, `infra/nginx/axyron-security-headers.conf`, `infra/nginx/axyronatomic.com.hardened.conf`, `packages/aee/src/index.ts`, `packages/aee/src/orchestration/execution-engine.ts`, `packages/aee/src/orchestration/orchestrator.ts`, `packages/aee/src/orchestration/worker-handlers.ts`, `packages/aee/src/workers/collaboration.ts`.
+  - Sin seguimiento (posible trabajo en curso): `apps/api/src/lib/metrics.test.ts`, `apps/api/src/lib/metrics.ts`, `apps/api/src/middleware/body-limit.test.ts`, `apps/api/src/middleware/body-limit.ts`, `packages/aee/src/orchestration/multiprocess.test.ts`, `packages/aee/src/orchestration/process-runner.test-helper.ts`, `packages/aee/src/orchestration/worker-integration.test.ts`, `packages/db/src/aee/postgres-orchestration.integration.test.ts`.
+- Sin locks Git (`.git/index.lock` ausente). `git fetch --dry-run` no mostró refs entrantes en el momento auditado, pero **pueden aparecer cambios remotos**: ejecutar verificación segura antes de cada push.
+- `.env` existe en raíz (no versionado, ignorado por git). `.env.example` e `infra/neon/.env.neon.example` presentes. Nombres de variables de entorno del sistema listados sin valores.
+
+### 11.3 Servicios y dependencias runtime observadas (VPS temporal)
+- systemd activos relevantes: `axyron-atomic-api.service`, `nginx.service`, `cloudflared.service`, `postgresql@16-main.service`, `docker.service`, `axyron-sandbox-docker.service`, `ssh.service`, `fail2ban.service`, `ollama.service`, `code-server@root.service`, `php8.5-fpm.service`, `bitcart-agent.service`, etc. (inventario completo de nombres vía `systemctl`).
+- Unidades instaladas Axyron: `axyron-atomic-api.service`, `axyron-atomic-healthcheck.service/.timer`, `axyron-atomic-pg-backup.service/.timer`, `axyron-sandbox-docker.service`.
+- Contenedores Docker en ejecución al auditar: ninguno (`docker ps` vacío). Docker daemon activo.
+- Cron: `no crontab for root`; jobs en `/etc/cron.d`/daily/weekly presentes (certbot, logrotate, sysstat, docker prune, monarx, php, etc.).
+- Red/edge: Nginx + Cloudflare Tunnel (`cloudflared.service`) + configs en `infra/nginx/` y `infra/cloudflare/`.
+- Datos: PostgreSQL 16 cluster local activo; directorio `data/domain/backup_approved_20261115-175411` existe; `evidence/phase7/backup-restore.log` existe; volúmenes/rutas de datos requieren inventario de tamaños/hashes y clasificación (pendiente, solo lectura segura).
+
+### 11.4 Riesgos y dependencias actuales del VPS (pendiente migrar)
+- API Node/Hono ejecutándose como servicio systemd (acoplamiento a host/paths/entorno).
+- PostgreSQL local 16 con datos operativos no inventariados en detalle.
+- Nginx + Cloudflare Tunnel como entrada pública/edge actual.
+- Servicios colaterales no-Axyron en mismo host (ollama, code-server, php-fpm, bitcart, etc.) aumentan superficie y riesgo operativo; no retirar sin plan.
+- Archivos/config/secrets locales (`.env`, posibles volúmenes Docker, backups) fuera de Git o sensibles.
+- Cambios en curso por otra IA: riesgo alto de colisión si se automatiza commit/push.
+
+## 12. Procedimiento seguro de sincronización Git (preparado, no ejecutado automáticamente)
+
+**Reglas:** no interrumpir otra IA, no modificar archivos modificados/untracked activos, no reset/restore/clean/checkout/force-push, no commit de trabajo incompleto, no cambiar rama.
+
+1. **Pre-check (solo lectura):** `git status --porcelain=v1 -uall`, `git branch -vv`, `git fetch --dry-run origin`, revisar locks `.git/index.lock`, y si es posible procesos recientes (`ps`) para detectar actividad.
+2. **Identificar tandas seguras:** solo incluir archivos cuyo trabajo esté terminado y no esté siendo editado; confirmar con el responsable/proceso cuando haya duda. Excluir `.env`, secretos, artefactos grandes y datos locales.
+3. **Detección de secretos/sensibles:** escanear diff/staged por patrones (keys, tokens, private keys, credenciales) y nombres prohibidos; abortar si hay hallazgos.
+4. **Validación antes de commit:** ejecutar pruebas/lint/typecheck relevantes a la tanda (cuando sea seguro y no destructivo); registrar resultados.
+5. **Commits coherentes:** agrupar por cambio lógico, mensajes claros, sin mezclar trabajo ajeno/incompleto.
+6. **Publicación segura:** `git fetch origin` (cuando no interfiera), revisar divergencia `origin/master`, preferir `git pull --ff-only` solo si working tree limpio y autorizado; resolver conflictos manualmente sin perder cambios; push normal (nunca force) solo con autorización/contexto seguro.
+7. **Evidencia:** guardar salida de status/diffstat/log, hashes de commit, fecha y resultados de validación en `evidence/` o nota operativa (sin secretos).
+8. **Coordinación/bloqueo:** usar lock externo opcional (ej. `flock` sobre archivo fuera de Git como `/tmp/axyron-git-sync.lock`) para serializar operaciones de sync propias; nunca bloquear trabajo normal de edición de otras IAs.
+
+**Herramientas añadidas:** `scripts/ops/git-safe-sync-check.sh` (solo lectura, genera reporte de estado/divergencia/riesgos) y `scripts/ops/collect-zero-cost-migration-inventory.sh` (solo lectura, inventario VPS sin secretos).
+
+## 13. Avance por fases (actualizado 2026-11-16)
+
+| Fase | Estado | Evidencia / notas |
+|---|---|---|
+| A — Protección | **EN CURSO (parcial)** | Git status/branch/remote/locks/procesos inspeccionados; 19 modificados + 8 untracked activos detectados y preservados; procedimiento de sync documentado y check script añadido. |
+| B — Auditoría | **EN CURSO (parcial)** | OS/CPU/RAM/disco, runtimes, servicios, env names, archivos `.env*` por nombre, systemd/cron/nginx/cloudflare/postgres/docker inventariados a alto nivel. Falta: puertos detallados, tamaños/hashes de datos, esquema/volúmenes DB, dependencias por componente y clasificación completa. |
+| C — Portabilidad | **DOCUMENTADO (inicial)** | Drift/provider legacy identificado en plan (OnlineGPU/Modal/RunPod refs); acoplamientos VPS (systemd/nginx/cloudflared/pg local) identificados. Correcciones de código pendientes con coordinación. |
+| D — Arquitectura permanente $0 | **DOCUMENTADO (plan existente + revisión)** | Plan maestro existente; candidatos edge/static/DB/object storage descritos. Ningún proveedor verificado/seleccionado para runtime stateful; sin despliegues ni cuentas. |
+| E — Migración preparada | **DOCUMENTADO (inicial)** | Scripts/units de backup/restore PG y collector existen; falta inventario de datos, pruebas de restore verificadas en entorno aislado, runbooks y criterios de aceptación completos. |
+| F — Validación | **PENDIENTE** | No se ejecutaron pruebas de migración/restore/deploy; pruebas de código no ejecutadas para no interferir con trabajo activo. |
+
+**Coste mensual estimado objetivo:** USD 0 (infra recurrente objetivo). **Coste actual VPS:** no determinado en este entorno (fuera de alcance de lectura técnica; tratar como dependencia temporal existente). **Despliegues realizados:** ninguno. **Commits generados por esta sesión:** pendientes de una tanda segura y separada.
+
+**Bloqueos para propietario/equipo:** coordinar ventana segura para commits de cambios activos; autorizar/ejecutar reconciliación de provider drift; seleccionar y verificar proveedores gratuitos stateful/DB/storage con evidencia de cuotas y hard-stops; aprobar cualquier migración/cutover/retirada de VPS; mantener aprobaciones separadas para GPU.ai, entrenamiento, evaluación y publicación HF.
+

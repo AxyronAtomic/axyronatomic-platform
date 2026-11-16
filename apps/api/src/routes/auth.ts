@@ -8,6 +8,7 @@ import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
@@ -45,8 +46,9 @@ async function consumeAuthTokenPg(token: string, kind: "email_verify" | "passwor
 }
 
 auth.post("/register", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const email = parsed.data.email; const now = new Date(); const id = randomUUID();
   if (isPg()) {
@@ -71,7 +73,9 @@ auth.post("/register", async (c) => {
 
 
 auth.post("/email-verification/request", async (c) => {
-  const parsed = z.object({ email: emailSchema }).safeParse(await c.req.json().catch(() => null));
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const exposeDevTokens = shouldExposeDevAuthTokens(process.env as Record<string, string | undefined>);
   if (isPg()) {
@@ -93,8 +97,9 @@ auth.post("/email-verification/request", async (c) => {
 });
 
 auth.post("/verify-email", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   if (isPg()) {
     const rec = await consumeAuthTokenPg(parsed.data.token, "email_verify");
@@ -115,8 +120,9 @@ auth.post("/verify-email", async (c) => {
 });
 
 auth.post("/password-reset/request", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: emailSchema }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const response = { ok: true };
   if (isPg()) {
@@ -136,8 +142,9 @@ auth.post("/password-reset/request", async (c) => {
 });
 
 auth.post("/password-reset/confirm", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   if (isPg()) {
     const ok = await tx(async (cx) => {
@@ -162,8 +169,9 @@ auth.post("/password-reset/confirm", async (c) => {
 });
 
 auth.post("/login", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const email = parsed.data.email; const ip = (c.req.header("x-forwarded-for") || "dev").slice(0, 128); const now = new Date(); const since = new Date(now.getTime() - 15 * 60_000);
   if (isPg()) {
@@ -260,7 +268,9 @@ auth.get("/activity", requireAuth, async (c) => {
 
 
 auth.patch("/profile", requireAuth, async (c) => {
-  const parsed = z.object({ displayName: z.string().trim().min(1).max(80) }).safeParse(await c.req.json().catch(() => null));
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ displayName: z.string().trim().min(1).max(80) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_profile" }, 400);
   const user = c.get("user") as any;
   const now = new Date();

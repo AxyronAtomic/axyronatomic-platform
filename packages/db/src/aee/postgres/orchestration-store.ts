@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type {
   AeeObjectiveDecisionRecord,
   AeeObjectiveEventRecord,
@@ -83,66 +83,69 @@ function decisionRow(row: Row): AeeObjectiveDecisionRecord {
   };
 }
 
-export function createPostgresAeeOrchestrationStore(pool: Pool): AeeOrchestrationStore {
+type PgQueryable = Pick<Pool, "query"> | Pick<PoolClient, "query">;
+
+async function createObjectiveBundleOn(db: PgQueryable, input: {
+  objective: AeeObjectiveRecord;
+  tasks: readonly AeePlanTaskRecord[];
+  events: readonly AeeObjectiveEventRecord[];
+  decisions: readonly AeeObjectiveDecisionRecord[];
+}): Promise<void> {
+  await db.query(`INSERT INTO aee_objectives
+    (id,correlation_id,idempotency_key,actor_id,title,description,kind,priority,status,max_cycles,cycles_executed,deadline_at_ms,metadata_json,version,created_at_ms,updated_at_ms)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16)`, [
+      input.objective.id, input.objective.correlationId, input.objective.idempotencyKey,
+      input.objective.actorId, input.objective.title, input.objective.description,
+      input.objective.kind, input.objective.priority, input.objective.status,
+      input.objective.maxCycles, input.objective.cyclesExecuted, toMs(input.objective.deadlineAt),
+      encode(input.objective.metadata), input.objective.version,
+      toMs(input.objective.createdAt), toMs(input.objective.updatedAt),
+    ]);
+  for (const task of input.tasks) {
+    await db.query(`INSERT INTO aee_objective_tasks
+      (id,objective_id,task_key,type,title,status,required_capabilities_json,risk,priority,depends_on_json,payload_json,verification_json,preferred_worker_id,attempts,worker_id,result_json,result_hash,error,queue_task_id,version,created_at_ms,updated_at_ms)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22)`, [
+        task.id, task.objectiveId, task.key, task.type, task.title, task.status,
+        encode(task.requiredCapabilities), task.risk, task.priority, encode(task.dependsOn),
+        encode(task.payload), encode(task.verification), task.preferredWorkerId,
+        task.attempts, task.workerId, task.result === null ? null : encode(task.result),
+        task.resultHash, task.error, task.queueTaskId, task.version,
+        toMs(task.createdAt), toMs(task.updatedAt),
+      ]);
+  }
+  for (const event of input.events) {
+    await db.query(`INSERT INTO aee_objective_events
+      (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
+        event.id, event.objectiveId, event.taskId, event.kind, event.severity,
+        event.actor, encode(event.payload), toMs(event.createdAt),
+      ]);
+  }
+  for (const decision of input.decisions) {
+    await db.query(`INSERT INTO aee_objective_decisions
+      (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
+        decision.id, decision.objectiveId, decision.taskId, decision.kind,
+        decision.actor, decision.reason, encode(decision.payload), toMs(decision.createdAt),
+      ]);
+  }
+}
+
+export function createPostgresAeeOrchestrationOps(db: PgQueryable): AeeOrchestrationStore {
   return {
     async createObjectiveBundle(input) {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        await client.query(`INSERT INTO aee_objectives
-          (id,correlation_id,idempotency_key,actor_id,title,description,kind,priority,status,max_cycles,cycles_executed,deadline_at_ms,metadata_json,version,created_at_ms,updated_at_ms)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16)`, [
-            input.objective.id, input.objective.correlationId, input.objective.idempotencyKey,
-            input.objective.actorId, input.objective.title, input.objective.description,
-            input.objective.kind, input.objective.priority, input.objective.status,
-            input.objective.maxCycles, input.objective.cyclesExecuted, toMs(input.objective.deadlineAt),
-            encode(input.objective.metadata), input.objective.version,
-            toMs(input.objective.createdAt), toMs(input.objective.updatedAt),
-          ]);
-        for (const task of input.tasks) {
-          await client.query(`INSERT INTO aee_objective_tasks
-            (id,objective_id,task_key,type,title,status,required_capabilities_json,risk,priority,depends_on_json,payload_json,verification_json,preferred_worker_id,attempts,worker_id,result_json,result_hash,error,queue_task_id,version,created_at_ms,updated_at_ms)
-            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14,$15,$16::jsonb,$17,$18,$19,$20,$21,$22)`, [
-              task.id, task.objectiveId, task.key, task.type, task.title, task.status,
-              encode(task.requiredCapabilities), task.risk, task.priority, encode(task.dependsOn),
-              encode(task.payload), encode(task.verification), task.preferredWorkerId,
-              task.attempts, task.workerId, task.result === null ? null : encode(task.result),
-              task.resultHash, task.error, task.queueTaskId, task.version,
-              toMs(task.createdAt), toMs(task.updatedAt),
-            ]);
-        }
-        for (const event of input.events) {
-          await client.query(`INSERT INTO aee_objective_events
-            (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
-            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
-              event.id, event.objectiveId, event.taskId, event.kind, event.severity,
-              event.actor, encode(event.payload), toMs(event.createdAt),
-            ]);
-        }
-        for (const decision of input.decisions) {
-          await client.query(`INSERT INTO aee_objective_decisions
-            (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
-            VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
-              decision.id, decision.objectiveId, decision.taskId, decision.kind,
-              decision.actor, decision.reason, encode(decision.payload), toMs(decision.createdAt),
-            ]);
-        }
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK").catch(() => {});
-        throw error;
-      } finally { client.release(); }
+      await createObjectiveBundleOn(db, input);
     },
     async findObjectiveByIdempotency(actorId, idempotencyKey) {
-      const r = await pool.query("SELECT * FROM aee_objectives WHERE actor_id=$1 AND idempotency_key=$2", [actorId, idempotencyKey]);
+      const r = await db.query("SELECT * FROM aee_objectives WHERE actor_id=$1 AND idempotency_key=$2", [actorId, idempotencyKey]);
       return r.rows[0] ? objectiveRow(r.rows[0] as Row) : null;
     },
     async getObjective(id) {
-      const r = await pool.query("SELECT * FROM aee_objectives WHERE id=$1", [id]);
+      const r = await db.query("SELECT * FROM aee_objectives WHERE id=$1", [id]);
       return r.rows[0] ? objectiveRow(r.rows[0] as Row) : null;
     },
     async listObjectives(limit = 100) {
-      const r = await pool.query("SELECT * FROM aee_objectives ORDER BY updated_at_ms DESC, id DESC LIMIT $1", [limit]);
+      const r = await db.query("SELECT * FROM aee_objectives ORDER BY updated_at_ms DESC, id DESC LIMIT $1", [limit]);
       return (r.rows as Row[]).map(objectiveRow);
     },
     async updateObjective(id, expectedVersion, patch) {
@@ -155,15 +158,15 @@ export function createPostgresAeeOrchestrationStore(pool: Pool): AeeOrchestratio
       if (patch.metadata !== undefined) add("metadata_json=$n::jsonb", encode(patch.metadata));
       add("updated_at_ms=$n", toMs(patch.updatedAt ?? new Date()));
       values.push(expectedVersion + 1, id, expectedVersion);
-      const r = await pool.query(`UPDATE aee_objectives SET ${sets.join(", ")}, version=$${i++} WHERE id=$${i++} AND version=$${i}`, values);
+      const r = await db.query(`UPDATE aee_objectives SET ${sets.join(", ")}, version=$${i++} WHERE id=$${i++} AND version=$${i}`, values);
       return r.rowCount === 1;
     },
     async getTask(id) {
-      const r = await pool.query("SELECT * FROM aee_objective_tasks WHERE id=$1", [id]);
+      const r = await db.query("SELECT * FROM aee_objective_tasks WHERE id=$1", [id]);
       return r.rows[0] ? taskRow(r.rows[0] as Row) : null;
     },
     async listTasks(objectiveId, limit = 500) {
-      const r = await pool.query("SELECT * FROM aee_objective_tasks WHERE objective_id=$1 ORDER BY created_at_ms ASC, id ASC LIMIT $2", [objectiveId, limit]);
+      const r = await db.query("SELECT * FROM aee_objective_tasks WHERE objective_id=$1 ORDER BY created_at_ms ASC, id ASC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(taskRow);
     },
     async updateTask(id, expectedVersion, patch) {
@@ -178,30 +181,50 @@ export function createPostgresAeeOrchestrationStore(pool: Pool): AeeOrchestratio
       if (patch.queueTaskId !== undefined) add("queue_task_id=$n", patch.queueTaskId);
       add("updated_at_ms=$n", toMs(patch.updatedAt ?? new Date()));
       values.push(expectedVersion + 1, id, expectedVersion);
-      const r = await pool.query(`UPDATE aee_objective_tasks SET ${sets.join(", ")}, version=$${i++} WHERE id=$${i++} AND version=$${i}`, values);
+      const r = await db.query(`UPDATE aee_objective_tasks SET ${sets.join(", ")}, version=$${i++} WHERE id=$${i++} AND version=$${i}`, values);
       return r.rowCount === 1;
     },
     async appendEvent(event) {
-      await pool.query(`INSERT INTO aee_objective_events (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
+      await db.query(`INSERT INTO aee_objective_events (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
           event.id, event.objectiveId, event.taskId, event.kind, event.severity,
           event.actor, encode(event.payload), toMs(event.createdAt),
         ]);
     },
     async appendDecision(decision) {
-      await pool.query(`INSERT INTO aee_objective_decisions (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
+      await db.query(`INSERT INTO aee_objective_decisions (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
           decision.id, decision.objectiveId, decision.taskId, decision.kind,
           decision.actor, decision.reason, encode(decision.payload), toMs(decision.createdAt),
         ]);
     },
     async listEvents(objectiveId, limit = 200) {
-      const r = await pool.query("SELECT * FROM aee_objective_events WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
+      const r = await db.query("SELECT * FROM aee_objective_events WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(eventRow);
     },
     async listDecisions(objectiveId, limit = 200) {
-      const r = await pool.query("SELECT * FROM aee_objective_decisions WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
+      const r = await db.query("SELECT * FROM aee_objective_decisions WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(decisionRow);
+    },
+  };
+}
+
+export function createPostgresAeeOrchestrationStore(pool: Pool): AeeOrchestrationStore {
+  const ops = createPostgresAeeOrchestrationOps(pool);
+  return {
+    ...ops,
+    async createObjectiveBundle(input) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await createObjectiveBundleOn(client, input);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
   };
 }

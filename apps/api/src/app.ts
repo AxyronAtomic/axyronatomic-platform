@@ -17,6 +17,7 @@ import { aeeGovernance } from "./routes/aee-governance.ts";
 import { aeeOrchestration } from "./routes/aee-orchestration.ts";
 import { rateLimit } from "./middleware/rate-limit.ts";
 import { requestLog } from "./middleware/request-log.ts";
+import { bodyLimit } from "./middleware/body-limit.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -48,7 +49,13 @@ app.onError((err, c) => {
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
 });
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
-app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id"], allowMethods: ["GET", "POST", "OPTIONS"] }));
+app.use("/api/*", cors({
+  origin: corsOrigin,
+  allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
+  allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+  exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],
+}));
+app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000)));
 app.use("/api/*", rateLimit({ bucket: "api", limit: process.env.APP_ENV === "test" ? 10000 : 300, windowMs: 60_000 }));
 app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));

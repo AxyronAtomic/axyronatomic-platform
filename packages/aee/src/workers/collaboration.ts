@@ -146,6 +146,13 @@ function canonicalTeam(team: string): AeeWorkerTeam {
   return LEGACY_TEAM_ALIASES[team] ?? "coordination_central_intelligence";
 }
 
+export function assertAeeWorkerTeamsCanCollaborate(fromTeam: string, toTeam: string): void {
+  const allowed = TEAM_COLLABORATION[canonicalTeam(fromTeam)] ?? [];
+  if (!allowed.includes(canonicalTeam(toTeam))) {
+    throw new Error("worker_collaboration_denied");
+  }
+}
+
 function stableJson(value: unknown): string {
   const normalize = (input: unknown): unknown => {
     if (input instanceof Date) return input.toISOString();

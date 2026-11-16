@@ -32,9 +32,26 @@ test("system readiness reports a structured database state and correlation", asy
   const response = await app.request("/api/system/ready");
   assert.ok([200, 503].includes(response.status));
   assert.match(response.headers.get("x-request-id") || "", /^[A-Za-z0-9._:-]{8,}/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.ok((response.headers.get("content-security-policy") || "").includes("default-src 'none'"));
   const body = await response.json() as { ok?: unknown; ready?: unknown; checks?: { database?: unknown; dbMode?: unknown } };
   assert.equal(typeof body.ok, "boolean");
   assert.equal(typeof body.ready, "boolean");
   assert.ok(["ok", "unavailable"].includes(String(body.checks?.database)));
   assert.ok(["sqlite", "postgres"].includes(String(body.checks?.dbMode)));
+});
+
+test("system metrics exposes safe aggregate counters only", async () => {
+  const response = await app.request("/api/system/metrics");
+  assert.equal(response.status, 200);
+  const body = await response.json() as any;
+  assert.equal(body.ok, true);
+  assert.equal(typeof body.metrics?.requestsTotal, "number");
+  assert.equal(typeof body.metrics?.errorsTotal, "number");
+  assert.equal(typeof body.metrics?.requestDurationMs?.avg, "number");
+  assert.ok(body.metrics?.requestsByStatusClass && typeof body.metrics.requestsByStatusClass === "object");
+  const serialized = JSON.stringify(body);
+  assert.ok(!serialized.includes("token"));
+  assert.ok(!serialized.includes("password"));
+  assert.ok(!serialized.includes("/api/auth/login")); // no path labels
 });

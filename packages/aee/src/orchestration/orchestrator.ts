@@ -12,7 +12,10 @@ import {
   type AeePlanTaskRecord,
   type AeePlanTaskStatus,
   type AeeQueueTaskView,
+  type AeeQueueWorkerView,
   type AeeTaskQueuePort,
+  type AeeWorkerMessageKind,
+  type AeeWorkerTeam,
 } from "@axyron/aee-contracts";
 import { requiredString } from "../governance/canonical.ts";
 import type { AeeObjectivePlanner } from "./planner.ts";
@@ -21,6 +24,7 @@ import { AeeExecutionEngine, type AeeExecutionOutcome } from "./execution-engine
 import { AeeResultVerifier } from "./verification.ts";
 import type { AeeTaskHandlerRegistry } from "./handlers.ts";
 import { AEE_WORKERS } from "../workers/registry.ts";
+import { assertAeeWorkerTeamsCanCollaborate } from "../workers/collaboration.ts";
 
 const TERMINAL_OBJECTIVE: ReadonlySet<AeeObjectiveStatus> = new Set([
   "completed", "failed", "canceled",
@@ -68,6 +72,49 @@ export interface AeeRunResult {
   cyclesRun: number;
   snapshot: AeeObjectiveSnapshot;
   stoppedBy: "terminal" | "max_cycles" | "no_progress" | "paused";
+}
+
+export interface AeeWorkerCoordinationMessage {
+  messageId: string;
+  objectiveId: string;
+  taskId: string | null;
+  fromWorkerId: string;
+  toWorkerId: string | null;
+  toTeam: AeeWorkerTeam | null;
+  kind: AeeWorkerMessageKind;
+  idempotencyKey: string;
+  payload: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export interface AeeSupervisionSummary {
+  scannedObjectives: number;
+  reconciledTasks: number;
+  recoveredTasks: number;
+  deadLetteredTasks: number;
+  staleTasks: number;
+  terminalObjectives: number;
+  leasesReaped: number;
+}
+
+export interface AeeOrchestrationMetrics {
+  generatedAt: Date;
+  objectives: number;
+  openObjectives: number;
+  objectivesByStatus: Record<AeeObjectiveStatus, number>;
+  tasks: number;
+  tasksByStatus: Record<AeePlanTaskStatus, number>;
+  queue: number;
+  queueByStatus: Record<"queued" | "leased" | "completed" | "dead_letter", number>;
+  workers: number;
+  workersByStatus: Record<string, number>;
+  staleLeases: number;
+  deadLetters: number;
+}
+
+export interface AeeOrchestrationHealth extends AeeOrchestrationMetrics {
+  status: "ok" | "degraded";
+  degradedReasons: string[];
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -127,6 +174,13 @@ export class AeeOrchestrator {
       ...(options.handlers ? { handlers: options.handlers } : {}),
       verifier: this.verifier,
       now: this.now,
+      onAssigned: async ({ task, objective, assignment, now }) => {
+        await this.journal(objective.id, task.id, "task.assigned", "info", "worker:" + assignment.workerId, {
+          workerId: assignment.workerId,
+          fencingToken: assignment.fencingToken,
+          leaseExpiresAt: assignment.leaseExpiresAt.toISOString(),
+        }, now);
+      },
     });
   }
 
@@ -333,7 +387,8 @@ export class AeeOrchestrator {
     }
     const filter = input.objectiveIds ? new Set(input.objectiveIds) : null;
     const objectives = (await resolve(this.store.listObjectives(500)))
-      .filter((objective) => objective.status === "planned" || objective.status === "running")
+      .filter((objective) => objective.status === "planned"
+        || objective.status === "running" || objective.status === "blocked")
       .filter((objective) => !filter || filter.has(objective.id))
       .sort((left, right) => right.priority - left.priority
         || left.createdAt.getTime() - right.createdAt.getTime())
@@ -376,45 +431,23 @@ export class AeeOrchestrator {
       cyclesExecuted: objective.cyclesExecuted + 1,
       updatedAt: now,
     }));
-    if (!started) throw new Error("objective_concurrency_conflict");
+    if (!started) {
+      const latest = await this.requireObjective(id);
+      return {
+        objective: latest,
+        tasks: await resolve(this.store.listTasks(id, 500)),
+        progressed: false,
+        terminal: TERMINAL_OBJECTIVE.has(latest.status),
+        blockedReason: null,
+      };
+    }
     objective = await this.requireObjective(id);
     await resolve(this.queue.reapExpired(now));
 
-    let progressed = false;
-    let sawUnassigned = false;
-    let tasks = await resolve(this.store.listTasks(id, 500));
-
-    // Reconcile queue-backed task state before scheduling the next wave.
-    for (const task of tasks) {
-      if (task.status !== "queued" && task.status !== "running") continue;
-      const queueTask = await resolve(this.queue.getTask(task.id)) as AeeQueueTaskView | null;
-      if (!queueTask) continue;
-      if (queueTask.status === "completed") {
-        const applied = await this.applyCompletedQueueTask(task, queueTask, actor, now);
-        progressed = progressed || applied;
-      } else if (queueTask.status === "dead_letter") {
-        const applied = await this.recoverDeadLetter(task, actor, now);
-        progressed = progressed || applied;
-      } else if (queueTask.status === "queued" && task.status === "running") {
-        const updated = await resolve(this.store.updateTask(task.id, task.version, {
-          status: "queued",
-          attempts: queueTask.attempts,
-          error: queueTask.lastError,
-          updatedAt: now,
-        }));
-        progressed = progressed || updated;
-      } else if (queueTask.status === "leased") {
-        const updated = await resolve(this.store.updateTask(task.id, task.version, {
-          status: "running",
-          attempts: queueTask.attempts,
-          workerId: queueTask.assignment?.workerId ?? task.workerId,
-          updatedAt: now,
-        }));
-        progressed = progressed || updated;
-      }
-    }
-
-    tasks = await resolve(this.store.listTasks(id, 500));
+    const reconciled = await this.reconcileQueueTasks(id, actor, now);
+    let progressed = reconciled.progressed;
+    let sawUnassigned = reconciled.sawUnassigned;
+    let tasks = reconciled.tasks;
     progressed = await this.propagateDependencyFailures(tasks, actor, now) || progressed;
     tasks = await resolve(this.store.listTasks(id, 500));
 
@@ -453,6 +486,277 @@ export class AeeOrchestrator {
       progressed,
       terminal: TERMINAL_OBJECTIVE.has(objective.status),
       blockedReason,
+    };
+  }
+
+  private async reconcileQueueTasks(
+    objectiveId: string,
+    actor: string,
+    now: Date,
+  ): Promise<{
+    tasks: AeePlanTaskRecord[];
+    progressed: boolean;
+    sawUnassigned: boolean;
+    recovered: number;
+    deadLettered: number;
+    stale: number;
+    reconciled: number;
+  }> {
+    let progressed = false;
+    let recovered = 0;
+    let deadLettered = 0;
+    let stale = 0;
+    let reconciled = 0;
+    let tasks = await resolve(this.store.listTasks(objectiveId, 500));
+    for (const task of tasks) {
+      if (task.status !== "queued" && task.status !== "running") continue;
+      const queueTask = await resolve(this.queue.getTask(task.id)) as AeeQueueTaskView | null;
+      if (!queueTask) {
+        const updated = await resolve(this.store.updateTask(task.id, task.version, {
+          status: "pending",
+          workerId: null,
+          error: "queue_task_missing",
+          updatedAt: now,
+        }));
+        if (updated) {
+          stale += 1;
+          progressed = true;
+          await this.journal(objectiveId, task.id, "task.stale_recovered", "warn", actor, {
+            previousStatus: task.status,
+            error: "queue_task_missing",
+          }, now);
+        }
+        continue;
+      }
+      if (queueTask.status === "completed") {
+        const applied = await this.applyCompletedQueueTask(task, queueTask, actor, now);
+        if (applied) recovered += 1;
+        progressed = progressed || applied;
+      } else if (queueTask.status === "dead_letter") {
+        const applied = await this.recoverDeadLetter(task, actor, now);
+        if (applied) deadLettered += 1;
+        progressed = progressed || applied;
+      } else if (queueTask.status === "queued" && task.status === "running") {
+        const updated = await resolve(this.store.updateTask(task.id, task.version, {
+          status: "queued",
+          attempts: queueTask.attempts,
+          error: queueTask.lastError,
+          updatedAt: now,
+        }));
+        if (updated) reconciled += 1;
+        progressed = progressed || updated;
+      } else if (queueTask.status === "leased") {
+        const updated = await resolve(this.store.updateTask(task.id, task.version, {
+          status: "running",
+          attempts: queueTask.attempts,
+          workerId: queueTask.assignment?.workerId ?? task.workerId,
+          updatedAt: now,
+        }));
+        if (updated) reconciled += 1;
+        progressed = progressed || updated;
+      }
+    }
+    tasks = await resolve(this.store.listTasks(objectiveId, 500));
+    return {
+      tasks,
+      progressed,
+      sawUnassigned: false,
+      recovered,
+      deadLettered,
+      stale,
+      reconciled,
+    };
+  }
+
+  /**
+   * Read-mostly recovery pass for external supervisors. It reaps expired
+   * leases, reconciles durable queue state, propagates dependency failures and
+   * repairs terminal objective outcomes without spending a new planning cycle.
+   */
+  async supervise(input: { actorId: string }): Promise<AeeSupervisionSummary> {
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const now = this.now();
+    const reaped = await resolve(this.queue.reapExpired(now)) as { reaped?: number } | number | null;
+    const leasesReaped = typeof reaped === "number" ? reaped : (reaped?.reaped ?? 0);
+    const objectives = (await resolve(this.store.listObjectives(500)))
+      .filter((objective) => !TERMINAL_OBJECTIVE.has(objective.status) && objective.status !== "paused");
+    let reconciledTasks = 0;
+    let recoveredTasks = 0;
+    let deadLetteredTasks = 0;
+    let staleTasks = 0;
+    let terminalObjectives = 0;
+    for (const objective of objectives) {
+      const reconciliation = await this.reconcileQueueTasks(objective.id, actorId, now);
+      reconciledTasks += reconciliation.reconciled + reconciliation.recovered
+        + reconciliation.deadLettered + reconciliation.stale;
+      recoveredTasks += reconciliation.recovered;
+      deadLetteredTasks += reconciliation.deadLettered;
+      staleTasks += reconciliation.stale;
+      let tasks = reconciliation.tasks;
+      const failed = await this.propagateDependencyFailures(tasks, actorId, now);
+      if (failed) tasks = await resolve(this.store.listTasks(objective.id, 500));
+      const progress = computeObjectiveProgress(tasks);
+      const updated = await this.updateObjectiveOutcome(
+        objective.id, tasks, progress, actorId, false, now,
+      );
+      if (updated && TERMINAL_OBJECTIVE.has((await this.requireObjective(objective.id)).status)) {
+        terminalObjectives += 1;
+      }
+    }
+    return {
+      scannedObjectives: objectives.length,
+      reconciledTasks,
+      recoveredTasks,
+      deadLetteredTasks,
+      staleTasks,
+      terminalObjectives,
+      leasesReaped,
+    };
+  }
+
+  /**
+   * Durable worker-to-worker coordination message. Messages are stored in the
+   * objective journal so they survive process restarts; delivery is at-least
+   * once by idempotency key and never grants authority.
+   */
+  async sendWorkerMessage(input: {
+    objectiveId: string;
+    fromWorkerId: string;
+    toWorkerId?: string | null;
+    toTeam?: AeeWorkerTeam | null;
+    kind?: AeeWorkerMessageKind;
+    taskId?: string | null;
+    idempotencyKey: string;
+    payload?: Record<string, unknown>;
+  }): Promise<AeeWorkerCoordinationMessage> {
+    const objectiveId = requiredString(input.objectiveId, "objective_id", 1, 200);
+    const fromWorkerId = requiredString(input.fromWorkerId, "from_worker_id", 1, 200);
+    const idempotencyKey = requiredString(input.idempotencyKey, "idempotency_key", 8, 200);
+    const kind = input.kind ?? "status";
+    if (!["task", "delegation", "result", "error", "status", "review_request"].includes(kind)) {
+      throw new Error("invalid_message_kind");
+    }
+    const toWorkerId = input.toWorkerId ? requiredString(input.toWorkerId, "to_worker_id", 1, 200) : null;
+    const toTeam = input.toTeam ?? null;
+    if ((toWorkerId === null) === (toTeam === null)) throw new Error("invalid_message_recipient");
+    await this.requireObjective(objectiveId);
+    const from = AEE_WORKERS.find((worker) => worker.id === fromWorkerId);
+    if (!from) throw new Error("unknown_worker");
+    let toWorker: typeof from | undefined;
+    if (toWorkerId !== null) {
+      toWorker = AEE_WORKERS.find((worker) => worker.id === toWorkerId);
+      if (!toWorker) throw new Error("unknown_worker");
+      assertAeeWorkerTeamsCanCollaborate(from.team, toWorker.team);
+    } else if (toTeam !== null) {
+      assertAeeWorkerTeamsCanCollaborate(from.team, toTeam);
+    }
+    const existing = await resolve(this.store.listEvents(objectiveId, 500));
+    const duplicate = existing.find((event) => event.kind === "worker.message"
+      && event.payload.idempotencyKey === idempotencyKey);
+    if (duplicate) return this.messageFromEvent(duplicate);
+    const payload = input.payload ?? {};
+    if (!isPlainRecord(payload)) throw new Error("invalid_message_payload");
+    assertSerializable(payload, "message_payload");
+    const now = this.now();
+    const event = this.event(objectiveId, input.taskId ?? null, "worker.message", "info", `worker:${fromWorkerId}`, {
+      messageId: this.nextId(),
+      fromWorkerId,
+      toWorkerId,
+      toTeam,
+      kind,
+      idempotencyKey,
+      payload,
+    }, now);
+    await resolve(this.store.appendEvent(event));
+    return this.messageFromEvent(event);
+  }
+
+  async listWorkerMessages(objectiveId: string, limit = 100): Promise<AeeWorkerCoordinationMessage[]> {
+    const id = requiredString(objectiveId, "objective_id", 1, 200);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+    await this.requireObjective(id);
+    const events = await resolve(this.store.listEvents(id, Math.min(500, limit * 5)));
+    return events
+      .filter((event) => event.kind === "worker.message")
+      .slice(-limit)
+      .map((event) => this.messageFromEvent(event));
+  }
+
+  async metrics(): Promise<AeeOrchestrationMetrics> {
+    const now = this.now();
+    const objectives = await resolve(this.store.listObjectives(500));
+    const queue = await resolve(this.queue.listTasks(undefined, 500)) as AeeQueueTaskView[];
+    const workers = await resolve(this.queue.listWorkers(500)) as AeeQueueWorkerView[];
+    const objectivesByStatus: Record<AeeObjectiveStatus, number> = {
+      planned: 0, running: 0, paused: 0, blocked: 0, completed: 0, failed: 0, canceled: 0,
+    };
+    const tasksByStatus: Record<AeePlanTaskStatus, number> = {
+      pending: 0, queued: 0, running: 0, completed: 0, failed: 0, blocked: 0, canceled: 0,
+    };
+    let tasks = 0;
+    for (const objective of objectives) {
+      objectivesByStatus[objective.status] += 1;
+      const entries = await resolve(this.store.listTasks(objective.id, 500));
+      tasks += entries.length;
+      for (const task of entries) tasksByStatus[task.status] += 1;
+    }
+    const queueByStatus = { queued: 0, leased: 0, completed: 0, dead_letter: 0 };
+    let staleLeases = 0;
+    for (const entry of queue) {
+      queueByStatus[entry.status] += 1;
+      if (entry.status === "leased") {
+        const expires = entry.assignment?.leaseExpiresAt;
+        if (expires && new Date(expires).getTime() <= now.getTime()) staleLeases += 1;
+      }
+    }
+    const workersByStatus: Record<string, number> = {};
+    for (const worker of workers) {
+      workersByStatus[worker.status] = (workersByStatus[worker.status] ?? 0) + 1;
+    }
+    const openObjectives = objectivesByStatus.planned + objectivesByStatus.running
+      + objectivesByStatus.blocked;
+    return {
+      generatedAt: now,
+      objectives: objectives.length,
+      openObjectives,
+      objectivesByStatus,
+      tasks,
+      tasksByStatus,
+      queue: queue.length,
+      queueByStatus,
+      workers: workers.length,
+      workersByStatus,
+      staleLeases,
+      deadLetters: queueByStatus.dead_letter,
+    };
+  }
+
+  async health(): Promise<AeeOrchestrationHealth> {
+    const metrics = await this.metrics();
+    const degradedReasons: string[] = [];
+    if (metrics.staleLeases > 0) degradedReasons.push("stale_worker_leases");
+    if (metrics.deadLetters > 0) degradedReasons.push("worker_dead_letters");
+    if (metrics.objectivesByStatus.failed > 0) degradedReasons.push("failed_objectives");
+    if (metrics.tasksByStatus.failed > 0) degradedReasons.push("failed_tasks");
+    return {
+      ...metrics,
+      status: degradedReasons.length ? "degraded" : "ok",
+      degradedReasons,
+    };
+  }
+
+  private messageFromEvent(event: AeeObjectiveEventRecord): AeeWorkerCoordinationMessage {
+    return {
+      messageId: String(event.payload.messageId ?? event.id),
+      objectiveId: event.objectiveId,
+      taskId: event.taskId,
+      fromWorkerId: String(event.payload.fromWorkerId ?? ""),
+      toWorkerId: typeof event.payload.toWorkerId === "string" ? event.payload.toWorkerId : null,
+      toTeam: typeof event.payload.toTeam === "string" ? event.payload.toTeam as AeeWorkerTeam : null,
+      kind: event.payload.kind as AeeWorkerMessageKind,
+      idempotencyKey: String(event.payload.idempotencyKey ?? ""),
+      payload: isPlainRecord(event.payload.payload) ? event.payload.payload : {},
+      createdAt: event.createdAt,
     };
   }
 

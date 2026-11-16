@@ -14,8 +14,8 @@ const { users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 
-async function secondAdmin() {
-  const email = `aee-orch-approver-${randomUUID()}@test.local`;
+async function adminUser(label = "approver") {
+  const email = `aee-orch-${label}-${randomUUID()}@test.local`;
   const reg = await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) });
   const regBody = await reg.json();
   await app.request("/api/auth/verify-email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: regBody.emailVerification.devToken }) });
@@ -27,19 +27,29 @@ async function secondAdmin() {
   return { userId: freshBody.user.id as string, headers: { authorization: `Bearer ${freshBody.token}`, "content-type": "application/json" } };
 }
 
-async function authorizeMutation(requester: {userId:string;headers:Record<string,string>}, approver: {userId:string;headers:Record<string,string>}, input: {action:string; resourceType:string; resourceId:string; payload:Record<string,unknown>}) {
-  const grant = await app.request("/api/aee/governance/grants", { method:"POST", headers: requester.headers, body: JSON.stringify({ actorId: requester.userId, permission:"aee:atomic_core:local_write", resource:{type:input.resourceType,id:input.resourceId}, reason:"test grant", maxUses:10, ttlMs:300000, nonce:`g-${randomUUID()}`, idempotencyKey:`gi-${randomUUID()}` }) });
-  assert.equal(grant.status, 201, await grant.clone().text());
-  const authz = await app.request("/api/aee/governance/authorize", { method:"POST", headers: requester.headers, body: JSON.stringify({ engine:"atomic_core", action: input.action, resource:{type:input.resourceType,id:input.resourceId}, payload: input.payload, nonce:`a-${randomUUID()}`, idempotencyKey:`ai-${randomUUID()}` }) });
-  assert.equal(authz.status, 200, await authz.clone().text());
-  const authzBody = await authz.json();
-  if (authzBody.authorization.executionPermitted) return authzBody.authorization;
-  assert.equal(authzBody.authorization.decision, "approval_required", JSON.stringify(authzBody));
-  const approval = await app.request("/api/aee/governance/approve", { method:"POST", headers: approver.headers, body: JSON.stringify({ requestId: authzBody.authorization.requestId, decision:"approve", nonce:`ap-${randomUUID()}` }) });
-  assert.equal(approval.status, 200, await approval.clone().text());
-  const approvalBody = await approval.json();
-  assert.equal(approvalBody.authorization.executionPermitted, true, JSON.stringify(approvalBody.authorization));
-  return approvalBody.authorization;
+async function authorizeMutation(requester: {userId:string;headers:Record<string,string>}, approvers: {userId:string;headers:Record<string,string>}[], input: {action:string; resourceType:string; resourceId:string; payload:Record<string,unknown>; permission?:string}) {
+  const authorize = async () => {
+    const authz = await app.request("/api/aee/governance/authorize", { method:"POST", headers: requester.headers, body: JSON.stringify({ engine:"atomic_core", action: input.action, resource:{type:input.resourceType,id:input.resourceId}, payload: input.payload, nonce:`a-${randomUUID()}`, idempotencyKey:`ai-${randomUUID()}` }) });
+    assert.equal(authz.status, 200, await authz.clone().text());
+    return (await authz.json()).authorization;
+  };
+  let authorization = await authorize();
+  if (authorization.reason === "scoped_temporary_grant_required") {
+    const grant = await app.request("/api/aee/governance/grants", { method:"POST", headers: requester.headers, body: JSON.stringify({ actorId: requester.userId, permission: input.permission || "aee:atomic_core:local_write", resource:{type:input.resourceType,id:input.resourceId}, reason:"orchestration test grant", maxUses:40, expiresInMs:300000, nonce:`g-${randomUUID()}`, idempotencyKey:`gi-${randomUUID()}` }) });
+    assert.equal(grant.status, 200, await grant.clone().text());
+    authorization = await authorize();
+  }
+  if (authorization.executionPermitted) return authorization;
+  assert.equal(authorization.decision, "approval_required", JSON.stringify(authorization));
+  for (const approver of approvers) {
+    if (authorization.executionPermitted) break;
+    if (authorization.approvalsReceived >= authorization.approvalsRequired) break;
+    const approval = await app.request("/api/aee/governance/approve", { method:"POST", headers: approver.headers, body: JSON.stringify({ requestId: authorization.requestId, decision:"approve", nonce:`ap-${randomUUID()}` }) });
+    assert.equal(approval.status, 200, await approval.clone().text());
+    authorization = (await approval.json()).authorization;
+  }
+  assert.equal(authorization.executionPermitted, true, JSON.stringify(authorization));
+  return authorization;
 }
 
 async function registerAndLogin() {
@@ -109,9 +119,11 @@ test("AEE orchestration API enforces auth/admin and supports governed objective 
   });
   assert.equal(missingAuth.status, 400, "requires central authorization envelope");
 
-  const approver = await secondAdmin();
+  const approver1 = await adminUser("approver-1");
+  const approver2 = await adminUser("approver-2");
+  const approvers = [approver1, approver2];
   const submitPayload = { title: "Test objective", description: "Test objective description for API", kind: "generic", priority: 60, idempotencyKey: "test-objective-key" };
-  const submitAuth = await authorizeMutation(user, approver, { action: "objective_submit", resourceType: "aee_objective", resourceId: "test-objective-key", payload: submitPayload });
+  const submitAuth = await authorizeMutation(user, approvers, { action: "objective_submit", resourceType: "aee_objective", resourceId: "test-objective-key", payload: submitPayload });
 
   const created = await app.request("/api/aee/orchestration/objectives", {
     method: "POST",
@@ -153,7 +165,16 @@ test("AEE orchestration API enforces auth/admin and supports governed objective 
   });
   assert.equal(runMissingAuth.status, 400);
 
-  const runAuth = await authorizeMutation(user, approver, { action: "objective_run", resourceType: "aee_objective", resourceId: objectiveId, payload: { objectiveId, maxCycles: 10 } });
+  // Install catalog and enable workers required for deterministic generic plan via governed transitions.
+  const installRunAuth = await authorizeMutation(user, approvers, { action: "objective_run", resourceType: "aee_objective", resourceId: objectiveId, payload: { objectiveId, maxCycles: 1 } });
+  await app.request(`/api/aee/orchestration/objectives/${objectiveId}/run`, { method: "POST", headers: user.headers, body: JSON.stringify({ maxCycles: 1, authorizationRequestId: installRunAuth.requestId, authorizationNonce: `orch-install-${randomUUID()}` }) });
+  for (const workerId of ["worker-01", "worker-08", "worker-21", "worker-30"]) {
+    const trAuth = await authorizeMutation(user, approvers, { action: "worker_enable", resourceType: "aee_worker", resourceId: workerId, payload: { workerId, expected: "registered", next: "enabled" }, permission: "aee:atomic_core:sensitive" });
+    const tr = await app.request(`/api/aee/orchestration/workers/${workerId}/transition`, { method: "POST", headers: user.headers, body: JSON.stringify({ expected: "registered", next: "enabled", authorizationRequestId: trAuth.requestId, authorizationNonce: `wtr-${randomUUID()}` }) });
+    assert.equal(tr.status, 200, await tr.clone().text());
+  }
+
+  const runAuth = await authorizeMutation(user, approvers, { action: "objective_run", resourceType: "aee_objective", resourceId: objectiveId, payload: { objectiveId, maxCycles: 10 } });
   const run = await app.request(`/api/aee/orchestration/objectives/${objectiveId}/run`, {
     method: "POST",
     headers: user.headers,
@@ -166,18 +187,49 @@ test("AEE orchestration API enforces auth/admin and supports governed objective 
   assert.equal(run.status, 200, await run.clone().text());
   const runBody = await run.json();
   assert.equal(runBody.ok, true);
-  // With no workers enabled, orchestrator may block; but it must execute governed flow
-  assert.ok(["completed", "blocked", "failed", "running", "planned"].includes(runBody.objective.status));
+  assert.equal(runBody.objective.status, "completed", JSON.stringify(runBody.snapshot?.progress));
+  assert.equal(runBody.snapshot.progress.percent, 100);
+  assert.ok(runBody.snapshot.tasks.every((t: any) => t.status === "completed" && t.resultHash));
+  assert.ok(runBody.snapshot.events.some((e: any) => e.kind === "task.completed"));
+  assert.ok(runBody.snapshot.decisions.some((d: any) => d.kind === "objective_completed" || d.kind === "objective_planned"));
 
-  if (["planned","running","blocked"].includes(runBody.objective.status)) {
-    const pauseAuth = await authorizeMutation(user, approver, { action: "objective_pause", resourceType: "aee_objective", resourceId: objectiveId, payload: { objectiveId, reason: "test_pause" } });
-    const paused = await app.request(`/api/aee/orchestration/objectives/${objectiveId}/pause`, {
-      method: "POST",
-      headers: user.headers,
-      body: JSON.stringify({ reason: "test_pause", authorizationRequestId: pauseAuth.requestId, authorizationNonce: `p-${randomUUID()}` }),
-    });
-    assert.ok([200, 409].includes(paused.status));
-  }
+  const health = await app.request("/api/aee/orchestration/health", { headers: user.headers });
+  assert.equal(health.status, 200);
+  assert.ok(["ok", "degraded"].includes((await health.json()).health.status));
+
+  const metrics = await app.request("/api/aee/orchestration/metrics", { headers: user.headers });
+  assert.equal(metrics.status, 200);
+  assert.equal((await metrics.json()).metrics.workers, 30);
+
+  const messageAuth = await authorizeMutation(user, approvers, { action: "worker_message_send", resourceType: "aee_objective", resourceId: objectiveId, payload: { fromWorkerId: "worker-01", toWorkerId: "worker-02", toTeam: null, kind: "status" } });
+  const sentMessage = await app.request(`/api/aee/orchestration/objectives/${objectiveId}/messages`, {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ fromWorkerId: "worker-01", toWorkerId: "worker-02", kind: "status", idempotencyKey: `api-message-${randomUUID()}`, payload: { note: "api persisted" }, authorizationRequestId: messageAuth.requestId, authorizationNonce: `msg-${randomUUID()}` }),
+  });
+  assert.equal(sentMessage.status, 201, await sentMessage.clone().text());
+  const listedMessages = await app.request(`/api/aee/orchestration/objectives/${objectiveId}/messages`, { headers: user.headers });
+  assert.equal(listedMessages.status, 200);
+  const listedMessagesBody = await listedMessages.json();
+  assert.equal(listedMessagesBody.count, 1);
+  assert.equal(listedMessagesBody.messages[0].payload.note, "api persisted");
+
+  const superviseAuth = await authorizeMutation(user, approvers, { action: "objective_supervise", resourceType: "aee_orchestration", resourceId: "supervisor", payload: {} });
+  const supervised = await app.request("/api/aee/orchestration/supervise", {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ authorizationRequestId: superviseAuth.requestId, authorizationNonce: `sup-${randomUUID()}` }),
+  });
+  assert.equal(supervised.status, 200, await supervised.clone().text());
+
+  // objective is completed; pause must be rejected as terminal
+  const pauseAuth = await authorizeMutation(user, approvers, { action: "objective_pause", resourceType: "aee_objective", resourceId: objectiveId, payload: { objectiveId, reason: "test_pause" } });
+  const paused = await app.request(`/api/aee/orchestration/objectives/${objectiveId}/pause`, {
+    method: "POST",
+    headers: user.headers,
+    body: JSON.stringify({ reason: "test_pause", authorizationRequestId: pauseAuth.requestId, authorizationNonce: `p-${randomUUID()}` }),
+  });
+  assert.ok([409, 503].includes(paused.status));
 });
 
 after(async () => {

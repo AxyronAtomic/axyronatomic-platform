@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import pg from "pg";
 
 export interface PgMigration { id: string; sql: string }
@@ -50,5 +51,30 @@ export async function migratePostgresPool(pool: pg.Pool, migrations: PgMigration
 
 export async function createIsolatedPgPool(databaseUrl: string) {
   assertIsolatedTestUrl(databaseUrl);
-  return new pg.Pool({ connectionString: databaseUrl, max: Math.max(2, Number(process.env.PG_POOL_MAX || 4)), connectionTimeoutMillis: 5000 });
+  const schema = `test_${randomUUID().replace(/-/g, "")}`;
+  const admin = new pg.Client({ connectionString: databaseUrl });
+  await admin.connect();
+  try {
+    await admin.query(`CREATE SCHEMA "${schema}"`);
+  } finally {
+    await admin.end();
+  }
+  const pool = new pg.Pool({
+    connectionString: databaseUrl,
+    max: Math.max(2, Number(process.env.PG_POOL_MAX || 4)),
+    connectionTimeoutMillis: 5000,
+    options: `-c search_path=${schema}`,
+  });
+  const end = pool.end.bind(pool);
+  pool.end = (async () => {
+    await end();
+    const cleanup = new pg.Client({ connectionString: databaseUrl });
+    await cleanup.connect();
+    try {
+      await cleanup.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    } finally {
+      await cleanup.end();
+    }
+  }) as typeof pool.end;
+  return pool;
 }

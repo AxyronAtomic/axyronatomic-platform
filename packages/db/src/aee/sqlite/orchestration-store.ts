@@ -117,7 +117,7 @@ function decisionRow(row: Row): AeeObjectiveDecisionRecord {
 
 export function createSqliteAeeOrchestrationStore(sqlite: Database.Database): AeeOrchestrationStore {
   if (!sqlite.open) throw new Error("sqlite_database_closed");
-  const tx = <T>(work: () => T): T => sqlite.transaction(work).immediate();
+  const tx = <T>(work: () => T): T => sqlite.inTransaction ? work() : sqlite.transaction(work).immediate();
 
   return {
     createObjectiveBundle(input) {

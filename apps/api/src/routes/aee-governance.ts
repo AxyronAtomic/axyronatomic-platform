@@ -5,6 +5,7 @@ import { GovernanceStoreError } from "@axyron/db";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
 import { getGovernanceStore } from "../lib/state.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const aeeGovernance = new Hono<Authed>();
 aeeGovernance.use("*", requireAuth, requireAdmin);
@@ -89,6 +90,8 @@ aeeGovernance.get("/policies", async (c) => {
 aeeGovernance.post("/authorize", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       engine: engineSchema,
       action: z.string().min(2).max(120),
@@ -96,7 +99,7 @@ aeeGovernance.post("/authorize", async (c) => {
       payload: z.record(z.unknown()).optional(),
       nonce: z.string().min(8).max(200),
       idempotencyKey: z.string().min(8).max(200),
-    }).parse(await c.req.json());
+    }).parse(bodyRes.data);
     const { authorization } = await services();
     const result = await authorization.authorize({
       actorId: String(user.id),
@@ -116,12 +119,14 @@ aeeGovernance.post("/authorize", async (c) => {
 aeeGovernance.post("/approve", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       requestId: z.string().min(1).max(200),
       nonce: z.string().min(8).max(200),
       decision: z.enum(["approve", "reject"]),
       comment: z.string().min(1).max(500).optional(),
-    }).parse(await c.req.json());
+    }).parse(bodyRes.data);
     const { authorization } = await services();
     const result = await authorization.approve({
       requestId: body.requestId,
@@ -139,6 +144,8 @@ aeeGovernance.post("/approve", async (c) => {
 aeeGovernance.post("/grants", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       actorId: z.string().min(1).max(200),
       permission: z.string().min(8).max(120),
@@ -148,7 +155,7 @@ aeeGovernance.post("/grants", async (c) => {
       reason: z.string().min(3).max(500),
       nonce: z.string().min(8).max(200),
       idempotencyKey: z.string().min(8).max(200),
-    }).parse(await c.req.json());
+    }).parse(bodyRes.data);
     const { authorization } = await services();
     const grant = await authorization.grant({
       grantedBy: String(user.id),
@@ -170,10 +177,12 @@ aeeGovernance.post("/grants", async (c) => {
 aeeGovernance.post("/grants/:id/revoke", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       nonce: z.string().min(8).max(200),
-    }).parse(await c.req.json());
+    }).parse(bodyRes.data);
     const { authorization } = await services();
     const result = await authorization.revokeGrant({
       actorId: String(user.id),
@@ -190,10 +199,12 @@ aeeGovernance.post("/grants/:id/revoke", async (c) => {
 aeeGovernance.post("/consume", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       requestId: z.string().min(1).max(200),
       nonce: z.string().min(8).max(200),
-    }).parse(await c.req.json());
+    }).parse(bodyRes.data);
     const { authorization } = await services();
     const result = await authorization.consume({
       requestId: body.requestId,
@@ -237,6 +248,8 @@ aeeGovernance.post("/evidence", async (c) => {
       payload: z.record(z.unknown()).refine((v) => Object.keys(v).length > 0, "attestation_payload_required"),
       signature: z.string().min(16).max(4096).optional().nullable(),
     });
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       artifactId: z.string().min(1).max(200),
       artifactType: z.string().min(1).max(120),
@@ -253,7 +266,7 @@ aeeGovernance.post("/evidence", async (c) => {
       evidenceClass: z.enum(["unit", "integration", "production"]),
       attestation: attestationSchema.optional().nullable(),
       metadata: z.record(z.unknown()).optional().nullable(),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { evidence } = await services();
     const record = await evidence.create({
       ...body,
@@ -275,11 +288,13 @@ aeeGovernance.post("/evidence/:id/verify", async (c) => {
   try {
     const user = c.get("user") as any;
     const sessionId = String(c.get("sessionId") || "");
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       targetArtifactId: z.string().min(1).max(200),
       targetCommitSha: z.string().length(40),
       minimumClass: z.enum(["unit", "integration", "production"]).optional(),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { evidence } = await services();
     const verification = await evidence.verify({
       evidenceId: c.req.param("id"),
@@ -308,6 +323,8 @@ aeeGovernance.get("/evidence/:id/verifications", async (c) => {
 aeeGovernance.post("/cycles", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       correlationId: z.string().min(8).max(200).optional(),
       idempotencyKey: z.string().min(8).max(200),
@@ -316,7 +333,7 @@ aeeGovernance.post("/cycles", async (c) => {
       timeoutMs: z.number().int().min(1000).max(86400000),
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { cycle, authorization } = await services();
     const { authorizationRequestId, authorizationNonce, ...cycleInput } = body;
     await cycle.validateCreate({ actorId: String(user.id), ...cycleInput });
@@ -344,6 +361,8 @@ aeeGovernance.get("/cycles/:id", async (c) => {
 aeeGovernance.post("/cycles/:id/advance", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       action: z.string().min(2).max(120),
       stepKey: z.string().min(8).max(200),
@@ -354,7 +373,7 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
       artifactId: z.string().min(1).max(200).optional(),
       commitSha: z.string().length(40).optional(),
       minimumEvidenceClass: z.enum(["unit", "integration", "production"]).optional(),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { cycle } = await services();
     const { authorizationRequestId, authorizationNonce, ...advanceInput } = body;
     const result = await cycle.advance({
@@ -374,11 +393,13 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
 aeeGovernance.post("/cycles/:id/pause", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { cycle, authorization } = await services();
     await cycle.validateControl({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
@@ -399,11 +420,13 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
 aeeGovernance.post("/cycles/:id/resume", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { cycle, authorization } = await services();
     await cycle.validateControl({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
@@ -424,11 +447,13 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
 aeeGovernance.post("/cycles/:id/cancel", async (c) => {
   try {
     const user = c.get("user") as any;
+    const bodyRes = await readJsonBodySafe(c);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
-    }).strict().parse(await c.req.json());
+    }).strict().parse(bodyRes.data);
     const { cycle, authorization } = await services();
     await cycle.validateControl({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,

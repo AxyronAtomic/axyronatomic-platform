@@ -30,6 +30,8 @@ export * from "./workers/maintenance-runner.ts";
 export * from "./workers/memory-session.ts";
 export * from "./orchestration/planner.ts";
 export * from "./orchestration/handlers.ts";
+export * from "./orchestration/task-routing.ts";
+export * from "./orchestration/worker-handlers.ts";
 export * from "./orchestration/verification.ts";
 export * from "./orchestration/execution-engine.ts";
 export * from "./orchestration/orchestrator.ts";
