@@ -221,7 +221,88 @@ The VPS remains the **active working environment** while the migration target is
 
 **Operational rule:** the current VPS is preserved as the active workspace until a replacement is proven. Zero-cost preparation must not interrupt ongoing AXYRON ATOMIC development.
 
-## 8. Current verified repository findings
+## 9. Repository inventory — verified on `master`
+
+This is a source-tree inventory, not a live VPS inspection. Paths below were enumerated from GitHub at the current `master` ref; runtime state, installed dependencies, untracked files, local databases, secrets and actual VPS processes still require read-only inspection on the active VPS.
+
+### 9.1 Deployable applications and shared packages
+
+| Area | Verified repository paths | Observed runtime / role | Placement decision |
+|---|---|---|---|
+| Web frontend | `apps/web`, `apps/web/wrangler.toml` | React 18 + Vite 6; static build output `dist` | Static hosting/Pages candidate; confirm routes, asset paths, API origin and build before selection |
+| API | `apps/api`, `src/node-server.ts`, `src/worker.ts`, `src/edge-app.ts`, `wrangler.toml` | Hono API with Node server and separate Worker entry; Node server uses `@hono/node-server` | Keep Node API separate from edge adapter; do not assume the full API can run in Workers |
+| AEE | `packages/aee` | Core, cycle, governance, authorization, memory, policies, evidence, integration, engines and workers | Shared bounded runtime; preserve 10 engines and 30 worker roles |
+| AEE contracts | `packages/aee-contracts` | Repository, worker, governance, unit-of-work and transaction contracts | Portable shared package; no separate host |
+| Atomic layers | `packages/atomic-layers` | Prompt, RAG, tools, access, guardrails, cache, router, observability and redaction | Load in API/AEE process; isolate only if a measured security boundary requires it |
+| Database | `packages/db` | SQLite via better-sqlite3 and PostgreSQL via pg/Drizzle; SQL migrations and runtime selection | One PostgreSQL production candidate only after quota/restore validation; SQLite stays local/dev |
+| Payments | `packages/payments`, API billing/webhook routes | Payment adapter package and QvaPay integration documentation | Keep payment execution disabled until fee, webhook, secrets and legal/operational checks are approved |
+| Shared | `packages/shared` | Shared auth/validation/runtime dependencies | Reuse in app packages |
+| GPU bridge | `packages/gpu-bridge` | Hardware, transport, checkpoints, persistence, recovery and transfer abstractions | Local planning/control layer; GPU.ai only for actual GPU execution |
+| GPU orchestrator | `packages/gpu-orchestrator` | Provider orchestration abstraction; current adapter tree includes dry-run adapter | Keep dry-run/default-deny; reconcile provider identifiers against GPU.ai-only policy |
+| Native model metadata | `packages/model-native` | Python implementation is under `training/native` | Source remains in existing repository; do not move model code to a web host |
+
+### 9.2 Training, corpus and artifacts
+
+| Area | Verified repository paths | Observed role | Placement decision |
+|---|---|---|---|
+| Native training engine | `training/native/atomic_native` | Python/PyTorch native model, tokenizer, dataset, checkpoint, preflight and training pipeline | Development/preparation on current VPS or approved local compute; GPU.ai only after separate execution approval |
+| Training container | `training/native/Dockerfile`, requirements files | GPU-oriented build definition exists | Reproducible build and image verification remain pending; do not build/push to a paid registry |
+| Model configuration | `configs/training_axyron_30b_target_v1.json` | 30B design target, ByteBPE 32,768, random initialization; explicitly unvalidated and unauthorized | Keep as planning config; not evidence that the model is trained or hardware-fit |
+| Corpus pipeline | `training/native/acquisition`, `data/domain`, `tests/model-native` | Acquisition, registry, snapshot, manifest, corpus and tokenizer controls | Approved source/snapshot restrictions remain in force; corpus and tokenizer work stay on authorized local execution |
+| Model tests | `tests/model-native` | Broad native pipeline, security, checkpoint, tokenizer and gate tests | Run on active VPS only with safe, non-destructive commands; no training/evaluation gate bypass |
+| Model artifacts | Existing private HF repo in project policy | Weights/checkpoints destination | Private repo only, after separate publication approval and quota/privacy verification |
+
+### 9.3 Infrastructure and operations code
+
+| Area | Verified repository paths | Observation | Migration implication |
+|---|---|---|---|
+| Cloudflare | `infra/cloudflare`, API and web Wrangler configs | Worker/Pages configuration exists | Candidate edge/static destination; no evidence of production deployment |
+| VPS web/proxy | `infra/nginx` | Hardened Nginx configs exist | VPS-specific deployment assets must be replaced by portable edge/static config only after parity is proven |
+| Redis | `infra/redis` | Hardened Redis compose/config examples exist | Determine whether Redis is actually required at runtime; do not provision a separate managed Redis by default |
+| Host security | `infra/fail2ban`, `infra/sshd`, `infra/systemd`, `infra/logrotate` | Host-level operational configuration exists | These are VPS-host controls, not portable application services; replace responsibilities individually before retirement |
+| Operations scripts | `scripts/ops` | Healthcheck, evidence collection, PostgreSQL backup/restore verification, production preflight and timer installation scripts | Inspect side effects before running; backup/restore scripts must target synthetic isolated data during preparation |
+| Local database | `docker-compose.dev.yml` | PostgreSQL 16 dev-only container bound to loopback port 54329 with named volume | Retain for local/CI development; not a production deployment manifest |
+| CI/security | `.github/workflows/ci.yml`, `security.yml`, tokenizer benchmark workflow | GitHub Actions workflows exist | Verify actual runner minutes, triggers, artifact retention and hard-stop behavior before relying on free quota |
+
+### 9.4 Confirmed runtime and portability facts
+
+- Root workspace is npm workspaces over `apps/*` and `packages/*`; root engine requirement is Node.js `>=20`.
+- API scripts use `tsx`, TypeScript and Node test runner; the API exposes both a Node server entry and a Worker entry.
+- Web build is Vite; Wrangler Pages config points to `dist`.
+- Database dependencies include both `better-sqlite3` and `pg`; the repository documents PostgreSQL integration as partial and restore/HTTP E2E evidence as pending.
+- The example local Postgres service persists in a named Docker volume; migration must account for actual volumes and data on the VPS, not only Git files.
+- The training engine is a separate Python/PyTorch workload; it is not suitable for Cloudflare Workers/Pages execution.
+- The current 30B target config records `validated: false`, `measured: false`, and training execution blocked. The 125K context target is not validated on trained weights or hardware.
+
+### 9.5 Critical configuration drift found during inventory
+
+The repository contains legacy provider identifiers in configuration/source documentation despite the current project rule that GPU.ai is the sole GPU provider and OnlineGPU has been removed from the training plan:
+
+- Root `.env.example` still contains an OnlineGPU training-host section and `SPOT_API_KEY`.
+- `infra/cloudflare/workers.env.example` still contains Modal and RunPod variables.
+- `packages/gpu-bridge/src/adapters/providers.ts` exports an `onlinegpuAdapter`.
+- `training/native/README.md` still describes OnlineGPU-only launch commands.
+- The generic GPU bridge provider type/adapter and historical docs require a complete reference audit before removing or replacing these identifiers.
+
+These are **inventory findings, not approved provider options**. They must not be used to provision or execute anything. A dedicated compatibility cleanup must update source, tests, examples and docs coherently, retaining the local adapter and GPU.ai-only policy. Do not perform a partial text-only replacement that breaks provider types or tests. No external GPU execution is authorized.
+
+### 9.6 VPS-only information still required
+
+The GitHub inventory cannot establish the live state of the VPS. A read-only collection from the active agent environment is still required for:
+
+- Current Git branch, HEAD, upstream, dirty/untracked files and local commits not yet pushed.
+- Actual Node/Python versions, virtualenv paths, installed package lock state and build/test commands.
+- Running services, systemd units/timers, containers, Docker volumes, cron jobs and background tokenizer/corpus tasks.
+- Nginx sites, Cloudflare Tunnel process/config reference, bound ports and reverse-proxy dependencies.
+- Actual database engine, file paths, schema versions, data sizes and backup locations (never print credentials).
+- Corpus/checkpoint locations, sizes, hashes, symlinks and whether any artifacts are outside Git.
+- Environment variable **names only**, secret-manager locations and which services consume them; never reveal values.
+- Domain/DNS/TLS dependencies and current external callback URLs.
+- Disk/RAM/CPU usage and which jobs are safe to pause or move.
+
+This inspection must be read-only and must not restart, stop, delete, migrate or modify services/data.
+
+## 10. Current verified repository findings
 
 The current `master` branch already contains:
 - A React/Vite frontend workspace and a Hono/Node API workspace.
