@@ -481,3 +481,35 @@ Production readiness requires separate service-real validation and owner approva
 - Autorizar pruebas de restore en entorno aislado y, si aplica, acceso a dumps/config fuera del repo.
 - Decidir tratamiento de servicios colaterales del host compartido antes del retiro.
 - Mantener separadas y explícitas: autorización GPU.ai/ejecución, entrenamiento, evaluación y publicación HF (actualmente **no autorizadas**).
+
+---
+## 17. Actualización Fase Crítica Backup/Integridad/Restauración (2026-11-16)
+
+**Estado fase:** `PARCIALMENTE COMPLETADA (evidencia local)` — prioridad mantenida sobre migración/cutover. Sin retiro de VPS, sin costes, sin cambios destructivos.
+
+### 17.1 Implementado y verificado
+- **Inventario/clasificación:** `docs/infrastructure/DATA_INVENTORY_AND_CLASSIFICATION.md` (código, PG/SQLite, `data/domain` ~1.3G, configs/secretos por nombre, workers/AEE estado en DB, SaaS/pagos, modelo nativo/checkpoints, backups existentes).
+- **PostgreSQL:** `axyron_test` (46MB, 55 tablas, migraciones 0001–0020) **respaldado, verificado y restaurado en DB aislada temporal** (PASS). Dump `fa8a9204...` (127610B), conteos `schema_migrations/users/sessions/audit_log` coincidentes. Globals dump local sensible generado (no Git).
+- **SQLite:** `data/dev.sqlite` y `apps/api/data/dev.sqlite` integrity `ok`, backups consistentes `.backup`, integridad backups `ok` (PASS).
+- **Tooling:** `scripts/ops/backup-verify-local.sh` (backup+restore aislado+integridad PG/SQLite, fix nombres únicos SQLite) y `scripts/ops/generate-backup-manifest.py` (manifiestos SHA-256).
+- **Evidencia:** `docs/ops-evidence/BACKUP_INTEGRITY_RESTORE_EVIDENCE_2026-11-16.md`; run host `/var/backups/axyronatomic-local/run_20261116T144216Z/` (fuera de Git).
+- **Runbook DR:** `docs/infrastructure/MIGRATION_BACKUP_RESTORE_RUNBOOK.md` actualizado (procedimientos, RPO/RTO realistas, rollback, secretos separados, corpus/model governance).
+
+### 17.2 Respaldado pero no re-restaurado en esta sesión
+- Dumps previos `/var/backups/axyronatomic/pg_axyron_atomic_dev_20261115T173713Z.dump` (`124a900...`, 97940B) y `20261116T002814Z.dump` (`10e7a6f...`, 97940B, DB `axyron_atomic_dev`, PG16.15, 226 TOC) — checksums/header verificados.
+
+### 17.3 Pendiente / bloqueos
+- Confirmar DB operativa productiva real (no identificada como nombre distinto en cluster local) y ejecutar ciclo backup+restore aislado completo.
+- Restore aislado de verificación para dumps `axyron_atomic_dev` y cualquier otra DB activa.
+- Manifiestos SHA-256 completos y copia verificada/cifrada de `data/domain` crítico (approved, production_vocab, snapshots autorizados, manifests/reviews) y luego staging (~1.3G total) según espacio/destino seguro autorizado.
+- Gestión de secretos en almacén cifrado separado (rotación/migración), sin Git.
+- Inventario hashes de checkpoints/model artifacts y backup verificado si existen.
+- Simulacro DR E2E en entorno aislado/destino aprobado (app+DB+workers+AEE) y pruebas de lectura/consistencia ampliadas.
+- Limpieza atómica de provider drift (OnlineGPU/Modal/RunPod refs) con tests en ventana segura; verificación real de proveedores $0.
+
+### 17.4 Modelo nativo y corpus (preservado)
+- WIP no modificado/commiteado: `training/native/atomic_native/distributed_train.py`, `torch_model.py`, `torch_train.py`, `tests/model-native/test_tensor_parallel_runtime.py`, `tests/model-native/test_gpu_training_master_infra.py`.
+- Política intacta: AxyronAtomic-v1.0-APEX-AEE, from scratch, 30B objetivo, ByteBPE 32768, GPU.ai único, USD 25 máx (sin autorización ejecución), HF privado sin publicación, corpus aprobado CISA KEV + GSM8K train (GSM8K test solo eval).
+
+### 17.5 Porcentaje estimado de esta fase crítica
+**~60%** (inventario sustancial + tooling + backup/verificación/restauración aislada demostrada para PG test y SQLite dev; pendientes: DB productiva real, cobertura completa `data/domain`/artefactos/secretos con restore verificado, y simulacro DR E2E). No declarar completada hasta cumplir criterios de la directiva.
