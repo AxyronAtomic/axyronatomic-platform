@@ -420,3 +420,64 @@ Production readiness requires separate service-real validation and owner approva
 - **B (inventario):** PostgreSQL 16 local activo, DBs `postgres` (7.5 MB), `axyron_test` (46 MB, esquema app/AEE completo observado), templates. `data/domain` desglosado (snapshots 320M, staging 607M, approved 145M, approved_expanded_with_mitre 145M, etc.). Runtime dirs `/etc/axyron-atomic` y `/var/lib/axyron-atomic` presentes; `api.env` host existe (no leído). `axyron-atomic-api.service` acoplado a paths `/home/korzadi/...`, `node --import tsx`, y env file host.
 - **C (portabilidad):** creado `docs/infrastructure/VPS_PORTABILITY_AND_COUPLING.md` con acoplamientos systemd/nginx/cloudflared/PG/paths, clasificación de datos/config/secretos, referencias localhost/host, drift de providers (OnlineGPU/Modal/RunPod en env examples, adapters, API/tests/docs) y acciones seguras priorizadas. Sin cambios de código ejecutados.
 - **Estado:** A completado para lote no-modelo publicado; B/C en progreso documentado; D/E/F pendientes de evidencia adicional y autorización para acciones de migración/cutover.
+
+## 14. Matriz preliminar de candidatos $0 (evidencia web 2026-11-16, no verificado en cuenta)
+
+> **Advertencia:** límites/cuotas pueden cambiar y dependen de plan, región, cuenta y términos vigentes. Ningún proveedor queda seleccionado ni desplegado. Tratar cualquier ambigüedad de facturación como riesgo de coste (fail closed).
+
+| Capa | Candidato | Límites/cuotas observados (fuente oficial/terceros, 2026) | Riesgo de coste / hard-stop | Fallback $0 |
+|---|---|---|---|---|
+| Frontend estático | Cloudflare Pages (Free) | 500 builds/mes, 1 concurrente, 20 min timeout; 20k archivos/sitio (25 MiB c/u); 100 custom domains/proyecto; requests estáticos ilimitados/sin cargo bandwidth según docs; Pages Functions comparten cuota Workers Free | Exceder builds/Funciones/Workers; uso indebido; términos/abuso; Functions pueden generar 1027/1102 al agotar cuota | Build local + deploy manual/Direct Upload controlado; servir estático desde edge alternativo verificado o local/on-demand |
+| Edge/API gateway ligero | Cloudflare Workers (Free) | 100k requests/día (reset 00:00 UTC), 10 ms CPU/request, 128 MB memoria, 50 subrequests, 100 Workers, bundle/startup limits; exceso HTTP → Error 1027 | Cuota diaria estricta, CPU 10ms insuficiente para API Node/stateful, no apto para jobs largos/30 workers permanentes | Mantener API stateful en runtime Node portable verificado o ejecución local/on-demand; encolar/rechazar al alcanzar cuota |
+| API stateful Node/Hono + AEE runtime | **NO SELECCIONADO** (candidato a verificar) / local-on-demand | Requiere Node persistente o proceso controlado; free hosts suelen dormir/limitar horas/CPU/memoria/egress | Riesgo alto de coste o indisponibilidad si se fuerza a PaaS con límites; VPS actual es temporal | Desarrollo/operación controlada local o en entorno gratuito verificado explícitamente; cola de trabajos |
+| PostgreSQL operativa | Candidato: Neon/Supabase (pendiente verificación oficial en cuenta) | Búsqueda web automatizada no concluyente en este intento; verificar límites actuales (storage, compute-hours, conexiones, pausa/suspend, PITR, backups, egress) antes de cualquier uso | Pausas automáticas, límites de conexión/storage, posibles requisitos de tarjeta/upgrade, pérdida de datos si no hay backup/restore probado | SQLite/local PostgreSQL dev, exports SQL cifrados, restauración documentada; elegir 1 solo proveedor gestionado tras evidencia |
+| Object storage (artefactos/corpus no-Git) | Candidato: Cloudflare R2 free allowance (pendiente) / local cifrado | R2 requiere verificación de cuota, clase A/B ops, egress y condiciones de cuenta | Requests/almacenamiento/egress fuera de free tier; dependencia de cuenta | Archivo local cifrado + copia secundaria gratuita solo tras prueba de restore/cuota |
+| CI/CD | GitHub Actions (pendiente verificación) | Búsqueda web no concluyente en este intento; verificar minutos, storage, runners, concurrencia y política para repos públicos/privados | Consumo de minutos/storage, artefactos grandes, jobs de modelo costosos | Ejecutar checks mínimos localmente; jobs opcionales bajo demanda; retención mínima |
+| Modelo 30B / GPU / inferencia pesada | GPU.ai (único autorizado) + local CPU limitado | **No incluido en $0/mes**; tope USD 25 total solo con autorización separada; sin ejecución/training/eval/publicación ahora | Cualquier ejecución GPU puede generar coste; 30B no viable en hosting web gratuito | Preflight local, código/config versionados, checkpoints locales cifrados, cola bloqueada hasta aprobación |
+
+**Decisión provisional:** frontend estático y edge ligero candidatos viables con límites estrictos; backend stateful + AEE 30 workers + DB productiva + almacenamiento de corpus/modelo **no tienen destino $0 verificado** aún → operar en modo preparado/local/on-demand y fail-closed.
+
+## 15. Plan de migración y criterios de aceptación (E/F — preparado)
+
+### 15.1 Inventario y clasificación (en progreso)
+- Código versionado: `apps/`, `packages/`, `scripts/`, `infra/` (defs), `docs/`, `training/native/`.
+- Datos persistentes: PostgreSQL cluster (`axyron_test` 46MB esquema completo; validar DB operativa real), `data/domain` 1.3G, `data/dev.sqlite` (dev), backups `/var/backups/axyronatomic` (196K), posibles datos en `/var/lib/axyron-atomic`.
+- Config/infra host: systemd units Axyron, nginx/cloudflared, `/etc/axyron-atomic/api.env`, `docker-compose.dev.yml` (dev).
+- Secretos: `.env` (claves pago/GPU-flag por nombre), host env files, tokens de servicios — **nunca en Git/logs**.
+- WIP activo: 3 archivos modelo nativo (no tocar).
+
+### 15.2 Backups y exportación (diseño, no ejecutado)
+1. Enumerar tablas/esquemas/tamaños PG y dependencias; exportar con `pg_dump` por DB en formato verificable (custom/plain) a ruta cifrada fuera de webroot; registrar checksums SHA-256 y metadatos (fecha, versión PG, migraciones).
+2. Inventariar `data/domain` con manifiestos/hashes por subdirectorio crítico (snapshots/approved/corpus) y tamaños; preservar provenance/licencias.
+3. Copiar configs versionables no sensibles y documentar plantillas de secretos (solo nombres/placeholders).
+4. Verificar integridad de backups (`pg_restore --list`/restore de prueba en DB aislada, checksums). **No ejecutar restore sobre DB productiva.**
+5. Mantener copia primaria local + secundaria solo en destino gratuito verificado con restore probado.
+
+### 15.3 Restauración y pruebas de integridad (pendiente ejecución autorizada)
+- Crear entorno aislado (DB/contenedor/local) → restaurar dump → validar esquema, conteos, constraints, migraciones y smoke tests read-only de app.
+- Validar integridad de archivos de datos (hashes) y acceso mínimo necesario.
+- Registrar evidencia en `evidence/` o `docs/ops-evidence/` sin secretos.
+
+### 15.4 Rollback y cutover (requiere autorización expresa)
+- Pre-cutover: freeze de escrituras, backup final verificado, ventana, responsables, checklist DNS/TLS/secretos/DB/storage.
+- Cutover: desplegar destino verificado, migrar datos, pruebas de aceptación, monitoreo corto; mantener VPS intacto hasta validación.
+- Rollback: restaurar DNS/config al VPS, re-habilitar servicios previos, usar backup final; no eliminar VPS/datos hasta aceptación y aprobación del propietario.
+- **Prohibido sin autorización:** cambios DNS, migración productiva, alta/baja de servicios, creación de cuentas/recursos con coste, retiro de VPS.
+
+### 15.5 Criterios de aceptación para declarar "preparado para migración"
+- [ ] Código sincronizado en `origin/master` sin cambios locales no identificados.
+- [ ] Inventario completo de datos/config/secretos (nombres), tamaños y dependencias.
+- [ ] Backups cifrados + checksums + restore verificado en entorno aislado.
+- [ ] Destino por componente documentado con cuota/hard-stop/fallback y evidencia verificable.
+- [ ] Pruebas de funcionamiento (build, typecheck/tests aplicables, smoke API/web/AEE en entorno objetivo o equivalente) con resultados reales.
+- [ ] Seguridad/permisos/secrets/guardrails revisados; sin secretos en Git/CI/logs.
+- [ ] Runbook de rollback probado en simulación.
+- [ ] Aprobación explícita del propietario para cutover/retiro.
+
+## 16. Bloqueos que requieren intervención del propietario
+- Autorizar y coordinar commit/push de WIP de modelo nativo cuando esté listo (3 archivos actualmente preservados).
+- Proveer/validar acceso seguro a secretos y destinos de backup sin exponer valores.
+- Aprobar selección/verificación de proveedores gratuitos (cuentas, términos, cuotas, hard-stops) y cualquier cambio DNS/cutover/retiro.
+- Autorizar pruebas de restore en entorno aislado y, si aplica, acceso a dumps/config fuera del repo.
+- Decidir tratamiento de servicios colaterales del host compartido antes del retiro.
+- Mantener separadas y explícitas: autorización GPU.ai/ejecución, entrenamiento, evaluación y publicación HF (actualmente **no autorizadas**).
