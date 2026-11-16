@@ -249,8 +249,71 @@ class CausalSelfAttention(nn.Module):
                             q, k_expanded, v_expanded,
                             dropout_p=dropout_p, **kwargs,
                         )
-        y = y.transpose(1, 2).contiguous().view(batch, length, width)
+        y = y.transpose(1, 2).contiguous().view(batch, length, self.n_heads * self.head_dim)
         return self.proj(y), present
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        from .distributed_train import RowParallelLinear
+        if self.n_heads % tp_size != 0 or self.n_kv_heads % tp_size != 0:
+            raise ValueError("attention_heads_not_divisible_by_tensor_parallel_size")
+        d_model = self.proj.weight.shape[0]
+        full_qkv_w = self.qkv.weight.detach().clone()
+        full_proj_w = self.proj.weight.detach().clone()
+        local_n_heads = self.n_heads // tp_size
+        local_n_kv_heads = self.n_kv_heads // tp_size
+        local_q_dim = local_n_heads * self.head_dim
+        local_kv_dim = local_n_kv_heads * self.head_dim
+        local_qkv = _TensorParallelQKV(d_model, local_q_dim, local_kv_dim).to(full_qkv_w.device, dtype=full_qkv_w.dtype)
+        local_qkv.weight.data.copy_(_slice_qkv_weight(full_qkv_w, self.n_heads, self.n_kv_heads, self.head_dim, tp_size, tp_rank))
+        local_in = local_n_heads * self.head_dim
+        proj = RowParallelLinear(d_model, d_model, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(full_proj_w.device, dtype=full_proj_w.dtype)
+        col_start = tp_rank * local_in
+        proj.weight.data.copy_(full_proj_w[:, col_start:col_start + local_in].contiguous())
+        self.qkv = local_qkv
+        self.proj = proj
+        self.n_heads = local_n_heads
+        self.n_kv_heads = local_n_kv_heads
+        self.q_dim = local_q_dim
+        self.kv_dim = local_kv_dim
+        self.tp_size = tp_size
+        self.tp_rank = tp_rank
+        self.tp_group = group
+        return self
+
+
+
+class _TensorParallelQKV(nn.Module):
+    """Local QKV projection for tensor parallel attention.
+
+    Stores local query heads and local KV heads for this rank so the output
+    layout is [q_local | k_local | v_local], matching CausalSelfAttention's
+    split logic with local head counts.
+    """
+
+    def __init__(self, d_model: int, local_q_dim: int, local_kv_dim: int):
+        super().__init__()
+        self.weight = nn.Parameter(torch.empty(local_q_dim + 2 * local_kv_dim, d_model))
+
+    def forward(self, x):
+        return F.linear(x, self.weight)
+
+
+def _slice_qkv_weight(full_weight: torch.Tensor, n_heads: int, n_kv_heads: int, head_dim: int,
+                      tp_size: int, tp_rank: int) -> torch.Tensor:
+    q_dim = n_heads * head_dim
+    kv_dim = n_kv_heads * head_dim
+    q_local = (n_heads // tp_size) * head_dim
+    kv_local = (n_kv_heads // tp_size) * head_dim
+    q_start = tp_rank * q_local
+    k_start = q_dim + tp_rank * kv_local
+    v_start = q_dim + kv_dim + tp_rank * kv_local
+    return torch.cat((
+        full_weight[q_start:q_start + q_local, :],
+        full_weight[k_start:k_start + kv_local, :],
+        full_weight[v_start:v_start + kv_local, :],
+    ), dim=0).contiguous()
 
 
 class SwiGLUMLP(nn.Module):
@@ -262,6 +325,26 @@ class SwiGLUMLP(nn.Module):
 
     def forward(self, x):
         return self.down(F.silu(self.gate(x)) * self.up(x))
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        from .distributed_train import ColumnParallelLinear, RowParallelLinear
+        d_model = self.gate.weight.shape[1]
+        d_ff = self.gate.weight.shape[0]
+        if d_ff % tp_size != 0:
+            raise ValueError("d_ff_not_divisible_by_tensor_parallel_size")
+        local_d_ff = d_ff // tp_size
+        row_start = tp_rank * local_d_ff
+        device, dtype = self.gate.weight.device, self.gate.weight.dtype
+        gate = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        up = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        down = RowParallelLinear(d_ff, d_model, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        gate.weight.data.copy_(self.gate.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        up.weight.data.copy_(self.up.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        down.weight.data.copy_(self.down.weight.data[:, row_start:row_start + local_d_ff].contiguous())
+        self.gate, self.up, self.down = gate, up, down
+        return self
 
 
 def build_mlp(config, d_model, d_ff, dropout):
@@ -388,11 +471,53 @@ class MoeFeedForward(nn.Module):
         }
         return combined.view_as(x)
 
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        for i, expert in enumerate(self.routed_experts):
+            self.routed_experts[i] = tensor_parallelize_mlp(expert, tp_size, tp_rank, group)
+        for i, expert in enumerate(self.shared_experts):
+            self.shared_experts[i] = tensor_parallelize_mlp(expert, tp_size, tp_rank, group)
+        return self
+
 
 def build_feed_forward(config):
     if config.uses_moe:
         return MoeFeedForward(config)
     return build_mlp(config, config.d_model, config.d_ff, config.dropout)
+
+
+def tensor_parallelize_mlp(module, tp_size: int, tp_rank: int, group=None):
+    if tp_size <= 1:
+        return module
+    if isinstance(module, SwiGLUMLP):
+        return module.tensor_parallelize(tp_size, tp_rank, group)
+    if isinstance(module, nn.Sequential):
+        # Expected gelu layout: Linear(d_model,d_ff), GELU, Linear(d_ff,d_model)
+        if len(module) < 3 or not isinstance(module[0], nn.Linear) or not isinstance(module[2], nn.Linear):
+            return module
+        from .distributed_train import ColumnParallelLinear, RowParallelLinear
+        fc1, fc2 = module[0], module[2]
+        d_ff, d_model = fc1.weight.shape
+        if d_ff % tp_size != 0:
+            raise ValueError("d_ff_not_divisible_by_tensor_parallel_size")
+        local_d_ff = d_ff // tp_size
+        row_start = tp_rank * local_d_ff
+        device, dtype = fc1.weight.device, fc1.weight.dtype
+        col = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=fc1.bias is not None, group=group).to(device=device, dtype=dtype)
+        row = RowParallelLinear(d_ff, d_model, world_size=tp_size, rank=tp_rank, bias=fc2.bias is not None, group=group).to(device=device, dtype=dtype)
+        col.weight.data.copy_(fc1.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        if fc1.bias is not None and col.bias is not None:
+            col.bias.data.copy_(fc1.bias.data[row_start:row_start + local_d_ff].contiguous())
+        row.weight.data.copy_(fc2.weight.data[:, row_start:row_start + local_d_ff].contiguous())
+        if fc2.bias is not None and row.bias is not None:
+            row.bias.data.copy_(fc2.bias.data.contiguous())
+        module[0] = col
+        module[2] = row
+        return module
+    if isinstance(module, MoeFeedForward):
+        return module.tensor_parallelize(tp_size, tp_rank, group)
+    return module
 
 
 class TransformerBlock(nn.Module):
@@ -414,6 +539,11 @@ class TransformerBlock(nn.Module):
         x = x + self.dropout(attn_out)
         x = x + self.dropout(self.ff(self.norm2(x)))
         return x, present
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        self.attn.tensor_parallelize(tp_size, tp_rank, group)
+        tensor_parallelize_mlp(self.ff, tp_size, tp_rank, group)
+        return self
 
 
 class KVCache(list):
@@ -470,6 +600,8 @@ class AtomicTorchDecoder(nn.Module):
         self.native_random_init = True
         self.last_aux_loss = None
         self.last_router_metrics = None
+        self.tensor_parallel_size = 1
+        self.tensor_parallel_rank = 0
 
     def parameter_count(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters())
@@ -484,6 +616,15 @@ class AtomicTorchDecoder(nn.Module):
         accounting = self.config.parameter_accounting()
         accounting["realized_total_parameters"] = int(self.parameter_count())
         return accounting
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        for block in self.blocks:
+            block.tensor_parallelize(tp_size, tp_rank, group)
+        self.tensor_parallel_size = int(tp_size)
+        self.tensor_parallel_rank = int(tp_rank)
+        return self
 
     def router_metrics(self):
         if not self.config.uses_moe:

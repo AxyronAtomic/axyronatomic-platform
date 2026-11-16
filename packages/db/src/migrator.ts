@@ -530,6 +530,76 @@ CREATE TABLE IF NOT EXISTS aee_worker_runtime_sequence (
 );
 INSERT OR IGNORE INTO aee_worker_runtime_sequence(id, fencing_token) VALUES ('global', 0);
 `) },
+  { id: "0020_aee_orchestration", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS aee_objectives (
+  id TEXT PRIMARY KEY,
+  correlation_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  priority INTEGER NOT NULL CHECK (priority >= 0 AND priority <= 100),
+  status TEXT NOT NULL CHECK (status IN ('planned','running','paused','blocked','completed','failed','canceled')),
+  max_cycles INTEGER NOT NULL CHECK (max_cycles > 0),
+  cycles_executed INTEGER NOT NULL DEFAULT 0 CHECK (cycles_executed >= 0),
+  deadline_at_ms INTEGER,
+  metadata_json TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE(actor_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS aee_objectives_status_idx ON aee_objectives(status, updated_at_ms DESC);
+CREATE TABLE IF NOT EXISTS aee_objective_tasks (
+  id TEXT PRIMARY KEY,
+  objective_id TEXT NOT NULL REFERENCES aee_objectives(id) ON DELETE CASCADE,
+  task_key TEXT NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','queued','running','completed','failed','blocked','canceled')),
+  required_capabilities_json TEXT NOT NULL,
+  risk TEXT NOT NULL CHECK (risk IN ('read_only','proposal','controlled_write')),
+  priority INTEGER NOT NULL,
+  depends_on_json TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  verification_json TEXT NOT NULL,
+  preferred_worker_id TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  worker_id TEXT,
+  result_json TEXT,
+  result_hash TEXT,
+  error TEXT,
+  queue_task_id TEXT,
+  version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
+  created_at_ms INTEGER NOT NULL,
+  updated_at_ms INTEGER NOT NULL,
+  UNIQUE(objective_id, task_key)
+);
+CREATE INDEX IF NOT EXISTS aee_objective_tasks_objective_idx ON aee_objective_tasks(objective_id, status, priority DESC, id);
+CREATE TABLE IF NOT EXISTS aee_objective_events (
+  id TEXT PRIMARY KEY,
+  objective_id TEXT NOT NULL REFERENCES aee_objectives(id) ON DELETE CASCADE,
+  task_id TEXT,
+  kind TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK (severity IN ('info','warn','error')),
+  actor TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_objective_events_objective_idx ON aee_objective_events(objective_id, created_at_ms DESC, id DESC);
+CREATE TABLE IF NOT EXISTS aee_objective_decisions (
+  id TEXT PRIMARY KEY,
+  objective_id TEXT NOT NULL REFERENCES aee_objectives(id) ON DELETE CASCADE,
+  task_id TEXT,
+  kind TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_at_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objective_decisions(objective_id, created_at_ms DESC, id DESC);
+`) },
 
 ];
 

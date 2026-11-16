@@ -18,5 +18,11 @@
 - Webhooks QvaPay: idempotentes; reconciliar por estado de factura/transacción verificable.
 - Jobs GPU: cancelación/resultado real dependen de integración autorizada; no dejar trabajos pagados sin presupuesto/confirmación.
 
-## Monitoreo (producción, pendiente autorización)
-- Logs sin secretos/PII, métricas de jobs/costes/errores, alertas de webhook fallido, saldo operativo GPU y tasa 4xx/5xx.
+## Observabilidad (base implementada localmente)
+- Correlación: `x-request-id` generado/aceptado y devuelto en respuestas/errores; incluirlo en tickets y soporte.
+- Logs estructurados JSON por petición (`api.request`: requestId, method, path, status, durationMs, actorId/role si autenticado) y errores API acotados sin secretos/stack sensible.
+- Auditoría admin con marcadores de inicio/fin y requestId.
+- Runbooks/checks: `docs/ops/STAGING_READINESS_CHECKLIST.md`, `docs/ops/BACKUP_AND_RECOVERY_DRILL_RUNBOOK.md`, `docs/ops/STAGING_HEADER_AND_PROXY_VERIFICATION.md`, `scripts/ops/check-staging-headers.mjs` (solo lectura, entornos autorizados).
+
+## Monitoreo (producción, pendiente autorización/implementación)
+- Agregación central de logs sin secretos/PII, métricas de latencia/errores/jobs/costes/webhooks, alertas (5xx, auth/rate-limit anómalo, webhook/DB/backup fallidos), dashboards y SLO.

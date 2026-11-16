@@ -83,7 +83,8 @@ export function rateLimit(options: RateLimitOptions) {
       // Configure a trusted edge proxy that strips client-supplied forwarding
       // headers and sets the canonical client address before enabling this.
       if (process.env.APP_ENV === "production") {
-        return c.json({ ok: false, error: "rate_limit_client_identity_unavailable" }, 503, { "retry-after": "30" });
+        const rid = c.res.headers.get("x-request-id") || undefined;
+        return c.json({ ok: false, error: "rate_limit_client_identity_unavailable", ...(rid ? { requestId: rid } : {}) }, 503, { "retry-after": "30" });
       }
       identity = "untrusted-proxy-or-unknown";
     }
@@ -96,13 +97,15 @@ export function rateLimit(options: RateLimitOptions) {
         // Local-only fallback. It is deliberately unavailable in production.
         count = consumeLocal(key, now, options.windowMs);
       } else {
-        return c.json({ ok: false, error: "rate_limit_store_unavailable" }, 503, { "retry-after": "30" });
+        const rid = c.res.headers.get("x-request-id") || undefined;
+        return c.json({ ok: false, error: "rate_limit_store_unavailable", ...(rid ? { requestId: rid } : {}) }, 503, { "retry-after": "30" });
       }
     } catch {
       // Fail closed in production: a broken shared limiter must not silently
       // degrade to per-process protection.
       if (process.env.APP_ENV === "production") {
-        return c.json({ ok: false, error: "rate_limit_store_unavailable" }, 503, { "retry-after": "30" });
+        const rid = c.res.headers.get("x-request-id") || undefined;
+        return c.json({ ok: false, error: "rate_limit_store_unavailable", ...(rid ? { requestId: rid } : {}) }, 503, { "retry-after": "30" });
       }
       count = consumeLocal(key, now, options.windowMs);
     }
@@ -112,7 +115,8 @@ export function rateLimit(options: RateLimitOptions) {
     c.header("x-ratelimit-window", String(Math.ceil(options.windowMs / 1000)));
     if (count > options.limit) {
       const retry = Math.max(1, Math.ceil((fixedWindow(now, options.windowMs) + options.windowMs - now) / 1000));
-      return c.json({ ok: false, error: "rate_limited" }, 429, { "retry-after": String(retry) });
+      const rid = c.res.headers.get("x-request-id") || undefined;
+      return c.json({ ok: false, error: "rate_limited", ...(rid ? { requestId: rid } : {}) }, 429, { "retry-after": String(retry) });
     }
     await next();
   });

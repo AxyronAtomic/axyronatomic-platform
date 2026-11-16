@@ -162,6 +162,8 @@ export interface PostgresAeeWorkerQueue {
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
   reapExpired(now?: Date): Promise<number>;
+  claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
+  requeue(taskId: string, now?: Date): Promise<boolean>;
   getWorker(workerId: string): Promise<DurableWorkerRecord | null>;
   listWorkers(limit?: number): Promise<DurableWorkerRecord[]>;
   getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
@@ -391,6 +393,67 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         await client.query("ROLLBACK").catch(() => {});
         throw error;
       } finally { client.release(); }
+    },
+    async claimTask(taskId, workerId, now = new Date(), leaseMs = 30_000) {
+      if (typeof taskId !== "string" || !taskId.trim() || typeof workerId !== "string" || !workerId.trim()) {
+        throw new Error("invalid_claim_task_request");
+      }
+      const nowMs = dateMs(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || !Number.isSafeInteger(nowMs + leaseMs)
+        || nowMs + leaseMs > MAX_DATE_MS) throw new Error("invalid_lease_ms");
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const wr = await client.query("SELECT definition_json,status FROM aee_workers WHERE id=$1 FOR UPDATE", [workerId]);
+        if (!wr.rows[0]) throw new Error("worker_not_found");
+        const worker = wr.rows[0] as Row;
+        const definition = decode<AeeWorkerDefinition>(worker.definition_json);
+        const candidateResult = await client.query("SELECT * FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
+        const raw = candidateResult.rows[0] as Row | undefined;
+        if (!raw) { await client.query("COMMIT"); return null; }
+        if (raw.status !== "queued") { await client.query("COMMIT"); return null; }
+        const task = decode<AeeWorkerTask>(raw.task_json);
+        task.createdAt = new Date(task.createdAt);
+        task.deadlineAt = new Date(task.deadlineAt);
+        if (task.deadlineAt.getTime() <= nowMs) {
+          await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='task_deadline_expired',updated_at_ms=$1
+            WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+          await client.query("COMMIT"); return null;
+        }
+        if (Number(raw.attempts) >= Number(raw.max_attempts)) {
+          await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='max_attempts_exhausted',updated_at_ms=$1
+            WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+          await client.query("COMMIT"); return null;
+        }
+        const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+        const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
+        if (!decision.allowed) { await client.query("COMMIT"); return null; }
+        const seq = await client.query("UPDATE aee_worker_runtime_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
+        const fencingToken = Number((seq.rows[0] as Row).fencing_token);
+        const changed = await client.query(`UPDATE aee_worker_tasks SET status='leased',attempts=attempts+1,
+          worker_id=$1,assigned_at_ms=$2,lease_expires_at_ms=$3,fencing_token=$4,last_error=NULL,updated_at_ms=$2
+          WHERE id=$5 AND status='queued'`, [workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, task.id]);
+        if (changed.rowCount === 1) {
+          await client.query("COMMIT");
+          return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
+        }
+        await client.query("COMMIT");
+        return null;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally { client.release(); }
+    },
+    async requeue(taskId, now = new Date()) {
+      if (typeof taskId !== "string" || !taskId.trim()) throw new Error("invalid_task_id");
+      const nowMs = dateMs(now, "now");
+      const result = await pool.query(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
+        worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=$1
+        WHERE id=$2 AND status='dead_letter'
+          AND (task_json->>'deadlineAt')::timestamptz > to_timestamp($1 / 1000.0)`, [nowMs, taskId]);
+      return result.rowCount === 1;
     },
     async complete(taskId, assignment, result, now = new Date()) {
       const nowMs = dateMs(now, "now"); const client = await pool.connect();

@@ -394,10 +394,10 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(summary["implementation_state"]["multi_gpu_execution"], "NOT_VERIFIED")
         self.assertNotEqual(summary["implementation_state"]["zero"], "IMPLEMENTED")
 
-    def test_tensor_parallel_plan_does_not_claim_integration(self):
+    def test_tensor_parallel_plan_reports_model_integration_and_pipeline_gap(self):
         plan = tensor_parallel_plan(64, 8, 4, tp_size=2, pp_size=1, dp_size=2)
         self.assertEqual(plan["local_attention_heads"], 4)
-        self.assertEqual(plan["implementation_state"]["model_attention_mlp_tp_integration"], "NOT_IMPLEMENTED")
+        self.assertEqual(plan["implementation_state"]["model_attention_mlp_tp_integration"], "IMPLEMENTED")
         self.assertEqual(plan["implementation_state"]["pipeline_parallel_execution"], "NOT_IMPLEMENTED")
 
     def test_parallel_linear_primitives_shapes_single_process(self):
@@ -427,8 +427,11 @@ class DistributedTest(unittest.TestCase):
         # ZeRO trainer path is integrated behind optional DeepSpeed runtime;
         # config validation allows it but execution remains runtime-gated.
         DistributedConfig(enabled=True, strategy="zero", data_parallel_size=1).validate()
-        with self.assertRaisesRegex(ValueError, "tensor_parallel_execution_not_implemented"):
-            DistributedConfig(enabled=True, strategy="ddp", tensor_parallel_size=2).validate()
+        # Tensor-parallel model runtime is implemented (attention/MLP sharding,
+        # TP-only or DP+TP DCP checkpoints). FSDP+TP remains fail-closed.
+        DistributedConfig(enabled=True, strategy="ddp", data_parallel_size=1, tensor_parallel_size=2).validate()
+        with self.assertRaisesRegex(ValueError, "tensor_parallel_with_fsdp_not_implemented"):
+            DistributedConfig(enabled=True, strategy="fsdp", data_parallel_size=1, tensor_parallel_size=2).validate()
         with self.assertRaisesRegex(ValueError, "pipeline_parallel_execution_not_implemented"):
             DistributedConfig(enabled=True, strategy="ddp", pipeline_parallel_size=2).validate()
 

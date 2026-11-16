@@ -4,7 +4,15 @@ import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
-import { AEE_ENGINES, AEE_WORKERS, AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
+import {
+  AEE_ENGINES,
+  AEE_WORKERS,
+  AEE_WORKER_CONTRACTS,
+  AuthorizationError,
+  AuthorizationService,
+  assertAeeWorkerContractCoverage,
+  contractBackedCore,
+} from "@axyron/aee";
 import { createPostgresAeeWorkerQueue, createSqliteAeeWorkerQueue } from "@axyron/db";
 import { state, getPg } from "../lib/state.ts";
 
@@ -176,6 +184,25 @@ function sanitizeWorker(record: any) {
   };
 }
 
+
+aeeContracts.get("/workers/contracts", (c) => {
+  const coverage = assertAeeWorkerContractCoverage();
+  return c.json({
+    ok: true,
+    coverage,
+    contracts: Object.values(AEE_WORKER_CONTRACTS),
+  });
+});
+
+aeeContracts.get("/workers/contracts/:workerId", (c) => {
+  const workerId = c.req.param("workerId");
+  if (!workerId || workerId.length > 120) {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  const contract = AEE_WORKER_CONTRACTS[workerId];
+  if (!contract) return c.json({ ok: false, error: "worker_contract_not_found" }, 404);
+  return c.json({ ok: true, contract });
+});
 
 aeeContracts.get("/workers", async (c) => {
   try {

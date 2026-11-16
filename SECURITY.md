@@ -42,13 +42,20 @@
 - **No** inicializar desde Qwen, DeepSeek ni ATOMIC 1.1. **No** mezclar inferencia comercial con GPU Bridge de entrenamiento.
 - **No afirmar que el modelo nativo está entrenado.**
 
-## 5) Pendiente obligatorio antes de producción
-- Verificación email/reset password, CSRF/cookies endurecidas, validación Zod completa, CORS restrictivo, rate limiting distribuido, WAF/observabilidad sin PII/secrets.
+## 5) Observabilidad y trazabilidad (base local implementada)
+- `x-request-id` aceptado (formato acotado) o generado por petición; propagado en cabeceras, errores middleware críticos y 404; permitido en CORS.
+- Middleware de log estructurado JSON por petición (`api.request`: método, ruta, status, duración, requestId, actor autenticado si existe) sin cuerpos/credenciales.
+- Manejador global de errores devuelve respuesta segura sin filtrar detalles internos; admin audit registra inicio/fin con requestId cuando aplica.
+- Cabeceras defensivas API: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store`.
+- Pendiente para producción: agregación central, métricas/alertas/SLO, retención, scrubbing/PII policy operativa y trazas distribuidas.
+
+## 6) Pendiente obligatorio antes de producción
+- Verificación email/reset password en flujo productivo validado, CSRF/cookies endurecidas según cliente, validación Zod completa en toda superficie, CORS restrictivo, rate limiting distribuido con identidad de cliente confiable, WAF/observabilidad centralizada sin PII/secrets.
 - PostgreSQL/Neon real: transacciones atómicas, migraciones versionadas ejecutadas/validadas, `FOR UPDATE SKIP LOCKED`/locking distribuido, idempotencia distribuida, integridad referencial/auditoría productiva.
-- Firma/contrato QvaPay oficial confirmado; reconciliación.
-- Dependency audit/SAST/secret scanning CI; hardening admin; gestión de secretos (KMS/provider).
+- Firma/contrato QvaPay oficial confirmado; reconciliación y pruebas autorizadas.
+- Dependency audit/SAST/secret scanning CI; hardening admin; gestión de secretos (KMS/provider) y rotación operativa.
 - Runtime split: eliminar/aislar dependencias Node (`better-sqlite3`, filesystem persistente, procesos largos) de rutas edge antes de declarar Cloudflare Workers compatible. `nodejs_compat` **no** resuelve SQLite nativo/FS persistente/procesos largos.
-- Object storage real, control plane HTTPS desplegado, sesiones GPU/Colab autorizadas validadas, runbooks/rollback, legal/licencias.
+- Object storage real, control plane HTTPS desplegado, sesiones GPU autorizadas validadas, runbooks/rollback probados, legal/licencias.
 
 ## 6) Avisos
 - 2026-11-09: credenciales QvaPay compartidas en conversación; **no escritas en repo ni commiteadas** según verificación de diffs. Tratar como expuestas y **rotar** cuando sea posible; cargar solo por gestor de secretos/entorno autorizado.

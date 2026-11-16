@@ -105,3 +105,14 @@ This improves the evidence foundation but does **not** close the production evid
 ## Recovery planner progress
 
 A non-executing recovery planner now exists in `training/native/evolution_engine/recovery.py`. It classifies proposed/approved/running/completed/evaluated/terminal experiments and distinguishes valid, missing, corrupt and unknown checkpoint observations. A running experiment is only considered for checkpoint resume when the caller independently confirms the worker is interrupted and reports a verified checkpoint; missing/corrupt checkpoints are quarantined for operator assessment; unknown integrity or an unconfirmed interruption never resumes. Every plan explicitly requires operator approval and has `execution_permitted=False`. This is an initial decision layer, not an operational recovery service: it does not inspect files, validate checkpoint bytes, mutate registry state, restart compute or perform rollback.
+
+
+## 26. Central orchestration engine — local implementation checkpoint (2026-11-16)
+
+Implemented in-repo (local/governed scope): objective intake and idempotent submission, deterministic rule-based decomposition with DAG validation, dependency-aware execution, dynamic worker assignment by capability/risk/load/preference, bounded safe parallelism, result verification/hash sealing, retries/dead-letter recovery/requeue, pause/resume/cancel, per-objective progress/status, decision/event journaling, and bounded autonomous cycle execution.
+
+New/updated modules: `packages/aee-contracts/src/orchestration.ts`, `packages/aee/src/orchestration/{planner,handlers,verification,execution-engine,orchestrator,memory-store}.ts`, SQLite/Postgres orchestration stores and migration `0019_aee_orchestration`, durable queue `claimTask/requeue`, and admin API routes under `/api/aee/orchestration` (`docs/aee/AEE_CENTRAL_ORCHESTRATION_ENGINE.md`).
+
+Validation (this session): `npm run typecheck` pass; `@axyron/aee` 165/165 tests pass including new orchestrator tests; `@axyron/api` typecheck pass. PostgreSQL runtime parity and distributed multi-host execution remain not externally validated. Default task handlers are deterministic-local (declared metadata/result checks), not model-backed or external side-effecting.
+
+**Progress accounting (central engine scope, conservative):** objective intake/planning 70%, DAG/dependencies 80%, durable queue integration 75%, dynamic assignment 70%, safe parallel coordination 65%, progress/priorities/interruption 75%, verification 70%, execution memory/journaling 70%, failure recovery 65%, autonomous cycle management 60%, distributed/production-grade autonomy 25%. These are component estimates, not claims of full autonomous production readiness.

@@ -77,16 +77,18 @@ class DistributedConfig:
             raise ValueError("invalid_zero_stage")
         # ZeRO can be used as DeepSpeed engine strategy (optimizer/grad/param
         # partitioning). It is mutually exclusive with torch FSDP wrapping and
-        # with unimplemented tensor/pipeline execution paths in this trainer.
+        # with tensor/pipeline execution paths in this trainer.
         if self.enabled and self.strategy == "zero":
             if self.tensor_parallel_size != 1:
                 raise ValueError("tensor_parallel_with_zero_not_implemented")
             if self.pipeline_parallel_size != 1:
                 raise ValueError("pipeline_parallel_with_zero_not_implemented")
-        # Tensor/pipeline parallel runtime integration into AtomicTorchDecoder
-        # remains limited; execution-size claims are gated elsewhere.
+        # Tensor parallelism is integrated into AtomicTorchDecoder. FSDP+TP is
+        # not yet validated, so fail closed instead of silently sharding on the
+        # wrong process group. Pipeline execution remains unimplemented.
         if self.enabled and self.tensor_parallel_size != 1:
-            raise ValueError("tensor_parallel_execution_not_implemented")
+            if self.strategy == "fsdp":
+                raise ValueError("tensor_parallel_with_fsdp_not_implemented")
         if self.enabled and self.pipeline_parallel_size != 1:
             raise ValueError("pipeline_parallel_execution_not_implemented")
 
@@ -103,13 +105,49 @@ class DistributedState:
     initialized: bool = False
     strategy: str = "none"
     device: str = "cpu"
+    data_parallel_size: int = 1
+    tensor_parallel_size: int = 1
+    pipeline_parallel_size: int = 1
+    dp_rank: int = 0
+    tp_rank: int = 0
+    pp_rank: int = 0
+    dp_world_size: int = 1
+    tp_world_size: int = 1
+    pp_world_size: int = 1
+    dp_group: Any = field(default=None, repr=False, compare=False)
+    tp_group: Any = field(default=None, repr=False, compare=False)
 
     @property
     def is_distributed(self) -> bool:
         return self.world_size > 1
 
+    @property
+    def is_data_parallel(self) -> bool:
+        return self.dp_world_size > 1
+
+    @property
+    def is_tensor_parallel(self) -> bool:
+        return self.tp_world_size > 1
+
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {
+            "world_size": int(self.world_size),
+            "rank": int(self.rank),
+            "local_rank": int(self.local_rank),
+            "backend": self.backend,
+            "initialized": bool(self.initialized),
+            "strategy": self.strategy,
+            "device": self.device,
+            "data_parallel_size": int(self.data_parallel_size),
+            "tensor_parallel_size": int(self.tensor_parallel_size),
+            "pipeline_parallel_size": int(self.pipeline_parallel_size),
+            "dp_rank": int(self.dp_rank),
+            "tp_rank": int(self.tp_rank),
+            "pp_rank": int(self.pp_rank),
+            "dp_world_size": int(self.dp_world_size),
+            "tp_world_size": int(self.tp_world_size),
+            "pp_world_size": int(self.pp_world_size),
+        }
 
 
 def environment_summary() -> dict:
@@ -139,7 +177,8 @@ def environment_summary() -> dict:
             "ddp": "IMPLEMENTED",
             "fsdp": "IMPLEMENTED",
             "zero": "EXPERIMENTAL_TRAINER_INTEGRATION_REQUIRES_DEEPSPEED_RUNTIME",
-            "tensor_parallel_primitives": "IMPLEMENTED_MODEL_RUNTIME_NOT_INTEGRATED",
+            "tensor_parallel_primitives": "IMPLEMENTED",
+            "tensor_parallel_model_runtime": "IMPLEMENTED_CPU_GLOO_VERIFIABLE_DCP_REQUIRED_FOR_TP_CHECKPOINTS",
             "pipeline_parallel": "NOT_IMPLEMENTED",
             "multi_gpu_execution": "NOT_VERIFIED",
             "multi_node_execution": "NOT_VERIFIED",
@@ -156,6 +195,56 @@ def _deepspeed_available() -> bool:
         return False
 
 
+
+def _compute_parallel_ranks(rank: int, world_size: int, dp_size: int, tp_size: int, pp_size: int) -> tuple[int,int,int]:
+    expected = dp_size * tp_size * pp_size
+    if expected != world_size:
+        raise DistributedSetupError("distributed_parallel_world_size_mismatch")
+    if pp_size != 1:
+        raise DistributedSetupError("pipeline_parallel_execution_not_implemented")
+    dp_rank = rank // tp_size
+    tp_rank = rank % tp_size
+    pp_rank = 0
+    if dp_rank < 0 or dp_rank >= dp_size or tp_rank < 0 or tp_rank >= tp_size:
+        raise DistributedSetupError("invalid_parallel_rank_layout")
+    return dp_rank, tp_rank, pp_rank
+
+
+def _build_parallel_state(*, world_size: int, rank: int, local_rank: int, backend: str | None,
+                           initialized: bool, strategy: str, device: str, config: DistributedConfig) -> DistributedState:
+    dp_size = int(config.data_parallel_size)
+    tp_size = int(config.tensor_parallel_size)
+    pp_size = int(config.pipeline_parallel_size)
+    if not config.enabled or world_size <= 1:
+        dp_rank = tp_rank = pp_rank = 0
+        return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
+                                backend=backend, initialized=initialized, strategy=strategy,
+                                device=device, data_parallel_size=max(1, dp_size), tensor_parallel_size=max(1, tp_size),
+                                pipeline_parallel_size=max(1, pp_size), dp_rank=dp_rank, tp_rank=tp_rank, pp_rank=pp_rank,
+                                dp_world_size=max(1, dp_size), tp_world_size=max(1, tp_size), pp_world_size=max(1, pp_size))
+    dp_rank, tp_rank, pp_rank = _compute_parallel_ranks(rank, world_size, dp_size, tp_size, pp_size)
+    tp_group = None
+    dp_group = None
+    if initialized and dist.is_available() and dist.is_initialized():
+        if tp_size > 1:
+            for dp in range(dp_size):
+                ranks = [dp * tp_size + i for i in range(tp_size)]
+                grp = dist.new_group(ranks=ranks)
+                if rank in ranks:
+                    tp_group = grp
+        if dp_size > 1:
+            for tp in range(tp_size):
+                ranks = [dp * tp_size + tp for dp in range(dp_size)]
+                grp = dist.new_group(ranks=ranks)
+                if rank in ranks:
+                    dp_group = grp
+    return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
+                            backend=backend, initialized=initialized, strategy=strategy,
+                            device=device, data_parallel_size=dp_size, tensor_parallel_size=tp_size,
+                            pipeline_parallel_size=pp_size, dp_rank=dp_rank, tp_rank=tp_rank, pp_rank=pp_rank,
+                            dp_world_size=dp_size, tp_world_size=tp_size, pp_world_size=pp_size,
+                            dp_group=dp_group, tp_group=tp_group)
+
 def default_backend() -> str:
     return "nccl" if torch.cuda.is_available() else "gloo"
 
@@ -170,13 +259,17 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
         raise DistributedSetupError("invalid_distributed_environment") from exc
     if world_size < 1 or rank < 0 or rank >= world_size or local_rank < 0:
         raise DistributedSetupError("invalid_distributed_environment")
-    if config.enabled and config.data_parallel_size != world_size:
+    expected_world = int(config.data_parallel_size) * int(config.tensor_parallel_size) * int(config.pipeline_parallel_size)
+    if config.enabled and expected_world != world_size:
         raise DistributedSetupError("distributed_data_parallel_size_mismatch")
 
     if not dist.is_available():
         if config.enabled and world_size > 1:
             raise DistributedSetupError("torch_distributed_unavailable")
-        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        return _build_parallel_state(world_size=1, rank=0, local_rank=0, backend=None,
+                                     initialized=False, strategy=config.strategy,
+                                     device=device or ("cuda" if torch.cuda.is_available() else "cpu"),
+                                     config=DistributedConfig(enabled=False))
 
     def runtime_device_for(backend_name: str) -> str:
         requested = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -203,12 +296,16 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
             raise DistributedSetupError("distributed_environment_world_size_mismatch")
         backend = str(dist.get_backend())
         runtime_device = runtime_device_for(backend)
-        return DistributedState(world_size=actual_world_size, rank=actual_rank, local_rank=local_rank,
-                                backend=backend, initialized=True, strategy=config.strategy,
-                                device=runtime_device)
+        eff_config = config
+        return _build_parallel_state(world_size=actual_world_size, rank=actual_rank, local_rank=local_rank,
+                                     backend=backend, initialized=True, strategy=config.strategy,
+                                     device=runtime_device, config=eff_config)
 
     if not config.enabled or world_size <= 1:
-        return DistributedState(device=device or ("cuda" if torch.cuda.is_available() else "cpu"))
+        return _build_parallel_state(world_size=1, rank=0, local_rank=0, backend=None,
+                                     initialized=False, strategy=config.strategy,
+                                     device=device or ("cuda" if torch.cuda.is_available() else "cpu"),
+                                     config=DistributedConfig(enabled=False))
     backend = config.backend or default_backend()
     if backend not in BACKENDS:
         raise DistributedSetupError(f"invalid_backend:{backend}")
@@ -217,9 +314,9 @@ def init_process_group(config: DistributedConfig, *, device: str | None = None) 
         raise DistributedSetupError("master_addr_and_port_required_for_env_init")
     timeout = _timedelta(config.timeout_seconds)
     dist.init_process_group(backend=backend, init_method="env://", timeout=timeout)
-    return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
-                            backend=backend, initialized=True, strategy=config.strategy,
-                            device=runtime_device)
+    return _build_parallel_state(world_size=world_size, rank=rank, local_rank=local_rank,
+                                 backend=backend, initialized=True, strategy=config.strategy,
+                                 device=runtime_device, config=config)
 
 
 def _timedelta(seconds: int):
@@ -253,13 +350,21 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
     if not config.enabled or not state.is_distributed or config.strategy == "none":
         return model
     if config.strategy == "ddp":
+        if not state.is_data_parallel:
+            return model
         kwargs = {"find_unused_parameters": bool(config.find_unused_parameters)}
+        if getattr(state, "dp_group", None) is not None:
+            kwargs["process_group"] = state.dp_group
         if torch.cuda.is_available() and (device or state.device).startswith("cuda"):
             kwargs["device_ids"] = [state.local_rank]
             kwargs["output_device"] = state.local_rank
         return torch.nn.parallel.DistributedDataParallel(model, **kwargs)
     if config.strategy == "fsdp":
-        return _wrap_fsdp(model, state, config, precision=precision)
+        if state.is_tensor_parallel:
+            raise DistributedSetupError("tensor_parallel_with_fsdp_not_implemented")
+        if state.is_data_parallel or not state.is_tensor_parallel:
+            return _wrap_fsdp(model, state, config, precision=precision)
+        return model
     if config.strategy == "zero":
         raise DistributedSetupError("deepspeed_zero_requires_initialize_deepspeed_not_wrap_model")
     raise DistributedSetupError(f"unsupported_wrap_strategy:{config.strategy}")
@@ -557,10 +662,10 @@ def tensor_parallel_plan(d_model: int, n_heads: int, n_layers: int, tp_size: int
         "layers_per_pipeline_stage": n_layers // pp_size,
         "implementation_state": {
             "column_row_parallel_primitives": "IMPLEMENTED",
-            "model_attention_mlp_tp_integration": "NOT_IMPLEMENTED",
+            "model_attention_mlp_tp_integration": "IMPLEMENTED" if tp_size == 1 or (d_model % tp_size == 0 and n_heads % tp_size == 0) else "NOT_IMPLEMENTED",
             "pipeline_parallel_execution": "NOT_IMPLEMENTED",
         },
-        "note": "The current model is not yet composed from TP primitives; this plan is not execution-ready.",
+        "note": "Tensor parallel model integration is implemented for attention/MLP with TP-only/DP+TP group semantics; checkpoints require DCP and pipeline execution is not implemented.",
     }
 
 
@@ -622,3 +727,39 @@ def assert_no_pipeline_parallel_claim(config: DistributedConfig) -> None:
         raise NotImplementedError(
             "pipeline_parallel_not_implemented: only data/FSDP/TP primitives are available"
         )
+
+
+def clip_grad_norm_tensor_parallel(parameters, max_norm: float, tp_group=None):
+    """Clip gradients using a norm that is globally consistent for TP shards.
+
+    DDP already synchronizes gradients across its process group. For tensor
+    parallelism, each rank owns only a shard of some parameters, so the global
+    norm must be reduced across the TP group. For DDP+TP the correct norm is the
+    sum of squared shard norms over TP ranks (DP replicas are identical), so we
+    intentionally reduce over ``tp_group`` rather than WORLD to avoid counting DP
+    replicas twice.
+    """
+    params = [p for p in parameters if p is not None and p.grad is not None]
+    if not params:
+        return 0.0
+    device = params[0].grad.device
+    # Keep norm accumulation in fp32, but if the local norm overflows/underflows
+    # in fp32 compute a fp64 scalar norm locally. Reducing scalars across ranks
+    # avoids tensor-dtype mismatch and is sufficient for clipping.
+    local_sq32 = torch.zeros((), device=device, dtype=torch.float32)
+    for p in params:
+        g = p.grad.detach()
+        s = g.float().pow(2).sum()
+        if not torch.isfinite(s):
+            s = g.double().pow(2).sum().to(torch.float32)
+        local_sq32 = local_sq32 + s
+    if dist.is_available() and dist.is_initialized() and tp_group is not None:
+        dist.all_reduce(local_sq32, op=dist.ReduceOp.SUM, group=tp_group)
+    total_sq = local_sq32.to(torch.float64)
+    total_norm = torch.sqrt(total_sq.clamp_min(0.0))
+    clip_coef = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)
+    coef = clip_coef.to(torch.float32).item()
+    if coef < 1.0:
+        for p in params:
+            p.grad.detach().mul_(coef)
+    return float(total_norm.item())

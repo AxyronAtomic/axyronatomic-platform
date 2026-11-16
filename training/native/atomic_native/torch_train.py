@@ -39,6 +39,7 @@ from .lineage import write_lineage
 from .resource_estimate import evaluate_memory_fit, estimate_for_config, validate_hardware
 from .tokenizer import ByteBPETokenizer
 from .distributed_train import (
+    clip_grad_norm_tensor_parallel,
     DistributedConfig,
     init_process_group,
     wrap_model,
@@ -918,6 +919,7 @@ def _resolve_dcp_checkpoint(path, *, for_restore: bool):
             "numpy_rng_state": extra.get("numpy_rng_state"),
             "cuda_rng_state": extra.get("cuda_rng_state"),
             "rng_capture": extra.get("rng_capture") or {},
+            "distributed_topology": extra.get("distributed_topology"),
         }
         return {
             "pointer_path": dcp_ptr_path,
@@ -968,7 +970,8 @@ def _require_checkpoint_field(payload, key, compat_legacy=True):
 
 def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_hash, config,
                              device, scheduler=None, scaler=None, training_config=None,
-                             allow_legacy_incomplete=False, strict_resume=True):
+                             allow_legacy_incomplete=False, strict_resume=True,
+                             expected_distributed_topology=None):
     """Load and validate a training checkpoint. Returns (step, metrics, recovery, dataset_state) for DCP; (step, metrics, recovery) for legacy."""
     if allow_legacy_incomplete and strict_resume:
         strict_resume = False
@@ -989,6 +992,11 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         ckpt_ws = dcp_manifest.get("world_size") if isinstance(dcp_manifest, dict) else None
         if current_ws is not None and isinstance(ckpt_ws, int) and ckpt_ws != int(current_ws):
             raise ValueError(f"dcp_topology_incompatible:world_size:{ckpt_ws}!={int(current_ws)}")
+        if expected_distributed_topology is not None and extra.get("distributed_topology") is not None:
+            expected = {k: expected_distributed_topology.get(k) for k in ("world_size","data_parallel_size","tensor_parallel_size","pipeline_parallel_size")}
+            actual = {k: (extra.get("distributed_topology") or {}).get(k) for k in expected}
+            if expected != actual:
+                raise ValueError("dcp_resume_distributed_topology_mismatch")
         # Collective load: all ranks must participate when distributed is active.
         # Only bootstrap a temporary single-process group for standalone loads.
         _dcp_inited_here2 = False
@@ -1075,6 +1083,7 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             "numpy_rng_state": extra.get("numpy_rng_state"),
             "cuda_rng_state": extra.get("cuda_rng_state"),
             "rng_capture": extra.get("rng_capture") or {},
+            "distributed_topology": extra.get("distributed_topology"),
         }
         if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
             raise ValueError("dcp_resume_artifact_hash_mismatch")
@@ -1458,6 +1467,7 @@ def _validate_resume_topology(resume_path, distributed_state, *, checkpoint_back
 def _validate_resume_rank_snapshot_preflight(
     resume_payload, distributed_state, *, device, strategy, streaming,
     train_stream_spec, tokenizer_hash, sequence_length, data_parallel_size,
+    tensor_parallel_size=1, pipeline_parallel_size=1,
 ):
     """Validate the current process' saved snapshot before checkpoint state mutates.
 
@@ -1476,8 +1486,9 @@ def _validate_resume_rank_snapshot_preflight(
         "backend": backend_name,
         "strategy": strategy_name,
         "device_type": torch.device(device).type,
-        "pipeline_parallel_size": 1,
+        "pipeline_parallel_size": int(pipeline_parallel_size),
         "data_parallel_size": int(data_parallel_size),
+        "tensor_parallel_size": int(tensor_parallel_size),
     }))
     expected_stream_cursor = None
     if streaming:
@@ -1566,14 +1577,16 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     distributed_state = init_process_group(dconfig, device=device)
     if distributed_state.is_distributed and distributed_state.device.startswith("cuda"):
         device = distributed_state.device
+    data_rank = int(getattr(distributed_state, "dp_rank", distributed_state.rank))
+    data_world_size = int(getattr(distributed_state, "dp_world_size", distributed_state.world_size))
     if streaming:
         train_stream_spec = replace(
-            train_stream_spec, rank=int(distributed_state.rank),
-            world_size=int(distributed_state.world_size),
+            train_stream_spec, rank=data_rank,
+            world_size=data_world_size,
         )
         validation_stream_spec = replace(
-            validation_stream_spec, rank=int(distributed_state.rank),
-            world_size=int(distributed_state.world_size),
+            validation_stream_spec, rank=data_rank,
+            world_size=data_world_size,
         )
     seed_everything(config.seed)
     dtype = precision_dtype(precision, device)
@@ -1605,10 +1618,17 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     base_model.attention_backend_selected = backend_selection.get("selected")
     base_model.attention_backend_effective = backend_selection.get("effective")
     base_model.attention_backend_effective_verified = bool(backend_selection.get("effective_verified", False))
+    if getattr(distributed_state, "is_tensor_parallel", False):
+        base_model.tensor_parallelize(
+            int(distributed_state.tp_world_size), int(distributed_state.tp_rank),
+            group=getattr(distributed_state, "tp_group", None),
+        )
+    if getattr(distributed_state, "is_tensor_parallel", False) and checkpoint_backend != "dcp":
+        raise ValueError("tensor_parallel_requires_dcp_checkpoint")
     model = wrap_model(base_model, distributed_state, dconfig, device=device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     data_generator = torch.Generator()
-    data_generator.manual_seed(config.seed + distributed_state.rank * 1_000_003)
+    data_generator.manual_seed(config.seed + data_rank * 1_000_003)
     health = health_monitor
     if health is None and enable_health_checks:
         health = TrainingHealthMonitor()
@@ -1721,11 +1741,20 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             streaming=streaming, train_stream_spec=train_stream_spec,
             tokenizer_hash=tokenizer_hash, sequence_length=config.context_length,
             data_parallel_size=dconfig.data_parallel_size,
+            tensor_parallel_size=dconfig.tensor_parallel_size,
+            pipeline_parallel_size=dconfig.pipeline_parallel_size,
         )
         # All stream source/plan/cursor checks have completed before checkpoint state is loaded.
+        expected_distributed_topology = {
+            "world_size": int(distributed_state.world_size),
+            "data_parallel_size": int(getattr(distributed_state, "dp_world_size", dconfig.data_parallel_size)),
+            "tensor_parallel_size": int(getattr(distributed_state, "tp_world_size", dconfig.tensor_parallel_size)),
+            "pipeline_parallel_size": int(getattr(distributed_state, "pp_world_size", dconfig.pipeline_parallel_size)),
+        }
         resume_result = load_training_checkpoint(resume, model, optimizer, tokenizer_hash=tokenizer_hash,
             corpus_hash=corpus_hash, config=config, device=device, scheduler=scheduler,
-            scaler=scaler, training_config=training_config, strict_resume=True)
+            scaler=scaler, training_config=training_config, strict_resume=True,
+            expected_distributed_topology=expected_distributed_topology)
         # The topology guard above currently permits only single-process resume.
         # Apply the validated rank-local RNG and sampler generator only after the
         # model/optimizer/scheduler checkpoint load has completed successfully.
@@ -1740,7 +1769,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     interrupted = False
     last_step = start_step
     run_started = time.time()
-    tokens_per_step = batch_size * config.context_length * grad_accum_steps * max(1, distributed_state.world_size)
+    tokens_per_step = batch_size * config.context_length * grad_accum_steps * max(1, data_world_size)
 
     if streaming:
         train_stream = StreamingTokenWindows(train_stream_spec, tokenizer)
@@ -1788,6 +1817,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "device_type": torch.device(device).type,
             "pipeline_parallel_size": int(dconfig.pipeline_parallel_size),
             "data_parallel_size": int(dconfig.data_parallel_size),
+            "tensor_parallel_size": int(dconfig.tensor_parallel_size),
         }))
         stream_cursor = None
         if streaming:
@@ -1930,6 +1960,14 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     "grad_scaler_state": scaler.state_dict() if scaler is not None else None,
                     "dataset_state": current_dataset_state(),
                     "rank_snapshot_bundle": rank_snapshot_bundle,
+                    "distributed_topology": {
+                        "backend": backend_name, "strategy": strategy_name,
+                        "world_size": int(distributed_state.world_size),
+                        "pipeline_parallel_size": int(dconfig.pipeline_parallel_size),
+                        "data_parallel_size": int(dconfig.data_parallel_size),
+                        "tensor_parallel_size": int(dconfig.tensor_parallel_size),
+                        "topology_fingerprint": topology_fingerprint,
+                    },
                     "rng_capture": {
                         "python_available": True,
                         "torch_cpu_available": True,
@@ -2003,6 +2041,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     "device_type": torch.device(device).type,
                     "pipeline_parallel_size": int(dconfig.pipeline_parallel_size),
                     "data_parallel_size": int(dconfig.data_parallel_size),
+                    "tensor_parallel_size": int(dconfig.tensor_parallel_size),
                     "topology_fingerprint": topology_fingerprint,
                 }
                 res = dcp_experimental.write_dcp_staging_experimental(
@@ -2093,6 +2132,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     scaler.unscale_(optimizer)
                 if distributed_state.is_distributed and dconfig.strategy == "fsdp":
                     grad_norm = float(model.clip_grad_norm_(max_grad_norm))
+                elif getattr(distributed_state, "is_tensor_parallel", False):
+                    grad_norm = clip_grad_norm_tensor_parallel(
+                        model.parameters(), max_grad_norm, tp_group=getattr(distributed_state, "tp_group", None)
+                    )
                 else:
                     grad_norm = float(torch.nn.utils.clip_grad_norm_(model.parameters(), max_grad_norm))
                 if health is not None:
@@ -2150,7 +2193,14 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 committed_windows_consumed = windows_consumed
             step_update_in_progress = False
             raw_mean = accumulated_loss / grad_accum_steps
-            mean_loss = all_reduce_mean_value(raw_mean) if distributed_state.is_distributed else raw_mean
+            if distributed_state.is_distributed and getattr(distributed_state, "dp_world_size", 1) > 1:
+                t = torch.tensor([float(raw_mean)], dtype=torch.float64, device=(torch.device("cuda", torch.cuda.current_device()) if str(dist.get_backend()).lower()=="nccl" else torch.device("cpu")))
+                dist.all_reduce(t, op=dist.ReduceOp.SUM, group=getattr(distributed_state, "dp_group", None))
+                mean_loss = float((t / float(distributed_state.dp_world_size)).item())
+            elif distributed_state.is_distributed:
+                mean_loss = float(raw_mean)
+            else:
+                mean_loss = raw_mean
             if health is not None:
                 health.observe_loss(step, mean_loss)
             elapsed = time.time() - run_started
@@ -2181,17 +2231,17 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         "train": evaluate_stream_loss(
                             model, train_stream_spec, tokenizer, config.context_length,
                             batch_size, int(stream_plan["evaluation"]["train_batches"]), device,
-                            reduce_distributed=distributed_state.is_distributed,
+                            reduce_distributed=getattr(distributed_state, "dp_world_size", distributed_state.world_size) > 1,
                             max_windows=int(stream_plan["evaluation"]["train_windows"]),
                         ),
                         "validation": evaluate_stream_loss(
                             model, validation_stream_spec, tokenizer, config.context_length,
                             batch_size, int(stream_plan["evaluation"]["validation_batches"]), device,
-                            reduce_distributed=distributed_state.is_distributed,
+                            reduce_distributed=getattr(distributed_state, "dp_world_size", distributed_state.world_size) > 1,
                             max_windows=int(stream_plan["evaluation"]["validation_windows"]),
                         ),
                     }
-                elif distributed_state.is_distributed:
+                elif getattr(distributed_state, "dp_world_size", distributed_state.world_size) > 1:
                     metrics = evaluate_loss(model, train_data, val_data, config.context_length,
                                             batch_size, eval_batches, device, generator=data_generator,
                                             reduce_distributed=True)
