@@ -410,3 +410,8 @@ Production readiness requires separate service-real validation and owner approva
 
 **Bloqueos para propietario/equipo:** coordinar ventana segura para commits de cambios activos; autorizar/ejecutar reconciliación de provider drift; seleccionar y verificar proveedores gratuitos stateful/DB/storage con evidencia de cuotas y hard-stops; aprobar cualquier migración/cutover/retirada de VPS; mantener aprobaciones separadas para GPU.ai, entrenamiento, evaluación y publicación HF.
 
+
+### Actualización 2026-11-16 (sesión continuación)
+- **Git:** commit `47007f4` publicado en `origin/master` con lote no-modelo (54 archivos: API/AEE/DB/ops/nginx/docs + tooling sync). **WIP nativo preservado sin tocar:** `tests/model-native/test_tensor_parallel_runtime.py`, `training/native/atomic_native/distributed_train.py`, `training/native/atomic_native/torch_model.py`.
+- **Auditoría ampliada:** ejecutado `scripts/ops/collect-zero-cost-migration-inventory.sh` (solo lectura). Hallazgos clave: `data/domain` ~1.3G, `data/dev.sqlite` 940K, `/var/backups/axyronatomic` 196K; puertos/procesos incluyen 5432 (postgres), 8787/5173 (node), 80/443 (nginx), 20241 (cloudflared), 11434 (ollama), 2376 (dockerd sandbox), servicios colaterales activos; `.env` con claves de pago/GPU-flag (nombres). Detalle en `docs/infrastructure/VPS_AUDIT_2026-11-16.md`.
+- **Pendiente inmediato:** inventario DB/volúmenes/checksums y clasificación completa, limpieza coordinada de provider drift, verificación real de proveedores $0 y pruebas de backup/restore aisladas. Sin despliegues, sin costes, sin retiro de VPS.
