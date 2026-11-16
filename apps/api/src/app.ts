@@ -28,6 +28,8 @@ app.use("/api/*", async (c, next) => {
   c.header("referrer-policy", "no-referrer");
   c.header("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()");
   c.header("cache-control", "no-store");
+  c.header("content-security-policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  c.header("x-permitted-cross-domain-policies", "none");
   await next();
 });
 app.use("/api/*", requestLog);

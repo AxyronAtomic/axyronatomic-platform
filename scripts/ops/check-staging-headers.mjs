@@ -48,6 +48,10 @@ async function probe(path) {
       record(`${path} permissions-policy`, !!pp, pp || "missing");
       const cc = (res.headers.get("cache-control") || "").toLowerCase();
       record(`${path} cache-control no-store`, cc.includes("no-store"), res.headers.get("cache-control") || "missing");
+      const csp = (res.headers.get("content-security-policy") || "").toLowerCase();
+      record(`${path} content-security-policy`, csp.includes("default-src 'none'"), res.headers.get("content-security-policy") || "missing");
+      const xpcdp = (res.headers.get("x-permitted-cross-domain-policies") || "").toLowerCase();
+      record(`${path} x-permitted-cross-domain-policies`, xpcdp === "none", res.headers.get("x-permitted-cross-domain-policies") || "missing");
       // Body shape sanity for health endpoints
       const ct = res.headers.get("content-type") || "";
       if (ct.includes("json")) {

@@ -13,7 +13,7 @@ node scripts/ops/check-staging-headers.mjs https://<staging-host>
 ## What it checks (GET only)
 - Reachability/non-5xx for `/api/health`, `/api/system/live`, `/api/system/ready`, `/api/system/status`
 - `x-request-id` correlation header present/echo behavior
-- Baseline API security headers: `x-content-type-options`, `x-frame-options`, `referrer-policy`, `permissions-policy`, `cache-control: no-store`
+- Baseline API security headers: `x-content-type-options`, `x-frame-options`, `referrer-policy`, `permissions-policy`, `cache-control: no-store`, `content-security-policy` (`default-src 'none'`), `x-permitted-cross-domain-policies: none`
 - JSON body parseability for health/system endpoints
 
 ## Not covered (must be validated separately)

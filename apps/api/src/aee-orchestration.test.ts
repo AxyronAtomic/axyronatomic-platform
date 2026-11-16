@@ -28,7 +28,7 @@ async function secondAdmin() {
 }
 
 async function authorizeMutation(requester: {userId:string;headers:Record<string,string>}, approver: {userId:string;headers:Record<string,string>}, input: {action:string; resourceType:string; resourceId:string; payload:Record<string,unknown>}) {
-  const grant = await app.request("/api/aee/governance/grants", { method:"POST", headers: requester.headers, body: JSON.stringify({ actorId: requester.userId, permission:"aee:atomic_core:local_write", resource:{type:input.resourceType,id:input.resourceId}, reason:"test grant", maxUses:5, ttlMs:300000, nonce:`g-${randomUUID()}`, idempotencyKey:`gi-${randomUUID()}` }) });
+  const grant = await app.request("/api/aee/governance/grants", { method:"POST", headers: requester.headers, body: JSON.stringify({ actorId: requester.userId, permission:"aee:atomic_core:local_write", resource:{type:input.resourceType,id:input.resourceId}, reason:"test grant", maxUses:10, ttlMs:300000, nonce:`g-${randomUUID()}`, idempotencyKey:`gi-${randomUUID()}` }) });
   assert.equal(grant.status, 201, await grant.clone().text());
   const authz = await app.request("/api/aee/governance/authorize", { method:"POST", headers: requester.headers, body: JSON.stringify({ engine:"atomic_core", action: input.action, resource:{type:input.resourceType,id:input.resourceId}, payload: input.payload, nonce:`a-${randomUUID()}`, idempotencyKey:`ai-${randomUUID()}` }) });
   assert.equal(authz.status, 200, await authz.clone().text());
@@ -38,6 +38,7 @@ async function authorizeMutation(requester: {userId:string;headers:Record<string
   const approval = await app.request("/api/aee/governance/approve", { method:"POST", headers: approver.headers, body: JSON.stringify({ requestId: authzBody.authorization.requestId, decision:"approve", nonce:`ap-${randomUUID()}` }) });
   assert.equal(approval.status, 200, await approval.clone().text());
   const approvalBody = await approval.json();
+  assert.equal(approvalBody.authorization.executionPermitted, true, JSON.stringify(approvalBody.authorization));
   return approvalBody.authorization;
 }
 
