@@ -43,13 +43,13 @@ def main():
                 'path': rel,
                 'size': st.st_size,
                 'sha256': digest,
-                'mtime_utc': datetime.datetime.utcfromtimestamp(st.st_mtime).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                'mtime_utc': datetime.datetime.fromtimestamp(st.st_mtime, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             })
             total += st.st_size
         except Exception as e:
             entries.append({'path': str(p), 'error': str(e)})
     out = {
-        'generated_at_utc': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'generated_at_utc': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
         'label': args.label,
         'classification': args.classification,
         'base': str(base),

@@ -41,6 +41,8 @@
 
 **Conteos clave `axyron_test` (muestra, 2026-11-16):** `aee_auth_requests=3`, `users=1`, `sessions=1`, `audit_log=3`, resto tablas AEE objetivo/tareas/workers en 0.
 
+**Actividad/conexiones (observación puntual, 2026-11-16):** `pg_stat_activity` mostró solo sesión `psql` de auditoría en DB `postgres`; `axyron_test` sin backends activos al momento. `axyron-atomic-api.service` activo en host pero driver/URL real redacted — no determina inequívocamente DB productiva.
+
 ### 2.3 SQLite y archivos persistentes
 | Archivo | Tamaño aprox | Estado | Clasificación | Notas |
 |---|---:|---|---|---|
@@ -101,9 +103,10 @@
 ### 2.9 Backups existentes y evidencias
 | Elemento | Ubicación | Tamaño | Estado |
 |---|---|---:|---|
-| Dumps PG host previos | `/var/backups/axyronatomic/pg_axyron_atomic_dev_20261115*.dump`, `20261116*.dump` | ~98 KB c/u | checksums SHA-256 calculados; contenido/restore no re-ejecutado en esta sesión sobre esos dumps (dump de otra DB `axyron_atomic_dev` según header) |
-| Evidencia backup/restore verificado | `/var/backups/axyronatomic-local/run_20261116T144216Z/` | directorio run | **PASS** (PG `axyron_test` + 2 SQLite) |
-| Backup dominio previo | `data/domain/backup_approved_20261115-175411/` | 24 MB | inventariado |
+| Dumps PG host previos | `/var/backups/axyronatomic/pg_axyron_atomic_dev_20261115T173713Z.dump`, `20261116T002814Z.dump` | 97,940 B c/u | checksums verificados; restore aislado dump 20261116 ejecutado con inspección profunda (43 tablas, migraciones 0001–0011, datos históricos) — ver `docs/ops-evidence/PG_AXYRON_ATOMIC_DEV_DUMP_RESTORE_2026-11-16.md` |
+| Evidencia backup/restore verificado | `/var/backups/axyronatomic-local/run_20261116T144216Z/`, `/var/backups/axyronatomic-local/restore_verify_fixed_20261116T145854Z/`, `/var/backups/axyronatomic-local/restore_verify_counts_20261116T150103Z/` | directorios run (host, fuera Git) | **PASS** `axyron_test` + 2 SQLite; **PASS** restore/inspección dump `axyron_atomic_dev` |
+| Manifiestos dominio | `docs/infrastructure/data-domain-full.manifest.json`, `docs/infrastructure/domain-critical-subset.manifest.json` | 58 KB / 19 KB | SHA-256 completos generados 2026-11-16 |
+| Backup dominio previo | `data/domain/backup_approved_20261115-175411/` | 24 MB | inventariado + hashes en manifiesto completo |
 
 ## 3. Clasificación consolidada
 1. **Código versionado:** apps, packages, training/native, scripts, infra defs, docs, migraciones.

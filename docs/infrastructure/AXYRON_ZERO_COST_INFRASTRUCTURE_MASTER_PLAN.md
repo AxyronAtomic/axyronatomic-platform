@@ -513,3 +513,52 @@ Production readiness requires separate service-real validation and owner approva
 
 ### 17.5 Porcentaje estimado de esta fase crítica
 **~60%** (inventario sustancial + tooling + backup/verificación/restauración aislada demostrada para PG test y SQLite dev; pendientes: DB productiva real, cobertura completa `data/domain`/artefactos/secretos con restore verificado, y simulacro DR E2E). No declarar completada hasta cumplir criterios de la directiva.
+
+---
+## 18. Actualización cierre de brechas backup/recuperación externa (2026-11-16, continuación)
+
+**Estado fase:** `PARCIALMENTE COMPLETADA (~70%)` — avance sustancial en identificación, inventario completo de dominio, restauraciones pendientes y preparación documental; **no cerrada al 100%** (sin copia externa cifrada verificable, sin confirmación de DB productiva real, sin simulacro E2E integral completo).
+
+### 18.1 Bases de datos (identificación no destructiva)
+- Cluster local PG16 `16/main:5432`: DBs activas `postgres`, `axyron_test`; **no existe** `axyron_atomic_dev`. Roles/namespaces inspeccionados (sin credenciales).
+- `axyron-atomic-api.service` activo (node/tsx, `:8787` por config nginx/proceso observado), usa `/etc/axyron-atomic/api.env` con `DB_DRIVER`,`DATABASE_URL` redacted — **DB operativa real no confirmada** (posible externa/contenedor histórico). SQLite dev/API presentes (`data/dev.sqlite`, `apps/api/data/dev.sqlite`).
+- **Dumps `axyron_atomic_dev` restaurados en aislamiento (verificación profunda):** 43 tablas, migraciones `0001`–`0011`, constraints/índices/secuencias/extensiones, conteos (`users=18, credit_ledger=43, invoices=1, audit_log=3, conversations=6, messages=3, gpu_jobs=11, worker_sessions=2`, etc.). Estado distinto de `axyron_test` (55 tablas hasta `0020`). Evidencia: `docs/ops-evidence/PG_AXYRON_ATOMIC_DEV_DUMP_RESTORE_2026-11-16.md`. No asumido como producción.
+
+### 18.2 `data/domain` inventario completo
+- Manifiesto SHA-256 completo: `docs/infrastructure/data-domain-full.manifest.json` (227 archivos, **1,361,768,808 B**). Comparación con subset crítico (71/154,015,231 B): faltantes 156 (staging 90/635 MB, snapshots 7/335 MB, approved_expanded_with_mitre 6/151 MB, approved_expanded 6/61.8 MB, backup_approved 6/24.2 MB, corpus_real 39/158 KB, docs raíz 2). Espacio local disponible suficiente (~143G), pero **misma VPS ≠ backup externo**.
+
+### 18.3 Backup completo y preparación externa
+- Procedimientos y tooling listos (`backup-verify-local.sh`, `generate-backup-manifest.py`, runbooks). Separación conceptual definida (público/privado/secretos/DB/checkpoints/artefactos/corpus). **Copia externa cifrada verificable no realizada** (requiere destino identificado, límites $0 verificados y autorización). No ejecutadas copias a proveedores externos.
+
+### 18.4 Secretos y configuración
+- Plan documentado: `docs/infrastructure/SECRETS_AND_CONFIG_RECOVERY_PLAN.md` (ubicaciones por nombre/ruta, cifrado/custodia/recuperación/rotación, sin valores, sin rotación no autorizada). Brecha: **sin custodia externa cifrada verificable registrada**.
+
+### 18.5 Restauraciones y verificación
+- Completado: `axyron_test` (PASS), `axyron_atomic_dev` dump (PASS estructura+conteos), 2 SQLite dev/API (PASS). Comparación PG ampliada (esquemas/tablas/columnas/constraints/índices/secuencias/migraciones/extensiones/conteos). Pendiente: DB productiva real (si distinta), globals/roles en restore seguro, verificación de copia externa.
+
+### 18.6 Simulacro de recuperación integral (aislado)
+- **Verificado por componentes:** restauración de datos/esquemas DB incluyendo estructuras AEE/workers/outbox/memoria/receipts/auth/audit/colas lógicas; integridad SQLite; código y configuración versionados recuperables desde Git.
+- **No verificado E2E:** arranque aislado completo de API + AEE Core + 30 workers + 10 motores + colas + memoria persistente con configuración/secretos de prueba y pruebas de lectura/contratos/consistencia. No expuesto a Internet; sin cambios en producción. **No declarar recuperación integral.**
+
+### 18.7 Portabilidad / providers legacy
+- Auditoría conteo: **384 refs** `OnlineGPU|onlinegpu|Modal|RunPod|runpod` (código, tests, docs, env examples, `__pycache__`/datos con coincidencias textuales). Plan atómico: `docs/infrastructure/PROVIDER_LEGACY_AUDIT_PLAN.md`. Sin reemplazos parciales. GPU.ai único autorizado, sin gasto/ejecución.
+
+### 18.8 Desarrollo concurrente preservado
+- No modificados/commiteados WIP nativos: `training/native/atomic_native/{distributed_train.py,torch_model.py,torch_train.py}`, `tests/model-native/{test_tensor_parallel_runtime.py,test_gpu_training_master_infra.py}`. Sin `git reset/clean/restore/force-push`.
+
+### 18.9 Criterios de finalización (estado)
+| Criterio | Estado |
+|---|---|
+| Todas las bases identificadas y clasificadas | **Parcial** (local inventariado; prod real no confirmada) |
+| Todos los datos críticos con backups válidos | **Parcial** (manifiestos/hashes completos dominio; backups/restores locales verificados parciales; sin copia externa completa) |
+| `data/domain` cobertura completa | **Inventario/hash completo**; backup/copia verificada externa pendiente |
+| Copia externa cifrada verificable | **Pendiente** (autorización/destino $0) |
+| Secretos con custodia recuperable | **Pendiente** (plan listo) |
+| Checkpoints críticos inventariados/respaldados | **Parcial** |
+| PG y SQLite con restauraciones verificadas | **Parcial (demostrado en subconjunto crítico)** |
+| App y AEE recuperables en aislamiento | **Parcial (componentes); E2E pendiente** |
+| 30 workers y 10 motores verificados en recuperación | **Pendiente (E2E)** |
+| Evidencia de integridad | **Sí (parcial, documentada)** |
+| Plan de rollback | **Sí (documentado)** |
+
+**Porcentaje estimado real:** ~70%. Mantener distinción preparado / implementado / respaldado / restaurado / verificado.
