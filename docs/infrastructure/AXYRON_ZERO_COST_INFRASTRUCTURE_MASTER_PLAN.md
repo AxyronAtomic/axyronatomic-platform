@@ -302,6 +302,14 @@ The GitHub inventory cannot establish the live state of the VPS. A read-only col
 
 This inspection must be read-only and must not restart, stop, delete, migrate or modify services/data.
 
+A read-only collector has been added at `scripts/ops/collect-zero-cost-migration-inventory.sh`. Run it from the existing VPS checkout with:
+
+```bash
+bash scripts/ops/collect-zero-cost-migration-inventory.sh
+```
+
+It reports branch/HEAD/dirty state, runtime versions, environment-variable **names only**, service/timer names, listening TCP ports, container/volume names and directory sizes. It deliberately avoids printing secret values, process arguments, database contents or configuration file contents. Review its output before sharing; it is an inventory aid, not a migration command.
+
 ## 10. Current verified repository findings
 
 The current `master` branch already contains:
