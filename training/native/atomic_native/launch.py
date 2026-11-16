@@ -44,6 +44,8 @@ _TRAINING_DEFAULTS: dict[str, dict[str, Any]] = {
                warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "14B": dict(steps=100_000, batch_size=1, grad_accum_steps=32, learning_rate=8e-5,
                 warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
+    "30B": dict(steps=100_000, batch_size=1, grad_accum_steps=64, learning_rate=6e-5,
+                warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "32B": dict(steps=100_000, batch_size=1, grad_accum_steps=64, learning_rate=6e-5,
                 warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "70B": dict(steps=100_000, batch_size=1, grad_accum_steps=128, learning_rate=4e-5,

@@ -804,7 +804,140 @@ def _read_verified_payload(path):
     with _checkpoint_store_lock(path):
         return _read_verified_payload_unlocked(path)
 
+def _resolve_dcp_checkpoint(path, *, for_restore: bool):
+    """Unified DCP resolution/verification policy for read and load.
+
+    Policy (fail-closed, no silent corruption rollback):
+    - Pointer must be valid JSON/object/format.
+    - If pointer target generation is missing/unavailable: select the latest
+      complete verified generation in the same publish root (deterministic) and
+      record recovery metadata (explicit, not silent). This covers incomplete/
+      uncommitted/missing target directory cases.
+    - If pointer target exists but fails integrity/manifest verification or
+      payload coherence checks: FAIL CLOSED (corruption/inconsistency must not be
+      hidden by automatic rollback).
+    - If no complete verified recoverable generation exists: FAIL CLOSED.
+    Resolution is performed under the checkpoint store lock so read/load observe
+    a consistent store state.
+    """
+    pstr = str(path)
+    dcp_ptr_path = None
+    if pstr.endswith(".dcp.json") and os.path.exists(pstr):
+        dcp_ptr_path = pstr
+    elif not pstr.endswith(".dcp.json") and os.path.exists(pstr + ".dcp.json"):
+        dcp_ptr_path = pstr + ".dcp.json"
+    if not dcp_ptr_path:
+        return None
+
+    from . import dcp_experimental
+    lock_base = pstr[:-9] if pstr.endswith(".dcp.json") else pstr
+    with _checkpoint_store_lock(lock_base):
+        try:
+            with open(dcp_ptr_path, "r", encoding="utf-8") as f:
+                ptr = json.load(f)
+        except Exception as e:
+            raise ValueError(f"dcp_pointer_invalid:{e}") from e
+        if not isinstance(ptr, dict) or ptr.get("format") != "axyron-dcp-train-pointer-v1":
+            raise ValueError("dcp_pointer_format_invalid")
+        dcp_dir = ptr.get("dcp_dir")
+        recovered = False
+        recovery_reason = None
+
+        def _pub_root_for(candidate):
+            if isinstance(candidate, str) and candidate:
+                return os.path.dirname(candidate.rstrip("/"))
+            return os.path.join(os.path.dirname(os.path.abspath(dcp_ptr_path)), ".dcp_train_published")
+
+        def _rollback_missing():
+            nonlocal dcp_dir, ptr, recovered, recovery_reason
+            pub_root = _pub_root_for(dcp_dir)
+            latest = dcp_experimental.resolve_latest_complete_dcp_generation(pub_root) if os.path.isdir(pub_root) else None
+            if latest is None:
+                raise ValueError("dcp_checkpoint_dir_missing_or_invalid")
+            dcp_dir = latest["path"]
+            ptr = dict(ptr)
+            ptr["dcp_dir"] = dcp_dir
+            ptr["generation_id"] = latest.get("generation_id")
+            ptr["step"] = latest.get("step")
+            recovered = True
+            recovery_reason = "pointer_target_missing_selected_latest_verified_complete"
+
+        target_missing = (not isinstance(dcp_dir, str)) or (not os.path.isdir(dcp_dir))
+        if target_missing:
+            _rollback_missing()
+
+        # Integrity verification is fail-closed for existing/corrupt targets.
+        try:
+            dcp_manifest = dcp_experimental.verify_dcp_experimental_dir(dcp_dir)
+        except Exception as e:
+            raise ValueError(f"dcp_integrity_verification_failed:{e}") from e
+
+        payload_path = os.path.join(dcp_dir, "train_payload.json")
+        try:
+            with open(payload_path, "r", encoding="utf-8") as f:
+                extra = json.load(f)
+        except Exception as e:
+            raise ValueError(f"dcp_train_payload_invalid:{e}") from e
+        if not isinstance(extra, dict):
+            raise ValueError("dcp_train_payload_invalid")
+
+        # Coherence checks: fail closed on inconsistency (no silent rollback).
+        if ptr.get("generation_id") is not None and dcp_manifest.get("generation_id") not in (None, ptr.get("generation_id")):
+            raise ValueError("dcp_pointer_generation_mismatch")
+        if (not recovered) and ptr.get("step") is not None and int(ptr.get("step")) != int(extra.get("step", -1)):
+            raise ValueError("dcp_pointer_step_mismatch")
+
+        payload = {
+            "format": CHECKPOINT_FORMAT,
+            "step": int(extra.get("step", 0)),
+            "config": extra.get("config"),
+            "config_hash": extra.get("config_hash"),
+            "tokenizer_hash": extra.get("tokenizer_hash"),
+            "corpus_hash": extra.get("corpus_hash"),
+            "metrics": extra.get("metrics") or {},
+            "training": extra.get("training") or {},
+            "lineage": extra.get("lineage") or {},
+            "authenticity": extra.get("authenticity") or {},
+            "dataset_manifest_hash": extra.get("dataset_manifest_hash"),
+            "dataset_state": extra.get("dataset_state"),
+            "rank_snapshot_bundle": extra.get("rank_snapshot_bundle"),
+            "scheduler_state": extra.get("scheduler_state"),
+            "grad_scaler_state": extra.get("grad_scaler_state"),
+            "critical_state": extra.get("critical_state") or {},
+            "python_rng_state": extra.get("python_rng_state"),
+            "rng_state": extra.get("rng_state"),
+            "numpy_rng_state": extra.get("numpy_rng_state"),
+            "cuda_rng_state": extra.get("cuda_rng_state"),
+            "rng_capture": extra.get("rng_capture") or {},
+        }
+        return {
+            "pointer_path": dcp_ptr_path,
+            "pointer": ptr,
+            "dcp_dir": dcp_dir,
+            "manifest": dcp_manifest,
+            "payload": payload,
+            "extra": extra,
+            "recovered": recovered,
+            "recovery_reason": recovery_reason,
+        }
+
+
 def read_training_checkpoint(path):
+    resolved = _resolve_dcp_checkpoint(path, for_restore=False)
+    if resolved is not None:
+        payload = resolved["payload"]
+        dcp_manifest = resolved["manifest"]
+        recovery = {"recovered": bool(resolved.get("recovered")), "reason": resolved.get("recovery_reason")}
+        return {
+            "payload": payload,
+            "manifest": {"authenticity": {"verified": False}, "dcp_manifest": {"format": dcp_manifest.get("format"), "generation_id": dcp_manifest.get("generation_id"), "world_size": dcp_manifest.get("world_size"), "files_count": len(dcp_manifest.get("files") or [])}},
+            "checkpoint_sha256": None,
+            "integrity_verified": True,
+            "authenticity_verified": False,
+            "corpus_verified": bool((payload.get("training") or {}).get("corpus_verified", False)),
+            "training": payload.get("training") or {},
+            "dcp_recovery": recovery,
+        }
     payload, checkpoint_manifest, digest = _read_verified_payload(path)
     return {
         "payload": payload,
@@ -831,19 +964,24 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     if allow_legacy_incomplete and strict_resume:
         strict_resume = False
 
-    dcp_ptr = str(path) + ".dcp.json"
-    if os.path.exists(dcp_ptr):
-        try:
-            with open(dcp_ptr, "r", encoding="utf-8") as f:
-                ptr = json.load(f)
-        except Exception as e:
-            raise ValueError(f"dcp_pointer_invalid:{e}") from e
-        if not isinstance(ptr, dict) or ptr.get("format") != "axyron-dcp-train-pointer-v1":
-            raise ValueError("dcp_pointer_format_invalid")
-        dcp_dir = ptr.get("dcp_dir")
-        if not isinstance(dcp_dir, str) or not os.path.isdir(dcp_dir):
-            raise ValueError("dcp_checkpoint_dir_missing_or_invalid")
+    resolved_dcp = _resolve_dcp_checkpoint(path, for_restore=True)
+    if resolved_dcp is not None:
         from . import dcp_experimental
+        ptr = resolved_dcp["pointer"]
+        dcp_dir = resolved_dcp["dcp_dir"]
+        dcp_manifest = resolved_dcp["manifest"]
+        extra = resolved_dcp.get("extra") or {}
+        if not isinstance(extra, dict):
+            extra = {}
+        try:
+            current_ws = dist.get_world_size() if (dist.is_available() and dist.is_initialized()) else None
+        except Exception:
+            current_ws = None
+        ckpt_ws = dcp_manifest.get("world_size") if isinstance(dcp_manifest, dict) else None
+        if current_ws is not None and isinstance(ckpt_ws, int) and ckpt_ws != int(current_ws):
+            raise ValueError(f"dcp_topology_incompatible:world_size:{ckpt_ws}!={int(current_ws)}")
+        # Collective load: all ranks must participate when distributed is active.
+        # Only bootstrap a temporary single-process group for standalone loads.
         _dcp_inited_here2 = False
         if not (dist.is_available() and dist.is_initialized()):
             os.environ.setdefault("MASTER_ADDR", "127.0.0.1")
@@ -858,23 +996,53 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             tmpl = {"model": model}
             if optimizer is not None:
                 tmpl["optimizer"] = optimizer
-            dcp_experimental.load_dcp_experimental_dir(path=dcp_dir, state_dict_template=tmpl, expected_world_size=ws)
+            load_err = None
+            try:
+                from torch.distributed.checkpoint.state_dict import (
+                    get_model_state_dict, get_optimizer_state_dict,
+                    set_model_state_dict, set_optimizer_state_dict,
+                )
+                try:
+                    msd = get_model_state_dict(model)
+                except TypeError:
+                    msd = get_model_state_dict(model=model)
+                osd = None
+                if optimizer is not None:
+                    try:
+                        osd = get_optimizer_state_dict(model, optimizer)
+                    except TypeError:
+                        osd = get_optimizer_state_dict(model=model, optimizers=optimizer)
+                state_tmpl = {"model": msd}
+                if osd is not None:
+                    state_tmpl["optimizer"] = osd
+                dcp_experimental.load_dcp_experimental_dir(path=dcp_dir, state_dict_template=state_tmpl, expected_world_size=ws)
+                try:
+                    set_model_state_dict(model, msd)
+                except TypeError:
+                    set_model_state_dict(model=model, model_state_dict=msd)
+                if osd is not None and optimizer is not None:
+                    try:
+                        set_optimizer_state_dict(model, optimizer, osd)
+                    except TypeError:
+                        set_optimizer_state_dict(model=model, optimizers=optimizer, optim_state_dict=osd)
+            except Exception as e:
+                load_err = e
+            if load_err is not None:
+                if _dcp_inited_here2:
+                    # Standalone temp group: safe to try direct load as fallback.
+                    try:
+                        dcp_experimental.load_dcp_experimental_dir(path=dcp_dir, state_dict_template=tmpl, expected_world_size=ws)
+                        load_err = None
+                    except Exception as e2:
+                        load_err = e2
+                if load_err is not None:
+                    raise ValueError(f"dcp_distributed_load_failed:{type(load_err).__name__}:{load_err}") from load_err
         finally:
             if _dcp_inited_here2 and dist.is_available() and dist.is_initialized():
                 try:
                     dist.destroy_process_group()
                 except Exception:
                     pass
-        extra = {}
-        payload_path = os.path.join(dcp_dir, "train_payload.json")
-        if os.path.isfile(payload_path):
-            try:
-                with open(payload_path, "r", encoding="utf-8") as f:
-                    extra = json.load(f)
-            except Exception as e:
-                raise ValueError(f"dcp_train_payload_invalid:{e}") from e
-        if not isinstance(extra, dict):
-            extra = {}
         payload = {
             "format": CHECKPOINT_FORMAT,
             "step": int(extra.get("step", 0)),
@@ -899,9 +1067,23 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             "cuda_rng_state": extra.get("cuda_rng_state"),
             "rng_capture": extra.get("rng_capture") or {},
         }
+        if payload.get("tokenizer_hash") != tokenizer_hash or payload.get("corpus_hash") != corpus_hash:
+            raise ValueError("dcp_resume_artifact_hash_mismatch")
+        stored_hash = payload.get("config_hash") or (payload.get("lineage") or {}).get("config_hash")
+        if asdict(config) != payload.get("config"):
+            if stored_hash and stored_hash == config.config_hash():
+                pass
+            else:
+                raise ValueError("dcp_resume_model_config_mismatch")
+        if strict_resume and training_config is None:
+            raise ValueError("resume_requires_training_config_in_strict_mode")
+        if strict_resume and optimizer is None:
+            raise ValueError("resume_requires_optimizer")
         recovery_warnings = ["dcp_checkpoint_loaded_rng_restored_minimal"]
         if strict_resume:
             recovery_warnings.append("dcp_strict_resume_rng_restored_minimal")
+        if resolved_dcp.get("recovered"):
+            recovery_warnings.append(f"dcp_generation_recovered:{resolved_dcp.get('recovery_reason')}")
         recovery_mode = "dcp_experimental"
         stored_training = payload.get("training") or {}
         if training_config is not None and "precision" in training_config and training_config.get("precision") != stored_training.get("precision", "fp32"):
@@ -977,7 +1159,16 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
             if payload.get("numpy_rng_state") is not None:
                 import numpy as _np
                 ns = payload["numpy_rng_state"]
-                _np.random.set_state((str(ns["algo"]), _np.array(ns["state"], dtype=_np.uint32), int(ns["pos"]), int(ns["has_gauss"]), float(ns["cached_gaussian"])))
+                if isinstance(ns, dict):
+                    algo = ns.get("algo", ns.get("algorithm"))
+                    state = ns.get("state", ns.get("keys"))
+                    pos = ns.get("pos", ns.get("position", 0))
+                    has_gauss = ns.get("has_gauss", 0)
+                    cached = ns.get("cached_gaussian", 0.0)
+                else:
+                    # legacy/tuple form: (algorithm, keys, position, has_gauss, cached_gaussian)
+                    algo, state, pos, has_gauss, cached = ns[0], ns[1], ns[2], ns[3], ns[4]
+                _np.random.set_state((str(algo), _np.array(state, dtype=_np.uint32), int(pos), int(has_gauss), float(cached)))
                 rng_status["numpy"] = "RESTORED"
             else:
                 rng_status["numpy"] = "NOT_VERIFIABLE"
@@ -1038,24 +1229,192 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
     if lineage.get("initialization") != "random":
         raise ValueError("checkpoint_lineage_not_native")
     stored_precision = stored_training.get("precision", "fp32")
-    if training_config is not None and "precision" in training_config and training_config.get("precision") != stored_precision:
-        raise ValueError(f"resume_training_config_mismatch:precision:expected={stored_precision}:got={training_config.get('precision')}")
+    if training_config is not None:
+        if "precision" in training_config and training_config.get("precision") != stored_precision:
+            raise ValueError(f"resume_training_config_mismatch:precision:expected={stored_precision}:got={training_config.get('precision')}")
+        if strict_resume:
+            required_tc_keys = (
+                "precision", "grad_accum_steps", "warmup_steps", "learning_rate",
+                "scheduler_type", "max_grad_norm", "min_lr_ratio", "grad_checkpointing",
+                "batch_size", "sequence_length", "corpus_verified",
+            )
+            for key in required_tc_keys:
+                if key not in training_config:
+                    raise ValueError(f"resume_training_config_missing_current_keys:{key}")
+                if key not in stored_training:
+                    raise ValueError(f"resume_training_config_missing_in_checkpoint:{key}")
+                if training_config.get(key) != stored_training.get(key):
+                    raise ValueError(f"resume_training_config_mismatch:{key}")
+            # total_steps/scheduler_total_steps: accept historical naming, require comparability when strict
+            cur_total = training_config.get("total_steps", training_config.get("scheduler_total_steps"))
+            stored_total = stored_training.get("total_steps", stored_training.get("scheduler_total_steps"))
+            if cur_total is None:
+                raise ValueError("resume_training_config_missing_current_keys:total_steps")
+            if stored_total is None:
+                raise ValueError("resume_training_config_missing_in_checkpoint:total_steps")
+            if cur_total != stored_total:
+                raise ValueError("resume_training_config_mismatch:total_steps")
     scaler_required = (stored_precision == "fp16") or bool(training_config and training_config.get("precision") == "fp16")
+    # scheduler/scaler/optimizer presence and state checks (strict)
+    _sched_type = None
+    if isinstance(training_config, dict):
+        _sched_type = training_config.get("scheduler_type")
+    if _sched_type is None:
+        _sched_type = stored_training.get("scheduler_type")
+    _scheduler_expected = bool(_sched_type) and _sched_type != "none"
     if scaler_required:
         if scaler is None:
             raise ValueError("resume_requires_grad_scaler")
         if payload.get("grad_scaler_state") is None:
-            raise ValueError("resume_missing_grad_scaler_state")
-        scaler.load_state_dict(payload["grad_scaler_state"])
+            if strict_resume:
+                raise ValueError("resume_missing_grad_scaler_state")
+            recovery_warnings.append("legacy_grad_scaler_state_missing")
+        else:
+            try:
+                scaler.load_state_dict(payload["grad_scaler_state"])
+            except Exception as e:
+                if strict_resume:
+                    raise
+                recovery_warnings.append(f"legacy_grad_scaler_restore_failed:{e}")
     else:
         if scaler is not None:
             raise ValueError("resume_grad_scaler_not_applicable")
-    if scheduler is not None and payload.get("scheduler_state") is not None:
-        scheduler.load_state_dict(payload["scheduler_state"])
+    if strict_resume and _scheduler_expected and scheduler is None:
+        raise ValueError("resume_requires_scheduler")
+    if scheduler is not None:
+        if payload.get("scheduler_state") is not None:
+            scheduler.load_state_dict(payload["scheduler_state"])
+        else:
+            if strict_resume and _scheduler_expected:
+                raise ValueError("resume_missing_scheduler_state")
+            if strict_resume and not _scheduler_expected:
+                raise ValueError("resume_requires_scheduler")
+            recovery_warnings.append("legacy_scheduler_state_missing")
     load_full_state_dict(model, payload["model_state"])
     if optimizer is not None:
         load_full_optimizer_state_dict(model, optimizer, payload["optimizer_state"])
     rng_status = {"python": "NOT_PRESENT", "torch_cpu": "NOT_PRESENT", "numpy": "NOT_PRESENT", "cuda": "NOT_PRESENT", "reproducibility": "PARTIAL", "details": []}
+    # Python RNG
+    try:
+        py_state = payload.get("python_rng_state")
+        if py_state is not None:
+            if isinstance(py_state, (list, tuple)) and len(py_state) == 3 and isinstance(py_state[1], list):
+                random.setstate((py_state[0], tuple(py_state[1]), py_state[2]))
+            else:
+                random.setstate(py_state)
+            rng_status["python"] = "RESTORED"
+        else:
+            rng_status["python"] = "MISSING"
+            if strict_resume:
+                raise ValueError("resume_missing_rng_state:python")
+            recovery_warnings.append("legacy_python_rng_state_missing")
+    except ValueError:
+        raise
+    except Exception as e:
+        rng_status["python"] = "FAILED"
+        rng_status["details"].append(f"python_rng_restore_failed:{e}")
+        if strict_resume:
+            raise ValueError(f"resume_rng_restore_failed_python:{e}") from e
+        recovery_warnings.append("legacy_python_rng_restore_failed")
+    # Torch CPU RNG
+    try:
+        tr_state = payload.get("rng_state")
+        if tr_state is not None:
+            if isinstance(tr_state, torch.Tensor):
+                torch.random.set_rng_state(tr_state.to(dtype=torch.uint8).cpu())
+            else:
+                torch.random.set_rng_state(torch.tensor(tr_state, dtype=torch.uint8))
+            rng_status["torch_cpu"] = "RESTORED"
+        else:
+            rng_status["torch_cpu"] = "MISSING"
+            if strict_resume:
+                raise ValueError("resume_missing_rng_state:torch_cpu")
+            recovery_warnings.append("legacy_torch_cpu_rng_state_missing")
+    except ValueError:
+        raise
+    except Exception as e:
+        rng_status["torch_cpu"] = "FAILED"
+        rng_status["details"].append(f"torch_cpu_rng_restore_failed:{e}")
+        if strict_resume:
+            raise ValueError(f"resume_rng_restore_failed_torch_cpu:{e}") from e
+        recovery_warnings.append("legacy_torch_cpu_rng_restore_failed")
+    # NumPy RNG
+    np_state = payload.get("numpy_rng_state")
+    if np_state is not None:
+        try:
+            import numpy as _np
+        except Exception:
+            rng_status["numpy"] = "NOT_VERIFIABLE"
+            if strict_resume:
+                raise ValueError("resume_rng_restore_failed_numpy_unavailable")
+            recovery_warnings.append("legacy_numpy_rng_not_verifiable")
+        else:
+            try:
+                if isinstance(np_state, dict):
+                    algo = np_state.get("algo", np_state.get("algorithm"))
+                    state = np_state.get("state", np_state.get("keys"))
+                    pos = np_state.get("pos", np_state.get("position", 0))
+                    has_gauss = np_state.get("has_gauss", 0)
+                    cached = np_state.get("cached_gaussian", 0.0)
+                else:
+                    algo, state, pos, has_gauss, cached = np_state[0], np_state[1], np_state[2], np_state[3], np_state[4]
+                _np.random.set_state((str(algo), _np.array(state, dtype=_np.uint32), int(pos), int(has_gauss), float(cached)))
+                rng_status["numpy"] = "RESTORED"
+            except Exception as e:
+                rng_status["numpy"] = "FAILED"
+                rng_status["details"].append(f"numpy_rng_restore_failed:{e}")
+                if strict_resume:
+                    raise ValueError(f"resume_rng_restore_failed_numpy:{e}") from e
+                recovery_warnings.append("legacy_numpy_rng_restore_failed")
+    else:
+        rng_status["numpy"] = "NOT_VERIFIABLE"
+        recovery_warnings.append("legacy_numpy_rng_state_missing")
+    # CUDA RNG
+    cuda_state = payload.get("cuda_rng_state")
+    if cuda_state is not None:
+        if not torch.cuda.is_available():
+            rng_status["cuda"] = "NOT_VERIFIABLE"
+            if strict_resume:
+                raise ValueError("resume_rng_cuda_not_verifiable_no_cuda")
+            recovery_warnings.append("legacy_cuda_rng_not_verifiable")
+        else:
+            try:
+                if isinstance(cuda_state, list):
+                    states = []
+                    for s in cuda_state:
+                        states.append(s.to(dtype=torch.uint8).cpu() if isinstance(s, torch.Tensor) else torch.tensor(s, dtype=torch.uint8))
+                    if len(states) != torch.cuda.device_count():
+                        raise ValueError("resume_cuda_rng_device_count_mismatch")
+                    # prefer set_rng_state_all when available
+                    if hasattr(torch.cuda, 'set_rng_state_all'):
+                        torch.cuda.set_rng_state_all(states)
+                    else:
+                        for i, st in enumerate(states):
+                            torch.cuda.set_rng_state(st, i)
+                else:
+                    st = cuda_state.to(dtype=torch.uint8).cpu() if isinstance(cuda_state, torch.Tensor) else torch.tensor(cuda_state, dtype=torch.uint8)
+                    if torch.cuda.device_count() != 1:
+                        raise ValueError("resume_cuda_rng_device_count_mismatch")
+                    torch.cuda.set_rng_state(st)
+                rng_status["cuda"] = "RESTORED"
+            except ValueError as e:
+                rng_status["cuda"] = "FAILED"
+                rng_status["details"].append(f"cuda_rng_restore_failed:{e}")
+                if strict_resume:
+                    msg = str(e)
+                    if "resume_cuda_rng_device_count_mismatch" in msg:
+                        raise ValueError(f"resume_rng_restore_failed_cuda:{msg}") from e
+                    raise
+                recovery_warnings.append("legacy_cuda_rng_restore_failed")
+            except Exception as e:
+                rng_status["cuda"] = "FAILED"
+                rng_status["details"].append(f"cuda_rng_restore_failed:{e}")
+                if strict_resume:
+                    raise ValueError(f"resume_rng_restore_failed_cuda:{e}") from e
+                recovery_warnings.append("legacy_cuda_rng_restore_failed")
+    else:
+        rng_status["cuda"] = "NOT_VERIFIABLE" if torch.cuda.is_available() else "BLOCKED"
+        recovery_warnings.append("legacy_cuda_rng_state_missing")
     recovery = {
         "mode": recovery_mode,
         "strict_resume": bool(strict_resume),
@@ -1064,16 +1423,27 @@ def load_training_checkpoint(path, model, optimizer, *, tokenizer_hash, corpus_h
         "reproducibility_state": "PARTIAL",
         "rng": rng_status,
         "warnings": recovery_warnings,
-        "incomplete": True,
+        "incomplete": True if recovery_warnings or not strict_resume else False,
     }
     ds = payload.get("dataset_state")
     return int(payload["step"]), payload.get("metrics") or {}, recovery, ds
 
 
-def _validate_resume_topology(resume_path, distributed_state):
-    """Fail closed until rank-indexed checkpoint state is implemented and verified."""
-    if resume_path and bool(getattr(distributed_state, "is_distributed", False)):
-        raise NotImplementedError("distributed_resume_not_verified")
+def _validate_resume_topology(resume_path, distributed_state, *, checkpoint_backend_hint=None):
+    """Fail closed for unverified distributed resume paths.
+
+    Legacy/full-gather distributed resume remains NOT_VERIFIED. A collective DCP
+    resume path is permitted only when explicitly selected and the checkpoint is a
+    DCP pointer; strict preflight (rank snapshot/topology/stream cursor) and
+    collective load still gate correctness.
+    """
+    if not (resume_path and bool(getattr(distributed_state, "is_distributed", False))):
+        return
+    pstr = str(resume_path)
+    is_dcp = pstr.endswith('.dcp.json') or os.path.exists(pstr + '.dcp.json')
+    if checkpoint_backend_hint == 'dcp' or is_dcp:
+        return
+    raise NotImplementedError("distributed_resume_not_verified")
 
 
 def _validate_resume_rank_snapshot_preflight(
@@ -1309,6 +1679,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "attention_backend_effective": backend_selection.get("effective"),
         "attention_backend_effective_verified": bool(backend_selection.get("effective_verified", False)),
         "corpus_verified": bool(corpus_verified),
+        "scheduler_total_steps": int(total_steps),
+        "total_steps": int(total_steps),
     }
     distributed_info = distributed_state.to_dict()
     recovery_info = None
@@ -1331,7 +1703,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             if int(initial_windows_consumed) > int(stream_plan["training"]["balanced_windows"]):
                 raise ValueError("resume_windows_exceed_balanced_stream")
     if resume:
-        _validate_resume_topology(resume, distributed_state)
+        _validate_resume_topology(resume, distributed_state, checkpoint_backend_hint=checkpoint_backend)
         # Validate rank-indexed RNG/generator/stream metadata before the loader
         # mutates model, optimizer, scheduler or process RNG state.
         rank_restore_snapshot = _validate_resume_rank_snapshot_preflight(
@@ -1453,7 +1825,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "capture_protocol_version": 1,
             "snapshots": gathered_snapshots,
         })
-        if distributed_state.is_distributed:
+        if checkpoint_backend == "dcp":
+            # Collective DCP path: avoid full-state gather (critical for FSDP/sharded 30B path).
+            state = None
+            optim_state = None
+        elif distributed_state.is_distributed:
             state = gather_full_state_dict(model)
             optim_state = gather_full_optimizer_state_dict(model, optimizer)
         else:
@@ -1485,11 +1861,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     f"checkpoint_authorization_revalidation_failed:ranks={failed_ranks}"
                 )
 
-        if distributed_state.rank != 0:
-            return None
-        shim = _CheckpointShim(state, base_model)
-        optim_shim = _OptimizerShim(optim_state)
         if checkpoint_backend == "legacy":
+            if distributed_state.rank != 0:
+                return None
+            shim = _CheckpointShim(state, base_model)
+            optim_shim = _OptimizerShim(optim_state)
             return _save_training_checkpoint(
                 path, shim, optim_shim, step=step, config=config, tokenizer_hash=tokenizer_hash,
                 corpus_hash=corpus_hash, metrics=metrics, scheduler=scheduler, scaler=scaler,
@@ -1503,8 +1879,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 rank_snapshot_bundle=rank_snapshot_bundle,
             )
         if checkpoint_backend == "dcp":
-            if distributed_state.is_distributed:
-                raise NotImplementedError("dcp_checkpoint_backend_not_supported_in_distributed_mode_yet")
+            # Collective DCP save: all ranks must call. In single-process mode we
+            # bootstrap a temporary local group; in distributed mode we use the
+            # existing process group and must NOT destroy it.
             from . import dcp_experimental
             _dcp_inited_here = False
             if not (dist.is_available() and dist.is_initialized()):
@@ -1552,7 +1929,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         "numpy_capture_error": None,
                         "cuda_capture_error": None,
                     },
-                    "python_rng_state": list(random.getstate()[1]) if hasattr(random.getstate()[1], '__iter__') and not isinstance(random.getstate()[1], (str, bytes)) else list(random.getstate()[1]) if False else None,
+                    "python_rng_state": None,
                     "lineage": {
                         "initialization": "random",
                         "initialization_source": "native_random_init",
@@ -1566,7 +1943,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 }
                 try:
                     _py = random.getstate()
-                    extra["python_rng_state"] = [_py[0], list(_py[1]), int(_py[2])]
+                    gauss_next = _py[2]
+                    extra["python_rng_state"] = [_py[0], list(_py[1]), gauss_next]
                 except Exception:
                     extra["python_rng_state"] = None
                 try:
@@ -1578,9 +1956,9 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     import numpy as _np
                     _ns = _np.random.get_state()
                     extra["numpy_rng_state"] = {
-                        "algo": str(_ns[0]),
-                        "state": [int(x) for x in _ns[1].tolist()],
-                        "pos": int(_ns[2]),
+                        "algorithm": str(_ns[0]),
+                        "keys": [int(x) for x in _ns[1].tolist()],
+                        "position": int(_ns[2]),
                         "has_gauss": int(_ns[3]),
                         "cached_gaussian": float(_ns[4]),
                     }
@@ -1598,24 +1976,55 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     extra["cuda_rng_state"] = None
                 pub_root = os.path.join(output_dir, ".dcp_train_published")
                 os.makedirs(pub_root, exist_ok=True)
+                # Use distributed-checkpoint state-dict APIs when available to avoid
+                # full-state gather for FSDP/sharded models; fall back to direct objects.
+                _dcp_model = model
+                _dcp_optim = optimizer
+                try:
+                    from torch.distributed.checkpoint.state_dict import get_model_state_dict, get_optimizer_state_dict
+                    _dcp_model = get_model_state_dict(model)
+                    _dcp_optim = get_optimizer_state_dict(model, optimizer) if optimizer is not None else None
+                except Exception:
+                    pass
+                topology_meta = {
+                    "backend": backend_name,
+                    "strategy": strategy_name,
+                    "world_size": int(distributed_state.world_size),
+                    "rank_count": int(distributed_state.world_size),
+                    "device_type": torch.device(device).type,
+                    "pipeline_parallel_size": int(dconfig.pipeline_parallel_size),
+                    "data_parallel_size": int(dconfig.data_parallel_size),
+                    "topology_fingerprint": topology_fingerprint,
+                }
                 res = dcp_experimental.write_dcp_staging_experimental(
                     root_dir=os.path.join(output_dir, ".dcp_train_staging"),
-                    model=model,  # save real model state_dict
-                    optimizer=optimizer,
+                    model=_dcp_model,  # state dict or model
+                    optimizer=_dcp_optim,
                     extra_state=None,
                     publish_dir=pub_root,
+                    pre_publish_files={"train_payload.json": extra},
+                    topology=topology_meta,
                 )
                 ppath = res.get("published_path")
                 if not ppath:
                     raise RuntimeError("dcp_publish_path_missing")
-                payload_path = os.path.join(ppath, "train_payload.json")
-                with open(payload_path, "w", encoding="utf-8") as f:
-                    json.dump(extra, f, indent=2, ensure_ascii=False)
-                    f.write("\n")
-                ptr = path + ".dcp.json"
-                with open(ptr, "w", encoding="utf-8") as f:
-                    json.dump({"format": "axyron-dcp-train-pointer-v1", "dcp_dir": ppath, "step": int(step)}, f, indent=2)
-                    f.write("\n")
+                ptr = None
+                if (not distributed_state.is_distributed) or distributed_state.rank == 0:
+                    # train_payload.json is hash-covered in DCP manifest (written pre-publish).
+                    ptr = path + ".dcp.json"
+                    tmp_ptr = ptr + ".tmp"
+                    with open(tmp_ptr, "w", encoding="utf-8") as f:
+                        json.dump({"format": "axyron-dcp-train-pointer-v1", "dcp_dir": ppath, "step": int(step), "generation_id": res.get("generation_id")}, f, indent=2)
+                        f.write("\n")
+                        f.flush()
+                        os.fsync(f.fileno())
+                    os.replace(tmp_ptr, ptr)
+                # ensure all ranks see published metadata before proceeding
+                if dist.is_available() and dist.is_initialized():
+                    try:
+                        dist.barrier()
+                    except Exception:
+                        pass
                 return ptr
             finally:
                 if _dcp_inited_here and dist.is_available() and dist.is_initialized():

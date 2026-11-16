@@ -17,6 +17,8 @@ import sys
 import tempfile
 import time
 import uuid
+import fcntl
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
@@ -102,16 +104,23 @@ def _sha256_file(path: str) -> str:
 
 
 def _atomic_replace_dir(src: str, dst: str) -> None:
-    """Replace dst directory with src via a sibling temp name then os.replace."""
+    """Publish immutable generation directory.
+
+    ``dst`` is a generation-id path and must not be an existing confirmed
+    generation. To preserve prior confirmed generations, callers publish to a
+    new generation id and only advance the latest pointer after verification.
+    """
     parent = os.path.dirname(dst) or "."
     os.makedirs(parent, exist_ok=True)
+    if os.path.lexists(dst):
+        raise RuntimeError(f"dcp_publish_target_exists:{dst}")
     tmp = os.path.join(parent, ".dcp-publish-" + uuid.uuid4().hex)
     if os.path.exists(tmp):
         shutil.rmtree(tmp)
+    # Move staged dir to a sibling temp location in the publish root, then
+    # atomically rename to the final immutable generation path.
     os.replace(src, tmp)
     try:
-        if os.path.lexists(dst):
-            shutil.rmtree(dst)
         os.replace(tmp, dst)
         _fsync_directory(parent)
     except Exception:
@@ -257,6 +266,117 @@ def load_dcp_experimental_dir(
     return {"ok": True, "path": apath, "manifest": manifest, "state": state_dict_template}
 
 
+
+
+@contextmanager
+def _publish_store_lock(publish_dir: str, exclusive: bool = True):
+    """Cooperative local-process lock for publish-root mutations.
+
+    This protects against concurrent writers/cleanup on the same host only.
+    It does NOT provide distributed mutual exclusion across nodes or on
+    filesystems without reliable POSIX advisory locks (e.g. some NFS configs).
+    """
+    os.makedirs(publish_dir, exist_ok=True)
+    lock_path = os.path.join(os.path.abspath(publish_dir), ".dcp_store.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+LATEST_MANIFEST_NAME = "latest_verified.json"
+
+def _safe_under(root: str, rel: str) -> str:
+    root_abs = os.path.abspath(root)
+    path = os.path.abspath(os.path.join(root_abs, rel))
+    if os.path.commonpath((root_abs, path)) != root_abs:
+        raise ValueError("dcp_path_outside_publish_root")
+    return path
+
+def _generation_is_complete(publish_dir: str, generation_id: str) -> tuple[bool, str | None, dict[str, Any] | None]:
+    if not isinstance(generation_id, str) or not generation_id or "/" in generation_id or "\\" in generation_id or ".." in generation_id:
+        return False, "invalid_generation_id", None
+    gen_dir = os.path.join(os.path.abspath(publish_dir), generation_id)
+    if not os.path.isdir(gen_dir):
+        return False, "generation_dir_missing", None
+    try:
+        manifest = verify_dcp_experimental_dir(gen_dir)
+    except Exception as e:
+        return False, f"verify_failed:{type(e).__name__}:{e}", None
+    if manifest.get("generation_id") not in (None, generation_id):
+        # allow manifests that may omit explicit id, but reject conflicting id
+        return False, "generation_id_mismatch", None
+    # Completeness of a DCP generation is defined by a fully verified manifest
+    # and shard/file inventory. Training payload is required by training-level
+    # read/load APIs, but low-level experimental DCP generations may be valid
+    # without it.
+    return True, None, manifest
+
+def list_complete_dcp_generations(publish_dir: str) -> list[dict[str, Any]]:
+    pub = os.path.abspath(publish_dir)
+    if not os.path.isdir(pub):
+        return []
+    out = []
+    for name in sorted(os.listdir(pub)):
+        full = os.path.join(pub, name)
+        if not os.path.isdir(full) or name.startswith(".dcp-staging-") or name.startswith(".dcp-publish-"):
+            continue
+        ok, reason, manifest = _generation_is_complete(pub, name)
+        if ok and manifest is not None:
+            # use manifest mtime/file inventory hash order proxy: prefer newest by dir mtime then name
+            try:
+                mtime = os.path.getmtime(os.path.join(full, DCP_EXPERIMENTAL_MANIFEST))
+            except Exception:
+                mtime = os.path.getmtime(full)
+            step = None
+            try:
+                with open(os.path.join(full, "train_payload.json"), "r", encoding="utf-8") as f:
+                    step = (json.load(f) or {}).get("step")
+            except Exception:
+                step = None
+            out.append({"generation_id": name, "path": full, "manifest": manifest, "mtime": mtime, "step": step})
+    out.sort(key=lambda x: (x["mtime"], x["generation_id"]))
+    return out
+
+def resolve_latest_complete_dcp_generation(publish_dir: str) -> dict[str, Any] | None:
+    complete = list_complete_dcp_generations(publish_dir)
+    return complete[-1] if complete else None
+
+def _write_latest_verified(publish_dir: str, generation_id: str, manifest: dict[str, Any], step: Any = None) -> str:
+    pub = os.path.abspath(publish_dir)
+    ok, reason, verified_manifest = _generation_is_complete(pub, generation_id)
+    if not ok or verified_manifest is None:
+        raise RuntimeError(f"latest_refuses_incomplete_generation:{reason}")
+    payload = {
+        "format": "axyron-dcp-latest-verified-v1",
+        "generation_id": generation_id,
+        "path": os.path.join(pub, generation_id),
+        "world_size": verified_manifest.get("world_size"),
+        "files_count": len(verified_manifest.get("files") or []),
+        "step": step,
+    }
+    target = os.path.join(pub, LATEST_MANIFEST_NAME)
+    data = json.dumps(payload, indent=2, sort_keys=True).encode("utf-8") + b"\n"
+    fd, tmp = tempfile.mkstemp(prefix=".dcp-latest-", dir=pub)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, target)
+        _fsync_directory(pub)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        except Exception:
+            pass
+    return target
+
 def write_dcp_staging_experimental(
     *,
     root_dir: str,
@@ -264,17 +384,17 @@ def write_dcp_staging_experimental(
     optimizer: Any | None = None,
     extra_state: dict[str, Any] | None = None,
     publish_dir: str | None = None,
+    pre_publish_files: dict[str, Any] | None = None,
+    topology: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write DCP staging (collective). All ranks must call.
 
-    S3: rank0 writes ``dcp_experimental_manifest.json`` with per-file SHA-256 and
-    fsyncs the staging directory. If ``publish_dir`` is set (rank0), the staging
-    directory is atomically moved into ``publish_dir/<generation_id>`` (previous
-    generation at that path is replaced only after staging+manifest are complete).
-    On any rank0 failure before/after manifest, staging is left for inspection
-    (not auto-deleted) per design note; callers should clean up explicitly.
-
-    Returns a dict (rank0 has full summary; other ranks get minimal fields).
+    S3+: rank0 may inject ``pre_publish_files`` (relative path -> dict/str/bytes)
+    into staging before manifest generation so payload/metadata are hash-covered.
+    The manifest includes per-file SHA-256 inventory. On publish, staging is moved
+    atomically to ``publish_dir/<generation_id>`` (immutable generation id). If any
+    rank0 finalization step fails, staging/publish state is not confirmed via this
+    API's caller pointer; failures propagate collectively.
     """
     _require_torch_dist()
     import torch.distributed as dist
@@ -314,6 +434,7 @@ def write_dcp_staging_experimental(
                 "staging_dir": staging,
                 "world_size": world_size,
                 "torch_version": torch.__version__,
+                "topology": topology or {},
             }
             meta_path = os.path.join(staging, "dcp_experimental_meta.json")
             with open(meta_path, "w", encoding="utf-8") as f:
@@ -324,7 +445,6 @@ def write_dcp_staging_experimental(
             stage_err = {"err": f"{type(e).__name__}:{e}"}
     dist.barrier()
 
-    # Propagate staging prep errors to all ranks before collective save.
     err_list = [stage_err]
     dist.broadcast_object_list(err_list, src=0)
     if err_list[0] is not None:
@@ -341,25 +461,90 @@ def write_dcp_staging_experimental(
 
     manifest_info: dict[str, Any] = {}
     published_path: str | None = None
+    finalize_err: dict[str, str] | None = None
     if rank == 0:
         try:
+            # Inject caller-provided files before manifest so they are hash-covered.
+            if pre_publish_files:
+                for rel, content in pre_publish_files.items():
+                    if not isinstance(rel, str) or not rel or rel.startswith("/") or ".." in rel.replace("\\", "/").split("/"):
+                        raise ValueError(f"dcp_pre_publish_unsafe_path:{rel}")
+                    target = os.path.join(staging, rel.replace("/", os.sep))
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    if isinstance(content, (dict, list)):
+                        data = json.dumps(content, indent=2, ensure_ascii=False).encode("utf-8") + b"\n"
+                    elif isinstance(content, str):
+                        data = content.encode("utf-8")
+                    elif isinstance(content, (bytes, bytearray)):
+                        data = bytes(content)
+                    else:
+                        data = json.dumps(content, ensure_ascii=False).encode("utf-8")
+                    fd, tmp = tempfile.mkstemp(prefix=".dcp-extra-", dir=os.path.dirname(target))
+                    try:
+                        with os.fdopen(fd, "wb") as f:
+                            f.write(data)
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.replace(tmp, target)
+                    finally:
+                        try:
+                            if os.path.exists(tmp):
+                                os.unlink(tmp)
+                        except Exception:
+                            pass
             manifest_info = _write_manifest_and_finalize(staging, generation_id, world_size)
             if publish_dir is not None:
                 pub_root = os.path.abspath(publish_dir)
                 os.makedirs(pub_root, exist_ok=True)
                 dest = os.path.join(pub_root, generation_id)
-                _atomic_replace_dir(staging, dest)
-                published_path = dest
-                staging = dest
-        except Exception:
-            dist.barrier()
-            raise
+                # Lock publish root to serialize generation publication/latest commit
+                # against other local writers/cleanup. Not a distributed lock.
+                with _publish_store_lock(pub_root, exclusive=True):
+                    _atomic_replace_dir(staging, dest)
+                    published_path = dest
+                    staging = dest
+                    # Do not advance latest here; done after collective confirmation below
+                    # but keep path reserved/published immutably.
+        except Exception as e:
+            finalize_err = {"err": f"{type(e).__name__}:{e}"}
     dist.barrier()
+
+    fin_list = [finalize_err]
+    dist.broadcast_object_list(fin_list, src=0)
+    if fin_list[0] is not None:
+        raise RuntimeError(f"dcp_finalize_failed:{fin_list[0]['err']}")
 
     # Broadcast published_path to all ranks so every rank can verify/load the same location.
     pub_list = [published_path]
     dist.broadcast_object_list(pub_list, src=0)
     published_path = pub_list[0]
+
+    latest_err: dict[str, str] | None = None
+    latest_path: str | None = None
+    if rank == 0 and published_path is not None and publish_dir is not None:
+        try:
+            pub_root = os.path.abspath(publish_dir)
+            with _publish_store_lock(pub_root, exclusive=True):
+                ok, reason, verified_manifest = _generation_is_complete(pub_root, generation_id)
+                if not ok or verified_manifest is None:
+                    raise RuntimeError(f"incomplete_generation_cannot_be_confirmed:{reason}")
+                step_val = None
+                try:
+                    with open(os.path.join(published_path, "train_payload.json"), "r", encoding="utf-8") as f:
+                        step_val = (json.load(f) or {}).get("step")
+                except Exception:
+                    step_val = None
+                latest_path = _write_latest_verified(pub_root, generation_id, verified_manifest, step=step_val)
+        except Exception as e:
+            latest_err = {"err": f"{type(e).__name__}:{e}"}
+    dist.barrier()
+    latest_err_list = [latest_err]
+    dist.broadcast_object_list(latest_err_list, src=0)
+    if latest_err_list[0] is not None:
+        raise RuntimeError(f"dcp_latest_commit_failed:{latest_err_list[0]['err']}")
+    latest_list = [latest_path]
+    dist.broadcast_object_list(latest_list, src=0)
+    latest_path = latest_list[0]
 
     result: dict[str, Any] = {
         "ok": True,
@@ -368,5 +553,6 @@ def write_dcp_staging_experimental(
         "world_size": world_size,
         "manifest": manifest_info,
         "published_path": published_path,
+        "latest_verified_path": latest_path,
     }
     return result

@@ -1,0 +1,53 @@
+{
+  "counts": {
+    "cleaned": 11460,
+    "input": 11460,
+    "test": 1146,
+    "train": 9143,
+    "validation": 1171
+  },
+  "dataset": {
+    "input_sha256": "84040525985d67f343b029b15d76c3204838c34f8bccdb6359a0383957115355",
+    "name": "axyron_domain_corpus_v1"
+  },
+  "format": "atomic-compact-corpus-manifest-v2",
+  "format_version": 2,
+  "manifest_sha256": "e775148fe84e6ae8bbed6ad5c1197ffe1a91ae502a1ff6a7abd13ddc6d1c1857",
+  "provenance": {
+    "defaults_keys": [],
+    "duplicate_policy": "reject-exact-id-and-text",
+    "ingest_tool": "atomic-native-dataset",
+    "input_path": "axyron_domain_corpus.jsonl",
+    "split_policy": "sha256-seeded-group-id-or-document-id-threshold"
+  },
+  "seed": 42,
+  "split_ratios": [
+    0.8,
+    0.1,
+    0.1
+  ],
+  "splits": {
+    "test": {
+      "bytes": 3148726,
+      "path": "test.jsonl",
+      "records": 1146,
+      "sha256": "af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14"
+    },
+    "train": {
+      "bytes": 24073928,
+      "path": "train.jsonl",
+      "records": 9143,
+      "sha256": "cbd6546637e33ce246158db3e0871f30d9b693140641fcd96c7f35c3a0ebd492"
+    },
+    "validation": {
+      "bytes": 2987785,
+      "path": "validation.jsonl",
+      "records": 1171,
+      "sha256": "c5c3fe9f68db2af0988b20248eb520e7b7884255dbe4a724701ad9f5709fad2b"
+    }
+  },
+  "tokenizer": {
+    "train_split_only": true,
+    "vocab_size": 32768
+  }
+}

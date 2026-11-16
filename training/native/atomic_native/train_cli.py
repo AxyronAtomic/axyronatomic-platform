@@ -139,7 +139,10 @@ def main(argv=None):
     strategy = args.strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
         "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
     if strategy == "zero":
-        raise SystemExit("deepspeed_zero_trainer_integration_NOT_IMPLEMENTED: use --strategy ddp or fsdp")
+        # Trainer integration is experimental and requires DeepSpeed installed at runtime.
+        from .distributed_train import _deepspeed_available
+        if not _deepspeed_available():
+            raise SystemExit("deepspeed_zero_runtime_unavailable: install deepspeed or use --strategy ddp|fsdp")
 
     report = run_preflight(
         profile, manifest_path=args.manifest, tokenizer_path=args.tokenizer,

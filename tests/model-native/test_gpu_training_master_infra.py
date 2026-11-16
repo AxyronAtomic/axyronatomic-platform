@@ -392,7 +392,7 @@ class DistributedTest(unittest.TestCase):
         summary = environment_summary()
         self.assertEqual(summary["implementation_state"]["pipeline_parallel"], "NOT_IMPLEMENTED")
         self.assertEqual(summary["implementation_state"]["multi_gpu_execution"], "NOT_VERIFIED")
-        self.assertIn("NOT_IMPLEMENTED", summary["implementation_state"]["zero"])
+        self.assertNotEqual(summary["implementation_state"]["zero"], "IMPLEMENTED")
 
     def test_tensor_parallel_plan_does_not_claim_integration(self):
         plan = tensor_parallel_plan(64, 8, 4, tp_size=2, pp_size=1, dp_size=2)
@@ -414,7 +414,7 @@ class DistributedTest(unittest.TestCase):
         self.assertEqual(parts, [[0, 3, 6], [1, 4, 7], [2, 5, 8]])
         self.assertEqual(len(set().union(*[set(part) for part in parts])), 9)
 
-    def test_deepspeed_config_is_valid_but_trainer_state_is_not_overclaimed(self):
+    def test_deepspeed_config_is_valid_and_strategy_validation_is_honest(self):
         config = build_deepspeed_config(train_micro_batch_size_per_gpu=2,
                                         gradient_accumulation_steps=4, world_size=8)
         self.assertEqual(config["train_batch_size"], 64)
@@ -424,8 +424,9 @@ class DistributedTest(unittest.TestCase):
     def test_enabled_distributed_mode_requires_an_implemented_strategy(self):
         with self.assertRaisesRegex(ValueError, "enabled_distributed_requires_strategy"):
             DistributedConfig(enabled=True).validate()
-        with self.assertRaisesRegex(ValueError, "deepspeed_zero_trainer_integration_not_implemented"):
-            DistributedConfig(enabled=True, strategy="zero").validate()
+        # ZeRO trainer path is integrated behind optional DeepSpeed runtime;
+        # config validation allows it but execution remains runtime-gated.
+        DistributedConfig(enabled=True, strategy="zero", data_parallel_size=1).validate()
         with self.assertRaisesRegex(ValueError, "tensor_parallel_execution_not_implemented"):
             DistributedConfig(enabled=True, strategy="ddp", tensor_parallel_size=2).validate()
         with self.assertRaisesRegex(ValueError, "pipeline_parallel_execution_not_implemented"):

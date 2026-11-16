@@ -15,7 +15,7 @@ from .config import AtomicModelConfig
 from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .resource_estimate import estimate_for_config, BYTES_PER_GIB
 
-SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7B", "14B", "32B", "70B", "120B", "250B")
+SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7B", "14B", "30B", "32B", "70B", "120B", "250B")
 
 # Production vocabulary target is the canonical 32,768-token tokenizer. Small
 # presets keep smaller local vocabularies for cheap validation runs.
@@ -172,6 +172,21 @@ PRESETS: dict[str, ScalePreset] = {
         declared_max_context_length=TARGET_CONTEXT,
         precision="bf16",
         distribution_strategy="fsdp_zero3_multi_gpu",
+    ),
+    "30B": ScalePreset(
+        name="30B",
+        target_parameters=30_000_000_000,
+        config=_production(layers=64, width=6144, heads=48, kv_heads=8, ff=20480),
+        training_context_length=TRAINING_CONTEXT,
+        declared_max_context_length=TARGET_CONTEXT,
+        precision="bf16",
+        distribution_strategy="fsdp_zero3_multi_gpu_multi_node",
+        notes=(
+            "First-generation 30B dense decoder-only target configuration (exact realized parameter count from implemented architecture).",
+            "Architecture: RoPE (dynamic scaling to declared max context), RMSNorm, SwiGLU, GQA, tied embeddings, vocab 32768, random init.",
+            "Resource figures are static/estimated planning proxies, not measured peaks; not trained or validated.",
+            "Requires multi-GPU FSDP/ZeRO-style sharding on GPU.ai-class infrastructure; distributed execution and recovery remain NOT_VERIFIED without hardware runs.",
+        ),
     ),
     "32B": ScalePreset(
         name="32B",

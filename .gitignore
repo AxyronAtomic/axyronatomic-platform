@@ -71,3 +71,9 @@ data/*.sqlite*
 evidence/gpu-training-prep/*.pt
 evidence/gpu-training-prep/**/*.pt
 evidence/gpu-training-prep/**/*.jsonl
+
+# Local training datasets and source snapshots
+/data/domain/approved/axyron_domain_corpus.jsonl
+/data/domain/approved/manifest/train.jsonl
+/data/domain/snapshots/mitre-attack-stix-v20.1-2026-11-15.tar.gz
+/data/domain/staging/expanded_sources_2026-11-15/mitre-attack-stix-data.jsonl

@@ -144,12 +144,17 @@ class DcpTrainMinimalTests(unittest.TestCase):
             model2 = AtomicTorchDecoder(cfg)
             optim2 = torch.optim.AdamW(model2.parameters())
             corpus_hash = sha256_text("test-manifest\n" + "\n".join(texts) + "\n--VALIDATION--\n" + "\n".join(validation))
-            with self.assertRaisesRegex(ValueError, "dcp_train_payload_invalid"):
+            with self.assertRaises(ValueError) as ctx:
                 load_training_checkpoint(
                     checkpoint, model2, optim2,
                     tokenizer_hash=tokenizer.hash(), corpus_hash=corpus_hash, config=cfg, device="cpu",
                     training_config=result["training_config"], strict_resume=False, allow_legacy_incomplete=True,
                 )
+            msg = str(ctx.exception)
+            self.assertTrue(
+                "dcp_integrity_verification_failed" in msg or "dcp_train_payload_invalid" in msg,
+                msg,
+            )
 
 
 if __name__ == "__main__":

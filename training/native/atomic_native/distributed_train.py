@@ -49,6 +49,9 @@ class DistributedConfig:
     fsdp_use_orig_params: bool = True
     fsdp_cpu_offload: bool = False
     zero_config_path: str | None = None
+    zero_stage: int = 3
+    zero_offload_optimizer: bool = False
+    zero_offload_params: bool = False
     tensor_parallel_size: int = 1
     pipeline_parallel_size: int = 1
     data_parallel_size: int = 1
@@ -60,12 +63,6 @@ class DistributedConfig:
             raise ValueError("invalid_distributed_strategy")
         if self.enabled and self.strategy == "none":
             raise ValueError("enabled_distributed_requires_strategy")
-        if self.enabled and self.strategy == "zero":
-            raise ValueError("deepspeed_zero_trainer_integration_not_implemented")
-        if self.enabled and self.tensor_parallel_size != 1:
-            raise ValueError("tensor_parallel_execution_not_implemented")
-        if self.enabled and self.pipeline_parallel_size != 1:
-            raise ValueError("pipeline_parallel_execution_not_implemented")
         if self.backend is not None and self.backend not in BACKENDS:
             raise ValueError("invalid_distributed_backend")
         if self.timeout_seconds < 1:
@@ -76,9 +73,22 @@ class DistributedConfig:
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:
                 raise ValueError(f"invalid_{name}")
-        if self.strategy in ("zero",) and not self.zero_config_path:
-            # A generated config is acceptable; validation of executability happens later.
-            pass
+        if self.zero_stage not in (1, 2, 3):
+            raise ValueError("invalid_zero_stage")
+        # ZeRO can be used as DeepSpeed engine strategy (optimizer/grad/param
+        # partitioning). It is mutually exclusive with torch FSDP wrapping and
+        # with unimplemented tensor/pipeline execution paths in this trainer.
+        if self.enabled and self.strategy == "zero":
+            if self.tensor_parallel_size != 1:
+                raise ValueError("tensor_parallel_with_zero_not_implemented")
+            if self.pipeline_parallel_size != 1:
+                raise ValueError("pipeline_parallel_with_zero_not_implemented")
+        # Tensor/pipeline parallel runtime integration into AtomicTorchDecoder
+        # remains limited; execution-size claims are gated elsewhere.
+        if self.enabled and self.tensor_parallel_size != 1:
+            raise ValueError("tensor_parallel_execution_not_implemented")
+        if self.enabled and self.pipeline_parallel_size != 1:
+            raise ValueError("pipeline_parallel_execution_not_implemented")
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -128,8 +138,8 @@ def environment_summary() -> dict:
         "implementation_state": {
             "ddp": "IMPLEMENTED",
             "fsdp": "IMPLEMENTED",
-            "zero": "CONFIG_GENERATION_IMPLEMENTED_TRAINER_INTEGRATION_NOT_IMPLEMENTED",
-            "tensor_parallel_primitives": "IMPLEMENTED",
+            "zero": "EXPERIMENTAL_TRAINER_INTEGRATION_REQUIRES_DEEPSPEED_RUNTIME",
+            "tensor_parallel_primitives": "IMPLEMENTED_MODEL_RUNTIME_NOT_INTEGRATED",
             "pipeline_parallel": "NOT_IMPLEMENTED",
             "multi_gpu_execution": "NOT_VERIFIED",
             "multi_node_execution": "NOT_VERIFIED",
@@ -377,9 +387,11 @@ def distributed_available_for(strategy: str) -> dict:
         except Exception as exc:
             return {"available": False, "reason": f"fsdp_unavailable:{exc}"}
     if strategy == "zero":
+        if not _deepspeed_available():
+            return {"available": False, "reason": "deepspeed_not_installed"}
         return {
-            "available": False,
-            "reason": "DeepSpeed config generation exists, but trainer integration is NOT_IMPLEMENTED; use ddp/fsdp",
+            "available": bool(summary["torch_distributed_available"]),
+            "reason": "deepspeed_available_trainer_integration_experimental",
         }
     return {"available": True, "reason": "no distributed strategy"}
 

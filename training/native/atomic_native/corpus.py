@@ -19,7 +19,7 @@ GENERIC_AUTHORIZATION_VALUES = {
     "cc-by", "cc-by-4.0", "open", "authorization", "permission", "written permission",
 }
 AUTHORIZATION_SCHEMES = {
-    "record", "contract", "permission", "grant", "license-grant", "evidence", "owner-decision",
+    "record", "contract", "permission", "grant", "license-grant", "evidence", "owner-decision", "owner-approval",
     "https", "http", "urn", "mailto", "doi",
 }
 AUTHORIZATION_REFERENCE = re.compile(r"^(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):(?P<reference>\S.*)$")
@@ -48,9 +48,10 @@ def validate_authorization(license_name: str, authorization: str, source: str | 
     match = AUTHORIZATION_REFERENCE.match(value)
     if not match or match.group("scheme").lower() not in AUTHORIZATION_SCHEMES or len(match.group("reference").strip()) < 3:
         raise ValueError("invalid_authorization_reference")
-    for field, other in (("license", license_name), ("source", source), ("provenance", provenance)):
-        if other and normalized == str(other).strip().lower():
-            raise ValueError(f"authorization_must_not_repeat_{field}")
+    if match.group("scheme").lower() not in ("https", "http"):
+        for field, other in (("license", license_name), ("source", source), ("provenance", provenance)):
+            if other and normalized == str(other).strip().lower():
+                raise ValueError(f"authorization_must_not_repeat_{field}")
 
 
 def validate_corpus_metadata(record: dict) -> None:

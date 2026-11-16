@@ -76,6 +76,8 @@ Each row must contain `id`, `text`, `source`, `license`, `provenance`, and `auth
 
 Only use a real permission record or other documented legal basis. Do not put private, confidential, personal, or unlicensed material in the corpus. Do not treat public availability as permission to train.
 
+**Corpus baseline (expanded, 2026-11-15):** see [`docs/model-native/CORPUS_AMPLIACION_PREPARACION_2026-11-15.md`](../../docs/model-native/CORPUS_AMPLIACION_PREPARACION_2026-11-15.md) for approved sources, snapshots/hashes, staging JSONL, and the current `data/domain/approved/` manifest state (includes CISA KEV, GSM8K train, Python docs, Rust Book, Go docs, MITRE ATT&CK STIX v20.1 with recorded Terms-of-Use acceptance). GEMSK TEST remains evaluation-only and separate.
+
 ## Run a small experiment
 
     PYTHONPATH=training/native python -m atomic_native.torch_cli \

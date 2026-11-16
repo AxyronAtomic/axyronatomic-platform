@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import random
 import sys
 import tempfile
 import unittest
@@ -163,6 +164,10 @@ class CheckpointRecoveryHardeningTests(unittest.TestCase):
             'model_state': model.state_dict(), 'optimizer_state': optimizer.state_dict(),
             'scheduler_state': scheduler.state_dict() if scheduler else None,
             'grad_scaler_state': scaler.state_dict() if scaler else None,
+            'rng_state': torch.random.get_rng_state().tolist(),
+            'python_rng_state': list(random.getstate()[1]) if False else (lambda s: [s[0], list(s[1]), s[2]])(random.getstate()),
+            'numpy_rng_state': None,
+            'cuda_rng_state': None,
             'tokenizer_hash': 'a'*64, 'corpus_hash': 'b'*64, 'metrics': {}, 'training': training_meta,
             'lineage': {'initialization':'random','base_weights':None,'teacher_model':None,'atomic_1_1_used':False,'pretrained_weights_used':False,'config_hash':config.config_hash()},
             'authenticity': {'verified': False}, 'growth': None,
