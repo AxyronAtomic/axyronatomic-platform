@@ -205,6 +205,22 @@ The budget controller must treat any uncertain charge as a potential charge.
 
 **No stage implies permission to deploy, alter DNS, migrate production data, modify VPS services, start GPU work, publish artifacts or incur a charge.**
 
+## 8. Current VPS working environment — preserve during preparation
+
+The VPS remains the **active working environment** while the migration target is being prepared. The AI development agent is currently operating on the VPS against the existing repository checkout and the official `master` branch. This is a current operational dependency and must be treated explicitly in every inventory and migration decision.
+
+- Keep the existing VPS, its repository checkout, virtual environment, local data, running services and operational access intact during planning and preparation.
+- Continue treating `AxyronAtomic/axyronatomic-platform` on `master` as the source tree being worked on. Do not create a replacement repository or silently switch to `main`.
+- The zero-cost target describes the **future destination**, not an instruction to stop the current AI agent, shut down the VPS, remove the checkout, or migrate immediately.
+- Inventory what the VPS currently provides: AI agent execution, repository/worktree, Python and Node environments, background jobs, local databases/files, service processes, secrets/configuration references, ports, DNS/TLS dependencies and backup locations.
+- Distinguish the VPS's temporary development/control-plane role from workloads intended for the eventual public production runtime. Some heavy or privileged development tasks may remain local/on-demand even after public services move.
+- Any code changes made by the agent must be committed to the existing `master` branch, with the working tree and tests checked before/after changes. Do not overwrite uncommitted VPS work.
+- Do not modify VPS services, firewall, Nginx, Cloudflare Tunnel, DNS, certificates, production data or SSH access as part of this planning stage.
+- Before migration, prove that another environment can run the agent/workflow, access the same repository and required secrets safely, restore required data, and pass acceptance checks. Only then propose a staged cutover.
+- VPS shutdown/retirement requires separate explicit approval after verified backups, restore rehearsal, rollback and successful cutover.
+
+**Operational rule:** the current VPS is preserved as the active workspace until a replacement is proven. Zero-cost preparation must not interrupt ongoing AXYRON ATOMIC development.
+
 ## 8. Current verified repository findings
 
 The current `master` branch already contains:
