@@ -474,7 +474,7 @@ class NativeTrainingTests(unittest.TestCase):
             save_training_checkpoint(
                 no_scaler_path, model, optimizer, step=1, config=config,
                 tokenizer_hash="a"*64, corpus_hash="b"*64,
-                metrics={"loss": 1.0}, precision="fp16",
+                metrics={"loss": 1.0}, precision="fp16", scheduler_total_steps=2,
             )
             with self.assertRaisesRegex(ValueError, "resume_missing_grad_scaler_state"):
                 load_training_checkpoint(no_scaler_path, restored_model, restored_optimizer,
@@ -492,7 +492,7 @@ class NativeTrainingTests(unittest.TestCase):
             save_training_checkpoint(
                 fp32_path, model, optimizer, step=1, config=config,
                 tokenizer_hash="a"*64, corpus_hash="b"*64,
-                metrics={"loss": 1.0}, precision="fp32",
+                metrics={"loss": 1.0}, precision="fp32", scheduler_total_steps=2,
             )
             with self.assertRaisesRegex(ValueError, "resume_grad_scaler_not_applicable"):
                 load_training_checkpoint(fp32_path, restored_model, restored_optimizer,

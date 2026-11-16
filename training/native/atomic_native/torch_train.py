@@ -349,7 +349,14 @@ def build_scheduler(optimizer, total_steps, warmup_steps, scheduler_type, min_lr
             return min_lr_ratio + (1.0 - min_lr_ratio) * (1.0 - progress)
         return 1.0
 
-    return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+    scheduler = torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+    # Keep the horizon and construction metadata on the scheduler so checkpoint
+    # saving can persist them without requiring callers to repeat the values.
+    scheduler.total_steps = int(total_steps)
+    scheduler.warmup_steps = int(warmup_steps)
+    scheduler.scheduler_type = scheduler_type
+    scheduler.min_lr_ratio = float(min_lr_ratio)
+    return scheduler
 
 
 def _authenticity_record():
@@ -688,6 +695,8 @@ def save_training_checkpoint(path, model, optimizer, *, step, config, tokenizer_
         raise ValueError("save_training_checkpoint_cannot_mark_corpus_verified")
     if kwargs:
         raise TypeError(f"save_training_checkpoint_got_unexpected_arguments:{','.join(sorted(kwargs))}")
+    if total_steps is None and scheduler_total_steps is None and scheduler is not None:
+        scheduler_total_steps = getattr(scheduler, "total_steps", None)
     if total_steps is not None:
         if (not isinstance(total_steps, int) or isinstance(total_steps, bool) or total_steps < 1):
             raise ValueError("invalid_total_steps")

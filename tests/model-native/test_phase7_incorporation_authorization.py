@@ -33,11 +33,17 @@ def test_authorization_states_unchanged_and_separated():
         s = auth['sources'][sid]
         assert s['owner_authorization'] is True
         assert s['snapshot_verified'] is True
-        # Phase 10 applies audited incorporation_authorized transition for these two validated GRANTs only.
+        # Phase 10 applies audited incorporation_authorized transitions for these two validated GRANTs only.
         assert s['incorporation_authorized'] is True
-    assert auth['sources']['python-docs-examples']['owner_decision'] == 'DEFERRED'
-    assert auth['sources']['python-docs-examples']['incorporation_authorized'] is False
-    assert all(v['incorporation_authorized'] is False for k, v in auth['sources'].items() if k not in ('cisa-kev', 'openai-gsm8k'))
+    currently_authorized = {
+        'cisa-kev', 'openai-gsm8k', 'python-docs-examples',
+        'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data',
+    }
+    assert {sid for sid, s in auth['sources'].items() if s['incorporation_authorized']} == currently_authorized
+    assert auth['sources']['python-docs-examples']['owner_decision'] == 'APPROVED'
+    for sid in ('github-codeql-query-source', 'cyberset-code-filtered',
+                'code-security-vulnerability-dataset', 'pysecpatch-72k'):
+        assert auth['sources'][sid]['incorporation_authorized'] is False
 
 
 def test_independent_confirmation_requires_explicit_scope_and_never_executes(tmp_path):

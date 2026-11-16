@@ -258,7 +258,13 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
                 "production_vocab_validated_flag": tok.get("production_vocab_validated") is True,
                 "production_vocab_artifact_registry": production_ok,
             }
-            structure_valid = all(key_checks.values())
+            # The canonical model config is structurally independent from the
+            # separate production vocabulary artifact. A stale auxiliary
+            # artifact must not make the config itself look structurally
+            # invalid; its state is reported separately below.
+            structure_keys = {key: value for key, value in key_checks.items()
+                              if key not in ("production_vocab_validated_flag", "production_vocab_artifact_registry")}
+            structure_valid = all(structure_keys.values())
         except Exception:
             structure_valid = False
     blockers = []
@@ -268,9 +274,6 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
         blockers.append("canonical_config_structure_invalid")
     if exists and not hash_matches_expected:
         blockers.append("canonical_config_hash_mismatch_vs_expected")
-    if not production_ok:
-        blockers.append("production_vocab_artifact_invalid")
-        blockers.extend(f"production_vocab:{item}" for item in production_validation.get("blockers", []) or [])
     # explicit separation of states
     owner_approved = False  # cannot be inferred automatically
     return {

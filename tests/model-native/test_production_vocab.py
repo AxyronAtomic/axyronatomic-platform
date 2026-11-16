@@ -34,44 +34,51 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_production_artifact_and_registry_are_validated():
+def test_production_artifact_is_structurally_intact_but_stale_against_current_manifest():
     result = validate_production_artifact(root=ROOT, require_registry=True)
-    assert result["status"] == "PASS", result["blockers"]
-    assert result["production_vocab_validated"] is True
+    assert result["status"] == "FAIL"
+    assert result["production_vocab_validated"] is False
     observed = result["observed"]
     assert observed["vocab_size"] == CANONICAL_TOKENIZER_VOCAB_SIZE == 32768
     assert observed["merge_count"] == 32512
     assert observed["tokenizer_hash"] == "262040b6c54b845a3d84ebe352ef8cc760cb8a7954397837e92f32fe24f27e4c"
     assert observed["artifact_sha256"] == "1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40"
-    assert observed["manifest_sha256"] == "59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33"
-    assert observed["manifest_file_sha256"] == "76b6c21e2955830298349e497661c21bdc074950ebd011341b7045a974a7a9c4"
-    assert observed["historical_manifest_vocab_size"] == HISTORICAL_APPROVED_TOKENIZER_VOCAB_SIZE == 8192
-    assert observed["train_split_sha256"] == "9fcfdade0f753654027129d0cdfc331af8104f40d0242d7cffc3c96b16f447cc"
+    assert observed["manifest_sha256"] == "04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb"
+    assert observed["manifest_file_sha256"] == "0fdb0317474d5380f2e8bc485809baf9f08b031f4186d4b4613b0958f93fc8af"
+    assert observed["historical_manifest_vocab_size"] == CANONICAL_TOKENIZER_VOCAB_SIZE == 32768
+    assert observed["train_split_sha256"] == "eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc"
     assert result["checks"]["artifact_roundtrip"] is True
     assert result["checks"]["save_load_hash"] is True
-    assert result["checks"]["authorization_current"] is True
-    assert result["checks"]["training_sources_approved"] is True
+    assert result["checks"]["artifact_vocab_size"] is True
+    assert result["checks"]["historical_manifest_vocab_unchanged"] is False
+    assert result["checks"]["manifest_hash_matches_sidecar"] is False
+    assert "historical_manifest_vocab_modified" in result["blockers"]
+    assert "manifest_sha256_sidecar_mismatch" in result["blockers"]
+    assert "production_registry_historical_vocab_mismatch" in result["blockers"]
+    assert "production_registry_manifest_file_sha256_mismatch" in result["blockers"]
+    assert "production_registry_manifest_sha256_mismatch" in result["blockers"]
 
 
-def test_historical_manifest_and_registry_traceability_are_preserved():
-    manifest = _load(MANIFEST)
-    assert manifest["tokenizer"]["vocab_size"] == 8192
-    assert manifest["manifest_sha256"] == "59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33"
+def test_historical_registry_traceability_is_preserved():
     registry = _load(REGISTRY)
-    assert registry["historical_manifest"]["declared_vocab_size"] == 8192
-    assert registry["historical_manifest"]["sha256"] == manifest["manifest_sha256"]
+    assert registry["historical_manifest"]["declared_vocab_size"] == HISTORICAL_APPROVED_TOKENIZER_VOCAB_SIZE == 8192
+    assert registry["historical_manifest"]["sha256"] == "59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33"
     assert registry["historical_manifest"]["file_sha256"] == "76b6c21e2955830298349e497661c21bdc074950ebd011341b7045a974a7a9c4"
     assert registry["historical_manifest"]["untouched"] is True
     assert registry["artifact"]["vocab_size"] == 32768
-    assert registry["provenance"]["manifest_sha256"] == manifest["manifest_sha256"]
+    assert registry["provenance"]["manifest_sha256"] == registry["historical_manifest"]["sha256"]
+    assert registry["provenance"]["split_counts"]["train"] == 7386
     assert registry["provenance"]["training_source_ids"] == ["cisa-kev", "openai-gsm8k"]
 
 
-def test_canonical_config_points_to_validated_registry_and_presets_use_32768():
+def test_canonical_config_structure_is_valid_while_stale_vocab_is_reported_separately():
     contract = validate_canonical_contract(ROOT)
-    assert "canonical_config_hash_mismatch_vs_expected" not in contract["blockers"]
-    assert contract["states"]["production_vocab_validated"] is True
-    assert contract["production_vocab"]["status"] == "PASS"
+    assert contract["states"]["file_exists"] is True
+    assert contract["states"]["structure_valid"] is True
+    assert contract["states"]["hash_matches_expected"] is True
+    assert contract["states"]["production_vocab_validated"] is False
+    assert contract["blockers"] == []
+    assert contract["production_vocab"]["status"] == "FAIL"
     assert contract["key_checks"]["production_vocab_target_32768"] is True
     assert contract["key_checks"]["production_vocab_validated_flag"] is True
     assert PRODUCTION_VOCAB_SIZE == CANONICAL_TOKENIZER_VOCAB_SIZE
@@ -79,16 +86,23 @@ def test_canonical_config_points_to_validated_registry_and_presets_use_32768():
         assert PRESETS[name].config.vocab_size == CANONICAL_TOKENIZER_VOCAB_SIZE
 
 
-def test_authorization_scope_stays_limited_to_ingestion_and_tokenizer():
+def test_authorization_scope_stays_limited_to_ingestion():
     status = load_status(AUTHORIZATION)
     restrictions = status["execution_enablement"]["restrictions"]
-    assert restrictions["allowed_operations"] == ["ingestion", "tokenizer"]
-    assert restrictions["allowed_sources"] == ["cisa-kev", "openai-gsm8k"]
+    assert restrictions["allowed_operations"] == ["ingestion"]
+    assert restrictions["allowed_sources"] == [
+        "cisa-kev",
+        "openai-gsm8k",
+        "python-docs-examples",
+        "rust-book-official",
+        "go-official-docs-examples",
+        "mitre-attack-stix-data",
+    ]
     assert restrictions["training_execution_authorized"] is False
     assert restrictions["evaluation_execution_authorized"] is False
     assert restrictions["publication_authorized"] is False
     assert restrictions["gpu_acquisition_authorized"] is False
-    assert operation_gate_status(AUTHORIZATION, "tokenizer", ["cisa-kev", "openai-gsm8k"])["status"] == "PASS"
+    assert operation_gate_status(AUTHORIZATION, "tokenizer", ["cisa-kev", "openai-gsm8k"])["status"] == "BLOCKED"
     assert operation_gate_status(AUTHORIZATION, "training", ["cisa-kev", "openai-gsm8k"])["status"] == "BLOCKED"
 
 

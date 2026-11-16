@@ -37,7 +37,23 @@ def test_plan_all_covers_candidate_sources_and_blocks_execution():
     allp = plan_all(ROOT, str(AUTH))
     assert allp['mode'] == 'BLOCKED_NO_DOWNLOAD_NO_INCORPORATION'
     assert allp['summary']['execution_allowed_count'] == 0
-    assert allp['summary']['total'] >= 9
+    assert allp['summary']['total'] == 6
+    assert set(allp['sources']) == {
+        'cyberset-code-filtered',
+        'cisa-kev',
+        'openai-gsm8k',
+        'pysecpatch-72k',
+        'code-security-vulnerability-dataset',
+        'github-codeql-query-source',
+    }
     assert 'github-codeql-query-source' in allp['sources']
-    assert 'go-official-docs-examples' in allp['sources']
-    assert 'rust-book-official' in allp['sources']
+    registry = json.loads((ROOT / 'data/domain/sources.registry.json').read_text(encoding='utf-8'))
+    approved = {entry['id'] for entry in registry['sources'] if entry.get('status') == 'APPROVED'}
+    assert approved == {
+        'cisa-kev',
+        'openai-gsm8k',
+        'python-docs-examples',
+        'rust-book-official',
+        'go-official-docs-examples',
+        'mitre-attack-stix-data',
+    }
