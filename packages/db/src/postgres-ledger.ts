@@ -402,11 +402,17 @@ export async function listStalePostgresReservations(
     `SELECT r.user_id, r.ref_id, r.amount, r.created_at
        FROM credit_ledger r
       WHERE r.type = 'reserve'
+        AND r.source = 'system'
+        AND r.ref_type = 'gpu_job'
         AND r.ref_id IS NOT NULL
         AND r.created_at < $1
         AND NOT EXISTS (
           SELECT 1 FROM credit_ledger x
-           WHERE x.ref_id = r.ref_id AND x.type IN ('consume', 'release')
+           WHERE x.user_id = r.user_id
+             AND x.source = 'system'
+             AND x.ref_type = 'gpu_job'
+             AND x.ref_id = r.ref_id
+             AND x.type IN ('consume', 'release')
         )
       ORDER BY r.created_at ASC
       LIMIT $2`,
