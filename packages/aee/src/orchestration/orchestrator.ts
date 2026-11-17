@@ -675,7 +675,7 @@ export class AeeOrchestrator {
     const id = requiredString(objectiveId, "objective_id", 1, 200);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
     await this.requireObjective(id);
-    const events = await resolve(this.store.listEvents(id, Math.min(500, limit * 5)));
+    const events = await resolve(this.store.listEvents(id, 500));
     return events
       .filter((event) => event.kind === "worker.message")
       .slice(0, limit)
