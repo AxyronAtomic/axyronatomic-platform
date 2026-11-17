@@ -257,7 +257,7 @@ export interface GovernanceTransaction {
 
   insertApproval(record: AuthorizationApprovalRecord): Promise<void>;
   getApproval(requestId: string, approverId: string): Promise<AuthorizationApprovalRecord | null>;
-  countApprovals(requestId: string): Promise<number>;
+  countApprovals(requestId: string, at: Date): Promise<number>;
 
   insertGrant(record: AuthorizationGrantRecord): Promise<void>;
   getGrant(id: string): Promise<AuthorizationGrantRecord | null>;
