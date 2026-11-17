@@ -279,7 +279,7 @@ export interface GovernanceTransaction {
 
   insertDecision(record: AuthorizationDecisionRecord): Promise<void>;
   getLastDecisionHash(): Promise<string | null>;
-  listDecisions(limit: number): Promise<AuthorizationDecisionRecord[]>;
+  listDecisions(limit: number, offset?: number): Promise<AuthorizationDecisionRecord[]>;
 
   insertReplayNonce(record: ReplayNonceRecord): Promise<boolean>;
 
