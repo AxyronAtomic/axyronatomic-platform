@@ -99,7 +99,7 @@ export async function syncInferenceJobPg(pool: pg.Pool, orchestrator: InferenceO
   const normalized = await normalizeProviderStatus(adapter, job.provider_job_id);
   const providerStatus = normalized.raw || normalized.lifecycle;
   await pool.query(
-    `UPDATE gpu_jobs SET last_provider_status=$1, updated_at=now() WHERE id=$2 AND user_id=$3`,
+    `UPDATE gpu_jobs SET last_provider_status=$1 WHERE id=$2 AND user_id=$3 AND status IN ('reserved','queued','running')`,
     [providerStatus, jobId, userId],
   );
 
