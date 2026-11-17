@@ -235,6 +235,16 @@ async function createSubscriptionInvoice(
             [userId],
           );
           if (active.rowCount) throw new Error("active_subscription_exists");
+        } else {
+          const lockedSubscription = await cx.query(
+            "SELECT id,current_period_end,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
+            [renewalSubscriptionId, userId],
+          );
+          const row = lockedSubscription.rows[0];
+          if (!row || !["active", "past_due"].includes(row.status)
+            || new Date(row.current_period_end).getTime() !== new Date(periodEnd).getTime()) {
+            throw new Error("subscription_renewal_state_changed");
+          }
         }
         await cx.query(
           `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
@@ -253,6 +263,13 @@ async function createSubscriptionInvoice(
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
             .find((item: any) => item.status === "active" || item.status === "past_due");
           if (active) throw new Error("active_subscription_exists");
+        } else {
+          const current = state.db.select().from(subscriptions)
+            .where(and(eq(subscriptions.id, renewalSubscriptionId), eq(subscriptions.userId, userId))).get();
+          if (!current || !["active", "past_due"].includes(current.status)
+            || new Date(current.currentPeriodEnd).getTime() !== new Date(periodEnd).getTime()) {
+            throw new Error("subscription_renewal_state_changed");
+          }
         }
         state.db.insert(invoices).values({
           id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
