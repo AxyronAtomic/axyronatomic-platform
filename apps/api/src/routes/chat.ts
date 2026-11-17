@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -16,10 +16,10 @@ chat.use("*", requireAuth);
 chat.get("/conversations", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM conversations WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId]);
+    const r = await pg().query(`SELECT * FROM conversations WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 200`, [userId]);
     return c.json({ ok: true, conversations: r.rows });
   }
-  return c.json({ ok: true, conversations: state.db.select().from(conversations).where(eq(conversations.userId, userId)).orderBy(desc(conversations.createdAt)).all() });
+  return c.json({ ok: true, conversations: state.db.select().from(conversations).where(eq(conversations.userId, userId)).orderBy(desc(conversations.createdAt), desc(conversations.id)).limit(200).all() });
 });
 
 chat.post("/conversations", async (c) => {
@@ -160,8 +160,8 @@ chat.get("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
   if (!(await getConv(userId, convId))) return c.json({ ok: false, error: "not_found" }, 404);
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC LIMIT 500`, [convId]);
+    const r = await pg().query(`SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC, id ASC LIMIT 500`, [convId]);
     return c.json({ ok: true, messages: r.rows });
   }
-  return c.json({ ok: true, messages: state.db.select().from(messages).where(eq(messages.conversationId, convId)).all() });
+  return c.json({ ok: true, messages: state.db.select().from(messages).where(eq(messages.conversationId, convId)).orderBy(asc(messages.createdAt), asc(messages.id)).limit(500).all() });
 });
