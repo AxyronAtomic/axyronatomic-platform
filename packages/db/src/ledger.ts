@@ -127,7 +127,26 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
       || reservation.amount !== job.reservedCredits || reserved !== job.reservedCredits) {
       throw new Error("ledger_reservation_invariant_failed");
     }
-    if (job.status === "succeeded") return { consumed: job.consumedCredits ?? 0, released: Math.max(0, (job.reservedCredits ?? reserved) - (job.consumedCredits ?? 0)), balance: readBalance(db, userId), deduped: true };
+    if (job.status === "succeeded") {
+      const consumedAmount = Number(job.consumedCredits ?? 0);
+      const reservedAmount = Number(job.reservedCredits ?? reserved);
+      const releasedAmount = reservedAmount - consumedAmount;
+      const assertEntry = (type: "consume" | "release", amount: number) => {
+        if (amount === 0) return;
+        const row = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `${type}:${jobId}`)).get();
+        if (!row || row.userId !== userId || row.type !== type || row.source !== "system"
+          || row.amount !== amount || row.refType !== "gpu_job" || row.refId !== jobId) {
+          throw new Error("terminal_job_settlement_ledger_invariant_failed");
+        }
+      };
+      if (!Number.isSafeInteger(consumedAmount) || consumedAmount < 0 || consumedAmount > reservedAmount
+        || !Number.isSafeInteger(reservedAmount) || reservedAmount < 0) {
+        throw new Error("ledger_reservation_invariant_failed");
+      }
+      assertEntry("consume", consumedAmount);
+      assertEntry("release", releasedAmount);
+      return { consumed: consumedAmount, released: releasedAmount, balance: readBalance(db, userId), deduped: true };
+    }
     if (TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus)) throw new Error(`job_terminal:${job.status}`);
     assertTransition(job.status as InferenceJobStatus, "succeeded");
     const c = Math.max(0, Math.min(Math.trunc(consumed), Math.trunc(reserved), Math.trunc(job.reservedCredits ?? reserved)));
