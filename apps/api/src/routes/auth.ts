@@ -222,30 +222,58 @@ auth.post("/login", async (c) => {
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
   const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email; const ip = trustedClientAddress(c) ?? "unavailable"; const now = new Date(); const since = new Date(now.getTime() - 15 * 60_000);
-  if (isPg()) {
-    const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
-    if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
-    const u = (await pg().query(`SELECT * FROM users WHERE email=$1 LIMIT 1`, [email])).rows[0];
-    const passwordMatches = verifyPassword(parsed.data.password, u?.password_hash ?? DUMMY_PASSWORD_HASH);
-    const credentialsOk = !!u && passwordMatches && u.status === "active";
-    const ok = credentialsOk && !!u.email_verified_at;
-    await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
-    if (!ok) return c.json({ ok: false, error: "invalid_credentials" }, 401);
-    const token = makeToken(); const sessionId = randomUUID();
-    await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
-    return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
-  }
-  const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).limit(10).all();
-  if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
-  const user = state.db.select().from(users).where(eq(users.email, email)).get();
-  const passwordMatches = verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const email = parsed.data.email;
+  const ip = trustedClientAddress(c) ?? "unavailable";
+  const now = new Date();
+  const since = new Date(now.getTime() - 15 * 60_000);
+  const user = isPg()
+    ? (await pg().query("SELECT * FROM users WHERE email=$1 LIMIT 1", [email])).rows[0]
+    : state.db.select().from(users).where(eq(users.email, email)).get();
+  const passwordMatches = verifyPassword(parsed.data.password, user?.password_hash ?? user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   const credentialsOk = !!user && passwordMatches && user.status === "active";
-  const ok = credentialsOk && !!user.emailVerifiedAt;
-  state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
-  if (!ok) return c.json({ ok: false, error: "invalid_credentials" }, 401);
-  const token = makeToken(); const sessionId = randomUUID();
-  state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
+  const authenticated = credentialsOk && !!(user.email_verified_at ?? user.emailVerifiedAt);
+  const token = authenticated ? makeToken() : null;
+  const sessionId = authenticated ? randomUUID() : null;
+
+  // Serialize attempts per normalized account so parallel requests cannot all
+  // pass the failure threshold before any of them records its attempt.
+  const outcome = isPg()
+    ? await tx(async (cx) => {
+        await cx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`login:${email}`]);
+        const fails = await cx.query(
+          "SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10",
+          [email, since],
+        );
+        if ((fails.rowCount ?? 0) >= 10) return { rateLimited: true };
+        await cx.query(
+          "INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)",
+          [randomUUID(), email, ip, authenticated, now],
+        );
+        if (!authenticated || !token || !sessionId) return { rateLimited: false };
+        await cx.query(
+          "INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)",
+          [sessionId, user.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now],
+        );
+        return { rateLimited: false };
+      })
+    : state.sqlite.transaction(() => {
+        const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts)
+          .where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since)))
+          .limit(10).all();
+        if (fails.length >= 10) return { rateLimited: true };
+        state.db.insert(loginAttempts).values({
+          id: randomUUID(), email, ip, ok: authenticated, createdAt: now,
+        }).run();
+        if (!authenticated || !token || !sessionId) return { rateLimited: false };
+        state.db.insert(sessions).values({
+          id: sessionId, userId: user.id, tokenHash: hashToken(token),
+          expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now,
+        }).run();
+        return { rateLimited: false };
+      }).immediate();
+
+  if (outcome.rateLimited) return c.json({ ok: false, error: "rate_limited" }, 429);
+  if (!authenticated || !token) return c.json({ ok: false, error: "invalid_credentials" }, 401);
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
 });
 
