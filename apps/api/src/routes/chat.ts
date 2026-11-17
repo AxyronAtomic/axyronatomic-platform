@@ -123,8 +123,32 @@ chat.post("/conversations/:id/messages", async (c) => {
   }
 
   // No confirmed real result yet: keep reservation; mark submitted/queued. Settlement happens only after confirmed result.
-  if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, updated_at=$3 WHERE id=$4`, [run.provider, run.providerJobId ?? null, new Date(), jobId]);
-  else state.db.update(gpuJobs).set({ status: "queued", provider: run.provider, providerJobId: run.providerJobId ?? null, error: null, updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+  // The conditional transition prevents a late provider response from overwriting
+  // a terminal state already recorded by a concurrent callback/reconciliation.
+  let queued = false;
+  if (isPg()) {
+    const updated = await pg().query(
+      `UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, error=NULL, updated_at=$3
+        WHERE id=$4 AND user_id=$5 AND status='reserved'`,
+      [run.provider, run.providerJobId ?? null, new Date(), jobId, userId],
+    );
+    queued = updated.rowCount === 1;
+  } else {
+    const updated = state.db.update(gpuJobs).set({
+      status: "queued", provider: run.provider, providerJobId: run.providerJobId ?? null,
+      error: null, updatedAt: new Date(),
+    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    queued = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 0) === 1;
+  }
+  if (!queued) {
+    // Submission may have succeeded, so never release the reservation on a
+    // failed local state transition. Leave reconciliation to inspect provider state.
+    return c.json({
+      ok: false, error: "inference_submission_state_conflict",
+      inference: "pending_reconciliation", jobId,
+      balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta,
+    }, 409);
+  }
   const assistantId = randomUUID();
   const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
