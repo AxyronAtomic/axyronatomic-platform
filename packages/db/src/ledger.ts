@@ -44,9 +44,9 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
   assertAmount(input.amount);
   return asTx(db, () => {
     if (input.idempotencyKey) {
-      const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, userId: creditLedger.userId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
+      const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
       if (existing) {
-        if (existing.userId !== input.userId || existing.type !== input.type || existing.amount !== input.amount) throw new Error("idempotency_key_conflict");
+        if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || existing.refType !== input.refType || existing.refId !== input.refId) throw new Error("idempotency_key_conflict");
         return { id: existing.id, deduped: true, balance: readBalance(db, input.userId) };
       }
     }
@@ -58,9 +58,9 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
       db.insert(creditLedger).values({ id, userId: input.userId, type: input.type, source: input.source, amount: input.amount, balanceAfter, refType: input.refType, refId: input.refId, idempotencyKey: input.idempotencyKey, metaJson: input.meta ? JSON.stringify(input.meta) : undefined, createdAt: now }).run();
     } catch (e: any) {
       if (input.idempotencyKey && /UNIQUE|constraint/i.test(String(e?.message || e))) {
-        const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, userId: creditLedger.userId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
+        const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
         if (existing) {
-          if (existing.userId !== input.userId || existing.type !== input.type || existing.amount !== input.amount) throw new Error("idempotency_key_conflict");
+          if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || existing.refType !== input.refType || existing.refId !== input.refId) throw new Error("idempotency_key_conflict");
           return { id: existing.id, deduped: true, balance: readBalance(db, input.userId) };
         }
       }
@@ -80,9 +80,9 @@ export function reserveCredits(db: AppDb, userId: string, amount: number, refId:
   if (!refId || !refId.trim()) throw new Error("ref_id_required");
   return asTx(db, () => {
     const idem = `reserve:${refId}`;
-    const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, userId: creditLedger.userId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, idem)).get();
+    const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, idem)).get();
     if (existing) {
-      if (existing.userId !== userId || existing.type !== "reserve" || existing.amount !== amount) throw new Error("idempotency_key_conflict");
+      if (existing.userId !== userId || existing.type !== "reserve" || existing.source !== "system" || existing.amount !== amount || existing.refType !== "gpu_job" || existing.refId !== refId) throw new Error("idempotency_key_conflict");
       return { id: existing.id, deduped: true, balance: readBalance(db, userId) };
     }
     const bal = readBalance(db, userId);
