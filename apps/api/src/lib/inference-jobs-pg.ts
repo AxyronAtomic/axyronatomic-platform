@@ -226,13 +226,12 @@ export async function recoverInferenceJobsPg(
     try {
       if (row.provider_job_id) {
         const result = await syncInferenceJobPg(pool, orchestrator, row.id, row.user_id);
-        const body = result.body as { terminal?: boolean; released?: unknown; settled?: unknown };
-        if (body.terminal) {
-          if (body.released) summary.released += 1;
-          else summary.settled += 1;
-        } else {
-          summary.pending += 1;
-        }
+        const body = result.body as { terminal?: boolean; job?: { status?: string } };
+        // Classify from persisted state; sync may omit release/settlement details on deduplicated jobs.
+        const recoveredStatus = body.job?.status;
+        if (body.terminal && recoveredStatus === "succeeded") summary.settled += 1;
+        else if (body.terminal && (recoveredStatus === "failed" || recoveredStatus === "canceled")) summary.released += 1;
+        else summary.pending += 1;
       } else if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference") {
         // A provider may have accepted a request before the API lost its response.
         // Without a provider ID there is no safe basis for releasing its reservation.
