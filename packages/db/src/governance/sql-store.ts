@@ -102,6 +102,13 @@ function assertLimit(limit: number): number {
   return limit;
 }
 
+function assertOffset(offset: number): number {
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new GovernanceStoreError("unavailable", new Error("invalid_offset"));
+  }
+  return offset;
+}
+
 function mapActor(row: Row): GovernanceActorRecord {
   return { id: text(row.id, "actor_id"), role: text(row.role, "actor_role"), status: text(row.status, "actor_status") };
 }
@@ -470,10 +477,10 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       const row = await connection.get("SELECT entry_hash FROM aee_auth_decisions ORDER BY created_at_ms DESC, id DESC LIMIT 1");
       return row ? text(row.entry_hash, "decision_hash") : null;
     },
-    listDecisions: async (limit) => {
+    listDecisions: async (limit, offset = 0) => {
       const rows = await connection.all(
-        "SELECT * FROM aee_auth_decisions ORDER BY created_at_ms DESC, id DESC LIMIT ?",
-        [assertLimit(limit)],
+        "SELECT * FROM aee_auth_decisions ORDER BY created_at_ms DESC, id DESC LIMIT ? OFFSET ?",
+        [assertLimit(limit), assertOffset(offset)],
       );
       return rows.map(mapDecision);
     },
