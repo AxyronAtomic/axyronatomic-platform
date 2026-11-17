@@ -47,11 +47,15 @@ function ensureSettledArtifacts(ctx: Ctx, job: any, userId: string, text?: strin
       }
     }
   }
-  ctx.db.insert(auditLog).values({
-    id: `audit:settle:${job.id}`, actorUserId: userId,
-    action: "inference.settled_confirmed_result", targetType: "gpu_job", targetId: job.id,
-    metaJson: JSON.stringify({ consumed: Number(job.consumedCredits ?? 0) }), createdAt: new Date(),
-  }).onConflictDoNothing().run();
+  const existingAudit = ctx.db.select({ id: auditLog.id }).from(auditLog)
+    .where(and(eq(auditLog.action, "inference.settled_confirmed_result"), eq(auditLog.targetType, "gpu_job"), eq(auditLog.targetId, job.id))).get();
+  if (!existingAudit) {
+    ctx.db.insert(auditLog).values({
+      id: `audit:settle:${job.id}`, actorUserId: userId,
+      action: "inference.settled_confirmed_result", targetType: "gpu_job", targetId: job.id,
+      metaJson: JSON.stringify({ consumed: Number(job.consumedCredits ?? 0) }), createdAt: new Date(),
+    }).onConflictDoNothing().run();
+  }
 }
 
 export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) {
