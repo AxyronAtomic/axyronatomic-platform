@@ -352,7 +352,11 @@ billing.post("/subscriptions/checkout", async (c) => {
   try {
     const invoice = await createSubscriptionInvoice(c.get("user").id, plan);
     return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation." }, 202);
-  } catch {
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    if (reason === "active_subscription_exists") {
+      return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
+    }
     return c.json({ ok: false, error: "subscription_invoice_creation_failed" }, 500);
   }
 });
@@ -380,7 +384,11 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
   try {
     const invoice = await createSubscriptionInvoice(userId, plan, subscriptionId);
     return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation." }, 202);
-  } catch {
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    if (reason === "subscription_renewal_state_changed") {
+      return c.json({ ok: false, error: "subscription_renewal_state_changed" }, 409);
+    }
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed" }, 500);
   }
 });
