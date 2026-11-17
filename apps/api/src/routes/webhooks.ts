@@ -105,10 +105,32 @@ webhooks.post("/qvapay", async (c) => {
         }
         if (credits > 0) {
           const isSubscription = inv.kind === "subscription";
-          await cx.query(`INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-            ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
-            [randomUUID(), inv.user_id, isSubscription ? "grant_subscription" : "grant_purchase", isSubscription ? "subscription" : "purchase", Math.trunc(credits), isSubscription ? "subscription" : "invoice", isSubscription ? subscriptionId : inv.id, `qvapay:${providerInvoiceId}`, new Date()]);
+          const ledgerType = isSubscription ? "grant_subscription" : "grant_purchase";
+          const ledgerSource = isSubscription ? "subscription" : "purchase";
+          const ledgerRefType = isSubscription ? "subscription" : "invoice";
+          const ledgerRefId = isSubscription ? subscriptionId : inv.id;
+          const idempotencyKey = `qvapay:${providerInvoiceId}`;
+          const grant = await cx.query(
+            `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+             ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+             RETURNING id`,
+            [randomUUID(), inv.user_id, ledgerType, ledgerSource, Math.trunc(credits), ledgerRefType, ledgerRefId, idempotencyKey, new Date()],
+          );
+          if (grant.rowCount !== 1) {
+            const existingGrant = (await cx.query(
+              `SELECT user_id,type,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1`,
+              [idempotencyKey],
+            )).rows[0];
+            if (!existingGrant ||
+                String(existingGrant.user_id) !== String(inv.user_id) ||
+                String(existingGrant.type) !== ledgerType ||
+                Number(existingGrant.amount) !== Math.trunc(credits) ||
+                String(existingGrant.ref_type) !== ledgerRefType ||
+                String(existingGrant.ref_id) !== String(ledgerRefId)) {
+              throw new Error("qvapay_credit_ledger_idempotency_conflict");
+            }
+          }
         }
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice',$3,$4::jsonb,$5)`, [randomUUID(), inv.kind === "subscription" ? (meta.subscriptionAction === "renewal" ? "subscription.renewed" : "subscription.activated") : "webhook.qvapay.paid", inv.id, JSON.stringify({ providerInvoiceId, credits, subscriptionId }), new Date()]);
       } else if (status === "cancelled") {
