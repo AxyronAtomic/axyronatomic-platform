@@ -73,7 +73,8 @@ gpuBridgeWorker.post("/poll", async (c) => {
 gpuBridgeWorker.post("/heartbeat", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const bodyRes = await readJsonBodySafe(c);
-  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : {}) as any;
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
   try {
     if (isPostgresRuntime()) await (await import("@axyron/gpu-bridge")).heartbeatPgWorker(getPg(), r.worker.id, body.metrics || body.hardware || {});
     else heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {});
