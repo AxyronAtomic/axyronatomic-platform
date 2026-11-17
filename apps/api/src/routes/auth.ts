@@ -158,7 +158,8 @@ auth.post("/password-reset/confirm", async (c) => {
       const now = new Date();
       const rec = (await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind='password_reset' AND expires_at>$1 AND used_at IS NULL RETURNING *`, [now, hashToken(parsed.data.token)])).rows[0];
       if (!rec) return null;
-      await cx.query(`UPDATE users SET password_hash=$1, updated_at=$2 WHERE id=$3`, [hashPassword(parsed.data.password), now, rec.user_id]);
+      const updated = await cx.query(`UPDATE users SET password_hash=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [hashPassword(parsed.data.password), now, rec.user_id]);
+      if (updated.rowCount !== 1) throw new Error("auth_token_user_missing");
       await cx.query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, rec.user_id]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_completed','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
       return rec;
