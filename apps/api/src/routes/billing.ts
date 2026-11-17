@@ -237,16 +237,18 @@ async function createSubscriptionInvoice(
         );
       });
     } else {
-      state.db.insert(invoices).values({
-        id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
-        status: "pending", provider: "qvapay", idempotencyKey,
-        metaJson, createdAt: now,
-      }).run();
-      state.db.insert(auditLog).values({
-        id: randomUUID(), actorUserId: userId, action: "subscription.invoice_created",
-        targetType: "invoice", targetId: localId,
-        metaJson: JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), createdAt: now,
-      }).run();
+      state.sqlite.transaction(() => {
+        state.db.insert(invoices).values({
+          id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
+          status: "pending", provider: "qvapay", idempotencyKey,
+          metaJson, createdAt: now,
+        }).run();
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: userId, action: "subscription.invoice_created",
+          targetType: "invoice", targetId: localId,
+          metaJson: JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), createdAt: now,
+        }).run();
+      }).immediate();
     }
   } catch (error) {
     const code = (error as { code?: string })?.code;
@@ -391,13 +393,16 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
     });
     return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
   }
-  const updated = state.db.update(subscriptions).set({ status: "canceled" })
-    .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
-  const changed = Number((updated as any)?.changes ?? 0);
-  if (changed !== 1) return c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
-  state.db.insert(auditLog).values({
-    id: randomUUID(), actorUserId: userId, action: "subscription.canceled",
-    targetType: "subscription", targetId: subscriptionId, metaJson: "{}", createdAt: now,
-  }).run();
-  return c.json({ ok: true });
+  const canceled = state.sqlite.transaction(() => {
+    const updated = state.db.update(subscriptions).set({ status: "canceled" })
+      .where(and(eq(subscriptions.id, subscriptionId), eq(subscriptions.userId, userId), inArray(subscriptions.status, ["active", "past_due"]))).run();
+    const changed = Number((updated as any)?.changes ?? 0);
+    if (changed !== 1) return false;
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: userId, action: "subscription.canceled",
+      targetType: "subscription", targetId: subscriptionId, metaJson: "{}", createdAt: now,
+    }).run();
+    return true;
+  }).immediate();
+  return canceled ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
 });
