@@ -64,6 +64,11 @@ webhooks.post("/qvapay", async (c) => {
       if (inv.status === "paid") return { ok: true, idempotent: true };
       if (status === "paid") {
         if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
+        // Lock the account before subscription activation or credit grant. This
+        // serializes distinct paid invoices for the same user, not just retries
+        // of one provider invoice.
+        const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [inv.user_id]);
+        if (lockedUser.rowCount !== 1) return { ok: false, error: "invoice_user_missing" };
         const paidAmount = Number(body.amount);
         const expectedAmountCents = Number(inv.amount_cents);
         const meta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
@@ -89,6 +94,11 @@ webhooks.post("/qvapay", async (c) => {
           } else {
             const plan = (await cx.query(`SELECT id FROM plans WHERE id=$1 LIMIT 1`, [String(meta.planId)])).rows[0];
             if (!plan) return { ok: false, error: "subscription_plan_missing" };
+            const active = await cx.query(
+              "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
+              [inv.user_id],
+            );
+            if (active.rowCount) return { ok: false, error: "active_subscription_exists" };
             subscriptionId = randomUUID();
           }
         } else if (inv.kind !== "credits") {
@@ -211,6 +221,9 @@ webhooks.post("/qvapay", async (c) => {
         } else {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
           if (!plan) throw new Error("subscription_plan_missing");
+          const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, current.userId)).all()
+            .find((item: any) => item.status === "active" || item.status === "past_due");
+          if (active) throw new Error("active_subscription_exists");
           currentSubscriptionId = randomUUID();
         }
       }
