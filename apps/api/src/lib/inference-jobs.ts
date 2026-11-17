@@ -71,6 +71,8 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
   ctx.db.update(gpuJobs).set({ lastProviderStatus: normalized.raw || normalized.lifecycle }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), inArray(gpuJobs.status, ["reserved", "queued", "running"]))).run();
   if (normalized.lifecycle === "running") {
     // A delayed provider poll must never move a job back from a terminal state.
+    // Only the first transition to running refreshes updatedAt. Repeated provider
+    // polls must not keep a stalled job artificially fresh for recovery.
     ctx.db.update(gpuJobs).set({
       status: "running",
       runningAt: new Date(),
@@ -79,7 +81,7 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
     }).where(and(
       eq(gpuJobs.id, jobId),
       eq(gpuJobs.userId, userId),
-      inArray(gpuJobs.status, ["reserved", "queued", "running"]),
+      inArray(gpuJobs.status, ["reserved", "queued"]),
     )).run();
   }
   if (normalized.lifecycle === "succeeded") {
