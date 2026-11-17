@@ -64,6 +64,30 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.doesNotMatch(body.message, /OnlineGPU|Colab|OnlineGPU/i);
 });
 
+test("login does not reveal whether an account exists or is email-verified", async () => {
+  const email = `unverified-${randomUUID()}@test.local`;
+  const registration = await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+  });
+  assert.equal(registration.status, 201);
+
+  const login = (address: string) => app.request("/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: address, password: "wrong-password" }),
+  });
+  const [unverified, unknown] = await Promise.all([
+    login(email),
+    login(`unknown-${randomUUID()}@test.local`),
+  ]);
+  assert.equal(unverified.status, 401);
+  assert.equal(unknown.status, 401);
+  assert.deepEqual(await unverified.json(), { ok: false, error: "invalid_credentials" });
+  assert.deepEqual(await unknown.json(), { ok: false, error: "invalid_credentials" });
+});
+
 test("register/login/me flow", async () => {
   const u = await regLogin("u");
   const res = await app.request("/api/auth/me", { headers: { authorization: `Bearer ${u.token}` } });
