@@ -296,8 +296,19 @@ async function createSubscriptionInvoice(
   let providerInvoiceId: string | undefined;
   let paymentUrl: string | undefined;
   let providerStatus = "merchant_app_credentials_required";
-  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
+  const auth = qvaPayAuthFromEnv(process.env as Record<string, string | undefined>);
   if (canCreateMerchantInvoices(auth) && auth?.mode === "app") {
+    // Persist the external-side-effect boundary before calling QvaPay. If the
+    // process stops or the response is lost, retries reuse this invoice rather
+    // than creating another remote invoice for the same subscription period.
+    providerStatus = "provider_request_started";
+    const startedMeta = JSON.stringify({ ...meta, providerStatus, authMode: auth.mode, paymentUrl: null });
+    if (isPg()) {
+      await pg().query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2 AND provider_invoice_id IS NULL", [startedMeta, localId]);
+    } else {
+      state.db.update(invoices).set({ metaJson: startedMeta })
+        .where(and(eq(invoices.id, localId), isNull(invoices.providerInvoiceId))).run();
+    }
     try {
       const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
       const result = await client.createInvoiceV2({
@@ -312,18 +323,19 @@ async function createSubscriptionInvoice(
         providerStatus = providerInvoiceId ? "pending_payment" : "provider_response_missing_uuid";
       } else providerStatus = `provider_error_${result.status}`;
     } catch {
-      providerStatus = "provider_error";
+      providerStatus = "provider_error_ambiguous";
     }
   }
 
-  const finalMeta = JSON.stringify({ ...meta, providerStatus, paymentUrl: paymentUrl ?? null });
+  const finalMeta = JSON.stringify({ ...meta, providerStatus, authMode: auth?.mode || "none", paymentUrl: paymentUrl ?? null });
   if (isPg()) {
     await pg().query(
-      `UPDATE invoices SET provider_invoice_id=$1,meta_json=$2::jsonb WHERE id=$3`,
+      `UPDATE invoices SET provider_invoice_id=$1,meta_json=$2::jsonb WHERE id=$3 AND provider_invoice_id IS NULL`,
       [providerInvoiceId ?? null, finalMeta, localId],
     );
   } else {
-    state.db.update(invoices).set({ providerInvoiceId, metaJson: finalMeta }).where(eq(invoices.id, localId)).run();
+    state.db.update(invoices).set({ providerInvoiceId, metaJson: finalMeta })
+      .where(and(eq(invoices.id, localId), isNull(invoices.providerInvoiceId))).run();
   }
   return {
     invoiceId: localId, providerInvoiceId, paymentUrl, providerStatus, idempotent: false,
