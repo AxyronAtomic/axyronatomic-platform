@@ -86,7 +86,8 @@ gpuBridge.post("/workers", async (c) => {
 
 gpuBridge.post("/workers/:id/register", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : { hardware: undefined, capabilities: undefined }) as { hardware?: unknown; capabilities?: string[] };
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { hardware?: unknown; capabilities?: string[] };
   const token = generateWorkerToken();
   if (isPostgresRuntime()) await registerPgWorkerSession(getPg(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
   else registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
@@ -95,7 +96,8 @@ gpuBridge.post("/workers/:id/register", async (c) => {
 
 gpuBridge.post("/workers/:id/heartbeat", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : { metrics: undefined }) as { metrics?: unknown };
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { metrics?: unknown };
   if (isPostgresRuntime()) await heartbeatPgWorker(getPg(), c.req.param("id"), body.metrics);
   else heartbeatWorker(getDb(), c.req.param("id"), body.metrics);
   return c.json({ ok: true });
