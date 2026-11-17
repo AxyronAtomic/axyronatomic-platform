@@ -228,7 +228,7 @@ auth.get("/sessions", requireAuth, async (c) => {
   const user = c.get("user") as any;
   if (isPg()) {
     const result = await pg().query(
-      `SELECT id, created_at, expires_at, revoked_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC`,
+      `SELECT id, created_at, expires_at, revoked_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`,
       [user.id],
     );
     return c.json({ ok: true, sessions: result.rows });
@@ -238,7 +238,7 @@ auth.get("/sessions", requireAuth, async (c) => {
     createdAt: sessions.createdAt,
     expiresAt: sessions.expiresAt,
     revokedAt: sessions.revokedAt,
-  }).from(sessions).where(eq(sessions.userId, user.id)).all();
+  }).from(sessions).where(eq(sessions.userId, user.id)).orderBy(desc(sessions.createdAt), desc(sessions.id)).limit(100).all();
   return c.json({ ok: true, sessions: rows });
 });
 
