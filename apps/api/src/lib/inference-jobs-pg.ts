@@ -21,6 +21,7 @@ interface PgJob {
   request_json: unknown;
   result_json: unknown;
   last_provider_status: string | null;
+  error?: string | null;
 }
 
 function isTerminal(status: string): status is "succeeded" | "failed" | "canceled" {
@@ -29,7 +30,7 @@ function isTerminal(status: string): status is "succeeded" | "failed" | "cancele
 
 async function getJob(pool: pg.Pool, jobId: string, userId: string): Promise<PgJob | null> {
   const r = await pool.query<PgJob>(
-    `SELECT id,user_id,status,provider,provider_job_id,reserved_credits,consumed_credits,request_json,result_json,last_provider_status
+    `SELECT id,user_id,status,provider,provider_job_id,reserved_credits,consumed_credits,request_json,result_json,last_provider_status,error
        FROM gpu_jobs WHERE id=$1 AND user_id=$2 LIMIT 1`,
     [jobId, userId],
   );
@@ -222,6 +223,10 @@ export async function recoverInferenceJobsPg(
         } else {
           summary.pending += 1;
         }
+      } else if (row.error === "provider_submission_outcome_unknown") {
+        // A provider may have accepted a request before the API lost its response.
+        // Without a provider ID there is no safe basis for releasing its reservation.
+        summary.pending += 1;
       } else {
         const job = await getJob(pool, row.id, row.user_id);
         if (!job) continue;
