@@ -190,6 +190,26 @@ test("credit purchase intent reuses client idempotency keys and rejects changed 
   assert.equal(getBalance(state.db, u.userId), 0, "purchase intent alone must never grant credits");
 });
 
+test("concurrent credit purchase retries with one idempotency key reserve one invoice", async () => {
+  const u = await regLogin("creditidemrace");
+  const key = `credits-race-${randomUUID()}`;
+  const request = () => app.request("/api/billing/credits/purchase-intent", {
+    method: "POST",
+    headers: { ...u.h, "Idempotency-Key": key },
+    body: JSON.stringify({ credits: 12 }),
+  });
+  const responses = await Promise.all([request(), request()]);
+  assert.deepEqual(responses.map((r) => r.status), [202, 202]);
+  const bodies = await Promise.all(responses.map((r) => r.json()));
+  assert.equal(bodies[0].invoiceId, bodies[1].invoiceId);
+  assert.equal(bodies.filter((b: any) => b.idempotent === false).length, 1);
+  assert.equal(bodies.filter((b: any) => b.idempotent === true).length, 1);
+  const rows = state.db.select().from(invoices).where(eq(invoices.idempotencyKey, `credits-intent:${u.userId}:${key}`)).all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].amountCents, 120);
+  assert.equal(getBalance(state.db, u.userId), 0);
+});
+
 test("qvapay webhook rejects amount mismatch and never grants credits", async () => {
   const u = await regLogin("wm");
   const invId = randomUUID();
