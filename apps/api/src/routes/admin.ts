@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
 import { auditLog, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -15,6 +15,52 @@ import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const admin = new Hono<Authed>();
 admin.use("*", requireAuth, requireAdmin, auditAdminAccess);
+
+/**
+ * Recover the provider UUID for an invoice whose local order was persisted
+ * before the provider response could be stored. Conditional writes and the
+ * unique provider-invoice index make this safe under concurrent reconciliation.
+ */
+export async function attachQvaPayProviderInvoice(invoiceId: string, providerInvoiceId: string) {
+  if (!invoiceId || !providerInvoiceId) return "conflict" as const;
+  try {
+    if (isPg()) {
+      const result = await pg().query(
+        `UPDATE invoices SET provider_invoice_id=$1
+         WHERE id=$2 AND provider='qvapay' AND status='pending' AND provider_invoice_id IS NULL
+         RETURNING id`,
+        [providerInvoiceId, invoiceId],
+      );
+      if (result.rowCount === 1) return "attached" as const;
+      const current = (await pg().query(
+        `SELECT provider_invoice_id,status,provider FROM invoices WHERE id=$1 LIMIT 1`,
+        [invoiceId],
+      )).rows[0];
+      return current?.provider === "qvapay" && current.status === "pending" &&
+        current.provider_invoice_id === providerInvoiceId ? "already_attached" as const : "conflict" as const;
+    }
+
+    let changed = false;
+    state.sqlite.transaction(() => {
+      const result = state.db.update(invoices)
+        .set({ providerInvoiceId })
+        .where(and(
+          eq(invoices.id, invoiceId),
+          eq(invoices.provider, "qvapay"),
+          eq(invoices.status, "pending"),
+          isNull(invoices.providerInvoiceId),
+        )).run();
+      changed = Number((result as any)?.changes ?? 0) === 1;
+    }).immediate();
+    if (changed) return "attached" as const;
+    const current = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
+    return current?.provider === "qvapay" && current.status === "pending" &&
+      current.providerInvoiceId === providerInvoiceId ? "already_attached" as const : "conflict" as const;
+  } catch {
+    // A unique-index violation means this provider UUID is already bound elsewhere.
+    return "conflict" as const;
+  }
+}
 
 async function list(table: string, order = "created_at DESC", limit = 100) {
   return (await pg().query(`SELECT * FROM ${table} ORDER BY ${order} LIMIT $1`, [limit])).rows;
@@ -148,10 +194,11 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
     else invoice = state.db.select().from(invoices).where(eq(invoices.id, remoteId)).get();
     if (!invoice || invoice.provider !== "qvapay") { ignored++; continue; }
     matched++;
-    const savedProviderId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
+    let savedProviderId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
     const amount = Number(transaction.amount);
     const expectedCents = Number(invoice.amount_cents ?? invoice.amountCents);
-    if (String(savedProviderId) !== providerId || !["pending", "paid", "cancelled"].includes(String(transaction.status)) ||
+    if ((savedProviderId && String(savedProviderId) !== providerId) ||
+        !["pending", "paid", "cancelled"].includes(String(transaction.status)) ||
         !Number.isFinite(amount) || Math.round(amount * 100) !== expectedCents) {
       mismatched++;
       if (isPg()) await pg().query(
@@ -165,6 +212,26 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
       }).run();
       details.push({ remoteId, status: String(transaction.status), result: "mismatch" });
       continue;
+    }
+    if (!savedProviderId) {
+      const association = await attachQvaPayProviderInvoice(remoteId, providerId);
+      if (association === "conflict") {
+        mismatched++;
+        details.push({ remoteId, status: String(transaction.status), result: "provider_reference_conflict" });
+        continue;
+      }
+      savedProviderId = providerId;
+      if (association === "attached") {
+        if (isPg()) await pg().query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.provider_reference_recovered','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), c.get("user").id, remoteId, JSON.stringify({ providerId, source: "provider_reconciliation" }), new Date()],
+        );
+        else state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: c.get("user").id, action: "qvapay.provider_reference_recovered",
+          targetType: "invoice", targetId: remoteId,
+          metaJson: JSON.stringify({ providerId, source: "provider_reconciliation" }), createdAt: new Date(),
+        }).run();
+      }
     }
     if (invoice.status !== "pending" || transaction.status === "pending") { ignored++; details.push({ remoteId, status: String(transaction.status), result: "no_state_change" }); continue; }
     const payload = JSON.stringify({ transaction_uuid: providerId, remote_id: remoteId, status: String(transaction.status), amount: String(transaction.amount) });
