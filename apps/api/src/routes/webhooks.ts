@@ -119,12 +119,13 @@ webhooks.post("/qvapay", async (c) => {
           );
           if (grant.rowCount !== 1) {
             const existingGrant = (await cx.query(
-              `SELECT user_id,type,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1`,
+              `SELECT user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1`,
               [idempotencyKey],
             )).rows[0];
             if (!existingGrant ||
                 String(existingGrant.user_id) !== String(inv.user_id) ||
                 String(existingGrant.type) !== ledgerType ||
+                String(existingGrant.source) !== ledgerSource ||
                 Number(existingGrant.amount) !== Math.trunc(credits) ||
                 String(existingGrant.ref_type) !== ledgerRefType ||
                 String(existingGrant.ref_id) !== String(ledgerRefId)) {
