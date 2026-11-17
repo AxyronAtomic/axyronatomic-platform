@@ -115,42 +115,53 @@ async function createSubscriptionInvoice(
   let existing: any;
   if (isPg()) existing = (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0];
   else existing = state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
-  if (existing) {
-    const rawMeta = existing.meta_json ?? existing.metaJson;
+  const formatExistingInvoice = (row: any) => {
+    const rawMeta = row.meta_json ?? row.metaJson;
     const oldMeta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {};
-    return { invoiceId: String(existing.id), providerInvoiceId: existing.provider_invoice_id ?? existing.providerInvoiceId ?? undefined,
+    return { invoiceId: String(row.id), providerInvoiceId: row.provider_invoice_id ?? row.providerInvoiceId ?? undefined,
       paymentUrl: oldMeta.paymentUrl, providerStatus: oldMeta.providerStatus ?? "pending_payment",
-      amountCents: Number(existing.amount_cents ?? existing.amountCents), currency: String(existing.currency), planId: String(plan.id), idempotent: true };
-  }
+      amountCents: Number(row.amount_cents ?? row.amountCents), currency: String(row.currency), planId: String(plan.id), idempotent: true };
+  };
+  if (existing) return formatExistingInvoice(existing);
   const metaJson = JSON.stringify(meta);
 
   // Persist the local order before contacting QvaPay. remote_id always maps back
   // to this immutable local invoice ID, so an orphaned provider invoice cannot
   // accidentally credit a different customer/order.
-  if (isPg()) {
-    await tx(async (cx) => {
-      await cx.query(
-        `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
-         VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
-        [localId, userId, priceCents, idempotencyKey, metaJson, now],
-      );
-      await cx.query(
-        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
-         VALUES($1,$2,'subscription.invoice_created','invoice',$3,$4::jsonb,$5)`,
-        [randomUUID(), userId, localId, JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), now],
-      );
-    });
-  } else {
-    state.db.insert(invoices).values({
-      id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
-      status: "pending", provider: "qvapay", idempotencyKey,
-      metaJson, createdAt: now,
-    }).run();
-    state.db.insert(auditLog).values({
-      id: randomUUID(), actorUserId: userId, action: "subscription.invoice_created",
-      targetType: "invoice", targetId: localId,
-      metaJson: JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), createdAt: now,
-    }).run();
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        await cx.query(
+          `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
+           VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
+          [localId, userId, priceCents, idempotencyKey, metaJson, now],
+        );
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'subscription.invoice_created','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), userId, localId, JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), now],
+        );
+      });
+    } else {
+      state.db.insert(invoices).values({
+        id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
+        status: "pending", provider: "qvapay", idempotencyKey,
+        metaJson, createdAt: now,
+      }).run();
+      state.db.insert(auditLog).values({
+        id: randomUUID(), actorUserId: userId, action: "subscription.invoice_created",
+        targetType: "invoice", targetId: localId,
+        metaJson: JSON.stringify({ planId: plan.id, renewal: !!renewalSubscriptionId }), createdAt: now,
+      }).run();
+    }
+  } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code !== "23505" && code !== "SQLITE_CONSTRAINT_UNIQUE") throw error;
+    const raced = isPg()
+      ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
+      : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
+    if (!raced) throw error;
+    return formatExistingInvoice(raced);
   }
 
   let providerInvoiceId: string | undefined;
