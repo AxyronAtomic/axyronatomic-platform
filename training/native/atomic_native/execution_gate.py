@@ -8,6 +8,7 @@ the CLI never turns a smoke profile into an authorized training run.
 """
 from __future__ import annotations
 
+import math
 from datetime import datetime, timezone
 
 GATE_FORMAT = "atomic-training-execution-gate-v1"
@@ -19,7 +20,17 @@ def _positive_number(value) -> bool:
     return (
         isinstance(value, (int, float))
         and not isinstance(value, bool)
+        and math.isfinite(value)
         and value > 0
+    )
+
+
+def _non_negative_number(value) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
     )
 
 
@@ -48,8 +59,8 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
     elif float(budget_approved_usd) > MAX_GPU_BUDGET_USD:
         blockers.append("approved_budget_exceeds_project_cap_25_usd")
 
-    if (not isinstance(gpu_hourly_cost, (int, float)) or isinstance(gpu_hourly_cost, bool)
-            or gpu_hourly_cost < 0 or not _positive_number(max_wall_clock_seconds)):
+    if (not _non_negative_number(gpu_hourly_cost)
+            or not _positive_number(max_wall_clock_seconds)):
         blockers.append("budget_cost_bound_missing")
     else:
         estimated = (

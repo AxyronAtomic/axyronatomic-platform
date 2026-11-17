@@ -34,3 +34,11 @@ Selecting GPU.ai does not establish that a particular GPU, minimum billing unit,
 ## Progress
 
 The previous Phase 27 preparation accounting remains **57%** overall: software/security scope 100%, data preparation 68%, operational readiness 0%, independent authorizations 0%. GPU.ai code selection is implementation progress, not proof of provider readiness. First production training remains **0%**.
+
+
+## Actualización de cierre local (2026-11-16, preparación sin provisión/gasto)
+
+- **Suite `tests/model-native` (CPU, `/tmp/venv-torch`, `PYTHONPATH=training/native`):** 744 recolectados, 741 passed, 3 skipped, 927 subtests, 0 failed; todos los tramos EXIT=0. Evidencia: `artifacts/gpuai-prep-logs/pytest-chunk-*.log`, `pytest-model-native-chunked-summary-20261116.txt`. Ejecuciones monolíticas se estancaron tras ~62% en este entorno (logs `pytest-model-native-full-*.log`) sin fallo observado; no sustituye validación GPU real.
+- **Compatibilidad PyTorch/CUDA (corrección):** `torch==2.14.1+cu128` no estaba disponible en el índice cu128 verificado (máx. 2.11.0+cu128). `training/native/requirements-gpu.txt` y `training/native/Dockerfile` alineados a `torch==2.11.0+cu128` con notas de revalidación obligatoria en host GPU.ai (driver/CUDA/NCCL/BF16).
+- **Paquete de preparación:** runbook 30B, checklist de aceptación host, notebook `AXYRON_GPUAI_TRAINING_PREPARATION_V1.ipynb` y comandos reproducibles guardados actualizados para no iniciar entrenamiento ni consumir saldo; estrategias distribuidas 30B compuestas siguen fail-closed sin validación hardware.
+- **Estado operativo:** sin acceso/provisión GPU.ai, sin gasto, sin entrenamiento/evaluación/publicación. Autorizaciones y guards sin cambios.

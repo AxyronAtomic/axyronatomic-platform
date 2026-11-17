@@ -48,6 +48,12 @@ class DistributedConfig:
     fsdp_min_num_params: int = 1_000_000
     fsdp_use_orig_params: bool = True
     fsdp_cpu_offload: bool = False
+    fsdp_mixed_precision: str = "auto"
+    fsdp_sharding_strategy: str = "full_shard"
+    fsdp_limit_all_gathers: bool = True
+    fsdp_forward_prefetch: bool = False
+    fsdp_backward_prefetch: str = "none"
+    fsdp_sync_module_states: bool = True
     zero_config_path: str | None = None
     zero_stage: int = 3
     zero_offload_optimizer: bool = False
@@ -75,22 +81,37 @@ class DistributedConfig:
                 raise ValueError(f"invalid_{name}")
         if self.zero_stage not in (1, 2, 3):
             raise ValueError("invalid_zero_stage")
-        # ZeRO can be used as DeepSpeed engine strategy (optimizer/grad/param
-        # partitioning). It is mutually exclusive with torch FSDP wrapping and
-        # with tensor/pipeline execution paths in this trainer.
+        if self.fsdp_mixed_precision not in ("auto", "none", "bf16", "fp16", "fp32"):
+            raise ValueError("invalid_fsdp_mixed_precision")
+        if self.fsdp_sharding_strategy not in ("full_shard", "shard_grad_op", "no_shard"):
+            raise ValueError("invalid_fsdp_sharding_strategy")
+        if self.fsdp_backward_prefetch not in ("none", "backward_pre", "backward_post"):
+            raise ValueError("invalid_fsdp_backward_prefetch")
+        if self.fsdp_sharding_strategy != "full_shard" and self.enabled and self.strategy == "fsdp":
+            # 30B preparation targets full parameter/grad/optimizer sharding; other modes
+            # are explicit opt-in and must be treated as not equivalent to ZeRO-3/full-shard.
+            pass
+        # ZeRO is an optional DeepSpeed runtime path (optimizer/grad/param
+        # partitioning) and is not combined with TP/PP in this trainer.
         if self.enabled and self.strategy == "zero":
-            if self.tensor_parallel_size != 1:
-                raise ValueError("tensor_parallel_with_zero_not_implemented")
-            if self.pipeline_parallel_size != 1:
-                raise ValueError("pipeline_parallel_with_zero_not_implemented")
+            if self.tensor_parallel_size != 1 or self.pipeline_parallel_size != 1:
+                raise ValueError("zero_composed_parallelism_not_implemented")
         # Tensor parallelism is integrated into AtomicTorchDecoder. FSDP+TP is
         # not yet validated, so fail closed instead of silently sharding on the
-        # wrong process group. Pipeline execution remains unimplemented.
+        # wrong process group.
         if self.enabled and self.tensor_parallel_size != 1:
             if self.strategy == "fsdp":
                 raise ValueError("tensor_parallel_with_fsdp_not_implemented")
+        # Pipeline parallelism runtime is implemented as a manual stage/GPipe
+        # path for the native decoder (CPU/Gloo verifiable). Keep unsupported
+        # combinations fail-closed.
         if self.enabled and self.pipeline_parallel_size != 1:
-            raise ValueError("pipeline_parallel_execution_not_implemented")
+            if self.strategy in ("fsdp", "zero"):
+                raise ValueError("pipeline_parallel_strategy_not_supported")
+            if self.tensor_parallel_size != 1 or self.data_parallel_size != 1:
+                raise ValueError("pipeline_parallel_composed_parallelism_not_implemented")
+        # ZeRO is an optional DeepSpeed runtime path. It is not verifiable in
+        # CPU-only environments and requires the DeepSpeed package.
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -116,6 +137,7 @@ class DistributedState:
     pp_world_size: int = 1
     dp_group: Any = field(default=None, repr=False, compare=False)
     tp_group: Any = field(default=None, repr=False, compare=False)
+    pp_group: Any = field(default=None, repr=False, compare=False)
 
     @property
     def is_distributed(self) -> bool:
@@ -128,6 +150,10 @@ class DistributedState:
     @property
     def is_tensor_parallel(self) -> bool:
         return self.tp_world_size > 1
+
+    @property
+    def is_pipeline_parallel(self) -> bool:
+        return self.pp_world_size > 1
 
     def to_dict(self) -> dict:
         return {
@@ -179,7 +205,7 @@ def environment_summary() -> dict:
             "zero": "EXPERIMENTAL_TRAINER_INTEGRATION_REQUIRES_DEEPSPEED_RUNTIME",
             "tensor_parallel_primitives": "IMPLEMENTED",
             "tensor_parallel_model_runtime": "IMPLEMENTED_CPU_GLOO_VERIFIABLE_DCP_REQUIRED_FOR_TP_CHECKPOINTS",
-            "pipeline_parallel": "NOT_IMPLEMENTED",
+            "pipeline_parallel": "IMPLEMENTED_CPU_GLOO_MANUAL_GPIPE_DCP_REQUIRED_NOT_VERIFIED_MULTI_GPU",
             "multi_gpu_execution": "NOT_VERIFIED",
             "multi_node_execution": "NOT_VERIFIED",
             "distributed_recovery": "NOT_VERIFIED",
@@ -200,12 +226,13 @@ def _compute_parallel_ranks(rank: int, world_size: int, dp_size: int, tp_size: i
     expected = dp_size * tp_size * pp_size
     if expected != world_size:
         raise DistributedSetupError("distributed_parallel_world_size_mismatch")
-    if pp_size != 1:
-        raise DistributedSetupError("pipeline_parallel_execution_not_implemented")
-    dp_rank = rank // tp_size
-    tp_rank = rank % tp_size
-    pp_rank = 0
-    if dp_rank < 0 or dp_rank >= dp_size or tp_rank < 0 or tp_rank >= tp_size:
+    # Rank layout: contiguous PP stages per replica, then DP replicas.
+    replica_size = tp_size * pp_size
+    dp_rank = rank // replica_size
+    replica_local = rank % replica_size
+    tp_rank = replica_local % tp_size
+    pp_rank = replica_local // tp_size
+    if not (0 <= dp_rank < dp_size and 0 <= tp_rank < tp_size and 0 <= pp_rank < pp_size):
         raise DistributedSetupError("invalid_parallel_rank_layout")
     return dp_rank, tp_rank, pp_rank
 
@@ -225,25 +252,39 @@ def _build_parallel_state(*, world_size: int, rank: int, local_rank: int, backen
     dp_rank, tp_rank, pp_rank = _compute_parallel_ranks(rank, world_size, dp_size, tp_size, pp_size)
     tp_group = None
     dp_group = None
+    pp_group = None
     if initialized and dist.is_available() and dist.is_initialized():
+        replica_size = tp_size * pp_size
+        # TP groups: contiguous tp ranks within each (dp, pp)
         if tp_size > 1:
             for dp in range(dp_size):
-                ranks = [dp * tp_size + i for i in range(tp_size)]
-                grp = dist.new_group(ranks=ranks)
-                if rank in ranks:
-                    tp_group = grp
+                for pp in range(pp_size):
+                    ranks = [dp * replica_size + pp * tp_size + tp for tp in range(tp_size)]
+                    grp = dist.new_group(ranks=ranks)
+                    if rank in ranks:
+                        tp_group = grp
+        # DP groups: same (tp, pp) across replicas
         if dp_size > 1:
-            for tp in range(tp_size):
-                ranks = [dp * tp_size + tp for dp in range(dp_size)]
-                grp = dist.new_group(ranks=ranks)
-                if rank in ranks:
-                    dp_group = grp
+            for pp in range(pp_size):
+                for tp in range(tp_size):
+                    ranks = [dp * replica_size + pp * tp_size + tp for dp in range(dp_size)]
+                    grp = dist.new_group(ranks=ranks)
+                    if rank in ranks:
+                        dp_group = grp
+        # PP groups: pipeline stages for each (dp, tp)
+        if pp_size > 1:
+            for dp in range(dp_size):
+                for tp in range(tp_size):
+                    ranks = [dp * replica_size + pp * tp_size + tp for pp in range(pp_size)]
+                    grp = dist.new_group(ranks=ranks)
+                    if rank in ranks:
+                        pp_group = grp
     return DistributedState(world_size=world_size, rank=rank, local_rank=local_rank,
                             backend=backend, initialized=initialized, strategy=strategy,
                             device=device, data_parallel_size=dp_size, tensor_parallel_size=tp_size,
                             pipeline_parallel_size=pp_size, dp_rank=dp_rank, tp_rank=tp_rank, pp_rank=pp_rank,
                             dp_world_size=dp_size, tp_world_size=tp_size, pp_world_size=pp_size,
-                            dp_group=dp_group, tp_group=tp_group)
+                            dp_group=dp_group, tp_group=tp_group, pp_group=pp_group)
 
 def default_backend() -> str:
     return "nccl" if torch.cuda.is_available() else "gloo"
@@ -350,7 +391,9 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
     if not config.enabled or not state.is_distributed or config.strategy == "none":
         return model
     if config.strategy == "ddp":
-        if not state.is_data_parallel:
+        # Pipeline stages are executed by a dedicated PP runtime; DDP/FSDP
+        # wrapping is applied only to data-parallel replicas.
+        if not state.is_data_parallel or getattr(state, "is_pipeline_parallel", False):
             return model
         kwargs = {"find_unused_parameters": bool(config.find_unused_parameters)}
         if getattr(state, "dp_group", None) is not None:
@@ -362,6 +405,8 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
     if config.strategy == "fsdp":
         if state.is_tensor_parallel:
             raise DistributedSetupError("tensor_parallel_with_fsdp_not_implemented")
+        if getattr(state, "is_pipeline_parallel", False):
+            raise DistributedSetupError("pipeline_parallel_with_fsdp_not_implemented")
         if state.is_data_parallel or not state.is_tensor_parallel:
             return _wrap_fsdp(model, state, config, precision=precision)
         return model
@@ -373,7 +418,7 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
 def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, precision: str = "fp32"):
     try:
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
-        from torch.distributed.fsdp import MixedPrecision, CPUOffload
+        from torch.distributed.fsdp import MixedPrecision, CPUOffload, ShardingStrategy, BackwardPrefetch
         from torch.distributed.fsdp.wrap import transformer_auto_wrap_policy
         import functools
     except Exception as exc:  # pragma: no cover
@@ -386,22 +431,66 @@ def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, pre
     precision_dtypes = {"fp32": None, "bf16": torch.bfloat16, "fp16": torch.float16}
     if precision not in precision_dtypes:
         raise DistributedSetupError(f"invalid_fsdp_precision:{precision}")
-    mixed_dtype = precision_dtypes[precision]
+
+    requested_mp = getattr(config, "fsdp_mixed_precision", "auto") or "auto"
+    if requested_mp == "auto":
+        mp_dtype = precision_dtypes[precision]
+    elif requested_mp == "none":
+        mp_dtype = None
+    else:
+        mp_dtype = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[requested_mp]
     mixed_precision = None
-    if torch.cuda.is_available() and mixed_dtype is not None:
+    # Apply explicit mixed precision policy when requested; on CPU FSDP this is
+    # configuration-only and may be limited by backend support.
+    if mp_dtype is not None and requested_mp != "none":
         mixed_precision = MixedPrecision(
-            param_dtype=mixed_dtype,
-            reduce_dtype=mixed_dtype,
-            buffer_dtype=mixed_dtype,
+            param_dtype=mp_dtype,
+            reduce_dtype=mp_dtype,
+            buffer_dtype=mp_dtype,
         )
-    return FSDP(
-        model,
+
+    sharding_map = {
+        "full_shard": ShardingStrategy.FULL_SHARD,
+        "shard_grad_op": ShardingStrategy.SHARD_GRAD_OP,
+        "no_shard": ShardingStrategy.NO_SHARD,
+    }
+    sharding_strategy = sharding_map[getattr(config, "fsdp_sharding_strategy", "full_shard")]
+    if getattr(state, "dp_group", None) is not None and sharding_strategy == ShardingStrategy.FULL_SHARD:
+        # Standard data-parallel full sharding group.
+        process_group = state.dp_group
+    else:
+        process_group = getattr(state, "dp_group", None)
+
+    prefetch_map = {
+        "none": None,
+        "backward_pre": BackwardPrefetch.BACKWARD_PRE,
+        "backward_post": BackwardPrefetch.BACKWARD_POST,
+    }
+    backward_prefetch = prefetch_map.get(getattr(config, "fsdp_backward_prefetch", "none"))
+
+    kwargs = dict(
         auto_wrap_policy=policy,
+        sharding_strategy=sharding_strategy,
         mixed_precision=mixed_precision,
         cpu_offload=CPUOffload(offload_params=bool(config.fsdp_cpu_offload)),
         use_orig_params=bool(config.fsdp_use_orig_params),
         device_id=state.local_rank if torch.cuda.is_available() else None,
+        sync_module_states=bool(getattr(config, "fsdp_sync_module_states", True)),
+        limit_all_gathers=bool(getattr(config, "fsdp_limit_all_gathers", True)),
+        forward_prefetch=bool(getattr(config, "fsdp_forward_prefetch", False)),
     )
+    if backward_prefetch is not None:
+        kwargs["backward_prefetch"] = backward_prefetch
+    if process_group is not None:
+        kwargs["process_group"] = process_group
+    try:
+        return FSDP(model, **kwargs)
+    except TypeError:
+        # Older/newer torch APIs: retry without optional prefetch flags.
+        kwargs.pop("backward_prefetch", None)
+        kwargs.pop("forward_prefetch", None)
+        kwargs.pop("limit_all_gathers", None)
+        return FSDP(model, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -504,19 +593,26 @@ def distributed_available_for(strategy: str) -> dict:
 # ---------------------------------------------------------------------------
 # Checkpoint gathering
 # ---------------------------------------------------------------------------
-def gather_full_state_dict(model) -> dict:
-    """Return a full (unsharded) CPU state_dict for DDP/FSDP/none.
+def gather_full_state_dict(model, *, allow_rank0_fsdp_gather: bool = False) -> dict:
+    """Return a full (unsharded) CPU state_dict for DDP/none.
 
-    WARNING (30B scalability): for FSDP this uses FULL_STATE_DICT with
-    offload_to_cpu=True and rank0_only=True (see torch_train save path). This
-    concentrates model/optimizer full state on rank0 CPU during save and is not
-    the sharded DCP path described in docs/model-native/AXYRON_FSDP_SHARDED_CHECKPOINT_DESIGN.md.
-    A scalable sharded writer (S1–S6) is not implemented; do not treat this as
-    production-safe for 30B without that work.
+    For FSDP, full-state gather concentrates the complete model on rank0 CPU
+    (not 30B-scalable) and is **forbidden** for distributed save/resume paths.
+    Use DCP/sharded checkpoints instead. ``allow_rank0_fsdp_gather`` exists only
+    for explicit, non-distributed diagnostic use and is ignored in multi-rank
+    FSDP contexts.
     """
     if hasattr(model, "module") and not _is_fsdp(model):
         return {key: value.detach().cpu() for key, value in model.module.state_dict().items()}
     if _is_fsdp(model):
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            raise RuntimeError(
+                "fsdp_full_state_gather_forbidden_in_distributed_mode_use_dcp_sharded_checkpoint"
+            )
+        if not allow_rank0_fsdp_gather:
+            raise RuntimeError(
+                "fsdp_full_state_gather_requires_explicit_allow_rank0_fsdp_gather_and_is_not_30b_scalable"
+            )
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
         from torch.distributed.fsdp import StateDictType, FullStateDictConfig
         with FSDP.state_dict_type(
@@ -550,18 +646,21 @@ def load_full_state_dict(model, state_dict: dict) -> None:
     target.load_state_dict(state_dict)
 
 
-def gather_full_optimizer_state_dict(model, optimizer) -> dict:
-    """Gather a full optimizer state dict (FSDP-aware) for rank-0 persistence.
+def gather_full_optimizer_state_dict(model, optimizer, *, allow_rank0_fsdp_gather: bool = False) -> dict:
+    """Gather a full optimizer state dict for DDP/none.
 
-    FSDP optimizer state is sharded; the generic ``optimizer.state_dict()`` only
-    contains the local shard. This helper uses the FSDP API to produce a full
-    CPU state dict. DDP/none fall back to the ordinary state dict.
-
-    WARNING (30B scalability): this full gather concentrates optimizer state on
-    rank0 CPU in the current save flow; not a sharded DCP checkpoint. See
-    docs/model-native/AXYRON_FSDP_SHARDED_CHECKPOINT_DESIGN.md.
+    For distributed FSDP this is **forbidden** (would concentrate full optimizer
+    state on rank0; not 30B-scalable). Use DCP/sharded checkpoints.
     """
     if _is_fsdp(model):
+        if dist.is_available() and dist.is_initialized() and dist.get_world_size() > 1:
+            raise RuntimeError(
+                "fsdp_full_optimizer_state_gather_forbidden_in_distributed_mode_use_dcp_sharded_checkpoint"
+            )
+        if not allow_rank0_fsdp_gather:
+            raise RuntimeError(
+                "fsdp_full_optimizer_state_gather_requires_explicit_allow_rank0_fsdp_gather_and_is_not_30b_scalable"
+            )
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
         from torch.distributed.fsdp import StateDictType, FullStateDictConfig, FullOptimStateDictConfig
         with FSDP.state_dict_type(
@@ -593,8 +692,64 @@ def load_full_optimizer_state_dict(model, optimizer, state_dict: dict) -> None:
 # ---------------------------------------------------------------------------
 # Tensor parallelism primitives
 # ---------------------------------------------------------------------------
+class _CopyToModelParallelRegion(torch.autograd.Function):
+    """Identity in forward, all-reduce sum in backward (column-parallel input)."""
+
+    @staticmethod
+    def forward(ctx, input_, group, world_size):
+        ctx.group = group
+        ctx.world_size = world_size
+        return input_
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        if ctx.world_size > 1 and dist.is_available() and dist.is_initialized():
+            grad = grad_output.contiguous()
+            dist.all_reduce(grad, op=dist.ReduceOp.SUM, group=ctx.group)
+            return grad, None, None
+        return grad_output, None, None
+
+
+class _ReduceFromModelParallelRegion(torch.autograd.Function):
+    """All-reduce sum in forward, identity in backward (row-parallel output)."""
+
+    @staticmethod
+    def forward(ctx, input_, group, world_size):
+        ctx.group = group
+        ctx.world_size = world_size
+        if world_size > 1 and dist.is_available() and dist.is_initialized():
+            out = input_.contiguous()
+            dist.all_reduce(out, op=dist.ReduceOp.SUM, group=ctx.group)
+            return out
+        return input_
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        return grad_output, None, None
+
+
+def copy_to_tensor_parallel_region(input_, group=None, world_size=None):
+    if world_size is None:
+        world_size = dist.get_world_size(group) if (dist.is_available() and dist.is_initialized()) else 1
+    if world_size <= 1:
+        return input_
+    return _CopyToModelParallelRegion.apply(input_, group, world_size)
+
+
+def reduce_from_tensor_parallel_region(input_, group=None, world_size=None):
+    if world_size is None:
+        world_size = dist.get_world_size(group) if (dist.is_available() and dist.is_initialized()) else 1
+    if world_size <= 1:
+        return input_
+    return _ReduceFromModelParallelRegion.apply(input_, group, world_size)
+
+
 class ColumnParallelLinear(torch.nn.Module):
-    """Partition the output dimension across ranks (no gather in forward)."""
+    """Partition the output dimension across ranks (no gather in forward).
+
+    Input is assumed replicated across TP ranks; backward all-reduces input
+    gradients so replicated upstream parameters receive the full gradient.
+    """
 
     def __init__(self, in_features: int, out_features: int, *, world_size: int, rank: int,
                  bias: bool = False, group=None):
@@ -612,6 +767,9 @@ class ColumnParallelLinear(torch.nn.Module):
         torch.nn.init.normal_(self.weight, std=0.02)
 
     def forward(self, x):
+        if self.world_size > 1 and dist.is_available() and dist.is_initialized():
+            if dist.get_world_size(self.group) == self.world_size:
+                x = _CopyToModelParallelRegion.apply(x, self.group, self.world_size)
         return torch.nn.functional.linear(x, self.weight, self.bias)
 
 
@@ -640,7 +798,7 @@ class RowParallelLinear(torch.nn.Module):
                 raise DistributedSetupError("row_parallel_requires_initialized_process_group")
             if dist.get_world_size(self.group) != self.world_size:
                 raise DistributedSetupError("row_parallel_world_size_mismatch")
-            dist.all_reduce(local, op=dist.ReduceOp.SUM, group=self.group)
+            local = _ReduceFromModelParallelRegion.apply(local, self.group, self.world_size)
         return local if self.bias is None else local + self.bias
 
 
@@ -663,9 +821,9 @@ def tensor_parallel_plan(d_model: int, n_heads: int, n_layers: int, tp_size: int
         "implementation_state": {
             "column_row_parallel_primitives": "IMPLEMENTED",
             "model_attention_mlp_tp_integration": "IMPLEMENTED" if tp_size == 1 or (d_model % tp_size == 0 and n_heads % tp_size == 0) else "NOT_IMPLEMENTED",
-            "pipeline_parallel_execution": "NOT_IMPLEMENTED",
+            "pipeline_parallel_execution": "AVAILABLE_NOT_ENABLED" if pp_size == 1 else "IMPLEMENTED_CPU_GLOO_MANUAL_GPIPE_DCP_REQUIRED_NOT_VERIFIED_MULTI_GPU",
         },
-        "note": "Tensor parallel model integration is implemented for attention/MLP with TP-only/DP+TP group semantics; checkpoints require DCP and pipeline execution is not implemented.",
+        "note": "Tensor parallel model integration is implemented for attention/MLP with TP-only/DP+TP group semantics; checkpoints require DCP. Pipeline parallel execution is implemented as manual GPipe stage runtime on CPU/Gloo for PP-only (DCP required); CUDA/NCCL/multi-node NOT_VERIFIED.",
     }
 
 
@@ -723,39 +881,80 @@ def initialize_deepspeed(model, optimizer=None, scheduler=None, *, config: dict 
 
 
 def assert_no_pipeline_parallel_claim(config: DistributedConfig) -> None:
-    if config.pipeline_parallel_size != 1:
+    if config.pipeline_parallel_size != 1 and (config.tensor_parallel_size != 1 or config.data_parallel_size != 1):
         raise NotImplementedError(
-            "pipeline_parallel_not_implemented: only data/FSDP/TP primitives are available"
+            "pipeline_parallel_composed_parallelism_not_implemented"
         )
+
+
+def pipeline_parallel_plan(d_model: int, n_heads: int, n_layers: int, tp_size: int,
+                           pp_size: int, dp_size: int) -> dict:
+    """Return PP planning metadata for the manual GPipe runtime."""
+    return tensor_parallel_plan(d_model, n_heads, n_layers, tp_size, pp_size, dp_size)
+
+
+def pipeline_last_loss(loss: torch.Tensor | None, state: DistributedState) -> torch.Tensor | None:
+    """Broadcast the last pipeline stage loss to all ranks in the PP group."""
+    if not state.is_pipeline_parallel:
+        return loss
+    if not (dist.is_available() and dist.is_initialized()):
+        return loss
+    group = state.pp_group
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if loss is not None:
+        payload = loss.detach().float().reshape(1).to(device)
+    else:
+        payload = torch.zeros(1, device=device, dtype=torch.float32)
+    src = dist.get_global_rank(group, state.pp_world_size - 1) if hasattr(dist, 'get_global_rank') else None
+    if src is not None:
+        dist.broadcast(payload, src=src, group=group)
+    else:
+        # fallback: all_gather then pick last
+        gathered = [torch.zeros_like(payload) for _ in range(state.pp_world_size)]
+        dist.all_gather(gathered, payload, group=group)
+        payload = gathered[state.pp_world_size - 1]
+    return payload.squeeze(0)
+
+
+def reduce_pipeline_aux_metrics(aux_loss: torch.Tensor | None, state: DistributedState) -> torch.Tensor | None:
+    """Sum aux losses across pipeline stages/ranks as needed."""
+    if aux_loss is None:
+        return None
+    if not state.is_pipeline_parallel or not (dist.is_available() and dist.is_initialized()):
+        return aux_loss.detach() if isinstance(aux_loss, torch.Tensor) else torch.tensor(float(aux_loss))
+    t = aux_loss.detach().float().reshape(1)
+    dist.all_reduce(t, op=dist.ReduceOp.SUM, group=state.pp_group)
+    return t.squeeze(0)
+
 
 
 def clip_grad_norm_tensor_parallel(parameters, max_norm: float, tp_group=None):
     """Clip gradients using a norm that is globally consistent for TP shards.
 
-    DDP already synchronizes gradients across its process group. For tensor
-    parallelism, each rank owns only a shard of some parameters, so the global
-    norm must be reduced across the TP group. For DDP+TP the correct norm is the
-    sum of squared shard norms over TP ranks (DP replicas are identical), so we
-    intentionally reduce over ``tp_group`` rather than WORLD to avoid counting DP
-    replicas twice.
+    Autograd collectives in row/column-parallel layers make sharded parameter
+    gradients local to each TP rank (one unique shard) and replicated parameter
+    gradients identical/full on every TP rank. The global norm therefore sums
+    squared sharded gradients across ``tp_group`` and counts replicated gradients
+    once.
     """
     params = [p for p in parameters if p is not None and p.grad is not None]
     if not params:
         return 0.0
     device = params[0].grad.device
-    # Keep norm accumulation in fp32, but if the local norm overflows/underflows
-    # in fp32 compute a fp64 scalar norm locally. Reducing scalars across ranks
-    # avoids tensor-dtype mismatch and is sufficient for clipping.
-    local_sq32 = torch.zeros((), device=device, dtype=torch.float32)
+    sharded_sq32 = torch.zeros((), device=device, dtype=torch.float32)
+    replicated_sq32 = torch.zeros((), device=device, dtype=torch.float32)
     for p in params:
         g = p.grad.detach()
         s = g.float().pow(2).sum()
         if not torch.isfinite(s):
             s = g.double().pow(2).sum().to(torch.float32)
-        local_sq32 = local_sq32 + s
+        if bool(getattr(p, "_tensor_parallel_sharded", False)):
+            sharded_sq32 = sharded_sq32 + s
+        else:
+            replicated_sq32 = replicated_sq32 + s
     if dist.is_available() and dist.is_initialized() and tp_group is not None:
-        dist.all_reduce(local_sq32, op=dist.ReduceOp.SUM, group=tp_group)
-    total_sq = local_sq32.to(torch.float64)
+        dist.all_reduce(sharded_sq32, op=dist.ReduceOp.SUM, group=tp_group)
+    total_sq = (sharded_sq32 + replicated_sq32).to(torch.float64)
     total_norm = torch.sqrt(total_sq.clamp_min(0.0))
     clip_coef = torch.clamp(max_norm / (total_norm + 1e-6), max=1.0)
     coef = clip_coef.to(torch.float32).item()

@@ -8,6 +8,7 @@ import os
 import random
 import stat
 import time
+from datetime import datetime, timezone
 import tempfile
 import fcntl
 from contextlib import contextmanager
@@ -16,6 +17,7 @@ from dataclasses import asdict, replace
 
 try:
     import torch
+    import torch.nn.functional as F
 except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
@@ -58,6 +60,13 @@ try:
 except Exception:  # pragma: no cover
     dist = None
 from .health import TrainingHealthMonitor
+from .preventive_stop import (
+    PreventiveStopError,
+    authorize_checkpoint_resume,
+    authorize_training_start,
+    read_budget_state,
+    write_preventive_stop_marker,
+)
 from .rank_checkpoint import validate_rank_snapshot_bundle
 from .rank_checkpoint_torch import (
     capture_rank_local_snapshot, prepare_rank_local_restore, restore_rank_local_rng,
@@ -1514,6 +1523,125 @@ def _validate_resume_rank_snapshot_preflight(
     )
 
 
+def _checkpoint_candidates_present(output_dir):
+    if not output_dir or not os.path.isdir(output_dir):
+        return False
+    try:
+        for name in os.listdir(output_dir):
+            if name in ("checkpoint-last.pt", "checkpoint-interrupt.pt"):
+                return True
+            if name.startswith("checkpoint-") and (name.endswith(".pt") or name.endswith(".dcp.json")):
+                return True
+            if name.endswith(".dcp.json"):
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def discover_latest_checkpoint(output_dir):
+    """Return the highest-step fully verified checkpoint in output_dir, or None.
+
+    Every candidate is read and verified; corrupted, incomplete or unreadable
+    candidates are skipped and never selected. Among verified checkpoints the
+    highest committed step wins (mtime only breaks ties), so an older copied
+    file with a newer timestamp cannot shadow a newer committed step.
+    """
+    if not output_dir or not os.path.isdir(output_dir):
+        return None
+    candidates = []  # (mtime, step_hint, path)
+    try:
+        for name in os.listdir(output_dir):
+            full = os.path.join(output_dir, name)
+            step_hint = -1
+            if name == "checkpoint-last.pt" or name == "checkpoint-interrupt.pt":
+                pass
+            elif name.startswith("checkpoint-") and name.endswith(".pt"):
+                mid = name[len("checkpoint-"):-3]
+                if mid.isdigit():
+                    step_hint = int(mid)
+                else:
+                    continue
+            elif name.endswith(".dcp.json"):
+                pass
+            else:
+                continue
+            try:
+                mt = os.path.getmtime(full)
+            except Exception:
+                mt = 0
+            candidates.append((mt, step_hint, full))
+    except Exception:
+        return None
+    verified = []  # (step, mtime, path)
+    for mt, _sh, path in candidates:
+        try:
+            info = read_training_checkpoint(path)
+            payload = info.get("payload") or {}
+            st = payload.get("step")
+            if isinstance(st, int) and not isinstance(st, bool) and st >= 0:
+                verified.append((st, mt, path))
+        except Exception:
+            continue
+    if not verified:
+        return None
+    verified.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return verified[0][2]
+
+
+def _validate_resume_budget_alignment(resume_step, budget_directory, *, label):
+    """Reject a checkpoint whose committed step exceeds a visible budget record.
+
+    A checkpoint ahead of the budget state means the two records describe
+    different run histories; continuing would silently under-count spend or
+    resume past a stop boundary. Missing state is allowed, corrupt state and
+    step skew fail closed.
+    """
+    state = read_budget_state(budget_directory)
+    if not isinstance(state, dict):
+        return
+    last_step = state.get("last_step")
+    if (isinstance(last_step, int) and not isinstance(last_step, bool)
+            and last_step >= 0 and int(resume_step) > last_step):
+        scope = f"{label}_" if label else ""
+        raise ValueError(
+            f"resume_checkpoint_step_exceeds_{scope}budget_state_last_step"
+        )
+
+
+
+def _collective_authorize_training_start(output_dir, *, allow_resume_after_preventive_stop,
+                                         override_reference, distributed_state, context):
+    local_error = None
+    info = None
+    try:
+        info = authorize_training_start(
+            output_dir,
+            allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+            override_reference=override_reference,
+            rank=int(distributed_state.rank),
+            context=context,
+        )
+    except Exception as exc:
+        local_error = str(exc) or f"{type(exc).__name__}:preventive_stop_check_failed"
+    if distributed_state.is_distributed and dist.is_available() and dist.is_initialized():
+        try:
+            any_preventive_block = any_rank_true(local_error is not None)
+            if any_preventive_block:
+                messages = all_gather_objects(local_error)
+                local_error = next(
+                    (message for message in messages if message),
+                    "training_stopped_preventive_resume_blocked:peer_rank_reported_stop",
+                )
+        except Exception as exc:
+            raise RuntimeError(
+                f"preventive_stop_coordination_failed:{type(exc).__name__}:{exc}"
+            ) from None
+    if local_error is not None:
+        raise PreventiveStopError(local_error)
+    return info
+
+
 def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, output_dir,
                        steps=1000, batch_size=16, learning_rate=3e-4, eval_interval=100,
                        eval_batches=10, checkpoint_interval=500, resume=None, device=None,
@@ -1527,7 +1655,17 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                        gpu_hourly_cost=None, save_interrupt_on_oom=True,
                        train_stream_spec=None, validation_stream_spec=None,
                        scheduler_total_steps=None, authorization_revalidator=None,
-                       checkpoint_backend="legacy", _corpus_verified=False):
+                       checkpoint_backend="legacy",
+                       session_budget_usd=None, project_budget_usd=None,
+                       project_budget_ledger=None, budget_margin_ratio=0.10,
+                       budget_margin_usd=0.05,
+                       grad_checkpoint_every_n_layers=1, grad_checkpoint_last_n_layers=0,
+                       auto_resume=False,
+                       persistent_backend=None, persistent_local_dir=None, persistent_s3_uri=None,
+                       persistent_s3_endpoint_url=None, persistent_s3_region=None,
+                       allow_resume_after_preventive_stop=False,
+                       preventive_stop_override_reference=None,
+                       _corpus_verified=False):
     """Internal training implementation.
 
     ``_corpus_verified`` is controlled only by internal flows after manifest
@@ -1546,15 +1684,42 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         raise ValueError("grad_accum_steps_must_be_positive")
     if max_grad_norm <= 0:
         raise ValueError("max_grad_norm_must_be_positive")
-    if max_wall_clock_seconds is not None and (not isinstance(max_wall_clock_seconds, (int, float)) or max_wall_clock_seconds <= 0):
+    if max_wall_clock_seconds is not None and (
+            not isinstance(max_wall_clock_seconds, (int, float))
+            or isinstance(max_wall_clock_seconds, bool)
+            or not math.isfinite(max_wall_clock_seconds)
+            or max_wall_clock_seconds <= 0):
         raise ValueError("invalid_max_wall_clock_seconds")
-    if gpu_hourly_cost is not None and (not isinstance(gpu_hourly_cost, (int, float)) or gpu_hourly_cost < 0):
+    if gpu_hourly_cost is not None and (
+            not isinstance(gpu_hourly_cost, (int, float))
+            or isinstance(gpu_hourly_cost, bool)
+            or not math.isfinite(gpu_hourly_cost)
+            or gpu_hourly_cost < 0):
         raise ValueError("invalid_gpu_hourly_cost")
+    for name, value in (
+        ("session_budget_usd", session_budget_usd),
+        ("project_budget_usd", project_budget_usd),
+        ("budget_margin_ratio", budget_margin_ratio),
+        ("budget_margin_usd", budget_margin_usd),
+    ):
+        if value is not None and (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+                or value < 0):
+            raise ValueError(f"invalid_{name}")
+    os.makedirs(output_dir, exist_ok=True)
+    preventive_override_info = None
     config.validate()
     dconfig = distributed_config or DistributedConfig()
     dconfig.validate()
-    if dconfig.pipeline_parallel_size != 1:
-        raise NotImplementedError("pipeline_parallel_not_implemented")
+    if getattr(dconfig, "pipeline_parallel_size", 1) != 1:
+        if checkpoint_backend != "dcp":
+            raise ValueError("pipeline_parallel_requires_dcp_checkpoint")
+        if dconfig.tensor_parallel_size != 1 or dconfig.data_parallel_size != 1:
+            raise ValueError("pipeline_parallel_composed_parallelism_not_implemented")
+        if dconfig.strategy in ("fsdp", "zero"):
+            raise ValueError("pipeline_parallel_strategy_not_supported")
     streaming = train_stream_spec is not None or validation_stream_spec is not None
     if streaming:
         if train_stream_spec is None or validation_stream_spec is None:
@@ -1575,6 +1740,13 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             raise ValueError("validation_tokens_must_exceed_context_length")
     device = resolve_device(device)
     distributed_state = init_process_group(dconfig, device=device)
+    preventive_override_info = _collective_authorize_training_start(
+        output_dir,
+        allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+        override_reference=preventive_stop_override_reference,
+        distributed_state=distributed_state,
+        context="train_native",
+    )
     if distributed_state.is_distributed and distributed_state.device.startswith("cuda"):
         device = distributed_state.device
     data_rank = int(getattr(distributed_state, "dp_rank", distributed_state.rank))
@@ -1613,6 +1785,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         memory_check = {"class":"estimated_memory_fit","sufficient":None,"reason":"cuda_memory_not_measurable_on_non_cuda_device","estimate": estimate.to_dict(), "attention_backend": backend_selection, "is_measured": False}
     base_model = AtomicTorchDecoder(config, attention_backend=backend_selection.get("selected")).to(device)
     base_model.gradient_checkpointing = bool(grad_checkpointing)
+    try:
+        base_model.gradient_checkpointing_every_n_layers = max(1, int(grad_checkpoint_every_n_layers))
+        base_model.gradient_checkpointing_last_n_layers = max(0, int(grad_checkpoint_last_n_layers))
+    except Exception:
+        pass
     # align recorded effective backend with selection (runtime dispatch not verified)
     base_model.attention_backend_requested = backend_selection.get("requested")
     base_model.attention_backend_selected = backend_selection.get("selected")
@@ -1625,7 +1802,51 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         )
     if getattr(distributed_state, "is_tensor_parallel", False) and checkpoint_backend != "dcp":
         raise ValueError("tensor_parallel_requires_dcp_checkpoint")
-    model = wrap_model(base_model, distributed_state, dconfig, device=device)
+    pipeline_runtime = None
+    model = None
+    if getattr(distributed_state, "is_pipeline_parallel", False):
+        if grad_checkpointing:
+            raise ValueError("pipeline_parallel_grad_checkpointing_not_implemented")
+        if grad_accum_steps != 1:
+            raise ValueError("pipeline_parallel_grad_accum_steps_not_supported")
+        if streaming and train_stream_spec is not None:
+            # Each PP stage participates in the same microbatch schedule; only
+            # stage 0 consumes input IDs and last stage consumes targets/loss.
+            # Do not shard the stream by PP rank.
+            train_stream_spec = replace(train_stream_spec, rank=data_rank, world_size=data_world_size)
+            validation_stream_spec = replace(validation_stream_spec, rank=data_rank, world_size=data_world_size)
+        stage_count = int(distributed_state.pp_world_size)
+        stage_index = int(distributed_state.pp_rank)
+        stage_model = base_model.build_pipeline_stage(stage_index, stage_count).to(device)
+        from torch.distributed.pipelining import PipelineStage, ScheduleGPipe
+        pp_group = getattr(distributed_state, "pp_group", None) or dist.group.WORLD
+        pipe_stage = PipelineStage(stage_model, stage_index, stage_count, device=torch.device(device), group=pp_group)
+        n_microbatches = int(batch_size)
+        if n_microbatches < 1:
+            raise ValueError("pipeline_parallel_requires_positive_batch_size")
+        def _pp_loss_fn(output, target):
+            # output from last stage is logits tensor (or tuple with logits)
+            logits = output[0] if isinstance(output, (tuple, list)) else output
+            loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), target.reshape(-1))
+            aux = getattr(stage_model, "last_aux_loss", None)
+            if aux is not None:
+                loss = loss + aux
+            return loss
+        schedule = ScheduleGPipe(pipe_stage, n_microbatches=n_microbatches, loss_fn=_pp_loss_fn)
+        pipeline_runtime = {
+            "stage": pipe_stage,
+            "schedule": schedule,
+            "stage_model": stage_model,
+            "stage_index": stage_index,
+            "stage_count": stage_count,
+            "pp_group": pp_group,
+            "n_microbatches": n_microbatches,
+            "last_stage": stage_index == stage_count - 1,
+            "first_stage": stage_index == 0,
+        }
+        model = stage_model
+    else:
+        model = wrap_model(base_model, distributed_state, dconfig, device=device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     data_generator = torch.Generator()
     data_generator.manual_seed(config.seed + data_rank * 1_000_003)
@@ -1642,11 +1863,50 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     else:
         corpus_hash = sha256_text((corpus_manifest_hash or "unmanifested") + "\n" + "\n".join(train_texts) + "\n--VALIDATION--\n" + "\n".join(validation_texts or []))
     tokenizer_hash = tokenizer.hash()
+    # Auto-discover latest valid checkpoint when requested and no explicit resume path.
+    if auto_resume and not resume:
+        try:
+            found = discover_latest_checkpoint(output_dir)
+        except Exception as exc:
+            raise ValueError(f"auto_resume_checkpoint_discovery_failed:{type(exc).__name__}") from exc
+        if found:
+            resume = found
+        elif _checkpoint_candidates_present(output_dir):
+            raise ValueError("auto_resume_no_valid_checkpoint:incomplete_or_corrupt_checkpoint_present")
     resume_dataset_state = None
     if resume:
+        resume_source_dir = os.path.dirname(os.path.abspath(resume))
+        if os.path.abspath(resume_source_dir) != os.path.abspath(output_dir):
+            resume_override_info = _collective_authorize_training_start(
+                resume_source_dir,
+                allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+                override_reference=preventive_stop_override_reference,
+                distributed_state=distributed_state,
+                context="resume_source",
+            )
+            if resume_override_info is not None and preventive_override_info is None:
+                preventive_override_info = resume_override_info
         resume_payload = read_training_checkpoint(resume)["payload"]
+        if preventive_override_info is None:
+            checkpoint_override_info = authorize_checkpoint_resume(
+                output_dir,
+                checkpoint=resume_payload,
+                allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+                override_reference=preventive_stop_override_reference,
+                rank=int(distributed_state.rank),
+                context="resume_checkpoint",
+            )
+            if checkpoint_override_info is not None:
+                preventive_override_info = checkpoint_override_info
         start_step = int(resume_payload.get("step", 0))
         resume_dataset_state = resume_payload.get("dataset_state")
+        # The checkpoint and both the destination and source budget records must
+        # describe the same history before any state is loaded or advanced.
+        _validate_resume_budget_alignment(start_step, output_dir, label="")
+        if os.path.abspath(resume_source_dir) != os.path.abspath(output_dir):
+            _validate_resume_budget_alignment(
+                start_step, resume_source_dir, label="resume_source"
+            )
     else:
         resume_payload = None
         start_step = 0
@@ -1710,10 +1970,44 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         "corpus_verified": bool(corpus_verified),
         "scheduler_total_steps": int(total_steps),
         "total_steps": int(total_steps),
+        "grad_checkpoint_every_n_layers": int(grad_checkpoint_every_n_layers),
+        "grad_checkpoint_last_n_layers": int(grad_checkpoint_last_n_layers),
     }
     distributed_info = distributed_state.to_dict()
     recovery_info = None
     os.makedirs(output_dir, exist_ok=True)
+    budget_controller = None
+    if (session_budget_usd is not None) or (project_budget_usd is not None) or (project_budget_ledger is not None):
+        from .training_budget import BudgetController, BudgetState, load_project_accumulated_spent
+        ledger_path = project_budget_ledger or os.path.join(output_dir, "budget_ledger.jsonl")
+        # Single-writer: only rank 0 reads/writes budget state/ledger to avoid races.
+        if distributed_state.rank == 0:
+            project_acc = load_project_accumulated_spent(ledger_path) if project_budget_usd is not None else 0.0
+            bs = BudgetState(
+                session_budget_usd=session_budget_usd,
+                project_budget_usd=project_budget_usd,
+                project_accumulated_spent_usd=project_acc,
+                accumulated_project_spent_usd_before_session=project_acc,
+                gpu_hourly_cost_usd=gpu_hourly_cost,
+                cost_pricing_unit="per_billed_unit_hour_operator_supplied_unverified",
+                billed_unit_count=max(1, int(getattr(distributed_state, "world_size", 1) or 1)),
+                world_size=max(1, int(getattr(distributed_state, "world_size", 1) or 1)),
+                preventive_margin_ratio=float(budget_margin_ratio),
+                preventive_margin_usd=float(budget_margin_usd),
+                status="running",
+            )
+            budget_controller = BudgetController(output_dir, bs, ledger_path=ledger_path)
+            budget_controller.persist()
+    persistent_storage = None
+    try:
+        from .persistent_storage import PersistentStorage
+        persistent_storage = PersistentStorage.from_env_or_args(
+            backend=persistent_backend, local_mirror_dir=persistent_local_dir,
+            s3_uri=persistent_s3_uri, s3_endpoint_url=persistent_s3_endpoint_url,
+            s3_region=persistent_s3_region,
+        )
+    except Exception:
+        persistent_storage = None
     stream_plan = None
     if streaming:
         stream_plan = plan_balanced_streams(
@@ -1767,6 +2061,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             initial_windows_consumed = int(ds.get("windows_consumed") or 0)
     history = []
     interrupted = False
+    preventive_stop_recorded = False
     last_step = start_step
     run_started = time.time()
     tokens_per_step = batch_size * config.context_length * grad_accum_steps * max(1, data_world_size)
@@ -1864,6 +2159,10 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             "capture_protocol_version": 1,
             "snapshots": gathered_snapshots,
         })
+        if getattr(distributed_state, "is_pipeline_parallel", False) and checkpoint_backend != "dcp":
+            raise ValueError("pipeline_parallel_requires_dcp_checkpoint")
+        if dconfig.strategy == "fsdp" and distributed_state.is_distributed and checkpoint_backend != "dcp":
+            raise ValueError("fsdp_requires_dcp_checkpoint_for_sharded_distributed_save")
         if checkpoint_backend == "dcp":
             # Collective DCP path: avoid full-state gather (critical for FSDP/sharded 30B path).
             state = None
@@ -1905,7 +2204,7 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 return None
             shim = _CheckpointShim(state, base_model)
             optim_shim = _OptimizerShim(optim_state)
-            return _save_training_checkpoint(
+            saved = _save_training_checkpoint(
                 path, shim, optim_shim, step=step, config=config, tokenizer_hash=tokenizer_hash,
                 corpus_hash=corpus_hash, metrics=metrics, scheduler=scheduler, scaler=scaler,
                 precision=precision, grad_accum_steps=grad_accum_steps, warmup_steps=warmup_steps,
@@ -1917,6 +2216,14 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 scheduler_total_steps=int(total_steps),
                 rank_snapshot_bundle=rank_snapshot_bundle,
             )
+            if persistent_storage and persistent_storage.enabled:
+                try:
+                    persistent_storage.sync_checkpoint_artifacts(output_dir, saved)
+                except Exception:
+                    pass
+            return saved
+        if getattr(distributed_state, "is_pipeline_parallel", False) and checkpoint_backend != "dcp":
+            raise ValueError("pipeline_parallel_requires_dcp_checkpoint")
         if checkpoint_backend == "dcp":
             # Collective DCP save: all ranks must call. In single-process mode we
             # bootstrap a temporary local group; in distributed mode we use the
@@ -2073,6 +2380,16 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                         dist.barrier()
                     except Exception:
                         pass
+                if persistent_storage and persistent_storage.enabled and ((not distributed_state.is_distributed) or distributed_state.rank == 0):
+                    try:
+                        persistent_storage.sync_checkpoint_artifacts(output_dir, ptr or (path + ".dcp.json"))
+                    except Exception:
+                        pass
+                if dist.is_available() and dist.is_initialized():
+                    try:
+                        dist.barrier()
+                    except Exception:
+                        pass
                 return ptr
             finally:
                 if _dcp_inited_here and dist.is_available() and dist.is_initialized():
@@ -2088,14 +2405,91 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     step_update_in_progress = False
     try:
         for step in range(start_step + 1, start_step + steps + 1):
-            if max_wall_clock_seconds is not None and any_rank_true(
-                (time.time() - run_started) >= max_wall_clock_seconds
-            ):
+            stop_reason = None
+            # Collective-safe stop evaluation: every rank must participate in the
+            # same reductions/barriers. Only rank 0 owns budget controller state,
+            # but its stop decision must be propagated to all ranks fail-closed.
+            local_wall_stop = bool(max_wall_clock_seconds is not None and (time.time() - run_started) >= max_wall_clock_seconds)
+            if any_rank_true(local_wall_stop):
+                stop_reason = "max_wall_clock_seconds"
+            local_budget_stop = False
+            local_budget_reasons: list[str] = []
+            local_budget_est = None
+            if stop_reason is None and budget_controller is not None and distributed_state.rank == 0:
+                try:
+                    local_budget_est = budget_controller.estimate_cost_usd(time.time() - run_started)
+                    local_budget_stop, local_budget_reasons = budget_controller.should_stop(local_budget_est)
+                except Exception as budget_exc:
+                    # Fail closed: budget accounting/evaluation error must stop rather than continue unbounded.
+                    local_budget_stop = True
+                    local_budget_reasons = [f"budget_controller_error:{type(budget_exc).__name__}"]
+                    local_budget_est = None
+            # All ranks participate even when only rank 0 evaluates controller.
+            if stop_reason is None and any_rank_true(bool(local_budget_stop if distributed_state.rank == 0 and budget_controller is not None else False)):
+                stop_reason = ",".join(local_budget_reasons) if (distributed_state.rank == 0 and local_budget_reasons) else "budget_preventive_limit_reached"
+                if distributed_state.rank == 0 and budget_controller is not None:
+                    try:
+                        est_rec = local_budget_est if local_budget_est is not None else budget_controller.estimate_cost_usd(time.time() - run_started)
+                        budget_controller.record_stop(est_rec, stop_reason, step=max(start_step, last_step), tokens=0)
+                    except Exception:
+                        pass
+            # Ensure all ranks observe a consistent non-empty stop reason string.
+            if stop_reason is not None and dist.is_available() and dist.is_initialized():
+                try:
+                    reason_box = [str(stop_reason) if distributed_state.rank == 0 else None]
+                    dist.broadcast_object_list(reason_box, src=0)
+                    if reason_box[0]:
+                        stop_reason = str(reason_box[0])
+                except Exception:
+                    # Coordination degraded: keep fail-closed stop on all ranks.
+                    stop_reason = stop_reason or "distributed_stop_coordination_failed"
+            if stop_reason is not None:
+                # Safe boundary: between committed steps (step_update_in_progress is False here).
+                # All ranks must participate in any collective checkpoint save.
                 interrupted = True
-                if save_interrupt:
-                    save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"),
-                                    max(start_step, last_step),
-                                    {"interrupted": True, "reason": "max_wall_clock_seconds"})
+                save_step = max(start_step, last_step)
+                is_budget_preventive = ("budget" in str(stop_reason)) or ("preventive" in str(stop_reason))
+                preventive_stop_recorded = bool(preventive_stop_recorded or is_budget_preventive)
+                if is_budget_preventive and distributed_state.rank == 0:
+                    try:
+                        write_preventive_stop_marker(
+                            output_dir,
+                            reason=str(stop_reason),
+                            step=int(save_step),
+                            session_id=(budget_controller.state.session_id if budget_controller is not None else None),
+                        )
+                    except Exception:
+                        pass
+                if save_interrupt and not step_update_in_progress:
+                    metrics_stop = {
+                        "interrupted": True,
+                        "reason": stop_reason,
+                        "budget_preventive": is_budget_preventive,
+                        "grad_checkpointing": grad_checkpointing,
+                        "batch_size": batch_size,
+                        "sequence_length": config.context_length,
+                        "learning_rate_config": learning_rate,
+                    }
+                    # Prefer DCP for distributed/FSDP or when explicitly requested; legacy only when safe.
+                    dcp_required = (checkpoint_backend == "dcp") or (dconfig.strategy == "fsdp" and distributed_state.is_distributed)
+                    # Stop requested: perform only the controlled checkpoint/save work, no further training steps.
+                    if dcp_required:
+                        try:
+                            save_checkpoint(os.path.join(output_dir, "checkpoint-last.pt"), save_step, metrics_stop)
+                        except Exception:
+                            # last committed periodic checkpoint remains durable; do not mask stop
+                            pass
+                    elif not distributed_state.is_distributed:
+                        try:
+                            save_checkpoint(os.path.join(output_dir, "checkpoint-interrupt.pt"), save_step, metrics_stop)
+                        except Exception:
+                            pass
+                    # else: distributed non-FSDP legacy interrupt save is not a verified collective boundary; skip
+                if dist.is_available() and dist.is_initialized():
+                    try:
+                        dist.barrier()
+                    except Exception:
+                        pass
                 break
             step_update_in_progress = True
             model.train()
@@ -2113,21 +2507,57 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                                             generator=data_generator)
                     else:
                         x, y = sample_batch(train_data, batch_size, config.context_length, device)
-                    with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
-                        _, loss = model(x, y)
-                        aux = getattr(model, "last_aux_loss", None)
-                        if aux is None:
-                            aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
-                        if aux is not None:
-                            loss = loss + aux
-                    if not torch.isfinite(loss).item():
-                        raise ValueError("non_finite_training_loss")
-                    scaled_loss = loss / grad_accum_steps
-                    if scaler is not None:
-                        scaler.scale(scaled_loss).backward()
+                    if pipeline_runtime is not None:
+                        sched = pipeline_runtime["schedule"]
+                        if pipeline_runtime["first_stage"]:
+                            if pipeline_runtime["last_stage"]:
+                                out = sched.step(x, target=y, losses=[])
+                            else:
+                                out = sched.step(x)
+                        elif pipeline_runtime["last_stage"]:
+                            out = sched.step(target=y, losses=[])
+                        else:
+                            out = sched.step()
+                        # Loss is computed on the last stage only; broadcast a scalar
+                        # so all PP ranks can report consistent training metrics.
+                        step_loss_t = torch.zeros((), device=torch.device("cpu"), dtype=torch.float32)
+                        if pipeline_runtime["last_stage"]:
+                            losses = []
+                            if isinstance(out, dict):
+                                losses = out.get("losses") or []
+                            elif isinstance(out, (tuple, list)):
+                                # schedule may return merged losses/output depending on API
+                                for item in out:
+                                    if torch.is_tensor(item) and item.numel() == 1:
+                                        losses.append(item)
+                            if losses:
+                                vals = [l.detach().float().reshape(()) for l in losses if torch.is_tensor(l)]
+                                if vals:
+                                    step_loss_t = torch.stack(vals).mean().to(torch.float32).cpu()
+                        if dist.is_available() and dist.is_initialized():
+                            dist.broadcast(step_loss_t, src=(pipeline_runtime["stage_count"] - 1), group=pipeline_runtime.get("pp_group"))
+                        try:
+                            from .distributed_train import reduce_pipeline_aux_metrics
+                            reduce_pipeline_aux_metrics(model, pipeline_runtime.get("pp_group"))
+                        except Exception:
+                            pass
+                        accumulated_loss += float(step_loss_t.item())
                     else:
-                        scaled_loss.backward()
-                    accumulated_loss += float(loss.item())
+                        with torch.autocast(device_type=torch.device(device).type, dtype=dtype, enabled=dtype is not None):
+                            _, loss = model(x, y)
+                            aux = getattr(model, "last_aux_loss", None)
+                            if aux is None:
+                                aux = getattr(getattr(model, "module", None), "last_aux_loss", None)
+                            if aux is not None:
+                                loss = loss + aux
+                        if not torch.isfinite(loss).item():
+                            raise ValueError("non_finite_training_loss")
+                        scaled_loss = loss / grad_accum_steps
+                        if scaler is not None:
+                            scaler.scale(scaled_loss).backward()
+                        else:
+                            scaled_loss.backward()
+                        accumulated_loss += float(loss.item())
                 if scaler is not None:
                     scaler.unscale_(optimizer)
                 if distributed_state.is_distributed and dconfig.strategy == "fsdp":
@@ -2192,6 +2622,16 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
             if streaming:
                 committed_windows_consumed = windows_consumed
             step_update_in_progress = False
+            if budget_controller is not None and distributed_state.rank == 0:
+                try:
+                    budget_controller.state.steps_completed = int(step - start_step)
+                    budget_controller.state.tokens_processed = int(tokens_per_step * (step - start_step))
+                    budget_controller.state.estimated_spent_usd = float(budget_controller.estimate_cost_usd(time.time() - run_started))
+                    budget_controller.state.last_step = int(step)
+                    budget_controller.persist()
+                    budget_controller.append_ledger({"event":"step","step":int(step),"estimated_spent_usd":budget_controller.state.estimated_spent_usd})
+                except Exception:
+                    pass
             raw_mean = accumulated_loss / grad_accum_steps
             if distributed_state.is_distributed and getattr(distributed_state, "dp_world_size", 1) > 1:
                 t = torch.tensor([float(raw_mean)], dtype=torch.float64, device=(torch.device("cuda", torch.cuda.current_device()) if str(dist.get_backend()).lower()=="nccl" else torch.device("cpu")))
@@ -2226,7 +2666,83 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 ) * float(gpu_hourly_cost) * max(1, distributed_state.world_size)
                 metrics_common["cost_basis"] = "user_supplied_gpu_hourly_cost"
             if step % eval_interval == 0 or step == total_steps:
-                if streaming:
+                if pipeline_runtime is not None:
+                    # Pipeline evaluation uses manual forward-only pass per stage to
+                    # avoid ScheduleGPipe's backward-coupled step() in eval mode.
+                    model.eval()
+                    pp_group = pipeline_runtime.get("pp_group")
+                    stage_index = int(pipeline_runtime["stage_index"])
+                    stage_count = int(pipeline_runtime["stage_count"])
+                    n_mb = int(pipeline_runtime.get("n_microbatches", batch_size))
+                    def _pp_eval_once(data, batches, generator=None):
+                        vals = []
+                        for _ in range(max(1, int(batches))):
+                            if generator is not None:
+                                x_b, y_b = sample_batch(data, batch_size, config.context_length, device, generator=generator)
+                            else:
+                                x_b, y_b = sample_batch(data, batch_size, config.context_length, device)
+                            # split into microbatches along batch dim
+                            x_chunks = list(torch.tensor_split(x_b, n_mb, dim=0))
+                            y_chunks = list(torch.tensor_split(y_b, n_mb, dim=0))
+                            losses_mb = []
+                            with torch.no_grad():
+                                for mb_i in range(n_mb):
+                                    if stage_index == 0:
+                                        hidden = pipeline_runtime["stage_model"](x_chunks[mb_i])
+                                        # send to next stage(s) sequentially
+                                        if stage_count == 2:
+                                            dist.send(hidden.contiguous(), dst=dist.get_global_rank(pp_group, 1) if hasattr(dist,'get_global_rank') else 1, group=pp_group)
+                                        else:
+                                            # generic linear pipeline
+                                            nxt = dist.get_global_rank(pp_group, 1) if hasattr(dist,'get_global_rank') else 1
+                                            dist.send(torch.tensor(list(hidden.shape), device=hidden.device, dtype=torch.long), dst=nxt, group=pp_group)
+                                            dist.send(hidden.contiguous(), dst=nxt, group=pp_group)
+                                    elif stage_index == stage_count - 1:
+                                        if stage_count == 2:
+                                            # receive from stage 0; infer shape from first stage by probing? easier: receive into expected shape
+                                            # expected hidden shape: [mb, seq, d_model]
+                                            h_shape = (x_chunks[mb_i].shape[0], x_chunks[mb_i].shape[1], config.d_model)
+                                            hidden = torch.empty(h_shape, device=torch.device(device), dtype=next(pipeline_runtime["stage_model"].parameters()).dtype)
+                                            src = dist.get_global_rank(pp_group, stage_index - 1) if hasattr(dist,'get_global_rank') else stage_index - 1
+                                            dist.recv(hidden, src=src, group=pp_group)
+                                        else:
+                                            src = dist.get_global_rank(pp_group, stage_index - 1) if hasattr(dist,'get_global_rank') else stage_index - 1
+                                            shape_t = torch.empty(3, device=torch.device(device), dtype=torch.long)
+                                            dist.recv(shape_t, src=src, group=pp_group)
+                                            h_shape = tuple(int(v) for v in shape_t.tolist())
+                                            hidden = torch.empty(h_shape, device=torch.device(device), dtype=next(pipeline_runtime["stage_model"].parameters()).dtype)
+                                            dist.recv(hidden, src=src, group=pp_group)
+                                        logits = pipeline_runtime["stage_model"](hidden)
+                                        loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), y_chunks[mb_i].reshape(-1))
+                                        aux = getattr(pipeline_runtime["stage_model"], "last_aux_loss", None)
+                                        if aux is not None:
+                                            loss = loss + aux.detach()
+                                        losses_mb.append(loss.detach().float().reshape(()))
+                                    else:
+                                        # middle stage (not used now, but safe)
+                                        src = dist.get_global_rank(pp_group, stage_index - 1) if hasattr(dist,'get_global_rank') else stage_index - 1
+                                        shape_t = torch.empty(3, device=torch.device(device), dtype=torch.long)
+                                        dist.recv(shape_t, src=src, group=pp_group)
+                                        h_shape = tuple(int(v) for v in shape_t.tolist())
+                                        hidden_in = torch.empty(h_shape, device=torch.device(device), dtype=next(pipeline_runtime["stage_model"].parameters()).dtype)
+                                        dist.recv(hidden_in, src=src, group=pp_group)
+                                        hidden_out = pipeline_runtime["stage_model"](hidden_in)
+                                        nxt = dist.get_global_rank(pp_group, stage_index + 1) if hasattr(dist,'get_global_rank') else stage_index + 1
+                                        dist.send(torch.tensor(list(hidden_out.shape), device=hidden_out.device, dtype=torch.long), dst=nxt, group=pp_group)
+                                        dist.send(hidden_out.contiguous(), dst=nxt, group=pp_group)
+                            lt = torch.zeros((), device=torch.device(device), dtype=torch.float32)
+                            if stage_index == stage_count - 1 and losses_mb:
+                                lt = torch.stack(losses_mb).mean()
+                            if dist.is_available() and dist.is_initialized():
+                                src_rank = dist.get_global_rank(pp_group, stage_count - 1) if hasattr(dist,'get_global_rank') else (stage_count - 1)
+                                dist.broadcast(lt, src=src_rank, group=pp_group)
+                            vals.append(float(lt.detach().cpu().item()))
+                        return float(sum(vals) / len(vals)) if vals else float("nan")
+                    metrics = {
+                        "train": _pp_eval_once(train_data, min(1, eval_batches), generator=data_generator),
+                        "validation": _pp_eval_once(val_data, eval_batches, generator=data_generator),
+                    }
+                elif streaming:
                     metrics = {
                         "train": evaluate_stream_loss(
                             model, train_stream_spec, tokenizer, config.context_length,
@@ -2285,16 +2801,36 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
     initial_eval = history[0] if history else None
     final_eval = history[-1] if history else None
     final_loss = (final_eval.get("train_batch_loss") if isinstance(final_eval, dict) else None)
+    # Prefer the most recent durable checkpoint actually present.
+    ckpt_path = None
+    if last_step >= 0:
+        candidates = [
+            os.path.join(output_dir, "checkpoint-last.pt"),
+            os.path.join(output_dir, "checkpoint-interrupt.pt"),
+            os.path.join(output_dir, f"checkpoint-{last_step}.pt"),
+        ]
+        for c in candidates:
+            if os.path.exists(c) or os.path.exists(c + ".dcp.json"):
+                ckpt_path = c
+                break
+        if ckpt_path is None:
+            try:
+                d = discover_latest_checkpoint(output_dir)
+                if d:
+                    ckpt_path = d
+            except Exception:
+                ckpt_path = None
     result = {"model": model, "history": history, "step": last_step if interrupted else requested_end_step,
             "initial_eval": initial_eval, "final_eval": final_eval, "final_loss": final_loss,
             "corpus_hash": corpus_hash, "corpus_manifest_hash": corpus_manifest_hash,
             "tokenizer_hash": tokenizer_hash, "config": config.to_dict(),
-            "checkpoint": os.path.join(output_dir, "checkpoint-last.pt") if last_step >= 0 else None,
+            "checkpoint": ckpt_path,
             "run_started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(run_started)),
             "run_finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "resumed_from_step": (start_step if resume else None),
             "device": device, "parameters": base_model.parameter_count(),
             "precision": precision, "grad_accum_steps": grad_accum_steps, "interrupted": interrupted,
+            "preventive_stop": preventive_stop_recorded,
             "corpus_verified": corpus_verified,
             "corpus_api": "verified_manifest" if corpus_verified else "caller_supplied_texts",
             "training_config": training_config, "memory_check": memory_check,
@@ -2312,7 +2848,37 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                 "plan_path": os.path.join(output_dir, "stream-plan.json") if stream_plan else None,
                 "plan": stream_plan,
             } if streaming else None),
-            "dataset_state": current_dataset_state()}
+            "dataset_state": current_dataset_state(),
+            "preventive_stop_override": preventive_override_info,
+            "budget": (budget_controller.summary() if budget_controller is not None else None)}
+    # Final budget accounting: rank 0 writes, idempotent commit to reduce double-counting on retries.
+    if budget_controller is not None and distributed_state.rank == 0:
+        try:
+            final_est = budget_controller.estimate_cost_usd(time.time() - run_started)
+            budget_controller.state.estimated_spent_usd = float(final_est)
+            budget_controller.state.steps_completed = int(result["step"] - start_step)
+            budget_controller.state.tokens_processed = int(tokens_per_step * max(0, result["step"] - start_step))
+            budget_controller.state.last_step = int(result["step"])
+            status = "stopped_preventive" if preventive_stop_recorded else (
+                "interrupted" if interrupted else "completed"
+            )
+            # commit_session_final is idempotent per session_id
+            budget_controller.commit_session_final(estimated_spent_usd=float(final_est), status=status, step=int(result["step"]))
+            # also emit session_end for compatibility
+            budget_controller.append_ledger({"event":"session_end","status":status,"estimated_spent_usd":final_est,"step":int(result["step"])})
+            result["budget"] = budget_controller.summary()
+        except Exception:
+            pass
+    if persistent_storage and persistent_storage.enabled and distributed_state.rank == 0:
+        try:
+            persistent_storage.sync_checkpoint_artifacts(output_dir, result.get("checkpoint"))
+        except Exception:
+            pass
+    if dist.is_available() and dist.is_initialized():
+        try:
+            dist.barrier()
+        except Exception:
+            pass
     return result
 
 
@@ -2327,7 +2893,16 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
                  distributed_config=None, health_monitor=None, enable_health_checks=True,
                  max_wall_clock_seconds=None, gpu_hourly_cost=None,
                  save_interrupt_on_oom=True, scheduler_total_steps=None, authorization_revalidator=None,
-                 checkpoint_backend="legacy", **kwargs):
+                 checkpoint_backend="legacy",
+                 session_budget_usd=None, project_budget_usd=None, project_budget_ledger=None,
+                 budget_margin_ratio=0.10, budget_margin_usd=0.05,
+                 grad_checkpoint_every_n_layers=1, grad_checkpoint_last_n_layers=0,
+                 auto_resume=False,
+                 persistent_backend=None, persistent_local_dir=None, persistent_s3_uri=None,
+                 persistent_s3_endpoint_url=None, persistent_s3_region=None,
+                 allow_resume_after_preventive_stop=False,
+                 preventive_stop_override_reference=None,
+                 **kwargs):
     """Low-level public text API.
 
     Accepts caller-supplied train/validation texts and cannot prove manifest
@@ -2360,6 +2935,19 @@ def train_native(config, tokenizer, train_texts, validation_texts, *, output_dir
         scheduler_total_steps=scheduler_total_steps,
         authorization_revalidator=authorization_revalidator,
         checkpoint_backend=checkpoint_backend,
+        session_budget_usd=session_budget_usd,
+        project_budget_usd=project_budget_usd,
+        project_budget_ledger=project_budget_ledger,
+        budget_margin_ratio=budget_margin_ratio,
+        budget_margin_usd=budget_margin_usd,
+        grad_checkpoint_every_n_layers=grad_checkpoint_every_n_layers,
+        grad_checkpoint_last_n_layers=grad_checkpoint_last_n_layers,
+        auto_resume=auto_resume,
+        persistent_backend=persistent_backend, persistent_local_dir=persistent_local_dir,
+        persistent_s3_uri=persistent_s3_uri, persistent_s3_endpoint_url=persistent_s3_endpoint_url,
+        persistent_s3_region=persistent_s3_region,
+        allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+        preventive_stop_override_reference=preventive_stop_override_reference,
         _corpus_verified=False,
     )
 

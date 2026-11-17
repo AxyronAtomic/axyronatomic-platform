@@ -2,7 +2,8 @@ ARG CUDA_BASE_IMAGE=nvidia/cuda:12.9.1-cudnn-devel-ubuntu24.04
 FROM ${CUDA_BASE_IMAGE}
 
 ARG GIT_SHA=unknown
-ARG TORCH_VERSION=2.14.1
+# Keep aligned with requirements-gpu.txt and verify against target driver/CUDA/NCCL on GPU.ai before use.
+ARG TORCH_VERSION=2.11.0+cu128
 ARG TORCH_CUDA_VERSION=12.8
 
 LABEL org.opencontainers.image.title="axyron-atomic-native-training"

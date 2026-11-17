@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .distributed_train import DistributedConfig, environment_summary
 from .execution_gate import evaluate_training_gate
+from .preventive_stop import authorize_training_start
 from .source_authorization import operation_gate_status
 from .tokenizer_cli import _iter_split_rows
 from .launch import build_profile, run_preflight, launch_plan
@@ -85,12 +87,38 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-grad-checkpointing", action="store_true")
     parser.add_argument("--no-health-checks", action="store_true")
     parser.add_argument("--resume", default=None)
+    parser.add_argument("--checkpoint-backend", choices=("legacy", "dcp"), default="legacy",
+                        help="Checkpoint backend: legacy rank0 full-state or DCP sharded distributed checkpoints (required for TP/PP and for FSDP sharded save/load paths)")
     parser.add_argument("--max-wall-clock-seconds", type=float, default=None)
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
     parser.add_argument("--authorization-reference", default=None,
                         help="Owner authorization record required for non-smoke profiles")
     parser.add_argument("--budget-approved-usd", type=float, default=None,
                         help="Maximum approved compute budget for this run")
+    parser.add_argument("--session-budget-usd", type=float, default=None,
+                        help="Preventive per-session budget cap (stops and saves checkpoint before exceeding)")
+    parser.add_argument("--project-budget-usd", type=float, default=None,
+                        help="Preventive cumulative project budget cap")
+    parser.add_argument("--project-budget-ledger", default=None,
+                        help="Path to JSONL project budget ledger (for cumulative tracking)")
+    parser.add_argument("--budget-margin-ratio", type=float, default=0.10)
+    parser.add_argument("--budget-margin-usd", type=float, default=0.05)
+    parser.add_argument("--persistent-backend", choices=("none","local","s3"), default=None,
+                        help="Durable checkpoint mirror backend (no provisioning/spend performed)")
+    parser.add_argument("--persistent-local-dir", default=None)
+    parser.add_argument("--persistent-s3-uri", default=None)
+    parser.add_argument("--persistent-s3-endpoint-url", default=None)
+    parser.add_argument("--persistent-s3-region", default=None)
+    parser.add_argument("--auto-resume", action="store_true",
+                        help="Auto-discover and resume from latest valid checkpoint in out-dir")
+    parser.add_argument("--allow-resume-after-preventive-stop", action="store_true",
+                        help="Explicitly allow starting after a recorded preventive stop; requires --preventive-stop-override-reference")
+    parser.add_argument("--preventive-stop-override-reference", default=None,
+                        help="Non-generic operator reference recorded when acknowledging a preventive-stop override")
+    parser.add_argument("--grad-checkpoint-every-n-layers", type=int, default=1)
+    parser.add_argument("--grad-checkpoint-last-n-layers", type=int, default=0)
+    parser.add_argument("--fsdp-mixed-precision", choices=("auto","none","bf16","fp16","fp32"), default=None)
+    parser.add_argument("--fsdp-sharding-strategy", choices=("full_shard","shard_grad_op","no_shard"), default=None)
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--streaming", dest="streaming", action="store_true", default=True,
@@ -101,7 +129,50 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None):
-    args = _parser().parse_args(argv)
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.allow_resume_after_preventive_stop and not args.preventive_stop_override_reference:
+        parser.error("--allow-resume-after-preventive-stop requires --preventive-stop-override-reference")
+    if args.preventive_stop_override_reference and not args.allow_resume_after_preventive_stop:
+        parser.error("--preventive-stop-override-reference is only valid with --allow-resume-after-preventive-stop")
+    if args.resume and args.auto_resume:
+        parser.error("--resume and --auto-resume are mutually exclusive")
+    for name in ("session_budget_usd", "project_budget_usd",
+                 "budget_margin_ratio", "budget_margin_usd"):
+        value = getattr(args, name)
+        if value is not None and (not math.isfinite(value) or value < 0):
+            parser.error(f"--{name.replace('_', '-')} must be a finite non-negative number")
+    if args.gpu_hourly_cost is not None and (
+            not math.isfinite(args.gpu_hourly_cost) or args.gpu_hourly_cost < 0):
+        parser.error("--gpu-hourly-cost must be a finite non-negative number")
+    if args.max_wall_clock_seconds is not None and (
+            not math.isfinite(args.max_wall_clock_seconds) or args.max_wall_clock_seconds <= 0):
+        parser.error("--max-wall-clock-seconds must be a finite positive number")
+    # A preventive stop blocks work before any profile build, preflight,
+    # authorization lookup or corpora hashing happens. Distributed ranks still
+    # defer to the collective guard after the process group exists so a
+    # single-rank filesystem view cannot terminate its peers.
+    early_rank = int(os.environ.get("RANK", "0") or 0)
+    preventive_override = None
+    if int(os.environ.get("WORLD_SIZE", "1") or 1) <= 1:
+        try:
+            preventive_override = authorize_training_start(
+                args.out_dir,
+                allow_resume_after_preventive_stop=args.allow_resume_after_preventive_stop,
+                override_reference=args.preventive_stop_override_reference,
+                rank=early_rank,
+                context="train_cli",
+                record_override=False,
+            )
+        except RuntimeError as exc:
+            raise SystemExit(str(exc)) from exc
+    if preventive_override and early_rank == 0:
+        print(json.dumps({
+            "event": "preventive_stop_override_requested",
+            "reference": preventive_override.get("reference"),
+            "prior_stop_source": preventive_override.get("prior_stop_source"),
+            "prior_stop_reason": preventive_override.get("prior_stop_reason"),
+        }))
     overrides = {
         key: value for key, value in {
             "steps": args.steps, "batch_size": args.batch_size,
@@ -124,6 +195,10 @@ def main(argv=None):
         overrides["grad_checkpointing"] = True
     if args.no_grad_checkpointing:
         overrides["grad_checkpointing"] = False
+    if args.grad_checkpoint_every_n_layers != 1:
+        overrides["grad_checkpoint_every_n_layers"] = args.grad_checkpoint_every_n_layers
+    if args.grad_checkpoint_last_n_layers != 0:
+        overrides["grad_checkpoint_last_n_layers"] = args.grad_checkpoint_last_n_layers
     profile = build_profile(args.profile, **overrides)
     if profile.name == "smoke_test":
         raise SystemExit("smoke_training_prohibited: no smoke, demo or reduced model may be trained")
@@ -136,13 +211,33 @@ def main(argv=None):
         world_size=profile.world_size,
     )
 
-    strategy = args.strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
-        "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
+    declared = str(getattr(profile, "distributed_strategy", "") or "")
+    complex_planning = any(token in declared for token in ("multi_node", "tensor_parallel", "pipeline_parallel"))
+    if args.strategy is None:
+        if complex_planning:
+            raise SystemExit(
+                "distributed_strategy_not_runtime_validated:"
+                f"{declared}: planning strategy requires explicit --strategy and hardware/runtime validation; "
+                "composed multi-node/tensor/pipeline execution is not end-to-end validated"
+            )
+        if "deepspeed" in declared:
+            raise SystemExit(
+                "distributed_strategy_not_runtime_validated:"
+                f"{declared}: requires explicit --strategy zero with DeepSpeed runtime validation"
+            )
+        strategy = "ddp" if "ddp" in declared else ("fsdp" if "fsdp" in declared else "none")
+    else:
+        strategy = args.strategy
     if strategy == "zero":
         # Trainer integration is experimental and requires DeepSpeed installed at runtime.
         from .distributed_train import _deepspeed_available
         if not _deepspeed_available():
             raise SystemExit("deepspeed_zero_runtime_unavailable: install deepspeed or use --strategy ddp|fsdp")
+    if complex_planning and "zero3" in declared and strategy == "fsdp":
+        # Plain FSDP wrapping/full-gather checkpoint paths are not equivalent to validated ZeRO-3 sharded 30B execution.
+        raise SystemExit(
+            "distributed_strategy_runtime_mismatch:profile_declares_zero3_but_strategy_fsdp_not_validated_as_zero3_sharded_runtime"
+        )
 
     report = run_preflight(
         profile, manifest_path=args.manifest, tokenizer_path=args.tokenizer,
@@ -212,13 +307,31 @@ def main(argv=None):
         except Exception as exc:
             raise SystemExit(f"training_worker_grant_revalidation_unavailable:{type(exc).__name__}:{exc}") from exc
     enabled = strategy != "none" and args.world_size > 1
-    dconfig = DistributedConfig(
+    dconfig_kwargs = dict(
         enabled=enabled, strategy=strategy, backend=args.backend,
         data_parallel_size=max(1, args.world_size),
     )
+    if args.fsdp_mixed_precision is not None:
+        dconfig_kwargs["fsdp_mixed_precision"] = args.fsdp_mixed_precision
+    if args.fsdp_sharding_strategy is not None:
+        dconfig_kwargs["fsdp_sharding_strategy"] = args.fsdp_sharding_strategy
+    dconfig = DistributedConfig(**dconfig_kwargs)
     real_run = True
     rank = int(os.environ.get("RANK", "0") or 0)
     started_at = _utc_now()
+    resume_path = args.resume
+    if args.auto_resume and not resume_path:
+        # discover latest valid checkpoint in output dir
+        from .torch_train import discover_latest_checkpoint
+        try:
+            found = discover_latest_checkpoint(args.out_dir)
+            if found:
+                resume_path = found
+                if rank == 0:
+                    print(json.dumps({"event":"auto_resume_discovered","path":found}))
+        except Exception as exc:
+            if rank == 0:
+                print(json.dumps({"event":"auto_resume_discovery_failed","error":f"{type(exc).__name__}:{exc}"}))
     lock_path = None
     repository_root = str(Path(__file__).resolve().parents[3])
     try:
@@ -235,7 +348,7 @@ def main(argv=None):
                 steps=profile.steps, batch_size=profile.batch_size,
                 learning_rate=profile.learning_rate, eval_interval=profile.eval_interval,
                 eval_batches=profile.eval_batches, checkpoint_interval=profile.checkpoint_interval,
-                resume=args.resume, warmup_steps=profile.warmup_steps,
+                resume=resume_path, warmup_steps=profile.warmup_steps,
                 scheduler_type="cosine", grad_accum_steps=profile.grad_accum_steps,
                 precision=profile.precision, grad_checkpointing=profile.grad_checkpointing,
                 attention_backend=profile.attention_backend,
@@ -245,6 +358,20 @@ def main(argv=None):
                 gpu_hourly_cost=args.gpu_hourly_cost,
                 scheduler_total_steps=args.scheduler_total_steps,
                 authorization_revalidator=authorization_revalidator,
+                checkpoint_backend=args.checkpoint_backend,
+                session_budget_usd=args.session_budget_usd,
+                project_budget_usd=args.project_budget_usd,
+                project_budget_ledger=args.project_budget_ledger,
+                budget_margin_ratio=args.budget_margin_ratio,
+                budget_margin_usd=args.budget_margin_usd,
+                auto_resume=args.auto_resume,
+                persistent_backend=args.persistent_backend,
+                persistent_local_dir=args.persistent_local_dir,
+                persistent_s3_uri=args.persistent_s3_uri,
+                persistent_s3_endpoint_url=args.persistent_s3_endpoint_url,
+                persistent_s3_region=args.persistent_s3_region,
+                allow_resume_after_preventive_stop=args.allow_resume_after_preventive_stop,
+                preventive_stop_override_reference=args.preventive_stop_override_reference,
             )
         except Exception as exc:
             if real_run and rank == 0:

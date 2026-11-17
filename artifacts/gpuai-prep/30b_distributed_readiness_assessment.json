@@ -1,0 +1,36 @@
+{
+  "status": "PARTIAL_CODE_READY_NOT_HW_VALIDATED",
+  "checks": {
+    "fsdp_full_shard_wrapping": true,
+    "fsdp_no_rank0_full_gather_distributed": true,
+    "fsdp_distributed_requires_dcp_save": true,
+    "dcp_collective_sharded_save_path": true,
+    "dcp_manifest_hash_verification": true,
+    "dcp_resume_topology_checks": true,
+    "train_cli_30b_fsdp_full_shard_dcp_planning_path": true,
+    "attention_backend_selection": true
+  },
+  "implemented_in_code": [
+    "fsdp_full_shard_wrapping",
+    "fsdp_no_rank0_full_gather_distributed",
+    "fsdp_distributed_requires_dcp_save",
+    "dcp_collective_sharded_save_path",
+    "dcp_manifest_hash_verification",
+    "dcp_resume_topology_checks",
+    "train_cli_30b_fsdp_full_shard_dcp_planning_path",
+    "attention_backend_selection"
+  ],
+  "verified_local_cpu_gloo_evidence": [
+    "DCP minimal/manifest/s2-s4 tests pass in venv (local evidence run)",
+    "distributed DDP+DCP smoke tests exist/pass historically per repo artifacts",
+    "rank snapshot/schema/restore tests present"
+  ],
+  "not_verified_hardware": [
+    "CUDA multi-GPU FSDP FULL_SHARD runtime on 30B architecture",
+    "NCCL collectives, BF16 kernels, OOM/throughput under real sharding",
+    "DCP save/load/resume/interrupt/recovery at ~391-447 GiB scale",
+    "multi-node (if required) and cross-host budget/state consistency",
+    "actual attention memory behavior (materialized vs efficient/flash) at ctx 8192"
+  ],
+  "gate_position": "30B remains fail-closed for real launch without explicit validated strategy and hardware/runtime evidence; FSDP FULL_SHARD + DCP is the intended sharded path in code but NOT validated on target GPU.ai hardware."
+}

@@ -377,6 +377,70 @@ def _write_latest_verified(publish_dir: str, generation_id: str, manifest: dict[
             pass
     return target
 
+def prune_dcp_generations(publish_dir: str, *, keep_last_complete: int = 2) -> dict[str, Any]:
+    """Retention/cleanup for published DCP generations (local cooperative).
+
+    Safety rules (fail-safe):
+    - Never delete the latest verified complete generation.
+    - Never delete the previous complete recoverable generation (i.e. keep at least 2 complete).
+    - Only delete generations that are NOT in the protected set and are older than the kept window.
+      Incomplete/unverified generations may be removed if clearly not referenced as latest verified.
+    - Uses publish-store lock (local-process only; not a distributed lock).
+    """
+    pub = os.path.abspath(publish_dir)
+    if keep_last_complete < 2:
+        keep_last_complete = 2
+    report = {"ok": True, "deleted": [], "kept": [], "skipped": [], "reason": None}
+    if not os.path.isdir(pub):
+        report["skipped"].append("publish_dir_missing")
+        return report
+    with _publish_store_lock(pub, exclusive=True):
+        complete = list_complete_dcp_generations(pub)
+        latest = complete[-1] if complete else None
+        protected = set()
+        if latest is not None:
+            protected.add(latest["generation_id"])
+        if len(complete) >= 2:
+            protected.add(complete[-2]["generation_id"])
+        # also protect what latest_verified.json points to, if valid
+        lv_path = os.path.join(pub, LATEST_MANIFEST_NAME)
+        try:
+            if os.path.isfile(lv_path):
+                with open(lv_path, "r", encoding="utf-8") as f:
+                    lv = json.load(f)
+                gid = (lv or {}).get("generation_id")
+                if isinstance(gid, str):
+                    ok, _, _ = _generation_is_complete(pub, gid)
+                    if ok:
+                        protected.add(gid)
+        except Exception:
+            pass
+        # keep newest N complete in addition (window) but never drop protected
+        keep_window = set(g["generation_id"] for g in complete[-keep_last_complete:])
+        protected |= keep_window
+        for name in sorted(os.listdir(pub)):
+            full = os.path.join(pub, name)
+            if name in (LATEST_MANIFEST_NAME, ".dcp_store.lock"):
+                continue
+            if not os.path.isdir(full):
+                continue
+            # never touch staging/publish temp dirs here; caller manages lifecycle
+            if name.startswith(".dcp-staging-") or name.startswith(".dcp-publish-"):
+                report["skipped"].append(name)
+                continue
+            if name in protected:
+                report["kept"].append(name)
+                continue
+            # safe to delete older non-protected generation directory
+            try:
+                shutil.rmtree(full)
+                report["deleted"].append(name)
+            except Exception as e:
+                report["ok"] = False
+                report["skipped"].append(f"{name}:{type(e).__name__}")
+    return report
+
+
 def write_dcp_staging_experimental(
     *,
     root_dir: str,

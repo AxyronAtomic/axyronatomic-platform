@@ -12,6 +12,7 @@ pre-flight mode until acceptance evidence exists.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import os
 import shutil
@@ -172,6 +173,34 @@ def _tokenizer_vocab_size(tokenizer_path: str | None) -> int | None:
     return len(ByteBPETokenizer.load(tokenizer_path))
 
 
+def _tokenizer_sidecar_status(tokenizer_path: str, vocab_size: int) -> tuple[str, str, dict | None]:
+    sidecar_path = Path(str(tokenizer_path) + ".manifest.json")
+    if not sidecar_path.is_file():
+        return ("NOT_VERIFIABLE", f"tokenizer sidecar missing: {sidecar_path}", None)
+    try:
+        payload = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return ("FAIL", f"tokenizer sidecar unreadable: {type(exc).__name__}", None)
+    if not isinstance(payload, dict) or payload.get("format") != "axyron-tokenizer-build-v1":
+        return ("FAIL", "tokenizer sidecar format invalid", None)
+    blockers = []
+    try:
+        digest = hashlib.sha256(Path(tokenizer_path).read_bytes()).hexdigest()
+    except OSError as exc:
+        return ("FAIL", f"tokenizer unreadable: {type(exc).__name__}", payload)
+    if payload.get("tokenizer_sha256") != digest:
+        blockers.append("tokenizer_sidecar_sha256_mismatch")
+    if payload.get("vocab_size") != vocab_size:
+        blockers.append("tokenizer_sidecar_vocab_mismatch")
+    if payload.get("train_only") is not True:
+        blockers.append("tokenizer_sidecar_not_train_only")
+    if payload.get("validation_used") is not False or payload.get("test_used") is not False:
+        blockers.append("tokenizer_sidecar_used_non_train_split")
+    if blockers:
+        return ("FAIL", ",".join(blockers), payload)
+    return ("PASS", "tokenizer sidecar hash, vocab and train-only provenance verified", payload)
+
+
 def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                   tokenizer_path: str | None = None,
                   checkpoint_dir: str | None = None,
@@ -244,9 +273,16 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
     else:
         add("precision_backend", "PASS", "fp32 runs on CPU or GPU")
 
-    if profile.distributed_strategy == "zero" or profile.distributed_strategy.startswith("deepspeed"):
+    ds = str(getattr(profile, "distributed_strategy", "") or "")
+    if ds == "zero" or ds.startswith("deepspeed"):
         add("deepspeed", "FAIL",
             "DeepSpeed config generation exists, but trainer integration is NOT_IMPLEMENTED; use ddp/fsdp")
+    elif "zero3" in ds or "multi_node" in ds or "tensor_parallel" in ds or "pipeline_parallel" in ds:
+        add("distributed_runtime_validation", "NOT_VERIFIABLE",
+            f"planning strategy {ds!r} is not validated end-to-end on CUDA/NCCL multi-GPU/multi-node hardware; "
+            "FSDP full-state gather checkpoint paths are not 30B-scalable and ZeRO/TP/PP combinations require explicit hardware evidence")
+        if deepspeed_available:
+            add("deepspeed", "NOT_VERIFIABLE", "DeepSpeed present but runtime path not validated for this profile")
     elif deepspeed_available:
         add("deepspeed", "NOT_VERIFIABLE", "DeepSpeed present but not used by the native trainer")
     if profile.world_size > 1:
@@ -351,6 +387,40 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         )
         add("tokenizer", tokenizer_status, tokenizer_detail)
 
+    if tokenizer_path and supplied_vocab is not None:
+        provenance_status, provenance_detail, sidecar = _tokenizer_sidecar_status(
+            str(tokenizer_path), supplied_vocab
+        )
+        if provenance_status == "NOT_VERIFIABLE" and provider == "gpuai":
+            provenance_status = "BLOCKED"
+            provenance_detail += "; GPU.ai requires the sidecar artifact"
+        add("tokenizer_provenance", provenance_status, provenance_detail)
+        if provenance_status == "PASS" and sidecar and manifest_path:
+            try:
+                if is_compact_manifest(manifest_path):
+                    current_manifest = load_compact_manifest(manifest_path)
+                    current_hash = current_manifest.get("manifest_sha256")
+                    current_train = current_manifest.get("splits", {}).get("train", {}).get("sha256")
+                else:
+                    current_manifest = load_manifest(manifest_path)
+                    current_hash = verify_manifest(current_manifest)
+                    current_train = None
+            except (OSError, ValueError) as exc:
+                add("tokenizer_manifest_lineage", "NOT_VERIFIABLE",
+                    f"cannot compare tokenizer provenance: {type(exc).__name__}")
+            else:
+                historical_hash = sidecar.get("manifest_sha256")
+                historical_train = sidecar.get("train_split_sha256")
+                train_mismatch = current_train is not None and historical_train != current_train
+                if historical_hash != current_hash or train_mismatch:
+                    add("tokenizer_manifest_lineage", "NOT_VERIFIABLE",
+                        "tokenizer was built against historical manifest/train split "
+                        f"({historical_hash}/{historical_train}); current manifest/train split "
+                        f"({current_hash}/{current_train}); do not rebuild without authorization")
+                else:
+                    add("tokenizer_manifest_lineage", "PASS",
+                        "tokenizer sidecar matches current manifest and train split")
+
     estimate = estimate_preset_resources(
         profile.preset_name, gpu_count=max(1, profile.world_size),
         gpu_memory_gib=gpu_memory_gib, micro_batch_size=profile.batch_size,
@@ -434,9 +504,45 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
                         strategy: str | None = None, gpu_hourly_cost: float | None = None,
                         max_wall_clock_seconds: float | None = None,
                         authorization_reference: str | None = None,
-                        budget_approved_usd: float | None = None) -> list[str]:
-    strategy = strategy or ("ddp" if "ddp" in profile.distributed_strategy else (
-        "fsdp" if "fsdp" in profile.distributed_strategy else "none"))
+                        budget_approved_usd: float | None = None,
+                        allow_unvalidated_planning: bool | None = None,
+                        checkpoint_backend: str = "legacy",
+                        session_budget_usd: float | None = None,
+                        project_budget_usd: float | None = None,
+                        project_budget_ledger: str | None = None,
+                        auto_resume: bool = False,
+                        allow_resume_after_preventive_stop: bool = False,
+                        preventive_stop_override_reference: str | None = None,
+                        persistent_backend: str | None = None,
+                        persistent_local_dir: str | None = None,
+                        persistent_s3_uri: str | None = None) -> list[str]:
+    if resume and auto_resume:
+        raise ValueError("resume_and_auto_resume_are_mutually_exclusive")
+    declared = str(getattr(profile, "distributed_strategy", "") or "")
+    complex_planning = any(token in declared for token in ("multi_node", "tensor_parallel", "pipeline_parallel"))
+    planning_only = bool(getattr(profile, "locked", False)) if allow_unvalidated_planning is None else bool(allow_unvalidated_planning)
+    if strategy is None:
+        if complex_planning and not planning_only:
+            raise ValueError(
+                "distributed_strategy_not_runtime_validated:"
+                f"{declared}: pass explicit strategy only after hardware/runtime validation; "
+                "composed multi-node/tensor/pipeline execution is not end-to-end validated"
+            )
+        if "deepspeed" in declared and not planning_only:
+            raise ValueError(
+                "distributed_strategy_not_runtime_validated:"
+                f"{declared}: pass explicit strategy zero only after DeepSpeed runtime validation"
+            )
+        if "ddp" in declared and "fsdp" not in declared:
+            strategy = "ddp"
+        elif "fsdp" in declared:
+            strategy = "fsdp"
+        else:
+            strategy = "none"
+    if complex_planning and "zero3" in declared and strategy == "fsdp" and not planning_only:
+        raise ValueError(
+            "distributed_strategy_runtime_mismatch:profile_declares_zero3_but_strategy_fsdp_not_validated_as_zero3_sharded_runtime"
+        )
     module_args = [
         "python3", "-m", "atomic_native.train_cli",
         "--profile", profile.preset_name,
@@ -455,6 +561,7 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "--attention-backend", profile.attention_backend,
         "--strategy", strategy,
         "--device", "cuda",
+        "--checkpoint-backend", checkpoint_backend,
     ]
     if tokenizer_path:
         module_args += ["--tokenizer", tokenizer_path]
@@ -470,6 +577,30 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         module_args += ["--authorization-reference", authorization_reference]
     if budget_approved_usd is not None:
         module_args += ["--budget-approved-usd", str(budget_approved_usd)]
+    if session_budget_usd is not None:
+        module_args += ["--session-budget-usd", str(session_budget_usd)]
+    if project_budget_usd is not None:
+        module_args += ["--project-budget-usd", str(project_budget_usd)]
+    if project_budget_ledger:
+        module_args += ["--project-budget-ledger", project_budget_ledger]
+    if auto_resume:
+        module_args.append("--auto-resume")
+    if allow_resume_after_preventive_stop and not preventive_stop_override_reference:
+        raise ValueError("preventive_stop_override_reference_required")
+    if preventive_stop_override_reference and not allow_resume_after_preventive_stop:
+        raise ValueError("preventive_stop_override_reference_without_allow_flag")
+    if allow_resume_after_preventive_stop:
+        module_args += [
+            "--allow-resume-after-preventive-stop",
+            "--preventive-stop-override-reference",
+            str(preventive_stop_override_reference),
+        ]
+    if persistent_backend:
+        module_args += ["--persistent-backend", persistent_backend]
+    if persistent_local_dir:
+        module_args += ["--persistent-local-dir", persistent_local_dir]
+    if persistent_s3_uri:
+        module_args += ["--persistent-s3-uri", persistent_s3_uri]
     if profile.world_size > 1:
         return [
             "torchrun", f"--nproc_per_node={profile.world_size}",
@@ -493,13 +624,21 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
                 gpu_hourly_cost: float | None = None,
                 max_wall_clock_seconds: float | None = None,
                 authorization_reference: str | None = None,
-                budget_approved_usd: float | None = None) -> dict:
+                budget_approved_usd: float | None = None,
+                checkpoint_backend: str = "legacy",
+                allow_resume_after_preventive_stop: bool = False,
+                preventive_stop_override_reference: str | None = None) -> dict:
+    planning_only = bool(getattr(profile, "locked", False))
     command = build_train_command(
         profile, manifest_path=manifest_path, tokenizer_path=tokenizer_path,
         output_dir=output_dir, gpu_hourly_cost=gpu_hourly_cost,
         max_wall_clock_seconds=max_wall_clock_seconds,
         authorization_reference=authorization_reference,
         budget_approved_usd=budget_approved_usd,
+        allow_unvalidated_planning=planning_only,
+        checkpoint_backend=checkpoint_backend,
+        allow_resume_after_preventive_stop=allow_resume_after_preventive_stop,
+        preventive_stop_override_reference=preventive_stop_override_reference,
     )
     requirement = hardware_requirement(profile.preset_name)
     plan = {
@@ -515,6 +654,7 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
             "Provide credentials through environment variables or a secret store; never commit them.",
             "Mount persistent storage for checkpoints; verify SHA-256 after transfer.",
             "Stop/terminate rented infrastructure explicitly after checkpoints are verified.",
+            "Planning strategies containing zero3/tensor_parallel/pipeline_parallel/multi_node are not end-to-end validated for production scale; explicit strategy/launch requires hardware evidence.",
         ],
     }
     return plan

@@ -1,0 +1,11 @@
+Chunked full-suite execution (persistent evidence) - PYTHONPATH=training/native /tmp/venv-torch/bin/python -m pytest -q
+1-200: 200 passed, 9 warnings, 28 subtests passed in 84.63s (0:01:24) EXIT=0
+201-400: 200 passed, 647 subtests passed in 25.90s EXIT=0
+401-450: 50 passed, 10 subtests passed in 3.67s EXIT=0
+451-475: 25 passed in 49.74s EXIT=0
+476-490: 15 passed in 95.02s (0:01:35) EXIT=0
+491-500: 10 passed in 82.32s (0:01:22) EXIT=0
+501-600: 100 passed, 30 subtests passed in 53.39s EXIT=0
+601-744: 141 passed, 3 skipped, 212 subtests passed in 74.47s (0:01:14) EXIT=0
+TOTAL: 741 passed, 3 skipped, 927 subtests passed, 0 failed (744 collected). All chunks EXIT=0.
+Note: uninterrupted single-invocation runs stalled/hung after ~62% progress in this environment (logs pytest-model-native-full-*.log, run2/run3) despite process alive; chunked execution completed full coverage with per-chunk exit codes and logs.

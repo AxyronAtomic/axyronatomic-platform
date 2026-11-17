@@ -1,0 +1,8 @@
+{
+  "authorized": false,
+  "blocked": true,
+  "name": "axyron_30b_target_v1",
+  "params": 29998454784,
+  "sha256": "93b28f8e4a82246cb985735ef381b6c7414f9701d3cf49499454b63661a42dcd",
+  "strategy_planning": "fsdp_zero3_multi_gpu_multi_node"
+}

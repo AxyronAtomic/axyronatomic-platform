@@ -80,7 +80,10 @@ class PreflightGateTests(unittest.TestCase):
         with mock.patch.object(train_cli, "run_preflight", return_value=fake), \
              mock.patch.object(train_cli, "train_from_manifest") as training, \
              contextlib.redirect_stdout(io.StringIO()):
-            with self.assertRaisesRegex(SystemExit, "locked_250b"):
+            with self.assertRaisesRegex(
+                SystemExit,
+                "locked_250b|distributed_strategy_not_runtime_validated",
+            ):
                 train_cli.main([
                     "--profile", "250B", "--manifest", "m.json",
                     "--tokenizer", "t.json", "--steps", "1", "--device", "cuda",

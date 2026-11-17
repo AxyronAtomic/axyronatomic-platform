@@ -33,6 +33,16 @@ class GpuDependencyValidationTests(unittest.TestCase):
         self.assertEqual(arg.group(1), pin.group(1))
         self.assertIn("torch.__version__.startswith('${TORCH_VERSION}')", self.dockerfile)
 
+    def test_gpu_lock_file_matches_requirements_pin_and_cuda_index(self):
+        with open(os.path.join(ROOT, "scripts/gpuai_prep/requirements-gpu.lock.txt"), "r", encoding="utf-8") as handle:
+            lock = handle.read()
+        requirement_pin = re.search(r"^torch==([^\s]+)$", self.requirements, re.MULTILINE)
+        lock_pin = re.search(r"^torch==([^\s]+)$", lock, re.MULTILINE)
+        self.assertIsNotNone(requirement_pin)
+        self.assertIsNotNone(lock_pin)
+        self.assertEqual(lock_pin.group(1), requirement_pin.group(1))
+        self.assertIn("https://download.pytorch.org/whl/cu128", lock)
+
     def test_cuda_dependent_checks_are_explicitly_not_verifiable_without_gpu(self):
         report = detect_hardware()
         self.assertIn("torch_version", report)

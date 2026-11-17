@@ -1,9 +1,5 @@
-/home/korzadi/axyronatomic-platform/scripts/ops/generate-backup-manifest.py:46: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
-  'mtime_utc': datetime.datetime.utcfromtimestamp(st.st_mtime).strftime('%Y-%m-%dT%H:%M:%SZ'),
-/home/korzadi/axyronatomic-platform/scripts/ops/generate-backup-manifest.py:52: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
-  'generated_at_utc': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ'),
 {
-  "generated_at_utc": "2026-11-16T14:47:19Z",
+  "generated_at_utc": "2026-11-16T14:56:31Z",
   "label": "domain-critical-subset",
   "classification": "persistent-critical",
   "base": "/home/korzadi/axyronatomic-platform",

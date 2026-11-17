@@ -327,6 +327,12 @@ def run(config_path: Path, output_dir: Path, *, execute: bool,
 
     # Fail closed before importing the trainer or creating any output artifacts.
     _require_training_authorization(config, confirm_training_window)
+    # The programmatic path must enforce the same prohibition as main(): the
+    # legacy fixture runner has no preflight gate, training-execution gate or
+    # budget controller, so it may never execute even with an authorized config.
+    raise RuntimeError(
+        "legacy_fixture_training_disabled: no experimental or preliminary model runs are permitted"
+    )
 
     if device == "cuda":
         try:
