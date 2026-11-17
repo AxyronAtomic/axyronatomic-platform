@@ -666,8 +666,23 @@ export class AuthorizationService {
     return this.store.transaction((tx) => tx.listDecisions(limit));
   }
 
-  async verifyDecisionChain(limit = 1000): Promise<{ valid: boolean; checked: number; brokenAt: string | null }> {
-    const records = await this.listDecisions(limit);
+  async verifyDecisionChain(batchSize = 1000): Promise<{ valid: boolean; checked: number; brokenAt: string | null }> {
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 1000) {
+      throw new AuthorizationError("invalid_request");
+    }
+    // Read every page inside one transaction so concurrent appends cannot shift
+    // offsets and produce a false chain failure or an incomplete verification.
+    const records = await this.store.transaction(async (tx) => {
+      const all: AuthorizationDecisionRecord[] = [];
+      let offset = 0;
+      while (true) {
+        const page = await tx.listDecisions(batchSize, offset);
+        all.push(...page);
+        if (page.length < batchSize) break;
+        offset += page.length;
+      }
+      return all;
+    });
     const byPrevious = new Map<string | null, AuthorizationDecisionRecord>();
     for (const record of records) {
       if (byPrevious.has(record.previousHash)) {
