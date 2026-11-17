@@ -30,20 +30,6 @@ async function createAuthTokenPg(userId: string, kind: "email_verify" | "passwor
   await pg().query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [randomUUID(), userId, kind, hashToken(token), new Date(now.getTime()+ttlMs), now]);
   return token;
 }
-function consumeAuthTokenSqlite(token: string, kind: "email_verify" | "password_reset") {
-  const now = new Date();
-  const row = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(token)), eq(authTokens.kind, kind), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
-  if (!row) return null;
-  state.db.update(authTokens).set({ usedAt: now }).where(eq(authTokens.id, row.id)).run();
-  return row;
-}
-async function consumeAuthTokenPg(token: string, kind: "email_verify" | "password_reset") {
-  return tx(async (cx) => {
-    const now = new Date();
-    const r = await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind=$3 AND expires_at>$1 AND used_at IS NULL RETURNING *`, [now, hashToken(token), kind]);
-    return r.rows[0] || null;
-  });
-}
 
 auth.post("/register", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
@@ -102,20 +88,30 @@ auth.post("/verify-email", async (c) => {
   const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   if (isPg()) {
-    const rec = await consumeAuthTokenPg(parsed.data.token, "email_verify");
-    if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-    const now = new Date();
-    await tx(async (cx) => {
-      await cx.query(`UPDATE users SET email_verified_at=$1, updated_at=$1 WHERE id=$2`, [now, rec.user_id]);
+    const verified = await tx(async (cx) => {
+      const now = new Date();
+      const rec = (await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind='email_verify' AND expires_at>$1 AND used_at IS NULL RETURNING user_id`, [now, hashToken(parsed.data.token)])).rows[0];
+      if (!rec) return false;
+      const updated = await cx.query(`UPDATE users SET email_verified_at=$1, updated_at=$1 WHERE id=$2 RETURNING id`, [now, rec.user_id]);
+      if (updated.rowCount !== 1) throw new Error("auth_token_user_missing");
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.email_verified','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
+      return true;
     });
+    if (!verified) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
     return c.json({ ok: true });
   }
-  const rec = consumeAuthTokenSqlite(parsed.data.token, "email_verify");
-  if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-  const now = new Date();
-  state.db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, rec.userId)).run();
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.email_verified", targetType: "user", targetId: rec.userId, createdAt: now }).run();
+  const verified = state.sqlite.transaction(() => {
+    const now = new Date();
+    const rec = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(parsed.data.token)), eq(authTokens.kind, "email_verify"), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
+    if (!rec) return false;
+    const consumed = state.db.update(authTokens).set({ usedAt: now }).where(and(eq(authTokens.id, rec.id), isNull(authTokens.usedAt))).run();
+    if (Number((consumed as any)?.changes ?? 0) !== 1) return false;
+    const updated = state.db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, rec.userId)).run();
+    if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.email_verified", targetType: "user", targetId: rec.userId, createdAt: now }).run();
+    return true;
+  }).immediate();
+  if (!verified) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
   return c.json({ ok: true });
 });
 
@@ -159,12 +155,19 @@ auth.post("/password-reset/confirm", async (c) => {
     if (!ok) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
     return c.json({ ok: true });
   }
-  const rec = consumeAuthTokenSqlite(parsed.data.token, "password_reset");
-  if (!rec) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
-  const now = new Date();
-  state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
-  state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
+  const reset = state.sqlite.transaction(() => {
+    const now = new Date();
+    const rec = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(parsed.data.token)), eq(authTokens.kind, "password_reset"), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
+    if (!rec) return false;
+    const consumed = state.db.update(authTokens).set({ usedAt: now }).where(and(eq(authTokens.id, rec.id), isNull(authTokens.usedAt))).run();
+    if (Number((consumed as any)?.changes ?? 0) !== 1) return false;
+    const updated = state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
+    if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
+    state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
+    return true;
+  }).immediate();
+  if (!reset) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
   return c.json({ ok: true });
 });
 
