@@ -11,6 +11,10 @@ import type {
 
 type Row = Record<string, unknown>;
 
+function assertLimit(limit: number): void {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+}
+
 function toMs(date: Date | null | undefined): number | null {
   if (date === null || date === undefined) return null;
   const n = Date.prototype.getTime.call(date);
@@ -145,6 +149,7 @@ export function createPostgresAeeOrchestrationOps(db: PgQueryable): AeeOrchestra
       return r.rows[0] ? objectiveRow(r.rows[0] as Row) : null;
     },
     async listObjectives(limit = 100) {
+      assertLimit(limit);
       const r = await db.query("SELECT * FROM aee_objectives ORDER BY updated_at_ms DESC, id DESC LIMIT $1", [limit]);
       return (r.rows as Row[]).map(objectiveRow);
     },
@@ -166,6 +171,7 @@ export function createPostgresAeeOrchestrationOps(db: PgQueryable): AeeOrchestra
       return r.rows[0] ? taskRow(r.rows[0] as Row) : null;
     },
     async listTasks(objectiveId, limit = 500) {
+      assertLimit(limit);
       const r = await db.query("SELECT * FROM aee_objective_tasks WHERE objective_id=$1 ORDER BY created_at_ms ASC, id ASC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(taskRow);
     },
@@ -199,10 +205,12 @@ export function createPostgresAeeOrchestrationOps(db: PgQueryable): AeeOrchestra
         ]);
     },
     async listEvents(objectiveId, limit = 200) {
+      assertLimit(limit);
       const r = await db.query("SELECT * FROM aee_objective_events WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(eventRow);
     },
     async listDecisions(objectiveId, limit = 200) {
+      assertLimit(limit);
       const r = await db.query("SELECT * FROM aee_objective_decisions WHERE objective_id=$1 ORDER BY created_at_ms DESC, id DESC LIMIT $2", [objectiveId, limit]);
       return (r.rows as Row[]).map(decisionRow);
     },
