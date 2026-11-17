@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
-import { auditLog, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
+import { auditLog, creditLedger, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
@@ -331,9 +331,44 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
   const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const now = new Date();
-  await ledger().addLedger({ userId: parsed.data.userId, type: "adjust_admin", source: "admin", amount: parsed.data.amount, refType: "admin_adjustment", refId: randomUUID(), meta: { reason: parsed.data.reason, actor: c.get("user").id } } as any);
-  if (isPg()) await pg().query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'credits.adjusted','user',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, parsed.data.userId, JSON.stringify(parsed.data), now]);
-  else state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted", targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
+  const adjustmentId = randomUUID();
+  const idempotencyKey = `admin-adjust:${adjustmentId}`;
+  const metadata = { reason: parsed.data.reason, actor: c.get("user").id };
+  if (isPg()) {
+    await tx(async (cx) => {
+      const target = await cx.query(`SELECT id FROM users WHERE id=$1 FOR UPDATE`, [parsed.data.userId]);
+      if (target.rowCount !== 1) throw new Error("user_not_found");
+      await cx.query(
+        `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at)
+         VALUES($1,$2,'adjust_admin','admin',$3,'admin_adjustment',$4,$5,$6::jsonb,$7)`,
+        [adjustmentId, parsed.data.userId, parsed.data.amount, adjustmentId, idempotencyKey, JSON.stringify(metadata), now],
+      );
+      const balance = await cx.query(
+        `SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1`,
+        [parsed.data.userId],
+      );
+      const balanceValue = Number(balance.rows[0]?.balance ?? 0);
+      if (!Number.isSafeInteger(balanceValue) || balanceValue < 0) throw new Error("ledger_balance_invariant_failed");
+      await cx.query(`UPDATE credit_ledger SET balance_after=$1 WHERE id=$2`, [balanceValue, adjustmentId]);
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'credits.adjusted','user',$3,$4::jsonb,$5)`,
+        [randomUUID(), c.get("user").id, parsed.data.userId, JSON.stringify(parsed.data), now],
+      );
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      state.db.insert(creditLedger).values({
+        id: adjustmentId, userId: parsed.data.userId, type: "adjust_admin", source: "admin",
+        amount: parsed.data.amount, refType: "admin_adjustment", refId: adjustmentId,
+        idempotencyKey, metaJson: JSON.stringify(metadata), createdAt: now,
+      }).run();
+      state.db.insert(auditLog).values({
+        id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted",
+        targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now,
+      }).run();
+    }).immediate();
+  }
   return c.json({ ok: true });
 });
 
