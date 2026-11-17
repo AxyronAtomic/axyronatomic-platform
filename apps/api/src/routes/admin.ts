@@ -56,9 +56,16 @@ export async function attachQvaPayProviderInvoice(invoiceId: string, providerInv
     const current = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
     return current?.provider === "qvapay" && current.status === "pending" &&
       current.providerInvoiceId === providerInvoiceId ? "already_attached" as const : "conflict" as const;
-  } catch {
-    // A unique-index violation means this provider UUID is already bound elsewhere.
-    return "conflict" as const;
+  } catch (error: any) {
+    // Only a uniqueness conflict is an expected reconciliation outcome.
+    // Database/network failures must propagate so operators can distinguish them.
+    const code = String(error?.code ?? error?.cause?.code ?? "");
+    const message = String(error?.message ?? error?.cause?.message ?? "").toLowerCase();
+    if (code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE" ||
+        (code === "SQLITE_CONSTRAINT" && message.includes("unique"))) {
+      return "conflict" as const;
+    }
+    throw error;
   }
 }
 
