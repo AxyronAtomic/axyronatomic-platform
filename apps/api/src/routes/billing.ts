@@ -97,7 +97,7 @@ billing.post("/credits/purchase-intent", async (c) => {
         );
       });
     } else {
-      state.db.transaction(() => {
+      state.sqlite.transaction(() => {
         state.db.insert(invoices).values({
           id: localId, userId, kind: "credits", amountCents, currency: "USD",
           status: "pending", provider: "qvapay", idempotencyKey, metaJson: initialMeta, createdAt: now,
