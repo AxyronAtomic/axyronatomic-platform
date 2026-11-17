@@ -274,6 +274,7 @@ interface SqlConnection {
   all<T = Row>(sql: string, params?: Params): Promise<T[]>;
   get<T = Row>(sql: string, params?: Params): Promise<T | undefined>;
   run(sql: string, params?: Params): Promise<{ changes: number }>;
+  lockGovernanceWrites(): Promise<void>;
 }
 
 function sqliteConnection(db: Database.Database): SqlConnection {
@@ -281,6 +282,7 @@ function sqliteConnection(db: Database.Database): SqlConnection {
     all: async <T = Row>(sql: string, params: Params = []) => db.prepare(sql).all(...params) as T[],
     get: async <T = Row>(sql: string, params: Params = []) => db.prepare(sql).get(...params) as T | undefined,
     run: async (sql: string, params: Params = []) => ({ changes: db.prepare(sql).run(...params).changes }),
+    lockGovernanceWrites: async () => {},
   };
 }
 
@@ -296,6 +298,11 @@ function postgresConnection(source: pg.Pool | pg.PoolClient): SqlConnection {
     run: async (sql: string, params: Params = []) => {
       const result = await source.query(postgresSql(sql), params);
       return { changes: result.rowCount ?? 0 };
+    },
+    // Transaction-scoped global lock serializes approval counts and audit-chain
+    // appends across all PostgreSQL clients, including caller-owned transactions.
+    lockGovernanceWrites: async () => {
+      await source.query("SELECT pg_advisory_xact_lock(1094795585, 1162102597)");
     },
   };
 }
@@ -389,6 +396,7 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       return row ? mapApproval(row) : null;
     },
     countApprovals: async (requestId, at) => {
+      await connection.lockGovernanceWrites();
       const row = await connection.get(
         "SELECT COUNT(*) AS count FROM aee_auth_approvals WHERE request_id=? AND decision='approve' AND expires_at_ms>?",
         [requestId, at.getTime()],
@@ -458,6 +466,7 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       );
     },
     getLastDecisionHash: async () => {
+      await connection.lockGovernanceWrites();
       const row = await connection.get("SELECT entry_hash FROM aee_auth_decisions ORDER BY created_at_ms DESC, id DESC LIMIT 1");
       return row ? text(row.entry_hash, "decision_hash") : null;
     },
