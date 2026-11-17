@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { auditLog, invoices, subscriptions, plans, addLedger } from "@axyron/db";
+import { auditLog, invoices, subscriptions, plans, creditLedger, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
@@ -61,7 +61,27 @@ webhooks.post("/qvapay", async (c) => {
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.correlation_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, remoteId }), new Date()]);
         return { ok: false, error: "invoice_correlation_mismatch" };
       }
-      if (inv.status === "paid") return { ok: true, idempotent: true };
+      if (inv.status === "paid") {
+        const paidMeta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json
+          : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
+        const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
+        if (expectedCredits > 0) {
+          const grant = (await cx.query(
+            "SELECT user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
+            [`qvapay:${providerInvoiceId}`],
+          )).rows[0];
+          const expectedType = inv.kind === "subscription" ? "grant_subscription" : "grant_purchase";
+          const expectedSource = inv.kind === "subscription" ? "subscription" : "purchase";
+          const expectedRefType = inv.kind === "subscription" ? "subscription" : "invoice";
+          if (!grant || String(grant.user_id) !== String(inv.user_id) || grant.type !== expectedType
+            || grant.source !== expectedSource || Number(grant.amount) !== expectedCredits
+            || grant.ref_type !== expectedRefType || (inv.kind === "credits" && String(grant.ref_id) !== String(inv.id))
+            || (inv.kind === "subscription" && !grant.ref_id)) {
+            return { ok: false, error: "paid_invoice_ledger_invariant_failed" };
+          }
+        }
+        return { ok: true, idempotent: true };
+      }
       if (status === "paid") {
         if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
         // Lock the account before subscription activation or credit grant. This
@@ -178,7 +198,24 @@ webhooks.post("/qvapay", async (c) => {
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
     return c.json({ ok: false, error: "invoice_correlation_mismatch" }, 409);
   }
-  if (inv.status === "paid") return c.json({ ok: true, idempotent: true });
+  if (inv.status === "paid") {
+    const paidMeta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
+    const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
+    if (expectedCredits > 0) {
+      const grant = state.db.select().from(creditLedger)
+        .where(eq(creditLedger.idempotencyKey, `qvapay:${providerInvoiceId}`)).get();
+      const expectedType = inv.kind === "subscription" ? "grant_subscription" : "grant_purchase";
+      const expectedSource = inv.kind === "subscription" ? "subscription" : "purchase";
+      const expectedRefType = inv.kind === "subscription" ? "subscription" : "invoice";
+      if (!grant || grant.userId !== inv.userId || grant.type !== expectedType
+        || grant.source !== expectedSource || grant.amount !== expectedCredits
+        || grant.refType !== expectedRefType || (inv.kind === "credits" && grant.refId !== inv.id)
+        || (inv.kind === "subscription" && !grant.refId)) {
+        return c.json({ ok: false, error: "paid_invoice_ledger_invariant_failed" }, 409);
+      }
+    }
+    return c.json({ ok: true, idempotent: true });
+  }
   if (status === "paid") {
     const paidAmount = Number(body.amount);
     const expectedAmountCents = Number(inv.amountCents);
