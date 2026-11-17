@@ -114,6 +114,9 @@ async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promis
 export async function addPostgresLedger(pool: Pool, input: PgLedgerInput): Promise<PgLedgerResult> {
   assertAmount(input.amount);
   if (input.type === "reserve" || input.type === "consume" || input.type === "release") throw new Error("use_postgres_reservation_lifecycle");
+  // Refunds must be tied to an original settled purchase and bounded cumulatively.
+  // No such workflow is exposed yet, so the generic ledger writer must not mint them.
+  if (input.type === "refund") throw new Error("use_validated_refund_workflow");
   return inTransaction(pool, async client => {
     await lockUser(client, input.userId);
     return addLedgerLocked(client, input);
