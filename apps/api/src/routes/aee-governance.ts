@@ -219,7 +219,11 @@ aeeGovernance.post("/consume", async (c) => {
 
 aeeGovernance.get("/decisions", async (c) => {
   try {
-    const limit = Math.max(1, Math.min(200, Number(c.req.query("limit") || 100)));
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
     const { authorization } = await services();
     const decisions = await authorization.listDecisions(limit);
     return c.json({ ok: true, decisions });
