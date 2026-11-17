@@ -678,7 +678,8 @@ export class AeeOrchestrator {
     const events = await resolve(this.store.listEvents(id, Math.min(500, limit * 5)));
     return events
       .filter((event) => event.kind === "worker.message")
-      .slice(-limit)
+      .slice(0, limit)
+      .reverse()
       .map((event) => this.messageFromEvent(event));
   }
 
