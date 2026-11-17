@@ -210,8 +210,22 @@ webhooks.post("/qvapay", async (c) => {
     }).immediate();
     if (idempotent) return c.json({ ok: true, idempotent: true });
   } else if (status === "cancelled") {
-    state.db.update(invoices).set({ status: "canceled" }).where(and(eq(invoices.id, inv.id), eq(invoices.status, "pending"))).run();
-    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date() }).run();
+    const cancellation = state.sqlite.transaction(() => {
+      const current = state.db.select().from(invoices).where(eq(invoices.id, inv.id)).get();
+      if (!current || current.providerInvoiceId !== providerInvoiceId || current.id !== remoteId) {
+        throw new Error("invoice_correlation_changed");
+      }
+      if (current.status !== "pending") return current.status;
+      const updated = state.db.update(invoices).set({ status: "canceled" })
+        .where(and(eq(invoices.id, current.id), eq(invoices.status, "pending"))).run();
+      if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("invoice_cancellation_state_conflict");
+      state.db.insert(auditLog).values({
+        id: randomUUID(), action: "webhook.qvapay.status", targetType: "invoice",
+        targetId: current.id, metaJson: JSON.stringify({ status, providerInvoiceId }), createdAt: new Date(),
+      }).run();
+      return "canceled";
+    }).immediate();
+    if (cancellation === "paid") return c.json({ ok: true, idempotent: true });
   }
   return c.json({ ok: true });
 });
