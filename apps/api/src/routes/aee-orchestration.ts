@@ -464,6 +464,7 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
   try {
     const objectiveId = c.req.param("id");
+    const orchestrator = await getOrchestrator(String(user.id));
     await consume({
       requestId: parsed.data.authorizationRequestId,
       actorId: String(user.id),
@@ -472,7 +473,6 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
       resource: { type: "aee_objective", id: objectiveId },
       payload: { objectiveId, maxCycles: parsed.data.maxCycles ?? 8 },
     });
-    const orchestrator = await getOrchestrator(String(user.id));
     await orchestrator.installWorkerCatalog();
     const result = await orchestrator.runObjective({ objectiveId, actorId: String(user.id), maxCycles: parsed.data.maxCycles });
     return c.json({
@@ -522,6 +522,7 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
   }).merge(authZ).strict().safeParse(body ?? {});
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
   try {
+    const orchestrator = await getOrchestrator(String(user.id));
     await consume({
       requestId: parsed.data.authorizationRequestId,
       actorId: String(user.id),
@@ -534,7 +535,6 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
         objectiveCount: parsed.data.objectiveIds?.length ?? null,
       },
     });
-    const orchestrator = await getOrchestrator(String(user.id));
     await orchestrator.installWorkerCatalog();
     const results = await orchestrator.runAutonomousCycles({
       actorId: String(user.id),
