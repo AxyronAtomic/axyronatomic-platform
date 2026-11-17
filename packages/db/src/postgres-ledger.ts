@@ -64,13 +64,15 @@ async function readBalance(client: PoolClient, userId: string): Promise<number> 
 async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promise<PgLedgerResult> {
   assertAmount(input.amount);
   if (input.idempotencyKey) {
-    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number }>(
-      "SELECT id, user_id, type, amount FROM credit_ledger WHERE idempotency_key = $1",
+    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number; ref_type: string | null; ref_id: string | null }>(
+      "SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
       [input.idempotencyKey],
     );
     const row = existing.rows[0];
     if (row) {
-      if (row.user_id !== input.userId || row.type !== input.type || Number(row.amount) !== input.amount) {
+      if (row.user_id !== input.userId || row.type !== input.type || row.source !== input.source
+        || Number(row.amount) !== input.amount || row.ref_type !== (input.refType ?? null)
+        || row.ref_id !== (input.refId ?? null)) {
         throw new Error("idempotency_key_conflict");
       }
       return { id: row.id, deduped: true, balance: await readBalance(client, input.userId) };
@@ -89,13 +91,15 @@ async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promis
   );
   if (result.rowCount !== 1) {
     if (!input.idempotencyKey) throw new Error("ledger_insert_conflict");
-    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number }>(
-      "SELECT id, user_id, type, amount FROM credit_ledger WHERE idempotency_key = $1",
+    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number; ref_type: string | null; ref_id: string | null }>(
+      "SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
       [input.idempotencyKey],
     );
     const row = existing.rows[0];
     if (!row) throw new Error("ledger_insert_conflict");
-    if (row.user_id !== input.userId || row.type !== input.type || Number(row.amount) !== input.amount) {
+    if (row.user_id !== input.userId || row.type !== input.type || row.source !== input.source
+      || Number(row.amount) !== input.amount || row.ref_type !== (input.refType ?? null)
+      || row.ref_id !== (input.refId ?? null)) {
       throw new Error("idempotency_key_conflict");
     }
     return { id: row.id, deduped: true, balance: await readBalance(client, input.userId) };
@@ -159,15 +163,19 @@ export async function settlePostgresReservation(
     const releasedAmount = reservedAmount - consumedAmount;
     const consumeKey = `consume:${refId}`;
     const releaseKey = `release:${refId}`;
-    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number; idempotency_key: string }>(
-      "SELECT id, user_id, type, amount, idempotency_key FROM credit_ledger WHERE idempotency_key = ANY($1::text[])",
+    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number; ref_type: string | null; ref_id: string | null; idempotency_key: string }>(
+      "SELECT id, user_id, type, source, amount, ref_type, ref_id, idempotency_key FROM credit_ledger WHERE idempotency_key = ANY($1::text[])",
       [[consumeKey, releaseKey]],
     );
     if (existing.rows.length) {
       const consumedRow = existing.rows.find(row => row.idempotency_key === consumeKey);
       const releasedRow = existing.rows.find(row => row.idempotency_key === releaseKey);
-      const matches = (!consumedAmount && !consumedRow || !!consumedRow && consumedRow.user_id === userId && consumedRow.type === "consume" && Number(consumedRow.amount) === consumedAmount)
-        && (!releasedAmount && !releasedRow || !!releasedRow && releasedRow.user_id === userId && releasedRow.type === "release" && Number(releasedRow.amount) === releasedAmount);
+      const matches = (!consumedAmount && !consumedRow || !!consumedRow && consumedRow.user_id === userId
+        && consumedRow.type === "consume" && consumedRow.source === "system"
+        && Number(consumedRow.amount) === consumedAmount && consumedRow.ref_type === "gpu_job" && consumedRow.ref_id === refId)
+        && (!releasedAmount && !releasedRow || !!releasedRow && releasedRow.user_id === userId
+        && releasedRow.type === "release" && releasedRow.source === "system"
+        && Number(releasedRow.amount) === releasedAmount && releasedRow.ref_type === "gpu_job" && releasedRow.ref_id === refId);
       if (!matches || existing.rows.length !== Number(consumedAmount > 0) + Number(releasedAmount > 0)) {
         throw new Error("reservation_settlement_conflict");
       }
@@ -201,13 +209,14 @@ export async function reservePostgresCredits(
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const idempotencyKey = `reserve:${refId}`;
-    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number }>(
-      "SELECT id, user_id, type, amount FROM credit_ledger WHERE idempotency_key = $1",
+    const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number; ref_type: string | null; ref_id: string | null }>(
+      "SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
       [idempotencyKey],
     );
     const row = existing.rows[0];
     if (row) {
-      if (row.user_id !== userId || row.type !== "reserve" || Number(row.amount) !== amount) {
+      if (row.user_id !== userId || row.type !== "reserve" || row.source !== "system"
+        || Number(row.amount) !== amount || row.ref_type !== "gpu_job" || row.ref_id !== refId) {
         throw new Error("idempotency_key_conflict");
       }
       return { id: row.id, deduped: true, balance: await readBalance(client, userId) };
