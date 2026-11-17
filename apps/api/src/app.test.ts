@@ -503,8 +503,11 @@ test("unverified accounts cannot log in and can request a verification resend wi
   const email = `unverified${Date.now()}@test.local`;
   const registration = await (await app.request("/api/auth/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123", acceptTerms: true }) })).json();
   const login = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password: "password123" }) });
-  assert.equal(login.status, 403);
-  assert.equal((await login.json()).error, "email_not_verified");
+  const missingLogin = await app.request("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: `missing${Date.now()}@test.local`, password: "password123" }) });
+  assert.equal(login.status, 401);
+  assert.equal(missingLogin.status, 401);
+  assert.deepEqual(await login.json(), await missingLogin.json());
+  assert.equal((await login.clone().json()).error, "invalid_credentials");
   const resend = await app.request("/api/auth/email-verification/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
   assert.equal(resend.status, 200);
   const resendBody = await resend.json();
