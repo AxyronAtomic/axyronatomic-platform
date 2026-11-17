@@ -431,9 +431,6 @@ export class CycleService {
     if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
       throw new CycleError("authorization_required");
     }
-    if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
-      throw new CycleError("authorization_required");
-    }
     const now = this.now();
     return this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
@@ -484,6 +481,9 @@ export class CycleService {
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const reason = requiredString(input.reason, "reason", 3, 500);
     const idempotencyKey = requiredString(input.idempotencyKey ?? this.nextId(), "idempotency_key", 8, 200);
+    if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
+      throw new CycleError("authorization_required");
+    }
     const now = this.now();
     return this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
