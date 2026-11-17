@@ -117,6 +117,16 @@ export async function cancelInferenceJob(ctx: Ctx, jobId: string, userId: string
     } catch {
       return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_unconfirmed" } };
     }
+    // A successful cancel() call only confirms that the request was sent.
+    // Keep the reservation until a subsequent provider poll confirms a terminal state.
+    const synced = await syncInferenceJob(ctx, jobId, userId);
+    const syncedJob = (synced.body as any).job;
+    if (synced.body.terminal && syncedJob?.status === "canceled") return synced;
+    if (synced.body.terminal) return synced;
+    return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_pending", job: syncedJob ?? job } };
+  }
+  if (job.error === "provider_submission_outcome_unknown" || job.error === "provider_submission_missing_reference") {
+    return { ok: false as const, status: 409, body: { ok: false, error: "provider_submission_outcome_unknown" } };
   }
   const r = releaseInference(ctx.db, userId, jobId, job.reservedCredits, "canceled", "user_canceled");
   return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), released: r } };
