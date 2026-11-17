@@ -309,16 +309,15 @@ aeeOrchestration.post("/supervise", requirePermission("admin:write"), async (c) 
   const parsed = authZ.strict().safeParse(body ?? {});
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
   try {
-    await consume({
-      requestId: parsed.data.authorizationRequestId,
+    const summary = await withAuthorizedMutation({
       actorId: String(user.id),
+      requestId: parsed.data.authorizationRequestId,
       nonce: parsed.data.authorizationNonce,
       action: "objective_supervise",
       resource: { type: "aee_orchestration", id: "supervisor" },
       payload: {},
+      run: (orchestrator) => orchestrator.supervise({ actorId: String(user.id) }),
     });
-    const orchestrator = await getOrchestrator(String(user.id));
-    const summary = await orchestrator.supervise({ actorId: String(user.id) });
     return c.json({ ok: true, summary });
   } catch (error) { return unavailable(c, error); }
 });
