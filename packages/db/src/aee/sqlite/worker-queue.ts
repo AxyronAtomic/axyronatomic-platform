@@ -318,7 +318,8 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       }
       const nowMs = validDate(now, "now");
       if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
-        || !Number.isSafeInteger(nowMs + leaseMs)) throw new Error("invalid_lease_ms");
+        || !Number.isSafeInteger(nowMs + leaseMs)
+        || nowMs + leaseMs > MAX_DATE_MS) throw new Error("invalid_lease_ms");
       return transaction(() => {
         const workerRow = sqlite.prepare("SELECT definition_json,status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
         if (!workerRow) throw new Error("worker_not_found");
