@@ -201,7 +201,7 @@ auth.post("/login", async (c) => {
     await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
     return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
   }
-  const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();
+  const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).limit(10).all();
   if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
   const user = state.db.select().from(users).where(eq(users.email, email)).get();
   const passwordMatches = verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
