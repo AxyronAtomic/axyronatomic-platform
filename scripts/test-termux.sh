@@ -68,7 +68,7 @@ echo
 echo "===== PostgreSQL integration tests ====="
 if [[ -n "${TEST_DATABASE_URL:-}${AXYRON_TEST_DATABASE_URL:-}" ]]; then
   echo "A PostgreSQL test URL is configured. The integration tests will use it; it MUST point to a disposable test database, never production."
-  run_stage "PostgreSQL integration tests" npm test --workspaces --if-present
+  run_stage "PostgreSQL integration tests" node --test --import tsx tests/integration/*.test.ts
 else
   echo "SKIPPED: No TEST_DATABASE_URL / AXYRON_TEST_DATABASE_URL configured."
   echo "PostgreSQL-specific integration cases are skipped by their test definitions."
