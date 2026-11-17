@@ -388,8 +388,11 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       const row = await connection.get("SELECT * FROM aee_auth_approvals WHERE request_id=? AND approver_id=?", [requestId, approverId]);
       return row ? mapApproval(row) : null;
     },
-    countApprovals: async (requestId) => {
-      const row = await connection.get("SELECT COUNT(*) AS count FROM aee_auth_approvals WHERE request_id=? AND decision='approve'", [requestId]);
+    countApprovals: async (requestId, at) => {
+      const row = await connection.get(
+        "SELECT COUNT(*) AS count FROM aee_auth_approvals WHERE request_id=? AND decision='approve' AND expires_at_ms>?",
+        [requestId, at.getTime()],
+      );
       return number(row?.count ?? 0, "approval_count");
     },
 
