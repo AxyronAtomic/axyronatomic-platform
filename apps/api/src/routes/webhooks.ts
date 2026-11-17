@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { auditLog, invoices, subscriptions, plans } from "@axyron/db";
+import { auditLog, invoices, subscriptions, plans, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
@@ -218,13 +218,15 @@ webhooks.post("/qvapay", async (c) => {
       }
       if (currentCredits > 0) {
         const isSubscription = current.kind === "subscription";
-        ledger().addLedger({
+        // Use the synchronous SQLite ledger implementation so the grant is
+        // completed before this transaction commits.
+        addLedger(state.db, {
           userId: current.userId, type: isSubscription ? "grant_subscription" : "grant_purchase",
           source: isSubscription ? "subscription" : "purchase", amount: currentCredits,
           refType: isSubscription ? "subscription" : "invoice",
-          refId: isSubscription ? currentSubscriptionId : current.id,
+          refId: isSubscription ? currentSubscriptionId! : current.id,
           idempotencyKey: `qvapay:${providerInvoiceId}`,
-        } as any);
+        });
       }
       state.db.insert(auditLog).values({
         id: randomUUID(), action: "webhook.qvapay.paid", targetType: "invoice",
