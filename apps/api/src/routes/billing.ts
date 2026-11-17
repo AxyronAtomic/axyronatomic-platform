@@ -33,7 +33,7 @@ billing.get("/invoices", async (c) => {
     const r = await pg().query(`SELECT * FROM invoices WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId]);
     return c.json({ ok: true, invoices: r.rows });
   }
-  return c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt)).all() });
+  return c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt), desc(invoices.id)).limit(200).all() });
 });
 
 billing.post("/credits/purchase-intent", async (c) => {
