@@ -142,6 +142,8 @@ auth.post("/password-reset/request", async (c) => {
     const token = makeToken();
     const now = new Date();
     await tx(async (cx) => {
+      const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [u.rows[0].id]);
+      if (lockedUser.rowCount !== 1) throw new Error("auth_token_user_missing");
       // Only the newest outstanding reset link remains usable for this account.
       await cx.query(
         `UPDATE auth_tokens SET used_at=$1
