@@ -171,7 +171,7 @@ export async function recoverInferenceJobs(
         else summary.pending += 1;
         continue;
       }
-      if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference") {
+      if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference" || row.error === "credit_reservation_outcome_unknown") {
         summary.pending += 1;
         continue;
       }
