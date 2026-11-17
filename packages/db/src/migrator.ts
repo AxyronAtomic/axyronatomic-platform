@@ -530,7 +530,6 @@ CREATE TABLE IF NOT EXISTS aee_worker_runtime_sequence (
 );
 INSERT OR IGNORE INTO aee_worker_runtime_sequence(id, fencing_token) VALUES ('global', 0);
 `) },
-  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },
   { id: "0020_aee_orchestration", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS aee_objectives (
   id TEXT PRIMARY KEY,
@@ -602,6 +601,7 @@ CREATE TABLE IF NOT EXISTS aee_objective_decisions (
 CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objective_decisions(objective_id, created_at_ms DESC, id DESC);
 `) },
 
+  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
