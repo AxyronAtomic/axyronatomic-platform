@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { auditLog, invoices, subscriptions, plans, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
-import { isPg, ledger, pg, tx } from "../lib/db.ts";
+import { isPg, pg, tx } from "../lib/db.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
 
 export const webhooks = new Hono();
