@@ -159,7 +159,18 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
       throw new Error("ledger_reservation_invariant_failed");
     }
     const amt = Math.max(0, Math.trunc(job.reservedCredits ?? reserved));
-    if (job.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
+    const assertReleaseLedger = () => {
+      if (amt === 0) return;
+      const release = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `release:${jobId}`)).get();
+      if (!release || release.userId !== userId || release.type !== "release" || release.source !== "system"
+        || release.amount !== amt || release.refType !== "gpu_job" || release.refId !== jobId) {
+        throw new Error("terminal_job_release_ledger_invariant_failed");
+      }
+    };
+    if (job.status === status) {
+      assertReleaseLedger();
+      return { released: amt, balance: readBalance(db, userId), deduped: true };
+    }
     if (job.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
     if (TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus) && job.status !== status) return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: `already_${job.status}` };
     assertTransition(job.status as InferenceJobStatus, status);
@@ -169,7 +180,7 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
     const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);
     if (!changes) {
       const after = getInferenceJob(db, jobId, userId);
-      if (after?.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
+      if (after?.status === status) { assertReleaseLedger(); return { released: amt, balance: readBalance(db, userId), deduped: true }; }
       if (after?.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
       throw new Error("job_state_conflict");
     }
