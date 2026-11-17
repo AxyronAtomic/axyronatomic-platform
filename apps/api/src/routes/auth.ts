@@ -6,6 +6,7 @@ import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
+import { trustedClientAddress } from "../middleware/rate-limit.ts";
 import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
@@ -191,7 +192,7 @@ auth.post("/login", async (c) => {
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
   const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const email = parsed.data.email; const ip = (c.req.header("x-forwarded-for") || "dev").slice(0, 128); const now = new Date(); const since = new Date(now.getTime() - 15 * 60_000);
+  const email = parsed.data.email; const ip = trustedClientAddress(c) ?? "unavailable"; const now = new Date(); const since = new Date(now.getTime() - 15 * 60_000);
   if (isPg()) {
     const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
     if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
