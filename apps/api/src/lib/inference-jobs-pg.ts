@@ -240,7 +240,10 @@ export async function recoverInferenceJobsPg(
         const job = await getJob(pool, row.id, row.user_id);
         if (!job) continue;
         await L.releaseInference(row.user_id, row.id, Number(job.reserved_credits), "failed", "recovery_no_provider_job");
-        summary.released += 1;
+        const recovered = await getJob(pool, row.id, row.user_id);
+        if (recovered?.status === "failed" || recovered?.status === "canceled") summary.released += 1;
+        else if (recovered?.status === "succeeded") summary.settled += 1;
+        else summary.pending += 1;
       }
     } catch (error) {
       summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
