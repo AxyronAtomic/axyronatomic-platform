@@ -225,6 +225,17 @@ async function createSubscriptionInvoice(
   try {
     if (isPg()) {
       await tx(async (cx) => {
+        // The same account-row lock is used by paid-webhook activation. This
+        // makes the no-active-subscription check atomic with invoice creation.
+        const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+        if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
+        if (!renewalSubscriptionId) {
+          const active = await cx.query(
+            "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
+            [userId],
+          );
+          if (active.rowCount) throw new Error("active_subscription_exists");
+        }
         await cx.query(
           `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
            VALUES($1,$2,'subscription',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
@@ -238,6 +249,11 @@ async function createSubscriptionInvoice(
       });
     } else {
       state.sqlite.transaction(() => {
+        if (!renewalSubscriptionId) {
+          const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
+            .find((item: any) => item.status === "active" || item.status === "past_due");
+          if (active) throw new Error("active_subscription_exists");
+        }
         state.db.insert(invoices).values({
           id: localId, userId, kind: "subscription", amountCents: priceCents, currency: "USD",
           status: "pending", provider: "qvapay", idempotencyKey,
