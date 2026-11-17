@@ -378,10 +378,22 @@ admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => 
   const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const id = c.req.param("id"); const now = new Date();
-  if (isPg()) await tx(async (cx) => {
-    await cx.query(`UPDATE users SET status=$1, updated_at=$2 WHERE id=$3`, [parsed.data.status, now, id]);
-    await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.status_changed','user',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
-  });
-  else { state.db.update(users).set({ status: parsed.data.status, updatedAt: now }).where(eq(users.id, id)).run(); state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "user.status_changed", targetType: "user", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run(); }
+  if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (isPg()) {
+    await tx(async (cx) => {
+      const updated = await cx.query(`UPDATE users SET status=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [parsed.data.status, now, id]);
+      if (updated.rowCount !== 1) throw new Error("user_not_found");
+      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.status_changed','user',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      const updated = state.db.update(users).set({ status: parsed.data.status, updatedAt: now }).where(eq(users.id, id)).run();
+      if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("user_not_found");
+      state.db.insert(auditLog).values({
+        id: randomUUID(), actorUserId: c.get("user").id, action: "user.status_changed",
+        targetType: "user", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now,
+      }).run();
+    }).immediate();
+  }
   return c.json({ ok: true });
 });
