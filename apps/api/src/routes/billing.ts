@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
 import { state } from "../lib/state.ts";
@@ -45,14 +45,100 @@ billing.post("/credits/purchase-intent", async (c) => {
   if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
   const amountCents = parsed.data.credits * unitPriceCents;
   if (!Number.isSafeInteger(amountCents) || amountCents > 10000000) return c.json({ ok: false, error: "purchase_amount_out_of_range" }, 400);
+
   const userId = c.get("user").id;
+  const suppliedKey = c.req.header("Idempotency-Key")?.trim();
+  if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
+    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  }
   const localId = randomUUID();
-  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
+  const idempotencyKey = `credits-intent:${userId}:${suppliedKey || localId}`;
+  const fingerprint = createHash("sha256")
+    .update(JSON.stringify({ credits: parsed.data.credits, amountCents, currency: "USD" }))
+    .digest("hex");
+
+  const findExisting = async () => isPg()
+    ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
+    : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
+  const formatExisting = (row: any) => {
+    const rawMeta = row.meta_json ?? row.metaJson;
+    const meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {};
+    return {
+      ok: true, invoiceId: String(row.id), provider: "qvapay",
+      providerStatus: meta.providerStatus ?? "pending_reconciliation",
+      providerInvoiceId: row.provider_invoice_id ?? row.providerInvoiceId ?? undefined,
+      paymentUrl: meta.paymentUrl ?? undefined,
+      credits: Number(meta.credits), amountCents: Number(row.amount_cents ?? row.amountCents),
+      currency: String(row.currency), idempotent: true,
+      message: "Existing purchase intent reused. Credits are granted only after verified webhook/payment confirmation.",
+    };
+  };
+
   const now = new Date();
+  const initialMeta = JSON.stringify({
+    credits: parsed.data.credits, fingerprint, providerStatus: "provider_request_not_started",
+    authMode: "not_checked", paymentUrl: null,
+  });
+
+  // Reserve the idempotency key before contacting the payment provider. A retry
+  // can therefore never create a second remote invoice for the same client key.
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        await cx.query(
+          `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
+           VALUES($1,$2,'credits',$3,'USD','pending','qvapay',$4,$5::jsonb,$6)`,
+          [localId, userId, amountCents, idempotencyKey, initialMeta, now],
+        );
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'invoice.created','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), userId, localId, JSON.stringify({ credits: parsed.data.credits, idempotencyKey }), now],
+        );
+      });
+    } else {
+      state.db.transaction(() => {
+        state.db.insert(invoices).values({
+          id: localId, userId, kind: "credits", amountCents, currency: "USD",
+          status: "pending", provider: "qvapay", idempotencyKey, metaJson: initialMeta, createdAt: now,
+        }).run();
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: userId, action: "invoice.created",
+          targetType: "invoice", targetId: localId,
+          metaJson: JSON.stringify({ credits: parsed.data.credits, idempotencyKey }), createdAt: now,
+        }).run();
+      }).immediate();
+    }
+  } catch (error: any) {
+    const code = String(error?.code ?? error?.cause?.code ?? "");
+    if (code !== "23505" && code !== "SQLITE_CONSTRAINT_UNIQUE" &&
+        !(code === "SQLITE_CONSTRAINT" && String(error?.message ?? "").toLowerCase().includes("unique"))) throw error;
+    const existing = await findExisting();
+    if (!existing) throw error;
+    const rawMeta = existing.meta_json ?? existing.metaJson;
+    const meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {};
+    if (meta.fingerprint !== fingerprint) {
+      return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+    }
+    return c.json(formatExisting(existing), 202);
+  }
+
+  const auth = qvaPayAuthFromEnv(process.env as Record<string, string | undefined>);
+  let providerStatus = "merchant_app_credentials_required";
   let providerInvoiceId: string | undefined;
   let paymentUrl: string | undefined;
-  let providerStatus = "pending_integration";
   if (canCreateMerchantInvoices(auth) && auth?.mode === "app") {
+    // Mark the external side effect as started before making the request. If the
+    // process dies mid-flight, retries reuse this local order; reconciliation
+    // can recover it by remote_id without issuing another createInvoice call.
+    providerStatus = "provider_request_started";
+    const startedMeta = JSON.stringify({
+      credits: parsed.data.credits, fingerprint, providerStatus,
+      authMode: auth.mode, paymentUrl: null,
+    });
+    if (isPg()) await pg().query("UPDATE invoices SET meta_json=$1::jsonb WHERE id=$2", [startedMeta, localId]);
+    else state.db.update(invoices).set({ metaJson: startedMeta }).where(eq(invoices.id, localId)).run();
+
     try {
       const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
       const res = await client.createInvoiceV2({
@@ -65,25 +151,33 @@ billing.post("/credits/purchase-intent", async (c) => {
         const d = res.data || {};
         providerInvoiceId = d.transaction_uuid ? String(d.transaction_uuid) : undefined;
         paymentUrl = d.url ? String(d.url) : undefined;
-        providerStatus = providerInvoiceId ? "pending_payment" : "pending_integration";
+        providerStatus = providerInvoiceId ? "pending_payment" : "provider_response_missing_uuid";
       } else providerStatus = `provider_error_${res.status}`;
-    } catch { providerStatus = "provider_error"; }
-  } else {
-    providerStatus = "merchant_app_credentials_required";
+    } catch {
+      providerStatus = "provider_error_ambiguous";
+    }
   }
-  const meta = JSON.stringify({ credits: parsed.data.credits, providerStatus, authMode: auth?.mode || "none" });
+
+  const finalMeta = JSON.stringify({
+    credits: parsed.data.credits, fingerprint, providerStatus,
+    authMode: auth?.mode || "none", paymentUrl: paymentUrl ?? null,
+  });
   if (isPg()) {
-    await tx(async (cx) => {
-      await cx.query(`INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,provider_invoice_id,idempotency_key,meta_json,created_at) VALUES($1,$2,'credits',$3,$4,'pending','qvapay',$5,$6,$7::jsonb,$8)`,
-        [localId, userId, amountCents, "USD", providerInvoiceId ?? null, `intent:${localId}`, meta, now]);
-      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice.created','invoice',$3,$4::jsonb,$5)`,
-        [randomUUID(), userId, localId, JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), now]);
-    });
+    await pg().query(
+      `UPDATE invoices SET provider_invoice_id=$1,meta_json=$2::jsonb WHERE id=$3 AND provider_invoice_id IS NULL`,
+      [providerInvoiceId ?? null, finalMeta, localId],
+    );
   } else {
-    state.db.insert(invoices).values({ id: localId, userId, kind: "credits", amountCents, currency: "USD", status: "pending", provider: "qvapay", providerInvoiceId, idempotencyKey: `intent:${localId}`, metaJson: meta, createdAt: now }).run();
-    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "invoice.created", targetType: "invoice", targetId: localId, metaJson: JSON.stringify({ providerStatus, hasUrl: !!paymentUrl }), createdAt: now }).run();
+    state.db.update(invoices).set({ providerInvoiceId, metaJson: finalMeta })
+      .where(and(eq(invoices.id, localId), isNull(invoices.providerInvoiceId))).run();
   }
-  return c.json({ ok: true, invoiceId: localId, provider: "qvapay", providerStatus, providerInvoiceId, paymentUrl, credits: parsed.data.credits, amountCents, currency: "USD", message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret." }, 202);
+
+  return c.json({
+    ok: true, invoiceId: localId, provider: "qvapay", providerStatus,
+    providerInvoiceId, paymentUrl, credits: parsed.data.credits,
+    amountCents, currency: "USD", idempotent: false,
+    message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret.",
+  }, 202);
 });
 
 
