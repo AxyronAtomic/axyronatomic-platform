@@ -372,7 +372,23 @@ export async function releasePostgresInference(
     await assertJobReservation(client, job, userId, jobId, reserved);
     const reservedAmount = Number(job.reserved_credits ?? reserved);
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
-    if (job.status === status) return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
+    if (job.status === status) {
+      if (reservedAmount > 0) {
+        const priorRelease = await client.query<{
+          user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number;
+          ref_type: string | null; ref_id: string | null;
+        }>(
+          "SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
+          [`release:${jobId}`],
+        );
+        const row = priorRelease.rows[0];
+        if (!row || row.user_id !== userId || row.type !== "release" || row.source !== "system"
+          || Number(row.amount) !== reservedAmount || row.ref_type !== "gpu_job" || row.ref_id !== jobId) {
+          throw new Error("terminal_job_release_ledger_invariant_failed");
+        }
+      }
+      return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
+    }
     if (job.status === "succeeded") return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: "already_succeeded" };
     if (TERMINAL_JOB_STATUSES.has(job.status)) return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: `already_${job.status}` };
     assertJobTransition(job.status, status);
