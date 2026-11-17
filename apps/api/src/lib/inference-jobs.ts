@@ -1,6 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference, users } from "@axyron/db";
+import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
 import type { AppDb } from "@axyron/db";
 
