@@ -40,9 +40,11 @@ test("development auth tokens require explicit opt-in and are never exposed in p
   assert.equal(shouldExposeDevAuthTokens({ EXPOSE_DEV_AUTH_TOKENS: "true" }), false);
 });
 
-test("health", async () => {
+test("health reports the active runtime environment instead of a hard-coded development status", async () => {
   const res = await app.request("/api/health");
   assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.status, "test");
 });
 
 test("inference status is honest (no real provider configured)", async () => {
@@ -57,6 +59,8 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.equal(body.model.training, "not_trained");
   assert.equal(body.model.pretrainedBase, null);
   assert.equal(body.model.lineage, "independent");
+  assert.match(body.message, /authorized provider endpoint\/adapter/);
+  assert.doesNotMatch(body.message, /OnlineGPU|Colab|OnlineGPU/i);
 });
 
 test("register/login/me flow", async () => {
