@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
 import type { AppDb } from "@axyron/db";
@@ -120,4 +120,52 @@ export async function cancelInferenceJob(ctx: Ctx, jobId: string, userId: string
   }
   const r = releaseInference(ctx.db, userId, jobId, job.reservedCredits, "canceled", "user_canceled");
   return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), released: r } };
+}
+
+
+export interface SqliteRecoverySummary {
+  scanned: number;
+  settled: number;
+  released: number;
+  pending: number;
+  errors: Array<{ jobId: string; error: string }>;
+}
+
+/**
+ * Recovers stale SQLite inference jobs without guessing provider outcomes.
+ * Jobs with ambiguous submission outcomes stay reserved for manual reconciliation.
+ */
+export async function recoverInferenceJobs(
+  ctx: Ctx,
+  opts: { olderThanMinutes?: number; limit?: number } = {},
+): Promise<SqliteRecoverySummary> {
+  const minutes = Math.min(Math.max(Math.trunc(opts.olderThanMinutes ?? 30), 1), 60 * 24 * 7);
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 50), 1), 500);
+  const cutoff = new Date(Date.now() - minutes * 60_000);
+  const rows = ctx.db.select().from(gpuJobs)
+    .where(and(inArray(gpuJobs.status, ["reserved", "queued", "running"]), lt(gpuJobs.updatedAt, cutoff)))
+    .orderBy(gpuJobs.updatedAt).limit(limit).all();
+  const summary: SqliteRecoverySummary = { scanned: rows.length, settled: 0, released: 0, pending: 0, errors: [] };
+  for (const row of rows) {
+    try {
+      if (row.providerJobId) {
+        const result = await syncInferenceJob(ctx, row.id, row.userId);
+        const body = result.body as { terminal?: boolean; released?: unknown; settled?: unknown };
+        if (body.terminal) {
+          if (body.released) summary.released += 1;
+          else summary.settled += 1;
+        } else summary.pending += 1;
+        continue;
+      }
+      if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference") {
+        summary.pending += 1;
+        continue;
+      }
+      releaseInference(ctx.db, row.userId, row.id, row.reservedCredits, "failed", "recovery_no_provider_job");
+      summary.released += 1;
+    } catch (error) {
+      summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return summary;
 }
