@@ -369,11 +369,11 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
     });
   } else {
     state.sqlite.transaction(() => {
-      state.db.insert(creditLedger).values({
-        id: adjustmentId, userId: parsed.data.userId, type: "adjust_admin", source: "admin",
+      addLedger(state.db, {
+        userId: parsed.data.userId, type: "adjust_admin", source: "admin",
         amount: parsed.data.amount, refType: "admin_adjustment", refId: adjustmentId,
-        idempotencyKey, metaJson: JSON.stringify(metadata), createdAt: now,
-      }).run();
+        idempotencyKey, meta: metadata,
+      });
       state.db.insert(auditLog).values({
         id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted",
         targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now,
