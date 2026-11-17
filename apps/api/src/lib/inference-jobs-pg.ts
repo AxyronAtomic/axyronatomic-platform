@@ -160,7 +160,14 @@ export async function cancelInferenceJobPg(pool: pg.Pool, orchestrator: Inferenc
   }
   if (job.provider_job_id) {
     const adapter = orchestrator.getAdapter(job.provider ?? undefined);
-    try { await adapter?.cancel?.(job.provider_job_id); } catch { /* provider cancel is best effort; ledger state is authoritative */ }
+    if (!adapter?.cancel) {
+      return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_unconfirmed" } };
+    }
+    try {
+      await adapter.cancel(job.provider_job_id);
+    } catch {
+      return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_unconfirmed" } };
+    }
   }
   try {
     const released = await L.releaseInference(userId, jobId, Number(job.reserved_credits), "canceled", "user_canceled");
