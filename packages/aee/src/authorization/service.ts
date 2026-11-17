@@ -408,7 +408,7 @@ export class AuthorizationService {
           return resultFrom(updated!);
         }
 
-        const approvals = await tx.countApprovals(requestId);
+        const approvals = await tx.countApprovals(requestId, now);
         if (approvals < request.approvalsRequired) {
           await tx.updateAuthorizationRequest(request.id, {
             approvalsReceived: approvals,
