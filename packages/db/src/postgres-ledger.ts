@@ -278,6 +278,24 @@ async function lockJob(client: PoolClient, jobId: string, userId: string): Promi
   return job;
 }
 
+async function assertJobReservation(client: PoolClient, job: PgJobRow, userId: string, jobId: string, requestedReserved: number) {
+  const reservation = await client.query<{
+    user_id: string; type: PgLedgerType; source: PgLedgerSource;
+    amount: string | number; ref_type: string | null; ref_id: string | null;
+  }>(
+    "SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1 FOR UPDATE",
+    [`reserve:${jobId}`],
+  );
+  const row = reservation.rows[0];
+  const jobReserved = Number(job.reserved_credits);
+  if (!row || row.user_id !== userId || row.type !== "reserve" || row.source !== "system"
+    || row.ref_type !== "gpu_job" || row.ref_id !== jobId
+    || !Number.isSafeInteger(jobReserved) || Number(row.amount) !== jobReserved
+    || requestedReserved !== jobReserved) {
+    throw new Error("ledger_reservation_invariant_failed");
+  }
+}
+
 /** Settles an inference job exactly once, after a confirmed real provider result. */
 export async function settlePostgresInference(
   pool: Pool,
@@ -292,6 +310,7 @@ export async function settlePostgresInference(
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const job = await lockJob(client, jobId, userId);
+    await assertJobReservation(client, job, userId, jobId, reserved);
     const reservedAmount = Number(job.reserved_credits ?? reserved);
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
     if (job.status === "succeeded") {
@@ -350,6 +369,7 @@ export async function releasePostgresInference(
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const job = await lockJob(client, jobId, userId);
+    await assertJobReservation(client, job, userId, jobId, reserved);
     const reservedAmount = Number(job.reserved_credits ?? reserved);
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
     if (job.status === status) return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
