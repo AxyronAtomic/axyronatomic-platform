@@ -194,7 +194,7 @@ test("cycle transitions are idempotent by step key and reject invalid transition
 test("cycle creation idempotency rejects changed budgets and timeout before authorization", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
-  const input = { actorId: admin, idempotencyKey: "cycle-create-payload-01", maxSteps: 10, maxCost: 20, timeoutMs: 60_000 };
+  const input = { actorId: admin, idempotencyKey: "cycle-create-payload-01", maxSteps: 10, maxCost: 20, timeoutMs: 60_000, authorizationRequestId: "auth-cycle-create-payload", authorizationNonce: "nonce-cycle-create-payload" };
   const first = await service.create(input);
   const retry = await service.create(input);
   assert.equal(retry.id, first.id);
