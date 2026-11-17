@@ -673,6 +673,10 @@ export class AuthorizationService {
     // Read every page inside one transaction so concurrent appends cannot shift
     // offsets and produce a false chain failure or an incomplete verification.
     const records = await this.store.transaction(async (tx) => {
+      // Acquire the same transaction-scoped lock used by decision-chain appends.
+      // PostgreSQL READ COMMITTED takes a fresh snapshot per page query, so the
+      // lock is required to prevent concurrent appends shifting OFFSET pages.
+      await tx.getLastDecisionHash();
       const all: AuthorizationDecisionRecord[] = [];
       let offset = 0;
       while (true) {
