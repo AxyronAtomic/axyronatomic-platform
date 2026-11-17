@@ -19,6 +19,7 @@ try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 const { app } = await import("./app.ts");
 const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
 const { hasPermission } = await import("./middleware/auth.ts");
+const { attachQvaPayProviderInvoice } = await import("./routes/admin.ts");
 const { state } = await import("./lib/state.ts");
 const { addLedger, getBalance, invoices, auditLog, plans, subscriptions, users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
@@ -414,6 +415,30 @@ test("unverified accounts cannot log in and can request a verification resend wi
   assert.equal(loginAfter.status, 200);
 });
 
+
+test("QvaPay provider reference recovery is atomic and rejects cross-invoice reuse", async () => {
+  const u = await regLogin("providerrecovery");
+  const firstId = randomUUID();
+  const secondId = randomUUID();
+  const providerId = `recovered-${randomUUID()}`;
+  for (const id of [firstId, secondId]) {
+    state.db.insert(invoices).values({
+      id, userId: u.userId, kind: "credits", amountCents: 1000, currency: "USD",
+      status: "pending", provider: "qvapay", providerInvoiceId: null,
+      idempotencyKey: `provider-recovery:${id}`, metaJson: JSON.stringify({ credits: 10 }), createdAt: new Date(),
+    }).run();
+  }
+
+  assert.equal(await attachQvaPayProviderInvoice(firstId, providerId), "attached");
+  assert.equal(await attachQvaPayProviderInvoice(firstId, providerId), "already_attached");
+  assert.equal(await attachQvaPayProviderInvoice(secondId, providerId), "conflict");
+  assert.equal(await attachQvaPayProviderInvoice(firstId, `different-${providerId}`), "conflict");
+
+  const first = state.db.select().from(invoices).where(eq(invoices.id, firstId)).get();
+  const second = state.db.select().from(invoices).where(eq(invoices.id, secondId)).get();
+  assert.equal(first?.providerInvoiceId, providerId);
+  assert.equal(second?.providerInvoiceId, null);
+});
 
 test("QvaPay reconciliation is admin-only and fails closed without app credentials", async () => {
   const u = await regLogin("reconcile");
