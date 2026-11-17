@@ -83,10 +83,18 @@ chat.post("/conversations/:id/messages", async (c) => {
   } else {
     state.db.insert(gpuJobs).values({ id: jobId, userId, status: "reserved", provider: quote.provider, estimatedCostCredits: estimated, reservedCredits: estimated, requestJson, createdAt: now, updatedAt: now }).run();
   }
-  try { await L.reserveCredits(userId, estimated, jobId); } catch {
-    if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2`, [new Date(), jobId]);
-    else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
-    return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
+  try { await L.reserveCredits(userId, estimated, jobId); } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (reason === "insufficient_credits") {
+      if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
+      else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
+    }
+    // A storage/connection error can occur after the reservation transaction committed.
+    // Keep the job non-terminal: reconciliation must inspect the ledger before releasing anything.
+    if (isPg()) await pg().query(`UPDATE gpu_jobs SET error='credit_reservation_outcome_unknown', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
+    else state.db.update(gpuJobs).set({ error: "credit_reservation_outcome_unknown", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    return c.json({ ok: false, error: "credit_reservation_outcome_unknown", inference: "pending_reconciliation", jobId, traceId: prepared.traceId, layers: layerMeta }, 503);
   }
 
   // Persist only after validation and reservation succeed; rejected attempts must not create orphan history.
