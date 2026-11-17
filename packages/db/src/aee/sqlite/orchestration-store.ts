@@ -11,6 +11,10 @@ import type {
 
 type Row = Record<string, unknown>;
 
+function assertLimit(limit: number): void {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+}
+
 function toMs(date: Date | null | undefined): number | null {
   if (date === null || date === undefined) return null;
   let n = Number.NaN;
@@ -188,6 +192,7 @@ export function createSqliteAeeOrchestrationStore(sqlite: Database.Database): Ae
     },
 
     listObjectives(limit = 100) {
+      assertLimit(limit);
       const rows = sqlite.prepare("SELECT * FROM aee_objectives ORDER BY updated_at_ms DESC, id DESC LIMIT ?")
         .all(limit) as Row[];
       return rows.map(objectiveRow);
@@ -215,6 +220,7 @@ export function createSqliteAeeOrchestrationStore(sqlite: Database.Database): Ae
     },
 
     listTasks(objectiveId, limit = 500) {
+      assertLimit(limit);
       const rows = sqlite.prepare(`SELECT * FROM aee_objective_tasks WHERE objective_id=?
         ORDER BY created_at_ms ASC, id ASC LIMIT ?`).all(objectiveId, limit) as Row[];
       return rows.map(taskRow);
@@ -257,12 +263,14 @@ export function createSqliteAeeOrchestrationStore(sqlite: Database.Database): Ae
     },
 
     listEvents(objectiveId, limit = 200) {
+      assertLimit(limit);
       const rows = sqlite.prepare(`SELECT * FROM aee_objective_events WHERE objective_id=?
         ORDER BY created_at_ms DESC, id DESC LIMIT ?`).all(objectiveId, limit) as Row[];
       return rows.map(eventRow);
     },
 
     listDecisions(objectiveId, limit = 200) {
+      assertLimit(limit);
       const rows = sqlite.prepare(`SELECT * FROM aee_objective_decisions WHERE objective_id=?
         ORDER BY created_at_ms DESC, id DESC LIMIT ?`).all(objectiveId, limit) as Row[];
       return rows.map(decisionRow);
