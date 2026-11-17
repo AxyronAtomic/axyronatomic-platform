@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
@@ -13,6 +13,8 @@ import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
+// Equalize password-hash work for unknown accounts to reduce login enumeration timing.
+const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(32).toString("hex"));
 export function shouldExposeDevAuthTokens(env: Record<string, string | undefined> = process.env) {
   return (env.APP_ENV === "development" || env.APP_ENV === "test") && env.EXPOSE_DEV_AUTH_TOKENS === "true";
 }
@@ -181,11 +183,11 @@ auth.post("/login", async (c) => {
     const fails = await pg().query(`SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10`, [email, since]);
     if ((fails.rowCount ?? 0) >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
     const u = (await pg().query(`SELECT * FROM users WHERE email=$1 LIMIT 1`, [email])).rows[0];
-    const credentialsOk = !!u && verifyPassword(parsed.data.password, u.password_hash) && u.status === "active";
+    const passwordMatches = verifyPassword(parsed.data.password, u?.password_hash ?? DUMMY_PASSWORD_HASH);
+    const credentialsOk = !!u && passwordMatches && u.status === "active";
     const ok = credentialsOk && !!u.email_verified_at;
     await pg().query(`INSERT INTO login_attempts(id,email,ip,ok,created_at) VALUES($1,$2,$3,$4,$5)`, [randomUUID(), email, ip, ok, now]);
-    if (!credentialsOk || !u) return c.json({ ok: false, error: "invalid_credentials" }, 401);
-    if (!u.email_verified_at) return c.json({ ok: false, error: "email_not_verified" }, 403);
+    if (!ok) return c.json({ ok: false, error: "invalid_credentials" }, 401);
     const token = makeToken(); const sessionId = randomUUID();
     await pg().query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`, [sessionId, u.id, hashToken(token), new Date(now.getTime() + 7*86400_000), now]);
     return c.json({ ok: true, token, user: { id: u.id, email: u.email, role: u.role } });
@@ -193,11 +195,11 @@ auth.post("/login", async (c) => {
   const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since))).all();
   if (fails.length >= 10) return c.json({ ok: false, error: "rate_limited" }, 429);
   const user = state.db.select().from(users).where(eq(users.email, email)).get();
-  const credentialsOk = !!user && verifyPassword(parsed.data.password, user.passwordHash) && user.status === "active";
+  const passwordMatches = verifyPassword(parsed.data.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const credentialsOk = !!user && passwordMatches && user.status === "active";
   const ok = credentialsOk && !!user.emailVerifiedAt;
   state.db.insert(loginAttempts).values({ id: randomUUID(), email, ip, ok, createdAt: now }).run();
-  if (!credentialsOk || !user) return c.json({ ok: false, error: "invalid_credentials" }, 401);
-  if (!user.emailVerifiedAt) return c.json({ ok: false, error: "email_not_verified" }, 403);
+  if (!ok) return c.json({ ok: false, error: "invalid_credentials" }, 401);
   const token = makeToken(); const sessionId = randomUUID();
   state.db.insert(sessions).values({ id: sessionId, userId: user.id, tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 7 * 86400_000), createdAt: now }).run();
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
