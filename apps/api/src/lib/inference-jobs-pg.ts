@@ -204,8 +204,8 @@ export async function recoverInferenceJobsPg(
   const minutes = Math.min(Math.max(Math.trunc(opts.olderThanMinutes ?? 30), 1), 60 * 24 * 7);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 50), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
-  const rows = await pool.query<{ id: string; user_id: string; provider_job_id: string | null }>(
-    `SELECT id,user_id,provider_job_id FROM gpu_jobs
+  const rows = await pool.query<{ id: string; user_id: string; provider_job_id: string | null; error: string | null }>(
+    `SELECT id,user_id,provider_job_id,error FROM gpu_jobs
       WHERE status IN ('reserved','queued','running') AND updated_at < $1
       ORDER BY updated_at ASC LIMIT $2`,
     [cutoff, limit],
