@@ -9,6 +9,7 @@ import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { recoverInferenceJobsPg } from "../lib/inference-jobs-pg.ts";
+import { recoverInferenceJobs } from "../lib/inference-jobs.ts";
 import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
@@ -271,16 +272,24 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
 });
 
 admin.post("/inference/recover", requirePermission("inference:recover"), async (c) => {
-  if (!isPg()) return c.json({ ok: false, error: "pg_recovery_requires_postgres" }, 501);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
   const parsed = z.object({ olderThanMinutes: z.number().int().min(1).max(10080).default(30), limit: z.number().int().min(1).max(500).default(50) }).safeParse((bodyRes.data as any) ?? {});
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
-  const summary = await recoverInferenceJobsPg(pg(), gpuOrchestrator, parsed.data);
-  await pg().query(
-    `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'inference.recovery_run','system',NULL,$3::jsonb,$4)`,
-    [randomUUID(), c.get("user").id, JSON.stringify(parsed.data), new Date()],
-  );
+  const summary = isPg()
+    ? await recoverInferenceJobsPg(pg(), gpuOrchestrator, parsed.data)
+    : await recoverInferenceJobs({ db: state.db, orchestrator: gpuOrchestrator }, parsed.data);
+  if (isPg()) {
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'inference.recovery_run','system',NULL,$3::jsonb,$4)`,
+      [randomUUID(), c.get("user").id, JSON.stringify({ ...parsed.data, recovery: summary }), new Date()],
+    );
+  } else {
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: c.get("user").id, action: "inference.recovery_run",
+      targetType: "system", targetId: null, metaJson: JSON.stringify({ ...parsed.data, recovery: summary }), createdAt: new Date(),
+    }).run();
+  }
   return c.json({ ok: true, recovery: summary });
 });
 
