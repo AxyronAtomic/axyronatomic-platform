@@ -169,7 +169,7 @@ function sanitizeTask(record: any) {
     workerId: record?.assignment?.workerId ?? null,
     leaseExpiresAt: record?.assignment?.leaseExpiresAt ? new Date(record.assignment.leaseExpiresAt).toISOString() : null,
     fencingToken: record?.assignment?.fencingToken ?? null,
-    lastError: record?.lastError ?? null,
+    lastError: record?.lastError ? "task_failed" : null,
     createdAt: record?.task?.createdAt ? new Date(record.task.createdAt).toISOString() : null,
     deadlineAt: record?.task?.deadlineAt ? new Date(record.task.deadlineAt).toISOString() : null,
   };
