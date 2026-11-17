@@ -203,6 +203,24 @@ test("auth tokens are single-use and password reset revokes sessions (atomic)", 
 });
 
 
+test("auth one-time tokens cannot be consumed concurrently more than once", async () => {
+  const email = `atomic-token-${Date.now()}@test.local`;
+  const registration = await (await app.request("/api/auth/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+  })).json() as any;
+  const token = registration.emailVerification?.devToken;
+  assert.ok(token, "test environment should expose verification token");
+
+  const attempts = await Promise.all([1, 2].map(() => app.request("/api/auth/verify-email", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  })));
+  assert.deepEqual(attempts.map((response) => response.status).sort(), [200, 400]);
+});
+
 test("QvaPay merchant webhook rejects undocumented aliases, TopUp payloads and wrong remote_id", async () => {
   const u = await regLogin("strict");
   const invId = randomUUID();
