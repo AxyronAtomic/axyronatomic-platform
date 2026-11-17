@@ -210,6 +210,33 @@ test("concurrent credit purchase retries with one idempotency key reserve one in
   assert.equal(getBalance(state.db, u.userId), 0);
 });
 
+test("credit purchase idempotency keys are validated and scoped per account", async () => {
+  const firstUser = await regLogin("creditidemscopea");
+  const secondUser = await regLogin("creditidemscopeb");
+  const path = "/api/billing/credits/purchase-intent";
+  const invalid = await app.request(path, {
+    method: "POST",
+    headers: { ...firstUser.h, "Idempotency-Key": "short" },
+    body: JSON.stringify({ credits: 3 }),
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal((await invalid.json()).error, "invalid_idempotency_key");
+
+  const key = `shared-client-key-${randomUUID()}`;
+  const create = (user: typeof firstUser) => app.request(path, {
+    method: "POST",
+    headers: { ...user.h, "Idempotency-Key": key },
+    body: JSON.stringify({ credits: 3 }),
+  });
+  const [firstResponse, secondResponse] = await Promise.all([create(firstUser), create(secondUser)]);
+  assert.equal(firstResponse.status, 202);
+  assert.equal(secondResponse.status, 202);
+  const [first, second] = await Promise.all([firstResponse.json(), secondResponse.json()]);
+  assert.notEqual(first.invoiceId, second.invoiceId);
+  assert.equal(first.idempotent, false);
+  assert.equal(second.idempotent, false);
+});
+
 test("qvapay webhook rejects amount mismatch and never grants credits", async () => {
   const u = await regLogin("wm");
   const invId = randomUUID();
