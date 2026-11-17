@@ -315,7 +315,29 @@ export async function settlePostgresInference(
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
     if (job.status === "succeeded") {
       const consumedAmount = Number(job.consumed_credits ?? 0);
-      return { consumed: consumedAmount, released: Math.max(0, reservedAmount - consumedAmount), balance: await readBalance(client, userId), deduped: true };
+      const releasedAmount = reservedAmount - consumedAmount;
+      if (!Number.isSafeInteger(consumedAmount) || consumedAmount < 0 || consumedAmount > reservedAmount) {
+        throw new Error("ledger_reservation_invariant_failed");
+      }
+      const entries = await client.query<{
+        user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number;
+        ref_type: string | null; ref_id: string | null; idempotency_key: string;
+      }>(
+        "SELECT user_id,type,source,amount,ref_type,ref_id,idempotency_key FROM credit_ledger WHERE idempotency_key = ANY($1::text[])",
+        [[`consume:${jobId}`, `release:${jobId}`]],
+      );
+      const consumeRow = entries.rows.find(row => row.idempotency_key === `consume:${jobId}`);
+      const releaseRow = entries.rows.find(row => row.idempotency_key === `release:${jobId}`);
+      const matchesConsume = consumedAmount === 0 ? !consumeRow : !!consumeRow
+        && consumeRow.user_id === userId && consumeRow.type === "consume" && consumeRow.source === "system"
+        && Number(consumeRow.amount) === consumedAmount && consumeRow.ref_type === "gpu_job" && consumeRow.ref_id === jobId;
+      const matchesRelease = releasedAmount === 0 ? !releaseRow : !!releaseRow
+        && releaseRow.user_id === userId && releaseRow.type === "release" && releaseRow.source === "system"
+        && Number(releaseRow.amount) === releasedAmount && releaseRow.ref_type === "gpu_job" && releaseRow.ref_id === jobId;
+      if (!matchesConsume || !matchesRelease || entries.rows.length !== Number(consumedAmount > 0) + Number(releasedAmount > 0)) {
+        throw new Error("terminal_job_settlement_ledger_invariant_failed");
+      }
+      return { consumed: consumedAmount, released: releasedAmount, balance: await readBalance(client, userId), deduped: true };
     }
     if (TERMINAL_JOB_STATUSES.has(job.status)) throw new Error(`job_terminal:${job.status}`);
     assertJobTransition(job.status, "succeeded");
