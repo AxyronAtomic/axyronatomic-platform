@@ -97,7 +97,14 @@ export async function cancelInferenceJob(ctx: Ctx, jobId: string, userId: string
   if (["succeeded", "failed", "canceled"].includes(job.status)) return { ok: true as const, status: 200, body: { ok: true, job, deduped: true } };
   if (job.providerJobId) {
     const adapter = ctx.orchestrator.getAdapter(job.provider as any);
-    try { await adapter?.cancel?.(job.providerJobId); } catch {}
+    if (!adapter?.cancel) {
+      return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_unconfirmed" } };
+    }
+    try {
+      await adapter.cancel(job.providerJobId);
+    } catch {
+      return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_unconfirmed" } };
+    }
   }
   const r = releaseInference(ctx.db, userId, jobId, job.reservedCredits, "canceled", "user_canceled");
   return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), released: r } };
