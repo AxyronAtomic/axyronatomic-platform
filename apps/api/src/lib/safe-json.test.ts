@@ -68,7 +68,7 @@ test("readTextBodySafe measures UTF-8 bytes rather than JavaScript characters", 
 test("readTextBodySafe returns exact text for valid bounded payload", async () => {
   const app = new Hono();
   app.post("/", async (c) => c.json(await readTextBodySafe(c, 16)));
-  const res = await app.request("/", { method: "POST", body: "{\\"ok\\":true}" });
+  const res = await app.request("/", { method: "POST", body: '{"ok":true}' });
   const body = await res.json() as any;
-  assert.deepEqual(body, { ok: true, text: "{\\"ok\\":true}" });
+  assert.deepEqual(body, { ok: true, text: '{"ok":true}' });
 });
