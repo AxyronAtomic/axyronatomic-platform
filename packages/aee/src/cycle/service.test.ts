@@ -258,6 +258,34 @@ test("invalid lifecycle controls are rejected during preflight before authorizat
   assert.equal(consumptions, 0);
 });
 
+test("cycle control authorization failure leaves the cycle unchanged", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  const authorization = {
+    consumeForActionInTransaction: async (_tx: unknown, input: { action: string; requestId: string }) => ({
+      consumed: input.action === "cycle_create",
+      requestId: input.requestId,
+      reason: input.action === "cycle_create" ? "authorization_consumed" : "request_not_pending",
+    }),
+  } as unknown as AuthorizationService;
+  const service = new CycleService(harness.store, { now: harness.now, authorization });
+  const cycle = await service.create({
+    actorId: admin, idempotencyKey: "cycle-control-atomic-01", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
+    authorizationRequestId: "auth-cycle-create-atomic", authorizationNonce: "nonce-cycle-create-atomic",
+  });
+  await assert.rejects(
+    service.pause({
+      cycleId: cycle.id, actorId: admin, reason: "operator pause", idempotencyKey: "control-atomic-01",
+      authorizationRequestId: "auth-cycle-pause-atomic", authorizationNonce: "nonce-cycle-pause-atomic",
+    }),
+    (error: unknown) => error instanceof CycleError && error.code === "authorization_not_consumed",
+  );
+  const unchanged = await service.get(cycle.id);
+  assert.equal(unchanged.cycle.status, "active");
+  assert.equal(unchanged.transitions.length, 0);
+});
+
 test("pause, resume and cancel controls are idempotent and reject changed request payloads", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
