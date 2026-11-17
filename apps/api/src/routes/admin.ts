@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
-import { auditLog, gpuJobs, invoices, plans, subscriptions, users, addLedger } from "@axyron/db";
+import { auditLog, creditLedger, gpuJobs, invoices, plans, subscriptions, users, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
@@ -339,48 +339,92 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
 admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
-  const parsed = z.object({ userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000), reason: z.string().min(3).max(500) }).safeParse(bodyRes.data);
+  const parsed = z.object({
+    userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000),
+    reason: z.string().min(3).max(500),
+  }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const suppliedKey = c.req.header("Idempotency-Key") ?? "";
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
+    return c.json({ ok: false, error: "idempotency_key_required" }, 400);
+  }
+  const actorId = c.get("user").id;
   const now = new Date();
   const adjustmentId = randomUUID();
-  const idempotencyKey = `admin-adjust:${adjustmentId}`;
-  const metadata = { reason: parsed.data.reason, actor: c.get("user").id };
-  if (isPg()) {
-    await tx(async (cx) => {
-      const target = await cx.query(`SELECT id FROM users WHERE id=$1 FOR UPDATE`, [parsed.data.userId]);
-      if (target.rowCount !== 1) throw new Error("user_not_found");
-      await cx.query(
-        `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at)
-         VALUES($1,$2,'adjust_admin','admin',$3,'admin_adjustment',$4,$5,$6::jsonb,$7)`,
-        [adjustmentId, parsed.data.userId, parsed.data.amount, adjustmentId, idempotencyKey, JSON.stringify(metadata), now],
-      );
-      const balance = await cx.query(
-        `SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1`,
-        [parsed.data.userId],
-      );
-      const balanceValue = Number(balance.rows[0]?.balance ?? 0);
-      if (!Number.isSafeInteger(balanceValue) || balanceValue < 0) throw new Error("ledger_balance_invariant_failed");
-      await cx.query(`UPDATE credit_ledger SET balance_after=$1 WHERE id=$2`, [balanceValue, adjustmentId]);
-      await cx.query(
-        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
-         VALUES($1,$2,'credits.adjusted','user',$3,$4::jsonb,$5)`,
-        [randomUUID(), c.get("user").id, parsed.data.userId, JSON.stringify(parsed.data), now],
-      );
-    });
-  } else {
-    state.sqlite.transaction(() => {
-      addLedger(state.db, {
-        userId: parsed.data.userId, type: "adjust_admin", source: "admin",
-        amount: parsed.data.amount, refType: "admin_adjustment", refId: adjustmentId,
-        idempotencyKey, meta: metadata,
+  const idempotencyKey = `admin-adjust:${actorId}:${suppliedKey}`;
+  const metadata = { reason: parsed.data.reason, actor: actorId };
+  let deduped = false;
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        await cx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [idempotencyKey]);
+        const existing = (await cx.query(
+          "SELECT id,user_id,type,source,amount,ref_type,ref_id,meta_json FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
+          [idempotencyKey],
+        )).rows[0];
+        if (existing) {
+          const oldMeta = typeof existing.meta_json === "string" ? JSON.parse(existing.meta_json) : existing.meta_json ?? {};
+          if (String(existing.user_id) !== parsed.data.userId || existing.type !== "adjust_admin"
+            || existing.source !== "admin" || Number(existing.amount) !== parsed.data.amount
+            || existing.ref_type !== "admin_adjustment" || oldMeta.actor !== actorId
+            || oldMeta.reason !== parsed.data.reason) throw new Error("idempotency_key_payload_mismatch");
+          deduped = true;
+          return;
+        }
+        const target = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [parsed.data.userId]);
+        if (target.rowCount !== 1) throw new Error("user_not_found");
+        await cx.query(
+          `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,meta_json,created_at)
+           VALUES($1,$2,'adjust_admin','admin',$3,'admin_adjustment',$4,$5,$6::jsonb,$7)`,
+          [adjustmentId, parsed.data.userId, parsed.data.amount, adjustmentId, idempotencyKey, JSON.stringify(metadata), now],
+        );
+        const balance = await cx.query(
+          `SELECT COALESCE(SUM(CASE WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS balance FROM credit_ledger WHERE user_id=$1`,
+          [parsed.data.userId],
+        );
+        const balanceValue = Number(balance.rows[0]?.balance ?? 0);
+        if (!Number.isSafeInteger(balanceValue) || balanceValue < 0) throw new Error("ledger_balance_invariant_failed");
+        await cx.query("UPDATE credit_ledger SET balance_after=$1 WHERE id=$2", [balanceValue, adjustmentId]);
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'credits.adjusted','user',$3,$4::jsonb,$5)`,
+          [randomUUID(), actorId, parsed.data.userId, JSON.stringify(parsed.data), now],
+        );
       });
-      state.db.insert(auditLog).values({
-        id: randomUUID(), actorUserId: c.get("user").id, action: "credits.adjusted",
-        targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now,
-      }).run();
-    }).immediate();
+    } else {
+      state.sqlite.transaction(() => {
+        const existing = state.db.select().from(creditLedger)
+          .where(eq(creditLedger.idempotencyKey, idempotencyKey)).get();
+        if (existing) {
+          const oldMeta = existing.metaJson ? JSON.parse(existing.metaJson) : {};
+          if (existing.userId !== parsed.data.userId || existing.type !== "adjust_admin"
+            || existing.source !== "admin" || existing.amount !== parsed.data.amount
+            || existing.refType !== "admin_adjustment" || oldMeta.actor !== actorId
+            || oldMeta.reason !== parsed.data.reason) throw new Error("idempotency_key_payload_mismatch");
+          deduped = true;
+          return;
+        }
+        addLedger(state.db, {
+          userId: parsed.data.userId, type: "adjust_admin", source: "admin",
+          amount: parsed.data.amount, refType: "admin_adjustment", refId: adjustmentId,
+          idempotencyKey, meta: metadata,
+        });
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: actorId, action: "credits.adjusted",
+          targetType: "user", targetId: parsed.data.userId, metaJson: JSON.stringify(parsed.data), createdAt: now,
+        }).run();
+      }).immediate();
+    }
+  } catch (error) {
+    if (String((error as Error)?.message ?? "") === "idempotency_key_payload_mismatch") {
+      return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+    }
+    if (String((error as Error)?.message ?? "") === "user_not_found") {
+      return c.json({ ok: false, error: "user_not_found" }, 404);
+    }
+    throw error;
   }
-  return c.json({ ok: true });
+  return c.json({ ok: true, idempotent: deduped });
 });
 
 admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
