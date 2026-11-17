@@ -62,7 +62,7 @@ app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: proces
 app.use("/api/auth/password-reset/*", rateLimit({ bucket: "password-reset", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.APP_ENV === "test" ? 10000 : 60, windowMs: 60_000 }));
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
-app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "development" }));
+app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
 app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
@@ -80,7 +80,7 @@ app.get("/api/inference/status", (c) => c.json({
     lineage: "independent",
   },
   streaming: "not_validated",
-  message: "Private inference requires an authorized OnlineGPU endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
+  message: "Private inference requires an explicitly authorized provider endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
 }));
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);
