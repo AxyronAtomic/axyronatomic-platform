@@ -369,7 +369,9 @@ export class AuthorizationService {
         }
         if (request.expiresAt <= now) {
           await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
-          throw new AuthorizationError("request_expired");
+          const expired = await tx.getAuthorizationRequest(requestId);
+          if (!expired) throw new AuthorizationError("request_not_found");
+          return resultFrom(expired);
         }
         const approver = await tx.getActor(approverId);
         if (!approver || approver.status !== "active" || !roleHasPermission(approver.role, "aee:approve")) {
