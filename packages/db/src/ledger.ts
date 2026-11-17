@@ -121,6 +121,12 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
+    const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
+    if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
+      || reservation.refType !== "gpu_job" || reservation.refId !== jobId
+      || reservation.amount !== job.reservedCredits || reserved !== job.reservedCredits) {
+      throw new Error("ledger_reservation_invariant_failed");
+    }
     if (job.status === "succeeded") return { consumed: job.consumedCredits ?? 0, released: Math.max(0, (job.reservedCredits ?? reserved) - (job.consumedCredits ?? 0)), balance: readBalance(db, userId), deduped: true };
     if (TERMINAL_JOB_STATUSES.has(job.status as InferenceJobStatus)) throw new Error(`job_terminal:${job.status}`);
     assertTransition(job.status as InferenceJobStatus, "succeeded");
@@ -146,6 +152,12 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
+    const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
+    if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
+      || reservation.refType !== "gpu_job" || reservation.refId !== jobId
+      || reservation.amount !== job.reservedCredits || reserved !== job.reservedCredits) {
+      throw new Error("ledger_reservation_invariant_failed");
+    }
     const amt = Math.max(0, Math.trunc(job.reservedCredits ?? reserved));
     if (job.status === status) return { released: amt, balance: readBalance(db, userId), deduped: true };
     if (job.status === "succeeded") return { released: 0, balance: readBalance(db, userId), deduped: true, ignored: "already_succeeded" };
