@@ -58,27 +58,6 @@ async function services() {
   return { store, authorization, evidence, cycle };
 }
 
-async function consumeCycleControlAuthorization(input: {
-  authorization: AuthorizationService;
-  requestId: string;
-  actorId: string;
-  nonce: string;
-  action: "cycle_create" | "cycle_advance" | "cycle_pause" | "cycle_resume" | "cycle_cancel";
-  payload: Record<string, unknown>;
-}) {
-  const result = await input.authorization.consumeForAction({
-    requestId: input.requestId,
-    actorId: input.actorId,
-    nonce: input.nonce,
-    engine: "atomic_core",
-    action: input.action,
-    resource: { type: "aee_core", id: "core" },
-    payload: input.payload,
-    allowConsumedReplay: input.action === "cycle_create" || input.action === "cycle_pause" || input.action === "cycle_resume" || input.action === "cycle_cancel",
-  });
-  if (!result.consumed) throw new AuthorizationError("request_not_pending");
-}
-
 aeeGovernance.get("/policies", async (c) => {
   try {
     return c.json({ ok: true, policies: AuthorizationService.listPolicies() });
@@ -341,11 +320,10 @@ aeeGovernance.post("/cycles", async (c) => {
     const { cycle, authorization } = await services();
     const { authorizationRequestId, authorizationNonce, ...cycleInput } = body;
     await cycle.validateCreate({ actorId: String(user.id), ...cycleInput });
-    await consumeCycleControlAuthorization({
-      authorization, requestId: authorizationRequestId, actorId: String(user.id),
-      nonce: authorizationNonce, action: "cycle_create", payload: cycleInput,
+    const record = await cycle.create({
+      actorId: String(user.id), ...cycleInput,
+      authorizationRequestId, authorizationNonce,
     });
-    const record = await cycle.create({ actorId: String(user.id), ...cycleInput });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -404,17 +382,13 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(bodyRes.data);
-    const { cycle, authorization } = await services();
-    await cycle.validateControl({
+    const { cycle } = await services();
+    const record = await cycle.pause({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
       idempotencyKey: body.authorizationRequestId,
-    }, "cycle_pause");
-    await consumeCycleControlAuthorization({
-      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
-      nonce: body.authorizationNonce, action: "cycle_pause",
-      payload: { cycleId: c.req.param("id"), reason: body.reason },
+      authorizationRequestId: body.authorizationRequestId,
+      authorizationNonce: body.authorizationNonce,
     });
-    const record = await cycle.pause({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -431,17 +405,13 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(bodyRes.data);
-    const { cycle, authorization } = await services();
-    await cycle.validateControl({
+    const { cycle } = await services();
+    const record = await cycle.resume({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
       idempotencyKey: body.authorizationRequestId,
-    }, "cycle_resume");
-    await consumeCycleControlAuthorization({
-      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
-      nonce: body.authorizationNonce, action: "cycle_resume",
-      payload: { cycleId: c.req.param("id"), reason: body.reason },
+      authorizationRequestId: body.authorizationRequestId,
+      authorizationNonce: body.authorizationNonce,
     });
-    const record = await cycle.resume({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
@@ -458,17 +428,13 @@ aeeGovernance.post("/cycles/:id/cancel", async (c) => {
       authorizationRequestId: z.string().min(1).max(200),
       authorizationNonce: z.string().min(8).max(200),
     }).strict().parse(bodyRes.data);
-    const { cycle, authorization } = await services();
-    await cycle.validateControl({
+    const { cycle } = await services();
+    const record = await cycle.cancel({
       cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason,
       idempotencyKey: body.authorizationRequestId,
-    }, "cycle_cancel");
-    await consumeCycleControlAuthorization({
-      authorization, requestId: body.authorizationRequestId, actorId: String(user.id),
-      nonce: body.authorizationNonce, action: "cycle_cancel",
-      payload: { cycleId: c.req.param("id"), reason: body.reason },
+      authorizationRequestId: body.authorizationRequestId,
+      authorizationNonce: body.authorizationNonce,
     });
-    const record = await cycle.cancel({ cycleId: c.req.param("id"), actorId: String(user.id), reason: body.reason, idempotencyKey: body.authorizationRequestId });
     return c.json({ ok: true, cycle: record });
   } catch (error) {
     return governanceError(c, error);
