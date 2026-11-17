@@ -61,9 +61,12 @@ auth.post("/register", async (c) => {
     return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
   }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
-  state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
-  const token = createAuthTokenSqlite(id, "email_verify", 24 * 3600_000);
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
+  const token = makeToken();
+  state.sqlite.transaction(() => {
+    state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+    state.db.insert(authTokens).values({ id: randomUUID(), userId: id, kind: "email_verify", tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 3600_000), createdAt: now }).run();
+    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
+  }).immediate();
   const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
   return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
 });
