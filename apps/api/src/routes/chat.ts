@@ -124,7 +124,7 @@ chat.post("/conversations/:id/messages", async (c) => {
 
   // No confirmed real result yet: keep reservation; mark submitted/queued. Settlement happens only after confirmed result.
   if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, updated_at=$3 WHERE id=$4`, [run.provider, run.providerJobId ?? null, new Date(), jobId]);
-  else state.db.update(gpuJobs).set({ status: "queued", provider: run.provider, updatedAt: new Date() } as any).where(eq(gpuJobs.id, jobId)).run();
+  else state.db.update(gpuJobs).set({ status: "queued", provider: run.provider, providerJobId: run.providerJobId ?? null, error: null, updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
   const assistantId = randomUUID();
   const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
