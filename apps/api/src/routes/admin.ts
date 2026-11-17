@@ -294,7 +294,12 @@ admin.post("/plans", requirePermission("billing:manage"), async (c) => {
     await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,'month',$5,$6,$7)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.includedCredits, parsed.data.active, now]);
     await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.created','plan',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
   });
-  else { state.db.insert(plans).values({ id, name: parsed.data.name, priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: "month", includedCredits: parsed.data.includedCredits, active: parsed.data.active, createdAt: now }).run(); state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run(); }
+  else {
+    state.sqlite.transaction(() => {
+      state.db.insert(plans).values({ id, name: parsed.data.name, priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: "month", includedCredits: parsed.data.includedCredits, active: parsed.data.active, createdAt: now }).run();
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
+    }).immediate();
+  }
   return c.json({ ok: true, id }, 201);
 });
 
