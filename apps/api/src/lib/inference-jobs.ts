@@ -174,7 +174,10 @@ export async function recoverInferenceJobs(
         continue;
       }
       releaseInference(ctx.db, row.userId, row.id, row.reservedCredits, "failed", "recovery_no_provider_job");
-      summary.released += 1;
+      const recovered = ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, row.id)).get();
+      if (recovered?.status === "failed" || recovered?.status === "canceled") summary.released += 1;
+      else if (recovered?.status === "succeeded") summary.settled += 1;
+      else summary.pending += 1;
     } catch (error) {
       summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
     }
