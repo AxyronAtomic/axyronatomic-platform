@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { auditLog, invoices, subscriptions, plans } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
+import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
 
 export const webhooks = new Hono();
 
@@ -28,7 +29,12 @@ export function verifyQvaPayWebhookSignature(secret: string, raw: string, header
 webhooks.post("/qvapay", async (c) => {
   const secret = process.env.QVPAY_APP_SECRET;
   if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
-  const raw = await c.req.text();
+  const rawResult = await readTextBodySafe(c, resolveMaxJsonBytes());
+  if (!rawResult.ok) {
+    if (rawResult.error === "payload_too_large") return c.json({ ok: false, error: "payload_too_large" }, 413);
+    return c.json({ ok: false, error: "payload_read_error" }, 400);
+  }
+  const raw = rawResult.text;
   if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
   let body: any = {};
   try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json" }, 400); }
