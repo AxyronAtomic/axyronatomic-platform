@@ -30,6 +30,7 @@ La especificación publicada por la aplicación en `GET /api/openapi.json` es la
 ## Límites que no deben confundirse
 
 - La existencia de una ruta no demuestra que el servicio externo esté conectado.\n- `POST /api/billing/credits/purchase-intent` acepta `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`). Repetir la clave con el mismo usuario y los mismos créditos reutiliza la factura; reutilizarla con un importe/cantidad diferente devuelve `409 idempotency_key_payload_mismatch`. La descripción no forma parte de la huella de facturación. Sin cabecera, se conserva el comportamiento compatible sin deduplicación entre solicitudes.
+- `POST /api/admin/credits/adjust` exige `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`), aislada por administrador. Repetir clave y payload idéntico no vuelve a acreditar; cambiar usuario, importe o motivo devuelve `409 idempotency_key_payload_mismatch`.
 - La creación/reserva de un trabajo no demuestra que se haya ejecutado inferencia ni que exista un resultado real.
 - El estado de desarrollo y las pruebas locales no equivalen a certificación de producción.
 - No se acredita saldo por redirección del navegador; la confirmación debe proceder del webhook validado.
