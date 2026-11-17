@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
@@ -14,10 +14,10 @@ billing.use("*", requireAuth);
 
 billing.get("/plans", async (c) => {
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM plans ORDER BY created_at ASC`);
+    const r = await pg().query(`SELECT * FROM plans ORDER BY created_at ASC, id ASC`);
     return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
   }
-  return c.json({ ok: true, plans: state.db.select().from(plans).all(), note: "Prices/credits admin-configurable; no public free inference." });
+  return c.json({ ok: true, plans: state.db.select().from(plans).orderBy(asc(plans.createdAt), asc(plans.id)).all(), note: "Prices/credits admin-configurable; no public free inference." });
 });
 billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
 billing.get("/pricing", async (c) => {
@@ -30,7 +30,7 @@ billing.get("/pricing", async (c) => {
 billing.get("/invoices", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM invoices WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200`, [userId]);
+    const r = await pg().query(`SELECT * FROM invoices WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 200`, [userId]);
     return c.json({ ok: true, invoices: r.rows });
   }
   return c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt), desc(invoices.id)).limit(200).all() });
