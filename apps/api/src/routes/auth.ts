@@ -226,7 +226,7 @@ auth.post("/login", async (c) => {
   const ip = trustedClientAddress(c) ?? "unavailable";
   const now = new Date();
   const since = new Date(now.getTime() - 15 * 60_000);
-  const user = isPg()
+  const user: any = isPg()
     ? (await pg().query("SELECT * FROM users WHERE email=$1 LIMIT 1", [email])).rows[0]
     : state.db.select().from(users).where(eq(users.email, email)).get();
   const passwordMatches = verifyPassword(parsed.data.password, user?.password_hash ?? user?.passwordHash ?? DUMMY_PASSWORD_HASH);
