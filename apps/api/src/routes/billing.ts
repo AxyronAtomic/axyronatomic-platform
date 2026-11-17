@@ -252,7 +252,7 @@ async function createSubscriptionInvoice(
     }
   } catch (error) {
     const code = (error as { code?: string })?.code;
-    if (code !== "23505" && code !== "SQLITE_CONSTRAINT_UNIQUE") throw error;
+    if (code !== "23505" && code !== "SQLITE_CONSTRAINT_UNIQUE" && !(code === "SQLITE_CONSTRAINT" && String((error as any)?.message ?? "").toLowerCase().includes("unique"))) throw error;
     const raced = isPg()
       ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
       : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
