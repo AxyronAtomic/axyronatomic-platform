@@ -509,6 +509,23 @@ The following percentage is a conservative planning estimate for the **30-worker
 Method: the 10% overall figure is a rounded, phase-weighted estimate across the nine delivery phases; it deliberately gives no implementation credit to unbuilt runtime, workers, scheduler, memory collaboration or distributed execution. It must be revised only when concrete phase gates are met.
 
 
+## 26. Central orchestration integration checkpoint — 2026-11-16
+
+**Validated locally in this workspace.** This checkpoint does **not** claim production autonomy, distributed multi-host operation, real external effects, training/deployment/publication, or a completed 30-worker autonomous runtime.
+
+- **30-worker rollout overall: approximately 38% (conservative, local).** Phase 2 contracts exist and the 30 approved worker contract handlers are executable through `AeeWorkerOrganization.executeContractTask` and orchestration adapters. Phases 3–5 have partial local implementation: durable objectives/tasks/events/decisions, queue-backed dispatch with leases/fencing/retries/recovery, central orchestration API, durable worker messages, supervision and observability. Phase 8 (distributed/multi-host, quota-governed scaling, autonomous worker hosts) and Phase 9 (threat model/fault-injection/security sign-off and external validation) remain largely open.
+- **Worker definitions/contracts/handlers: 100% (source/test scope).** 30/30 workers in 10 teams remain present with contracts, implementations and local test coverage; not evidence of autonomous continuous operation.
+- **Central orchestration integration: approximately 55% (local).** `task-routing`, `worker-handlers`, objective lifecycle, dependency-aware execution, lease/fencing-safe queue coordination, CAS-safe no-progress behavior, supervisor/reaper, durable `worker.message` journal events, metrics/health, and API routes for run/pause/resume/cancel/supervise/messages/metrics/health are implemented and tested locally.
+- **Coordination and recovery: approximately 45% (local).** Multiprocess-safe queue coordination was verified with two real child processes claiming 4 tasks without duplicate leases. Recovery covers stale-lease reaping and queue-task reconciliation in-process/API supervision; there is no independent multi-host dispatcher/supervisor service yet.
+- **Inter-worker communication: approximately 35% (local, durable journal model).** Team ACL checks and durable `aee_objective_events` `worker.message` records with idempotency are implemented and tested; there is no dedicated message table/bus, and idempotency lookup is bounded to recent objective events.
+- **PostgreSQL validation: approximately 40% (isolated local test environment).** PostgreSQL 16 local test DB validated `0020_aee_orchestration`, PG orchestration stores/queue, durable messages, recovery and fenced concurrency. External/production PostgreSQL parity remains pending.
+- **Multi-host/distributed execution and full security/operational validation: 0% claimed.** No remote worker hosts, autonomous distributed dispatch, production observability, threat-model execution, or external runtime evidence.
+
+**Validation evidence (2026-11-16, local):** `npm run typecheck` passed in all workspaces; full `npm test` passed with isolated PostgreSQL test URL configured — 457/457 tests across 10 workspaces (`@axyron/api` 75, `@axyron/web` 1, `@axyron/aee` 169, `@axyron/aee-contracts` 22, `@axyron/atomic-layers` 10, `@axyron/db` 106, `@axyron/gpu-bridge` 54, `@axyron/gpu-orchestrator` 10, `@axyron/payments` 9, `@axyron/shared` 1). Notable additions: `packages/aee/src/orchestration/worker-integration.test.ts` (3), `packages/aee/src/orchestration/multiprocess.test.ts` (1, real child processes), `packages/db/src/aee/postgres-orchestration.integration.test.ts` (3), and `apps/api/src/aee-orchestration.test.ts` (1). 
+
+Method: percentages are conservative, evidence-weighted estimates for this checkpoint only (source + local tests). They do not replace acceptance criteria in sections 11–12 and must be revised only with new evidence.
+
+
 ## 24. Composite adapter connection ownership audit — 2026-11-12
 
 A source-level trace of `packages/db/src/governance/sql-store.ts` and both AEE UoW adapters confirms why a service wrapper cannot provide atomicity:

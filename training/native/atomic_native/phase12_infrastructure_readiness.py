@@ -20,7 +20,6 @@ from pathlib import Path
 from typing import Any
 
 from .config import AtomicModelConfig, sha256_text, stable_json
-from .execution_gate import MIN_TRAINING_DATE
 from .providers import GPUAI_PROVIDER, estimate_cost, hardware_requirement, provider_catalog
 from .resource_estimate import estimate_for_config, evaluate_memory_fit
 from .scaling import get_preset
@@ -349,7 +348,7 @@ def build_readiness_report(root: str | Path = ".") -> dict:
         "authorizations_scopes_f8_f11_modified": False,
         "aee_modified": False,
         "notes": [
-            f"Training not before {MIN_TRAINING_DATE.isoformat()} and requires separate explicit owner execution authorization.",
+            "Training requires separate explicit owner execution authorization and successful production gates.",
             "GSM8K test remains isolated and reserved for final authorized evaluation only.",
             "All hardware/capacity/cost figures are theoretical/estimated/simulated unless measured on approved hardware.",
         ],

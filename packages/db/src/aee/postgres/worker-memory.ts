@@ -53,7 +53,7 @@ function stableJson(value: unknown): string {
         throw new Error("invalid_worker_memory_content");
       }
       const descriptors = Object.getOwnPropertyDescriptors(input);
-      const length = descriptors.length?.value;
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > maxNodes) {
         throw new Error("invalid_worker_memory_content");
       }

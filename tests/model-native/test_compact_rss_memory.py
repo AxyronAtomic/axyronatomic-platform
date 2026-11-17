@@ -137,6 +137,10 @@ class CompactRssMemoryTests(unittest.TestCase):
         return json.loads(completed.stdout.strip().splitlines()[-1])
 
     def test_compact_verification_rss_sqlite_index_and_training_rss(self):
+        try:
+            import torch  # noqa: F401
+        except Exception:
+            self.skipTest("PyTorch not installed; training RSS probe requires torch")
         measurements = {}
         for count in (2_000, 12_000):
             manifest_path, tokenizer_path = self._corpus(count)

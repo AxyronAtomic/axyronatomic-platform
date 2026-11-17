@@ -1,0 +1,18 @@
+{"ts": "2026-11-15T14:08:49.793257+00:00", "pid": 2592579, "rank": 0, "world": 2, "op": "DIAG_ENTER", "state": "START", "msg": "rank=0 world=2"}
+{"ts": "2026-11-15T14:08:49.797389+00:00", "pid": 2592579, "rank": 0, "world": 2, "op": "SAVE_START", "state": "START", "msg": "/tmp/diag_flat_pub_r0_0qrx8luw"}
+{"ts": "2026-11-15T14:08:50.604083+00:00", "pid": 2592579, "rank": 0, "world": 2, "op": "SAVE_DONE", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:08:50.607164+00:00", "pid": 2592579, "rank": 0, "world": 2, "op": "PPATH", "state": "PASS", "msg": "/tmp/diag_flat_pub_r0_0qrx8luw/published/d6110487b5d2415989c43ec300c780d6"}
+{"ts": "2026-11-15T14:08:50.608724+00:00", "pid": 2592579, "rank": 0, "world": 2, "op": "LOAD_FLAT_START", "state": "START", "msg": "/tmp/diag_flat_pub_r0_0qrx8luw/published/d6110487b5d2415989c43ec300c780d6"}
+{"ts": "2026-11-15T14:29:16.591869+00:00", "pid": 2606162, "rank": 0, "world": 2, "op": "DIAG_ENTER", "state": "START", "msg": "rank=0 world=2"}
+{"ts": "2026-11-15T14:29:16.594440+00:00", "pid": 2606162, "rank": 0, "world": 2, "op": "SAVE_START", "state": "START", "msg": "/tmp/diag_flat_pub_r0_qt0qy55h"}
+{"ts": "2026-11-15T14:29:17.446495+00:00", "pid": 2606162, "rank": 0, "world": 2, "op": "SAVE_DONE", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:29:17.449803+00:00", "pid": 2606162, "rank": 0, "world": 2, "op": "PPATH", "state": "PASS", "msg": "/tmp/diag_flat_pub_r0_qt0qy55h/published/dd1d830d3e4f443782d40134e28093ac"}
+{"ts": "2026-11-15T14:29:17.452095+00:00", "pid": 2606162, "rank": 0, "world": 2, "op": "LOAD_FLAT_START", "state": "START", "msg": "/tmp/diag_flat_pub_r0_qt0qy55h/published/dd1d830d3e4f443782d40134e28093ac"}
+{"ts": "2026-11-15T14:29:45.202359+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "DIAG_ENTER", "state": "START", "msg": "rank=0 world=2"}
+{"ts": "2026-11-15T14:29:45.208048+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "SAVE_START", "state": "START", "msg": "/tmp/dcp_diag_flat_shared"}
+{"ts": "2026-11-15T14:29:45.974729+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "SAVE_DONE", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:29:45.976923+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "PPATH", "state": "PASS", "msg": "/tmp/dcp_diag_flat_shared/published/ce890cb3adca43108ac33d151e4f6026"}
+{"ts": "2026-11-15T14:29:45.977909+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "LOAD_FLAT_START", "state": "START", "msg": "/tmp/dcp_diag_flat_shared/published/ce890cb3adca43108ac33d151e4f6026"}
+{"ts": "2026-11-15T14:29:45.986686+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "LOAD_FLAT_CALL", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:29:45.987918+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "LOAD_FLAT_OK", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:29:45.992078+00:00", "pid": 2606540, "rank": 0, "world": 2, "op": "PARITY", "state": "FAIL", "msg": "maxd=0.5675217509269714"}

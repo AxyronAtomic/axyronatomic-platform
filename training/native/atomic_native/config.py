@@ -46,6 +46,8 @@ class AtomicModelConfig:
     dropout: float = 0.0
     seed: int = 42
     init: str = "random"
+    gradient_checkpointing_every_n_layers: int = 1
+    gradient_checkpointing_last_n_layers: int = 0
     # --- Architecture v2/v3 (opt-in, defaults = dense v1 behavior) ---
     position_encoding: str = "learned"
     max_context_length: int = 0
@@ -107,6 +109,12 @@ class AtomicModelConfig:
             raise ValueError("invalid_native_architecture")
         if self.init != "random":
             raise ValueError("init_must_be_random_for_native_model")
+        every_n = int(getattr(self, "gradient_checkpointing_every_n_layers", 1) or 1)
+        last_n = int(getattr(self, "gradient_checkpointing_last_n_layers", 0) or 0)
+        if every_n < 1:
+            raise ValueError("gradient_checkpointing_every_n_layers_must_be_positive")
+        if last_n < 0:
+            raise ValueError("gradient_checkpointing_last_n_layers_must_not_be_negative")
         version = str(self.version).lower()
         if any(marker in version for marker in FORBIDDEN_VERSION_MARKERS):
             raise ValueError("invalid_native_version_marker")

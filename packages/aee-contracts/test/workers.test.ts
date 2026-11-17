@@ -53,6 +53,35 @@ test("rejects risk escalation", () => {
   });
 });
 
+test("fails closed on an unknown runtime task risk", () => {
+  const malformed = { ...task, risk: "unreviewed" } as unknown as AeeWorkerTask;
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task: malformed, now, leaseExpiresAt,
+  }), { allowed: false, reason: "risk_escalation" });
+});
+
+test("fails closed on malformed runtime capability collections", () => {
+  const malformed = { ...task, requiredCapabilities: null } as unknown as AeeWorkerTask;
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task: malformed, now, leaseExpiresAt,
+  }), { allowed: false, reason: "missing_capability" });
+});
+
+test("fails closed on sparse runtime capability arrays", () => {
+  const sparse = new Array(1) as unknown as AeeWorkerTask["requiredCapabilities"];
+  const malformed = { ...task, requiredCapabilities: sparse };
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task: malformed, now, leaseExpiresAt,
+  }), { allowed: false, reason: "missing_capability" });
+});
+
+test("fails closed when a runtime worker has no identity", () => {
+  const malformed = { ...worker, id: "" } as AeeWorkerDefinition;
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker: malformed, status: "enabled", task, now, leaseExpiresAt,
+  }), { allowed: false, reason: "missing_capability" });
+});
+
 test("rejects expired or over-deadline leases", () => {
   assert.deepEqual(evaluateAeeWorkerAssignment({
     worker, status: "enabled", task, now, leaseExpiresAt: now,

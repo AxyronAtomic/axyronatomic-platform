@@ -637,6 +637,11 @@ export function createSqliteGovernanceStore(sqlite: Database.Database): Governan
   const mutex = new AsyncMutex();
   return {
     transaction: <T>(work: (tx: GovernanceTransaction) => Promise<T>) => mutex.run(async () => {
+      if (sqlite.inTransaction) {
+        // Nested call inside a caller-owned transaction: reuse the active
+        // transaction so governance + domain writes commit/rollback together.
+        try { return await work(createTransaction(connection)); } catch (error) { wrap(error); }
+      }
       try {
         sqlite.exec("BEGIN IMMEDIATE");
       } catch (error) {

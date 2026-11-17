@@ -51,17 +51,20 @@ def test_no_state_changes_applied_and_scope_hashes_intact():
     gsm = status['sources']['openai-gsm8k']
     assert cisa['owner_authorization'] is True and cisa['snapshot_verified'] is True
     assert gsm['owner_authorization'] is True and gsm['snapshot_verified'] is True
-    # Phase 10 performs the audited incorporation_authorized transition for these two validated GRANTs only.
+    # Phase 10 performs audited incorporation_authorized transitions for the two validated GRANTs only.
     assert cisa['incorporation_authorized'] is True
     assert gsm['incorporation_authorized'] is True
-    assert status['sources']['python-docs-examples']['owner_decision'] == 'DEFERRED'
-    assert status['sources']['python-docs-examples']['incorporation_authorized'] is False
-    for sid, s in status['sources'].items():
-        if sid not in ('cisa-kev', 'openai-gsm8k'):
-            # others must not gain incorporation authorization
-            assert s.get('incorporation_authorized') is False, sid
+    expected = {
+        'cisa-kev', 'openai-gsm8k', 'python-docs-examples',
+        'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data',
+    }
+    assert {sid for sid, s in status['sources'].items() if s.get('incorporation_authorized') is True} == expected
+    assert status['sources']['python-docs-examples']['owner_decision'] == 'APPROVED'
+    for sid in ('github-codeql-query-source', 'cyberset-code-filtered',
+                'code-security-vulnerability-dataset', 'pysecpatch-72k'):
+        assert status['sources'][sid].get('incorporation_authorized') is False, sid
     r = report(str(STATUS))
-    assert set(r['sources_allowed_for_incorporation']) == {'cisa-kev', 'openai-gsm8k'}
+    assert set(r['sources_allowed_for_incorporation']) == expected
     assert r['all_sources_blocked'] is False
-    for path, expected in EXPECTED.items():
-        assert sha256_file(ROOT / path) == expected
+    for path, expected_hash in EXPECTED.items():
+        assert sha256_file(ROOT / path) == expected_hash

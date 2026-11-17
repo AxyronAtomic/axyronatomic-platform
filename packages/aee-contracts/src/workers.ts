@@ -1,9 +1,26 @@
 /** Governed contracts for the 30-worker AEE execution layer. */
+/** Canonical ten-team architecture from the approved 30-worker plan. */
 export const AEE_WORKER_TEAMS = [
+  "coordination_central_intelligence",
+  "memory_knowledge",
+  "research",
+  "autonomous_learning",
+  "model_training",
+  "experimentation",
+  "evaluation",
+  "evolution_optimization",
+  "cybersecurity",
+  "recovery_audit",
+] as const;
+
+/** Legacy labels remain accepted for already-persisted worker definitions. */
+export const AEE_WORKER_LEGACY_TEAMS = [
   "core_governance", "security", "software_engineering", "reasoning",
   "research_evaluation", "training_operations",
 ] as const;
-export type AeeWorkerTeam = typeof AEE_WORKER_TEAMS[number];
+export type AeeWorkerTeam =
+  | typeof AEE_WORKER_TEAMS[number]
+  | typeof AEE_WORKER_LEGACY_TEAMS[number];
 
 export const AEE_WORKER_CAPABILITIES = [
   "aee:read", "aee:plan", "aee:research", "aee:analyze",
@@ -66,11 +83,22 @@ export function evaluateAeeWorkerAssignment(input: {
 }): AeeWorkerDispatchDecision {
   const { worker, status, task, now, leaseExpiresAt } = input;
   if (status !== "enabled") return { allowed: false, reason: "worker_not_enabled" };
-  if (RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
+  // TypeScript types do not protect this policy boundary from persisted or
+  // externally supplied runtime data. Unknown risk labels must fail closed.
+  if (!Object.hasOwn(RISK_RANK, task.risk) || !Object.hasOwn(RISK_RANK, worker.risk)
+    || RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
     return { allowed: false, reason: "risk_escalation" };
   }
-  if (task.requiredCapabilities.some((capability) => !worker.capabilities.includes(capability))) {
+  if (!worker || typeof worker.id !== "string" || !worker.id.trim()
+    || !task || !Array.isArray(task.requiredCapabilities)
+    || !Array.isArray(worker.capabilities)) {
     return { allowed: false, reason: "missing_capability" };
+  }
+  // Iterate rather than using Array#some: sparse arrays skip holes in callbacks.
+  for (const capability of task.requiredCapabilities) {
+    if (typeof capability !== "string" || !worker.capabilities.includes(capability)) {
+      return { allowed: false, reason: "missing_capability" };
+    }
   }
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())
     || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())

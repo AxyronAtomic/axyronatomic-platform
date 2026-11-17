@@ -40,11 +40,14 @@ def snapshot_status():
 def assert_no_state_change(before):
     assert snapshot_status() == before
     data = json.loads(STATUS.read_text(encoding='utf-8'))
-    # Phase 10 audited transition authorizes only these two sources for incorporation; execution remains blocked.
-    assert set(sid for sid, s in data['sources'].items() if s.get('incorporation_authorized') is True) == {'cisa-kev', 'openai-gsm8k'}
+    expected = {
+        'cisa-kev', 'openai-gsm8k', 'python-docs-examples',
+        'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data',
+    }
+    assert set(sid for sid, s in data['sources'].items() if s.get('incorporation_authorized') is True) == expected
     from atomic_native.source_authorization import report
     r = report(str(STATUS))
-    assert set(r['sources_allowed_for_incorporation']) == {'cisa-kev', 'openai-gsm8k'}
+    assert set(r['sources_allowed_for_incorporation']) == expected
     assert r['all_sources_blocked'] is False
 
 

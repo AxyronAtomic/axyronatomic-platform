@@ -8,6 +8,7 @@ import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const chat = new Hono<Authed>();
 chat.use("*", requireAuth);
@@ -22,7 +23,9 @@ chat.get("/conversations", async (c) => {
 });
 
 chat.post("/conversations", async (c) => {
-  const body = await c.req.json().catch(() => ({}));
+  const bodyRes = await readJsonBodySafe(c);
+  if (bodyRes.ok === false) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const body = (bodyRes.data ?? {}) as unknown;
   const title = z.object({ title: z.string().min(1).max(120).optional() }).safeParse(body);
   const t = title.success && title.data.title ? title.data.title : "Nueva conversación";
   const id = randomUUID(); const now = new Date(); const userId = c.get("user").id;
@@ -40,8 +43,9 @@ chat.post("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
   const conv = await getConv(userId, convId);
   if (!conv) return c.json({ ok: false, error: "not_found" }, 404);
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().min(0).max(2).optional() }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().min(0).max(2).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });

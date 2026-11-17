@@ -1,0 +1,38 @@
+{
+  "generated_at": "2026-11-15T17:31:31.018061+00:00",
+  "manifest": "/home/korzadi/axyronatomic-platform/data/domain/snapshots/MANIFEST_PINS_CANDIDATAS_2026-11-15.json",
+  "results": [
+    {
+      "source_id": "python-docs-examples",
+      "files_scanned": 563,
+      "records": 1490,
+      "output": "/tmp/axyron_candidate_jsonl_2026_11_15/python-docs-examples.jsonl",
+      "status": "OK",
+      "tar_sha256": "05a543064eadcabf064c251e06f857833e7fc1a4715109b9160c36bbc78ab422"
+    },
+    {
+      "source_id": "rust-book-official",
+      "files_scanned": 484,
+      "records": 642,
+      "output": "/tmp/axyron_candidate_jsonl_2026_11_15/rust-book-official.jsonl",
+      "status": "OK",
+      "tar_sha256": "44a52966c61e069d4832e220fbdc30ca4b360d249636a78175e36434d18ea2f4"
+    },
+    {
+      "source_id": "go-official-docs-examples",
+      "files_scanned": 52,
+      "records": 84,
+      "output": "/tmp/axyron_candidate_jsonl_2026_11_15/go-official-docs-examples.jsonl",
+      "status": "OK",
+      "tar_sha256": "fa19cd7437e5797b7b0b1e25997cdfacda7788675b4dead5b406eb193f76ce8d"
+    },
+    {
+      "source_id": "mitre-attack-stix-data",
+      "files_scanned": 15,
+      "records": 96412,
+      "output": "/tmp/axyron_candidate_jsonl_2026_11_15/mitre-attack-stix-data.jsonl",
+      "status": "OK",
+      "tar_sha256": "d90b67ce8f9a9e862b39c44e107e2712d292b9caa7ee4afba547ad4b7b25cf79"
+    }
+  ]
+}

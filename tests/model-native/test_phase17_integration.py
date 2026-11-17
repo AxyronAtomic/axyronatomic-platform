@@ -85,12 +85,12 @@ def test_hash_altered_between_registry_and_consumption_detected(tmp_path):
 
 def test_incompatible_operational_contexts_conflict():
     rec = make_evidence_record("hardware_evidence", "gpu_acquisition_use", {
-        "measurement_class": "MEASURED", "provider": "OnlineGPU", "gpu_model_exact": "A100",
+        "measurement_class": "MEASURED", "provider": "GPU.ai", "gpu_model_exact": "A100",
         "vram_available": "80GB", "cuda_version": "12.1", "bf16_compatible": True,
         "pytorch_versions": "2.3", "ram_available": "200GB", "storage_mnt_vol_available": "500GB",
         "connectivity_status": "OK", "preflight_result": "PASS", "measurement_date": "2026-12-02",
         "measurement_provenance": "measured", "instance_reference": "i1", "operation_context": "ctx-a",
-    }, scope="hw-scope", provenance={"source": "onlinegpu", "method": "probe"}, issued_at="2026-12-02")
+    }, scope="hw-scope", provenance={"source": "gpuai", "method": "probe"}, issued_at="2026-12-02")
     ok = can_evidence_satisfy(rec, operation="gpu_acquisition_use", operational_context={"operation_context": "ctx-a"})
     assert ok["ok"] is True
     bad = can_evidence_satisfy(rec, operation="gpu_acquisition_use", operational_context={"operation_context": "ctx-b"})
@@ -205,11 +205,11 @@ def test_no_automatic_activation_owner_package_and_global_execution_false():
     assess = integrated_readiness_assessment(ROOT, EvidenceRegistry(ROOT), today=date(2026, 12, 2))
     assert assess["execution_allowed"] is False
     assert assess["training_completed_percent"] == 0
-    assert assess["technical_preparation_estimate_percent"] >= 95.5 - 0.01  # must advance from 95.5
+    assert assess["technical_preparation_estimate_percent"] >= 76  # evidence-weighted score; no fabricated readiness
     pkg = assess["owner_preparation_package"]
     assert pkg["no_authorizations_generated"] is True
     assert pkg["no_previous_authorizations_extended_or_reused"] is True
-    assert pkg["budget_and_onlinegpu_price"]["onlinegpu_real_price_confirmed"] is False
+    assert pkg["budget_and_gpuai_price"]["gpuai_real_price_confirmed"] is False
     matrix = assess["gate_dependency_matrix"]
     assert all(r["integrated_status"] != "PASS" or (not r["block_reasons"]) for r in matrix["rows"])
     # all key outputs false

@@ -35,7 +35,8 @@ export const auditAdminAccess = createMiddleware<Authed>(async (c, next) => {
   } catch {
     // Fail closed: do not execute privileged operations if the audit trail
     // cannot record the attempt.
-    return c.json({ ok: false, error: "admin_audit_unavailable" }, 503);
+    const rid = c.res.headers.get("x-request-id") || requestId || undefined;
+    return c.json({ ok: false, error: "admin_audit_unavailable", ...(rid ? { requestId: rid } : {}) }, 503);
   }
 
   let outcome = "completed";

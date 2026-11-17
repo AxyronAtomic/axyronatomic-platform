@@ -44,12 +44,12 @@ def test_revoked_auth_hash_mismatch_and_incompatible_operational_evidence_block(
     for op in ["training_execution", "gpu_acquisition_use", "source_incorporation_corpus_build", "tokenizer_build"]:
         reg4.register(make_evidence_record("owner_authorization", op, _auth(op), scope=f"scope-{op}", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
     reg4.register(make_evidence_record("budget_approval", "budget", {
-        "owner_approved": True, "max_budget_authorized": 100, "currency": "USD", "spend_limit": 50,
-        "real_price_confirmed_by_onlinegpu": True, "documented_estimated_cost": 40,
-        "estimated_or_confirmed_total": 45, "recurring_charges_unauthorized_absent": True, "provider": "OnlineGPU", "operation": "gpu_acquisition_use",
+        "owner_approved": True, "max_budget_authorized": 25, "currency": "USD", "spend_limit": 25,
+        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 20,
+        "estimated_or_confirmed_total": 20, "recurring_charges_unauthorized_absent": True, "provider": "GPU.ai", "operation": "gpu_acquisition_use",
     }, scope="budget-scope", provenance={"source": "owner", "method": "doc"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
     hw = {
-        "measurement_class": "MEASURED", "provider": "OnlineGPU", "gpu_model_exact": "A100",
+        "measurement_class": "MEASURED", "provider": "GPU.ai", "gpu_model_exact": "A100",
         "vram_available": "80GB", "cuda_version": "12.1", "bf16_compatible": True,
         "pytorch_versions": "2.3", "ram_available": "200GB", "storage_mnt_vol_available": "500GB",
         "space_needed_corpus_tokenizer_checkpoints_recovery": "200GB",
@@ -57,8 +57,8 @@ def test_revoked_auth_hash_mismatch_and_incompatible_operational_evidence_block(
         "measurement_provenance": "measured", "instance_reference": "i1", "operation_context": "c1",
     }
     pf = dict(hw, instance_reference="i2", operation_context="c2")
-    reg4.register(make_evidence_record("hardware_evidence", "gpu_acquisition_use", hw, scope="hw-scope", provenance={"source": "onlinegpu", "method": "probe"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
-    reg4.register(make_evidence_record("preflight_real", "gpu_acquisition_use", pf, scope="pf-scope", provenance={"source": "onlinegpu", "method": "probe"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
+    reg4.register(make_evidence_record("hardware_evidence", "gpu_acquisition_use", hw, scope="hw-scope", provenance={"source": "gpuai", "method": "probe"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
+    reg4.register(make_evidence_record("preflight_real", "gpu_acquisition_use", pf, scope="pf-scope", provenance={"source": "gpuai", "method": "probe"}, issued_at="2026-12-02"), today=date(2026, 12, 2))
     plan4 = plan_training_orchestration(ROOT, today=date(2026, 12, 2), context={"target_launch_date": "2026-12-02", "expected_canonical_config_sha256": CFG_HASH}, registry=reg4)
     assert plan4["stages"]["hardware_preflight_real"]["status"] == "BLOCKED"
     assert "hardware_preflight_context_mismatch" in plan4["stages"]["hardware_preflight_real"]["blockers"]

@@ -228,6 +228,70 @@ EXECUTION_PERMISSION_FIELDS = {
 }
 
 
+def _execution_scope_failures(data: dict[str, Any], operation: str,
+                             source_ids: list[str]) -> dict[str, list[str]]:
+    failures: dict[str, list[str]] = {}
+    # Global execution must be explicitly enabled. Both an explicit shutdown
+    # and a missing/malformed flag fail closed; per-source grants can never
+    # implicitly enable execution.
+    if data.get("execution_allowed") is not True:
+        reason = "global_execution_disabled" if data.get("execution_allowed") is False else "global_execution_permission_missing_or_invalid"
+        failures["__global__"] = [reason]
+    enablement = data.get("execution_enablement")
+    if enablement is not None:
+        if not isinstance(enablement, dict):
+            failures.setdefault("__global__", []).append("global_execution_enablement_invalid")
+        else:
+            restrictions = enablement.get("restrictions")
+            if restrictions is not None:
+                if not isinstance(restrictions, dict):
+                    failures.setdefault("__global__", []).append("global_execution_restrictions_invalid")
+                else:
+                    allowed_operations = restrictions.get("allowed_operations")
+                    if allowed_operations is not None:
+                        if not isinstance(allowed_operations, list):
+                            failures.setdefault("__global__", []).append("global_execution_allowed_operations_invalid")
+                        elif operation not in allowed_operations:
+                            failures.setdefault("__global__", []).append(
+                                f"operation_not_in_global_execution_scope:{operation}"
+                            )
+                    allowed_sources = restrictions.get("allowed_sources")
+                    if allowed_sources is not None:
+                        if not isinstance(allowed_sources, list):
+                            failures.setdefault("__global__", []).append("global_execution_allowed_sources_invalid")
+                        else:
+                            for source_id in sorted(set(source_ids)):
+                                if source_id not in allowed_sources:
+                                    failures.setdefault(source_id, []).append(
+                                        "source_not_in_global_execution_scope"
+                                    )
+    return failures
+
+
+def execution_scope_status(path: str | Path | None, operation: str,
+                           source_ids: list[str]) -> dict[str, Any]:
+    """Validate the global execution scope for an operation and its sources."""
+    if not path:
+        return {"status": "BLOCKED", "allowed": False, "operation": operation,
+                "requested_sources": sorted(set(source_ids)),
+                "failures": {"__status__": ["operation_authorization_status_required"]}}
+    try:
+        data = load_status(path)
+    except Exception as exc:
+        return {"status": "BLOCKED", "allowed": False, "operation": operation,
+                "requested_sources": sorted(set(source_ids)),
+                "failures": {"__status__": [f"operation_authorization_status_unavailable:{exc}"]}}
+    failures = _execution_scope_failures(data, operation, source_ids)
+    allowed = bool(source_ids) and not failures
+    return {
+        "status": "PASS" if allowed else "BLOCKED",
+        "allowed": allowed,
+        "operation": operation,
+        "requested_sources": sorted(set(source_ids)),
+        "failures": failures,
+    }
+
+
 def operation_gate_status(path: str | Path | None, operation: str,
                           source_ids: list[str]) -> dict[str, Any]:
     """Require a separate, explicit owner grant for each sensitive operation."""
@@ -243,22 +307,16 @@ def operation_gate_status(path: str | Path | None, operation: str,
         return {"status": "BLOCKED", "allowed": False,
                 "failures": {"__status__": [f"operation_authorization_status_unavailable:{exc}"]}}
     enabled_field, reference_field = EXECUTION_PERMISSION_FIELDS[operation]
-    failures: dict[str, list[str]] = {}
-    # Global execution must be explicitly enabled. Both an explicit shutdown
-    # and a missing/malformed flag fail closed; per-source grants can never
-    # implicitly enable execution.
-    if data.get("execution_allowed") is not True:
-        reason = "global_execution_disabled" if data.get("execution_allowed") is False else "global_execution_permission_missing_or_invalid"
-        failures["__global__"] = [reason]
+    failures = _execution_scope_failures(data, operation, source_ids)
     sources = data.get("sources", {})
     for source_id in sorted(set(source_ids)):
         entry = sources.get(source_id)
         if not isinstance(entry, dict):
-            failures[source_id] = ["source_not_found_in_authorization_status"]
+            failures.setdefault(source_id, []).append("source_not_found_in_authorization_status")
             continue
         blockers = source_blockers(entry)
         if blockers:
-            failures[source_id] = list(blockers)
+            failures.setdefault(source_id, []).extend(blockers)
         if entry.get(enabled_field) is not True:
             failures.setdefault(source_id, []).append(f"missing_explicit_permission:{enabled_field}")
         reference = entry.get(reference_field)

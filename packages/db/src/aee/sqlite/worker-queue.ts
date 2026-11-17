@@ -1,5 +1,8 @@
 import type Database from "better-sqlite3";
 import {
+  AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
+  AEE_WORKER_LEGACY_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -17,6 +20,14 @@ export interface DurableWorkerTaskRecord {
   result: Readonly<Record<string, unknown>> | null;
   lastError: string | null;
 }
+export interface DurableWorkerRecord {
+  id: string;
+  team: AeeWorkerDefinition["team"];
+  definition: AeeWorkerDefinition;
+  status: AeeWorkerStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface SqliteAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): void;
   setWorkerStatus(workerId: string, status: AeeWorkerStatus, now?: Date): void;
@@ -26,11 +37,88 @@ export interface SqliteAeeWorkerQueue {
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): void;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): void;
   reapExpired(now?: Date): number;
+  claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): AeeWorkerAssignment | null;
+  requeue(taskId: string, now?: Date): boolean;
+  getWorker(workerId: string): DurableWorkerRecord | null;
+  listWorkers(limit?: number): DurableWorkerRecord[];
   getTask(taskId: string): DurableWorkerTaskRecord | null;
   listTasks(status?: DurableWorkerTaskStatus, limit?: number): DurableWorkerTaskRecord[];
 }
 
 type Row = Record<string, unknown>;
+
+const REQUIRED_WORKER_PROHIBITIONS = [
+  "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+] as const;
+
+/** Validate and detach worker definitions at the persistence boundary. */
+function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) {
+    throw new Error("invalid_worker_definition");
+  }
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"] as const;
+  if (Object.keys(descriptors).length !== keys.length
+    || Object.keys(descriptors).some((key) => !(keys as readonly string[]).includes(key))) {
+    throw new Error("invalid_worker_definition");
+  }
+  const read = (key: typeof keys[number]): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor?.enumerable || !("value" in descriptor)) {
+      throw new Error("invalid_worker_definition");
+    }
+    return descriptor.value;
+  };
+  const id = read("id");
+  const name = read("name");
+  const team = read("team");
+  const specialty = read("specialty");
+  const risk = read("risk");
+  const copyStrings = (list: unknown): string[] => {
+    if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype
+      || Object.getOwnPropertySymbols(list).length) throw new Error("invalid_worker_definition");
+    const entries = Object.getOwnPropertyDescriptors(list);
+    const length = (entries.length as PropertyDescriptor | undefined)?.value;
+    if (!Number.isSafeInteger(length) || length < 0
+      || Object.keys(entries).length !== length + 1) throw new Error("invalid_worker_definition");
+    const result: string[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = entries[String(index)];
+      if (!descriptor?.enumerable || !("value" in descriptor)
+        || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+        throw new Error("invalid_worker_definition");
+      }
+      result.push(descriptor.value);
+    }
+    if (new Set(result).size !== result.length) throw new Error("invalid_worker_definition");
+    return result;
+  };
+  const capabilities = copyStrings(read("capabilities"));
+  const prohibited = copyStrings(read("prohibited"));
+  if (typeof id !== "string" || !id.trim()
+    || typeof name !== "string" || !name.trim()
+    || typeof specialty !== "string" || !specialty.trim()
+    || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+      && !(AEE_WORKER_LEGACY_TEAMS as readonly string[]).includes(team)
+    || typeof risk !== "string"
+    || !["read_only", "proposal", "controlled_write"].includes(risk)
+    || capabilities.length === 0
+    || capabilities.some((capability) => !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(capability))
+    || capabilities.includes("aee:governance:approve")
+    || prohibited.length !== REQUIRED_WORKER_PROHIBITIONS.length
+    || REQUIRED_WORKER_PROHIBITIONS.some((item) => !prohibited.includes(item))) {
+    throw new Error("invalid_worker_definition");
+  }
+  return {
+    id, name, team: team as AeeWorkerDefinition["team"], specialty,
+    capabilities: Object.freeze(capabilities) as unknown as AeeWorkerDefinition["capabilities"],
+    risk: risk as AeeWorkerDefinition["risk"],
+    prohibited: REQUIRED_WORKER_PROHIBITIONS,
+  };
+}
+
 function validDate(value: Date, label: string): number {
   let time: number;
   try {
@@ -49,6 +137,17 @@ function encode(value: unknown): string {
 function decode<T>(value: unknown): T {
   if (typeof value !== "string") throw new Error("invalid_persisted_json");
   return JSON.parse(value) as T;
+}
+function mapWorker(row: Row): DurableWorkerRecord {
+  const definition = decode<AeeWorkerDefinition>(row.definition_json);
+  return {
+    id: String(row.id),
+    team: String(row.team) as AeeWorkerDefinition["team"],
+    definition,
+    status: String(row.status) as AeeWorkerStatus,
+    createdAt: new Date(Number(row.created_at_ms)),
+    updatedAt: new Date(Number(row.updated_at_ms)),
+  };
 }
 function mapTask(row: Row): DurableWorkerTaskRecord {
   const task = decode<AeeWorkerTask>(row.task_json);
@@ -110,15 +209,15 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
 
   return {
     registerWorker(definition, status = "registered", now = new Date()) {
+      const safeDefinition = snapshotWorkerDefinition(definition);
       const timestamp = validDate(now, "now");
-      if (!definition.id.trim()) throw new Error("invalid_worker_id");
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
       sqlite.prepare(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES(?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET team=excluded.team, definition_json=excluded.definition_json,
         updated_at_ms=excluded.updated_at_ms
         WHERE aee_workers.status IN ('registered','suspended')`)
-        .run(definition.id, definition.team, encode(definition), status, timestamp, timestamp);
+        .run(safeDefinition.id, safeDefinition.team, encode(safeDefinition), status, timestamp, timestamp);
     },
     transitionWorkerStatus(workerId, expected, next, now = new Date()) {
       const allowed: Record<AeeWorkerStatus, readonly AeeWorkerStatus[]> = {
@@ -210,6 +309,73 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         return null;
       });
     },
+    claimTask(taskId, workerId, now = new Date(), leaseMs = 30_000) {
+      if (typeof taskId !== "string" || !taskId.trim() || typeof workerId !== "string" || !workerId.trim()) {
+        throw new Error("invalid_claim_task_request");
+      }
+      const nowMs = validDate(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+        || !Number.isSafeInteger(nowMs + leaseMs)) throw new Error("invalid_lease_ms");
+      return transaction(() => {
+        const workerRow = sqlite.prepare("SELECT definition_json,status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+        if (!workerRow) throw new Error("worker_not_found");
+        const definition = decode<AeeWorkerDefinition>(workerRow.definition_json);
+        const candidate = sqlite.prepare("SELECT * FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+        if (!candidate) return null;
+        if (candidate.status === "dead_letter" || candidate.status === "completed") return null;
+        if (candidate.status === "leased") return null;
+        const task = decode<AeeWorkerTask>(candidate.task_json);
+        task.createdAt = new Date(task.createdAt);
+        task.deadlineAt = new Date(task.deadlineAt);
+        if (task.deadlineAt.getTime() <= nowMs) {
+          sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='task_deadline_expired',updated_at_ms=?
+            WHERE id=? AND status='queued'`).run(nowMs, task.id);
+          return null;
+        }
+        const attempts = Number(candidate.attempts);
+        const maxAttempts = Number(candidate.max_attempts);
+        if (attempts >= maxAttempts) {
+          sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='max_attempts_exhausted',updated_at_ms=?
+            WHERE id=? AND status='queued'`).run(nowMs, task.id);
+          return null;
+        }
+        const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+        const decision = evaluateAeeWorkerAssignment({
+          worker: definition,
+          status: String(workerRow.status) as AeeWorkerStatus,
+          task, now, leaseExpiresAt,
+        });
+        if (!decision.allowed) return null;
+        const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
+          SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token`).get() as Row;
+        const fencingToken = Number(sequence.fencing_token);
+        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
+          worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
+          WHERE id=? AND status='queued'`).run(
+            workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, nowMs, task.id,
+          );
+        if (changed.changes !== 1) return null;
+        return { taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken };
+      });
+    },
+    requeue(taskId, now = new Date()) {
+      if (typeof taskId !== "string" || !taskId.trim()) throw new Error("invalid_task_id");
+      const nowMs = validDate(now, "now");
+      return transaction(() => {
+        const row = sqlite.prepare("SELECT status, task_json FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+        if (!row) return false;
+        if (row.status !== "dead_letter") return false;
+        const task = decode<AeeWorkerTask>(row.task_json);
+        task.deadlineAt = new Date(task.deadlineAt);
+        if (task.deadlineAt.getTime() <= nowMs) return false;
+        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
+          worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
+          updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, taskId);
+        return changed.changes === 1;
+      });
+    },
     complete(taskId, assignment, result, now = new Date()) {
       transaction(() => {
         const nowMs = requireLease(taskId, assignment, now);
@@ -251,6 +417,16 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     getTask(taskId) {
       const row = sqlite.prepare("SELECT * FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
       return row ? mapTask(row) : null;
+    },
+    getWorker(workerId) {
+      if (typeof workerId !== "string" || !workerId.trim()) return null;
+      const row = sqlite.prepare("SELECT * FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
+      return row ? mapWorker(row) : null;
+    },
+    listWorkers(limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const rows = sqlite.prepare("SELECT * FROM aee_workers ORDER BY id LIMIT ?").all(limit) as Row[];
+      return rows.map(mapWorker);
     },
     listTasks(status, limit = 100) {
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");

@@ -13,6 +13,11 @@ from .corpus import load_manifest
 from .tokenizer_cli import SIDECAR_FORMAT
 
 CONTRACT_FORMAT = "axyron-data-contract-report-v1"
+CANONICAL_TOKENIZER_VOCAB_SIZE = 32768
+HISTORICAL_APPROVED_TOKENIZER_VOCAB_SIZE = 8192
+PRODUCTION_VOCAB_ARTIFACT = "data/domain/production_vocab/axyron_byte_bpe_32768.json"
+PRODUCTION_VOCAB_REGISTRY = "data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json"
+HISTORICAL_APPROVED_MANIFEST = "data/domain/approved/manifest/manifest.json"
 
 
 def load_canonical_config(path: str | Path) -> dict[str, Any]:
@@ -30,6 +35,8 @@ def tokenizer_contract(config: dict[str, Any]) -> dict[str, Any]:
         "format": tokenizer.get("format"),
         "vocab_size": tokenizer.get("vocab_size"),
         "train_split_only": tokenizer.get("train_split_only"),
+        "production_vocab_target": tokenizer.get("production_vocab_target"),
+        "production_vocab_validated": tokenizer.get("production_vocab_validated"),
         "context_length": architecture.get("context_length"),
         "max_context_length": architecture.get("max_context_length"),
         "model_vocab_size": architecture.get("vocab_size"),
@@ -44,10 +51,14 @@ def validate_canonical_tokenizer_contract(config: dict[str, Any]) -> dict[str, A
         blockers.append("tokenizer_type_mismatch")
     if expected["format"] != "atomic-byte-bpe-v1":
         blockers.append("tokenizer_format_mismatch")
-    if expected["vocab_size"] != 8192:
+    if expected["vocab_size"] != CANONICAL_TOKENIZER_VOCAB_SIZE:
         blockers.append("tokenizer_vocab_size_mismatch")
-    if expected["model_vocab_size"] != 8192:
+    if expected["model_vocab_size"] != CANONICAL_TOKENIZER_VOCAB_SIZE:
         blockers.append("model_vocab_size_mismatch")
+    if expected["production_vocab_target"] != CANONICAL_TOKENIZER_VOCAB_SIZE:
+        blockers.append("production_vocab_target_mismatch")
+    if expected["production_vocab_validated"] is not True:
+        blockers.append("production_vocab_not_validated")
     if expected["train_split_only"] is not True:
         blockers.append("tokenizer_train_split_only_required")
     if expected["context_length"] != 512:
@@ -77,7 +88,7 @@ def validate_manifest_tokenizer_config_contract(manifest_path: str, config: dict
             details["manifest_tokenizer"] = tokenizer_cfg
             if tokenizer_cfg.get("train_split_only") is not True:
                 blockers.append("manifest_tokenizer_train_split_only_required")
-            if tokenizer_cfg.get("vocab_size") not in (None, 8192):
+            if tokenizer_cfg.get("vocab_size") not in (None, CANONICAL_TOKENIZER_VOCAB_SIZE):
                 blockers.append("manifest_tokenizer_vocab_size_mismatch")
             counts = manifest.get("counts") or {}
             if counts.get("validation", 0) < 1 or counts.get("test", 0) < 1:
@@ -104,7 +115,7 @@ def validate_tokenizer_sidecar_contract(sidecar_path: str, config: dict[str, Any
     payload = json.loads(Path(sidecar_path).read_text(encoding="utf-8"))
     if payload.get("format") != SIDECAR_FORMAT:
         blockers.append("tokenizer_sidecar_format_invalid")
-    if payload.get("vocab_size") != 8192:
+    if payload.get("vocab_size") != CANONICAL_TOKENIZER_VOCAB_SIZE:
         blockers.append("tokenizer_vocab_size_mismatch")
     if payload.get("trained_on") != ["train"]:
         blockers.append("tokenizer_not_trained_only_on_train")

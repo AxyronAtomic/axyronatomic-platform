@@ -1,3 +1,5 @@
+> **HISTORICAL ACCEPTANCE SNAPSHOT:** this record reflects an earlier CPU/local test cycle and must not be used as current project status or GPU provider instructions. Current provider: GPU.ai only; maximum GPU budget: 25 USD. Current global progress: docs/PROJECT_PROGRESS.md. Current runbook: GPU_TRAINING_RUNBOOK.md.
+
 # Estado de criterios de aceptación (evidencia)
 
 > **Actualización 2026-11-11 (rama `fix/gpu-preflight-streaming-remediation`):** el entrenamiento ya consume splits JSONL verificados en streaming, el tokenizer tiene aprendizaje incremental y tokens especiales opcionales, y el preflight no admite bypass. La suite nativa suma **290 tests OK** en CPU. Ver `STREAMING_PREFLIGHT_REMEDIATION_REPORT.md`. Las filas de GPU real siguen bloqueadas.
@@ -17,4 +19,4 @@
 | 11. Arquitectura de contexto largo diseñada y evaluada según pruebas disponibles | PARCIAL | Presets con RoPE/RMSNorm/SwiGLU/GQA/KV cache y arnés progresivo | Sin modelo entrenado ni benchmark 125K real |
 | 12. Estimación de recursos y costes | IMPLEMENTADO | `ECONOMIC_FEASIBILITY.md` con escenarios y supuestos teóricos | Mediciones reales ausentes |
 | 13. Pruebas automatizadas | VERIFICADO (CPU) | **290 tests** `tests/model-native/test_*.py` OK con `torch 2.15.0+cpu` | CI completa Node/integration y GPU no ejecutadas aquí |
-| 14. Documentación operativa para contratar GPU posteriormente | IMPLEMENTADO | `GPU_DEPLOYMENT_RUNBOOK.md`; plantillas de proveedores alternativos retiradas (OnlineGPU exclusivo) | No validado en proveedor real |
+| 14. Documentación operativa para contratar GPU posteriormente | IMPLEMENTADO | `GPU_DEPLOYMENT_RUNBOOK.md`; plantillas de proveedores alternativos retiradas (GPU.ai exclusivo) | No validado en proveedor real |

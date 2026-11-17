@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily AXYRON ATOMIC PostgreSQL backup+verify timer
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=30m
+Persistent=true
+Unit=axyron-atomic-pg-backup.service
+
+[Install]
+WantedBy=timers.target

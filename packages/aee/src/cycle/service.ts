@@ -229,9 +229,8 @@ export class CycleService {
     });
     if (existing) return { cycle: existing.cycle, transition: publicTransition(existing.transition), idempotent: true, output: publicTransition(existing.transition).output };
 
-    // Domain services own their own transactions. Resolve authorization and
-    // evidence before opening the cycle mutation transaction so SQLite cannot
-    // deadlock on a nested transaction.
+    // Read-only preflight determines the transition and checks actor/state.
+    // Authorization is intentionally deferred to the mutation transaction below.
     const preflight = await this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
@@ -272,54 +271,54 @@ export class CycleService {
     for (const key of ["evidenceId", "artifactId", "commitSha", "minimumEvidenceClass"] as const) {
       if (input[key] !== undefined) authorizationPayload[key] = input[key];
     }
-    const authorization = await this.authorization.consumeForAction({
-      requestId: input.authorizationRequestId,
-      actorId,
-      nonce: input.authorizationNonce,
-      engine: "atomic_core",
-      action: "cycle_advance",
-      resource: { type: "aee_core", id: "core" },
-      payload: authorizationPayload,
-      // This only permits the authorization service's consumed-grant replay
-      // behavior. The cycle transition is persisted in a later transaction;
-      // its unique (cycleId, stepKey) key deduplicates an already-written
-      // transition but cannot recover a crash before that write. Cross-store
-      // atomicity/journaling is required before this path can dispatch workers.
-      allowConsumedReplay: true,
-    });
-    if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
-
-    if (preflight.kind === "recover") {
-      return this.recover(preflight.cycle, actorId, stepKey, preflight.reason, action, withRequestHash({ error: preflight.reason, requestedAction: action })!, now);
-    }
-    // Recovery already returned above; every reachable path now advances with a
-    // concrete transition definition. Fail closed instead of dereferencing null.
-    if (!definition) throw new CycleError("invalid_transition");
-
+    // Authorization consumption and the cycle mutation must share the exact
+    // GovernanceTransaction. A rollback now restores both sides if any write fails.
     try {
       return await this.store.transaction(async (tx) => {
         const cycle = await tx.getCycle(cycleId);
         if (!cycle) throw new CycleError("cycle_not_found");
-        if (cycle.version !== preflight.cycle.version) throw new CycleError("cycle_concurrency_conflict");
         await this.assertActor(tx, cycle, actorId);
+        if (cycle.version !== preflight.cycle.version) throw new CycleError("cycle_concurrency_conflict");
         if (terminal(cycle)) throw new CycleError("cycle_terminal");
         if (cycle.status === "paused") throw new CycleError("cycle_paused");
+
+        const authorization = await this.authorization!.consumeForActionInTransaction(tx, {
+          requestId: input.authorizationRequestId!,
+          actorId,
+          nonce: input.authorizationNonce!,
+          engine: "atomic_core",
+          action: "cycle_advance",
+          resource: { type: "aee_core", id: "core" },
+          payload: authorizationPayload,
+          allowConsumedReplay: true,
+        });
+        if (!authorization.consumed) throw new CycleError("authorization_not_consumed");
+
+        if (preflight.kind === "recover") {
+          return this.recoverInTransaction(
+            tx, cycle, stepKey, preflight.reason, action, actorId,
+            withRequestHash({ error: preflight.reason, requestedAction: action })!, now,
+          );
+        }
+        if (!definition) throw new CycleError("invalid_transition");
         if (!["recovering", "decided"].includes(cycle.state) && now > cycle.timeoutAt) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId, withRequestHash({ error: "cycle_timeout", requestedAction: action })!, now);
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_timeout", action, actorId,
+            withRequestHash({ error: "cycle_timeout", requestedAction: action })!, now);
         }
-        if (!["recovering", "decided"].includes(cycle.state) && (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
-          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId, withRequestHash({ error: "cycle_budget_exhausted", requestedAction: action })!, now);
+        if (![ "recovering", "decided" ].includes(cycle.state) &&
+          (cycle.budget.usedSteps + 1 > cycle.budget.maxSteps || cycle.budget.usedCost + cost > cycle.budget.maxCost)) {
+          return this.recoverInTransaction(tx, cycle, stepKey, "cycle_budget_exhausted", action, actorId,
+            withRequestHash({ error: "cycle_budget_exhausted", requestedAction: action })!, now);
         }
-        const transition = await this.recordTransition(tx, cycle, stepKey, cycle.state, definition.to, definition.phase, definition.engine, actorId, definition.action, withRequestHash(definition.output), now);
+        const transition = await this.recordTransition(
+          tx, cycle, stepKey, cycle.state, definition.to, definition.phase,
+          definition.engine, actorId, definition.action, withRequestHash(definition.output), now,
+        );
         const nextStatus = definition.to === "completed" ? "completed" as const : cycle.status;
         const updated = await tx.updateCycle(cycle.id, cycle.version, {
           state: definition.to,
           status: nextStatus,
-          budget: {
-            ...cycle.budget,
-            usedSteps: cycle.budget.usedSteps + 1,
-            usedCost: cycle.budget.usedCost + cost,
-          },
+          budget: { ...cycle.budget, usedSteps: cycle.budget.usedSteps + 1, usedCost: cycle.budget.usedCost + cost },
           lastError: null,
           updatedAt: now,
         });
@@ -341,12 +340,11 @@ export class CycleService {
           if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
           return { cycle, transition };
         });
-        if (raced) {
-          return { cycle: raced.cycle, transition: publicTransition(raced.transition), idempotent: true, output: publicTransition(raced.transition).output };
-        }
+        if (raced) return { cycle: raced.cycle, transition: publicTransition(raced.transition), idempotent: true, output: publicTransition(raced.transition).output };
       }
       throw error;
     }
+
   }
 
   private async assertActor(
@@ -357,18 +355,6 @@ export class CycleService {
     const actor = await tx.getActor(actorId);
     if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
     if (cycle.createdBy !== actorId && actor.role !== "admin") throw new CycleError("actor_not_allowed");
-  }
-
-  private async recover(
-    cycle: CycleRecord,
-    actorId: string,
-    stepKey: string,
-    reason: CycleErrorCode,
-    requestedAction: string,
-    output: Record<string, unknown>,
-    now: Date,
-  ): Promise<CycleResult> {
-    return this.store.transaction(async (tx) => this.recoverInTransaction(tx, cycle, stepKey, reason, requestedAction, actorId, output, now));
   }
 
   private async recoverInTransaction(

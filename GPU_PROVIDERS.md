@@ -1,40 +1,50 @@
-# GPU_PROVIDERS — AXYRON ATOMIC
+# GPU PROVIDERS — AXYRON ATOMIC
 
-**Proveedor exclusivo previsto para el primer entrenamiento real: GPU.ai.**
+## Decisión vinculante
 
-La selección de GPU.ai sustituye a OnlineGPU. Esta decisión identifica el proveedor autorizado para la preparación técnica; no confirma que una instancia, GPU, API, modalidad de acceso, almacenamiento persistente o tarifa concreta estén disponibles en la cuenta.
+**GPU.ai es el único proveedor de GPU autorizado para la preparación y el primer entrenamiento real de AXYRON ATOMIC.**
+
+- Presupuesto máximo autorizado de GPU: **25 USD en total**.
+- No superar el límite ni comprometer costes adicionales sin autorización nueva.
+- No añadir proveedores alternativos ni rutas fallback.
+- No incorporar proveedores, runtimes ni perfiles de hardware alternativos.
+- No asumir que GPU.ai ofrece una GPU, VRAM, SSH, API, almacenamiento persistente, tarifa o modalidad concreta hasta verificarlo directamente.
 
 ## Estado de verificación
 
-- Proveedor seleccionado: GPU.ai.
-- Cuenta y acceso: pendientes de verificación por el propietario.
-- Catálogo y modelos GPU disponibles: pendientes de verificación.
-- Método de conexión, transferencia y almacenamiento persistente: pendientes de verificación.
-- API y automatización: no asumidas ni habilitadas.
-- Precio por hora, mínimos de depósito, facturación y coste de almacenamiento: no verificados.
-- Instancia, saldo, reserva y gasto: no autorizados.
+La elección de GPU.ai es una decisión del proyecto; no constituye por sí sola evidencia operativa completa. Registrar por separado cada comprobación y su evidencia fechada.
 
-No reutilizar como datos de GPU.ai las tarifas, condiciones, documentación, capacidades o especificaciones que anteriormente correspondían a OnlineGPU. No inventar endpoints ni enlaces oficiales. Antes de diseñar el adaptador operativo, verificar la documentación oficial y las capacidades visibles de la cuenta GPU.ai.
+| Elemento | Estado | Evidencia/nota |
+|---|---|---|
+| Proveedor exclusivo | GPU.ai, decisión aprobada | Vinculante |
+| Cuenta/acceso autenticado | **Verificado en sesión interactiva del usuario (2026-11-17)** | API Key funcional en `srv1832434` (`gpu`, v1.4, `https://api.gpu.ai/v1`); sin Google OAuth. Este agente/proceso no debe asumir acceso heredado ni manejar credenciales. |
+| Saldo | **Verificado: USD 25** | `gpu billing balance -o json`: `balance_dollars=25`, `burn_cents_per_hour=0`, auto-pay off (evidencia del usuario). |
+| Límite de gasto | **No configurado** | `gpu spend-limit -o json`: not found. No modificado; configurar requiere permisos (`billing:write` + org-admin) y no garantiza tope total permanente de USD 25. |
+| GPU y VRAM concretas | Pendiente / no viable para 30B dentro de restricciones actuales | Catálogo/pricing consultable; ver diagnóstico Instances 2026-11-17. |
+| Método de conexión y transferencia | Parcialmente conocido (Instances: SSH/SCP/SFTP) | No validado en instancia real para este entrenamiento. |
+| Volumen persistente y coste | **Bloqueo** | Sin volumen/snapshot/stop-start documentado para checkpoint ~391 GiB durable. |
+| Tarifa, mínimos y facturación | Parcial | Precios live vistos; metering/granularidad/mínimos/egress/retrasos no totalmente garantizables. |
+| Instancia, depósito o gasto | No ejecutar | Sin control de gasto duro verificado y sin autorización. |
+| Entrenamiento de producción | Bloqueado (NO-GO) | Bloqueos técnicos + control de gasto no garantizado. |
 
-## Flujo previsto — todavía no ejecutable
+No reutilizar tarifas, URLs, endpoints, capacidades o condiciones de otros proveedores. No exponer credenciales. Toda afirmación debe enlazarse a evidencia oficial actual o salida verificable.
 
-1. Preparar en el entorno portable los artefactos que estén expresamente autorizados.
-2. Verificar cuenta, catálogo GPU.ai, modalidad de acceso, persistencia, tarifas y límites.
-3. Documentar el hardware exacto y comprobar que satisface el preflight de memoria y precisión.
-4. Calcular el coste total con tarifa verificada, duración máxima y almacenamiento.
-5. Obtener autorización independiente del propietario para cualquier depósito, instancia, volumen o gasto.
-6. Solo tras autorización separada de entrenamiento, ejecutar el flujo aprobado.
-7. Verificar hashes de transferencias y conservar checkpoints únicamente en almacenamiento persistente validado.
-8. Registrar coste real y detener recursos al finalizar; eliminar almacenamiento solo con autorización separada.
+## Flujo de preparación
 
-## Restricciones
+1. Preparar localmente los artefactos de datos/modelo autorizados.
+2. Verificar cuenta, catálogo, GPU/VRAM, acceso, persistencia, tarifas y condiciones directamente en GPU.ai.
+3. Calcular memoria, duración y coste de la configuración real; incluir almacenamiento y cargos adicionales.
+4. Confirmar que el coste total queda dentro del máximo de 25 USD.
+5. Documentar preflight, plan de recuperación y hashes.
+6. Mantener la ejecución bloqueada hasta la autorización independiente de entrenamiento.
+7. Si el objetivo de entrenamiento no cabe en el presupuesto o hardware verificado, registrar el bloqueo; no sustituir el modelo de producción por una demo o prototipo.
+8. Con autorización, registrar coste real, métricas, checkpoints y evidencia de apagado/retención.
 
-- GPU.ai es el único proveedor previsto para el primer entrenamiento. No añadir proveedores alternativos.
-- No utilizar OnlineGPU ni conservar su configuración como fallback.
-- No activar una instancia, depositar saldo, reservar GPU ni crear almacenamiento sin autorización explícita.
-- No asumir que GPU.ai ofrece SSH, API, volúmenes persistentes, GPU concreta o facturación por hora hasta verificarlo.
-- No almacenar API keys, claves SSH, tokens ni datos de pago en Git.
-- No usar almacenamiento efímero para corpus ni checkpoints.
-- No iniciar entrenamiento antes del 1 de diciembre de 2026 ni sin autorización expresa e independiente.
-- No publicar pesos ni checkpoints en Hugging Face sin autorización de publicación.
+## Seguridad y costes
 
+- No guardar API keys, tokens, claves SSH ni datos de pago en Git.
+- No transferir corpus o checkpoints a almacenamiento efímero como única copia.
+- No crear instancia, depositar fondos, reservar GPU o generar gasto sin autorización expresa.
+- No ampliar el presupuesto por iniciativa del agente.
+- No publicar pesos/checkpoints en Hugging Face sin autorización de publicación.
+- Entrenamiento, evaluación y publicación son gates separados.

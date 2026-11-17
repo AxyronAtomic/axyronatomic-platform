@@ -1,0 +1,18 @@
+{"ts": "2026-11-15T14:30:30.070564+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_FUNCTION_ENTER", "state": "START", "msg": "", "path": "/tmp/dcp_s6_r0_aopmexkf/pub/0b3725f794a74f29a904e21b056a52f0"}
+{"ts": "2026-11-15T14:30:30.071773+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_VALIDATE_INPUT", "state": "START", "msg": "", "path": "/tmp/dcp_s6_r0_aopmexkf/pub/0b3725f794a74f29a904e21b056a52f0", "expected_world_size": 2}
+{"ts": "2026-11-15T14:30:30.073883+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_VALIDATE_COMPLETE", "state": "PASS", "msg": "", "manifest_files": 3}
+{"ts": "2026-11-15T14:30:30.075724+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_STATE_DICT_PREPARE", "state": "START", "msg": "", "keys": ["model"]}
+{"ts": "2026-11-15T14:30:30.077237+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_STATE_DICT_READY", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:30:30.079304+00:00", "pid": 2607049, "rank": 1, "world": 2, "op": "DCP_LOAD_CALL_START", "state": "START", "msg": "", "checkpoint_id": "/tmp/dcp_s6_r0_aopmexkf/pub/0b3725f794a74f29a904e21b056a52f0"}
+{"ts": "2026-11-15T14:32:59.049683+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_FUNCTION_ENTER", "state": "START", "msg": "", "path": "/tmp/dcp_s6_shared_oc4iy9m_/pub/21de58b4a7664a798f0916240f58feea"}
+{"ts": "2026-11-15T14:32:59.051147+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_VALIDATE_INPUT", "state": "START", "msg": "", "path": "/tmp/dcp_s6_shared_oc4iy9m_/pub/21de58b4a7664a798f0916240f58feea", "expected_world_size": 2}
+{"ts": "2026-11-15T14:32:59.052433+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_VALIDATE_COMPLETE", "state": "PASS", "msg": "", "manifest_files": 4}
+{"ts": "2026-11-15T14:32:59.053529+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_STATE_DICT_PREPARE", "state": "START", "msg": "", "keys": ["model"]}
+{"ts": "2026-11-15T14:32:59.054455+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_STATE_DICT_READY", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:32:59.056344+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_CALL_START", "state": "START", "msg": "", "checkpoint_id": "/tmp/dcp_s6_shared_oc4iy9m_/pub/21de58b4a7664a798f0916240f58feea"}
+{"ts": "2026-11-15T14:32:59.068358+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_CALL_COMPLETE", "state": "PASS", "msg": "", "seconds": 0.0187}
+{"ts": "2026-11-15T14:32:59.069760+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_POSTPROCESS_START", "state": "START", "msg": ""}
+{"ts": "2026-11-15T14:32:59.071857+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_BARRIER_START", "state": "START", "msg": ""}
+{"ts": "2026-11-15T14:32:59.075195+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_BARRIER_COMPLETE", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:32:59.080291+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_POSTPROCESS_COMPLETE", "state": "PASS", "msg": ""}
+{"ts": "2026-11-15T14:32:59.082006+00:00", "pid": 2608943, "rank": 1, "world": 2, "op": "DCP_LOAD_FUNCTION_EXIT", "state": "PASS", "msg": "", "seconds": 0.0323}

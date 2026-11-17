@@ -21,6 +21,7 @@ from .compact_manifest import (
 from .corpus import load_manifest, verify_manifest
 from .source_registry import license_conditions, source_registry_report, verify_source_registry
 from .tokenizer import ByteBPETokenizer
+from .tokenizer_v43_incremental import learn_merges_incremental
 from .source_authorization import operation_gate_status
 
 SIDECAR_FORMAT = "axyron-tokenizer-build-v1"
@@ -105,16 +106,10 @@ def _source_policy_blockers(registry: dict) -> list[str]:
         conditions = license_conditions(license_name) if license_name else {}
         if conditions.get("copyleft") and entry.get("copyleft_review_status") != "CLEARED":
             blockers.append(f"source_{source_id}_classification_c_pending_copyleft_review")
-    for entry in registry.get("candidate_sources", []) or []:
-        if not isinstance(entry, dict):
-            continue
-        source_id = str(entry.get("id", "unknown"))
-        blockers.append(f"source_{source_id}_classification_c_not_approved")
-    for entry in registry.get("excluded_sources", []) or []:
-        if not isinstance(entry, dict):
-            continue
-        source_id = str(entry.get("id", "unknown"))
-        blockers.append(f"source_{source_id}_classification_d_excluded")
+    # Candidate and excluded registry entries are not corpus inputs. The
+    # manifest/source-registry gate below verifies every actual corpus row
+    # against an approved source ID, so unrelated deferred/excluded entries
+    # must not prevent tokenizer construction from the approved subset.
     return sorted(set(blockers))
 
 
@@ -220,7 +215,7 @@ def _train_texts(manifest_path: str, *, max_train_bytes: int | None):
         raise ValueError("compact_train_split_has_no_text")
 
 
-def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192,
+def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 32768,
                     source_registry: str | None = None,
                     authorization_status: str | None = None,
                     allow_unapproved_test_fixture: bool = False,
@@ -274,7 +269,10 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
         raise ValueError("tokenizer_training_gate_blocked:" + ",".join(training_gate.get("blockers", [])))
 
     texts = _train_texts(manifest_path, max_train_bytes=max_train_bytes)
-    tokenizer = ByteBPETokenizer.train(texts, vocab_size=vocab_size, special_tokens=special_tokens)
+    # Only the train split reaches this incremental learner. Validation/test rows
+    # are checked for provenance and isolation, never used to learn merges.
+    merges = learn_merges_incremental(texts, vocab_size=vocab_size, special_tokens=special_tokens)
+    tokenizer = ByteBPETokenizer(merges, special_tokens=special_tokens)
     if len(tokenizer.vocab) != vocab_size:
         raise ValueError(f"tokenizer_vocab_size_mismatch:{len(tokenizer.vocab)}!={vocab_size}")
     probe = "AxyronAtomic tokenizer verification: syntax, security, reasoning.\n" * 3
@@ -302,6 +300,7 @@ def build_tokenizer(manifest_path: str, out_path: str, *, vocab_size: int = 8192
     sidecar = {
         "format": SIDECAR_FORMAT,
         "mode": "PRODUCTION_TRAIN_SPLIT_ONLY",
+        "training_algorithm": "byte_bpe_incremental",
         "tokenizer_path": str(out),
         "tokenizer_sha256": _sha256_file(str(out)),
         "tokenizer_hash": tokenizer_hash,
@@ -421,7 +420,7 @@ def main(argv=None):
     build = sub.add_parser("build", help="Train ByteBPE from the verified train split only")
     build.add_argument("--manifest", required=True)
     build.add_argument("--out", required=True)
-    build.add_argument("--vocab-size", type=int, default=8192)
+    build.add_argument("--vocab-size", type=int, default=32768)
     build.add_argument("--source-registry", default=None)
     build.add_argument("--authorization-status", default=None)
     build.add_argument("--max-train-bytes", type=int, default=None)

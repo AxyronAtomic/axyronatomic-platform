@@ -117,7 +117,7 @@ def _make_sources(tmp_path: Path):
 def test_canonical_config_contract_is_compatible():
     report = validate_canonical_tokenizer_contract(json.loads(CANONICAL.read_text()))
     assert report["status"] == "PASS", report
-    assert report["contract"]["vocab_size"] == 8192
+    assert report["contract"]["vocab_size"] == 32768
     assert report["contract"]["context_length"] == 512
     assert report["contract"]["max_context_length"] == 8192
     assert report["contract"]["execution_allowed"] is False

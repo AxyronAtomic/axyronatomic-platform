@@ -34,9 +34,9 @@ def test_canonical_config_intact_and_memory_analysis():
     assert mem["canonical_config_sha256"] == before
     a = mem["architecture"]
     assert (a["n_layers"], a["d_model"], a["n_heads"], a["n_kv_heads"], a["d_ff"]) == (12, 512, 8, 4, 1024)
-    assert (a["vocab_size"], a["context_length"], a["n_routed_experts"], a["n_shared_experts"], a["n_activated_experts"]) == (8192, 512, 4, 1, 2)
-    assert mem["parameter_accounting"]["total_parameters"] == 108040704
-    assert mem["parameter_accounting"]["active_parameters_per_token"] == 70291968
+    assert (a["vocab_size"], a["context_length"], a["n_routed_experts"], a["n_shared_experts"], a["n_activated_experts"]) == (32768, 512, 4, 1, 2)
+    assert mem["parameter_accounting"]["total_parameters"] == 120623616
+    assert mem["parameter_accounting"]["active_parameters_per_token"] == 82874880
     assert mem["theoretical"]["class"] == "THEORETICAL"
     assert mem["estimated"]["class"] == "ESTIMATED"
     assert mem["measured"]["class"] == "NOT_MEASURED" and mem["measured"]["available"] is False

@@ -47,7 +47,7 @@ function canonicalAuthorizationJson(value: unknown): string | null {
       if (Array.isArray(entry)) {
         if (Object.getPrototypeOf(entry) !== Array.prototype || Object.getOwnPropertySymbols(entry).length) throw new Error("invalid_authorization_payload");
         const descriptors = Object.getOwnPropertyDescriptors(entry);
-        const length = descriptors.length?.value;
+        const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
         if (!Number.isSafeInteger(length) || length < 0 || length > 10_000 || Object.keys(descriptors).length !== length + 1) throw new Error("invalid_authorization_payload");
         const result: unknown[] = [];
         for (let index = 0; index < length; index += 1) {

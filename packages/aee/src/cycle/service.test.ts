@@ -13,7 +13,7 @@ const harnesses: GovernanceHarness[] = [];
 const commit = "1".repeat(40);
 function fakeAuthorization(consumed = true): AuthorizationService {
   return {
-    consumeForAction: async (input: { requestId: string }) => ({
+    consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => ({
       consumed,
       requestId: input.requestId,
       reason: consumed ? "authorization_consumed" : "authorization_not_consumed",
@@ -137,7 +137,7 @@ test("cycle advance requires and consumes an exact scoped governance authorizati
   const admin = harness.addUser(undefined, "admin");
   let captured: { engine: string; action: string; resource: { type: string; id: string }; payload?: Record<string, unknown>; allowConsumedReplay?: boolean } | undefined;
   const authorization = {
-    consumeForAction: async (input: any) => {
+    consumeForActionInTransaction: async (_tx: unknown, input: any) => {
       captured = input;
       return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
     },
@@ -234,7 +234,7 @@ test("invalid lifecycle controls are rejected during preflight before authorizat
   const admin = harness.addUser(undefined, "admin");
   let consumptions = 0;
   const authorization = {
-    consumeForAction: async () => {
+    consumeForActionInTransaction: async () => {
       consumptions += 1;
       return { consumed: true, requestId: "auth", reason: "authorization_consumed" };
     },
@@ -430,7 +430,7 @@ test("finalize evidence preconditions do not consume one-time authorization", as
   });
   let authorizationConsumptions = 0;
   const authorization = {
-    consumeForAction: async (input: { requestId: string }) => {
+    consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => {
       authorizationConsumptions += 1;
       return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
     },
@@ -471,6 +471,98 @@ test("finalize evidence preconditions do not consume one-time authorization", as
   assert.equal((await service.get(cycle.id)).cycle.state, "decided");
 });
 
+test("cycle advance passes the exact mutation transaction to authorization", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let activeTransaction: unknown;
+  let authorizationTransaction: unknown;
+  const store = {
+    transaction: <T>(work: (tx: any) => Promise<T>) =>
+      harness.store.transaction((tx) => {
+        activeTransaction = tx;
+        return work(tx);
+      }),
+  };
+  const service = new CycleService(store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (tx: unknown, input: { requestId: string }) => {
+        authorizationTransaction = tx;
+        return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await service.create({
+    actorId: admin,
+    idempotencyKey: "cycle-same-transaction-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  await advance(service, {
+    cycleId: cycle.id,
+    actorId: admin,
+    action: "start_research",
+    stepKey: "step-same-transaction-01",
+  });
+  assert.ok(authorizationTransaction);
+  assert.equal(authorizationTransaction, activeTransaction);
+});
+
+test("cycle advance rolls back authorization-side writes when the transition fails", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  const cycleService = new CycleService(harness.store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (tx: any, input: { actorId: string; nonce: string }) => {
+        const inserted = await tx.insertReplayNonce({
+          id: "rollback-replay-nonce",
+          actorId: input.actorId,
+          scope: "authorization_consume",
+          nonce: input.nonce,
+          createdAt: harness.now(),
+          expiresAt: new Date(harness.now().getTime() + 60_000),
+        });
+        assert.equal(inserted, true);
+        throw new Error("forced_transition_abort");
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await cycleService.create({
+    actorId: admin,
+    idempotencyKey: "cycle-rollback-authorization-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  await assert.rejects(
+    advance(cycleService, {
+      cycleId: cycle.id,
+      actorId: admin,
+      action: "start_research",
+      stepKey: "step-rollback-authorization-01",
+    }),
+    (error: unknown) => (error as { code?: string } | null)?.code === "unavailable"
+      || /governance_store_unavailable|forced_transition_abort/.test(String(error)),
+  );
+  const unchanged = await cycleService.get(cycle.id);
+  assert.equal(unchanged.cycle.state, "created");
+  assert.equal(unchanged.transitions.length, 0);
+
+  const replayNonceCanBeInserted = await harness.store.transaction((tx) => tx.insertReplayNonce({
+    id: "rollback-replay-nonce-retry",
+    actorId: admin,
+    scope: "authorization_consume",
+    nonce: "nonce-step-rollback-authorization-01",
+    createdAt: harness.now(),
+    expiresAt: new Date(harness.now().getTime() + 60_000),
+  }));
+  assert.equal(replayNonceCanBeInserted, true);
+});
+
 test("concurrent advances with the same step key resolve idempotently", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");
@@ -482,6 +574,39 @@ test("concurrent advances with the same step key resolve idempotently", async ()
   assert.equal([a, b].filter((result) => result.idempotent === false).length, 1);
   assert.equal([a, b].filter((result) => result.idempotent === true).length, 1);
   assert.equal((await service.get(cycle.id)).transitions.length, 1);
+});
+
+test("concurrent different steps cannot both consume authorization for one cycle version", async () => {
+  const harness = createGovernanceHarness();
+  harnesses.push(harness);
+  const admin = harness.addUser(undefined, "admin");
+  let authorizationConsumptions = 0;
+  const service = new CycleService(harness.store, {
+    now: harness.now,
+    authorization: {
+      consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => {
+        authorizationConsumptions += 1;
+        return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+      },
+    } as unknown as AuthorizationService,
+  });
+  const cycle = await service.create({
+    actorId: admin,
+    idempotencyKey: "cycle-concurrent-distinct-steps-01",
+    maxSteps: 10,
+    maxCost: 10,
+    timeoutMs: 60_000,
+  });
+  const results = await Promise.allSettled([
+    advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-distinct-a-0001" }),
+    advance(service, { cycleId: cycle.id, actorId: admin, action: "start_research", stepKey: "step-distinct-b-0001" }),
+  ]);
+  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  assert.equal(authorizationConsumptions, 1);
+  const state = await service.get(cycle.id);
+  assert.equal(state.transitions.length, 1);
+  assert.equal(state.cycle.version, cycle.version + 1);
 });
 
 test("state machine exposes every engine and only known transitions", () => {

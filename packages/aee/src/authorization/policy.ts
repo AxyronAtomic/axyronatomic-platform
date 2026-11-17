@@ -39,6 +39,13 @@ const POLICIES: AuthorizationActionPolicy[] = [
   ...policy("atomic_core", ["inspect", "status", "summary", "list"], "read", "aee_core", "Read core state."),
   ...policy("atomic_core", ["set_mode", "coordinate", "cycle_create", "cycle_advance", "cycle_pause", "cycle_resume", "cycle_cancel"], "sensitive", "aee_core", "Change or coordinate the AEE core."),
   ...policy("atomic_core", [
+    "objective_submit", "objective_run", "objective_pause", "objective_resume", "objective_cancel",
+    "worker_message_send",
+  ], "local_write", "aee_objective", "Submit or coordinate governed AEE objectives (local, no real side effects)."),
+  ...policy("atomic_core", [
+    "autonomous_cycles_run", "objective_supervise",
+  ], "local_write", "aee_orchestration", "Run bounded governed autonomous cycles (local, no real side effects)."),
+  ...policy("atomic_core", [
     "worker_register", "worker_enable", "worker_suspend", "worker_retire",
     "worker_task_enqueue", "worker_task_complete", "worker_dispatch",
   ], "sensitive", "aee_worker", "Change worker lifecycle or authorize worker task execution."),

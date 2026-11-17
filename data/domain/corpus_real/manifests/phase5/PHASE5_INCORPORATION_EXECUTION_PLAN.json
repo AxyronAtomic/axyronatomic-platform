@@ -236,6 +236,6 @@
     "block_reason_now": "no_approved_sources_no_owner_authorization_no_verified_corpus_manifest",
     "status": "PREPARED_NOT_BUILT",
     "train_only": true,
-    "vocab_size": 8192
+    "vocab_size": 32768
   }
 }

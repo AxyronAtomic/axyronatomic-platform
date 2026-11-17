@@ -12,7 +12,7 @@ export * from "./postgres-ledger.ts";
 export { createSqliteAeeUnitOfWorkFactory, type SqliteAeeUnitOfWorkFactory } from "./aee/sqlite/unit-of-work.ts";
 export { createPostgresAeeUnitOfWorkFactory, type PostgresAeeUnitOfWorkFactory } from "./aee/postgres/unit-of-work.ts";
 export { createSqliteGovernanceStore, createPostgresGovernanceStore, createPostgresGovernanceTransaction, GovernanceStoreError, type GovernanceStoreErrorCode } from "./governance/sql-store.ts";
-export { createSqliteAeeWorkerQueue, type SqliteAeeWorkerQueue, type DurableWorkerTaskRecord, type DurableWorkerTaskStatus } from "./aee/sqlite/worker-queue.ts";
+export { createSqliteAeeWorkerQueue, type SqliteAeeWorkerQueue, type DurableWorkerTaskRecord, type DurableWorkerTaskStatus, type DurableWorkerRecord } from "./aee/sqlite/worker-queue.ts";
 
 export { createPostgresAeeWorkerQueue, transitionPostgresAeeWorkerStatusInTransaction, enqueuePostgresAeeWorkerTaskInTransaction, type PostgresAeeWorkerQueue } from "./aee/postgres/worker-queue.ts";
 export { createPostgresAeeOutbox, type PostgresAeeOutbox, type AeeOutboxEvent, type AeeOutboxLease, type AeeOutboxStatus } from "./aee/postgres/outbox.ts";
@@ -25,3 +25,5 @@ export { createPostgresAeeWorkerReceipts, type PostgresAeeWorkerReceipts, type A
 
 export { createPostgresAeeWorkerDeliveryCoordinator, type PostgresAeeWorkerDeliveryCoordinator } from "./aee/postgres/worker-delivery.ts";
 export { PostgresAeeWorkerRecovery, type PostgresAeeWorkerRecoverySummary } from "./aee/postgres/worker-recovery.ts";
+export { createSqliteAeeOrchestrationStore } from "./aee/sqlite/orchestration-store.ts";
+export { createPostgresAeeOrchestrationStore, createPostgresAeeOrchestrationOps } from "./aee/postgres/orchestration-store.ts";

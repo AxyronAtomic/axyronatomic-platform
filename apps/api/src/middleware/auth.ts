@@ -29,7 +29,8 @@ function mode() { return state.mode as "sqlite" | "postgres"; }
 export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   const auth = c.req.header("authorization") || "";
   const raw = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-  if (!raw) return c.json({ ok: false, error: "unauthorized" }, 401);
+  const rid = c.res.headers.get("x-request-id") || undefined;
+  if (!raw) return c.json({ ok: false, error: "unauthorized", ...(rid ? { requestId: rid } : {}) }, 401);
   const now = new Date();
   let userRow: any;
   let sessionId = "";
@@ -52,10 +53,10 @@ export const requireAuth = createMiddleware<Authed>(async (c, next) => {
   } catch {
     // Authentication storage failures must fail closed without leaking driver
     // details or escaping as an unhandled middleware exception.
-    return c.json({ ok: false, error: "authentication_store_unavailable" }, 503);
+    return c.json({ ok: false, error: "authentication_store_unavailable", ...(rid ? { requestId: rid } : {}) }, 503);
   }
-  if (!userRow || !sessionId) return c.json({ ok: false, error: "unauthorized" }, 401);
-  if (userRow.status !== "active") return c.json({ ok: false, error: "account_blocked" }, 403);
+  if (!userRow || !sessionId) return c.json({ ok: false, error: "unauthorized", ...(rid ? { requestId: rid } : {}) }, 401);
+  if (userRow.status !== "active") return c.json({ ok: false, error: "account_blocked", ...(rid ? { requestId: rid } : {}) }, 403);
   c.set("user", userRow);
   c.set("sessionId", sessionId);
   await next();
@@ -66,7 +67,8 @@ export function requirePermission(permission: Permission) {
   return createMiddleware<Authed>(async (c, next) => {
     const user = c.get("user");
     if (!user || !hasPermission(String(user.role), permission)) {
-      return c.json({ ok: false, error: "forbidden", requiredPermission: permission }, 403);
+      const rid = c.res.headers.get("x-request-id") || undefined;
+      return c.json({ ok: false, error: "forbidden", requiredPermission: permission, ...(rid ? { requestId: rid } : {}) }, 403);
     }
     await next();
   });

@@ -55,7 +55,7 @@ function cloneBoundedRecord(
       if (Object.getPrototypeOf(entry) !== Array.prototype
         || Object.getOwnPropertySymbols(entry).length) throw new Error(errorCode);
       const descriptors = ownPropertyDescriptors(entry);
-      const length = descriptors.length?.value;
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_DATA_NODES) {
         throw new Error(errorCode);
       }
@@ -134,7 +134,7 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
       || Object.getOwnPropertySymbols(input).length) throw new Error(code);
     const list: string[] = [];
     const arrayDescriptors = ownPropertyDescriptors(input);
-    const length = arrayDescriptors.length?.value;
+    const length = (arrayDescriptors.length as PropertyDescriptor | undefined)?.value;
     if (!Number.isSafeInteger(length) || length < 0 || length > 128
       || Object.keys(arrayDescriptors).length !== length + 1) throw new Error(code);
     for (let index = 0; index < length; index += 1) {
@@ -164,6 +164,11 @@ function cloneWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition 
   if (safeCapabilities.length === 0 || !matchesRequiredProhibitions(safeProhibited)) {
     throw new Error("invalid_worker_definition");
   }
+  // A worker must never receive the capability to approve governance actions,
+  // even when constructed outside the validated persistent catalogue.
+  if (safeCapabilities.includes("aee:governance:approve")) {
+    throw new Error("worker_self_approval_capability_forbidden");
+  }
   return {
     id, name, team, specialty,
     capabilities: safeCapabilities,
@@ -178,7 +183,7 @@ function cloneRequiredCapabilities(value: unknown): AeeWorkerTask["requiredCapab
     throw new Error("invalid_task_capabilities");
   }
   const descriptors = ownPropertyDescriptors(value);
-  const length = descriptors.length?.value;
+  const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
   if (!Number.isSafeInteger(length) || length < 1 || length > AEE_WORKER_CAPABILITIES.length
     || Object.keys(descriptors).length !== length + 1) {
     throw new Error("invalid_task_capabilities");

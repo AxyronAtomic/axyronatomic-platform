@@ -4,6 +4,89 @@ import type { AeeWorkerReceiptLease } from "./worker-receipts.ts";
 
 type Row = Record<string, unknown>;
 
+const MAX_RESULT_BYTES = 256 * 1024;
+const MAX_RESULT_DEPTH = 16;
+const MAX_RESULT_NODES = 10_000;
+
+function encodeResult(value: unknown): string {
+  let nodes = 0;
+  const visit = (input: unknown, depth: number): unknown => {
+    nodes += 1;
+    if (nodes > MAX_RESULT_NODES || depth > MAX_RESULT_DEPTH) throw new Error("invalid_worker_receipt_result");
+    if (input === null || typeof input === "boolean" || typeof input === "string") return input;
+    if (typeof input === "number") {
+      if (!Number.isFinite(input)) throw new Error("invalid_worker_receipt_result");
+      return input;
+    }
+    if (!input || typeof input !== "object" || Object.getOwnPropertySymbols(input).length) {
+      throw new Error("invalid_worker_receipt_result");
+    }
+    if (Array.isArray(input)) {
+      if (Object.getPrototypeOf(input) !== Array.prototype) throw new Error("invalid_worker_receipt_result");
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
+      if (!Number.isSafeInteger(length) || length < 0 || length > MAX_RESULT_NODES) {
+        throw new Error("invalid_worker_receipt_result");
+      }
+      const keys = Object.keys(descriptors).filter(key => key !== "length");
+      if (keys.length !== length || keys.some(key => !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= length)) {
+        throw new Error("invalid_worker_receipt_result");
+      }
+      const result: unknown[] = [];
+      for (let index = 0; index < length; index += 1) {
+        const descriptor = descriptors[String(index)];
+        if (!descriptor?.enumerable || !("value" in descriptor)) throw new Error("invalid_worker_receipt_result");
+        result.push(visit(descriptor.value, depth + 1));
+      }
+      return result;
+    }
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) throw new Error("invalid_worker_receipt_result");
+    const descriptors = Object.getOwnPropertyDescriptors(input);
+    const result: Record<string, unknown> = Object.create(null);
+    for (const key of Reflect.ownKeys(descriptors)) {
+      if (typeof key !== "string" || ["__proto__", "prototype", "constructor"].includes(key)) {
+        throw new Error("invalid_worker_receipt_result");
+      }
+      const descriptor = descriptors[key];
+      if (!descriptor.enumerable || !("value" in descriptor)) throw new Error("invalid_worker_receipt_result");
+      result[key] = visit(descriptor.value, depth + 1);
+    }
+    return result;
+  };
+  try {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid_worker_receipt_result");
+    const encoded = JSON.stringify(visit(value, 0));
+    if (encoded === undefined || new TextEncoder().encode(encoded).byteLength > MAX_RESULT_BYTES) {
+      throw new Error("invalid_worker_receipt_result");
+    }
+    return encoded;
+  } catch {
+    throw new Error("invalid_worker_receipt_result");
+  }
+}
+
+function assertOutboxLease(lease: AeeOutboxLease): void {
+  if (!lease || typeof lease !== "object"
+    || typeof lease.id !== "string" || !lease.id.trim() || lease.id.length > 200
+    || typeof lease.owner !== "string" || !lease.owner.trim() || lease.owner.length > 200
+    || !(lease.expiresAt instanceof Date) || !Number.isSafeInteger(lease.expiresAt.getTime())
+    || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1) {
+    throw new Error("invalid_outbox_lease");
+  }
+}
+
+function assertReceiptLease(lease: AeeWorkerReceiptLease): void {
+  if (!lease || typeof lease !== "object"
+    || typeof lease.eventId !== "string" || !lease.eventId.trim() || lease.eventId.length > 200
+    || typeof lease.workerId !== "string" || !lease.workerId.trim() || lease.workerId.length > 120
+    || typeof lease.owner !== "string" || !lease.owner.trim() || lease.owner.length > 200
+    || !(lease.expiresAt instanceof Date) || !Number.isSafeInteger(lease.expiresAt.getTime())
+    || !Number.isSafeInteger(lease.fencingToken) || lease.fencingToken < 1) {
+    throw new Error("invalid_worker_receipt_lease");
+  }
+}
+
 /**
  * Atomically commits a worker receipt and its outbox acknowledgement.
  * Both records move forward together or neither change.
@@ -33,8 +116,15 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
 
   return {
     async acknowledgeCompletedAndAcknowledge(receipt, outbox, now = new Date()) {
+      assertOutboxLease(outbox);
+      if (!receipt || typeof receipt.eventId !== "string" || !receipt.eventId.trim()
+        || receipt.eventId.length > 200
+        || typeof receipt.workerId !== "string" || !receipt.workerId.trim()
+        || receipt.workerId.length > 120) {
+        throw new Error("invalid_worker_receipt_identity");
+      }
       const current = timestamp(now);
-      if (!receipt.eventId.trim() || !receipt.workerId.trim() || receipt.eventId !== outbox.id) {
+      if (receipt.eventId !== outbox.id) {
         throw new Error("worker_delivery_lease_identity_mismatch");
       }
       const client = await pool.connect();
@@ -77,10 +167,11 @@ export function createPostgresAeeWorkerDeliveryCoordinator(
       }
     },
     async completeAndAcknowledge(receipt, outbox, result = {}, now = new Date()) {
+      assertReceiptLease(receipt);
+      assertOutboxLease(outbox);
       const current = timestamp(now);
-      const encoded = JSON.stringify(result);
-      if (encoded === undefined) throw new Error("invalid_worker_receipt_result");
-      if (receipt.eventId !== outbox.id || receipt.owner !== outbox.owner) {
+      const encoded = encodeResult(result);
+      if (receipt.eventId !== outbox.id) {
         throw new Error("worker_delivery_lease_identity_mismatch");
       }
 

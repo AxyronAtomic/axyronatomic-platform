@@ -29,6 +29,29 @@ export async function assertProductionSecrets(
   }
 }
 
+/** Reject insecure production CORS/origin configuration. */
+export function assertProductionSecurityConfiguration(env: Record<string, string | undefined>) {
+  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
+  const cors = String(env.CORS_ORIGIN || "").trim();
+  if (cors === "*") throw new Error("production_cors_origin_must_not_be_wildcard");
+  // If explicitly set, require an https origin (localhost allowed only for controlled internal cases).
+  if (cors) {
+    let u: URL;
+    try {
+      u = new URL(cors);
+    } catch {
+      throw new Error("production_cors_origin_invalid");
+    }
+    if (u.protocol !== "https:" && u.hostname !== "localhost" && u.hostname !== "127.0.0.1") {
+      throw new Error("production_cors_origin_must_use_https");
+    }
+  }
+  if (env.TRUST_PROXY_HEADERS === "true" && env.APP_ENV === "production") {
+    // Not a hard failure here, but require explicit awareness; deployment must ensure
+    // the proxy strips client-supplied forwarding headers. Documented in ops.
+  }
+}
+
 /** Verify the initialized runtime matches the already-validated production configuration. */
 export function assertProductionPersistenceRuntime(env: Record<string, string | undefined>, runtime: Pick<DbRuntime, "mode">) {
   if (String(env.APP_ENV || "").toLowerCase() !== "production") return;

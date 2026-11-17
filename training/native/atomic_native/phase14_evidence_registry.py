@@ -17,13 +17,13 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .phase11_pipeline_preparation import AUTHORIZED_SOURCES, CANONICAL_CONFIG, build_preparation_report
 from .phase13_launch_protocol import (
     GSM8K_TEST_PATH,
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
     HF_DESTINATION,
-    MIN_TRAINING_DATE,
     check_gsm8k_test_isolation,
     validate_operation_authorization,
 )
@@ -51,7 +51,7 @@ OPERATIONS_REQUIRING_INDEPENDENT_OWNER_APPROVAL = (
     "huggingface_publication",
 )
 
-ALLOWED_GPU_PROVIDERS = {"OnlineGPU", "onlinegpu"}
+ALLOWED_GPU_PROVIDERS = {"GPU.ai", "gpu.ai"}
 
 
 def _now_iso() -> str:
@@ -406,13 +406,17 @@ def validate_budget_evidence(payload: dict[str, Any]) -> dict[str, Any]:
     max_budget = payload.get("max_budget_authorized")
     if not isinstance(max_budget, (int, float)) or isinstance(max_budget, bool) or max_budget <= 0:
         blockers.append("max_budget_missing_or_invalid")
+    elif max_budget > 25:
+        blockers.append("max_budget_exceeds_owner_authorized_usd25_ceiling")
     if not isinstance(payload.get("currency"), str) or len(payload["currency"]) not in (3, 4):
         blockers.append("currency_missing_or_invalid")
     spend_limit = payload.get("spend_limit")
     if not isinstance(spend_limit, (int, float)) or isinstance(spend_limit, bool) or spend_limit <= 0:
         blockers.append("spend_limit_missing_or_invalid")
-    if payload.get("real_price_confirmed_by_onlinegpu") is not True:
-        blockers.append("real_price_not_confirmed_by_onlinegpu")
+    elif spend_limit > 25:
+        blockers.append("spend_limit_exceeds_owner_authorized_usd25_ceiling")
+    if payload.get("real_price_confirmed_by_gpuai") is not True:
+        blockers.append("real_price_not_confirmed_by_gpuai")
     if payload.get("documented_estimated_cost") in (None, "", False):
         blockers.append("documented_estimated_cost_missing")
     if payload.get("recurring_charges_unauthorized_absent") is not True:
@@ -422,6 +426,8 @@ def validate_budget_evidence(payload: dict[str, Any]) -> dict[str, Any]:
     est = payload.get("estimated_or_confirmed_total")
     if isinstance(est, (int, float)) and isinstance(max_budget, (int, float)) and est > max_budget:
         blockers.append("cost_incompatible_with_limit")
+    if isinstance(est, (int, float)) and isinstance(spend_limit, (int, float)) and est > spend_limit:
+        blockers.append("estimated_cost_exceeds_spend_limit")
     # no account consultation/payment evidence generation allowed
     if payload.get("payment_made") is True or payload.get("funds_deposited") is True:
         blockers.append("payment_or_deposit_not_allowed_in_phase14")
@@ -500,22 +506,22 @@ def validate_corpus_tokenizer_evidence(payload: dict[str, Any], root: str | Path
         if payload.get("integrity_verified") is not True:
             blockers.append("executed_build_integrity_not_verified")
 
-    # canonical ByteBPE 8192 train-only
+    # canonical ByteBPE train-only
     tok_algo = payload.get("tokenizer_algorithm")
     tok_vocab = payload.get("tokenizer_vocab_size")
     tok_train_only = payload.get("tokenizer_train_only")
     if stage == "preparation_no_execution":
         if tok_algo not in (None, "ByteBPE"):
             blockers.append("tokenizer_algorithm_not_canonical")
-        if tok_vocab not in (None, 8192):
-            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_vocab not in (None, CANONICAL_TOKENIZER_VOCAB_SIZE):
+            blockers.append("tokenizer_vocab_not_canonical_32768")
         if tok_train_only is False:
             blockers.append("tokenizer_must_be_train_only")
     else:
         if tok_algo != "ByteBPE":
             blockers.append("tokenizer_algorithm_not_canonical_bytebpe")
-        if tok_vocab != 8192:
-            blockers.append("tokenizer_vocab_not_canonical_8192")
+        if tok_vocab != CANONICAL_TOKENIZER_VOCAB_SIZE:
+            blockers.append("tokenizer_vocab_not_canonical_32768")
         if tok_train_only is not True:
             blockers.append("tokenizer_must_be_train_only")
 
@@ -625,10 +631,10 @@ def evaluate_evidence_for_phase13(registry: EvidenceRegistry, *, today: date | N
 def build_owner_approval_package() -> dict[str, Any]:
     """Independent, explicit, revocable owner-approval request templates (NOT approvals)."""
     items = [
-        ("gpu_acquisition_use", "Adquisición y utilización de GPU (OnlineGPU exclusivamente)", "Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados."),
+        ("gpu_acquisition_use", "Adquisición y utilización de GPU (GPU.ai exclusivamente)", "Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados."),
         ("source_incorporation_corpus_build", "Incorporación de fuentes y construcción del corpus", "Construcción autorizada del corpus desde alcances ya autorizados para incorporación (CISA KEV, GSM8K train); GSM8K test aislado."),
-        ("tokenizer_build", "Construcción del tokenizer", "ByteBPE vocab 8192 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test."),
-        ("training_execution", "Ejecución del entrenamiento real", "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, no antes de 2026-12-01, con gates/preflight/hardware real verificados."),
+        ("tokenizer_build", "Construcción del tokenizer", "ByteBPE vocab 32768 exclusivamente con datos de entrenamiento autorizados; sin GSM8K test."),
+        ("training_execution", "Ejecución del entrenamiento real", "Primer entrenamiento real desde inicialización aleatoria, arquitectura canónica, con gates/preflight/hardware real verificados y autorización independiente vigente."),
         ("final_evaluation", "Evaluación final", "Evaluación final autorizada; GSM8K test (1319) utilizable solo aquí si se autoriza explícitamente."),
         ("huggingface_publication", "Publicación en Hugging Face", f"Publicación futura solo en {HF_DESTINATION} con comprobaciones privacidad/integridad/licencia; autorización independiente."),
     ]
@@ -703,33 +709,33 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
     }
     evidence_pending = [
         "explicit_owner_authorizations_per_operation",
-        "budget_max_approval_and_onlinegpu_real_price_confirmation",
-        "real_onlinegpu_hardware_evidence_measured",
+        "budget_max_approval_and_gpuai_real_price_confirmation",
+        "real_gpuai_hardware_evidence_measured",
         "real_preflight_measured_cuda_bf16_vram_ram_storage_mnt_vol",
         "authorized_corpus_build_evidence_future",
-        "authorized_tokenizer_build_evidence_future_train_only_bytebpe_8192",
+        "authorized_tokenizer_build_evidence_future_train_only_bytebpe_32768",
         "final_launch_approval_evidence",
         "independent_publication_authorization_evidence_if_applicable",
     ]
     owner_actions = [
         "Aprobar/rechazar independientemente cada operación del paquete de aprobación",
-        "Autorizar presupuesto máximo y confirmar precio real OnlineGPU",
+        "Autorizar presupuesto máximo y confirmar precio real GPU.ai",
         "Autorizar y proporcionar evidencia verificable de hardware/preflight real cuando corresponda",
-        "Emitir aprobación final de lanzamiento (independiente) en ventana >= 2026-12-01",
+        "Emitir aprobación final de lanzamiento (independiente) cuando los gates técnicos estén completos",
     ]
-    onlinegpu_deps = [
-        "Proveedor exclusivo OnlineGPU", "Precio real confirmado por proveedor", "GPU modelo/VRAM/CUDA/BF16 medidos", "Espacio /mnt/vol verificado", "Preflight real PASS", "Sin contratación/gasto en esta fase",
+    gpuai_deps = [
+        "Proveedor exclusivo GPU.ai", "Precio real confirmado por proveedor", "GPU modelo/VRAM/CUDA/BF16 medidos", "Espacio /mnt/vol verificado", "Preflight real PASS", "Sin contratación/gasto en esta fase",
     ]
     blocked_gates = {
-        "date_verification": "requiere ventana >= 2026-12-01 y autorización/fecha verificada",
+        "date_verification": "sin fecha mínima fija; requiere autorización y gates técnicos verificados",
         "owner_execution_authorization": "pendiente decisión expresa e independiente del propietario",
         "independent_acquisition_incorporation_authorization": "requiere autorizaciones explícitas de operación verificadas",
         "budget_approved": "falta aprobación, límite y precio real confirmado",
-        "hardware_onlinegpu_verified": "falta evidencia MEASURED/PROVIDER_CONFIRMED real",
+        "hardware_provider_verified": "falta evidencia MEASURED/PROVIDER_CONFIRMED real",
         "real_preflight": "falta preflight real medido (no simulado)",
         "authorized_corpus_build": "no construido; requiere autorización y ejecución futura autorizada",
         "splits_provenance_validation": "pendiente de build autorizado/verificado",
-        "authorized_tokenizer_build": "no construido; ByteBPE 8192 train-only pendiente",
+        "authorized_tokenizer_build": "no construido; ByteBPE 32768 train-only pendiente",
         "final_launch_approval": "pendiente aprobación final independiente y gates previos",
         "start_first_real_training": "bloqueado hasta cumplimiento total y autorización expresa",
         "passing_with_current_evidence": ["source_snapshots_hashes", "canonical_config_validation"],
@@ -737,10 +743,10 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
     conditions = [
         "execution_allowed debe permanecer false hasta verificaciones/autorizaciones completas e independientes",
         "Todas las autorizaciones explícitas, vigentes, no revocadas y no heredadas por operación",
-        "Presupuesto aprobado, límite compatible y precio real OnlineGPU confirmado",
-        "Hardware OnlineGPU real medido/confirmado y preflight real PASS (CUDA,BF16,VRAM,RAM,/mnt/vol)",
-        "Corpus y tokenizer construidos y validados solo tras autorización explícita (ByteBPE 8192, train-only, GSM8K test aislado)",
-        "Aprobación final de lanzamiento independiente, fecha >= 2026-12-01",
+        "Presupuesto aprobado, límite compatible y precio real GPU.ai confirmado",
+        "Hardware GPU.ai real medido/confirmado y preflight real PASS (CUDA,BF16,VRAM,RAM,/mnt/vol)",
+        "Corpus y tokenizer construidos y validados solo tras autorización explícita (ByteBPE 32768, train-only, GSM8K test aislado)",
+        "Aprobación final de lanzamiento independiente, sin fecha fija y con gates completos",
     ]
     return {
         "format": "axyron-phase14-readiness-report-v1",
@@ -753,7 +759,7 @@ def build_readiness_report(root: str | Path = ".", registry: EvidenceRegistry | 
         "evidences_available": evidence_available,
         "evidences_pending": evidence_pending,
         "owner_actions_required": owner_actions,
-        "onlinegpu_dependencies": onlinegpu_deps,
+        "gpuai_dependencies": gpuai_deps,
         "gates_blocked": blocked_gates,
         "conditions_for_first_real_training": conditions,
         "evidence_evaluation": ev_eval,

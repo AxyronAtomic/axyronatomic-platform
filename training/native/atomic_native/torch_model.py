@@ -220,20 +220,109 @@ class CausalSelfAttention(nn.Module):
             y = _manual_attention(q, k, v, manual_mask, self.dropout if self.training else 0.0)
         else:
             self.last_kernel = "sdpa_dispatch"
-            k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
             kwargs = {}
             if attn_mask is not None:
                 kwargs["attn_mask"] = attn_mask
             elif is_causal:
                 kwargs["is_causal"] = True
+            dropout_p = self.dropout if self.training else 0.0
             with _sdpa_context(self.attention_backend):
-                y = F.scaled_dot_product_attention(
-                    q, k_expanded, v_expanded,
-                    dropout_p=self.dropout if self.training else 0.0,
-                    **kwargs,
-                )
-        y = y.transpose(1, 2).contiguous().view(batch, length, width)
+                if self.n_kv_heads == self.n_heads:
+                    y = F.scaled_dot_product_attention(
+                        q, k, v, dropout_p=dropout_p, **kwargs,
+                    )
+                else:
+                    # Prefer native grouped-query attention to avoid materializing
+                    # repeated K/V heads. Older PyTorch versions may not accept
+                    # enable_gqa; only that API-compatibility failure triggers the
+                    # expanded-head fallback.
+                    try:
+                        y = F.scaled_dot_product_attention(
+                            q, k, v, dropout_p=dropout_p,
+                            enable_gqa=True, **kwargs,
+                        )
+                    except TypeError as exc:
+                        if "enable_gqa" not in str(exc):
+                            raise
+                        k_expanded, v_expanded = _expand_kv(k, v, self.n_heads)
+                        y = F.scaled_dot_product_attention(
+                            q, k_expanded, v_expanded,
+                            dropout_p=dropout_p, **kwargs,
+                        )
+        y = y.transpose(1, 2).contiguous().view(batch, length, self.n_heads * self.head_dim)
         return self.proj(y), present
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        from .distributed_train import RowParallelLinear
+        if self.n_heads % tp_size != 0 or self.n_kv_heads % tp_size != 0:
+            raise ValueError("attention_heads_not_divisible_by_tensor_parallel_size")
+        d_model = self.proj.weight.shape[0]
+        full_qkv_w = self.qkv.weight.detach().clone()
+        full_proj_w = self.proj.weight.detach().clone()
+        local_n_heads = self.n_heads // tp_size
+        local_n_kv_heads = self.n_kv_heads // tp_size
+        local_q_dim = local_n_heads * self.head_dim
+        local_kv_dim = local_n_kv_heads * self.head_dim
+        local_qkv = _TensorParallelQKV(d_model, local_q_dim, local_kv_dim).to(full_qkv_w.device, dtype=full_qkv_w.dtype)
+        local_qkv.weight.data.copy_(_slice_qkv_weight(full_qkv_w, self.n_heads, self.n_kv_heads, self.head_dim, tp_size, tp_rank))
+        local_qkv.weight._tensor_parallel_sharded = True
+        local_qkv.tp_group = group
+        local_qkv.tp_world_size = tp_size
+        local_in = local_n_heads * self.head_dim
+        proj = RowParallelLinear(d_model, d_model, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(full_proj_w.device, dtype=full_proj_w.dtype)
+        col_start = tp_rank * local_in
+        proj.weight.data.copy_(full_proj_w[:, col_start:col_start + local_in].contiguous())
+        proj.weight._tensor_parallel_sharded = True
+        self.qkv = local_qkv
+        self.proj = proj
+        self.n_heads = local_n_heads
+        self.n_kv_heads = local_n_kv_heads
+        self.q_dim = local_q_dim
+        self.kv_dim = local_kv_dim
+        self.tp_size = tp_size
+        self.tp_rank = tp_rank
+        self.tp_group = group
+        return self
+
+
+
+class _TensorParallelQKV(nn.Module):
+    """Local QKV projection for tensor parallel attention.
+
+    Stores local query heads and local KV heads for this rank so the output
+    layout is [q_local | k_local | v_local], matching CausalSelfAttention's
+    split logic with local head counts.
+    """
+
+    def __init__(self, d_model: int, local_q_dim: int, local_kv_dim: int):
+        super().__init__()
+        self.weight = nn.Parameter(torch.empty(local_q_dim + 2 * local_kv_dim, d_model))
+        self.tp_group = None
+        self.tp_world_size = 1
+
+    def forward(self, x):
+        if self.tp_world_size > 1:
+            from .distributed_train import copy_to_tensor_parallel_region
+            x = copy_to_tensor_parallel_region(x, self.tp_group, self.tp_world_size)
+        return F.linear(x, self.weight)
+
+
+def _slice_qkv_weight(full_weight: torch.Tensor, n_heads: int, n_kv_heads: int, head_dim: int,
+                      tp_size: int, tp_rank: int) -> torch.Tensor:
+    q_dim = n_heads * head_dim
+    kv_dim = n_kv_heads * head_dim
+    q_local = (n_heads // tp_size) * head_dim
+    kv_local = (n_kv_heads // tp_size) * head_dim
+    q_start = tp_rank * q_local
+    k_start = q_dim + tp_rank * kv_local
+    v_start = q_dim + kv_dim + tp_rank * kv_local
+    return torch.cat((
+        full_weight[q_start:q_start + q_local, :],
+        full_weight[k_start:k_start + kv_local, :],
+        full_weight[v_start:v_start + kv_local, :],
+    ), dim=0).contiguous()
 
 
 class SwiGLUMLP(nn.Module):
@@ -245,6 +334,29 @@ class SwiGLUMLP(nn.Module):
 
     def forward(self, x):
         return self.down(F.silu(self.gate(x)) * self.up(x))
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        from .distributed_train import ColumnParallelLinear, RowParallelLinear
+        d_model = self.gate.weight.shape[1]
+        d_ff = self.gate.weight.shape[0]
+        if d_ff % tp_size != 0:
+            raise ValueError("d_ff_not_divisible_by_tensor_parallel_size")
+        local_d_ff = d_ff // tp_size
+        row_start = tp_rank * local_d_ff
+        device, dtype = self.gate.weight.device, self.gate.weight.dtype
+        gate = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        up = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        down = RowParallelLinear(d_ff, d_model, world_size=tp_size, rank=tp_rank, bias=False, group=group).to(device=device, dtype=dtype)
+        gate.weight.data.copy_(self.gate.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        up.weight.data.copy_(self.up.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        down.weight.data.copy_(self.down.weight.data[:, row_start:row_start + local_d_ff].contiguous())
+        gate.weight._tensor_parallel_sharded = True
+        up.weight._tensor_parallel_sharded = True
+        down.weight._tensor_parallel_sharded = True
+        self.gate, self.up, self.down = gate, up, down
+        return self
 
 
 def build_mlp(config, d_model, d_ff, dropout):
@@ -334,10 +446,15 @@ class MoeFeedForward(nn.Module):
             if token_positions.numel() == 0:
                 continue
             if capacity is not None and token_positions.numel() > capacity:
-                keep = torch.randperm(token_positions.numel(), device=x.device)[:capacity]
+                # Keep the strongest router assignments for this expert instead
+                # of dropping an arbitrary random subset. This makes capacity
+                # overflow reproducible for fixed router outputs and preserves
+                # the highest-confidence routes.
+                assignment_weights = weights[token_positions, slot_positions].float()
+                keep = torch.topk(assignment_weights, k=capacity, sorted=False).indices
                 dropped = dropped + float(token_positions.numel() - capacity)
-                token_positions = token_positions[keep]
-                slot_positions = slot_positions[keep]
+                token_positions = token_positions.index_select(0, keep)
+                slot_positions = slot_positions.index_select(0, keep)
             if token_positions.numel() == 0:
                 continue
             expert_counts[expert_index] = float(token_positions.numel())
@@ -366,11 +483,56 @@ class MoeFeedForward(nn.Module):
         }
         return combined.view_as(x)
 
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        for i, expert in enumerate(self.routed_experts):
+            self.routed_experts[i] = tensor_parallelize_mlp(expert, tp_size, tp_rank, group)
+        for i, expert in enumerate(self.shared_experts):
+            self.shared_experts[i] = tensor_parallelize_mlp(expert, tp_size, tp_rank, group)
+        return self
+
 
 def build_feed_forward(config):
     if config.uses_moe:
         return MoeFeedForward(config)
     return build_mlp(config, config.d_model, config.d_ff, config.dropout)
+
+
+def tensor_parallelize_mlp(module, tp_size: int, tp_rank: int, group=None):
+    if tp_size <= 1:
+        return module
+    if isinstance(module, SwiGLUMLP):
+        return module.tensor_parallelize(tp_size, tp_rank, group)
+    if isinstance(module, nn.Sequential):
+        # Expected gelu layout: Linear(d_model,d_ff), GELU, Linear(d_ff,d_model)
+        if len(module) < 3 or not isinstance(module[0], nn.Linear) or not isinstance(module[2], nn.Linear):
+            return module
+        from .distributed_train import ColumnParallelLinear, RowParallelLinear
+        fc1, fc2 = module[0], module[2]
+        d_ff, d_model = fc1.weight.shape
+        if d_ff % tp_size != 0:
+            raise ValueError("d_ff_not_divisible_by_tensor_parallel_size")
+        local_d_ff = d_ff // tp_size
+        row_start = tp_rank * local_d_ff
+        device, dtype = fc1.weight.device, fc1.weight.dtype
+        col = ColumnParallelLinear(d_model, d_ff, world_size=tp_size, rank=tp_rank, bias=fc1.bias is not None, group=group).to(device=device, dtype=dtype)
+        row = RowParallelLinear(d_ff, d_model, world_size=tp_size, rank=tp_rank, bias=fc2.bias is not None, group=group).to(device=device, dtype=dtype)
+        col.weight.data.copy_(fc1.weight.data[row_start:row_start + local_d_ff, :].contiguous())
+        if fc1.bias is not None and col.bias is not None:
+            col.bias.data.copy_(fc1.bias.data[row_start:row_start + local_d_ff].contiguous())
+            col.bias._tensor_parallel_sharded = True
+        row.weight.data.copy_(fc2.weight.data[:, row_start:row_start + local_d_ff].contiguous())
+        if fc2.bias is not None and row.bias is not None:
+            row.bias.data.copy_(fc2.bias.data.contiguous())
+        col.weight._tensor_parallel_sharded = True
+        row.weight._tensor_parallel_sharded = True
+        module[0] = col
+        module[2] = row
+        return module
+    if isinstance(module, MoeFeedForward):
+        return module.tensor_parallelize(tp_size, tp_rank, group)
+    return module
 
 
 class TransformerBlock(nn.Module):
@@ -393,6 +555,11 @@ class TransformerBlock(nn.Module):
         x = x + self.dropout(self.ff(self.norm2(x)))
         return x, present
 
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        self.attn.tensor_parallelize(tp_size, tp_rank, group)
+        tensor_parallelize_mlp(self.ff, tp_size, tp_rank, group)
+        return self
+
 
 class KVCache(list):
     """Layer KV tensors plus the fixed RoPE context used to encode their keys."""
@@ -400,6 +567,161 @@ class KVCache(list):
     def __init__(self, rope_context_length: int | None = None):
         super().__init__()
         self.rope_context_length = rope_context_length
+
+
+class AtomicPipelineStage(nn.Module):
+    """Manual pipeline stage for AtomicTorchDecoder.
+
+    Stage 0 owns embeddings and the first contiguous block range.
+    Middle stages own block ranges only. The last stage owns the final block
+    range, final norm, and logits/loss. For tied embeddings, the last stage
+    materializes a local LM head copy so each stage has disjoint parameters.
+    """
+
+    def __init__(self, full_model: "AtomicTorchDecoder", stage_index: int, stage_count: int,
+                 start_layer: int, end_layer: int):
+        super().__init__()
+        self.config = full_model.config
+        self.gradient_checkpointing = bool(getattr(full_model, "gradient_checkpointing", False))
+        self.stage_index = int(stage_index)
+        self.stage_count = int(stage_count)
+        self.start_layer = int(start_layer)
+        self.end_layer = int(end_layer)
+        self.is_first_stage = self.stage_index == 0
+        self.is_last_stage = self.stage_index == self.stage_count - 1
+        self.tensor_parallel_size = int(getattr(full_model, "tensor_parallel_size", 1))
+        self.tensor_parallel_rank = int(getattr(full_model, "tensor_parallel_rank", 0))
+        for attr in ("attention_backend_requested", "attention_backend_selected",
+                     "attention_backend_effective", "attention_backend_effective_verified"):
+            if hasattr(full_model, attr):
+                setattr(self, attr, getattr(full_model, attr))
+
+        if self.is_first_stage:
+            self.token_embedding = full_model.token_embedding
+            self.position_embedding = getattr(full_model, "position_embedding", None)
+            self.rotary = getattr(full_model, "rotary", None)
+        else:
+            self.token_embedding = None
+            self.position_embedding = None
+            self.rotary = None
+        self.blocks = nn.ModuleList([full_model.blocks[i] for i in range(self.start_layer, self.end_layer)])
+        if self.is_last_stage:
+            self.final_norm = full_model.final_norm
+            if getattr(full_model, "lm_head", None) is not None:
+                self.lm_head = full_model.lm_head
+            elif self.config.tie_embeddings:
+                head = nn.Linear(self.config.d_model, self.config.vocab_size, bias=False)
+                head.weight.data.copy_(full_model.token_embedding.weight.data)
+                self.lm_head = head
+            else:
+                self.lm_head = None
+        else:
+            self.final_norm = None
+            self.lm_head = None
+        self.last_aux_loss = None
+        self.last_router_metrics = None
+
+    def pipeline_stage_ranges(self, stage_count: int):
+        if not isinstance(stage_count, int) or stage_count < 1:
+            raise ValueError("invalid_pipeline_stage_count")
+        n = len(self.blocks)
+        if n % stage_count != 0:
+            raise ValueError("n_layers_must_be_divisible_by_pipeline_parallel_size")
+        per = n // stage_count
+        return [(i * per, (i + 1) * per) for i in range(stage_count)]
+
+    def build_pipeline_stage(self, stage_index: int, stage_count: int):
+        ranges = self.pipeline_stage_ranges(stage_count)
+        if stage_index < 0 or stage_index >= stage_count:
+            raise ValueError("invalid_pipeline_stage_index")
+        start, end = ranges[stage_index]
+        return AtomicPipelineStage(self, stage_index, stage_count, start, end)
+
+    def parameter_count(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
+
+    def router_metrics(self):
+        if not self.config.uses_moe:
+            return None
+        metrics = []
+        for local_index, block in enumerate(self.blocks):
+            ff = getattr(block, "ff", None)
+            data = getattr(ff, "last_router_metrics", None)
+            if data is None:
+                continue
+            row = {"layer": self.start_layer + local_index}
+            for key, value in data.items():
+                if isinstance(value, torch.Tensor):
+                    if value.numel() == 1:
+                        row[key] = float(value.detach().float().cpu().item())
+                    else:
+                        row[key] = [float(v) for v in value.detach().float().cpu().tolist()]
+                else:
+                    row[key] = value
+            metrics.append(row)
+        return metrics or None
+
+    def _embed_local(self, input_ids):
+        length = input_ids.shape[1]
+        x = self.token_embedding(input_ids)
+        cos = sin = None
+        if self.position_embedding is not None:
+            positions = torch.arange(0, length, device=input_ids.device)
+            if positions.numel() and int(positions.max()) >= self.position_embedding.num_embeddings:
+                raise ValueError("sequence_exceeds_context_length")
+            x = x + self.position_embedding(positions)[None, :, :]
+        else:
+            cos, sin = self.rotary(length, offset=0, device=input_ids.device, dtype=x.dtype)
+        return x, cos, sin
+
+    def _logits_local(self, hidden):
+        if self.lm_head is not None:
+            return self.lm_head(hidden)
+        raise RuntimeError("pipeline_last_stage_missing_lm_head")
+
+    def forward(self, *args):
+        if self.is_first_stage:
+            if not args:
+                raise ValueError("pipeline_first_stage_requires_input_ids")
+            input_ids = args[0]
+            x, cos, sin = self._embed_local(input_ids)
+        else:
+            if not args:
+                raise ValueError("pipeline_stage_requires_hidden_input")
+            x = args[0]
+            cos = sin = None
+            if self.config.position_encoding != "learned":
+                rotary = RotaryEmbedding(
+                    self.config.head_dim, self.config.rope_theta, self.config.rope_scaling_type,
+                    self.config.rope_scaling_factor, self.config.context_length,
+                )
+                cos, sin = rotary(x.shape[1], offset=0, device=x.device, dtype=x.dtype)
+        aux = None
+        for block in self.blocks:
+            x, _present = block(x, cos=cos, sin=sin, past_kv=None, use_cache=False)
+            block_aux = getattr(block.ff, "last_aux_loss", None)
+            if block_aux is not None:
+                aux = block_aux if aux is None else (aux + block_aux)
+        if aux is not None:
+            self.last_aux_loss = aux
+            self.last_router_metrics = self.router_metrics()
+        elif self.config.uses_moe:
+            self.last_aux_loss = x.new_zeros(())
+            self.last_router_metrics = self.router_metrics()
+        else:
+            self.last_aux_loss = None
+            self.last_router_metrics = None
+        if not self.is_last_stage:
+            return x
+        hidden = self.final_norm(x)
+        logits = self._logits_local(hidden)
+        targets = args[1] if len(args) > 1 else None
+        if targets is None:
+            return logits
+        loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
+        if self.last_aux_loss is not None:
+            loss = loss + self.last_aux_loss
+        return logits, loss
 
 
 class AtomicTorchDecoder(nn.Module):
@@ -410,6 +732,8 @@ class AtomicTorchDecoder(nn.Module):
         config.validate()
         self.config = config
         self.gradient_checkpointing = False
+        self.gradient_checkpointing_every_n_layers = 1
+        self.gradient_checkpointing_last_n_layers = 0
         self.attention_backend_requested = attention_backend
         self.attention_backend_selected = attention_backend
         self.attention_backend_effective = "sdpa_internal_not_verified"
@@ -448,6 +772,24 @@ class AtomicTorchDecoder(nn.Module):
         self.native_random_init = True
         self.last_aux_loss = None
         self.last_router_metrics = None
+        self.tensor_parallel_size = 1
+        self.tensor_parallel_rank = 0
+
+    def pipeline_stage_ranges(self, stage_count: int):
+        if not isinstance(stage_count, int) or stage_count < 1:
+            raise ValueError("invalid_pipeline_stage_count")
+        n = len(self.blocks)
+        if n % stage_count != 0:
+            raise ValueError("n_layers_must_be_divisible_by_pipeline_parallel_size")
+        per = n // stage_count
+        return [(i * per, (i + 1) * per) for i in range(stage_count)]
+
+    def build_pipeline_stage(self, stage_index: int, stage_count: int):
+        ranges = self.pipeline_stage_ranges(stage_count)
+        if stage_index < 0 or stage_index >= stage_count:
+            raise ValueError("invalid_pipeline_stage_index")
+        start, end = ranges[stage_index]
+        return AtomicPipelineStage(self, stage_index, stage_count, start, end)
 
     def parameter_count(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters())
@@ -462,6 +804,15 @@ class AtomicTorchDecoder(nn.Module):
         accounting = self.config.parameter_accounting()
         accounting["realized_total_parameters"] = int(self.parameter_count())
         return accounting
+
+    def tensor_parallelize(self, tp_size: int, tp_rank: int, group=None):
+        if tp_size <= 1:
+            return self
+        for block in self.blocks:
+            block.tensor_parallelize(tp_size, tp_rank, group)
+        self.tensor_parallel_size = int(tp_size)
+        self.tensor_parallel_rank = int(tp_rank)
+        return self
 
     def router_metrics(self):
         if not self.config.uses_moe:
@@ -577,9 +928,23 @@ class AtomicTorchDecoder(nn.Module):
         )
         present = KVCache(rope_context_length) if use_cache else None
         aux = None
+        checkpoint_every_n = int(getattr(self, "gradient_checkpointing_every_n_layers", 1) or 1)
+        if checkpoint_every_n < 1:
+            checkpoint_every_n = 1
+        checkpoint_last_n = int(getattr(self, "gradient_checkpointing_last_n_layers", 0) or 0)
+        total_blocks = len(self.blocks)
         for index, block in enumerate(self.blocks):
             past = past_key_values[index] if past_key_values is not None else None
-            if self.gradient_checkpointing and self.training and past is None and not use_cache:
+            selective = bool(self.gradient_checkpointing)
+            if selective and (past is not None or use_cache or not self.training):
+                selective = False
+            if selective and checkpoint_every_n > 1 and (index % checkpoint_every_n) != 0:
+                selective = False
+            if selective and checkpoint_last_n > 0 and index < max(0, total_blocks - checkpoint_last_n):
+                # when last_n is set, prefer checkpointing only tail blocks unless every_n also matched
+                if checkpoint_every_n <= 1:
+                    selective = False
+            if selective:
                 def _run_block(hidden, _block=block):
                     out, _present = _block(hidden, cos=cos, sin=sin, past_kv=None, use_cache=False)
                     block_aux = getattr(_block.ff, "last_aux_loss", None)

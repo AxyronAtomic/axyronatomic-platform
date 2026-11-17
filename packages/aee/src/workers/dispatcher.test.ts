@@ -30,6 +30,29 @@ function fakeOutbox(event = makeEvent()) {
   return { outbox, calls };
 }
 
+test("dispatcher enforces the persistence lease ceiling at construction", () => {
+  const { outbox } = fakeOutbox();
+  assert.throws(
+    () => new AeeWorkerEventDispatcher(outbox, { leaseMs: 86_400_001 }),
+    /invalid_dispatcher_options/,
+  );
+  assert.doesNotThrow(
+    () => new AeeWorkerEventDispatcher(outbox, { leaseMs: 86_400_000 }),
+  );
+});
+
+test("dispatcher rejects malformed owner values before claiming work", async () => {
+  let claims = 0;
+  const outbox = {
+    publish: async () => {}, claim: async () => { claims += 1; return []; },
+    acknowledge: async () => {}, retry: async () => {}, reapExpired: async () => 0, list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  const dispatcher = new AeeWorkerEventDispatcher(outbox);
+  for (const owner of [null, undefined, 1, {}, "", "   ", "x".repeat(201)] as unknown[]) {
+    await assert.rejects(dispatcher.dispatchOnce(owner as string), /invalid_dispatch_owner/);
+  }
+  assert.equal(claims, 0);
+});
 test("dispatcher rejects identity-free registration and retries the unbound event", async () => {
   const { outbox, calls } = fakeOutbox();
   const dispatcher = new AeeWorkerEventDispatcher(outbox, {
@@ -202,6 +225,24 @@ test("dispatcher refuses execution when governed dispatch authorization is denie
   assert.equal(receiptClaims, 0);
   assert.equal(handlerCalls, 0);
   assert.match(calls.retryError, /worker_dispatch_authorization_denied/);
+});
+
+test("dispatcher rejects governance approval capability at route registration", () => {
+  const { outbox } = fakeOutbox();
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const receipts = { claim: async () => ({ status: "claimed" as const }), complete: async () => {}, release: async () => {} };
+  const delivery = { completeAndAcknowledge: async () => {}, acknowledgeCompletedAndAcknowledge: async () => {} };
+  const dispatcher = new AeeWorkerEventDispatcher(outbox, {}, memoryStore, receipts as never, delivery as never, async () => true);
+  assert.throws(
+    () => dispatcher.registerForWorker(
+      "worker-01", "security", "security.approval.requested",
+      "aee:governance:approve", async () => {},
+    ),
+    /worker_self_approval_capability_forbidden/,
+  );
 });
 
 test("worker route registration fails closed without durable receipt delivery", () => {

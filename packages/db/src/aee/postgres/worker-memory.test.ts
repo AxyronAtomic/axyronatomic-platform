@@ -16,6 +16,11 @@ const worker: AeeWorkerDefinition = {
   risk: "proposal", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
 };
 
+test("worker memory team compatibility migration is loaded exactly once", () => {
+  const ids = loadCorePgMigrations().map((migration) => migration.id);
+  assert.equal(ids.filter((id) => id === "0019_aee_worker_memory_team_compatibility").length, 1);
+});
+
 test("worker memory versions records, verifies hashes and isolates teams", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   const pool = await createIsolatedPgPool(url);
   try {

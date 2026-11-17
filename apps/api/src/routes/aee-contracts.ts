@@ -4,7 +4,18 @@ import { z } from "zod/v3";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
 import { getAeeUnitOfWorkFactory, getGovernanceStore, initState, isPostgresRuntime } from "../lib/state.ts";
-import { AuthorizationError, AuthorizationService, contractBackedCore } from "@axyron/aee";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
+import {
+  AEE_ENGINES,
+  AEE_WORKERS,
+  AEE_WORKER_CONTRACTS,
+  AuthorizationError,
+  AuthorizationService,
+  assertAeeWorkerContractCoverage,
+  contractBackedCore,
+} from "@axyron/aee";
+import { createPostgresAeeWorkerQueue, createSqliteAeeWorkerQueue } from "@axyron/db";
+import { state, getPg } from "../lib/state.ts";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
@@ -38,7 +49,9 @@ function unavailableResponse(c: any, error: unknown) {
 // not merely the admin:read permission applied to the route group.
 aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     mode: z.enum(["disabled", "advisory", "guarded"]),
     policyProfile: z.string().min(3).max(80).optional(),
@@ -70,7 +83,9 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
 
 aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) => {
   const user = c.get("user");
-  const body = await c.req.json().catch(() => null);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
   const parsed = z.object({
     engine: z.enum(["atomic_core", "memory", "learning", "research", "optimization", "training", "experiment", "evaluation", "evolution", "recovery"]),
     action: z.string().min(2).max(80).regex(/^[a-zA-Z0-9._:-]+$/),
@@ -118,6 +133,127 @@ aeeContracts.get("/summary", async (c) => {
     return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
   } catch (error) {
     return unavailableResponse(c, error);
+  }
+});
+
+aeeContracts.get("/engines", (c) => c.json({
+  ok: true,
+  count: AEE_ENGINES.length,
+  engines: AEE_ENGINES,
+}));
+
+aeeContracts.get("/workers/catalog", (c) => {
+  const teams = [...new Set(AEE_WORKERS.map((w) => w.team))].sort();
+  return c.json({
+    ok: true,
+    count: AEE_WORKERS.length,
+    teamCount: teams.length,
+    teams,
+    workers: AEE_WORKERS,
+  });
+});
+
+
+function getWorkerQueue() {
+  if (isPostgresRuntime()) return createPostgresAeeWorkerQueue(getPg());
+  return createSqliteAeeWorkerQueue(state.sqlite);
+}
+
+function sanitizeTask(record: any) {
+  return {
+    id: record?.task?.id,
+    type: record?.task?.type,
+    status: record?.status,
+    attempts: record?.attempts,
+    maxAttempts: record?.maxAttempts,
+    workerId: record?.assignment?.workerId ?? null,
+    leaseExpiresAt: record?.assignment?.leaseExpiresAt ? new Date(record.assignment.leaseExpiresAt).toISOString() : null,
+    fencingToken: record?.assignment?.fencingToken ?? null,
+    lastError: record?.lastError ?? null,
+    createdAt: record?.task?.createdAt ? new Date(record.task.createdAt).toISOString() : null,
+    deadlineAt: record?.task?.deadlineAt ? new Date(record.task.deadlineAt).toISOString() : null,
+  };
+}
+
+function sanitizeWorker(record: any) {
+  return {
+    id: record?.id,
+    team: record?.team,
+    status: record?.status,
+    name: record?.definition?.name ?? null,
+    specialty: record?.definition?.specialty ?? null,
+    risk: record?.definition?.risk ?? null,
+    capabilities: record?.definition?.capabilities ?? [],
+    createdAt: record?.createdAt ? new Date(record.createdAt).toISOString() : null,
+    updatedAt: record?.updatedAt ? new Date(record.updatedAt).toISOString() : null,
+  };
+}
+
+
+aeeContracts.get("/workers/contracts", (c) => {
+  const coverage = assertAeeWorkerContractCoverage();
+  return c.json({
+    ok: true,
+    coverage,
+    contracts: Object.values(AEE_WORKER_CONTRACTS),
+  });
+});
+
+aeeContracts.get("/workers/contracts/:workerId", (c) => {
+  const workerId = c.req.param("workerId");
+  if (!workerId || workerId.length > 120) {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  const contract = AEE_WORKER_CONTRACTS[workerId];
+  if (!contract) return c.json({ ok: false, error: "worker_contract_not_found" }, 404);
+  return c.json({ ok: true, contract });
+});
+
+aeeContracts.get("/workers", async (c) => {
+  try {
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const queue = getWorkerQueue();
+    const workers = await Promise.resolve(queue.listWorkers(limit));
+    return c.json({ ok: true, count: workers.length, workers: workers.map(sanitizeWorker) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+  }
+});
+
+aeeContracts.get("/workers/tasks", async (c) => {
+  try {
+    const status = c.req.query("status");
+    const allowed = ["queued", "leased", "completed", "dead_letter"] as const;
+    if (status !== undefined && !allowed.includes(status as any)) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const limitRaw = c.req.query("limit");
+    const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const queue = getWorkerQueue();
+    const tasks = await Promise.resolve(queue.listTasks(status as any, limit));
+    return c.json({ ok: true, count: tasks.length, tasks: tasks.map(sanitizeTask) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+  }
+});
+
+aeeContracts.get("/workers/tasks/:id", async (c) => {
+  try {
+    const id = c.req.param("id");
+    if (!id || id.length > 200) return c.json({ ok: false, error: "invalid_request" }, 400);
+    const queue = getWorkerQueue();
+    const task = await Promise.resolve(queue.getTask(id));
+    if (!task) return c.json({ ok: false, error: "task_not_found" }, 404);
+    return c.json({ ok: true, task: sanitizeTask(task) });
+  } catch {
+    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
   }
 });
 

@@ -1,5 +1,8 @@
 import type { Pool, PoolClient } from "pg";
 import {
+  AEE_WORKER_CAPABILITIES,
+  AEE_WORKER_TEAMS,
+  AEE_WORKER_LEGACY_TEAMS,
   evaluateAeeWorkerAssignment,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
@@ -12,6 +15,73 @@ import type {
 } from "../sqlite/worker-queue.ts";
 
 type Row = Record<string, unknown>;
+const REQUIRED_WORKER_PROHIBITIONS = [
+  "infra:mutate", "gpu:provision", "production:deploy", "model:publish",
+] as const;
+
+function snapshotWorkerDefinition(value: AeeWorkerDefinition): AeeWorkerDefinition {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_definition");
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  const keys = ["id", "name", "team", "specialty", "capabilities", "risk", "prohibited"] as const;
+  if (Object.keys(descriptors).length !== keys.length
+    || Object.keys(descriptors).some((key) => !(keys as readonly string[]).includes(key))) {
+    throw new Error("invalid_worker_definition");
+  }
+  const read = (key: typeof keys[number]): unknown => {
+    const descriptor = descriptors[key];
+    if (!descriptor?.enumerable || !("value" in descriptor)) throw new Error("invalid_worker_definition");
+    return descriptor.value;
+  };
+  const id = read("id");
+  const name = read("name");
+  const team = read("team");
+  const specialty = read("specialty");
+  const risk = read("risk");
+  const copyStrings = (list: unknown): string[] => {
+    if (!Array.isArray(list) || Object.getPrototypeOf(list) !== Array.prototype
+      || Object.getOwnPropertySymbols(list).length) throw new Error("invalid_worker_definition");
+    const entries = Object.getOwnPropertyDescriptors(list);
+    const length = (entries.length as PropertyDescriptor | undefined)?.value;
+    if (!Number.isSafeInteger(length) || length < 0 || Object.keys(entries).length !== length + 1) {
+      throw new Error("invalid_worker_definition");
+    }
+    const result: string[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const descriptor = entries[String(index)];
+      if (!descriptor?.enumerable || !("value" in descriptor)
+        || typeof descriptor.value !== "string" || !descriptor.value.trim()) {
+        throw new Error("invalid_worker_definition");
+      }
+      result.push(descriptor.value);
+    }
+    if (new Set(result).size !== result.length) throw new Error("invalid_worker_definition");
+    return result;
+  };
+  const capabilities = copyStrings(read("capabilities"));
+  const prohibited = copyStrings(read("prohibited"));
+  if (typeof id !== "string" || !id.trim()
+    || typeof name !== "string" || !name.trim()
+    || typeof specialty !== "string" || !specialty.trim()
+    || typeof team !== "string" || !(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+      && !(AEE_WORKER_LEGACY_TEAMS as readonly string[]).includes(team)
+    || typeof risk !== "string"
+    || !["read_only", "proposal", "controlled_write"].includes(risk)
+    || capabilities.length === 0
+    || capabilities.some((item) => !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(item))
+    || capabilities.includes("aee:governance:approve")
+    || prohibited.length !== REQUIRED_WORKER_PROHIBITIONS.length
+    || REQUIRED_WORKER_PROHIBITIONS.some((item) => !prohibited.includes(item))) {
+    throw new Error("invalid_worker_definition");
+  }
+  return {
+    id, name, team: team as AeeWorkerDefinition["team"], specialty,
+    capabilities: Object.freeze(capabilities) as unknown as AeeWorkerDefinition["capabilities"],
+    risk: risk as AeeWorkerDefinition["risk"],
+    prohibited: REQUIRED_WORKER_PROHIBITIONS,
+  };
+}
 const MAX_DATE_MS = 8_640_000_000_000_000;
 function dateMs(value: Date, label: string): number {
   let n = Number.NaN;
@@ -47,6 +117,16 @@ function decode<T>(value: unknown): T {
   if (value && typeof value === "object") return value as T;
   throw new Error("invalid_persisted_json");
 }
+function mapWorker(row: Row): DurableWorkerRecord {
+  return {
+    id: String(row.id),
+    team: String(row.team) as AeeWorkerDefinition["team"],
+    definition: decode<AeeWorkerDefinition>(row.definition_json),
+    status: String(row.status) as AeeWorkerStatus,
+    createdAt: new Date(Number(row.created_at_ms)),
+    updatedAt: new Date(Number(row.updated_at_ms)),
+  };
+}
 function mapTask(row: Row): DurableWorkerTaskRecord {
   const task = decode<AeeWorkerTask>(row.task_json);
   task.createdAt = new Date(task.createdAt);
@@ -64,6 +144,14 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
     lastError: row.last_error == null ? null : String(row.last_error),
   };
 }
+export interface DurableWorkerRecord {
+  id: string;
+  team: AeeWorkerDefinition["team"];
+  definition: AeeWorkerDefinition;
+  status: AeeWorkerStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface PostgresAeeWorkerQueue {
   registerWorker(definition: AeeWorkerDefinition, status?: AeeWorkerStatus, now?: Date): Promise<void>;
   registerWorkers(definitions: readonly AeeWorkerDefinition[], status?: AeeWorkerStatus, now?: Date): Promise<void>;
@@ -74,6 +162,10 @@ export interface PostgresAeeWorkerQueue {
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
   reapExpired(now?: Date): Promise<number>;
+  claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
+  requeue(taskId: string, now?: Date): Promise<boolean>;
+  getWorker(workerId: string): Promise<DurableWorkerRecord | null>;
+  listWorkers(limit?: number): Promise<DurableWorkerRecord[]>;
   getTask(taskId: string): Promise<DurableWorkerTaskRecord | null>;
   listTasks(status?: DurableWorkerTaskStatus, limit?: number): Promise<DurableWorkerTaskRecord[]>;
 }
@@ -182,26 +274,27 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
   return {
     async registerWorker(definition, status = "registered", now = new Date()) {
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
+      const safeDefinition = snapshotWorkerDefinition(definition);
       const timestamp = dateMs(now, "now");
-      if (!definition.id.trim()) throw new Error("invalid_worker_id");
       await pool.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
         VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
         team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
         WHERE aee_workers.status IN ('registered','suspended')`,
-      [definition.id, definition.team, encode(definition), status, timestamp]);
+      [safeDefinition.id, safeDefinition.team, encode(safeDefinition), status, timestamp]);
     },
     async registerWorkers(definitions, status = "registered", now = new Date()) {
       if (status !== "registered") throw new Error("worker_registration_must_start_registered");
+      const safeDefinitions = definitions.map(snapshotWorkerDefinition);
       const timestamp = dateMs(now, "now");
       const ids = new Set<string>();
-      for (const definition of definitions) {
-        if (!definition.id.trim() || ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
+      for (const definition of safeDefinitions) {
+        if (ids.has(definition.id)) throw new Error("invalid_or_duplicate_worker_id");
         ids.add(definition.id);
       }
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        for (const definition of definitions) {
+        for (const definition of safeDefinitions) {
           await client.query(`INSERT INTO aee_workers(id,team,definition_json,status,created_at_ms,updated_at_ms)
             VALUES($1,$2,$3::jsonb,$4,$5,$5) ON CONFLICT(id) DO UPDATE SET
             team=excluded.team,definition_json=excluded.definition_json,updated_at_ms=excluded.updated_at_ms
@@ -301,6 +394,67 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         throw error;
       } finally { client.release(); }
     },
+    async claimTask(taskId, workerId, now = new Date(), leaseMs = 30_000) {
+      if (typeof taskId !== "string" || !taskId.trim() || typeof workerId !== "string" || !workerId.trim()) {
+        throw new Error("invalid_claim_task_request");
+      }
+      const nowMs = dateMs(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || !Number.isSafeInteger(nowMs + leaseMs)
+        || nowMs + leaseMs > MAX_DATE_MS) throw new Error("invalid_lease_ms");
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const wr = await client.query("SELECT definition_json,status FROM aee_workers WHERE id=$1 FOR UPDATE", [workerId]);
+        if (!wr.rows[0]) throw new Error("worker_not_found");
+        const worker = wr.rows[0] as Row;
+        const definition = decode<AeeWorkerDefinition>(worker.definition_json);
+        const candidateResult = await client.query("SELECT * FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
+        const raw = candidateResult.rows[0] as Row | undefined;
+        if (!raw) { await client.query("COMMIT"); return null; }
+        if (raw.status !== "queued") { await client.query("COMMIT"); return null; }
+        const task = decode<AeeWorkerTask>(raw.task_json);
+        task.createdAt = new Date(task.createdAt);
+        task.deadlineAt = new Date(task.deadlineAt);
+        if (task.deadlineAt.getTime() <= nowMs) {
+          await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='task_deadline_expired',updated_at_ms=$1
+            WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+          await client.query("COMMIT"); return null;
+        }
+        if (Number(raw.attempts) >= Number(raw.max_attempts)) {
+          await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+            last_error='max_attempts_exhausted',updated_at_ms=$1
+            WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+          await client.query("COMMIT"); return null;
+        }
+        const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+        const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
+        if (!decision.allowed) { await client.query("COMMIT"); return null; }
+        const seq = await client.query("UPDATE aee_worker_runtime_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
+        const fencingToken = Number((seq.rows[0] as Row).fencing_token);
+        const changed = await client.query(`UPDATE aee_worker_tasks SET status='leased',attempts=attempts+1,
+          worker_id=$1,assigned_at_ms=$2,lease_expires_at_ms=$3,fencing_token=$4,last_error=NULL,updated_at_ms=$2
+          WHERE id=$5 AND status='queued'`, [workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, task.id]);
+        if (changed.rowCount === 1) {
+          await client.query("COMMIT");
+          return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
+        }
+        await client.query("COMMIT");
+        return null;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally { client.release(); }
+    },
+    async requeue(taskId, now = new Date()) {
+      if (typeof taskId !== "string" || !taskId.trim()) throw new Error("invalid_task_id");
+      const nowMs = dateMs(now, "now");
+      const result = await pool.query(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
+        worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=$1
+        WHERE id=$2 AND status='dead_letter'
+          AND (task_json->>'deadlineAt')::timestamptz > to_timestamp($1 / 1000.0)`, [nowMs, taskId]);
+      return result.rowCount === 1;
+    },
     async complete(taskId, assignment, result, now = new Date()) {
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
       try {
@@ -348,6 +502,16 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       } finally {
         client.release();
       }
+    },
+    async getWorker(workerId) {
+      if (typeof workerId !== "string" || !workerId.trim()) return null;
+      const r = await pool.query("SELECT * FROM aee_workers WHERE id=$1", [workerId]);
+      return r.rows[0] ? mapWorker(r.rows[0] as Row) : null;
+    },
+    async listWorkers(limit = 100) {
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) throw new Error("invalid_limit");
+      const r = await pool.query("SELECT * FROM aee_workers ORDER BY id LIMIT $1", [limit]);
+      return (r.rows as Row[]).map(mapWorker);
     },
     async getTask(taskId) {
       const r = await pool.query("SELECT * FROM aee_worker_tasks WHERE id=$1", [taskId]);

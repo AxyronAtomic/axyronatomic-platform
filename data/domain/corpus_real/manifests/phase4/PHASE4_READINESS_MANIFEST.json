@@ -14,7 +14,7 @@
     "snapshot verified and hashes match",
     "file-level/license/third-party inventory complete for selected files",
     "train/validation/test manifest approved and verified",
-    "tokenizer built only from approved train split with vocab 8192 and gates PASS"
+    "tokenizer built only from approved train split with vocab 32768 and gates PASS"
   ],
   "priority_sources": [
     "cisa-kev",
@@ -25,6 +25,6 @@
     "github-codeql-query-source"
   ],
   "tokenizer_train_only": true,
-  "tokenizer_vocab_target": 8192,
+  "tokenizer_vocab_target": 32768,
   "training_allowed": false
 }

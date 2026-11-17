@@ -1,3 +1,5 @@
+> **ARCHIVO HISTÓRICO — NO ES EL MODELO OBJETIVO NI UNA DEPENDENCIA ACTUAL.** Este análisis documenta un artefacto anterior llamado AXYRON ATOMIC 2 y no describe AXYRONATOMIC-v1.0-APEX-AEE. No utilizar ese adaptador LoRA, Qwen, sus pesos, tokenizer ni endpoint como base, profesor, corpus, dependencia o sustituto del modelo fundacional propietario. La referencia actual es el modelo propio entrenado desde cero según el Documento Maestro. Este archivo se conserva únicamente como registro histórico y no debe alimentar el progreso actual ni crear bloqueantes para el proyecto.
+
 # AXYRON ATOMIC 2 — Auditoría técnica (FASE 0, verificada desde HF público)
 
 **Fuente verificada:** API/modelo HF, árbol de archivos, `adapter_config.json` (resolve), `tokenizer_config.json`, model card/README. **Fecha verificación:** 2026-11-09. **Repo HF:** `Korzadi/AXYRON-ATOMIC-2`, público (`private:false`, `gated:false`), `sha=03bc98db8a2af26f8a133b5b5d535ab266bef579`, `lastModified=2026-11-08T18:34:36Z`.

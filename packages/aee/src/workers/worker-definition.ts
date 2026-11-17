@@ -1,6 +1,7 @@
 import {
   AEE_WORKER_CAPABILITIES,
   AEE_WORKER_TEAMS,
+  AEE_WORKER_LEGACY_TEAMS,
   type AeeWorkerCapability,
   type AeeWorkerRisk,
   type AeeWorkerTeam,
@@ -20,7 +21,8 @@ export function isWorkerCapability(value: string): value is AeeWorkerCapability 
 }
 
 export function isWorkerTeam(value: string): value is AeeWorkerTeam {
-  return (AEE_WORKER_TEAMS as readonly string[]).includes(value);
+  return (AEE_WORKER_TEAMS as readonly string[]).includes(value)
+    || (AEE_WORKER_LEGACY_TEAMS as readonly string[]).includes(value);
 }
 
 export function isWorkerRisk(value: string): value is AeeWorkerRisk {

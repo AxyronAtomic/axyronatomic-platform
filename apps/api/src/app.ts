@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { APP_NAME } from "@axyron/shared";
@@ -13,17 +14,48 @@ import { openApiLite } from "./openapi.ts";
 import { system } from "./routes/system.ts";
 import { aeeContracts } from "./routes/aee-contracts.ts";
 import { aeeGovernance } from "./routes/aee-governance.ts";
+import { aeeOrchestration } from "./routes/aee-orchestration.ts";
 import { rateLimit } from "./middleware/rate-limit.ts";
+import { requestLog } from "./middleware/request-log.ts";
+import { bodyLimit } from "./middleware/body-limit.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
+  const incoming = c.req.header("x-request-id") || "";
+  const requestId = /^[A-Za-z0-9._:-]{8,128}$/.test(incoming) ? incoming : randomUUID();
+  c.header("x-request-id", requestId);
   c.header("x-content-type-options", "nosniff");
   c.header("x-frame-options", "DENY");
   c.header("referrer-policy", "no-referrer");
+  c.header("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  c.header("cache-control", "no-store");
+  c.header("content-security-policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  c.header("x-permitted-cross-domain-policies", "none");
   await next();
 });
+app.use("/api/*", requestLog);
+app.onError((err, c) => {
+  const requestId = c.res.headers.get("x-request-id") || c.req.header("x-request-id") || undefined;
+  const safe = err instanceof Error ? err.message : "unknown_error";
+  console.error(JSON.stringify({
+    level: "error",
+    event: "api.unhandled_error",
+    requestId,
+    method: c.req.method,
+    path: c.req.path,
+    // Never log stack traces with potential secrets in production by default; keep minimal.
+    message: safe.slice(0, 300),
+  }));
+  return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
+});
 const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
-app.use("/api/*", cors({ origin: corsOrigin, allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp"], allowMethods: ["GET", "POST", "OPTIONS"] }));
+app.use("/api/*", cors({
+  origin: corsOrigin,
+  allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
+  allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+  exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],
+}));
+app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000)));
 app.use("/api/*", rateLimit({ bucket: "api", limit: process.env.APP_ENV === "test" ? 10000 : 300, windowMs: 60_000 }));
 app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
@@ -34,6 +66,7 @@ app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: "dev
 app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
+app.route("/api/aee/orchestration", aeeOrchestration);
 app.get("/api/inference/status", (c) => c.json({
   ok: true,
   integration: "pending",
@@ -58,4 +91,4 @@ app.route("/api/admin", admin);
 app.route("/api/admin/gpu-bridge", gpuBridge);
 app.route("/api/gpu-bridge/worker", gpuBridgeWorker);
 app.route("/api/webhooks", webhooks);
-app.notFound((c) => c.json({ ok: false, error: "not_found" }, 404));
+app.notFound((c) => c.json({ ok: false, error: "not_found", ...(c.res.headers.get("x-request-id") ? { requestId: c.res.headers.get("x-request-id") } : {}) }, 404));

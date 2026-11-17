@@ -220,6 +220,10 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         raise ValueError("worker_child_command_tokenizer_required")
     if training_args.resume:
         raise ValueError("worker_first_run_does_not_allow_resume")
+    if training_args.auto_resume:
+        raise ValueError("worker_first_run_does_not_allow_auto_resume")
+    if training_args.allow_resume_after_preventive_stop or training_args.preventive_stop_override_reference:
+        raise ValueError("worker_first_run_does_not_allow_preventive_stop_override")
     if training_args.dry_run or training_args.preflight:
         raise ValueError("worker_requires_real_training_command")
     if training_args.tokenizer_max_tokens is not None:

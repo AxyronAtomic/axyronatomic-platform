@@ -113,3 +113,22 @@ exact execution window and spending cap.
 
 The repository's current fail-closed state remains authoritative:
 `execution_allowed=false`. This checklist does not change it.
+
+
+## 7. Matriz de aceptación técnica (evidencia requerida, ejecución solo en GPU.ai autorizado)
+
+| # | Prueba | GPU real | GPUs mín. | PASS | Evidencia mínima |
+|---|---|---:|---:|---|---|
+| 1 | Detección GPUs/VRAM | Sí | 1 (30B: flota suficiente) | GPUs esperadas visibles, VRAM coherente | `nvidia-smi -L/-q`, diagnóstico torch |
+| 2 | CUDA/PyTorch/BF16/NCCL ver | Sí | 1+ | versiones compatibles, BF16 soportado | script diagnóstico, `nccl.version()` |
+| 3 | NCCL/comunicación | Sí | 2+ | collectives OK sin hang | logs `torchrun` prueba mínima |
+| 4 | FSDP sharded init (escalable) | Sí | 2+ (memoria 30B) | init sin OOM, sharding efectivo | memoria por rank, wrapping |
+| 5 | Forward/backward | Sí | 2+ | loss finita, grads válidos | métricas/logs |
+| 6 | Optimizer step | Sí | 2+ | actualización estable | métricas/estado |
+| 7 | Checkpoint DCP distribuido | Sí | 2+ | save sharded íntegro | hashes/manifiesto/árbol |
+| 8 | Save/load/resume | Sí | 2+ | continuidad de estado verificable | comparación pre/post |
+| 9 | Interrupción/recuperación | Sí | 2+ | artefacto consistente o abort seguro + resume | procedimiento/hashes |
+| 10 | VRAM/almacenamiento/throughput | Sí | 2+ | métricas medidas y registradas | series, tiempos, tamaños |
+| 11 | Integridad corpus/tokenizer | No | 0 | hashes/formatos coherentes | `sha256sum`, verificación |
+
+**Comandos reproducibles (preparación/diagnóstico, NO entrenamiento):** ver `AXYRON_30B_FIRST_TRAINING_RUNBOOK.md` y notebook; incluir captura de entorno, `python -m atomic_native.hardware_cli`, `python -m atomic_native.distributed_cli`, `atomic_native.preflight_cli` (ajustar flags reales), diagnósticos torch/CUDA/NCCL, pruebas de escritura en `/mnt/vol`, `train_cli --preflight/--dry-run` (esperar fail-closed en 30B sin estrategia/evidencia válida), verificación hash de config/tokenizer/corpus/manifest. **Nunca** ejecutar lanzamiento real ni consumir saldo sin autorizaciones y presupuesto confirmado.

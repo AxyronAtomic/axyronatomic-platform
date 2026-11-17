@@ -1,0 +1,1372 @@
+{
+  "generated_at_utc": "2026-11-16T14:56:31Z",
+  "label": "data-domain-full",
+  "classification": "mixed-domain-persistent",
+  "base": "/home/korzadi/axyronatomic-platform",
+  "file_count": 227,
+  "total_bytes": 1361768808,
+  "files": [
+    {
+      "path": "data/domain/ACQUISITION_GUIDE.md",
+      "size": 5433,
+      "sha256": "0cbcbee16c0bfdb32ddcf00775c7653e2277b19305adc290444ed984541cd714",
+      "mtime_utc": "2026-11-13T16:54:57Z"
+    },
+    {
+      "path": "data/domain/README.md",
+      "size": 3679,
+      "sha256": "140ae77d0ca8b4bdf174d067ea0f1a6c1188222d66d1b7cf96cabfd1cf0af708",
+      "mtime_utc": "2026-11-13T16:54:57Z"
+    },
+    {
+      "path": "data/domain/sources.registry.json",
+      "size": 40953,
+      "sha256": "003a3325c28c25541d599b5295eb90824f3334a9b68f0af5c19e543cad2f4bca",
+      "mtime_utc": "2026-11-15T17:52:29Z"
+    },
+    {
+      "path": "data/domain/approved/axyron_domain_corpus.jsonl",
+      "size": 73648361,
+      "sha256": "9c9246b54d22d83390e78d6316c3a8b96149df8183d785318eaad92c22e65ab2",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved/axyron_domain_eval.jsonl",
+      "size": 2231857,
+      "sha256": "2a04f0fbc910763af3554f5f436b8abe54e2b0010470eebae33027e95ae3f312",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/manifest.json",
+      "size": 1405,
+      "sha256": "0fdb0317474d5380f2e8bc485809baf9f08b031f4186d4b4613b0958f93fc8af",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/test.jsonl",
+      "size": 3148726,
+      "sha256": "af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/train.jsonl",
+      "size": 62958393,
+      "sha256": "eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/validation.jsonl",
+      "size": 9276820,
+      "sha256": "006df1356346c5832bbbb5eec9c9ecd6451bf62bcc2fc609365c63d51abef386",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/axyron_domain_corpus.jsonl",
+      "size": 29316559,
+      "sha256": "84040525985d67f343b029b15d76c3204838c34f8bccdb6359a0383957115355",
+      "mtime_utc": "2026-11-15T17:49:18Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/axyron_domain_eval.jsonl",
+      "size": 2231857,
+      "sha256": "2a04f0fbc910763af3554f5f436b8abe54e2b0010470eebae33027e95ae3f312",
+      "mtime_utc": "2026-11-15T17:49:18Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/manifest/manifest.json",
+      "size": 1403,
+      "sha256": "3fa466737301f744e0740d0b7eac925c26e435c6bf5be44f9e6e296cd246e8e3",
+      "mtime_utc": "2026-11-15T17:49:19Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/manifest/test.jsonl",
+      "size": 3148726,
+      "sha256": "af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14",
+      "mtime_utc": "2026-11-15T17:49:19Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/manifest/train.jsonl",
+      "size": 24073928,
+      "sha256": "cbd6546637e33ce246158db3e0871f30d9b693140641fcd96c7f35c3a0ebd492",
+      "mtime_utc": "2026-11-15T17:49:19Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_2026-11-15/manifest/validation.jsonl",
+      "size": 2987785,
+      "sha256": "c5c3fe9f68db2af0988b20248eb520e7b7884255dbe4a724701ad9f5709fad2b",
+      "mtime_utc": "2026-11-15T17:49:19Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/axyron_domain_corpus.jsonl",
+      "size": 73648361,
+      "sha256": "9c9246b54d22d83390e78d6316c3a8b96149df8183d785318eaad92c22e65ab2",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/axyron_domain_eval.jsonl",
+      "size": 2231857,
+      "sha256": "2a04f0fbc910763af3554f5f436b8abe54e2b0010470eebae33027e95ae3f312",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/manifest/manifest.json",
+      "size": 1405,
+      "sha256": "0fdb0317474d5380f2e8bc485809baf9f08b031f4186d4b4613b0958f93fc8af",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/manifest/test.jsonl",
+      "size": 3148726,
+      "sha256": "af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/manifest/train.jsonl",
+      "size": 62958393,
+      "sha256": "eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved_expanded_with_mitre_2026-11-15/manifest/validation.jsonl",
+      "size": 9276820,
+      "sha256": "006df1356346c5832bbbb5eec9c9ecd6451bf62bcc2fc609365c63d51abef386",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/axyron_domain_corpus.jsonl",
+      "size": 10617006,
+      "sha256": "d95ee892b63c662e73d10699481c42bad3c0c5a2ad3d4b52ab8eeec43d396f3b",
+      "mtime_utc": "2026-11-14T22:58:33Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/axyron_domain_eval.jsonl",
+      "size": 2231857,
+      "sha256": "2a04f0fbc910763af3554f5f436b8abe54e2b0010470eebae33027e95ae3f312",
+      "mtime_utc": "2026-11-14T22:58:33Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/manifest/manifest.json",
+      "size": 1397,
+      "sha256": "6b3fcbee3be38473d3aab5df5af35c47a42699829cce3787c5145667d47e05ed",
+      "mtime_utc": "2026-11-15T16:38:20Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/manifest/test.jsonl",
+      "size": 1120011,
+      "sha256": "3c64b7e714cf224cf5cb77c26fe259f4a46823057c8f2e3c30c04a99bf7fda39",
+      "mtime_utc": "2026-11-14T22:58:34Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/manifest/train.jsonl",
+      "size": 9056932,
+      "sha256": "9fcfdade0f753654027129d0cdfc331af8104f40d0242d7cffc3c96b16f447cc",
+      "mtime_utc": "2026-11-14T22:58:34Z"
+    },
+    {
+      "path": "data/domain/backup_approved_20261115-175411/manifest/validation.jsonl",
+      "size": 1161719,
+      "sha256": "efbff21e688b184f895fb71ed40f77b2873b09b000e3e389ff118a0340779c0a",
+      "mtime_utc": "2026-11-14T22:58:34Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/ACQUISITION_PLAN_ALL_BLOCKED.json",
+      "size": 36014,
+      "sha256": "8a7e87c0171dec317aa8b385e0df29d55a7ca1603c9d78f6082bbb268514bc59",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/cisa-kev.plan.json",
+      "size": 4666,
+      "sha256": "32b6c0692ac42024113e18db4146c0d234e56e6e4e406b7f1d393a3946fa2ad0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/github-codeql-query-source.plan.json",
+      "size": 3256,
+      "sha256": "78aa6c1ee2f9e2b86a099e905c08da5372945260e404d13ad60cdbe647fa8bfe",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/go-official-docs-examples.plan.json",
+      "size": 3117,
+      "sha256": "9b7855054139caaa0b842a933ddb72d8d50c83eaa6f4bc210fece88f1c7ef6f9",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/openai-gsm8k.plan.json",
+      "size": 4477,
+      "sha256": "ca65ff080ce3887e330c179c360d132077041892189cda39c76b0a50814dcfcd",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/python-docs-examples.plan.json",
+      "size": 4119,
+      "sha256": "e8a3fafdce0c834fe9a23c678262d45b5899837fd4f668e09b223ff04a3eb290",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/acquisition_plans/rust-book-official.plan.json",
+      "size": 2884,
+      "sha256": "19368e534562979f1a3a69ca3027b8cfbc6938a8896a0bf950dad71abc839296",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/advanced_reasoning/README.json",
+      "size": 544,
+      "sha256": "95f41e4be901bd94453daa2edb1af31370f22a2ec3d237d62defbfd8a488ccd4",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/autonomous_evolution/README.json",
+      "size": 546,
+      "sha256": "303f3666a44dc402158eaa237d6857dec80b22611a0797ed79d2bf659fac1bd7",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/cybersecurity_defensive/README.json",
+      "size": 549,
+      "sha256": "2e27e5b8fffb3629a753b376fb61de3d04deec74901b096a06cc39f14b412989",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/prepared_inventories_index.json",
+      "size": 3916,
+      "sha256": "5c1879e1909d993ce0ca75f8b18db709631584d7cb804605da0616247a268b1f",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/PHASE4_VERIFICATION_CONSOLIDATED.json",
+      "size": 43520,
+      "sha256": "489863a2d4c19abaaecf3a00fe289cc7ff39e50cb950d58ad01cdbc16dbb25a3",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/cisa-kev.verification.json",
+      "size": 5241,
+      "sha256": "79badb678f81e2a80994b6d24ea7e75a7ac9b98e1b42a5196a6e6c91d3877fec",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/github-codeql-query-source.verification.json",
+      "size": 6633,
+      "sha256": "5321d719a8796aac6c0c6a16a3d2c4de432cd98f7fce9776212ad87225bf4148",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/go-official-docs-examples.verification.json",
+      "size": 5356,
+      "sha256": "6fc67fab67dd111b522259af94bc1014bf37d4f56a50efe04aa8f1e55b85f32c",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/openai-gsm8k.verification.json",
+      "size": 4952,
+      "sha256": "45bdbfa18cd8a929c9e293afdf01b7e995cc1b6c792ec7e0a6398938231f5429",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/python-docs-examples.verification.json",
+      "size": 23831,
+      "sha256": "986cf0b1af6f7b6e191e5d17ab57ece1d5e487dd82927da694ae9d660ae31320",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/rust-book-official.verification.json",
+      "size": 5466,
+      "sha256": "0d9d46864a9c9c665a7edd9a33cceffa7eb5f6a2f52551b745ad819535f1cf96",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/github-codeql-query-source.phase5.inventory.json",
+      "size": 2815,
+      "sha256": "544b36cb089f08a4707899375d4faf5ad01da58db10041307d7d6945506d8462",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/go-official-docs-examples.phase5.inventory.json",
+      "size": 2446,
+      "sha256": "8a270644ff98b004b93ca05f74357e6b359330328debd41de792bc516cc607aa",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/rust-book-official.phase5.inventory.json",
+      "size": 1165956,
+      "sha256": "daf42bcb7d3a77550fa97a930036d3d888802adda0abac2fcd2012de19479973",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/corpus_structure_manifest.json",
+      "size": 1624,
+      "sha256": "aaa806db697c729aff01164d781414d7a6d44c2613c305d46866d52f364a4104",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/integrity_controls.json",
+      "size": 1799,
+      "sha256": "fc5c72f47750ca462552cd0cb43a7ac728e2cba87dfd0dbbf9e732e3d615cfb5",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/prepared_candidate_manifest.json",
+      "size": 1832,
+      "sha256": "d9e6541ab301a72bbdb3af40630583a6173acc235aaccab733dd9a998f586e3e",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/quality_and_dedup_design.json",
+      "size": 1806,
+      "sha256": "4dcc40955b56205ca5cc3bd832c3951aaaef5824c06943d7dd0f50b060b76ab0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase10/PHASE10_READINESS_MANIFEST.json",
+      "size": 1983,
+      "sha256": "4d39b20574e9c1eabb2d8d67b435285f0da5b4c7df0be1f56bde6f4a0052936d",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase11/PHASE11_CORPUS_PREPARATION_MANIFEST.json",
+      "size": 12177,
+      "sha256": "ca4edc5716ba8102988269124e4dd4cae8dd8dc52466c13e7d9f76bbdae10040",
+      "mtime_utc": "2026-11-15T03:09:02Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase4/PHASE4_READINESS_MANIFEST.json",
+      "size": 1240,
+      "sha256": "7d9ddb3f70832122d72051e9f8013741f5f3215d74d2ea4877af09923821bfb3",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase5/PHASE5_DEFINITIVE_INCORPORATION_PIPELINE.json",
+      "size": 5141,
+      "sha256": "03f14d452cc044459218749f7119721fe60a902361f39733063db6073d16ff07",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase5/PHASE5_INCORPORATION_EXECUTION_PLAN.json",
+      "size": 8361,
+      "sha256": "af2a2da87933bdc49075605ef40ff3796c67d807ac56a4b9314ef8448bfb5393",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase5/PHASE5_READINESS_MANIFEST.json",
+      "size": 3039,
+      "sha256": "504fc3f5ffbf0cf2cbde153f7895434fd340e10b058d8ec31bfee83c28c72c61",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_EXECUTION_PLAN.json",
+      "size": 10784,
+      "sha256": "449b21fa1d7273262bfb2ee20d07dadb20a1206b818a24e5c45bac4f2e4bf0fa",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_MANIFEST.json",
+      "size": 8289,
+      "sha256": "b6731965cd453a09c62c1c7b7257569830195e9f9fc87a0e3902611a0c3a37bb",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase6/PHASE6_INCORPORATION_PLAN.json",
+      "size": 2951,
+      "sha256": "fed1416e6da7c94cd155dfacb2f9ffbb171058a47a236a48ac9d160ca7d29196",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase6/PHASE6_READINESS_MANIFEST.json",
+      "size": 2156,
+      "sha256": "71677db49c2552587527c28a04c44bc7f1be4dde0c71aa78e76744f72da6f600",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase7/PHASE7_INCORPORATION_PREPARED_PLAN.json",
+      "size": 5985,
+      "sha256": "3bd4121bfde76ea379b24e2f09b86f8bd13c62f4b77b1e62e7eaa243d64b68be",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase7/PHASE7_PARALLEL_READINESS_SUMMARY.json",
+      "size": 5338,
+      "sha256": "b8f089ef188864e70121ee3db89c2e469fc083411449d732ac885dd99bae30ae",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase7/PHASE7_READINESS_MANIFEST.json",
+      "size": 1872,
+      "sha256": "be9b8630f6bf1b07fcb7effebbd1dae2e3f16646c96e42f4f1621c28b15e3f62",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/corpus_real/manifests/phase9/PHASE9_READINESS_MANIFEST.json",
+      "size": 1910,
+      "sha256": "b40e97bd7a2a02fee49608a0bbe2ab4a0ce659848ae69f085d5abffc1e7fb55c",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/cisa-kev.procedure.json",
+      "size": 2394,
+      "sha256": "4dffd30c91c1051a9ddd88b978de972a3681b89335555b0cea14ad8ca5e2cac9",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/code-security-vulnerability-dataset.procedure.json",
+      "size": 1478,
+      "sha256": "237464da560bfc43e490acd1096909c0e010ec195e8c0f6f940dd4651dcf3fd0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/cyberset-code-filtered.procedure.json",
+      "size": 2006,
+      "sha256": "c2dbe3cb646b9ef814a3059b4958a98ff9bc29ada4d28427f93f0569391bb80d",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/github-codeql-query-source.procedure.json",
+      "size": 1830,
+      "sha256": "f99bdbff70d903a8e34946ea5251f17d49ad2804858250def5d40c1c96bce07c",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/go-official-docs-examples.procedure.json",
+      "size": 1724,
+      "sha256": "4874b4aba0d17b9b8c631a892a50a57c749baa994f9ecc1521956cedbfa491bd",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/openai-gsm8k.procedure.json",
+      "size": 2050,
+      "sha256": "fbc90fb2f75e58f09043b73e73917d637793b1cdcead104cacae717940d764b4",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/pysecpatch-72k.procedure.json",
+      "size": 1658,
+      "sha256": "bb76d2ebb60aeba17f3a9beb6e1343b2b3ef3f0fd0798c2fff9dd5f3e57b5bc0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/python-docs-examples.procedure.json",
+      "size": 2090,
+      "sha256": "16eb658ab169533456f3c61423937f6cdcb559fa5001f618b6d85bf8e5a71639",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/procedures/rust-book-official.procedure.json",
+      "size": 1526,
+      "sha256": "61590d57c94722abb0e9881286524792ba2b965216e68b90ea1e856bc5e138a1",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/snapshots/staged_public_snapshots.json",
+      "size": 2329,
+      "sha256": "8fbb4aa40eb72648680c0312d34690b870e22f96905ff0b0401daa804e4bc894",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/software_engineering/README.json",
+      "size": 546,
+      "sha256": "eff7703291994786360c96c2b2dc4866a244470d511db7f5562f68ab78569824",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/production_vocab/axyron_byte_bpe_32768.json",
+      "size": 1066460,
+      "sha256": "1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40",
+      "mtime_utc": "2026-11-15T03:04:42Z"
+    },
+    {
+      "path": "data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json",
+      "size": 12242,
+      "sha256": "47b43f04d7c86e58e59a1c2af2a376c7d8bcd53bf90d7516496bcc2e85d1f5fa",
+      "mtime_utc": "2026-11-15T03:04:42Z"
+    },
+    {
+      "path": "data/domain/reviews/SOURCE_COMPARISON_MATRIX.json",
+      "size": 4333,
+      "sha256": "4897ce70c98093838504e127785f4c3f58fc7fb5e82bcd88b2429fab5eadb328",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/SOURCE_COMPARISON_MATRIX.md",
+      "size": 9944,
+      "sha256": "4faa737c11eaafc8d81034f101de8f2eb7d18b26524abc7809329086354182f6",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/source_decision_packages_2026-11-13.json",
+      "size": 32606,
+      "sha256": "034f6c01b401598019a8e7f57dc4dbca1c27df23dfb5182297d4423411008113",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/source_review_2026-11-13.json",
+      "size": 23620,
+      "sha256": "b75222263933a9e3dde54f2109ba75d815fe58c4952a0e76c7d0ee119f7975a2",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/PHASE2_HUMAN_DECISIONS_REQUIRED.md",
+      "size": 8621,
+      "sha256": "5da55d5e1dc03810b5d9ee31d6578b94c6a6155d678bfcc625731dc7837071b7",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/PHASE3_OWNER_SOURCE_DECISIONS.md",
+      "size": 4194,
+      "sha256": "eae444e7e33695192e42a3a2b6bc0680dc8b196c04d9f893ffcedce5c09b7864",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "size": 15361,
+      "sha256": "7dccf74a684901782471348cfbe92e49ea68766ac4f0e296d9420896400b5107",
+      "mtime_utc": "2026-11-15T17:42:07Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
+      "size": 4513,
+      "sha256": "a009c5211943f65379855518f2da7dfe55febf1d30de80bc0861dea3b9ea2e4d",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_REGISTRATION.md",
+      "size": 4066,
+      "sha256": "1d52410c0a53458d667c582e8a6c2180e82ae92d4c9cdf2ed9d664cfcbede4b4",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_RESULT.json",
+      "size": 15753,
+      "sha256": "a328e46379f79cd8327bd4d6b03951d09066c60b21085832e1654f400850a27d",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase4/PHASE4_OWNER_DECISION_MATRIX.json",
+      "size": 18288,
+      "sha256": "9baa55631a40ffbbc9bbf2507bf60489999645a0e9a95567c016bdcee7f8ad61",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase4/PHASE4_OWNER_DECISION_MATRIX.md",
+      "size": 18749,
+      "sha256": "88e56f7c8aab20fbf3cc67aacbfa4af5f7d1bc5a91ffb14802a4f675000e3095",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/PHASE5_OWNER_AUTHORIZATION_PACKAGE.json",
+      "size": 19245,
+      "sha256": "31f76865fbfe72b0a2f385dc18b4fe98d94d1998e6febfeab11867461de81e7a",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/PHASE5_OWNER_AUTHORIZATION_PACKAGE.md",
+      "size": 19580,
+      "sha256": "6e9f3ec2370c9716c042670d12e083e7a2ec1b1deec8a98f9d0190ec5b51e326",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/cisa-kev.final_dossier.json",
+      "size": 2982,
+      "sha256": "8060a0ee7ef3177f07a19362d6b6c9c82481d2aa5a87175edb3b1bc70f6c30cf",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/github-codeql-query-source.final_dossier.json",
+      "size": 2823,
+      "sha256": "f85e1cf1eed4be765ff62001127ae229364179ea1b9bd3708327cc3853acbd19",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/go-official-docs-examples.final_dossier.json",
+      "size": 2729,
+      "sha256": "015cd6f2b7299e28c0d1fa1f105e7664707b60c96c545104324d388de3125c45",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/openai-gsm8k.final_dossier.json",
+      "size": 2397,
+      "sha256": "9a3f27ee6f428999d3c8795c0d7cd14b189e04713ea9ef1b24bfa0921859151b",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/python-docs-examples.final_dossier.json",
+      "size": 2901,
+      "sha256": "0e4421309c25b0fdec436276721a3200f8074e5a5f0a6087ba1cd9b2f6cbe57c",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/rust-book-official.final_dossier.json",
+      "size": 3299,
+      "sha256": "7c053d7358970e3d9761fd40aeacfdba8402109b68c135fe163f887c84cde998",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+      "size": 4072,
+      "sha256": "ef13ed1b865e68aa45da9245ff6ec1731cb45115aaa555740987f9be0bce38d9",
+      "mtime_utc": "2026-11-13T21:41:57Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.json",
+      "size": 2763,
+      "sha256": "9cf1ae43bfdac7a70bfbb1c9091c0e7b86ea17ae6c6356aa3db71ed07cf1a23f",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.md",
+      "size": 3713,
+      "sha256": "1b992b2c1ced0d042d131535a8452fa87260804a742abb3b54c297cd8f3e2485",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/cisa-kev.incorporation_authorization_dossier.json",
+      "size": 5689,
+      "sha256": "904d21f0ef2fea9fbf21c69dc26f5682c3ca83ccf7d59fd7ab1ba6d909d51010",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/github-codeql-query-source.readiness_dossier.json",
+      "size": 1623,
+      "sha256": "5a515da2a26c9ae5de75dce16c0cadb57c3c778842ebd823a160668ce566f19f",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/go-official-docs-examples.readiness_dossier.json",
+      "size": 1438,
+      "sha256": "903e5249e132ff02447932fa066b1ba5ccdbeab9508cee8a5ca842acdb97c8ea",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/openai-gsm8k.incorporation_authorization_dossier.json",
+      "size": 5826,
+      "sha256": "dd9c5388a0c91f2eb1b1443737271f2714696d6984050af12916d97d10f771db",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/rust-book-official.readiness_dossier.json",
+      "size": 1656,
+      "sha256": "e82308baed3d277e30cbedb864996d2734c74a42f9fafc4012da008f159c7b0a",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_CISA_KEV_INCORPORATION_DECISION.md",
+      "size": 6381,
+      "sha256": "13338b9554af9c1747a8b9570dae5e51399b82f1ca9ed497520f921f6480c250",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_GSM8K_INCORPORATION_DECISION.md",
+      "size": 6655,
+      "sha256": "e79b3e135c2b285aaea937cc833d80eea8844aa5e2c41b915f3643138a9a74f2",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_OWNER_INCORPORATION_DECISION_PACKAGE.md",
+      "size": 13644,
+      "sha256": "f705c966a24af31c173ea3b02ac38de62cc76700b73e11fbfb6aad14dd2298ee",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_AUTHORIZATION_AUDIT.json",
+      "size": 7129,
+      "sha256": "b8c0f9ab0ff5df974db93fecdf489f7d973d2b8a61e01ca40cdea58540dc24e8",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_OWNER_GRANT_REGISTRATION.json",
+      "size": 5044,
+      "sha256": "6003e8c6b20d2a41b2871e0b0f4aa27dec053545b550440e7f92aeda457faa91",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_OWNER_GRANT_REGISTRATION.md",
+      "size": 5301,
+      "sha256": "8c75715fcc49923887eb5f4865cba9df30e3e2b36a55853dfd882d93146a2203",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_request.json",
+      "size": 1350,
+      "sha256": "e3b4b55468536971af6d7f6b2196b6c5396a45206c2c6b808aec6a6dddd3d979",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json",
+      "size": 531,
+      "sha256": "87781fb18c96b7f672806802987f5a797cf6c0a9ca48e112a076bf63faaec288",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_request.json",
+      "size": 1636,
+      "sha256": "e980e7c652a90cdc2fc56b8d4b74033ab61d459424f85fdcf081273f23208530",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json",
+      "size": 535,
+      "sha256": "b6a0767fc0cf3143cc3f36f1fbb5d6a1e29be33708e54830095a91cb6b06db0f",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/cisa-kev.json",
+      "size": 5034,
+      "sha256": "ac96fd47cfa3b1495cbc489c5bfa52a6a3c02535c37d3463abc8f7f23d983ac2",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/code-security-vulnerability-dataset.json",
+      "size": 4551,
+      "sha256": "76ec13706c92e7eca6d7df9473144be10063860abb553c72f00c22d476dd76a0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/cyberset-code-filtered.json",
+      "size": 5170,
+      "sha256": "1a596874cb2ebdd519641e1eee128967656fecaad561e0942c92e6a1c680f6a3",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/github-codeql-query-source.json",
+      "size": 5142,
+      "sha256": "6fa07072a9bc62149e4bb37bd28a6a43416819df513f930b4694877d4d3e25de",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/go-official-docs-examples.json",
+      "size": 4489,
+      "sha256": "38aae773f50cccbdc7045f11655978326effb3385a122b8d804ba6c4425ca053",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/openai-gsm8k.json",
+      "size": 4570,
+      "sha256": "24ce6f751f022cc53c42b1627b395b2da419e39a17fe3dffac5d00646b1bb44f",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/pysecpatch-72k.json",
+      "size": 5020,
+      "sha256": "07706656a6d573dd035d5517cb2cd37c26264556eeba02827ddcfdd4ba9b3c3b",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/python-docs-examples.json",
+      "size": 4784,
+      "sha256": "f781be358360ef437014c030deb0dc56a98a25b4174c3983beb7a090179e3379",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/rust-book-official.json",
+      "size": 4320,
+      "sha256": "5bb748f6bf18ad33bb820063f6e43dc6c297bd96a1ccac87cfb8330c94347eee",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_EXECUTION_GATES.json",
+      "size": 1352,
+      "sha256": "b418e63ae2ad48b99785d5798913d37f96d03df554002ad6dc17c68cd4568e3f",
+      "mtime_utc": "2026-11-15T03:09:02Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_PIPELINE_PREPARATION_REPORT.json",
+      "size": 10307,
+      "sha256": "6b692dcae6b1ce17f14730c44b098eff5360887d0497f455a467f2ac16d3ed7b",
+      "mtime_utc": "2026-11-15T03:09:02Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_PIPELINE_PREPARATION_REPORT.md",
+      "size": 6873,
+      "sha256": "d57488b3eeed181a1ff99feff26f81607a0ee8574204009502fce399b0ecec10",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json",
+      "size": 7280,
+      "sha256": "f099afd621eda7a2db5bd11c0ca368438dd740e588ad7c832479f1ff61475def",
+      "mtime_utc": "2026-11-15T03:15:42Z"
+    },
+    {
+      "path": "data/domain/snapshots/MANIFEST_PINS_CANDIDATAS_2026-11-15.json",
+      "size": 4042,
+      "sha256": "4f08e16e6eb4907fbc29065114fcb188b777f868ea9b0acb0ddad289074cd1e9",
+      "mtime_utc": "2026-11-15T17:16:09Z"
+    },
+    {
+      "path": "data/domain/snapshots/cisa-kev-2026.11.10-candidate.jsonl",
+      "size": 2082809,
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "mtime_utc": "2026-11-14T21:43:35Z"
+    },
+    {
+      "path": "data/domain/snapshots/go-doc-df41f44-2026-11-15.tar.gz",
+      "size": 117492,
+      "sha256": "fa19cd7437e5797b7b0b1e25997cdfacda7788675b4dead5b406eb193f76ce8d",
+      "mtime_utc": "2026-11-15T17:15:37Z"
+    },
+    {
+      "path": "data/domain/snapshots/mitre-attack-stix-v20.1-2026-11-15.tar.gz",
+      "size": 302795924,
+      "sha256": "d90b67ce8f9a9e862b39c44e107e2712d292b9caa7ee4afba547ad4b7b25cf79",
+      "mtime_utc": "2026-11-15T17:15:38Z"
+    },
+    {
+      "path": "data/domain/snapshots/openai-gsm8k-main-train-740312add88f.jsonl",
+      "size": 7439254,
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "mtime_utc": "2026-11-14T21:43:35Z"
+    },
+    {
+      "path": "data/domain/snapshots/python-cpython-Doc-369d8bc-2026-11-15.tar.gz",
+      "size": 8370620,
+      "sha256": "05a543064eadcabf064c251e06f857833e7fc1a4715109b9160c36bbc78ab422",
+      "mtime_utc": "2026-11-15T17:15:34Z"
+    },
+    {
+      "path": "data/domain/snapshots/rust-book-trpl-v0.3.0-2026-11-15.tar.gz",
+      "size": 14500131,
+      "sha256": "44a52966c61e069d4832e220fbdc30ca4b360d249636a78175e36434d18ea2f4",
+      "mtime_utc": "2026-11-15T17:15:36Z"
+    },
+    {
+      "path": "data/domain/staging/expanded_sources_2026-11-15/build_report.json",
+      "size": 1402,
+      "sha256": "c9f98a68b863db475e1bb89d3c6e54f216df3c6094fdeb7ee04d65be569cc815",
+      "mtime_utc": "2026-11-15T17:32:21Z"
+    },
+    {
+      "path": "data/domain/staging/expanded_sources_2026-11-15/go-official-docs-examples.jsonl",
+      "size": 484905,
+      "sha256": "6f91215c0e0dc8de95925753d4ae3575885a442664d4d594a653c0fce32de8e9",
+      "mtime_utc": "2026-11-15T17:32:18Z"
+    },
+    {
+      "path": "data/domain/staging/expanded_sources_2026-11-15/mitre-attack-stix-data.jsonl",
+      "size": 433500882,
+      "sha256": "9617f6e1eda38ba5c98c24b7543326aaf9e3529a18c62d3a1833dcfa24c8b25a",
+      "mtime_utc": "2026-11-15T17:32:20Z"
+    },
+    {
+      "path": "data/domain/staging/expanded_sources_2026-11-15/python-docs-examples.jsonl",
+      "size": 14944169,
+      "sha256": "9484c279234c305ea9b7c2ec713073250c04774acdf87db64851bc8ff50bd70c",
+      "mtime_utc": "2026-11-15T17:32:15Z"
+    },
+    {
+      "path": "data/domain/staging/expanded_sources_2026-11-15/rust-book-official.jsonl",
+      "size": 3342145,
+      "sha256": "3d851e035d424fa6cfd755581da9753c3d06bbe76ff5926fac2852722684a05f",
+      "mtime_utc": "2026-11-15T17:32:17Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/acquisition_manifest.json",
+      "size": 2208,
+      "sha256": "705cd9734ad027207db477ca998e65ea9b33794e43f7a38ab65e0387b62eb751",
+      "mtime_utc": "2026-11-12T22:37:21Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_candidate.jsonl",
+      "size": 2082809,
+      "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+      "mtime_utc": "2026-11-12T22:36:19Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/cisa_kev_source.json",
+      "size": 1850831,
+      "sha256": "41c8091ad62d508d6f8906ad5cd26b20efe551f7d51b95ecc8a6981fa640b4ea",
+      "mtime_utc": "2026-11-12T22:36:19Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+      "size": 1333877,
+      "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+      "mtime_utc": "2026-11-12T22:36:22Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/gsm8k_train_candidate.jsonl",
+      "size": 7439254,
+      "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+      "mtime_utc": "2026-11-12T22:36:22Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/python_docs_examples_candidate.jsonl",
+      "size": 64193,
+      "sha256": "bee5ec8574619cbda201de47cabd24a201ab6baf2a5ab1d7254d2feaae1bec66",
+      "mtime_utc": "2026-11-12T22:37:21Z"
+    },
+    {
+      "path": "data/domain/staging/initial_sources_v1/staging_readiness_audit.json",
+      "size": 4103,
+      "sha256": "2d0f6d37b07c8d553ba11f0daa19e65353960025be56d8f36f442e6eb1b77dea",
+      "mtime_utc": "2026-11-12T22:41:44Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_content_review_queue_2026-11-12/mitre_content_review_queue.jsonl",
+      "size": 8892901,
+      "sha256": "8888fe87082c15abcc19688f638c7eaecc9547e84142b13fd6e5958d3f41840e",
+      "mtime_utc": "2026-11-12T23:36:22Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_content_review_queue_2026-11-12/mitre_content_review_queue_manifest.json",
+      "size": 2436,
+      "sha256": "acbe72c1e748a240f34208d78417def4d03813e77f221253f05aebe47d90f989",
+      "mtime_utc": "2026-11-12T23:36:22Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_external_reference_review_2026-11-12/mitre_external_reference_review.jsonl",
+      "size": 43911233,
+      "sha256": "8d2e229586c93b63670e9f72c84d6a993bfaca12ba2f725f0155abdfd0cf9d51",
+      "mtime_utc": "2026-11-12T23:38:10Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_external_reference_review_2026-11-12/mitre_external_reference_review_manifest.json",
+      "size": 248475,
+      "sha256": "2aeb004967f533e44e4862eb7f7828eb21032077f4f68fba621a4f14ce727d82",
+      "mtime_utc": "2026-11-12T23:38:10Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_001.csv",
+      "size": 191571,
+      "sha256": "cd29078802e8228f88ad73bb9b42b146451e53207ca9401d3d208edc6cecc462",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_002.csv",
+      "size": 180448,
+      "sha256": "2e000d39c835e5e21fb0e98dcfaa602aed4d719d15a59d473b4851a2b289afeb",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_003.csv",
+      "size": 181937,
+      "sha256": "f57b4810753188318a9b5ce6e20b13c873e19e2e4575ffe3b2eaf78ee4b59386",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_004.csv",
+      "size": 195295,
+      "sha256": "d7d59be19f99d7431a603ae5aaa8b54c70b1bd83c42be898d917f3b1dc50bc70",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_005.csv",
+      "size": 192647,
+      "sha256": "91927552557a7db55c6bc5b36043f5a9af2dcd24ddfb7690007ce65e88c857ef",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_006.csv",
+      "size": 183075,
+      "sha256": "4753b24848778b9be61ad0f896c8648e6f7ed9bc04b3ca3eea6247aea64fc858",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_007.csv",
+      "size": 188313,
+      "sha256": "86d35211b99051c1e7eb7ca4ae19e54de1ede3ca0e7e11dfb18e6edfab1cfa71",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_008.csv",
+      "size": 190673,
+      "sha256": "618e725a3ede99c8b58fe985a1067d3066a65994e262b8f46bc01885900c469d",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_009.csv",
+      "size": 166299,
+      "sha256": "cc18a8d2baa7b4842b73bbf7ea472c2d6837ee526508d9def99697ac70564a33",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_010.csv",
+      "size": 120242,
+      "sha256": "47db4a4dfc9a99874d69560e495b0d7efd987963337d78cee7ef8d4d6f56acda",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_011.csv",
+      "size": 123788,
+      "sha256": "26e67d6389ebd0ffcd3296175696497e165638406b67844b70d6513265dadb9e",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_012.csv",
+      "size": 132165,
+      "sha256": "4f4050bdeaec8773b1a050e9a3499e888fec113ff5679b5c59c3c435123e8b90",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_013.csv",
+      "size": 123031,
+      "sha256": "2409fd3a8971a8984587e332f31b5d80a9c8178002af0119b0fd8053ac4e84c8",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_014.csv",
+      "size": 109019,
+      "sha256": "27e7d3775eb6bbc3001f5da25519e57205ef6c10a2cbdffac966ad25c8e46c93",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_015.csv",
+      "size": 81579,
+      "sha256": "67789e81a517df609d16aa5cd4ff8b9272b66bdcc65c08bda32b8f366b6ccb70",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_016.csv",
+      "size": 76615,
+      "sha256": "9564d05d573b65c049ba14a51f0c8d392041f185eb46143c945d4899116fd0ff",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_017.csv",
+      "size": 80909,
+      "sha256": "78b153c895328c6b5556c27e2e1dd537dd9ec9dbb527c5d17cf08e7d01953d25",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_018.csv",
+      "size": 83706,
+      "sha256": "2f686413158c475a8b11cf3760e973ab36c7af9941d4de669bfe7e52d5d10bfa",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_019.csv",
+      "size": 78273,
+      "sha256": "6d24704d515af778832fee61a1cea63718db917b5e0ce9f94bdcfaab2b1a4636",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_020.csv",
+      "size": 77507,
+      "sha256": "89fb27887af9eec5f10bde379f77154ea4dc0f3c9a898bde8c666ed443096547",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_021.csv",
+      "size": 80884,
+      "sha256": "23d58f00ccf34210a052b2e7c869a4cfa32e091450c2ae7a6ad8cb15df429b4f",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_022.csv",
+      "size": 77177,
+      "sha256": "5083ec6c8bb89fdf75c1e24261cf3c269da8f2efa5368b1121c708e1ffc4aea3",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_023.csv",
+      "size": 64084,
+      "sha256": "5c73fe7a7d1d8802241bc983e7f1b658eaedd394ae207fa51dc743187d0132b4",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_024.csv",
+      "size": 62936,
+      "sha256": "f43db9a80b470f3eee53da68602cdaa02664295644f20df133e032b588a8a9af",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_025.csv",
+      "size": 63662,
+      "sha256": "a5acccec51fa3e8bb9acdd73b8a44a38565fb05eaf3eee0f70f8cdc264c098c4",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_026.csv",
+      "size": 62251,
+      "sha256": "e83c9fd680e57e570e51f31ce6c861261034ac6579a87f472601bca0ccce1fe6",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_027.csv",
+      "size": 60849,
+      "sha256": "b244cf56fab7cfb1b98fc488850636e8b2c6a80a2384b58653cd5e4b291b4bc6",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_028.csv",
+      "size": 64086,
+      "sha256": "54f8fa7ed72df3f7406b65b31a6af3bcd2b525e09397a891a98fbdfde68a3368",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_029.csv",
+      "size": 64443,
+      "sha256": "b2e9da1ae0b43b9c4cb1ee8557799e2b8beaee1e6b9a1b47ce0ea4bebcac1b5a",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_030.csv",
+      "size": 63061,
+      "sha256": "1fe8c2fca78288a07d6bcc904f082b517e33b31d53bf3fe31b571a0e57d9cf21",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_031.csv",
+      "size": 61218,
+      "sha256": "07f7e62fd3d62d9f57f83088939e1dfe8f74ba811e8e1590811c32c667bd427f",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_032.csv",
+      "size": 62770,
+      "sha256": "a2ebb9678dcc7edc73f5ce3b09233f153c46d5207c81375dc2fd3195c793a2c8",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_033.csv",
+      "size": 65816,
+      "sha256": "1eef04bc1a95ef5c0b4cef952096e9e55699ccbca52f87c11ced9cce62da50c3",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_034.csv",
+      "size": 63139,
+      "sha256": "f4a69edaae04cfcecbcee094c025b51574a91b631ae5645619df9ca7b0143f1b",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_035.csv",
+      "size": 61254,
+      "sha256": "6746abd931582ada121edbd945e069bda445a56070f37a682504b561809745b7",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_036.csv",
+      "size": 64262,
+      "sha256": "697448fb5295e43f43cc251e3800ce95b70422d50b78a487b24b8a648825084a",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_037.csv",
+      "size": 59657,
+      "sha256": "21cb6e4b9cc9f8d9384b39e154a1823eb39f50d896cc4a5c4ee8b333ae5eda20",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_038.csv",
+      "size": 61756,
+      "sha256": "41721c4d3c0b20b7b892baf9c376359d4ee5e78b69f78e346f571dea19fd3635",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_039.csv",
+      "size": 61882,
+      "sha256": "98e276f51377af06f0ac455e35302aba9d5e49f2e5a6b9aeeae69c923b8f02bb",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_040.csv",
+      "size": 61986,
+      "sha256": "efcfcf02fc093cafa3d2f8421ebc873dae5321afe1543be9cf90fbd2cd5eae29",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_041.csv",
+      "size": 119983,
+      "sha256": "3bc87a02a99695ce2d6bd7194ca0a4383041a73bd5ead2c59d1f9ffffda11207",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_042.csv",
+      "size": 56656,
+      "sha256": "cb4925668ebc68f09e3dc10b280abf3e3445c7a763e2e70ca9b041490153fd39",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_043.csv",
+      "size": 44057,
+      "sha256": "824a40e089aa385e0cb2522837d80711f96e514aff616b22bc1eab5169eb2514",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_044.csv",
+      "size": 43598,
+      "sha256": "56c83b728779f8158b388afb632213a458949640e730be13998f9bbc0d7fc785",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_045.csv",
+      "size": 44119,
+      "sha256": "75fd564bbfb67abfcf2b96a0a4dc168f2f91814b004bb0584bc833c527bb156f",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_046.csv",
+      "size": 44155,
+      "sha256": "c793a94c45cee1a8955f9556f43a4edca95f75c3657c81eebbef51834e27c3cb",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_047.csv",
+      "size": 43741,
+      "sha256": "6874e8594788ab65a6b9881cd0c6c6430019926d41ff028f6dd51e19444e738d",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_048.csv",
+      "size": 44066,
+      "sha256": "7a2e4f30ecdb766b83ef5bc493fa85de7157c0476dd5ada2648c41f5c3c0f863",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_049.csv",
+      "size": 78275,
+      "sha256": "06e466b7b1cb4e22a3cb4caf836b3b75b55eb40ecfcb9c35fa7ddfb55ef276db",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_050.csv",
+      "size": 136935,
+      "sha256": "5b41a1cad66c0876fd77a334f8ab00b20fb94c72ee24e390e41925536047d862",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_051.csv",
+      "size": 92002,
+      "sha256": "2dec6181de2ede89db90d22b6e749b1323d2cb5acddc6cebdd34ba63836bfd54",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_052.csv",
+      "size": 106456,
+      "sha256": "3b8e0de253fd32106d85f3baf07683f4da4bef5e6be3bbc6d8a3839300f34c14",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_053.csv",
+      "size": 104032,
+      "sha256": "b2a3e16b180f909bbef26220a1a360c7ef3a38d8a95e51f017c43a87fb6db27b",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_054.csv",
+      "size": 105322,
+      "sha256": "39983950520826bcce275a6651a7599eec56674df735008df1270008832ab807",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_055.csv",
+      "size": 93071,
+      "sha256": "bff56eeaee1350ad1ba3f1ab7456dc5df0816e29457f02119cb864e459c1b4a5",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_056.csv",
+      "size": 40180,
+      "sha256": "c7e5868daeb75326b7efd7b5e1d343410b0ed7efd509456a9cea498d48868e86",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_057.csv",
+      "size": 122027,
+      "sha256": "5bb19a1d34534b4b4057971ae6dc830e54a168ffd8185e1764ffb5149e923280",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_058.csv",
+      "size": 113872,
+      "sha256": "13631f7a2c5519614ab33ffb8a4d2eb7aa846f716be3e54d5f136bb5df7abc98",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_059.csv",
+      "size": 92490,
+      "sha256": "d51b79a9eeadf92fcbc628f2d69823c3e8afed745d7893545a8d3e2ab5f89a68",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_060.csv",
+      "size": 84903,
+      "sha256": "d1d749edae35785d1f32a1c23cf11ac07626e3e569ab9c751e2fda0ae697b5ff",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_061.csv",
+      "size": 126454,
+      "sha256": "c6fb98da0c40be851a67d39c1b5055d08cb178f7c372ee380a24fee18ec78603",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_062.csv",
+      "size": 124913,
+      "sha256": "032a1fd80df4d6e30d8a6631688e3e6a044fae2ad1c7882b11d33e387826c1f3",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_063.csv",
+      "size": 50941,
+      "sha256": "d9b9d814214c777adfbf710973e375d1bca3f0ce400f8ca4dfb4b4aee2f4a300",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batch_064.csv",
+      "size": 33473,
+      "sha256": "765dd843c6ab40bfb2829af77ff54b16a358645b946a4bad7ecc002af703b390",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_human_review_batches_2026-11-12/mitre_human_review_batches_manifest.json",
+      "size": 17988,
+      "sha256": "dc77fc2115aaeb3339c8fce31a4a54f1c5e343669983f6529f04b3eb1257c868",
+      "mtime_utc": "2026-11-12T23:39:37Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_marking_audit_2026-11-12/mitre_marking_reference_audit.json",
+      "size": 7341735,
+      "sha256": "048dabeb8a363bac47d858f86e9e8bb09e98f2b0c0105eab029b12e4a0f2500d",
+      "mtime_utc": "2026-11-12T23:37:18Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_review_inventory_2026-11-12/mitre_attack_inventory_manifest.json",
+      "size": 1897,
+      "sha256": "a7aba1ca56a4c6dc3f86f4709963ffb1fd1486b2a8511066b404bb3615f64c71",
+      "mtime_utc": "2026-11-12T23:35:20Z"
+    },
+    {
+      "path": "data/domain/staging/mitre_review_inventory_2026-11-12/mitre_attack_object_inventory.jsonl",
+      "size": 36143817,
+      "sha256": "e6c8c495b5f73bec02527482fb7f1c783cff6aa07f90ca81dd20184bb68c0780",
+      "mtime_utc": "2026-11-12T23:35:20Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/MITRE-ATTACK-v20.1-LICENSE.txt",
+      "size": 1354,
+      "sha256": "738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e",
+      "mtime_utc": "2026-11-12T23:33:05Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/NIST.SP.800-218.pdf",
+      "size": 739891,
+      "sha256": "617746e553a9e2da49bfbd4eef0dfc3094758a39b869314e4173ac36605cde22",
+      "mtime_utc": "2026-11-12T23:33:05Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/enterprise-attack-20.1.json",
+      "size": 55277605,
+      "sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+      "mtime_utc": "2026-11-12T23:33:06Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/ics-attack-20.1.json",
+      "size": 5291092,
+      "sha256": "3f6448369f9135ade84ff6437479441530d0b262f910dca991879a7146b524ff",
+      "mtime_utc": "2026-11-12T23:33:09Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/mobile-attack-20.1.json",
+      "size": 6144331,
+      "sha256": "632e2ec40848394f9873a7a3485fc32f92b861a4e7271f7e88e0cb02f11bb6af",
+      "mtime_utc": "2026-11-12T23:33:07Z"
+    },
+    {
+      "path": "data/domain/staging/pinned_sources_2026-11-12/source_snapshot_manifest.json",
+      "size": 5842,
+      "sha256": "e0c9a97fe14c451fb85500fa1a726a120a8ca3ba9ae9b4d533f6feeb3cf7c556",
+      "mtime_utc": "2026-11-12T23:33:09Z"
+    }
+  ]
+}

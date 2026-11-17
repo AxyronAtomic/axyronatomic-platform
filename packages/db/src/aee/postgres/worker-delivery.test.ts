@@ -12,6 +12,57 @@ const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_UR
 const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
 if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
 
+test("worker delivery rejects malformed leases and executable results before database access", async () => {
+  let connected = false;
+  let getterInvoked = false;
+  let toJsonInvoked = false;
+  const pool = {
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never;
+  const delivery = createPostgresAeeWorkerDeliveryCoordinator(pool);
+  const now = new Date("2034-01-01T00:00:00.000Z");
+  const receipt = {
+    eventId: "event-1", workerId: "worker-1", owner: "consumer-1",
+    expiresAt: now, fencingToken: 1,
+  };
+  const outbox = { id: "event-1", owner: "consumer-1", expiresAt: now, fencingToken: 1 };
+
+  const accessorResult = Object.defineProperty({}, "secret", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, outbox, accessorResult),
+    /invalid_worker_receipt_result/,
+  );
+  assert.equal(getterInvoked, false);
+
+  const toJsonResult = {
+    toJSON() { toJsonInvoked = true; return { accepted: true }; },
+  };
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, outbox, toJsonResult),
+    /invalid_worker_receipt_result/,
+  );
+  assert.equal(toJsonInvoked, false);
+
+  await assert.rejects(
+    delivery.completeAndAcknowledge(receipt, { ...outbox, fencingToken: 0 }),
+    /invalid_outbox_lease/,
+  );
+  await assert.rejects(
+    delivery.completeAndAcknowledge({ ...receipt, workerId: "" }, outbox),
+    /invalid_worker_receipt_lease/,
+  );
+  await assert.rejects(
+    delivery.acknowledgeCompletedAndAcknowledge(
+      { eventId: "event-1", workerId: "worker-1" },
+      { ...outbox, expiresAt: "not-a-date" as never },
+    ),
+    /invalid_outbox_lease/,
+  );
+  assert.equal(connected, false);
+});
+
 test("worker delivery commits receipt completion and outbox acknowledgement atomically",
   { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
     const pool = await createIsolatedPgPool(url);
@@ -72,6 +123,34 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
         { eventId: replayEventId, workerId }, replayClaim.lease, new Date(now.getTime() + 4),
       );
       assert.equal((await outbox.list("delivered")).some(event => event.id === replayEventId), true);
+
+      // Expired receipt leases must be reclaimed with a new fencing token.
+      const expiryEventId = randomUUID();
+      await outbox.publish({ id: expiryEventId, team: "security", topic: "scan.completed", payload, now });
+      const [expiryOutbox] = await outbox.claim("delivery-expiry", new Date(now.getTime() + 20), 5_000, 1);
+      assert.ok(expiryOutbox);
+      const firstReceipt = await receipts.claim({
+        eventId: expiryEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-expiry", now: new Date(now.getTime() + 20), leaseMs: 10,
+      });
+      assert.equal(firstReceipt.status, "claimed");
+      if (firstReceipt.status !== "claimed") throw new Error("expected_first_expiring_receipt");
+      const reclaimedReceipt = await receipts.claim({
+        eventId: expiryEventId, workerId, team: "security", topic: "scan.completed",
+        payload, owner: "delivery-expiry-reclaimed", now: new Date(now.getTime() + 31), leaseMs: 5_000,
+      });
+      assert.equal(reclaimedReceipt.status, "claimed");
+      if (reclaimedReceipt.status !== "claimed") throw new Error("expected_reclaimed_receipt");
+      assert.ok(reclaimedReceipt.lease.fencingToken > firstReceipt.lease.fencingToken);
+      await assert.rejects(
+        delivery.completeAndAcknowledge(
+          firstReceipt.lease, expiryOutbox.lease, {}, new Date(now.getTime() + 32),
+        ),
+        /stale_or_invalid_worker_receipt_lease/,
+      );
+      await delivery.completeAndAcknowledge(
+        reclaimedReceipt.lease, expiryOutbox.lease, { reclaimed: true }, new Date(now.getTime() + 33),
+      );
 
       const rollbackEventId = randomUUID();
       await outbox.publish({ id: rollbackEventId, team: "security", topic: "scan.completed", payload, now });

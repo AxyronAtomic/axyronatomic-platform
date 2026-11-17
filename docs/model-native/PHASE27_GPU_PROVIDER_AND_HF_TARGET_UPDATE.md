@@ -4,7 +4,7 @@ Date: 2026-11-14
 
 ## Owner-confirmed project decisions
 
-- GPU execution provider: **GPU.ai**. This supersedes the previous OnlineGPU planning reference.
+- GPU execution provider: **GPU.ai**. This supersedes the previous the previous provider planning reference.
 - Canonical Hugging Face model repository: **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**.
 - The model's visible name remains **`AXYRON ATOMIC — Autonomous Evolution Engine`**.
 - The GitHub source repository remains **`AxyronAtomic/axyronatomic-platform`**.

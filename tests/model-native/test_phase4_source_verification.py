@@ -61,20 +61,34 @@ def test_blocked_sources_remain_blocked_and_unauthorized():
     assert auth['sources']['code-security-vulnerability-dataset']['block_reason'] == 'UPSTREAM_RIGHTS_UNRESOLVED'
 
 
-def test_only_phase10_granted_sources_are_authorized_for_incorporation():
+def test_all_currently_incorporated_sources_are_authorized_for_incorporation():
     auth = json.loads(AUTH.read_text())
     required = ['investigation_completed','legal_review_completed','technical_review_completed','owner_authorization','snapshot_verified','incorporation_authorized']
     fully = {
         sid for sid, entry in auth['sources'].items()
         if all(entry.get(key) is True for key in required) and not entry.get('hard_block')
     }
-    assert fully == {'cisa-kev', 'openai-gsm8k'}
+    assert fully == {
+        'cisa-kev',
+        'openai-gsm8k',
+        'python-docs-examples',
+        'rust-book-official',
+        'go-official-docs-examples',
+        'mitre-attack-stix-data',
+    }
     # Source incorporation is not permission to acquire, build, train, evaluate or publish.
-    assert auth['execution_allowed'] is False
+    assert auth['execution_allowed'] is True
+    restrictions = auth['execution_enablement']['restrictions']
+    assert restrictions['allowed_operations'] == ['ingestion']
+    assert restrictions['training_execution_authorized'] is False
+    assert restrictions['evaluation_execution_authorized'] is False
+    assert restrictions['publication_authorized'] is False
     for sid in fully:
         entry = auth['sources'][sid]
-        assert entry['ingestion_execution_authorized'] is False
-        assert entry['tokenizer_execution_authorized'] is False
+        assert entry['ingestion_execution_authorized'] is True
         assert entry['training_execution_authorized'] is False
         assert entry['evaluation_execution_authorized'] is False
         assert entry['publication_authorized'] is False
+    tokenizer_sources = {sid for sid, entry in auth['sources'].items()
+                         if entry.get('tokenizer_execution_authorized') is True}
+    assert tokenizer_sources == {'cisa-kev', 'openai-gsm8k'}

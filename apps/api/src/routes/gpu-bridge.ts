@@ -3,6 +3,7 @@ import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import {
   createExperiment, createTrainingJob, createWorker, heartbeatWorker,
   listExperiments, listJobs, listWorkers, recordCheckpoint, registerWorkerSession, updateJobStatus,
@@ -76,13 +77,16 @@ gpuBridge.get("/summary", async (c) => {
 
 gpuBridge.post("/workers", async (c) => {
   const user = c.get("user");
-  const body = await c.req.json<{ provider: string; label: string; capabilities?: string[] }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { provider: string; label: string; capabilities?: string[] };
   if (isPostgresRuntime()) return c.json({ ok: true, ...await createPgWorker(getPg(), user.id, body) });
   return c.json({ ok: true, ...createWorker(getDb(), user.id, body) });
 });
 
 gpuBridge.post("/workers/:id/register", async (c) => {
-  const body = await c.req.json<{ hardware?: unknown; capabilities?: string[] }>().catch(() => ({ hardware: undefined, capabilities: undefined }));
+  const bodyRes = await readJsonBodySafe(c);
+  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : { hardware: undefined, capabilities: undefined }) as { hardware?: unknown; capabilities?: string[] };
   const token = generateWorkerToken();
   if (isPostgresRuntime()) await registerPgWorkerSession(getPg(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
   else registerWorkerSession(getDb(), c.req.param("id"), body.hardware || {}, hashWorkerToken(token));
@@ -90,7 +94,8 @@ gpuBridge.post("/workers/:id/register", async (c) => {
 });
 
 gpuBridge.post("/workers/:id/heartbeat", async (c) => {
-  const body = await c.req.json<{ metrics?: unknown }>().catch(() => ({ metrics: undefined }));
+  const bodyRes = await readJsonBodySafe(c);
+  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : { metrics: undefined }) as { metrics?: unknown };
   if (isPostgresRuntime()) await heartbeatPgWorker(getPg(), c.req.param("id"), body.metrics);
   else heartbeatWorker(getDb(), c.req.param("id"), body.metrics);
   return c.json({ ok: true });
@@ -98,27 +103,35 @@ gpuBridge.post("/workers/:id/heartbeat", async (c) => {
 
 gpuBridge.post("/experiments", async (c) => {
   const user = c.get("user");
-  const body = await c.req.json<{ name: string; modelConfig: any; notes?: string }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { name: string; modelConfig: any; notes?: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgExperiment(getPg(), user.id, body) : createExperiment(getDb(), user.id, body)) }); }
   catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
 });
 
 gpuBridge.post("/jobs", async (c) => {
   const user = c.get("user");
-  const body = await c.req.json<{ experimentId: string }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { experimentId: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgTrainingJob(getPg(), user.id, body.experimentId) : createTrainingJob(getDb(), user.id, body.experimentId)) }); }
   catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
 });
 
 gpuBridge.post("/jobs/:id/status", async (c) => {
-  const body = await c.req.json<{ status: string; metrics?: unknown; error?: string }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { status: string; metrics?: unknown; error?: string };
   if (isPostgresRuntime()) await updatePgJobStatus(getPg(), c.req.param("id"), body.status, body);
   else updateJobStatus(getDb(), c.req.param("id"), body.status, body);
   return c.json({ ok: true });
 });
 
 gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
-  const body = await c.req.json<{ workerSessionId?: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { workerSessionId?: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown };
   if (isPostgresRuntime()) {
     const user = c.get("user");
     const assigned = body.workerSessionId ? null : await getPg().query("SELECT worker_session_id FROM training_jobs WHERE id=$1", [c.req.param("id")]);
@@ -134,7 +147,9 @@ gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
 
 gpuBridge.post("/jobs/:id/authorize", async (c) => {
   const user = c.get("user");
-  const body = await c.req.json<{ workerSessionId: string; ttlMinutes?: number }>();
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as { workerSessionId: string; ttlMinutes?: number };
   const result = isPostgresRuntime()
     ? await authorizePgJobForWorker(getPg(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes)
     : (await import("@axyron/gpu-bridge")).authorizeJobForWorker(getDb(), user.id, c.req.param("id"), body.workerSessionId, body.ttlMinutes);

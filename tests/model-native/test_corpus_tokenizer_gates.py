@@ -173,6 +173,35 @@ def test_build_and_tokenizer_only_from_train(tmp_path):
     assert verified["status"] == "PASS", verified
 
 
+def test_tokenizer_ignores_unincorporated_candidate_and_excluded_sources(tmp_path):
+    registry_path = _approved_registry(tmp_path)
+    registry = json.loads(registry_path.read_text())
+    registry["candidate_sources"] = [{
+        "id": "deferred-source", "status": "CANDIDATE_NOT_APPROVED",
+        "domain": "software_engineering",
+    }]
+    registry["excluded_sources"] = [{
+        "id": "excluded-source", "status": "EXCLUDED",
+        "reason": "not authorized",
+    }]
+    registry_path.write_text(json.dumps(registry), encoding="utf-8")
+    report = build_corpus(
+        str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"),
+        authorization_status=str(_tokenizer_authorization_status(tmp_path)),
+    )
+    assert report["status"] == "PASS", report
+    sidecar = build_tokenizer(
+        report["manifest_path"], str(tmp_path / "out" / "tokenizer.json"),
+        vocab_size=300, source_registry=str(registry_path),
+        authorization_status=str(_tokenizer_authorization_status(tmp_path)),
+    )
+    assert sidecar["source_registry_gate_status"] == "PASS"
+    assert sidecar["training_document_gate"]["status"] == "PASS"
+    assert sidecar["training_source_ids"] == sorted(
+        f"{domain}-source" for domain in DOMAINS
+    )
+
+
 def test_tokenizer_refuses_unapproved_fixture_by_default(tmp_path):
     registry_path = _approved_registry(tmp_path)
     report = build_corpus(str(registry_path), str(tmp_path / "staging"), str(tmp_path / "out"), authorization_status=str(_tokenizer_authorization_status(tmp_path)))

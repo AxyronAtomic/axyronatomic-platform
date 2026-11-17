@@ -61,7 +61,7 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
         || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_catalog");
       const items: string[] = [];
       const listDescriptors = ownPropertyDescriptors(value);
-      const length = listDescriptors.length?.value;
+      const length = (listDescriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || Object.keys(listDescriptors).length !== length + 1) {
         throw new Error("invalid_worker_catalog");
       }
@@ -76,11 +76,11 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
       if (new Set(items).size !== items.length) throw new Error("invalid_worker_catalog");
       return items;
     };
-    if (typeof id !== "string" || !id.trim() || ids.has(id)) {
+    if (typeof id !== "string" || !id.trim() || id.length > 120 || ids.has(id)) {
       throw new Error("invalid_or_duplicate_worker_id");
     }
-    if (typeof name !== "string" || !name.trim()
-      || typeof specialty !== "string" || !specialty.trim()
+    if (typeof name !== "string" || !name.trim() || name.length > 160
+      || typeof specialty !== "string" || !specialty.trim() || specialty.length > 500
       || typeof team !== "string" || !isWorkerTeam(team)
       || typeof risk !== "string" || !isWorkerRisk(risk)) {
       throw new Error("invalid_worker_catalog");
@@ -90,8 +90,13 @@ function snapshotCatalog(definitions: readonly AeeWorkerDefinition[]): readonly 
       return capability;
     });
     const prohibitedList = copyList(prohibited);
-    if (capabilityList.length === 0 || !matchesRequiredProhibitions(prohibitedList)) {
+    if (capabilityList.length === 0 || !capabilityList.includes("aee:read")
+      || !matchesRequiredProhibitions(prohibitedList)) {
       throw new Error("invalid_worker_catalog");
+    }
+    // Governance approval is an operator privilege, never a worker capability.
+    if (capabilityList.includes("aee:governance:approve")) {
+      throw new Error("worker_self_approval_capability_forbidden");
     }
     ids.add(id);
     snapshots.push({

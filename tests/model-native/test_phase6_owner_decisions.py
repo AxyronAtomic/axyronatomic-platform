@@ -45,9 +45,18 @@ def test_phase6_decisions_record_and_state_separation():
         assert s['owner_authorization_reference'].startswith('owner-decision:phase6:')
 
     p = auth['sources']['python-docs-examples']
-    assert p['owner_decision'] == 'DEFERRED'
-    assert p['owner_authorization'] is False
-    assert p['incorporation_authorized'] is False
+    assert p['owner_decision'] == 'APPROVED'
+    assert p['owner_authorization'] is True
+    assert p['incorporation_authorized'] is True
+    assert by_id['python-docs-examples']['decision'] == 'DEFER'
+    live_approved = {
+        sid for sid, entry in auth['sources'].items()
+        if entry.get('owner_decision') == 'APPROVED' and entry.get('incorporation_authorized') is True
+    }
+    assert live_approved == {
+        'cisa-kev', 'openai-gsm8k', 'python-docs-examples',
+        'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data',
+    }
 
     # unchanged sources
     for sid in rec['unchanged_sources']:

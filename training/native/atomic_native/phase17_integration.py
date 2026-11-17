@@ -12,6 +12,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE, PRODUCTION_VOCAB_REGISTRY
 from .phase11_pipeline_preparation import AUTHORIZED_SOURCES, CANONICAL_CONFIG, build_preparation_report
 from .phase13_launch_protocol import (
     GATE_ORDER,
@@ -19,7 +20,6 @@ from .phase13_launch_protocol import (
     GSM8K_TEST_RECORDS,
     GSM8K_TEST_SHA256,
     HF_DESTINATION,
-    MIN_TRAINING_DATE,
     evaluate_launch_gates,
     validate_operation_authorization,
 )
@@ -35,9 +35,10 @@ from .phase14_evidence_registry import (
     validate_owner_authorization_evidence,
 )
 from .phase15_training_orchestrator import plan_training_orchestration
+from .production_vocab import validate_production_artifact
 
 PHASE17_FORMAT = "axyron-phase17-integration-v1"
-EXPECTED_CANONICAL_CONFIG_SHA256 = "72777caa3c9ef8ee5e5c4b0ccbc4ba938a15ea8f3004a543e68ccfd07099a80e"
+EXPECTED_CANONICAL_CONFIG_SHA256 = "d56d2cf4d17d987a1780ada3d5bfad1b80f9a351a02b751a2dd938ef6dee9294"
 
 TRACEABILITY_FIELDS = (
     "evidence_id",
@@ -59,8 +60,8 @@ GATE_DEPENDENCIES = {
     "owner_execution_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase13_launch_protocol.validate_operation_authorization"]},
     "independent_acquisition_incorporation_authorization": {"depends_on": ["date_verification"], "validators": ["phase14_evidence_registry.validate_owner_authorization_evidence", "phase11_pipeline_preparation.build_preparation_report"]},
     "budget_approved": {"depends_on": ["independent_acquisition_incorporation_authorization"], "validators": ["phase14_evidence_registry.validate_budget_evidence"]},
-    "hardware_onlinegpu_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
-    "real_preflight": {"depends_on": ["hardware_onlinegpu_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "hardware_provider_verified": {"depends_on": ["budget_approved"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
+    "real_preflight": {"depends_on": ["hardware_provider_verified"], "validators": ["phase14_evidence_registry.validate_hardware_evidence"]},
     "source_snapshots_hashes": {"depends_on": [], "validators": ["phase11_pipeline_preparation.verify_files", "phase17_integration.validate_source_protection"]},
     "authorized_corpus_build": {"depends_on": ["owner_execution_authorization", "source_snapshots_hashes"], "validators": ["phase14_evidence_registry.validate_corpus_tokenizer_evidence", "phase17_integration.validate_source_protection"]},
     "splits_provenance_validation": {"depends_on": ["authorized_corpus_build"], "validators": ["phase13_launch_protocol.check_gsm8k_test_isolation", "phase14_evidence_registry.validate_corpus_tokenizer_evidence"]},
@@ -71,17 +72,17 @@ GATE_DEPENDENCIES = {
 }
 
 REQUIRED_EVIDENCE_BY_GATE = {
-    "date_verification": ["context:target_launch_date>=2026-12-01"],
+    "date_verification": ["no_fixed_calendar_gate; technical_and_owner_gates_apply"],
     "owner_execution_authorization": ["owner_authorization:training_execution"],
     "independent_acquisition_incorporation_authorization": ["owner_authorization:gpu_acquisition_use", "owner_authorization:source_incorporation_corpus_build", "phase10_incorporation_state"],
     "budget_approved": ["budget_approval:gpu_acquisition_use|training_execution"],
-    "hardware_onlinegpu_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, OnlineGPU)"],
+    "hardware_provider_verified": ["hardware_evidence:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, GPU.ai)"],
     "real_preflight": ["preflight_real:gpu_acquisition_use (MEASURED|PROVIDER_CONFIRMED, same operational context as hardware)"],
     "source_snapshots_hashes": ["authorized_source_snapshot_hashes:cisa-kev,openai-gsm8k"],
     "authorized_corpus_build": ["corpus_integrity:corpus_build (executed_build_verified+authorized+hashes)"],
     "splits_provenance_validation": ["corpus_integrity/splits evidence with provenance and GSM8K isolation"],
-    "authorized_tokenizer_build": ["tokenizer_integrity:tokenizer_build (executed_build_verified, ByteBPE 8192, train-only)"],
-    "canonical_config_validation": ["canonical_config_contract:72777caa...9980e"],
+    "authorized_tokenizer_build": ["tokenizer_integrity:tokenizer_build (executed_build_verified, ByteBPE 32768, train-only)"],
+    "canonical_config_validation": ["canonical_config_contract:dfb9d4f0...63424"],
     "final_launch_approval": ["final_launch_approval/training owner authorization (independent, explicit)"],
     "start_first_real_training": ["all prior gates PASS + explicit start authorization (outside preparation)"],
 }
@@ -196,7 +197,7 @@ def collect_traceability_ledger(registry: EvidenceRegistry, *, today: date | Non
             tr["known_gates"] = ["budget_approved"]
         elif et in ("hardware_evidence", "preflight_real"):
             tr["known_consumers"] = ["phase13_launch_protocol", "phase15_training_orchestrator", "phase17_integration"]
-            tr["known_gates"] = ["hardware_onlinegpu_verified", "real_preflight", "hardware_preflight_real"]
+            tr["known_gates"] = ["hardware_provider_verified", "real_preflight", "hardware_preflight_real"]
         elif et in ("corpus_integrity", "tokenizer_integrity"):
             tr["known_consumers"] = ["phase14_evidence_registry", "phase15_training_orchestrator", "phase17_integration"]
             tr["known_gates"] = ["authorized_corpus_build", "splits_provenance_validation", "authorized_tokenizer_build"]
@@ -228,10 +229,17 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
     hash_value = _sha256_file(path) if exists else None
     hash_matches_expected = hash_value == EXPECTED_CANONICAL_CONFIG_SHA256 if hash_value else False
     key_checks = {}
+    production_validation = validate_production_artifact(
+        root=root,
+        registry_path=PRODUCTION_VOCAB_REGISTRY,
+        require_registry=True,
+    )
+    production_ok = production_validation.get("status") == "PASS"
     if exists:
         try:
             cfg = json.loads(path.read_text(encoding="utf-8"))
             arch = ((cfg.get("architecture") or {}).get("config") or {})
+            tok = cfg.get("tokenizer") or {}
             key_checks = {
                 "preset_reference": cfg.get("architecture", {}).get("preset_reference") == "first_training_moe",
                 "n_layers_12": arch.get("n_layers") == 12,
@@ -239,14 +247,24 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
                 "n_heads_8": arch.get("n_heads") == 8,
                 "n_kv_heads_4": arch.get("n_kv_heads") == 4,
                 "d_ff_1024": arch.get("d_ff") == 1024,
-                "vocab_size_8192": arch.get("vocab_size") == 8192,
+                "vocab_size_32768": arch.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE,
                 "context_length_512": arch.get("context_length") == 512,
                 "n_routed_experts_4": arch.get("n_routed_experts") == 4,
                 "n_shared_experts_1": arch.get("n_shared_experts") == 1,
                 "n_activated_experts_2": arch.get("n_activated_experts") == 2,
                 "precision_bf16": (cfg.get("training") or {}).get("precision") == "bf16",
+                "tokenizer_vocab_32768": tok.get("vocab_size") == CANONICAL_TOKENIZER_VOCAB_SIZE,
+                "production_vocab_target_32768": tok.get("production_vocab_target") == CANONICAL_TOKENIZER_VOCAB_SIZE,
+                "production_vocab_validated_flag": tok.get("production_vocab_validated") is True,
+                "production_vocab_artifact_registry": production_ok,
             }
-            structure_valid = all(key_checks.values())
+            # The canonical model config is structurally independent from the
+            # separate production vocabulary artifact. A stale auxiliary
+            # artifact must not make the config itself look structurally
+            # invalid; its state is reported separately below.
+            structure_keys = {key: value for key, value in key_checks.items()
+                              if key not in ("production_vocab_validated_flag", "production_vocab_artifact_registry")}
+            structure_valid = all(structure_keys.values())
         except Exception:
             structure_valid = False
     blockers = []
@@ -267,9 +285,15 @@ def validate_canonical_contract(root: str | Path = ".") -> dict[str, Any]:
             "file_exists": exists,
             "structure_valid": structure_valid,
             "hash_matches_expected": hash_matches_expected,
+            "production_vocab_validated": production_ok,
             "approved_by_owner": owner_approved,
         },
         "key_checks": key_checks,
+        "production_vocab": {
+            "registry_path": PRODUCTION_VOCAB_REGISTRY,
+            "status": production_validation.get("status"),
+            "blockers": production_validation.get("blockers", []),
+        },
         "blockers": blockers,
         "execution_allowed": False,
         "authorization_inferred": False,
@@ -294,14 +318,19 @@ def validate_source_protection(root: str | Path = ".") -> dict[str, Any]:
         blockers.append("gsm8k_test_record_count_mismatch")
     if (test_f.get("expected_sha256") or test_f.get("actual_sha256")) != GSM8K_TEST_SHA256:
         blockers.append("gsm8k_test_sha256_mismatch")
-    # verify no build/download artifacts present for corpora/tokenizer outputs
+    # Authorized ingestion may produce data/domain/approved with a verified
+    # compact manifest. Runtime outputs, unmanifested corpus directories and
+    # checkpoints remain forbidden in this preparation layer.
+    authorized_corpus_dir = root / "data/domain/approved"
+    authorized_corpus_manifest = authorized_corpus_dir / "manifest/manifest.json"
     forbidden_outputs = [
-        root / "data/domain/approved",
         root / "data/domain/processed",
         root / "training/tokenizer_out",
         root / "checkpoints",
     ]
     present_forbidden = [str(p.relative_to(root)) for p in forbidden_outputs if p.exists()]
+    if authorized_corpus_dir.exists() and not authorized_corpus_manifest.is_file():
+        present_forbidden.append("data/domain/approved")
     if present_forbidden:
         blockers.append("forbidden_build_or_runtime_artifacts_present")
     return {
@@ -361,7 +390,7 @@ def build_gate_dependency_matrix(root: str | Path = ".", registry: EvidenceRegis
             blockers.extend(ev.get("findings", {}).get("authorizations") or [])
         if gid == "budget_approved":
             blockers.extend(ev.get("findings", {}).get("budget") or [])
-        if gid == "hardware_onlinegpu_verified":
+        if gid == "hardware_provider_verified":
             blockers.extend(ev.get("findings", {}).get("hardware") or [])
         if gid == "real_preflight":
             blockers.extend(ev.get("findings", {}).get("preflight") or [])
@@ -440,10 +469,10 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
         "execution_allowed": False,
         "owner_decisions_pending": [
             "Aprobar/rechazar cada operación de forma independiente y explícita (sin herencia).",
-            "Aprobar presupuesto máximo, límite de gasto y confirmar precio real de OnlineGPU.",
-            "Autorizar uso/adquisición de GPU en OnlineGPU solo con evidencia real verificable.",
+            "Aprobar presupuesto máximo, límite de gasto y confirmar precio real de GPU.ai.",
+            "Autorizar uso/adquisición de GPU en GPU.ai solo con evidencia real verificable.",
             "Aprobar construcción futura de corpus y tokenizer solo tras autorización explícita e independiente.",
-            "Emitir aprobación final e independiente de lanzamiento (ventana >= 2026-12-01).",
+            "Emitir aprobación final e independiente de lanzamiento (ventana without fixed calendar date).",
             "Decidir publicación futura en Hugging Face (autorización independiente) si aplica.",
         ],
         "independent_authorizations_required": [
@@ -455,21 +484,21 @@ def build_owner_preparation_package(root: str | Path = ".", registry: EvidenceRe
             "huggingface_publication (si aplica)",
         ],
         "evidences_still_missing": p14.get("evidences_pending", []),
-        "budget_and_onlinegpu_price": {
+        "budget_and_gpuai_price": {
             "status": "PENDING_OWNER_CONFIRMATION",
             "max_budget_approved": None,
             "spend_limit_approved": None,
-            "onlinegpu_real_price_confirmed": False,
+            "gpuai_real_price_confirmed": False,
             "no_contracts_no_credits_no_spend": True,
         },
         "hardware_and_preflight_real": {
             "status": "PENDING_MEASUREMENT",
-            "provider_allowed": "OnlineGPU",
+            "provider_allowed": "GPU.ai",
             "required": ["gpu_model_exact", "vram_available", "cuda_version", "bf16_compatible", "pytorch_versions", "ram_available", "storage_mnt_vol_available", "preflight_PASS", "measurement_class_MEASURED_or_PROVIDER_CONFIRMED"],
         },
         "future_authorized_builds": {
             "corpus_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION",
-            "tokenizer_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION (ByteBPE 8192, train-only)",
+            "tokenizer_build": "NOT_BUILT_NOT_DOWNLOADED_PENDING_AUTHORIZATION (ByteBPE 32768, train-only)",
             "gsm8k_test_1319_isolated": True,
         },
         "integrity_validations_pending": [

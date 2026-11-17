@@ -5,6 +5,7 @@ import {
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
+  assertProductionSecurityConfiguration,
 } from "./production-config.ts";
 import { SecretManager } from "./secrets.ts";
 
@@ -42,4 +43,13 @@ test("production requires strong session and JWT secrets from the provider", asy
   }), /production_secret_is_weak_or_placeholder:JWT_SECRET/);
   const manager = new SecretManager({ get: async (name) => ({ value: `${name.toLowerCase()}-${"x".repeat(40)}`, version: "managed-v1" }) });
   await assert.doesNotReject(() => assertProductionSecrets(env, manager));
+});
+
+test("production rejects wildcard or invalid CORS origin", () => {
+  assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "*" }), /production_cors_origin_must_not_be_wildcard/);
+  assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "http://insecure.example" }), /production_cors_origin_must_use_https/);
+  assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "not-a-url" }), /production_cors_origin_invalid/);
+  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "https://axyronatomic.com" }));
+  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "production" }));
+  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "development", CORS_ORIGIN: "*" }));
 });

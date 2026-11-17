@@ -1,0 +1,436 @@
+{
+  "generated_at_utc": "2026-11-16T14:56:31Z",
+  "label": "domain-critical-subset",
+  "classification": "persistent-critical",
+  "base": "/home/korzadi/axyronatomic-platform",
+  "file_count": 71,
+  "total_bytes": 154015231,
+  "files": [
+    {
+      "path": "data/domain/approved/axyron_domain_corpus.jsonl",
+      "size": 73648361,
+      "sha256": "9c9246b54d22d83390e78d6316c3a8b96149df8183d785318eaad92c22e65ab2",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved/axyron_domain_eval.jsonl",
+      "size": 2231857,
+      "sha256": "2a04f0fbc910763af3554f5f436b8abe54e2b0010470eebae33027e95ae3f312",
+      "mtime_utc": "2026-11-15T17:52:41Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/manifest.json",
+      "size": 1405,
+      "sha256": "0fdb0317474d5380f2e8bc485809baf9f08b031f4186d4b4613b0958f93fc8af",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/test.jsonl",
+      "size": 3148726,
+      "sha256": "af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/train.jsonl",
+      "size": 62958393,
+      "sha256": "eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/approved/manifest/validation.jsonl",
+      "size": 9276820,
+      "sha256": "006df1356346c5832bbbb5eec9c9ecd6451bf62bcc2fc609365c63d51abef386",
+      "mtime_utc": "2026-11-15T17:52:43Z"
+    },
+    {
+      "path": "data/domain/production_vocab/axyron_byte_bpe_32768.json",
+      "size": 1066460,
+      "sha256": "1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40",
+      "mtime_utc": "2026-11-15T03:04:42Z"
+    },
+    {
+      "path": "data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json",
+      "size": 12242,
+      "sha256": "47b43f04d7c86e58e59a1c2af2a376c7d8bcd53bf90d7516496bcc2e85d1f5fa",
+      "mtime_utc": "2026-11-15T03:04:42Z"
+    },
+    {
+      "path": "data/domain/reviews/SOURCE_COMPARISON_MATRIX.json",
+      "size": 4333,
+      "sha256": "4897ce70c98093838504e127785f4c3f58fc7fb5e82bcd88b2429fab5eadb328",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/SOURCE_COMPARISON_MATRIX.md",
+      "size": 9944,
+      "sha256": "4faa737c11eaafc8d81034f101de8f2eb7d18b26524abc7809329086354182f6",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/source_decision_packages_2026-11-13.json",
+      "size": 32606,
+      "sha256": "034f6c01b401598019a8e7f57dc4dbca1c27df23dfb5182297d4423411008113",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/source_review_2026-11-13.json",
+      "size": 23620,
+      "sha256": "b75222263933a9e3dde54f2109ba75d815fe58c4952a0e76c7d0ee119f7975a2",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/PHASE2_HUMAN_DECISIONS_REQUIRED.md",
+      "size": 8621,
+      "sha256": "5da55d5e1dc03810b5d9ee31d6578b94c6a6155d678bfcc625731dc7837071b7",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/PHASE3_OWNER_SOURCE_DECISIONS.md",
+      "size": 4194,
+      "sha256": "eae444e7e33695192e42a3a2b6bc0680dc8b196c04d9f893ffcedce5c09b7864",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "size": 15361,
+      "sha256": "7dccf74a684901782471348cfbe92e49ea68766ac4f0e296d9420896400b5107",
+      "mtime_utc": "2026-11-15T17:42:07Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json",
+      "size": 4513,
+      "sha256": "a009c5211943f65379855518f2da7dfe55febf1d30de80bc0861dea3b9ea2e4d",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_REGISTRATION.md",
+      "size": 4066,
+      "sha256": "1d52410c0a53458d667c582e8a6c2180e82ae92d4c9cdf2ed9d664cfcbede4b4",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_RESULT.json",
+      "size": 15753,
+      "sha256": "a328e46379f79cd8327bd4d6b03951d09066c60b21085832e1654f400850a27d",
+      "mtime_utc": "2026-11-13T22:17:06Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase4/PHASE4_OWNER_DECISION_MATRIX.json",
+      "size": 18288,
+      "sha256": "9baa55631a40ffbbc9bbf2507bf60489999645a0e9a95567c016bdcee7f8ad61",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase4/PHASE4_OWNER_DECISION_MATRIX.md",
+      "size": 18749,
+      "sha256": "88e56f7c8aab20fbf3cc67aacbfa4af5f7d1bc5a91ffb14802a4f675000e3095",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/PHASE5_OWNER_AUTHORIZATION_PACKAGE.json",
+      "size": 19245,
+      "sha256": "31f76865fbfe72b0a2f385dc18b4fe98d94d1998e6febfeab11867461de81e7a",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/PHASE5_OWNER_AUTHORIZATION_PACKAGE.md",
+      "size": 19580,
+      "sha256": "6e9f3ec2370c9716c042670d12e083e7a2ec1b1deec8a98f9d0190ec5b51e326",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/cisa-kev.final_dossier.json",
+      "size": 2982,
+      "sha256": "8060a0ee7ef3177f07a19362d6b6c9c82481d2aa5a87175edb3b1bc70f6c30cf",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/github-codeql-query-source.final_dossier.json",
+      "size": 2823,
+      "sha256": "f85e1cf1eed4be765ff62001127ae229364179ea1b9bd3708327cc3853acbd19",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/go-official-docs-examples.final_dossier.json",
+      "size": 2729,
+      "sha256": "015cd6f2b7299e28c0d1fa1f105e7664707b60c96c545104324d388de3125c45",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/openai-gsm8k.final_dossier.json",
+      "size": 2397,
+      "sha256": "9a3f27ee6f428999d3c8795c0d7cd14b189e04713ea9ef1b24bfa0921859151b",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/python-docs-examples.final_dossier.json",
+      "size": 2901,
+      "sha256": "0e4421309c25b0fdec436276721a3200f8074e5a5f0a6087ba1cd9b2f6cbe57c",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase5/rust-book-official.final_dossier.json",
+      "size": 3299,
+      "sha256": "7c053d7358970e3d9761fd40aeacfdba8402109b68c135fe163f887c84cde998",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json",
+      "size": 4072,
+      "sha256": "ef13ed1b865e68aa45da9245ff6ec1731cb45115aaa555740987f9be0bce38d9",
+      "mtime_utc": "2026-11-13T21:41:57Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.json",
+      "size": 2763,
+      "sha256": "9cf1ae43bfdac7a70bfbb1c9091c0e7b86ea17ae6c6356aa3db71ed07cf1a23f",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/PHASE7_INDEPENDENT_INCORPORATION_AUTHORIZATION_REQUEST.md",
+      "size": 3713,
+      "sha256": "1b992b2c1ced0d042d131535a8452fa87260804a742abb3b54c297cd8f3e2485",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/cisa-kev.incorporation_authorization_dossier.json",
+      "size": 5689,
+      "sha256": "904d21f0ef2fea9fbf21c69dc26f5682c3ca83ccf7d59fd7ab1ba6d909d51010",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/github-codeql-query-source.readiness_dossier.json",
+      "size": 1623,
+      "sha256": "5a515da2a26c9ae5de75dce16c0cadb57c3c778842ebd823a160668ce566f19f",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/go-official-docs-examples.readiness_dossier.json",
+      "size": 1438,
+      "sha256": "903e5249e132ff02447932fa066b1ba5ccdbeab9508cee8a5ca842acdb97c8ea",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/openai-gsm8k.incorporation_authorization_dossier.json",
+      "size": 5826,
+      "sha256": "dd9c5388a0c91f2eb1b1443737271f2714696d6984050af12916d97d10f771db",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase7/rust-book-official.readiness_dossier.json",
+      "size": 1656,
+      "sha256": "e82308baed3d277e30cbedb864996d2734c74a42f9fafc4012da008f159c7b0a",
+      "mtime_utc": "2026-11-13T21:50:15Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_CISA_KEV_INCORPORATION_DECISION.md",
+      "size": 6381,
+      "sha256": "13338b9554af9c1747a8b9570dae5e51399b82f1ca9ed497520f921f6480c250",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_GSM8K_INCORPORATION_DECISION.md",
+      "size": 6655,
+      "sha256": "e79b3e135c2b285aaea937cc833d80eea8844aa5e2c41b915f3643138a9a74f2",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase8/PHASE8_OWNER_INCORPORATION_DECISION_PACKAGE.md",
+      "size": 13644,
+      "sha256": "f705c966a24af31c173ea3b02ac38de62cc76700b73e11fbfb6aad14dd2298ee",
+      "mtime_utc": "2026-11-13T21:59:49Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_AUTHORIZATION_AUDIT.json",
+      "size": 7129,
+      "sha256": "b8c0f9ab0ff5df974db93fecdf489f7d973d2b8a61e01ca40cdea58540dc24e8",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_OWNER_GRANT_REGISTRATION.json",
+      "size": 5044,
+      "sha256": "6003e8c6b20d2a41b2871e0b0f4aa27dec053545b550440e7f92aeda457faa91",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/PHASE9_OWNER_GRANT_REGISTRATION.md",
+      "size": 5301,
+      "sha256": "8c75715fcc49923887eb5f4865cba9df30e3e2b36a55853dfd882d93146a2203",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_request.json",
+      "size": 1350,
+      "sha256": "e3b4b55468536971af6d7f6b2196b6c5396a45206c2c6b808aec6a6dddd3d979",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json",
+      "size": 531,
+      "sha256": "87781fb18c96b7f672806802987f5a797cf6c0a9ca48e112a076bf63faaec288",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_request.json",
+      "size": 1636,
+      "sha256": "e980e7c652a90cdc2fc56b8d4b74033ab61d459424f85fdcf081273f23208530",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json",
+      "size": 535,
+      "sha256": "b6a0767fc0cf3143cc3f36f1fbb5d6a1e29be33708e54830095a91cb6b06db0f",
+      "mtime_utc": "2026-11-13T22:06:56Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/cisa-kev.json",
+      "size": 5034,
+      "sha256": "ac96fd47cfa3b1495cbc489c5bfa52a6a3c02535c37d3463abc8f7f23d983ac2",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/code-security-vulnerability-dataset.json",
+      "size": 4551,
+      "sha256": "76ec13706c92e7eca6d7df9473144be10063860abb553c72f00c22d476dd76a0",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/cyberset-code-filtered.json",
+      "size": 5170,
+      "sha256": "1a596874cb2ebdd519641e1eee128967656fecaad561e0942c92e6a1c680f6a3",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/github-codeql-query-source.json",
+      "size": 5142,
+      "sha256": "6fa07072a9bc62149e4bb37bd28a6a43416819df513f930b4694877d4d3e25de",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/go-official-docs-examples.json",
+      "size": 4489,
+      "sha256": "38aae773f50cccbdc7045f11655978326effb3385a122b8d804ba6c4425ca053",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/openai-gsm8k.json",
+      "size": 4570,
+      "sha256": "24ce6f751f022cc53c42b1627b395b2da419e39a17fe3dffac5d00646b1bb44f",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/pysecpatch-72k.json",
+      "size": 5020,
+      "sha256": "07706656a6d573dd035d5517cb2cd37c26264556eeba02827ddcfdd4ba9b3c3b",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/python-docs-examples.json",
+      "size": 4784,
+      "sha256": "f781be358360ef437014c030deb0dc56a98a25b4174c3983beb7a090179e3379",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/packages/rust-book-official.json",
+      "size": 4320,
+      "sha256": "5bb748f6bf18ad33bb820063f6e43dc6c297bd96a1ccac87cfb8330c94347eee",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_EXECUTION_GATES.json",
+      "size": 1352,
+      "sha256": "b418e63ae2ad48b99785d5798913d37f96d03df554002ad6dc17c68cd4568e3f",
+      "mtime_utc": "2026-11-15T03:09:02Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_PIPELINE_PREPARATION_REPORT.json",
+      "size": 10307,
+      "sha256": "6b692dcae6b1ce17f14730c44b098eff5360887d0497f455a467f2ac16d3ed7b",
+      "mtime_utc": "2026-11-15T03:09:02Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PHASE11_PIPELINE_PREPARATION_REPORT.md",
+      "size": 6873,
+      "sha256": "d57488b3eeed181a1ff99feff26f81607a0ee8574204009502fce399b0ecec10",
+      "mtime_utc": "2026-11-15T02:38:54Z"
+    },
+    {
+      "path": "data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json",
+      "size": 7280,
+      "sha256": "f099afd621eda7a2db5bd11c0ca368438dd740e588ad7c832479f1ff61475def",
+      "mtime_utc": "2026-11-15T03:15:42Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/prepared_inventories_index.json",
+      "size": 3916,
+      "sha256": "5c1879e1909d993ce0ca75f8b18db709631584d7cb804605da0616247a268b1f",
+      "mtime_utc": "2026-11-13T21:03:38Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/PHASE4_VERIFICATION_CONSOLIDATED.json",
+      "size": 43520,
+      "sha256": "489863a2d4c19abaaecf3a00fe289cc7ff39e50cb950d58ad01cdbc16dbb25a3",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/cisa-kev.verification.json",
+      "size": 5241,
+      "sha256": "79badb678f81e2a80994b6d24ea7e75a7ac9b98e1b42a5196a6e6c91d3877fec",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/github-codeql-query-source.verification.json",
+      "size": 6633,
+      "sha256": "5321d719a8796aac6c0c6a16a3d2c4de432cd98f7fce9776212ad87225bf4148",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/go-official-docs-examples.verification.json",
+      "size": 5356,
+      "sha256": "6fc67fab67dd111b522259af94bc1014bf37d4f56a50efe04aa8f1e55b85f32c",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/openai-gsm8k.verification.json",
+      "size": 4952,
+      "sha256": "45bdbfa18cd8a929c9e293afdf01b7e995cc1b6c792ec7e0a6398938231f5429",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/python-docs-examples.verification.json",
+      "size": 23831,
+      "sha256": "986cf0b1af6f7b6e191e5d17ab57ece1d5e487dd82927da694ae9d660ae31320",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase4/rust-book-official.verification.json",
+      "size": 5466,
+      "sha256": "0d9d46864a9c9c665a7edd9a33cceffa7eb5f6a2f52551b745ad819535f1cf96",
+      "mtime_utc": "2026-11-13T21:13:08Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/github-codeql-query-source.phase5.inventory.json",
+      "size": 2815,
+      "sha256": "544b36cb089f08a4707899375d4faf5ad01da58db10041307d7d6945506d8462",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/go-official-docs-examples.phase5.inventory.json",
+      "size": 2446,
+      "sha256": "8a270644ff98b004b93ca05f74357e6b359330328debd41de792bc516cc607aa",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/corpus_real/inventories/phase5/rust-book-official.phase5.inventory.json",
+      "size": 1165956,
+      "sha256": "daf42bcb7d3a77550fa97a930036d3d888802adda0abac2fcd2012de19479973",
+      "mtime_utc": "2026-11-13T21:28:56Z"
+    },
+    {
+      "path": "data/domain/sources.registry.json",
+      "size": 40953,
+      "sha256": "003a3325c28c25541d599b5295eb90824f3334a9b68f0af5c19e543cad2f4bca",
+      "mtime_utc": "2026-11-15T17:52:29Z"
+    }
+  ]
+}

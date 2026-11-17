@@ -157,7 +157,60 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(persistenceBody.available, true);
   assert.equal(persistenceBody.status, "healthy");
   assert.equal(persistenceBody.reason, "sqlite_persistence_query_succeeded");
+
+  const engines = await app.request("/api/aee/engines", { headers: user.headers });
+  assert.equal(engines.status, 200);
+  const enginesBody = await engines.json();
+  assert.equal(enginesBody.ok, true);
+  assert.equal(enginesBody.count, 10);
+
+  const workers = await app.request("/api/aee/workers/catalog", { headers: user.headers });
+  assert.equal(workers.status, 200);
+  const workersBody = await workers.json();
+  assert.equal(workersBody.ok, true);
+  assert.equal(workersBody.count, 30);
+  assert.equal(workersBody.teamCount, 10);
+
+  const runtimeWorkersEmpty = await app.request("/api/aee/workers", { headers: user.headers });
+  assert.equal(runtimeWorkersEmpty.status, 200);
+  const runtimeWorkersEmptyBody = await runtimeWorkersEmpty.json();
+  assert.equal(runtimeWorkersEmptyBody.ok, true);
+  assert.equal(runtimeWorkersEmptyBody.count, 0);
+
+  const queue = (await import("@axyron/db")).createSqliteAeeWorkerQueue(state.sqlite);
+  const definition = workersBody.workers[0];
+  queue.registerWorker(definition, "registered", new Date("2030-01-01T00:00:00.000Z"));
+  const runtimeWorkers = await app.request("/api/aee/workers?limit=10", { headers: user.headers });
+  assert.equal(runtimeWorkers.status, 200);
+  const runtimeWorkersBody = await runtimeWorkers.json();
+  assert.equal(runtimeWorkersBody.ok, true);
+  assert.equal(runtimeWorkersBody.count, 1);
+  assert.equal(runtimeWorkersBody.workers[0].id, definition.id);
+  assert.equal(runtimeWorkersBody.workers[0].status, "registered");
+
+  const tasksEmpty = await app.request("/api/aee/workers/tasks", { headers: user.headers });
+  assert.equal(tasksEmpty.status, 200);
+  const tasksEmptyBody = await tasksEmpty.json();
+  assert.equal(tasksEmptyBody.ok, true);
+  assert.equal(tasksEmptyBody.count, 0);
+
+  const badTaskStatus = await app.request("/api/aee/workers/tasks?status=bogus", { headers: user.headers });
+  assert.equal(badTaskStatus.status, 400);
+
+  const missingTask = await app.request("/api/aee/workers/tasks/task-missing", { headers: user.headers });
+  assert.equal(missingTask.status, 404);
 });
+
+test("AEE worker runtime observability endpoints require admin access", async () => {
+  const user = await registerAndLogin();
+  const runtimeWorkers = await app.request("/api/aee/workers", { headers: user.headers });
+  assert.equal(runtimeWorkers.status, 403);
+  const runtimeTasks = await app.request("/api/aee/workers/tasks", { headers: user.headers });
+  assert.equal(runtimeTasks.status, 403);
+  const runtimeTask = await app.request("/api/aee/workers/tasks/some-task", { headers: user.headers });
+  assert.equal(runtimeTask.status, 403);
+});
+
 
 after(async () => {
   await closeState();

@@ -46,7 +46,7 @@
     "6. Produce deterministic splits (CISA train/val/test; GSM8K internal train/val from train pool; GSM8K test eval isolated).",
     "7. Run anti-contamination checks (GSM8K test eval path/hash excluded from train/validation/tokenizer inputs).",
     "8. Generate reproducible corpus manifest with provenance/attribution/hashes/split counts.",
-    "9. (Separate future step, still gated) Build definitive ByteBPE vocab 8192 tokenizer from authorized train split only with verifiable sidecar; no training.",
+    "9. (Separate future step, still gated) Build definitive ByteBPE vocab 32768 tokenizer from authorized train split only with verifiable sidecar; no training.",
     "10. Record execution log/checkpoints; mark complete only on all gates PASS."
   ],
   "dossiers": [

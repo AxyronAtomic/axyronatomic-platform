@@ -1,0 +1,19 @@
+# AXYRON GPU.ai prep lock (reproducible install intent; verify on target host before any billable step).
+# Source of truth pins: training/native/requirements-gpu.txt (cu128 index, torch==2.11.0+cu128), training/native/requirements-optional.txt.
+# Hash pinning note: exact wheel hashes are platform/ABI/Python-dependent (linux_x86_64, cp312, cu128).
+# `pip hash` output alone is NOT an installable requirements file. To produce a
+# hash-pinned file, add each wheel's `--hash=sha256:...` to its `name==version`
+# line (or use `pip download --require-hashes` with an already pinned file).
+# Do NOT install during billable GPU time; pre-stage the wheelhouse on persistent storage.
+# This lock is not a full hash lock until the target-specific hashes are added.
+
+--index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://pypi.org/simple
+
+# GPU runtime (preparation-only; revalidate driver/CUDA/NCCL/BF16 on GPU.ai host)
+torch==2.11.0+cu128
+cryptography>=42,<47
+
+# CPU/engine/test deps (installable without a second torch wheel)
+numpy==2.2.6
+pytest==7.4.4

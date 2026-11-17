@@ -35,19 +35,26 @@ def test_phase11_hashes_and_authorization_verified():
         a = auth['authorized_sources'][sid]
         assert a['ready_for_incorporation_state'] is True
         assert a['incorporation_authorized'] is True
-    assert auth['no_unauthorized_incorporation'] is True
+    assert auth['no_unauthorized_incorporation'] is False
+    for sid in ('python-docs-examples', 'rust-book-official',
+                'go-official-docs-examples', 'mitre-attack-stix-data'):
+        assert auth['other_sources'][sid]['incorporation_authorized'] is True
+    for sid in ('github-codeql-query-source', 'cyberset-code-filtered',
+                'code-security-vulnerability-dataset', 'pysecpatch-72k'):
+        assert auth['other_sources'][sid]['incorporation_authorized'] is False
     status = json.loads(STATUS.read_text())
-    for sid, s in status['sources'].items():
-        if sid not in ('cisa-kev', 'openai-gsm8k'):
-            assert s.get('incorporation_authorized') is False
-    assert report['preparation_checks_pass'] is True
+    assert {sid for sid, s in status['sources'].items() if s.get('incorporation_authorized') is True} == {
+        'cisa-kev', 'openai-gsm8k', 'python-docs-examples',
+        'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data',
+    }
+    assert report['preparation_checks_pass'] is False
 
 
 def test_phase11_gsm8k_test_isolated_tokenizer_prepared_not_built_and_no_execution():
     report = build_preparation_report(ROOT)
     tok = report['tokenizer']
     assert tok['status'] == 'PREPARED_NOT_BUILT'
-    assert tok['algorithm'] == 'ByteBPE' and tok['vocab_size'] == 8192 and tok['train_only'] is True
+    assert tok['algorithm'] == 'ByteBPE' and tok['vocab_size'] == 32768 and tok['train_only'] is True
     assert tok['gsm8k_test_1319_excluded_from_tokenizer'] is True
     assert tok['test_excluded'] is True and tok['validation_excluded_from_build'] is True
 
@@ -70,7 +77,9 @@ def test_phase11_gsm8k_test_isolated_tokenizer_prepared_not_built_and_no_executi
     assert gates['future_execution_preconditions']['budget_and_spend_authorized'] is True
     assert gates['future_execution_preconditions']['budget_max_usd'] == 25
     assert gates['gates']['gpu_budget_authorized'] is True
-    assert gates['preparation_ready'] is True
+    assert gates['preparation_ready'] is False
+    assert gates['gates']['authorization_states_verified'] is True
+    assert gates['gates']['unauthorized_sources_excluded'] is False
     assert all(c['execution_state'] == 'BLOCKED_DO_NOT_RUN' for c in report['prepared_commands'] if c['id'].startswith('future_'))
 
 
@@ -79,17 +88,25 @@ def test_phase11_canonical_config_and_exclusions_unchanged():
     arch = cfg['architecture']['config']
     assert cfg['architecture']['preset_reference'] == 'first_training_moe'
     assert (arch['n_layers'], arch['d_model'], arch['n_heads'], arch['n_kv_heads'], arch['d_ff']) == (12, 512, 8, 4, 1024)
-    assert (arch['vocab_size'], arch['context_length'], arch['max_context_length']) == (8192, 512, 8192)
+    assert (arch['vocab_size'], arch['context_length'], arch['max_context_length']) == (32768, 512, 8192)
     assert (arch['n_routed_experts'], arch['n_shared_experts'], arch['n_activated_experts']) == (4, 1, 2)
     assert arch['mlp_type'] == 'swiglu' and arch['norm_type'] == 'rmsnorm' and arch['position_encoding'] == 'rope'
     assert cfg['training']['precision'] == 'bf16'
     report = build_preparation_report(ROOT)
     assert report['canonical_model']['modified'] is False
-    assert report['canonical_model']['key_params']['vocab_size'] == 8192
-    excluded = report['excluded_sources']
-    assert excluded['python-docs-examples'] == 'DEFER'
-    for sid in ['rust-book-official','go-official-docs-examples','github-codeql-query-source','pysecpatch-72k','code-security-vulnerability-dataset','cyberset-code-filtered']:
-        assert sid in excluded
+    assert report['canonical_model']['key_params']['vocab_size'] == 32768
+    # The phase11 exclusion map is historical; live authorization now approves four
+    # additional sources while the phase11 two-source preparation scope stays stale.
+    status = json.loads(STATUS.read_text())
+    for sid in ('python-docs-examples', 'rust-book-official',
+                'go-official-docs-examples', 'mitre-attack-stix-data'):
+        assert status['sources'][sid]['incorporation_authorized'] is True
+        assert status['sources'][sid]['owner_decision'] == 'APPROVED'
+    for sid in ('github-codeql-query-source', 'cyberset-code-filtered',
+                'code-security-vulnerability-dataset', 'pysecpatch-72k'):
+        assert status['sources'][sid]['incorporation_authorized'] is False
+        assert sid in report['excluded_sources']
+    assert report['excluded_sources']['python-docs-examples'] == 'DEFER'
     assert report['prohibitions'] == {
         'acquisition_executed': False, 'incorporation_executed': False, 'corpus_built': False,
         'tokenizer_built': False, 'training_executed': False, 'weights_or_checkpoints_generated': False,

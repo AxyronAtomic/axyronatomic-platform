@@ -34,10 +34,10 @@ Verificaciones realizadas en esta fase (solo lectura, hashes recomputados sobre 
 - Comandos/rutas preparados (no ejecutados): ver `PHASE11_PIPELINE_PREPARATION_REPORT.json` / manifiesto. **Builds futuros de corpus/tokenizer marcados `BLOCKED_DO_NOT_RUN`** hasta autorización expresa de ejecución y precondiciones.
 
 ## 4. Tokenizer definitivo (preparado, no construido)
-- Estado: **`PREPARED_NOT_BUILT`**. ByteBPE, **vocabulario 8192**, **train-only** exclusivamente con datos autorizados de train (CISA KEV + GSM8K train pool). **Nunca** validation/test para vocabulario (GSM8K test 1319 excluido). Preparado: hash SHA-256 del resultado, sidecar de procedencia, configuración reproducible, validación vocab/tokens especiales, compatibilidad con modelo nativo (`tokenizer_cli.py`/gates existentes). **No construido en esta fase.**
+- Estado: **`PREPARED_NOT_BUILT`**. ByteBPE, **vocabulario 32768**, **train-only** exclusivamente con datos autorizados de train (CISA KEV + GSM8K train pool). **Nunca** validation/test para vocabulario (GSM8K test 1319 excluido). Preparado: hash SHA-256 del resultado, sidecar de procedencia, configuración reproducible, validación vocab/tokens especiales, compatibilidad con modelo nativo (`tokenizer_cli.py`/gates existentes). **No construido en esta fase.**
 
 ## 5. Configuración canónica del modelo (intacta)
-- `configs/training_axyron_first_real_training_v1.json` **sin modificar** (SHA-256 registrado en artefactos). Preset `first_training_moe`, 12 capas, d_model 512, 8 heads/4 KV, d_ff 1024, vocab 8192, ctx 512 (máx 8192), RoPE dynamic/16, RMSNorm, SwiGLU, embeddings compartidos, 4 routed + 1 shared, top-2, init aleatoria, BF16. **No iniciado entrenamiento.**
+- `configs/training_axyron_first_real_training_v1.json` **sin modificar** (SHA-256 registrado en artefactos). Preset `first_training_moe`, 12 capas, d_model 512, 8 heads/4 KV, d_ff 1024, vocab 32768, ctx 512 (máx 8192), RoPE dynamic/16, RMSNorm, SwiGLU, embeddings compartidos, 4 routed + 1 shared, top-2, init aleatoria, BF16. **No iniciado entrenamiento.**
 
 ## 6. Notebook y fuentes no autorizadas
 - `notebooks/AXYRON_T4_DOMAIN_TRAINING_V1.ipynb` actualizado (Fase 11): separa verificación entorno/autorizaciones, preparación corpus, validación hashes/manifiestos, construcción futura tokenizer, compatibilidad modelo, preparación futura ejecución, evaluación y publicación futura. Celdas sensibles (adquisición/incorporación/corpus/tokenizer/entrenamiento/publicación) **bloqueadas/deshabilitadas**; sin pruebas sintéticas presentadas como entrenamiento real.

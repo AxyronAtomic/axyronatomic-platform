@@ -1,15 +1,31 @@
-# COSTS
+# COSTS — AXYRON ATOMIC
 
-**Ningún precio confirmado.** Distinguir siempre: gratuito, con límites gratuitos, o de pago. Verificar valores actuales antes de decidir.
+**No se declara ninguna tarifa como verificada si no existe evidencia oficial actual.**
 
-| Servicio (candidato) | Tipo esperado | Notas |
-|----------------------|---------------|-------|
-| GitHub (repo privado) | Verificar plan | Código de plataforma; uso actual autorizado por usuario |
-| Cloudflare Pages/Workers/Queues | Límites gratuitos posibles / pago según uso | Verificar plan y límites actuales |
-| Neon PostgreSQL | Límites gratuitos posibles / pago | Verificar plan actual |
-| Hugging Face (modelo privado) | Verificar | Requiere acceso autorizado; no descargar/publicar pesos sin autorización |
-| OnlineGPU (único proveedor GPU autorizado) | **Pago por uso** (habitual) | No contratar ni ejecutar trabajos con coste sin autorización; orquestador debe estimar y bloquear si no hay saldo operativo |
-| QvaPay | Verificar comisiones/condiciones | Sin pagos reales en desarrollo |
+## Decisiones y límites
 
-## Control
-- Orquestador GPU: límites de presupuesto, estimación previa, reserva/liquidación de créditos. Nunca iniciar jobs con coste no autorizado.
+| Servicio | Uso previsto | Estado de coste |
+|---|---|---|
+| GPU.ai | Único proveedor GPU para el primer entrenamiento | Presupuesto máximo autorizado: **25 USD total**. Tarifa, GPU, almacenamiento y cargos adicionales deben verificarse en la cuenta antes de cualquier ejecución |
+| GitHub | Código y documentación del proyecto | Plan/costes según cuenta; no asumir gratuidad |
+| Hugging Face | Repositorio privado de artefactos del modelo | Verificar condiciones del plan, almacenamiento y permisos |
+| PostgreSQL gestionado | Persistencia comercial/operativa | Proveedor y tarifa pendientes de decisión/verificación |
+| Cloudflare u otra infraestructura web | Hosting, API, colas y entrega | Candidato sujeto a compatibilidad y coste verificados |
+| QvaPay | Pagos, créditos y suscripciones | Verificar comisiones, contrato y condiciones oficiales |
+| VPS actual | Desarrollo temporal | Coste registrado: 42 USD/mes; no es la infraestructura final obligatoria |
+
+## Control de gasto GPU
+
+- GPU.ai es exclusivo para el primer entrenamiento.
+- El límite total autorizado es 25 USD.
+- No crear instancias, depositar saldo, reservar recursos ni iniciar cargos sin autorización expresa de ejecución.
+- Incluir cómputo, almacenamiento, snapshots, transferencia, impuestos y cualquier cargo adicional en la estimación.
+- Si el coste completo supera 25 USD, detenerse y solicitar una decisión; no ampliar el límite ni cambiar de proveedor.
+- La autorización del techo presupuestario no sustituye la autorización independiente de entrenamiento.
+
+## Principios
+
+- Distinguir coste estimado, tarifa verificada y gasto real.
+- No reutilizar precios de proveedores ajenos para estimar GPU.ai.
+- Registrar recibos, tiempo facturado y coste real tras una ejecución autorizada.
+- No iniciar trabajos pagados sin control de presupuesto y autorización humana.

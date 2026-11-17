@@ -26,16 +26,16 @@ def test_provider_catalog_does_not_claim_unverified_capabilities():
     assert catalog["no_api_calls"] is True
 
 
-def test_train_cli_accepts_gpuai_and_rejects_onlinegpu():
+def test_train_cli_accepts_gpuai_and_rejects_unknown_provider():
     parser = _parser()
     args = parser.parse_args(["--profile", "first_training_moe", "--manifest", "manifest.json"])
     assert args.provider == "gpuai"
     try:
         parser.parse_args([
             "--profile", "first_training_moe", "--manifest", "manifest.json",
-            "--provider", "onlinegpu",
+            "--provider", "othercloud",
         ])
     except SystemExit as exc:
         assert exc.code == 2
     else:
-        raise AssertionError("legacy provider must be rejected")
+        raise AssertionError("non-GPU.ai provider must be rejected")

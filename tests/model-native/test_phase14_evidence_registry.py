@@ -136,24 +136,24 @@ def test_invalid_audit_rejected_on_load_and_save_persistence(tmp_path):
 def test_budget_rejected_without_approval_or_real_price():
     bad = {
         "owner_approved": False, "max_budget_authorized": 100, "currency": "USD", "spend_limit": 50,
-        "real_price_confirmed_by_onlinegpu": False, "documented_estimated_cost": 40,
+        "real_price_confirmed_by_gpuai": False, "documented_estimated_cost": 40,
         "recurring_charges_unauthorized_absent": True,
     }
     v = validate_budget_evidence(bad)
     assert v["valid"] is False
     assert "budget_owner_approval_missing" in v["blockers"]
-    assert "real_price_not_confirmed_by_onlinegpu" in v["blockers"]
+    assert "real_price_not_confirmed_by_gpuai" in v["blockers"]
     ok = {
-        "owner_approved": True, "max_budget_authorized": 100, "currency": "USD", "spend_limit": 50,
-        "real_price_confirmed_by_onlinegpu": True, "documented_estimated_cost": 40,
-        "estimated_or_confirmed_total": 45, "recurring_charges_unauthorized_absent": True,
+        "owner_approved": True, "max_budget_authorized": 25, "currency": "USD", "spend_limit": 25,
+        "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 20,
+        "estimated_or_confirmed_total": 20, "recurring_charges_unauthorized_absent": True,
     }
     assert validate_budget_evidence(ok)["valid"] is True
 
 
 def test_hardware_simulated_rejected_for_measured_preflight_not_verified():
     sim = {
-        "measurement_class": "SIMULATED", "provider": "OnlineGPU", "gpu_model_exact": "A4000",
+        "measurement_class": "SIMULATED", "provider": "GPU.ai", "gpu_model_exact": "A4000",
         "vram_available": "16GB", "cuda_version": "12.1", "bf16_compatible": True,
         "pytorch_versions": "2.3+cu121", "ram_available": "64GB", "storage_mnt_vol_available": "200GB",
         "connectivity_status": "OK", "preflight_result": "PASS", "measurement_date": "2026-11-13",
@@ -171,20 +171,20 @@ def test_hardware_simulated_rejected_for_measured_preflight_not_verified():
 def test_gsm8k_test_contamination_rejected_and_corpus_tokenizer_controls():
     v = validate_corpus_tokenizer_evidence({
         "evidence_stage": "preparation_no_execution",
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "isolation_inputs": {"training_paths": ["data/domain/staging/initial_sources_v1/gsm8k_test_eval_candidate.jsonl"]},
     }, root=ROOT)
     assert v["valid"] is False and any("gsm8k" in b for b in v["blockers"])
     ok = validate_corpus_tokenizer_evidence({
         "evidence_stage": "preparation_no_execution",
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "isolation_inputs": {}, "gsm8k_test_records": 1319,
     }, root=ROOT)
     assert ok["gsm8k_isolation"]["isolated"] is True
     # future/executed build without independent authorization must fail
     built = validate_corpus_tokenizer_evidence({
         "evidence_stage": "executed_build_verified", "corpus_built": True, "tokenizer_built": False,
-        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 8192, "tokenizer_train_only": True,
+        "tokenizer_algorithm": "ByteBPE", "tokenizer_vocab_size": 32768, "tokenizer_train_only": True,
         "integrity_verified": True,
     }, root=ROOT, evidence_type="corpus_integrity")
     assert built["valid"] is False and "independent_corpus_build_authorization_missing" in built["blockers"]
@@ -207,7 +207,7 @@ def test_canonical_config_integrity_execution_allowed_false_and_phase13_integrat
     assert ev["canonical_config_sha256"] == before
     assert hashlib.sha256(CFG.read_bytes()).hexdigest() == before
     hw = make_evidence_record("hardware_evidence", "gpu_acquisition_use", {
-        "measurement_class": "SIMULATED", "provider": "OnlineGPU", "gpu_model_exact": "A4000",
+        "measurement_class": "SIMULATED", "provider": "GPU.ai", "gpu_model_exact": "A4000",
         "vram_available": "16GB", "cuda_version": "12.1", "bf16_compatible": True,
         "pytorch_versions": "2.3", "ram_available": "64GB", "storage_mnt_vol_available": "200GB",
         "connectivity_status": "OK", "preflight_result": "PASS", "measurement_date": "2026-11-13",
@@ -216,7 +216,7 @@ def test_canonical_config_integrity_execution_allowed_false_and_phase13_integrat
     reg.register(hw)
     gates = evaluate_launch_gates(ROOT, context={"evidence_registry": reg})
     assert gates["execution_allowed"] is False
-    assert gates["gates"]["hardware_onlinegpu_verified"]["status"] == "BLOCKED"
+    assert gates["gates"]["hardware_provider_verified"]["status"] == "BLOCKED"
     assert "source_snapshots_hashes" in [g["id"] for g in gates["ordered_gates"]]
     assert check_gsm8k_test_isolation({})["isolated"] is True
 

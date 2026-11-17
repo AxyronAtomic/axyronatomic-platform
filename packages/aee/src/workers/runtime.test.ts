@@ -4,7 +4,7 @@ import type { AeeWorkerCapability, AeeWorkerDefinition } from "@axyron/aee-contr
 import { AEE_WORKERS } from "./registry.ts";
 import { AeeWorkerRuntime } from "./runtime.ts";
 
-const workerId = "worker-06";
+const workerId = "worker-26";
 const worker = AEE_WORKERS.find((entry) => entry.id === workerId)!;
 const start = new Date("2030-01-01T00:00:00.000Z");
 type MutableWorkerDefinition = Omit<AeeWorkerDefinition, "capabilities" | "prohibited"> & {
@@ -241,6 +241,17 @@ test("runtime rejects unknown and duplicate worker capabilities", () => {
   const duplicate = { ...worker, capabilities: ["aee:read", "aee:read"] };
   assert.throws(() => new AeeWorkerRuntime([unknown as never]), /invalid_worker_definition|invalid_worker_capabilities/);
   assert.throws(() => new AeeWorkerRuntime([duplicate as never]), /invalid_worker_capabilities/);
+});
+
+test("runtime rejects workers with governance self-approval capability", () => {
+  const selfApproving = {
+    ...worker,
+    capabilities: [...worker.capabilities, "aee:governance:approve"],
+  };
+  assert.throws(
+    () => new AeeWorkerRuntime([selfApproving as never]),
+    /worker_self_approval_capability_forbidden/,
+  );
 });
 
 test("runtime rejects definitions that weaken mandatory prohibitions", () => {

@@ -190,6 +190,29 @@ test("PostgreSQL concurrent claims never lease the same task twice", { skip: !en
   });
 });
 
+test("PostgreSQL worker registration rejects self-approval before database writes", async () => {
+  const statements: string[] = [];
+  const pool = {
+    async query(sql: string) { statements.push(sql); return { rowCount: 1, rows: [] }; },
+    async connect() { throw new Error("database_connection_must_not_be_opened"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  const selfApproving = {
+    ...worker,
+    id: "worker-pg-self-approving",
+    capabilities: [...worker.capabilities, "aee:governance:approve"],
+  };
+  await assert.rejects(
+    queue.registerWorker(selfApproving as never, "registered", now),
+    /invalid_worker_definition/,
+  );
+  await assert.rejects(
+    queue.registerWorkers([worker, selfApproving as never], "registered", now),
+    /invalid_worker_definition/,
+  );
+  assert.deepEqual(statements, []);
+});
+
 test("worker catalog bulk registration is atomic and never overwrites enabled definitions", async () => {
   const statements: string[] = [];
   const pool = {
@@ -452,4 +475,22 @@ test("PostgreSQL queue rejects lease timestamp overflow before opening a transac
   const nearLimit = new Date(8_640_000_000_000_000);
   await assert.rejects(queue.claim(worker.id, nearLimit, 2_000_000), /invalid_lease_ms/);
   assert.equal(connections, 0);
+});
+
+
+test("PostgreSQL persistence boundary rejects coercible non-string risk without invoking it", async () => {
+  let databaseTouched = false;
+  const pool = {
+    async query() { databaseTouched = true; return { rows: [], rowCount: 1 }; },
+    async connect() { databaseTouched = true; throw new Error("database_should_not_be_touched"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  let invoked = false;
+  const hostileRisk = { toString() { invoked = true; return "read_only"; } };
+  await assert.rejects(
+    queue.registerWorker({ ...worker, id: "hostile-risk-worker", risk: hostileRisk } as never, "registered", now),
+    /invalid_worker_definition/,
+  );
+  assert.equal(invoked, false);
+  assert.equal(databaseTouched, false);
 });

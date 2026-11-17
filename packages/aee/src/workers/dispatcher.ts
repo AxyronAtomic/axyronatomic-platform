@@ -1,6 +1,5 @@
 import {
   AEE_WORKER_CAPABILITIES,
-  AEE_WORKER_TEAMS,
   type AeeWorkerCapability,
   type AeeWorkerTeam,
 } from "@axyron/aee-contracts";
@@ -16,6 +15,7 @@ import {
   type AeeWorkerMemoryStore,
 } from "./memory-session.ts";
 import { ownPropertyDescriptors } from "./own-descriptors.ts";
+import { isWorkerTeam } from "./worker-definition.ts";
 
 
 const MAX_EVENT_PAYLOAD_BYTES = 256 * 1024;
@@ -49,7 +49,7 @@ function cloneWorkerEventPayload(value: unknown): Readonly<Record<string, unknow
         throw new Error("invalid_worker_event_payload");
       }
       const descriptors = ownPropertyDescriptors(input);
-      const length = descriptors.length?.value;
+      const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
       if (!Number.isSafeInteger(length) || length < 0 || length > MAX_EVENT_PAYLOAD_NODES) {
         throw new Error("invalid_worker_event_payload");
       }
@@ -163,7 +163,7 @@ export class AeeWorkerEventDispatcher {
     const batchSize = options.batchSize ?? 20;
     const retryBaseMs = options.retryBaseMs ?? 1_000;
     const retryMaxMs = options.retryMaxMs ?? 60_000;
-    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || leaseMs > 86_400_000
       || !Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 100
       || !Number.isSafeInteger(retryBaseMs) || retryBaseMs < 0
       || !Number.isSafeInteger(retryMaxMs) || retryMaxMs < retryBaseMs) {
@@ -194,7 +194,12 @@ export class AeeWorkerEventDispatcher {
       || !(AEE_WORKER_CAPABILITIES as readonly string[]).includes(requiredCapability)) {
       throw new Error("worker_route_capability_invalid");
     }
-    if (!(AEE_WORKER_TEAMS as readonly string[]).includes(team)
+    // Dispatch routes must never grant workers the authority to approve
+    // governance requests, even if a caller bypasses the worker catalogue.
+    if (requiredCapability === "aee:governance:approve") {
+      throw new Error("worker_self_approval_capability_forbidden");
+    }
+    if (!isWorkerTeam(team)
       || typeof topic !== "string" || !topic.trim() || topic.length > 200
       || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(topic)
       || typeof handler !== "function") {
@@ -209,7 +214,8 @@ export class AeeWorkerEventDispatcher {
   }
 
   async dispatchOnce(owner: string, at?: Date): Promise<AeeWorkerDispatchSummary> {
-    if (!owner.trim()) throw new Error("invalid_dispatch_owner");
+    if (typeof owner !== "string" || !owner.trim() || owner.length > 200
+      || owner.includes("\u0000")) throw new Error("invalid_dispatch_owner");
     const now = at ?? this.currentTime();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error("invalid_dispatch_time");
     const leaseMs = this.options.leaseMs ?? 30_000;
@@ -353,7 +359,7 @@ export class AeeWorkerEventDispatcher {
   }
 
   private isTeam(value: string): value is AeeWorkerTeam {
-    return (AEE_WORKER_TEAMS as readonly string[]).includes(value);
+    return isWorkerTeam(value);
   }
 
   private routeKey(team: string, topic: string): string {

@@ -1,38 +1,55 @@
-# PRODUCTION_GATES — AXYRON ATOMIC
+# PRODUCTION GATES — AXYRON ATOMIC
 
-Ninguna fase se marca como terminada sin cumplir **todos** sus criterios. Estados permitidos: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `PASS_LOCAL_ONLY`, `PASS_SERVICE_REAL` (solo con evidencia). **Producción requiere PASS_SERVICE_REAL donde aplique + aprobaciones.**
+Este documento define los criterios de aceptación para el proyecto integral. Ninguna fase se declara terminada sin evidencia. Los estados distinguen trabajo local, validación externa y producción.
 
-| Gate | Criterio de aceptación | Evidencia mínima | Estado | Bloqueantes |
-|---|---|---|---|---|
-| G0 Repo hygiene | Sin secretos en repo, `.gitignore`, secret scan, commits trazables, sin borrado funcional no autorizado | git history, scans, revisión | PASS_LOCAL_ONLY | mantener en CI |
-| G1 Core local quality | Typecheck, tests, builds, migraciones locales, notebook JSON válidos | salidas de CI/local | PASS_LOCAL_ONLY | ampliar cobertura e2e/carga |
-| G2 GPU Bridge protocol (local) | SHA-256/canonical determinista, idempotencia lease+retention+fencing, authz/revocación, replay/conflicto/recovery probados local | gpu-bridge tests 25/25 | PASS_LOCAL_ONLY | **no** distribuido real |
-| G3 PostgreSQL real | Adapter transaccional, migraciones versionadas, constraints/FK/índices, claim atómico/`SKIP LOCKED` o equivalente, concurrencia/idempotencia distribuidas probadas, backups/restore | pruebas PG real aislado + runbook | NOT_STARTED | credenciales/entorno autorizado |
-| G4 Object storage real | S3-compatible real con auth least privilege, multipart/resume, SHA-256/manifest/receipt, cleanup, signed URLs si aplica, pruebas integración | pruebas proveedor autorizado no prod | NOT_STARTED | proveedor/credenciales |
-| G5 Runtime cloud compatible | Edge/Node split validado; sin SQLite nativo/FS persistente en edge; bundle/imports y smoke tests | build/bundle + deploy staging autorizado | NOT_STARTED | refactor runtime |
-| G6 Control plane GPU Bridge real | HTTPS/TLS desplegado, authn/authz/rotación/revocación, idempotencia observada, sin ejecución no autorizada | evidencia staging/servicio autorizado | NOT_STARTED | G3,G4,G5, autorización |
-| G7 Colab/worker real (manual, seguro) | Sesión autorizada, hardware detectado, heartbeat/poll/report/checkpoint seguros; sin entrenamiento masivo no aprobado | logs/evidencia controlada | NOT_STARTED | G6 + autorización owner |
-| G8 Modelo nativo | `init=random` propio, tokenizer/corpus/pesos propios, checkpoints verificables, evaluación reproducible; sin claims falsos | artefactos y métricas verificables | NOT_STARTED | G7, presupuesto, decisión |
-| G9 Inferencia comercial real | Endpoint privado autorizado, versión modelo, streaming/cancelación/colas/timeouts/reintentos, límites coste, métricas, separación entrenamiento | pruebas reales autorizadas | NOT_STARTED | proveedor/modelo/coste/aprobación |
-| G10 SaaS/pagos reales | Flujos auth completos, ledger/transacciones atómicas, QvaPay contratos/firma/webhooks/idempotencia/reconciliación verificados en pruebas autorizadas, RBAC/auditoría | evidencia no productiva/prod aprobada | NOT_STARTED | G3,G9 parcial, QvaPay verificación |
-| G11 Seguridad/calidad operativa | Threat model, SAST/dep/secret CI, rate limit distribuido, CSRF/cookies, carga/fallos/recuperación, observabilidad/alertas, respuesta incidentes | reportes + runbooks | NOT_STARTED | herramientas/entorno |
-| G12 Lanzamiento producción | Staging PASS, backups restaurables probados, DNS/TLS/CI/CD/secretos, migración controlada fuera VPS temporal, cutover/rollback ensayados, aceptación y aprobación explícita | checklist firmada + evidencia | NOT_STARTED | G3–G11 + autorización explícita |
+Estados: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTERNAL_VALIDATION, PASS_PRODUCTION.
 
-## Regla de cierre
-**“Listo para producción” = G12 PASS_SERVICE_REAL** (y todos los gates previos aplicables en PASS). Cualquier mock/local-only no satisface gates de servicio real.
+| Gate | Criterio de aceptación | Evidencia mínima |
+|---|---|---|---|
+| G0 Repositorio y cadena de suministro | Rama oficial master, commits trazables, sin secretos, dependencias revisadas | Git history, secret/dependency scans |
+| G1 Calidad de software | Typecheck, tests, builds, migraciones y notebooks válidos | CI vigente sobre commit identificado |
+| G2 Plataforma web/API | Flujos completos, errores, contratos, auth y accesibilidad | Tests unitarios/e2e y staging |
+| G3 Identidad y permisos | Registro, sesiones, RBAC, recuperación, MFA según alcance, aislamiento | Tests de seguridad y flujos integrados |
+| G4 Persistencia y datos | PostgreSQL, migraciones, transacciones, ledger, backup/restore | Pruebas PG aisladas, concurrencia y restore |
+| G5 Almacenamiento de artefactos | Persistencia, multipart/resume, hashes, permisos y limpieza | Pruebas del servicio real autorizado |
+| G6 Seguridad y gobernanza | Threat model, mínimo privilegio, autorización, auditoría, rate limits y secretos | Reportes y pruebas adversariales |
+| G7 AEE diez motores | Contratos y ejecución integrada, memoria, ciclo durable y recuperación | Tests integrados y evidencias de ciclo |
+| G8 AEE treinta trabajadores | Runtime/Manager/Registry, scheduler durable, equipos, memoria, límites y auditor independiente | Pruebas de carga, aislamiento, recuperación y aceptación |
+| G9 Corpus y tokenizer | Derechos, snapshots, manifiesto, dedup, splits sin leakage, tokenizer verificable | Inventarios, hashes, manifiesto y pruebas reproducibles |
+| G10 Arquitectura y pipeline del modelo | Arquitectura propia, init aleatoria, trainer, checkpoints y recuperación | Configuración versionada, tests y evidencia de linaje |
+| G11 Preflight GPU.ai | Cuenta, hardware, VRAM, conexión, persistencia, coste y recuperación verificados | Evidencia de GPU.ai y cálculo de coste <= 25 USD |
+| G12 Autorización de entrenamiento | Corpus y configuración aprobados; aprobación expresa para ejecutar | Registro de autorización con alcance, coste y límites |
+| G13 Primer entrenamiento de producción | Modelo propio inicializado aleatoriamente y entrenamiento de producción real completado | Logs, métricas, hashes, checkpoints y coste real GPU.ai |
+| G14 Evaluación de producción | Evaluación reproducible y autorizada, sin contaminación del test | Informe, datasets/splits, métricas y revisión independiente |
+| G15 Inferencia privada | Modelo servido con auth, cuotas, streaming/cancelación, aislamiento y observabilidad | Pruebas integradas autorizadas y métricas |
+| G16 Sistema comercial | QvaPay, webhooks, conciliación, créditos, suscripciones, facturación y API | Contrato oficial verificado y pruebas autorizadas |
+| G17 Propiedad intelectual | Licencias, copyright, colaboradores, terceros y model card revisados | Documentos aprobados y registro legal |
+| G18 Operaciones y despliegue | CI/CD, staging/prod, DNS/TLS, backups, observabilidad, incident response y rollback | Evidencia de despliegue y recuperación |
+| G19 Publicación privada HF | Solo artefactos aprobados en el repositorio canónico privado | Hashes, model card, permisos y autorización expresa |
+| G20 Integración y aceptación global | Todos los dominios integrados y aceptados; no quedan bloqueantes críticos | Matriz de aceptación global firmada y pruebas end-to-end |
 
+## Autorizaciones independientes
 
-## Gate adicional — Publicación controlada en Hugging Face
+1. **Entrenamiento:** no se infiere de la autorización presupuestaria. Requiere autorización expresa para ejecutar.
+2. **Evaluación:** requiere autorización independiente.
+3. **Publicación:** requiere autorización independiente.
 
-| Gate | Criterio de aceptación | Evidencia mínima | Estado | Bloqueantes |
-|---|---|---|---|---|
-| G13 Hugging Face model release | Publicación únicamente del modelo nativo terminado y aprobado en el repositorio canónico de `AxyronAtomic`; pesos/tokenizer/config/model card/versionado/linaje coherentes; licencia y permisos revisados; artefactos y evaluaciones reproducibles; autorización expresa del propietario | revisión de artefactos, hashes/manifiestos, model card, informe de evaluación/auditoría, comprobación de permisos/licencia y aprobación registrada | NOT_STARTED | modelo nativo no terminado/entrenado/evaluado; revisión legal/licencia; autorización de release |
+La autorización de una fase no autoriza las demás. Preparación técnica y correcciones documentales pueden continuar sin iniciar estas fases.
 
-**Destino canónico:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
+## Reglas de GPU y coste
 
-La existencia del repositorio no satisface G13. No subir pesos, checkpoints experimentales ni datos sensibles antes de que el gate esté aprobado. El estado del repositorio (privado/público), los permisos y la licencia aplicada deben comprobarse directamente antes de publicar.
+- GPU.ai es el único proveedor para el primer entrenamiento.
+- Techo total autorizado: **25 USD**. No superar sin nueva autorización.
+- No usar rutas heredadas ni proveedores alternativos.
+- No crear instancias, depósitos o cargos sin autorización de ejecución.
+- No asumir disponibilidad, VRAM, API, SSH, volumen o tarifa de GPU.ai sin verificación.
 
+## Regla de producción
 
-## Gate de preparación del modelo nativo — Fase 11
+“Listo para producción” exige que todos los gates aplicables estén en PASS_PRODUCTION, con evidencia y autorizaciones. Un test local, mock, notebook válido, preflight o prototipo no satisface por sí solo un gate de servicio real.
 
-Estado actual: **IN_PROGRESS / PASS_LOCAL_ONLY parcial**. El código y los contratos pueden probarse localmente; no existe corpus productivo autorizado, medición GPU, entrenamiento real, evaluación independiente ni release. La meta final ahora es 250B parámetros con una ventana de contexto de 125.000 tokens (125K). El código experimental todavía no demuestra soporte real de 125K; requiere arquitectura posicional y atención eficiente, entrenamiento long-context y evaluación de recuperación/calidad en toda la ventana. El análisis histórico del preset intermedio 10,39B requiere estimaciones de 154,84 GiB de suelo FP32 AdamW y 174,20 GiB mixed precision antes de overhead adicional; T4 16 GB queda descartada para entrenamiento completo de ese preset con el trainer actual; estas cifras no son una estimación suficiente de 250B. Para 250B faltan diseño y validación de entrenamiento distribuido, sharding, comunicación entre nodos, offload y coste. Para avanzar a entrenamiento se requieren corpus con derechos verificados, CI limpio, hardware y almacenamiento autorizados, runbook de recuperación, métricas medidas y aprobación explícita. La publicación HF requiere además G13 y aprobación de release independiente. Ver `docs/model-native/PHASE11_EXECUTION_REPORT_2026-11-10.md`.
+## Destino Hugging Face
+
+Único destino: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
+
+Debe permanecer privado. La existencia del repositorio no demuestra privacidad, permisos, contenido ni modelo entrenado. No subir pesos ni checkpoints hasta superar G13 y G14, revisar integridad/licencia y recibir la autorización G19.

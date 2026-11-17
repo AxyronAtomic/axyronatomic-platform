@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
+
 PIPELINE_FORMAT = "axyron-phase11-pipeline-preparation-v1"
 MANIFEST_FORMAT = "axyron-phase11-corpus-preparation-manifest-v1"
 GATES_FORMAT = "axyron-phase11-execution-gates-v1"
@@ -157,7 +159,7 @@ PREPARED_COMMANDS = [
     },
     {
         "id": "future_tokenizer_build_blocked",
-        "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 8192 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+        "command": f"PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size {CANONICAL_TOKENIZER_VOCAB_SIZE} --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
         "purpose": "Future ByteBPE train-only build (requires authorized train corpus manifest, no val/test input).",
         "execution_state": "BLOCKED_DO_NOT_RUN",
         "blockers": ["corpus_not_built", "execution_authorization_not_granted", "tokenizer_state_prepared_not_built"],
@@ -255,7 +257,7 @@ def build_preparation_report(root: str | Path = ".") -> dict[str, Any]:
         "tokenizer": {
             "status": "PREPARED_NOT_BUILT",
             "algorithm": "ByteBPE",
-            "vocab_size": 8192,
+            "vocab_size": CANONICAL_TOKENIZER_VOCAB_SIZE,
             "train_only": True,
             "test_excluded": True,
             "validation_excluded_from_build": True,
@@ -363,7 +365,7 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
     training_cfg = cfg.get("training") if isinstance(cfg.get("training"), dict) else {}
     budget_cap = training_cfg.get("budget_max_usd")
     budget_authorized = (
-        training_cfg.get("budget_approved") is True
+        training_cfg.get("budget_ceiling_authorized") is True
         and isinstance(budget_cap, (int, float))
         and not isinstance(budget_cap, bool)
         and 0 < float(budget_cap) <= 25.0
@@ -398,7 +400,7 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
             "hardware_measured_and_approved": False,
             "budget_and_spend_authorized": budget_authorized,
             "budget_max_usd": float(budget_cap) if budget_authorized else None,
-            "gpu_priority": "Google Colab free T4 first; paid fallback only within aggregate cap" if budget_authorized else "NO_PAID_GPU",
+            "gpu_priority": "GPU.ai only; no acquisition until real price and operational gates are verified" if budget_authorized else "NO_PAID_GPU",
         },
         "preparation_ready": files_ok and auth_ok and others_blocked,
         "blocked_operations": [c["id"] for c in PREPARED_COMMANDS if c["execution_state"] == "BLOCKED_DO_NOT_RUN"],

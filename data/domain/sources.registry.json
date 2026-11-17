@@ -65,7 +65,15 @@
       "source_version": "2026.11.10",
       "captured_at": "2026-11-12",
       "reviewed_by": "repository-owner",
-      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/cisa-kev.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "initial_sources_v1/cisa_kev_candidate.jsonl",
+          "sha256": "02d497d0979e1e2a4d810b7ba60f45fce325edcf05221e46e08ea20514a866c3",
+          "domain": "cybersecurity_defensive"
+        }
+      ]
     },
     {
       "id": "openai-gsm8k",
@@ -87,36 +95,205 @@
       "source_version": "740312add88f781978c0658806c59bc2815b9866",
       "captured_at": "2026-11-12",
       "reviewed_by": "repository-owner",
-      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14"
-    }
-  ],
-  "note": "Owner-approved source scope is limited to CISA KEV official defensive metadata and GSM8K main train split. Registry entries preserve owner approval references and exact staging candidate hashes. Snapshot files must still be materialized under data/domain/snapshots/ and physically SHA-256 verified on the VPS before source-registry verification can pass. GSM8K test (1,319 records) remains evaluation-only and is never eligible for training, validation, tokenizer or vocabulary selection. All other candidate sources remain unapproved/excluded.",
-  "candidate_sources": [
+      "approval_evidence": "data/domain/reviews/owner_decisions/phase6/PHASE6_OWNER_DECISIONS_RECORD.json; data/domain/reviews/owner_decisions/phase9/openai-gsm8k.grant_validation.json; data/domain/reviews/owner_decisions/phase10/PHASE10_TRANSITION_AUDIT.json; owner execution grant 2026-11-14",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "initial_sources_v1/gsm8k_train_candidate.jsonl",
+          "sha256": "67fd0a43974654c5f5905bb0d17c56c13fb3ae88cc5ddfde5415b08cbad6156c",
+          "domain": "reasoning"
+        },
+        {
+          "role": "evaluation",
+          "path": "initial_sources_v1/gsm8k_test_eval_candidate.jsonl",
+          "sha256": "c142276488cb6145a3039a38e9c087438cde2bdfa7de481acde92ac7b1d9bfe6",
+          "domain": "reasoning"
+        }
+      ]
+    },
     {
       "id": "python-docs-examples",
       "domain": "software_engineering",
-      "dataset": "Python documentation examples and recipes",
-      "source_url": "https://github.com/python/cpython/tree/main/Doc",
-      "license": "PSF-2.0 AND 0BSD (examples/recipes from Python 3.8.6 onward)",
+      "dataset": "Python documentation examples/recipes (Doc/) — pinned CPython commit",
+      "source_url": "https://github.com/python/cpython/tree/369d8bc4f6fe1f751de2512523a1acb95491a5eb/Doc",
+      "license": "PSF-2.0 OR 0BSD",
       "license_evidence_url": "https://docs.python.org/3/license.html",
-      "provenance_policy": "Pin an exact CPython commit; retain source file path and copyright notices.",
-      "status": "CANDIDATE_NOT_APPROVED",
+      "immutable_revision": "369d8bc4f6fe1f751de2512523a1acb95491a5eb",
+      "provenance_policy": "Pin CPython 369d8bc4f6fe1f751de2512523a1acb95491a5eb (main). Snapshot tar.gz del subárbol Doc archive-from-tree. Verificar alcance PSF-2.0/0BSD por archivo antes de aprobar.",
+      "status": "APPROVED",
+      "human_authorization_required": true,
+      "constraints": [
+        "Verificar por archivo: excluir material con terceros o fuera del alcance PSF-2.0/0BSD.",
+        "No usar para entrenamiento hasta aprobación owner en source_authorization_status.json y gates PASS.",
+        "GSM8K TEST nunca mezclar."
+      ],
+      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_FILE_SCOPE_AND_OWNER_APPROVAL",
       "evidence_primary": [
         "https://docs.python.org/3/license.html",
         "https://github.com/python/cpython/blob/main/Doc/license.rst"
       ],
-      "evidence_reviewed_at": "2026-11-13",
-      "commercial_use_evidence": "0BSD is permissive and allows commercial use; PSF-2.0 is permissive but scope must be limited to Doc examples/recipes from Python 3.8.6 onward. Commercial use not approved until file-level scope is verified.",
-      "attribution_requirements_evidence": "Retain PSF copyright/license notices where applicable; 0BSD has no attribution requirement but provenance and notices should be preserved.",
-      "redistribution_restrictions_evidence": "No blanket redistribution restriction stated for covered examples; redistribution of unreviewed CPython files or third-party incorporated material is not cleared.",
+      "evidence_reviewed_at": "2026-11-15",
+      "snapshot_path": "snapshots/python-cpython-Doc-369d8bc-2026-11-15.tar.gz",
+      "snapshot_sha256": "05a543064eadcabf064c251e06f857833e7fc1a4715109b9160c36bbc78ab422",
+      "captured_at": "2026-11-15",
+      "owner_approved_by_user": true,
+      "owner_approval_note": "Aprobación del owner registrada el 2026-11-15 (revisión del usuario indicada en conversación).",
+      "prepared_jsonl_path": "staging/expanded_sources_2026-11-15/python-docs-examples.jsonl",
+      "prepared_jsonl_sha256": "9484c279234c305ea9b7c2ec713073250c04774acdf87db64851bc8ff50bd70c",
+      "prepared_jsonl_records": 1490,
+      "prepared_jsonl_generated_at": "2026-11-15",
+      "name": "Python documentation examples/recipes (Doc/) — pinned CPython commit",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "expanded_sources_2026-11-15/python-docs-examples.jsonl",
+          "sha256": "9484c279234c305ea9b7c2ec713073250c04774acdf87db64851bc8ff50bd70c",
+          "domain": "software_engineering"
+        }
+      ],
+      "provenance": "Pin CPython 369d8bc4f6fe1f751de2512523a1acb95491a5eb (main). Snapshot tar.gz del subárbol Doc archive-from-tree. Verificar alcance PSF-2.0/0BSD por archivo antes de aprobar.",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-approval:2026-11-15:python-docs-examples",
+      "attribution_requirements": "Preserve notices and provenance.",
+      "redistribution_restrictions": "Verify per-file scope (Doc). Preserve PSF/0BSD notices as applicable; no third-party out-of-scope material.",
+      "source_version": "369d8bc4f6fe1f751de2512523a1acb95491a5eb",
+      "reviewed_by": "repository-owner (chat 2026-11-15)",
+      "approval_evidence": "Owner approval recorded 2026-11-15 in this repo."
+    },
+    {
+      "id": "rust-book-official",
+      "domain": "software_engineering",
+      "dataset": "The Rust Programming Language (book) — official repo pinned",
+      "source_url": "https://github.com/rust-lang/book/tree/4717cec4ba387b4925cff394d71e3d95fb36476b",
+      "license": "MIT OR Apache-2.0",
+      "license_evidence_url": "https://github.com/rust-lang/book/blob/4717cec4ba387b4925cff394d71e3d95fb36476b/COPYRIGHT",
+      "immutable_revision": "4717cec4ba387b4925cff394d71e3d95fb36476b",
+      "provenance_policy": "Pin tag trpl-v0.3.0 (4717cec). Snapshot tar.gz del repo completo en ese tag. Revisar assets/terceros; conservar LICENSE/COPYRIGHT.",
+      "status": "APPROVED",
       "human_authorization_required": true,
       "constraints": [
-        "Only documentation examples and recipes within the documented dual-license scope.",
-        "Do not assume all files in CPython share this license; inspect per-file notices and incorporated software.",
-        "Requires immutable commit pin, file inventory, notice capture and owner authorization reference before corpus use."
+        "Solo contenido cubierto por MIT OR Apache-2.0 del repo; revisar assets/terceros.",
+        "Sin incorporación hasta aprobación formal y gates PASS."
       ],
-      "audit_status": "SCOPE_LIMITED_LICENSE_EVIDENCE_FOUND_HUMAN_APPROVAL_PENDING"
+      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_ASSET_REVIEW_AND_OWNER_APPROVAL",
+      "evidence_primary": [
+        "https://github.com/rust-lang/book/blob/4717cec4ba387b4925cff394d71e3d95fb36476b/COPYRIGHT"
+      ],
+      "evidence_reviewed_at": "2026-11-15",
+      "snapshot_path": "snapshots/rust-book-trpl-v0.3.0-2026-11-15.tar.gz",
+      "snapshot_sha256": "44a52966c61e069d4832e220fbdc30ca4b360d249636a78175e36434d18ea2f4",
+      "captured_at": "2026-11-15",
+      "owner_approved_by_user": true,
+      "owner_approval_note": "Aprobación del owner registrada el 2026-11-15 (revisión del usuario indicada en conversación).",
+      "prepared_jsonl_path": "staging/expanded_sources_2026-11-15/rust-book-official.jsonl",
+      "prepared_jsonl_sha256": "3d851e035d424fa6cfd755581da9753c3d06bbe76ff5926fac2852722684a05f",
+      "prepared_jsonl_records": 642,
+      "prepared_jsonl_generated_at": "2026-11-15",
+      "name": "The Rust Programming Language (book) — official repo pinned",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "expanded_sources_2026-11-15/rust-book-official.jsonl",
+          "sha256": "3d851e035d424fa6cfd755581da9753c3d06bbe76ff5926fac2852722684a05f",
+          "domain": "software_engineering"
+        }
+      ],
+      "provenance": "Pin tag trpl-v0.3.0 (4717cec). Snapshot tar.gz del repo completo en ese tag. Revisar assets/terceros; conservar LICENSE/COPYRIGHT.",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-approval:2026-11-15:rust-book-official",
+      "attribution_requirements": "Preserve notices and provenance.",
+      "redistribution_restrictions": "Follow source license/terms.",
+      "source_version": "4717cec4ba387b4925cff394d71e3d95fb36476b",
+      "reviewed_by": "repository-owner (chat 2026-11-15)",
+      "approval_evidence": "Owner approval recorded 2026-11-15 in this repo."
     },
+    {
+      "id": "go-official-docs-examples",
+      "domain": "software_engineering",
+      "dataset": "Go official documentation and examples (doc tree) — pinned golang/go master",
+      "source_url": "https://github.com/golang/go/tree/df41f44f4c0065df14397a8513e8a627cb6beb48/doc",
+      "license": "CC-BY-4.0",
+      "license_evidence_url": "https://go.dev/copyright",
+      "immutable_revision": "df41f44f4c0065df14397a8513e8a627cb6beb48",
+      "provenance_policy": "Pin golang/go master df41f44 (doc subtree). Snapshot tar.gz archive-from-tree doc/. Separar prosa CC-BY-4.0 y código BSD por ruta/archivo.",
+      "status": "APPROVED",
+      "human_authorization_required": true,
+      "constraints": [
+        "Atribución CC-BY requerida donde aplique prosa; conservar avisos BSD en código.",
+        "Verificar alcance por archivo/ruta antes de aprobar."
+      ],
+      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_SCOPE_SPLIT_AND_OWNER_APPROVAL",
+      "evidence_primary": [
+        "https://go.dev/copyright",
+        "https://go.dev/LICENSE"
+      ],
+      "evidence_reviewed_at": "2026-11-15",
+      "snapshot_path": "snapshots/go-doc-df41f44-2026-11-15.tar.gz",
+      "snapshot_sha256": "fa19cd7437e5797b7b0b1e25997cdfacda7788675b4dead5b406eb193f76ce8d",
+      "captured_at": "2026-11-15",
+      "owner_approved_by_user": true,
+      "owner_approval_note": "Aprobación del owner registrada el 2026-11-15 (revisión del usuario indicada en conversación).",
+      "prepared_jsonl_path": "staging/expanded_sources_2026-11-15/go-official-docs-examples.jsonl",
+      "prepared_jsonl_sha256": "6f91215c0e0dc8de95925753d4ae3575885a442664d4d594a653c0fce32de8e9",
+      "prepared_jsonl_records": 84,
+      "prepared_jsonl_generated_at": "2026-11-15",
+      "name": "Go official documentation and examples (doc tree) — pinned golang/go master",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "expanded_sources_2026-11-15/go-official-docs-examples.jsonl",
+          "sha256": "6f91215c0e0dc8de95925753d4ae3575885a442664d4d594a653c0fce32de8e9",
+          "domain": "software_engineering"
+        }
+      ],
+      "provenance": "Pin golang/go master df41f44 (doc subtree). Snapshot tar.gz archive-from-tree doc/. Separar prosa CC-BY-4.0 y código BSD por ruta/archivo.",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-approval:2026-11-15:go-official-docs-examples",
+      "attribution_requirements": "Preserve notices and provenance.",
+      "redistribution_restrictions": "CC-BY-4.0 attribution for prose/docs text in doc tree; code examples may follow BSD-style per go.dev/copyright — preserve notices. Verify per-path scope.",
+      "source_version": "df41f44f4c0065df14397a8513e8a627cb6beb48",
+      "reviewed_by": "repository-owner (chat 2026-11-15)",
+      "approval_evidence": "Owner approval recorded 2026-11-15 in this repo."
+    },
+    {
+      "id": "mitre-attack-stix-data",
+      "status": "APPROVED",
+      "name": "MITRE ATT&CK STIX 2.x (attack-stix-data v20.1)",
+      "domain": "cybersecurity_defensive",
+      "provenance": "MITRE ATT&CK STIX data from tag v20.1 (commit f59b03e), archived 2026-11-15. Use per MITRE ATT&CK Terms of Use (attribution, no endorsement).",
+      "source_url": "https://github.com/mitre-attack/attack-stix-data/tree/v20.1",
+      "license_evidence_url": "https://attack.mitre.org/resources/terms-of-use/",
+      "license": "LicenseRef-MITRE-ATTACK-Terms-Of-Use",
+      "training_use_allowed": true,
+      "commercial_use_allowed": true,
+      "rights_review_status": "CLEARED",
+      "authorization_reference": "owner-approval:2026-11-15:mitre-attack-stix-data",
+      "attribution_requirements": "Credit MITRE ATT&CK; do not imply endorsement; preserve provenance links to ATT&CK and Terms of Use.",
+      "redistribution_restrictions": "MITRE ATT&CK Terms of Use apply (https://attack.mitre.org/resources/terms-of-use/). Attribute MITRE ATT&CK; no endorsement; review before public redistribution of derivatives.",
+      "snapshot_sha256": "d90b67ce8f9a9e862b39c44e107e2712d292b9caa7ee4afba547ad4b7b25cf79",
+      "snapshot_path": "snapshots/mitre-attack-stix-v20.1-2026-11-15.tar.gz",
+      "source_version": "v20.1@f59b03ecf828579d5f9e93683ce25b7e2e5fd9d7",
+      "captured_at": "2026-11-15",
+      "reviewed_by": "repository-owner (chat 2026-11-15)",
+      "approval_evidence": "Owner confirmed written acceptance of MITRE ATT&CK Terms of Use (2026-11-15).",
+      "corpus_files": [
+        {
+          "role": "training",
+          "path": "expanded_sources_2026-11-15/mitre-attack-stix-data.jsonl",
+          "sha256": "9617f6e1eda38ba5c98c24b7543326aaf9e3529a18c62d3a1833dcfa24c8b25a",
+          "domain": "cybersecurity_defensive"
+        }
+      ]
+    }
+  ],
+  "note": "Owner-approved source scope is limited to CISA KEV official defensive metadata and GSM8K main train split. Registry entries preserve owner approval references and exact staging candidate hashes. Snapshot files must still be materialized under data/domain/snapshots/ and physically SHA-256 verified on the VPS before source-registry verification can pass. GSM8K test (1,319 records) remains evaluation-only and is never eligible for training, validation, tokenizer or vocabulary selection. All other candidate sources remain unapproved/excluded.",
+  "candidate_sources": [
     {
       "id": "cyberset-code-filtered",
       "domain": "cybersecurity_defensive",
@@ -251,60 +428,6 @@
         "Audit label quality, duplicates, language distribution, vulnerable/fixed pairing, and test leakage independently."
       ],
       "audit_status": "BLOCKED_PENDING_UPSTREAM_LICENSE_AND_PROVENANCE_REVIEW"
-    },
-    {
-      "id": "go-official-docs-examples",
-      "domain": "software_engineering",
-      "dataset": "Official Go documentation prose and code examples",
-      "source_url": "https://go.dev/doc/",
-      "license": "CC-BY-4.0 prose; BSD-style code (per official copyright and Go repository statements)",
-      "license_evidence_url": "https://go.dev/copyright",
-      "provenance_policy": "Pin exact go.dev documentation snapshot and golang/go commit; distinguish prose from code; retain CC BY attribution and BSD notices; preserve per-file paths and hashes.",
-      "status": "CANDIDATE_NOT_APPROVED",
-      "evidence_primary": [
-        "https://go.dev/copyright",
-        "https://go.dev/doc/",
-        "https://go.dev/LICENSE"
-      ],
-      "evidence_reviewed_at": "2026-11-13",
-      "commercial_use_evidence": "go.dev copyright states site contents under CC BY 4.0 and code under BSD-style license (except noted); both generally permit commercial use with required notices/attribution, subject to file-level scope and third-party exclusions.",
-      "attribution_requirements_evidence": "CC BY 4.0 requires attribution for prose; BSD-style license requires copyright/license notice retention for code.",
-      "redistribution_restrictions_evidence": "No blanket restriction for in-scope first-party material evidenced; third-party content, logos/images, and separately licensed materials are excluded until cleared.",
-      "human_authorization_required": true,
-      "constraints": [
-        "Use only official first-party material with clear scope.",
-        "Exclude images, third-party examples, external links, vendored dependencies, and files with separate notices unless independently cleared.",
-        "Do not infer that the whole website or every repository asset has the same license.",
-        "Requires immutable snapshot/commit pin, file-level inventory, and owner authorization reference before corpus use."
-      ],
-      "audit_status": "OFFICIAL_LICENSE_SCOPE_IDENTIFIED_FILE_LEVEL_INVENTORY_AND_HUMAN_APPROVAL_PENDING"
-    },
-    {
-      "id": "rust-book-official",
-      "domain": "software_engineering",
-      "dataset": "The Rust Programming Language official book",
-      "source_url": "https://github.com/rust-lang/book",
-      "license": "Apache-2.0 OR MIT (repository-level declaration)",
-      "license_evidence_url": "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
-      "provenance_policy": "Pin immutable commit; retain LICENSE-APACHE, LICENSE-MIT, COPYRIGHT; inventory per-file notices and third-party assets; preserve source paths and hashes.",
-      "status": "CANDIDATE_NOT_APPROVED",
-      "evidence_primary": [
-        "https://github.com/rust-lang/book/blob/main/COPYRIGHT",
-        "https://github.com/rust-lang/book/blob/main/LICENSE-MIT",
-        "https://github.com/rust-lang/book/blob/main/LICENSE-APACHE"
-      ],
-      "evidence_reviewed_at": "2026-11-13",
-      "commercial_use_evidence": "Repository COPYRIGHT declares dual licensing under Apache-2.0 or MIT at user's option; both generally permit commercial use with applicable notice obligations.",
-      "attribution_requirements_evidence": "Must retain applicable copyright and license notices (MIT and/or Apache-2.0) and preserve NOTICE/COPYRIGHT context where relevant.",
-      "redistribution_restrictions_evidence": "No blanket redistribution restriction evidenced for repository-licensed material; third-party assets/excerpts and separately licensed files require individual clearance.",
-      "human_authorization_required": true,
-      "constraints": [
-        "Repository declares Apache-2.0 or MIT; retain applicable license and attribution notices.",
-        "Exclude third-party logos, images, embedded excerpts, and separately licensed material unless individually cleared.",
-        "Do not generalize repository-level licensing to external links or third-party dependencies.",
-        "Requires immutable commit pin, file-level/third-party inventory, and owner authorization reference before corpus use."
-      ],
-      "audit_status": "DUAL_LICENSE_EVIDENCE_FOUND_FILE_LEVEL_AND_THIRD_PARTY_REVIEW_PENDING"
     },
     {
       "id": "github-codeql-query-source",

@@ -89,7 +89,7 @@ def _valid_registry_and_contract(tmp_path: Path):
     }, "scope-training_execution")
     hardware = _register(reg, "hardware_evidence", "gpu_acquisition_use", {
         "measurement_class": "MEASURED",
-        "provider": "OnlineGPU",
+        "provider": "GPU.ai",
         "gpu_model_exact": "L40S",
         "vram_available": 48,
         "cuda_version": "12.4",
@@ -105,10 +105,10 @@ def _valid_registry_and_contract(tmp_path: Path):
     }, "scope-gpu_acquisition_use")
     budget = _register(reg, "budget_approval", "training_execution", {
         "owner_approved": True,
-        "max_budget_authorized": 100.0,
+        "max_budget_authorized": 25.0,
         "currency": "USD",
-        "spend_limit": 50.0,
-        "real_price_confirmed_by_onlinegpu": True,
+        "spend_limit": 25.0,
+        "real_price_confirmed_by_gpuai": True,
         "documented_estimated_cost": 20.0,
         "recurring_charges_unauthorized_absent": True,
     }, "scope-budget")
@@ -127,10 +127,10 @@ def _valid_registry_and_contract(tmp_path: Path):
         "owner_authorization_id": "AUTH-T19",
         "owner_authorization_evidence_id": owner,
         "execution_context": {"run_id": "run-19", "corpus_hash": "a" * 64, "tokenizer_hash": "b" * 64},
-        "authorized_budget": 100.0,
-        "spend_limit": 50.0,
-        "onlinegpu_real_price_confirmed": True,
-        "onlinegpu_price_per_hour": 10.0,
+        "authorized_budget": 25.0,
+        "spend_limit": 25.0,
+        "gpuai_real_price_confirmed": True,
+        "gpuai_price_per_hour": 10.0,
         "estimated_total_cost": 20.0,
         "execution_date": "2026-12-02",
         "authorized_window": {"not_before": "2026-12-01", "not_after": "2026-12-31"},
@@ -288,10 +288,10 @@ def test_contract_identity_and_canonical_parameter_integration(tmp_path):
     assert contract["model_identity"] == EXPECTED_MODEL_IDENTITY
     assert contract["model_organization"] == "AxyronAtomic"
     assert contract["model_version"] == "AxyronAtomic-v1.0-APEX-AEE"
-    assert contract["architecture_parameters"]["vocab_size"] == 8192
+    assert contract["architecture_parameters"]["vocab_size"] == 32768
     assert contract["parameter_accounting"] == {
-        "total_parameters": 108040704,
-        "active_parameters_per_token": 70291968,
+        "total_parameters": 120623616,
+        "active_parameters_per_token": 82874880,
         "uses_moe": True,
         "moe_layers": 12,
         "n_routed_experts": 4,
@@ -400,12 +400,12 @@ def test_contract_rejects_missing_revoked_expired_and_manipulated_evidence(tmp_p
 def test_contract_blocks_unknown_budget_price_and_hardware(tmp_path):
     reg, contract, owner, hardware, budget = _valid_registry_and_contract(tmp_path)
     unknown = copy.deepcopy(contract)
-    unknown["onlinegpu_real_price_confirmed"] = False
-    unknown["onlinegpu_price_per_hour"] = None
+    unknown["gpuai_real_price_confirmed"] = False
+    unknown["gpuai_price_per_hour"] = None
     unknown["estimated_total_cost"] = None
     r = validate_execution_contract(unknown, root=ROOT, registry=reg, today=TODAY)
     assert r["valid"] is False
-    assert "onlinegpu_real_price_not_confirmed_cost_unknown" in r["blockers"]
+    assert "gpuai_real_price_not_confirmed_cost_unknown" in r["blockers"]
     assert "acquisition_blocked_cost_unknown" in r["blockers"]
 
     no_hw = copy.deepcopy(contract)
@@ -533,11 +533,11 @@ def test_observability_never_presents_simulation_or_estimate_as_measured():
     assert v["valid"] is False
     assert any("measured_without_verifiable_provenance" in b for b in v["blockers"])
 
-    unknown_cost = compute_cost_state(onlinegpu_real_price_confirmed=False, authorized_budget=100.0)
+    unknown_cost = compute_cost_state(gpuai_real_price_confirmed=False, authorized_budget=100.0)
     assert unknown_cost["measurement_class"] == "UNKNOWN"
     assert unknown_cost["acquisition_allowed"] is False
     assert unknown_cost["execution_allowed"] is False
-    assert "onlinegpu_real_price_not_confirmed" in unknown_cost["blockers"]
+    assert "gpuai_real_price_not_confirmed" in unknown_cost["blockers"]
 
 
 # ---------------------------------------------------------------------------

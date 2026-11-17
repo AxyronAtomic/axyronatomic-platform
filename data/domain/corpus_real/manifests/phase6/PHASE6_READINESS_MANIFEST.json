@@ -21,7 +21,7 @@
   "definitive_tokenizer_built": false,
   "tokenizer_preparation": {
     "algorithm": "ByteBPE",
-    "vocab_size": 8192,
+    "vocab_size": 32768,
     "train_only": true,
     "status": "PREPARED_NOT_BUILT",
     "block_reason": "independent_incorporation_authorization_pending_and_no_authorized_train_corpus_manifest"

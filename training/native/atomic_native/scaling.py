@@ -12,13 +12,14 @@ from dataclasses import dataclass, asdict, field
 from typing import Any
 
 from .config import AtomicModelConfig
+from .data_contract import CANONICAL_TOKENIZER_VOCAB_SIZE
 from .resource_estimate import estimate_for_config, BYTES_PER_GIB
 
-SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7B", "14B", "32B", "70B", "120B", "250B")
+SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7B", "14B", "30B", "32B", "70B", "120B", "250B")
 
-# Production tokenizer target. Small presets use a smaller vocabulary so that the
-# validation model is cheap to train end to end on CPU/one GPU.
-PRODUCTION_VOCAB_SIZE = 65_536
+# Production vocabulary target is the canonical 32,768-token tokenizer. Small
+# presets keep smaller local vocabularies for cheap validation runs.
+PRODUCTION_VOCAB_SIZE = CANONICAL_TOKENIZER_VOCAB_SIZE
 TRAINING_CONTEXT = 8_192
 TARGET_CONTEXT = 125_000
 
@@ -112,9 +113,9 @@ PRESETS: dict[str, ScalePreset] = {
     ),
     "first_training_moe": ScalePreset(
         name="first_training_moe",
-        target_parameters=108_040_704,
+        target_parameters=120_623_616,
         config=AtomicModelConfig(
-            vocab_size=8192, context_length=512, max_context_length=8192,
+            vocab_size=32768, context_length=512, max_context_length=8192,
             n_layers=12, d_model=512, n_heads=8, d_ff=1024, n_kv_heads=4,
             position_encoding="rope", rope_theta=10_000.0,
             rope_scaling_type="dynamic", rope_scaling_factor=16.0,
@@ -131,7 +132,7 @@ PRESETS: dict[str, ScalePreset] = {
         distribution_strategy="single_gpu_bf16_grad_checkpointing",
         notes=(
             "First substantive real-data MoE training profile from random initialization.",
-            "108,040,704 total parameters; 70,291,968 active parameters per token.",
+            "120,623,616 total parameters; 82,874,880 active parameters per token.",
             "GPU.ai hardware tier and VRAM remain unverified until measured on the exact provider SKU.",
             "Not the final 250B/125K model and not a quality/convergence guarantee.",
         ),
@@ -139,7 +140,7 @@ PRESETS: dict[str, ScalePreset] = {
     "1B": ScalePreset(
         name="1B",
         target_parameters=1_000_000_000,
-        config=_production(layers=24, width=2048, heads=16, kv_heads=8, ff=3840),
+        config=_production(layers=26, width=2048, heads=16, kv_heads=8, ff=3840),
         training_context_length=TRAINING_CONTEXT,
         declared_max_context_length=TARGET_CONTEXT,
         precision="bf16",
@@ -171,6 +172,21 @@ PRESETS: dict[str, ScalePreset] = {
         declared_max_context_length=TARGET_CONTEXT,
         precision="bf16",
         distribution_strategy="fsdp_zero3_multi_gpu",
+    ),
+    "30B": ScalePreset(
+        name="30B",
+        target_parameters=30_000_000_000,
+        config=_production(layers=64, width=6144, heads=48, kv_heads=8, ff=20480),
+        training_context_length=TRAINING_CONTEXT,
+        declared_max_context_length=TARGET_CONTEXT,
+        precision="bf16",
+        distribution_strategy="fsdp_zero3_multi_gpu_multi_node",
+        notes=(
+            "First-generation 30B dense decoder-only target configuration (exact realized parameter count from implemented architecture).",
+            "Architecture: RoPE (dynamic scaling to declared max context), RMSNorm, SwiGLU, GQA, tied embeddings, vocab 32768, random init.",
+            "Resource figures are static/estimated planning proxies, not measured peaks; not trained or validated.",
+            "Requires multi-GPU FSDP/ZeRO-style sharding on GPU.ai-class infrastructure; distributed execution and recovery remain NOT_VERIFIED without hardware runs.",
+        ),
     ),
     "32B": ScalePreset(
         name="32B",

@@ -59,11 +59,10 @@
   "blockers_for_future_execution": [
     "separate_explicit_owner_execution_authorization_required",
     "execution_allowed_must_remain_false_until_authorized",
-    "training_not_before_2026-12-01_per_policy",
     "corpus_and_tokenizer_must_be_built_only_after_execution_authorization"
   ],
   "canonical_model": {
-    "config_sha256": "72777caa3c9ef8ee5e5c4b0ccbc4ba938a15ea8f3004a543e68ccfd07099a80e",
+    "config_sha256": "d56d2cf4d17d987a1780ada3d5bfad1b80f9a351a02b751a2dd938ef6dee9294",
     "key_params": {
       "context_length": 512,
       "d_ff": 1024,
@@ -76,7 +75,7 @@
       "n_shared_experts": 1,
       "precision": "bf16",
       "seed": 7,
-      "vocab_size": 8192
+      "vocab_size": 32768
     },
     "modified": false,
     "official_name": "AxyronAtomic-v1.0-APEX-AEE",
@@ -144,7 +143,7 @@
     }
   },
   "format": "axyron-phase11-pipeline-preparation-v1",
-  "generated_at": "2026-11-13T22:29:16+00:00",
+  "generated_at": "2026-11-15T03:09:02+00:00",
   "mode": "PREPARATION_ONLY_NO_EXECUTION",
   "phase": 11,
   "planned_pipeline_steps": [
@@ -241,7 +240,7 @@
         "execution_authorization_not_granted",
         "tokenizer_state_prepared_not_built"
       ],
-      "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 8192 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 32768 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
       "execution_state": "BLOCKED_DO_NOT_RUN",
       "id": "future_tokenizer_build_blocked",
       "purpose": "Future ByteBPE train-only build (requires authorized train corpus manifest, no val/test input)."
@@ -268,6 +267,6 @@
     "test_excluded": true,
     "train_only": true,
     "validation_excluded_from_build": true,
-    "vocab_size": 8192
+    "vocab_size": 32768
   }
 }

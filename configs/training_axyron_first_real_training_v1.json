@@ -1,9 +1,9 @@
 {
   "format": "axyron-first-training-config-v1",
-  "name": "axyron_first_real_training_v1",
+  "name": "axyron_gpuai_training_preparation_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
-  "classification": "PRODUCTION_CANDIDATE_FIRST_TRAINING_FROM_SCRATCH",
-  "purpose": "Primera ejecución sustantiva con corpus real aprobado, modelo MoE nativo inicializado aleatoriamente y evaluación independiente. No es el modelo final 250B/125K.",
+  "classification": "ENGINEERING_REFERENCE_ONLY_NOT_PRODUCTION_NOT_AUTHORIZED",
+  "purpose": "Configuración histórica de referencia para preparación y pruebas de ingeniería. El perfil de 120,623,616 parámetros NO es el primer modelo de producción y NO puede presentarse como tal. La configuración final de producción debe definirse, dimensionarse y aprobarse separadamente.",
   "definitive_targets": {
     "total_parameters_target": "250B",
     "architecture": "decoder-only transformer with sparse Mixture-of-Experts (top-k routed + optional shared experts)",
@@ -15,13 +15,23 @@
       "autonomous_evolution"
     ],
     "validated": false,
-    "measured": false
+    "measured": false,
+    "first_generation_parameters_target": "30B",
+    "evolution_stages": [
+      "30B",
+      "70B",
+      "120B",
+      "180B",
+      "250B"
+    ],
+    "evolution_policy": "Expand the same Axyron-owned architecture progressively using Axyron checkpoints only; each stage requires architecture compatibility review, independent validation, resource/budget approval and explicit training authorization.",
+    "first_generation_validated": false
   },
   "architecture": {
     "uses_definitive_moe_implementation": true,
     "preset_reference": "first_training_moe",
     "config": {
-      "vocab_size": 8192,
+      "vocab_size": 32768,
       "context_length": 512,
       "max_context_length": 8192,
       "n_layers": 12,
@@ -49,17 +59,20 @@
       "seed": 7,
       "init": "random"
     },
-    "parameter_accounting_note": "Conteo exacto de la implementación declarada: 108,040,704 parámetros totales y 70,291,968 activos por token. La prueba unitaria contrasta el perfil nativo con este archivo."
+    "parameter_accounting_note": "El preset histórico de 120,623,616 parámetros es solo referencia de ingeniería y no es el modelo inicial. El primer modelo objetivo es 30B; su configuración exacta y conteo deben derivarse de un diseño MoE propio y validarse antes de cualquier entrenamiento. El objetivo de evolución a largo plazo es 250B.",
+    "first_generation_parameter_target": "30B",
+    "first_generation_parameter_count": null,
+    "first_generation_design_status": "NOT_DESIGNED_OR_VALIDATED"
   },
   "tokenizer": {
     "type": "native_byte_bpe",
     "format": "atomic-byte-bpe-v1",
-    "vocab_size": 8192,
+    "vocab_size": 32768,
     "special_tokens": [],
     "train_split_only": true,
-    "production_vocab_target": 65536,
-    "production_vocab_validated": false,
-    "note": "ByteBPE nativo entrenado exclusivamente sobre train del corpus aprobado; debe producir exactamente 8192 tokens. No se agregan BOS/EOS/PAD porque el stream nativo actual no los inyecta."
+    "production_vocab_target": 32768,
+    "production_vocab_validated": true,
+    "note": "ByteBPE nativo de 32768 tokens validado contra train del corpus aprobado y registrado en data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json. El manifiesto histórico de 8192 tokens permanece intacto. Publicación y entrenamiento requieren autorización separada; no se usan validation/test."
   },
   "data": {
     "source": "data/domain/approved/axyron_domain_corpus.jsonl",
@@ -68,7 +81,7 @@
     "authorization_basis": "PER_RECORD_APPROVAL_LEDGER_REQUIRED",
     "license": "PER_RECORD_SOURCE_REGISTRY_REQUIRED",
     "provenance": "PER_RECORD_PINNED_SOURCE_AND_CONTENT_HASH_REQUIRED",
-    "is_production_corpus": true,
+    "is_production_corpus": false,
     "verified": false,
     "split_ratios": [
       0.8,
@@ -93,15 +106,16 @@
     "eval_batches": 4,
     "checkpoint_interval": 100,
     "streaming": true,
-    "device_preference": "Google Colab gratuito compatible con precisión BF16 primero; alternativa de pago solo tras verificar hardware/precio y dentro del límite agregado de 25 USD.",
-    "budget_approved": true,
-    "context_note": "Primer entrenamiento sustantivo: MoE 12 capas, d_model 512, 4 expertos routed + 1 shared, top-2, vocabulario 8192, contexto 512; 108,040,704 parámetros totales y 70,291,968 activos/token. GPU.ai SKU/access/storage and GPU fit no verificados; 1000 pasos son un plan inicial sujeto a corpus, preflight y presupuesto, no evidencia de convergencia.",
-    "gpu_provider": "Google Colab free T4 first; paid GPU only after hardware/cost preflight and within owner-approved aggregate cap",
-    "gpu_tier": "T4_FREE_FIRST_PAID_FALLBACK_MAX_25_USD",
+    "device_preference": "GPU.ai exclusivamente; GPU, acceso, tarifa y persistencia pendientes de verificación",
+    "budget_approved": false,
+    "context_note": "El preset first_training_moe de 120,623,616 parámetros es solo referencia de ingeniería y no es el primer modelo de producción. No ejecutar con este preset como sustituto del modelo de producción. El objetivo a largo plazo es 250B/125K; la configuración de producción debe ser definida y aprobada tras análisis de viabilidad dentro del techo de 25 USD.",
+    "gpu_provider": "GPU.ai",
+    "gpu_tier": "GPUAI_UNVERIFIED_NO_INSTANCE",
     "persistent_volume_mount": null,
     "gpu_hardware_preflight_required": true,
     "profile": "first_training_moe",
-    "budget_max_usd": 25
+    "budget_max_usd": 25,
+    "budget_ceiling_authorized": true
   },
   "evaluation": {
     "before_after_loss": true,
@@ -117,22 +131,46 @@
     "lineage": true
   },
   "execution_authorization": {
-    "authorized": true,
-    "authorization_reference": "owner-conversation-2026-11-14-authorize-training-evaluation-private-publication-and-gpu-budget",
-    "note": "Owner authorized first real from-scratch training, weights/checkpoints, evaluation, private publication to the designated Hugging Face repository, and GPU spending up to 25 USD aggregate. Execute only after data, hardware, safety and budget gates pass."
+    "authorized": false,
+    "authorization_reference": null,
+    "note": "No existe autorización vigente registrada en esta configuración para ejecutar entrenamiento, crear checkpoints de producción, evaluar o publicar. El presupuesto máximo de GPU está limitado a 25 USD, pero el gasto/ejecución requieren autorización independiente."
   },
   "gates": {
-    "no_paid_gpu": false,
-    "no_production_training_without_owner_approval": false,
-    "no_deploy": false,
-    "no_weight_publication": false,
-    "training_execution_blocked": false
+    "no_paid_gpu": true,
+    "no_production_training_without_owner_approval": true,
+    "no_deploy": true,
+    "no_weight_publication": true,
+    "training_execution_blocked": true
   },
   "model_identity": {
     "display_name": "AxyronAtomic-v1.0-APEX-AEE",
     "huggingface_organization": "AxyronAtomic",
-    "huggingface_repository_id": "AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine",
-    "release_authorized": true
+    "huggingface_repository_id": "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "huggingface_repository_url": "https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+    "release_authorized": false
+  },
+  "model_evolution": {
+    "format": "axyron-model-evolution-plan-v1",
+    "first_generation": "30B",
+    "stages": [
+      "30B",
+      "70B",
+      "120B",
+      "180B",
+      "250B"
+    ],
+    "architecture_continuity": "Preserve Axyron-owned model identity, tokenizer compatibility, routing contracts, checkpoint lineage and reproducibility across controlled expansions.",
+    "expansion_method": "To be designed and tested; do not assume simple checkpoint resizing or automatic weight transfer.",
+    "checkpoint_policy": "Immutable, hashed, versioned checkpoints with explicit parent-generation lineage.",
+    "stage_gates": [
+      "architecture_review",
+      "parameter_count_verification",
+      "data_and_license_gate",
+      "compute_and_budget_preflight",
+      "explicit_training_authorization",
+      "independent_evaluation",
+      "owner_promotion_approval"
+    ],
+    "status": "PLAN_ONLY_NOT_IMPLEMENTED_NOT_VALIDATED"
   }
 }

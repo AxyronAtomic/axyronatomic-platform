@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import {
   verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, assertWorkerActive,
   heartbeatWorker, pollAuthorizedJob, recordCheckpoint, updateJobStatus, authorizeWorkerJobAction,
@@ -71,7 +72,8 @@ gpuBridgeWorker.post("/poll", async (c) => {
 
 gpuBridgeWorker.post("/heartbeat", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
-  const body = await c.req.json().catch(() => ({}));
+  const bodyRes = await readJsonBodySafe(c);
+  const body = (bodyRes.ok ? (bodyRes.data ?? {}) : {}) as any;
   try {
     if (isPostgresRuntime()) await (await import("@axyron/gpu-bridge")).heartbeatPgWorker(getPg(), r.worker.id, body.metrics || body.hardware || {});
     else heartbeatWorker(getDb(), r.worker.id, body.metrics || body.hardware || {});
@@ -87,7 +89,9 @@ const reportPayload = z.object({
 
 gpuBridgeWorker.post("/report", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
-  const raw = await c.req.json().catch(() => null);
+  const rawRes = await readJsonBodySafe(c);
+  if (!rawRes.ok) return jsonErrorResponse(c, rawRes.error);
+  const raw = rawRes.data;
   const parsedEnv = reportPayload.safeParse(raw);
   if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
 

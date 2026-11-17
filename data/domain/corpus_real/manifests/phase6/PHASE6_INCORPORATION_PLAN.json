@@ -16,7 +16,7 @@
     "6. Split deterministically: CISA KEV into train/validation/test; GSM8K train-pool into train/validation and keep official GSM8K test (1319) as eval-only (never train/tokenizer). Record seed/ratios/hashes.",
     "7. Run anti-contamination checks: assert GSM8K test eval hash/path excluded from all train/validation/tokenizer inputs.",
     "8. Generate reproducible corpus manifest with provenance, attribution, hashes, inventories, split counts and gate results.",
-    "9. Build definitive ByteBPE tokenizer vocab 8192 from authorized train split only; emit verifiable artifact hash and provenance sidecar.",
+    "9. Build definitive ByteBPE tokenizer vocab 32768 from authorized train split only; emit verifiable artifact hash and provenance sidecar.",
     "10. Verify tokenizer/corpus gates PASS before any training-related use (training remains separately authorized/scheduled)."
   ],
   "hash_verification_precheck": {

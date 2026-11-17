@@ -65,9 +65,13 @@ def test_phase10_applied_transitions_and_audit_real_state():
     assert status['sources']['openai-gsm8k']['incorporation_authorized'] is True
     assert status['sources']['cisa-kev']['incorporation_transition']['status'] == 'APPLIED'
     assert status['sources']['openai-gsm8k']['incorporation_transition']['status'] == 'APPLIED'
-    for sid in ['python-docs-examples', 'rust-book-official', 'go-official-docs-examples', 'github-codeql-query-source', 'cyberset-code-filtered', 'code-security-vulnerability-dataset', 'pysecpatch-72k']:
+    for sid in ['python-docs-examples', 'rust-book-official', 'go-official-docs-examples', 'mitre-attack-stix-data']:
+        assert status['sources'][sid]['incorporation_authorized'] is True
+        assert status['sources'][sid]['owner_decision'] == 'APPROVED'
+    assert status['sources']['python-docs-examples'].get('incorporation_transition') is None
+    for sid in ['github-codeql-query-source', 'cyberset-code-filtered', 'code-security-vulnerability-dataset', 'pysecpatch-72k']:
         assert status['sources'][sid]['incorporation_authorized'] is False
-    assert status['sources']['python-docs-examples']['owner_decision'] == 'DEFERRED'
+    assert status['sources']['python-docs-examples']['owner_decision'] == 'APPROVED'
 
     audit = json.loads(AUDIT.read_text())
     assert len(audit['events']) == 2

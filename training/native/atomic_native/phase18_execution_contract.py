@@ -30,7 +30,7 @@ EXPECTED_MODEL_IDENTITY = "AXYRON ATOMIC — Autonomous Evolution Engine"
 EXPECTED_MODEL_VERSION = "AxyronAtomic-v1.0-APEX-AEE"
 EXPECTED_MODEL_ORGANIZATION = "AxyronAtomic"
 EXPECTED_ARCHITECTURE = "decoder-only transformer with sparse MoE (first_training_moe canonical)"
-EXPECTED_PROVIDER = "OnlineGPU"
+EXPECTED_PROVIDER = "GPU.ai"
 REQUIRED_FIELDS = (
     "model_identity",
     "model_version",
@@ -59,8 +59,8 @@ REQUIRED_FIELDS = (
     "storage_directories",
     "authorized_budget",
     "spend_limit",
-    "onlinegpu_real_price_confirmed",
-    "onlinegpu_price_per_hour",
+    "gpuai_real_price_confirmed",
+    "gpuai_price_per_hour",
     "estimated_total_cost",
     "owner_authorization_id",
     "owner_authorization_evidence_id",
@@ -152,8 +152,8 @@ def build_contract_template(repo_root: str | Path = ".", env: Mapping[str, str] 
         },
         "authorized_budget": None,
         "spend_limit": None,
-        "onlinegpu_real_price_confirmed": False,
-        "onlinegpu_price_per_hour": None,
+        "gpuai_real_price_confirmed": False,
+        "gpuai_price_per_hour": None,
         "estimated_total_cost": None,
         "owner_authorization_id": None,
         "owner_authorization_evidence_id": None,
@@ -199,7 +199,7 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
     if contract.get("architecture") != EXPECTED_ARCHITECTURE:
         blockers.append("architecture_mismatch")
     if contract.get("provider") != EXPECTED_PROVIDER:
-        blockers.append("provider_must_be_onlinegpu_only")
+        blockers.append("provider_must_be_gpuai_only")
     # canonical config hash and separation of states
     canon = validate_canonical_contract(root)
     cfg_hash = contract.get("canonical_config_hash")
@@ -298,8 +298,8 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
         if na < today:
             blockers.append("authorized_window_expired")
     # budget/price - block acquisition/execution if price unknown
-    if contract.get("onlinegpu_real_price_confirmed") is not True:
-        blockers.append("onlinegpu_real_price_not_confirmed_cost_unknown")
+    if contract.get("gpuai_real_price_confirmed") is not True:
+        blockers.append("gpuai_real_price_not_confirmed_cost_unknown")
         blockers.append("acquisition_blocked_cost_unknown")
     budget = contract.get("authorized_budget")
     spend = contract.get("spend_limit")
@@ -307,13 +307,17 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
         blockers.append("authorized_budget_missing_or_invalid")
     if not isinstance(spend, (int, float)) or isinstance(spend, bool) or spend <= 0:
         blockers.append("spend_limit_missing_or_invalid")
+    if isinstance(budget, (int, float)) and budget > 25:
+        blockers.append("authorized_budget_exceeds_owner_usd25_ceiling")
+    if isinstance(spend, (int, float)) and spend > 25:
+        blockers.append("spend_limit_exceeds_owner_usd25_ceiling")
     if isinstance(budget, (int, float)) and isinstance(spend, (int, float)) and spend > budget:
         blockers.append("spend_limit_exceeds_budget")
-    price = contract.get("onlinegpu_price_per_hour")
+    price = contract.get("gpuai_price_per_hour")
     estimated = contract.get("estimated_total_cost")
-    if contract.get("onlinegpu_real_price_confirmed") is True:
+    if contract.get("gpuai_real_price_confirmed") is True:
         if not isinstance(price, (int, float)) or isinstance(price, bool) or price <= 0:
-            blockers.append("onlinegpu_price_per_hour_missing_or_invalid")
+            blockers.append("gpuai_price_per_hour_missing_or_invalid")
         if not isinstance(estimated, (int, float)) or isinstance(estimated, bool) or estimated < 0:
             blockers.append("estimated_total_cost_missing_or_invalid")
         elif isinstance(spend, (int, float)) and estimated > spend:
@@ -364,7 +368,7 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
                 payload_auth_id = (rec.get("payload") or {}).get("authorization_id") if isinstance(rec.get("payload"), dict) else None
                 if contract.get("owner_authorization_id") and payload_auth_id and contract.get("owner_authorization_id") != payload_auth_id:
                     lblock.append("owner_authorization_id_mismatch_vs_evidence")
-        # hardware must be a real OnlineGPU measurement and linked
+        # hardware must be a real GPU.ai measurement and linked
         hw_eid = contract.get("hardware_evidence_id")
         if not hw_eid:
             lblock.append("hardware_evidence_id_missing")
@@ -381,7 +385,7 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
                 hw_eval = validate_hardware_evidence(hw_payload, require_real_measurement=True)
                 lblock.extend([f"hardware:{b}" for b in hw_eval.get("blockers") or []])
                 if hw_payload.get("provider") != EXPECTED_PROVIDER:
-                    lblock.append("hardware_provider_not_onlinegpu")
+                    lblock.append("hardware_provider_not_gpuai")
                 if contract.get("instance") and hw_payload.get("instance_reference") not in (None, contract.get("instance")):
                     lblock.append("hardware_instance_mismatch")
         # budget must be approved/verified and linked; contract limits cannot exceed it

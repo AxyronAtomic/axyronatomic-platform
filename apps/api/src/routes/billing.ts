@@ -7,6 +7,7 @@ import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axy
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
+import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const billing = new Hono<Authed>();
 billing.use("*", requireAuth);
@@ -36,8 +37,9 @@ billing.get("/invoices", async (c) => {
 });
 
 billing.post("/credits/purchase-intent", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ credits: z.number().int().min(1).max(100000), description: z.string().max(255).optional() }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ credits: z.number().int().min(1).max(100000), description: z.string().max(255).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
   if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
@@ -190,8 +192,9 @@ async function createSubscriptionInvoice(
 }
 
 billing.post("/subscriptions/checkout", async (c) => {
-  const body = await c.req.json().catch(() => null);
-  const parsed = z.object({ planId: z.string().min(1).max(128) }).safeParse(body);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ planId: z.string().min(1).max(128) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
   let plan: any;
   if (isPg()) {

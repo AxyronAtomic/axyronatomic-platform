@@ -231,7 +231,7 @@
     }
   },
   "format": "axyron-phase11-corpus-preparation-manifest-v1",
-  "generated_at": "2026-11-13T22:29:16+00:00",
+  "generated_at": "2026-11-15T03:09:02+00:00",
   "phase": 11,
   "planned_splits": {
     "cisa-kev": {
@@ -309,7 +309,7 @@
         "execution_authorization_not_granted",
         "tokenizer_state_prepared_not_built"
       ],
-      "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 8192 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
+      "command": "PYTHONPATH=training/native python3 -m atomic_native.tokenizer_cli build --manifest <verified_compact_manifest> --out <tokenizer_path> --vocab-size 32768 --source-registry data/domain/sources.registry.json --authorization-status data/domain/reviews/owner_decisions/source_authorization_status.json",
       "execution_state": "BLOCKED_DO_NOT_RUN",
       "id": "future_tokenizer_build_blocked",
       "purpose": "Future ByteBPE train-only build (requires authorized train corpus manifest, no val/test input)."
@@ -343,6 +343,6 @@
     "test_excluded": true,
     "train_only": true,
     "validation_excluded_from_build": true,
-    "vocab_size": 8192
+    "vocab_size": 32768
   }
 }

@@ -1,21 +1,29 @@
-# Architecture (Phase 5, portable/runtime-aware)
+# Architecture — AXYRON ATOMIC (current project architecture)
 
-## Separación de subsistemas
-1. SaaS comercial + inferencia AXYRON ATOMIC 2.
-2. Cómputo GPU de inferencia/entrenamiento: OnlineGPU (único proveedor autorizado; integración comercial pendiente de autorización).
-3. GPU Bridge (entrenamiento/experimentos con workers externos).
+**Canonical architecture:** root ARCHITECTURE.md  
+**Current project plan:** docs/PRODUCTION_MASTER_PLAN.md  
+**Alignment:** 2026-11-14
 
-## Runtimes
-- **Edge/Fetch/Hono (compatible por diseño):** rutas HTTP, validación, authz, respuestas JSON; sin asumir filesystem persistente ni `better-sqlite3`.
-- **Node (actual en dev):** API local, SQLite dev (`better-sqlite3`), FS adapters dev, scripts/tests. `apps/api/src/state.ts` y `packages/db/src/client.ts` son Node-only/dev.
-- **Cloudflare Workers:** `apps/api/src/worker.ts` exporta fetch Hono, pero el stack actual importa Node/SQLite en runtime; **no validado como deployable en Workers** sin refactor de bindings/persistencia.
+This file is retained at its historical path for compatibility with existing links. Its previous Phase 5 architecture and provider assumptions are superseded.
 
-## Persistencia (estado actual)
-- **IMPLEMENTADO/PROBADO LOCALMENTE (dev):** SQLite/better-sqlite3, migrador SQL aditivo, tabla `protocol_idempotency` con claim/lease/replay/conflicto.
-- **IMPLEMENTADO (contratos/draft, NO validado):** contratos de repositorio/transacción y draft SQL PostgreSQL (`packages/gpu-bridge/src/persistence/*`). Falta adapter PostgreSQL real + migraciones versionadas + pruebas contra PostgreSQL real.
+## Current system boundaries
 
-## Object storage
-- Interfaz portable + mocks/contracts. `LocalFsObjectStore` solo dev/test. `S3CompatibleObjectStorage` skeleton sin credenciales. **Sin validación cloud real.**
+- Proprietary foundation model: AXYRONATOMIC-v1.0-APEX-AEE, trained from random initialization.
+- AEE: ten existing specialized engines plus a separate target layer of thirty governed autonomous workers.
+- SaaS platform: frontend, backend/API, authentication, chat, history, credits, billing and administration.
+- Data and persistence: corpus pipelines, manifests, PostgreSQL, transactional ledger, versioned memory and artifact storage.
+- Infrastructure: GPU.ai exclusively for the first model training, private inference and checkpoint recovery.
+- Security/governance: deny-by-default, least privilege, independent human approvals and auditable evidence.
+- Commercial/IP/operations: QvaPay subject to contract verification, subscriptions, commercial API, legal documents, CI/CD, monitoring, backup and rollback.
 
-## Nota Phase 6 (hardening local)
-Idempotencia worker protocol usa SHA-256 portable + canonicalización estricta + lease/retention separados + fencing owner (probado local SQLite/dev). PostgreSQL distribuido, object storage cloud, Cloudflare Workers compatibility (requiere aislar Node/SQLite/FS) y sesiones GPU reales siguen **no validados**. AEE y funcionalidades plataforma preservadas.
+## Binding decisions
+
+- Work only in AxyronAtomic/axyronatomic-platform on master.
+- GPU.ai is the sole provider for the first training. Total GPU budget ceiling: 25 USD.
+- Do not use Colab, T4, OnlineGPU or RTX A4000.
+- Do not use AXYRON ATOMIC 2, Qwen/LoRA or external weights as the foundation model.
+- Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
+- Training, evaluation and publication each require separate authorization.
+- No production status without service-level evidence and all applicable gates.
+
+The previous Phase 5 subsystem description is historical and must not be used as the current whole-project architecture.
