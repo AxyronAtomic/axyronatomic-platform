@@ -21,13 +21,19 @@ function toMs(date: Date | null | undefined): number | null {
   if (!Number.isSafeInteger(n)) throw new Error("invalid_timestamp");
   return n;
 }
-function fromMs(value: unknown): Date { return new Date(Number(value)); }
+function fromMs(value: unknown): Date {
+  const n = Number(value);
+  if (!Number.isFinite(n)) throw new Error("invalid_persisted_timestamp");
+  return new Date(n);
+}
 function fromNullableMs(value: unknown): Date | null {
   if (value === null || value === undefined) return null;
   return fromMs(value);
 }
 function encode(value: unknown): string {
-  return JSON.stringify(value, (_k, v) => v instanceof Date ? v.toISOString() : v);
+  const json = JSON.stringify(value, (_k, v) => v instanceof Date ? v.toISOString() : v);
+  if (json === undefined) throw new Error("invalid_json_value");
+  return json;
 }
 function decode<T>(value: unknown): T {
   if (typeof value === "string") return JSON.parse(value) as T;
