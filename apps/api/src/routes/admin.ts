@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
-import { auditLog, creditLedger, gpuJobs, invoices, plans, subscriptions, users } from "@axyron/db";
+import { auditLog, creditLedger, gpuJobs, invoices, plans, subscriptions, users, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
@@ -318,9 +318,15 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found" }, 404);
-    state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
-    if (parsed.data.status === "active" && plan.includedCredits > 0) await ledger().addLedger({ userId: parsed.data.userId, type: "grant_subscription", source: "subscription", amount: plan.includedCredits, refType: "subscription", refId: id, idempotencyKey: `sub-grant:${id}` } as any);
-    state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "subscription.assigned", targetType: "subscription", targetId: id, metaJson: JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), createdAt: now }).run();
+    state.sqlite.transaction(() => {
+      state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
+      if (parsed.data.status === "active" && plan.includedCredits > 0) {
+        // Synchronous ledger write is nested in this SQLite transaction; subscription,
+        // included credits, and audit record either all commit or all roll back.
+        addLedger(state.db, { userId: parsed.data.userId, type: "grant_subscription", source: "subscription", amount: plan.includedCredits, refType: "subscription", refId: id, idempotencyKey: `sub-grant:${id}` });
+      }
+      state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "subscription.assigned", targetType: "subscription", targetId: id, metaJson: JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), createdAt: now }).run();
+    }).immediate();
   }
   return c.json({ ok: true, id }, 201);
 });
