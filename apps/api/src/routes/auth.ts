@@ -43,11 +43,20 @@ auth.post("/register", async (c) => {
     const ex = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [email]);
     if (ex.rowCount) return c.json({ ok: false, error: "email_exists" }, 409);
     const token = makeToken();
-    await tx(async (cx) => {
-      await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, hashPassword(parsed.data.password), now]);
-      await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
-      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
-    });
+    try {
+      await tx(async (cx) => {
+        await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, hashPassword(parsed.data.password), now]);
+        await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
+        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
+      });
+    } catch (error) {
+      const pgError = error as { code?: string; constraint?: string };
+      // The preflight SELECT is advisory; the UNIQUE constraint is the race-safe authority.
+      if (pgError.code === "23505" && pgError.constraint === "users_email_key") {
+        return c.json({ ok: false, error: "email_exists" }, 409);
+      }
+      throw error;
+    }
     const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
     return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
   }
