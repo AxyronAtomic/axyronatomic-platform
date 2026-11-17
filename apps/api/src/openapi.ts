@@ -25,7 +25,7 @@ export const openApiLite = {
     "/api/billing/pricing": { get: { security: [{ bearerAuth: [] }] } },
     "/api/billing/credits": { get: { security: [{ bearerAuth: [] }] } },
     "/api/billing/invoices": { get: { security: [{ bearerAuth: [] }] } },
-    "/api/billing/credits/purchase-intent": { post: { security: [{ bearerAuth: [] }] } },
+    "/api/billing/credits/purchase-intent": { post: { security: [{ bearerAuth: [] }], description: "Create a credit purchase intent. Optional Idempotency-Key header (8–128 characters, [A-Za-z0-9._:-]) reuses the same invoice for the same authenticated user and billing payload; payload mismatch returns 409. Credits are granted only after verified payment webhook." } },
     "/api/billing/subscriptions": { get: { security: [{ bearerAuth: [] }] } },
     "/api/billing/subscriptions/checkout": { post: { security: [{ bearerAuth: [] }] } },
     "/api/billing/subscriptions/{id}/renew-intent": { post: { security: [{ bearerAuth: [] }] } },
