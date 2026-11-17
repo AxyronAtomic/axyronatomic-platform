@@ -15,13 +15,14 @@ export function fixedWindow(nowMs: number, windowMs: number) {
   return Math.floor(nowMs / windowMs) * windowMs;
 }
 
-function clientAddress(c: any): string | null {
-  // Forwarded headers are attacker-controlled unless the deployment explicitly
-  // enables trusted-proxy handling. Never trust X-Forwarded-For by default.
+export function trustedClientAddress(c: any): string | null {
+  // Forwarded headers are attacker-controlled unless the edge proxy is
+  // configured to strip incoming copies and set the canonical client address.
   if (process.env.TRUST_PROXY_HEADERS !== "true") return null;
   const forwarded = c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwarded ? forwarded.slice(0, 128) : null;
+  if (!forwarded || forwarded.length > 128 || /[\\r\\n]/.test(forwarded)) return null;
+  return forwarded;
 }
 
 function digest(value: string) {
@@ -77,7 +78,7 @@ export function rateLimit(options: RateLimitOptions) {
   }
   return createMiddleware(async (c, next) => {
     const now = Date.now();
-    let identity = options.key ? options.key(c) : clientAddress(c);
+    let identity = options.key ? options.key(c) : trustedClientAddress(c);
     if (!identity) {
       // Never collapse every production client into one shared unknown bucket.
       // Configure a trusted edge proxy that strips client-supplied forwarding
