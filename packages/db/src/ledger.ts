@@ -72,6 +72,9 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
 
 export function addLedger(db: AppDb, input: LedgerInput): LedgerResult {
   if (LIFECYCLE_TYPES.has(input.type)) throw new Error("use_sqlite_reservation_lifecycle");
+  // Refunds must be tied to an original settled purchase and bounded cumulatively.
+  // No such workflow is exposed yet, so the generic ledger writer must not mint them.
+  if (input.type === "refund") throw new Error("use_validated_refund_workflow");
   return insertLedgerRaw(db, input);
 }
 
