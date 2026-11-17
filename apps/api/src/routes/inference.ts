@@ -17,7 +17,14 @@ inference.get("/jobs", async (c) => {
     const r = await pg().query(`SELECT id,status,provider,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [userId]);
     return c.json({ ok: true, jobs: r.rows });
   }
-  return c.json({ ok: true, jobs: state.db.select().from(gpuJobs).where(eq(gpuJobs.userId, userId)).orderBy(desc(gpuJobs.createdAt)).limit(100).all() });
+  const jobs = state.db.select({
+    id: gpuJobs.id, status: gpuJobs.status, provider: gpuJobs.provider,
+    providerJobId: gpuJobs.providerJobId, estimatedCostCredits: gpuJobs.estimatedCostCredits,
+    reservedCredits: gpuJobs.reservedCredits, consumedCredits: gpuJobs.consumedCredits,
+    error: gpuJobs.error, createdAt: gpuJobs.createdAt, updatedAt: gpuJobs.updatedAt,
+  }).from(gpuJobs).where(eq(gpuJobs.userId, userId))
+    .orderBy(desc(gpuJobs.createdAt)).limit(100).all();
+  return c.json({ ok: true, jobs });
 });
 
 inference.get("/jobs/:id", async (c) => {
