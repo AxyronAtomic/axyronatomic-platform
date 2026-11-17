@@ -55,8 +55,6 @@ chat.post("/conversations/:id/messages", async (c) => {
   const layerMeta = { route: prepared.routeTarget, ragGrounded: prepared.ragGrounded, cacheHit: prepared.cacheHit };
 
   const now = new Date(); const msgId = randomUUID();
-  if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
-  else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   const orchestrator = makeOrchestrator();
   const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: prepared.prompt, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
@@ -68,6 +66,8 @@ chat.post("/conversations/:id/messages", async (c) => {
   const balance = await L.getBalance(userId);
   if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
   if (!quote) {
+    if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
+    else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
     const assistantId = randomUUID();
     const text = "No hay proveedor GPU compatible/configurado para AxyronAtomic-v1.0-APEX-AEE. No se generan respuestas simuladas.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'assistant',$3,$4)`, [assistantId, convId, text, new Date()]);
@@ -88,6 +88,10 @@ chat.post("/conversations/:id/messages", async (c) => {
     else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
     return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
   }
+
+  // Persist only after validation and reservation succeed; rejected attempts must not create orphan history.
+  if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
+  else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
   let run: Awaited<ReturnType<typeof orchestrator.run>>;
   try {
