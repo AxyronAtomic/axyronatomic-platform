@@ -68,7 +68,7 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
   if (!job.providerJobId) return { ok: true as const, status: 200, body: { ok: true, job, terminal: false, sync: "no_provider_job_id" } };
   const adapter = ctx.orchestrator.getAdapter(job.provider as any);
   const normalized = await normalizeProviderStatus(adapter, job.providerJobId);
-  ctx.db.update(gpuJobs).set({ lastProviderStatus: normalized.raw || normalized.lifecycle, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+  ctx.db.update(gpuJobs).set({ lastProviderStatus: normalized.raw || normalized.lifecycle }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), inArray(gpuJobs.status, ["reserved", "queued", "running"]))).run();
   if (normalized.lifecycle === "running") {
     // A delayed provider poll must never move a job back from a terminal state.
     ctx.db.update(gpuJobs).set({
