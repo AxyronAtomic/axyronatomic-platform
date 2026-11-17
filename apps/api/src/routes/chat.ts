@@ -128,15 +128,15 @@ chat.post("/conversations/:id/messages", async (c) => {
   let queued = false;
   if (isPg()) {
     const updated = await pg().query(
-      `UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, error=NULL, updated_at=$3
+      `UPDATE gpu_jobs SET status='queued', provider=$1, provider_job_id=$2, error=$6, updated_at=$3
         WHERE id=$4 AND user_id=$5 AND status='reserved'`,
-      [run.provider, run.providerJobId ?? null, new Date(), jobId, userId],
+      [run.provider, run.providerJobId ?? null, new Date(), jobId, userId, run.providerJobId ? null : "provider_submission_missing_reference"],
     );
     queued = updated.rowCount === 1;
   } else {
     const updated = state.db.update(gpuJobs).set({
       status: "queued", provider: run.provider, providerJobId: run.providerJobId ?? null,
-      error: null, updatedAt: new Date(),
+      error: run.providerJobId ? null : "provider_submission_missing_reference", updatedAt: new Date(),
     }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
     queued = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 0) === 1;
   }
