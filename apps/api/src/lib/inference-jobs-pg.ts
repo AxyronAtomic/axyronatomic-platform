@@ -60,9 +60,9 @@ async function ensureSettledArtifacts(pool: pg.Pool, job: PgJob, text?: string |
     await pool.query(
       `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at)
        SELECT $1,$2,'assistant',$3,$4,$5
-        WHERE EXISTS (SELECT 1 FROM conversations WHERE id=$2)
+        WHERE EXISTS (SELECT 1 FROM conversations WHERE id=$2 AND user_id=$6)
        ON CONFLICT (id) DO NOTHING`,
-      [`assistant:${job.id}`, conversationId, content, job.id, new Date()],
+      [`assistant:${job.id}`, conversationId, content, job.id, new Date(), job.user_id],
     );
   }
   await pool.query(
