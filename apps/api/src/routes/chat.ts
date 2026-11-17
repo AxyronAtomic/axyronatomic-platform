@@ -93,22 +93,23 @@ chat.post("/conversations/:id/messages", async (c) => {
   try {
     run = await orchestrator.run(req, estimated);
   } catch {
-    // Provider submission can fail after credits have been reserved. Always release
-    // the reservation and persist a terminal job state before returning to the client.
-    await L.releaseInference(userId, jobId, estimated, "failed", "provider_submission_failed");
+    // A transport/provider error is ambiguous: the provider may have accepted the
+    // request before the response was lost. Keep the reservation and non-terminal
+    // job so recovery cannot refund credits while an external workload may still run.
     if (isPg()) await pg().query(
-      `UPDATE gpu_jobs SET status='failed', error='provider_submission_failed', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='reserved'`,
+      `UPDATE gpu_jobs SET error='provider_submission_outcome_unknown', updated_at=now() WHERE id=$1 AND user_id=$2 AND status='reserved'`,
       [jobId, userId],
     );
-    else state.db.update(gpuJobs).set({ status: "failed", error: "provider_submission_failed", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+    else state.db.update(gpuJobs).set({ error: "provider_submission_outcome_unknown", updatedAt: new Date() })
+      .where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.status, "reserved"))).run();
     const assistantId = randomUUID();
-    const content = "No se pudo enviar la inferencia al proveedor GPU. La reserva de créditos fue liberada; puedes intentarlo más tarde.";
+    const content = "No se pudo confirmar el resultado del envío al proveedor GPU. La reserva de créditos se mantiene hasta verificar si el proveedor aceptó o rechazó el trabajo.";
     if (isPg()) await pg().query(
       `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`,
       [assistantId, convId, content, jobId, new Date()],
     );
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: false, error: "provider_submission_failed", inference: "not_started", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
+    return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
   }
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
