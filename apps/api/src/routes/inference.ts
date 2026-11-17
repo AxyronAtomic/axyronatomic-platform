@@ -14,7 +14,7 @@ inference.use("*", requireAuth);
 inference.get("/jobs", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
-    const r = await pg().query(`SELECT id,status,provider,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, [userId]);
+    const r = await pg().query(`SELECT id,status,provider,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, [userId]);
     return c.json({ ok: true, jobs: r.rows });
   }
   const jobs = state.db.select({
