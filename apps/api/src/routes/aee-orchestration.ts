@@ -328,10 +328,11 @@ aeeOrchestration.get("/objectives/:id/messages", async (c) => {
   try {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
     const orchestrator = await getOrchestrator(String(user.id));
-    const messages = await orchestrator.listWorkerMessages(
-      c.req.param("id"), Number.isSafeInteger(limit) ? limit : 100,
-    );
+    const messages = await orchestrator.listWorkerMessages(c.req.param("id"), limit);
     return c.json({ ok: true, count: messages.length, messages: messages.map(serializeMessage) });
   } catch (error) { return unavailable(c, error); }
 });
@@ -387,8 +388,11 @@ aeeOrchestration.get("/objectives", async (c) => {
   try {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 50 : Number(limitRaw);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
     const orchestrator = await getOrchestrator(String(user.id));
-    const objectives = await orchestrator.listObjectives(Number.isSafeInteger(limit) ? limit : 50);
+    const objectives = await orchestrator.listObjectives(limit);
     return c.json({ ok: true, count: objectives.length, objectives: objectives.map(serializeObjective) });
   } catch (error) { return unavailable(c, error); }
 });
