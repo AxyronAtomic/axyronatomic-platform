@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
-import { readJsonBodySafe, resolveMaxJsonBytes } from "./safe-json.ts";
+import { readJsonBodySafe, readTextBodySafe, resolveMaxJsonBytes } from "./safe-json.ts";
 
 test("resolveMaxJsonBytes clamps invalid values", () => {
   assert.equal(resolveMaxJsonBytes(100), 100);
@@ -46,4 +46,29 @@ test("readJsonBodySafe rejects oversized declared content-length", async () => {
   const body = await res.json() as any;
   assert.equal(body.ok, false);
   assert.equal(body.error, "payload_too_large");
+});
+
+
+test("readTextBodySafe enforces streamed byte limit without Content-Length", async () => {
+  const app = new Hono();
+  app.post("/", async (c) => c.json(await readTextBodySafe(c, 8)));
+  const res = await app.request("/", { method: "POST", body: "123456789" });
+  const body = await res.json() as any;
+  assert.deepEqual(body, { ok: false, error: "payload_too_large" });
+});
+
+test("readTextBodySafe measures UTF-8 bytes rather than JavaScript characters", async () => {
+  const app = new Hono();
+  app.post("/", async (c) => c.json(await readTextBodySafe(c, 3)));
+  const res = await app.request("/", { method: "POST", body: "éé" });
+  const body = await res.json() as any;
+  assert.deepEqual(body, { ok: false, error: "payload_too_large" });
+});
+
+test("readTextBodySafe returns exact text for valid bounded payload", async () => {
+  const app = new Hono();
+  app.post("/", async (c) => c.json(await readTextBodySafe(c, 16)));
+  const res = await app.request("/", { method: "POST", body: "{\\"ok\\":true}" });
+  const body = await res.json() as any;
+  assert.deepEqual(body, { ok: true, text: "{\\"ok\\":true}" });
 });
