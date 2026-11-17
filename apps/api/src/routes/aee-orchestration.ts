@@ -222,7 +222,10 @@ aeeOrchestration.get("/workers", async (c) => {
       : (!runtime.sqlite ? (() => { throw new Error("sqlite_runtime_not_initialized"); })() : createSqliteAeeWorkerQueue(runtime.sqlite));
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
-    const workers = await (queue as any).listWorkers(Number.isSafeInteger(limit) ? limit : 100);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const workers = await (queue as any).listWorkers(limit);
     return c.json({ ok: true, count: workers.length, workers });
   } catch (error) { return unavailable(c, error); }
 });
