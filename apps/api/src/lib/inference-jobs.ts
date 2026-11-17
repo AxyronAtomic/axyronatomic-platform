@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference, users } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
 import type { AppDb } from "@axyron/db";
 
@@ -25,10 +25,43 @@ export function extractAssistantText(output: unknown): string | null {
   return null;
 }
 
+/** Repairs settled-job artifacts idempotently, including after a process crash. */
+function ensureSettledArtifacts(ctx: Ctx, job: any, userId: string, text?: string | null) {
+  const result = (() => {
+    try { return job.resultJson ? JSON.parse(job.resultJson) : null; } catch { return null; }
+  })();
+  const content = text || extractAssistantText(result);
+  const request = (() => {
+    try { return JSON.parse(job.requestJson); } catch { return null; }
+  })();
+  const conversationId = request?.conversationId;
+  if (conversationId && content) {
+    const conversation = ctx.db.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId))).get();
+    if (conversation) {
+      const existing = ctx.db.select({ id: messages.id }).from(messages).where(eq(messages.gpuJobId, job.id)).get();
+      if (!existing) {
+        ctx.db.insert(messages).values({
+          id: `assistant:${job.id}`, conversationId, role: "assistant", content,
+          gpuJobId: job.id, createdAt: new Date(),
+        }).onConflictDoNothing().run();
+      }
+    }
+  }
+  ctx.db.insert(auditLog).values({
+    id: `audit:settle:${job.id}`, actorUserId: userId,
+    action: "inference.settled_confirmed_result", targetType: "gpu_job", targetId: job.id,
+    metaJson: JSON.stringify({ consumed: Number(job.consumedCredits ?? 0) }), createdAt: new Date(),
+  }).onConflictDoNothing().run();
+}
+
 export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) {
   const job = ctx.db.select().from(gpuJobs).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId))).get();
   if (!job) return { ok: false as const, status: 404, body: { ok: false, error: "not_found" } };
-  if (["succeeded", "failed", "canceled"].includes(job.status)) return { ok: true as const, status: 200, body: { ok: true, job, terminal: true } };
+  if (["succeeded", "failed", "canceled"].includes(job.status)) {
+    if (job.status === "succeeded") ensureSettledArtifacts(ctx, job, userId);
+    return { ok: true as const, status: 200, body: { ok: true, job, terminal: true } };
+  }
   if (!job.providerJobId) return { ok: true as const, status: 200, body: { ok: true, job, terminal: false, sync: "no_provider_job_id" } };
   const adapter = ctx.orchestrator.getAdapter(job.provider as any);
   const normalized = await normalizeProviderStatus(adapter, job.providerJobId);
@@ -39,11 +72,8 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
     if (!text) return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), sync: "succeeded_no_extractable_result", lifecycle: normalized.lifecycle } };
     const result = { text, provider: job.provider, providerJobId: job.providerJobId, confirmed: true };
     const s = settleInference(ctx.db, userId, jobId, job.reservedCredits, job.reservedCredits, { result, providerStatus: normalized.raw || "succeeded" });
-    const assistantId = randomUUID();
-    const req = (() => { try { return JSON.parse(job.requestJson); } catch { return null; } })();
-    const conversationId = req?.conversationId;
-    if (conversationId) ctx.db.insert(messages).values({ id: assistantId, conversationId, role: "assistant", content: text, gpuJobId: jobId, createdAt: new Date() }).run();
-    ctx.db.insert(auditLog).values({ id: randomUUID(), actorUserId: userId, action: "inference.settled_confirmed_result", targetType: "gpu_job", targetId: jobId, metaJson: JSON.stringify({ deduped: s.deduped, consumed: s.consumed }), createdAt: new Date() }).run();
+    const settledJob = ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    if (settledJob) ensureSettledArtifacts(ctx, settledJob, userId, text);
     return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), settled: s, terminal: true } };
   }
   if (normalized.lifecycle === "failed" || normalized.lifecycle === "canceled" || normalized.lifecycle === "timed_out") {
