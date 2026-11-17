@@ -28,23 +28,41 @@ export function resolveMaxJsonBytes(override?: number): number {
  * Content-Length. Never returns raw parser internals; callers should map errors
  * to stable API responses.
  */
-export async function readJsonBodySafe(c: Context, maxBytes = resolveMaxJsonBytes()): Promise<SafeJsonResult> {
+export async function readTextBodySafe(c: Context, maxBytes = resolveMaxJsonBytes()): Promise<{ ok: true; text: string } | { ok: false; error: SafeJsonError }> {
   if (contentLengthExceeded(c, maxBytes)) return { ok: false, error: "payload_too_large" };
-  let text: string;
+  const stream = c.req.raw.body;
+  if (!stream) return { ok: true, text: "" };
+  const reader = stream.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let total = 0;
+  let text = "";
   try {
-    text = await c.req.text();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false, error: "payload_too_large" };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return { ok: true, text };
   } catch {
+    try { await reader.cancel(); } catch {}
     return { ok: false, error: "payload_read_error" };
+  } finally {
+    reader.releaseLock();
   }
+}
+
+export async function readJsonBodySafe(c: Context, maxBytes = resolveMaxJsonBytes()): Promise<SafeJsonResult> {
+  const raw = await readTextBodySafe(c, maxBytes);
+  if (!raw.ok) return raw;
+  if (raw.text.trim() === "") return { ok: true, data: null };
   try {
-    const size = new TextEncoder().encode(text).byteLength;
-    if (size > maxBytes) return { ok: false, error: "payload_too_large" };
-  } catch {
-    return { ok: false, error: "payload_read_error" };
-  }
-  if (text.trim() === "") return { ok: true, data: null };
-  try {
-    return { ok: true, data: JSON.parse(text) as unknown };
+    return { ok: true, data: JSON.parse(raw.text) as unknown };
   } catch {
     return { ok: false, error: "invalid_json" };
   }
