@@ -232,7 +232,7 @@ export async function recoverInferenceJobsPg(
         if (body.terminal && recoveredStatus === "succeeded") summary.settled += 1;
         else if (body.terminal && (recoveredStatus === "failed" || recoveredStatus === "canceled")) summary.released += 1;
         else summary.pending += 1;
-      } else if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference") {
+      } else if (row.error === "provider_submission_outcome_unknown" || row.error === "provider_submission_missing_reference" || row.error === "credit_reservation_outcome_unknown") {
         // A provider may have accepted a request before the API lost its response.
         // Without a provider ID there is no safe basis for releasing its reservation.
         summary.pending += 1;
