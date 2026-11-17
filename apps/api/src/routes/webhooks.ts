@@ -104,6 +104,9 @@ webhooks.post("/qvapay", async (c) => {
           }
         }
         if (credits > 0) {
+          // Serialize ledger writes for this account against the shared user-row lock.
+          const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [inv.user_id]);
+          if (lockedUser.rowCount !== 1) throw new Error("credit_grant_user_not_found");
           const isSubscription = inv.kind === "subscription";
           const ledgerType = isSubscription ? "grant_subscription" : "grant_purchase";
           const ledgerSource = isSubscription ? "subscription" : "purchase";
@@ -117,6 +120,20 @@ webhooks.post("/qvapay", async (c) => {
              RETURNING id`,
             [randomUUID(), inv.user_id, ledgerType, ledgerSource, Math.trunc(credits), ledgerRefType, ledgerRefId, idempotencyKey, new Date()],
           );
+          if (grant.rowCount === 1) {
+            const balance = await cx.query<{ balance: string | number }>(
+              `SELECT COALESCE(SUM(CASE
+                 WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+                 WHEN type = 'reserve' THEN -amount
+                 ELSE 0
+               END), 0)::bigint AS balance
+               FROM credit_ledger WHERE user_id=$1`,
+              [inv.user_id],
+            );
+            const balanceAfter = Number(balance.rows[0]?.balance ?? 0);
+            if (!Number.isSafeInteger(balanceAfter) || balanceAfter < 0) throw new Error("ledger_balance_invariant_failed");
+            await cx.query("UPDATE credit_ledger SET balance_after=$2 WHERE id=$1", [grant.rows[0].id, balanceAfter]);
+          }
           if (grant.rowCount !== 1) {
             const existingGrant = (await cx.query(
               `SELECT user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1`,
