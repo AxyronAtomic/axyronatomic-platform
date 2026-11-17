@@ -148,12 +148,21 @@ export async function settlePostgresReservation(
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const reserveKey = `reserve:${refId}`;
-    const reserve = await client.query<{ id: string; user_id: string; type: PgLedgerType; amount: number }>(
-      "SELECT id, user_id, type, amount FROM credit_ledger WHERE idempotency_key = $1",
+    const reserve = await client.query<{
+      id: string;
+      user_id: string;
+      type: PgLedgerType;
+      source: PgLedgerSource;
+      amount: number;
+      ref_type: string | null;
+      ref_id: string | null;
+    }>(
+      "SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
       [reserveKey],
     );
     const reservation = reserve.rows[0];
-    if (!reservation || reservation.user_id !== userId || reservation.type !== "reserve") {
+    if (!reservation || reservation.user_id !== userId || reservation.type !== "reserve"
+      || reservation.source !== "system" || reservation.ref_type !== "gpu_job" || reservation.ref_id !== refId) {
       throw new Error("reservation_not_found");
     }
     const reservedAmount = Number(reservation.amount);
