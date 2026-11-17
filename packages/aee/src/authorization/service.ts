@@ -358,6 +358,12 @@ export class AuthorizationService {
         const request = await tx.getAuthorizationRequest(requestId);
         if (!request) throw new AuthorizationError("request_not_found");
         if (request.actorId === approverId) throw new AuthorizationError("approval_not_allowed");
+        if (request.status === "pending" && request.expiresAt <= now) {
+          await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
+          const expired = await tx.getAuthorizationRequest(requestId);
+          if (!expired) throw new AuthorizationError("request_not_found");
+          return resultFrom(expired);
+        }
         const existing = await tx.getApproval(requestId, approverId);
         if (existing) {
           const current = await tx.getAuthorizationRequest(requestId);
@@ -366,12 +372,6 @@ export class AuthorizationService {
         }
         if (request.status !== "pending") {
           throw new AuthorizationError("request_not_pending");
-        }
-        if (request.expiresAt <= now) {
-          await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
-          const expired = await tx.getAuthorizationRequest(requestId);
-          if (!expired) throw new AuthorizationError("request_not_found");
-          return resultFrom(expired);
         }
         const approver = await tx.getActor(approverId);
         if (!approver || approver.status !== "active" || !roleHasPermission(approver.role, "aee:approve")) {
@@ -593,7 +593,7 @@ export class AuthorizationService {
     }
     if (request.expiresAt <= now) {
       await tx.updateAuthorizationRequest(request.id, { status: "expired", decision: "block", reason: "authorization_request_expired", decidedAt: now });
-      throw new AuthorizationError("request_expired");
+      return { consumed: false, requestId, reason: "authorization_request_expired" };
     }
     const nonceInserted = await tx.insertReplayNonce({
       id: this.nextId(), actorId, scope: "authorization_consume", nonce,
