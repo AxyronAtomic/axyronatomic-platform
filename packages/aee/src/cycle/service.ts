@@ -74,6 +74,8 @@ export interface CreateCycleInput {
   maxSteps: number;
   maxCost: number;
   timeoutMs: number;
+  authorizationRequestId?: string;
+  authorizationNonce?: string;
   evidenceId?: string | null;
   artifactId?: string | null;
   commitSha?: string | null;
@@ -168,14 +170,26 @@ export class CycleService {
     if (!Number.isSafeInteger(input.timeoutMs) || input.timeoutMs < 1_000 || input.timeoutMs > 24 * 60 * 60_000) throw new CycleError("invalid_request");
     const now = this.now();
 
+    if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
+      throw new CycleError("authorization_required");
+    }
     return this.store.transaction(async (tx) => {
       const actor = await tx.getActor(actorId);
       if (!actor || actor.status !== "active") throw new CycleError("actor_not_allowed");
       const existing = await tx.findCycleByIdempotency(actorId, idempotencyKey);
-      if (existing) {
-        this.assertCreateRequestMatches(existing, input, actorId);
-        return existing;
-      }
+      if (existing) this.assertCreateRequestMatches(existing, input, actorId);
+      const consumed = await this.authorization!.consumeForActionInTransaction(tx, {
+        requestId: input.authorizationRequestId!, actorId, nonce: input.authorizationNonce!,
+        engine: "atomic_core", action: "cycle_create",
+        resource: { type: "aee_core", id: "core" },
+        payload: {
+          ...(input.correlationId === undefined ? {} : { correlationId: input.correlationId }),
+          idempotencyKey, maxSteps: input.maxSteps, maxCost: input.maxCost, timeoutMs: input.timeoutMs,
+        },
+        allowConsumedReplay: true,
+      });
+      if (!consumed.consumed) throw new CycleError("authorization_not_consumed");
+      if (existing) return existing;
       const cycle: CycleRecord = {
         id: this.nextId(),
         correlationId,
@@ -401,19 +415,25 @@ export class CycleService {
     });
   }
 
-  async pause(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
+  async pause(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string; authorizationRequestId?: string; authorizationNonce?: string }): Promise<CycleRecord> {
     return this.control(input, "paused", "cycle_pause");
   }
 
-  async resume(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
+  async resume(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string; authorizationRequestId?: string; authorizationNonce?: string }): Promise<CycleRecord> {
     return this.control(input, "active", "cycle_resume");
   }
 
-  async cancel(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string }): Promise<CycleRecord> {
+  async cancel(input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string; authorizationRequestId?: string; authorizationNonce?: string }): Promise<CycleRecord> {
     const cycleId = requiredString(input.cycleId, "cycle_id", 1, 200);
     const actorId = requiredString(input.actorId, "actor_id", 1, 200);
     const reason = requiredString(input.reason, "reason", 3, 500);
     const idempotencyKey = requiredString(input.idempotencyKey ?? this.nextId(), "idempotency_key", 8, 200);
+    if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
+      throw new CycleError("authorization_required");
+    }
+    if (!this.authorization || !input.authorizationRequestId || !input.authorizationNonce) {
+      throw new CycleError("authorization_required");
+    }
     const now = this.now();
     return this.store.transaction(async (tx) => {
       const cycle = await tx.getCycle(cycleId);
@@ -422,12 +442,18 @@ export class CycleService {
       const stepKey = `control:${idempotencyKey}`;
       const requestHash = hashCanonical({ cycleId, actorId, action: "cycle_cancel", reason });
       const prior = await tx.findCycleTransition(cycleId, stepKey);
-      if (prior) {
-        if (prior.actor !== actorId) throw new CycleError("actor_not_allowed");
-        if (prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== "cycle_cancel") throw new CycleError("idempotency_conflict");
-        return cycle;
+      if (prior && (prior.actor !== actorId || prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== "cycle_cancel")) {
+        throw new CycleError("idempotency_conflict");
       }
-      if (terminal(cycle)) throw new CycleError("cycle_terminal");
+      if (!prior && terminal(cycle)) throw new CycleError("cycle_terminal");
+      const consumed = await this.authorization!.consumeForActionInTransaction(tx, {
+        requestId: input.authorizationRequestId!, actorId, nonce: input.authorizationNonce!,
+        engine: "atomic_core", action: "cycle_cancel",
+        resource: { type: "aee_core", id: "core" },
+        payload: { cycleId, reason }, allowConsumedReplay: true,
+      });
+      if (!consumed.consumed) throw new CycleError("authorization_not_consumed");
+      if (prior) return cycle;
       await this.recordTransition(tx, cycle, stepKey, cycle.state, "canceled", "control", "atomic_core", actorId, reason, {
         canceled: true, _cycleControlRequestHash: requestHash, _cycleControlAction: "cycle_cancel",
       }, now);
@@ -450,7 +476,7 @@ export class CycleService {
   }
 
   private async control(
-    input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string },
+    input: { cycleId: string; actorId: string; reason: string; idempotencyKey?: string; authorizationRequestId?: string; authorizationNonce?: string },
     status: "paused" | "active",
     action: string,
   ): Promise<CycleRecord> {
@@ -466,13 +492,19 @@ export class CycleService {
       const stepKey = `control:${idempotencyKey}`;
       const requestHash = hashCanonical({ cycleId, actorId, action, reason });
       const prior = await tx.findCycleTransition(cycleId, stepKey);
-      if (prior) {
-        if (prior.actor !== actorId) throw new CycleError("actor_not_allowed");
-        if (prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== action) throw new CycleError("idempotency_conflict");
-        return cycle;
+      if (prior && (prior.actor !== actorId || prior.output?._cycleControlRequestHash !== requestHash || prior.output?._cycleControlAction !== action)) {
+        throw new CycleError("idempotency_conflict");
       }
-      if (terminal(cycle)) throw new CycleError("cycle_terminal");
-      if (status === "active" && cycle.status !== "paused") throw new CycleError("invalid_transition");
+      if (!prior && terminal(cycle)) throw new CycleError("cycle_terminal");
+      if (!prior && status === "active" && cycle.status !== "paused") throw new CycleError("invalid_transition");
+      const consumed = await this.authorization!.consumeForActionInTransaction(tx, {
+        requestId: input.authorizationRequestId!, actorId, nonce: input.authorizationNonce!,
+        engine: "atomic_core", action,
+        resource: { type: "aee_core", id: "core" },
+        payload: { cycleId, reason }, allowConsumedReplay: true,
+      });
+      if (!consumed.consumed) throw new CycleError("authorization_not_consumed");
+      if (prior) return cycle;
       await this.recordTransition(tx, cycle, stepKey, cycle.state, cycle.state, "control", "atomic_core", actorId, reason, {
         [action]: true, _cycleControlRequestHash: requestHash, _cycleControlAction: action,
       }, now);
