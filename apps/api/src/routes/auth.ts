@@ -139,15 +139,45 @@ auth.post("/password-reset/request", async (c) => {
   if (isPg()) {
     const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
     if (!u.rowCount) return c.json(response);
-    const token = await createAuthTokenPg(u.rows[0].id, "password_reset", 30 * 60_000);
-    await pg().query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_requested','user',$2,$3)`, [randomUUID(), u.rows[0].id, new Date()]);
+    const token = makeToken();
+    const now = new Date();
+    await tx(async (cx) => {
+      // Only the newest outstanding reset link remains usable for this account.
+      await cx.query(
+        `UPDATE auth_tokens SET used_at=$1
+         WHERE user_id=$2 AND kind='password_reset' AND used_at IS NULL`,
+        [now, u.rows[0].id],
+      );
+      await cx.query(
+        `INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at)
+         VALUES($1,$2,'password_reset',$3,$4,$5)`,
+        [randomUUID(), u.rows[0].id, hashToken(token), new Date(now.getTime() + 30 * 60_000), now],
+      );
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at)
+         VALUES($1,$2,'user.password_reset_requested','user',$2,$3)`,
+        [randomUUID(), u.rows[0].id, now],
+      );
+    });
     await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
     return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
   }
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   if (!user) return c.json(response);
-  const token = createAuthTokenSqlite(user.id, "password_reset", 30 * 60_000);
-  state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested", targetType: "user", targetId: user.id, createdAt: new Date() }).run();
+  const token = makeToken();
+  const now = new Date();
+  state.sqlite.transaction(() => {
+    state.db.update(authTokens).set({ usedAt: now })
+      .where(and(eq(authTokens.userId, user.id), eq(authTokens.kind, "password_reset"), isNull(authTokens.usedAt))).run();
+    state.db.insert(authTokens).values({
+      id: randomUUID(), userId: user.id, kind: "password_reset", tokenHash: hashToken(token),
+      expiresAt: new Date(now.getTime() + 30 * 60_000), createdAt: now,
+    }).run();
+    state.db.insert(auditLog).values({
+      id: randomUUID(), actorUserId: user.id, action: "user.password_reset_requested",
+      targetType: "user", targetId: user.id, createdAt: now,
+    }).run();
+  }).immediate();
   await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
   return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
