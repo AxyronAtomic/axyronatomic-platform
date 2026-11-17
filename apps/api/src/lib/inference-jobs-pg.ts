@@ -172,8 +172,9 @@ export async function cancelInferenceJobPg(pool: pg.Pool, orchestrator: Inferenc
     // A successful cancel() call only confirms that the request was sent.
     // Keep the reservation until a subsequent provider poll confirms a terminal state.
     const synced = await syncInferenceJobPg(pool, orchestrator, jobId, userId);
-    const syncedJob = (synced.body as any).job;
-    if (synced.body.terminal) return synced;
+    const syncedBody = synced.body as any;
+    const syncedJob = syncedBody.job;
+    if (syncedBody.terminal) return synced;
     return { ok: false as const, status: 409, body: { ok: false, error: "provider_cancellation_pending", job: syncedJob ?? job } };
   }
   if (job.error === "provider_submission_outcome_unknown" || job.error === "provider_submission_missing_reference") {
