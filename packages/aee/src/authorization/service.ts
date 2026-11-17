@@ -364,7 +364,7 @@ export class AuthorizationService {
           if (!current) throw new AuthorizationError("request_not_found");
           return resultFrom(current);
         }
-        if (request.status === "consumed" || request.status === "denied" || request.status === "expired") {
+        if (request.status !== "pending") {
           throw new AuthorizationError("request_not_pending");
         }
         if (request.expiresAt <= now) {
