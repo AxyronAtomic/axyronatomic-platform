@@ -69,7 +69,19 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
   const adapter = ctx.orchestrator.getAdapter(job.provider as any);
   const normalized = await normalizeProviderStatus(adapter, job.providerJobId);
   ctx.db.update(gpuJobs).set({ lastProviderStatus: normalized.raw || normalized.lifecycle, updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
-  if (normalized.lifecycle === "running") ctx.db.update(gpuJobs).set({ status: "running", runningAt: new Date(), lastProviderStatus: normalized.raw || "running", updatedAt: new Date() }).where(eq(gpuJobs.id, jobId)).run();
+  if (normalized.lifecycle === "running") {
+    // A delayed provider poll must never move a job back from a terminal state.
+    ctx.db.update(gpuJobs).set({
+      status: "running",
+      runningAt: new Date(),
+      lastProviderStatus: normalized.raw || "running",
+      updatedAt: new Date(),
+    }).where(and(
+      eq(gpuJobs.id, jobId),
+      eq(gpuJobs.userId, userId),
+      inArray(gpuJobs.status, ["reserved", "queued", "running"]),
+    )).run();
+  }
   if (normalized.lifecycle === "succeeded") {
     const text = extractAssistantText(normalized.output);
     if (!text) return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), sync: "succeeded_no_extractable_result", lifecycle: normalized.lifecycle } };
