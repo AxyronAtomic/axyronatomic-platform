@@ -159,6 +159,37 @@ test("billing calculates purchase amount server-side and ignores client amount",
   assert.equal(invoice?.currency, "USD");
 });
 
+test("credit purchase intent reuses client idempotency keys and rejects changed payloads", async () => {
+  const u = await regLogin("creditidem");
+  const key = `credits-client-${randomUUID()}`;
+  const path = "/api/billing/credits/purchase-intent";
+  const headers = { ...u.h, "Idempotency-Key": key };
+  const first = await app.request(path, {
+    method: "POST", headers, body: JSON.stringify({ credits: 8, description: "same purchase" }),
+  });
+  assert.equal(first.status, 202);
+  const firstBody = await first.json();
+  assert.equal(firstBody.idempotent, false);
+
+  const replay = await app.request(path, {
+    method: "POST", headers, body: JSON.stringify({ credits: 8, description: "different description is not a billing change" }),
+  });
+  assert.equal(replay.status, 202);
+  const replayBody = await replay.json();
+  assert.equal(replayBody.invoiceId, firstBody.invoiceId);
+  assert.equal(replayBody.idempotent, true);
+
+  const mismatch = await app.request(path, {
+    method: "POST", headers, body: JSON.stringify({ credits: 9 }),
+  });
+  assert.equal(mismatch.status, 409);
+  assert.equal((await mismatch.json()).error, "idempotency_key_payload_mismatch");
+
+  const stored = state.db.select().from(invoices).where(eq(invoices.id, firstBody.invoiceId)).get();
+  assert.equal(stored?.amountCents, 80);
+  assert.equal(getBalance(state.db, u.userId), 0, "purchase intent alone must never grant credits");
+});
+
 test("qvapay webhook rejects amount mismatch and never grants credits", async () => {
   const u = await regLogin("wm");
   const invId = randomUUID();
