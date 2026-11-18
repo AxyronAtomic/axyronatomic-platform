@@ -227,6 +227,7 @@ def main(argv=None):
             "context_length": profile.context_length,
             "precision": profile.precision,
             "grad_checkpointing": profile.grad_checkpointing,
+            "attention_backend": profile.attention_backend,
         }
         mismatches = [
             f"{key}={actual_plan[key]!r}:required={value!r}"
