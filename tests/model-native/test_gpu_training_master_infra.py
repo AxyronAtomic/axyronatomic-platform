@@ -286,6 +286,17 @@ class LaunchProfileTest(unittest.TestCase):
         self.assertIn("repeated epochs or more authorized data", checks["training_corpus_capacity"]["detail"])
         self.assertEqual(report["status"], "FAIL")
 
+    def test_30b_launch_plan_is_preflight_required_not_ready(self):
+        profile = build_profile("30B", world_size=2)
+        plan = launch_plan(
+            profile, manifest_path="manifest.json",
+            tokenizer_path="tokenizer.json", output_dir="out",
+        )
+        self.assertEqual(plan["execution"], "PREFLIGHT_REQUIRED")
+        self.assertEqual(plan["train_command"][0], "python3")
+        self.assertIn("--backend", plan["train_command"])
+        self.assertIn("nccl", plan["train_command"])
+
     def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
         self.assertIn("dataset_manifest", report["blockers"])
