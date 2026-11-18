@@ -81,10 +81,11 @@ def _config(*, layers: int, width: int, heads: int, kv_heads: int, ff: int,
     )
 
 
-def _production(*, layers: int, width: int, heads: int, kv_heads: int, ff: int) -> AtomicModelConfig:
+def _production(*, layers: int, width: int, heads: int, kv_heads: int, ff: int,
+                context: int = TRAINING_CONTEXT) -> AtomicModelConfig:
     return _config(
         layers=layers, width=width, heads=heads, kv_heads=kv_heads, ff=ff,
-        vocab=PRODUCTION_VOCAB_SIZE, context=TRAINING_CONTEXT, max_context=TARGET_CONTEXT,
+        vocab=PRODUCTION_VOCAB_SIZE, context=context, max_context=TARGET_CONTEXT,
     )
 
 
@@ -176,8 +177,8 @@ PRESETS: dict[str, ScalePreset] = {
     "30B": ScalePreset(
         name="30B",
         target_parameters=30_000_000_000,
-        config=_production(layers=64, width=6144, heads=48, kv_heads=8, ff=20480),
-        training_context_length=TRAINING_CONTEXT,
+        config=_production(layers=64, width=6144, heads=48, kv_heads=8, ff=20480, context=128_000),
+        training_context_length=128_000,
         declared_max_context_length=TARGET_CONTEXT,
         precision="bf16",
         distribution_strategy="fsdp_zero3_multi_gpu_multi_node",
