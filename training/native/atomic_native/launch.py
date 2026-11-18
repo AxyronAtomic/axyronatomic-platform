@@ -310,6 +310,7 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         add("distributed_hardware", "PASS", "single process")
 
     manifest = None
+    train_split_bytes_upper_bound = None
     if not manifest_path:
         add("dataset_manifest", "BLOCKED", "no verified corpus manifest supplied")
     elif not os.path.exists(manifest_path):
@@ -318,7 +319,9 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         try:
             if is_compact_manifest(manifest_path):
                 verification = verify_compact_manifest(manifest_path)
+                compact_data = load_compact_manifest(manifest_path)
                 counts = verification["counts"]
+                train_split_bytes_upper_bound = int(compact_data["splits"]["train"]["bytes"])
                 manifest = {"counts": counts}
                 add("dataset_manifest", "PASS",
                     "compact manifest verified progressively, "
@@ -331,6 +334,27 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
                     f"verified legacy manifest, train={manifest['counts']['train']} validation={manifest['counts']['validation']}")
         except ValueError as exc:
             add("dataset_manifest", "FAIL", f"manifest verification failed: {exc}")
+
+    if profile.name == "30B":
+        if train_split_bytes_upper_bound is None:
+            add("training_corpus_capacity", "BLOCKED",
+                "30B requires a verified compact manifest with train-split byte inventory")
+        else:
+            required_tokens = (
+                profile.steps * profile.batch_size * profile.grad_accum_steps
+                * profile.context_length * profile.world_size
+            )
+            if train_split_bytes_upper_bound < required_tokens:
+                add("training_corpus_capacity", "FAIL",
+                    f"train split upper bound={train_split_bytes_upper_bound} byte/token units; "
+                    f"required global token positions={required_tokens} for "
+                    f"{profile.steps} steps x {profile.grad_accum_steps} accumulation "
+                    f"x {profile.context_length} context x {profile.world_size} ranks; "
+                    "the approved corpus cannot supply this run without repeated epochs or more authorized data")
+            else:
+                add("training_corpus_capacity", "NOT_VERIFIABLE",
+                    f"train split byte upper bound={train_split_bytes_upper_bound} clears the minimum token budget; "
+                    "exact tokenizer window capacity is still checked by the streaming planner")
 
     if source_registry_path:
         if manifest_path and os.path.isfile(manifest_path):
