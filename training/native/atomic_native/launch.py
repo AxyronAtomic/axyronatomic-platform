@@ -386,6 +386,9 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
         if not volume_root.is_dir():
             add("gpuai_persistent_volume", "BLOCKED",
                 f"persistent volume directory missing: {volume_root}")
+        elif not os.access(volume_root, os.W_OK | os.X_OK):
+            add("gpuai_persistent_volume", "FAIL",
+                f"container user cannot write to persistent volume directory: {volume_root}")
         elif output_dir:
             try:
                 output_real = str(Path(output_dir).resolve())
