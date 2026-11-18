@@ -47,7 +47,7 @@ from atomic_native.distributed_train import (
 )
 import atomic_native.launch as launch_module
 from atomic_native.launch import build_profile, build_train_command, build_docker_command, launch_plan, run_preflight
-from atomic_native.torch_model import _sdpa_context, initialize_fsdp_meta_module, RMSNorm
+from atomic_native.torch_model import _sdpa_context, initialize_fsdp_meta_module, RMSNorm, RotaryEmbedding
 from atomic_native.long_context import (
     kv_cache_equivalence,
     progressive_lengths,
@@ -271,10 +271,13 @@ class LaunchProfileTest(unittest.TestCase):
             embedding = torch.nn.Embedding(16, 8)
             norm = RMSNorm(8)
             layer_norm = torch.nn.LayerNorm(8)
-        for module in (linear, embedding, norm, layer_norm):
+            rotary = RotaryEmbedding(8, 10000.0, "dynamic", 15.625, 128_000)
+        for module in (linear, embedding, norm, layer_norm, rotary):
             initialize_fsdp_meta_module(module, device="cpu", init_std=0.02)
             self.assertTrue(all(not parameter.is_meta for parameter in module.parameters()))
             self.assertTrue(all(torch.isfinite(parameter).all() for parameter in module.parameters()))
+        self.assertEqual(rotary.inv_freq.device.type, "cpu")
+        self.assertTrue(torch.isfinite(rotary.inv_freq).all())
         self.assertTrue(torch.allclose(norm.weight, torch.ones_like(norm.weight)))
         self.assertTrue(torch.allclose(layer_norm.weight, torch.ones_like(layer_norm.weight)))
         self.assertTrue(torch.allclose(layer_norm.bias, torch.zeros_like(layer_norm.bias)))
