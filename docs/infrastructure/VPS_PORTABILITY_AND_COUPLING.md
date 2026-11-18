@@ -31,7 +31,7 @@
 - **Acción:** no eliminar controles de seguridad; parametrizar por config/entorno y documentar contratos para runtime portable (Workers/edge/stateful externo) sin asumir host fijo.
 
 ### 2.2 Drift de providers / política GPU (no autorizado, requiere cleanup coherente)
-**Política vigente del proyecto:** GPU.ai único proveedor GPU autorizado; USD 25 máx total (sin autorización de gasto/ejecución); sin modelos/pesos third-party; sin entrenamiento/eval/publicación sin aprobación separada.
+**Política vigente corregida por el propietario (2026-11-18):** GPU.ai es el único proveedor GPU autorizado; el gasto está autorizado hasta los fondos realmente disponibles y no existe un límite acumulado fijo de USD 25; sin modelos/pesos third-party; sin entrenamiento/evaluación/publicación sin aprobación separada.
 
 **Hallazgos (inventario, no opciones aprobadas):**
 - `.env.example`: sección/comentarios `SPOT_API_KEY`/OnlineGPU.
@@ -65,7 +65,7 @@
 - **Object storage:** límites GB/ops/egress, cifrado, export.
 - **CI/CD (GitHub Actions):** minutos/storage/artifacts; deshabilitar jobs costosos ante riesgo.
 - **DNS/dominio:** renovación y coste anual separados del cómputo mensual.
-- **GPU.ai:** solo bajo autorización separada y tope USD 25 total (no aprobado).
+- **GPU.ai:** único proveedor; gasto autorizado hasta fondos realmente disponibles, sin tope acumulado fijo. El entrenamiento sigue bloqueado hasta su autorización independiente.
 - **HF privado:** cuotas de storage/bandwidth; mantener checkpoints locales hasta verificación.
 
 ## 5. Próximos pasos (seguros, priorizados)
