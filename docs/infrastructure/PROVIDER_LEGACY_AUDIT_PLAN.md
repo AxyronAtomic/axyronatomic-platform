@@ -4,7 +4,7 @@
 
 ## Hallazgo (2026-11-16)
 - Búsqueda `OnlineGPU|onlinegpu|Modal|RunPod|runpod` (excl. `node_modules`, `.git`): **384 coincidencias** en repo (incluye docs históricas/evidencias, tests, código, `__pycache__/*.pyc` binarios, configs, datasets/staging JSON grandes con texto coincidente por contexto de dataset — requiere filtrado por relevancia).
-- Política vigente: **GPU.ai único proveedor GPU permitido**. Sin gasto/ejecución entrenamiento no autorizado. USD 25 máx solo si autorizado por separado.
+- Política vigente corregida por el propietario (2026-11-18): **GPU.ai es el único proveedor GPU**. El gasto está autorizado hasta los fondos realmente disponibles; no existe un tope acumulado fijo de USD 25. El entrenamiento, evaluación formal y publicación siguen requiriendo autorizaciones independientes. Las cifras anteriores de este informe son históricas.
 
 ## Alcance probable a remediar (atómico, con tests)
 1. **Config/env examples:** `.env.example`, `infra/cloudflare/workers.env.example` (vars OnlineGPU/Modal/RunPod).
