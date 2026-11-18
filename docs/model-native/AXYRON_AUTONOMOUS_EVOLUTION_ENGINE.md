@@ -1,4 +1,4 @@
-> **UPDATED 2026-11-13:** First-training GPU provider is OnlineGPU (not Google Colab T4). Canonical Hugging Face repository: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Historical T4 notebooks/evidence are archival only; follow [OnlineGPU Training Runbook](../gpu-training-prep/GPU_TRAINING_RUNBOOK.md).
+> **OWNER CORRECTION — 2026-11-18:** GPU.ai is the sole approved GPU provider. There is no fixed cumulative USD 25 GPU spending cap; spending is authorized up to the funds actually available. Training, formal evaluation and publication remain separate approvals. Canonical Hugging Face repository: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (private). Follow [GPU.ai preparation runbook](./AXYRON_GPUAI_PREP_AND_LAUNCH_RUNBOOK.md); previous OnlineGPU/T4/Colab plans are historical only.
 
 # AxyronAtomic-v1.0-APEX-AEE
 
