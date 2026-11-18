@@ -287,6 +287,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "GITHUB_TOKEN": "secret-github-token",
             "CUDA_VISIBLE_DEVICES": "0",
             "LD_LIBRARY_PATH": "/opt/cuda/lib64",
+            "AXYRON_GPU_PROVIDER": "gpuai",
+            "AXYRON_PERSISTENT_VOLUME": "/workspace/persistent",
         }
         with mock.patch.dict(os.environ, inherited, clear=True):
             child_env = _build_child_environment(args)
@@ -300,6 +302,8 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(child_env["PYTHONUNBUFFERED"], "1")
         self.assertEqual(child_env["CUDA_VISIBLE_DEVICES"], "0")
         self.assertEqual(child_env["LD_LIBRARY_PATH"], "/opt/cuda/lib64")
+        self.assertEqual(child_env["AXYRON_GPU_PROVIDER"], "gpuai")
+        self.assertEqual(child_env["AXYRON_PERSISTENT_VOLUME"], "/workspace/persistent")
         for name in ("AWS_ACCESS_KEY_ID", "HF_TOKEN", "GITHUB_TOKEN"):
             self.assertNotIn(name, child_env)
         for name in (
