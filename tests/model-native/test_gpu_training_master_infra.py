@@ -189,6 +189,7 @@ class LaunchProfileTest(unittest.TestCase):
             profile, manifest_path="/workspace/input/manifest.json",
             tokenizer_path="/workspace/tokenizer/tokenizer.json",
             output_dir="/workspace/persistent/first-real-run",
+            confirm_training_window="2026-11-18",
         )
         self.assertEqual(command[:3], ["python3", "-m", "atomic_native.train_cli"])
         self.assertIn("--world-size", command)
@@ -222,6 +223,7 @@ class LaunchProfileTest(unittest.TestCase):
             budget_approved_usd=25,
             gpu_hourly_cost=1,
             max_wall_clock_seconds=3600,
+            confirm_training_window="2026-11-18",
         )
         worker_environment = {
             "ATOMIC_TRAINING_GRANT": "/run/atomic/training-grant.json",
@@ -229,6 +231,7 @@ class LaunchProfileTest(unittest.TestCase):
             "ATOMIC_TRAINING_MANIFEST": "/workspace/input/manifest.json",
             "ATOMIC_TRAINING_PROFILE": "30B",
             "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "USER_APPROVAL_2026-11-18",
+            "ATOMIC_TRAINING_WINDOW": "2026-11-18",
             "ATOMIC_TRAINING_BUDGET_USD": "25",
             "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
             "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
@@ -292,6 +295,7 @@ class LaunchProfileTest(unittest.TestCase):
         plan = launch_plan(
             profile, manifest_path="manifest.json",
             tokenizer_path="tokenizer.json", output_dir="out",
+            confirm_training_window="2026-11-18",
         )
         self.assertEqual(plan["execution"], "PREFLIGHT_REQUIRED")
         self.assertEqual(plan["train_command"][0], "python3")
