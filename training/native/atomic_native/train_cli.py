@@ -238,6 +238,13 @@ def main(argv=None):
         raise SystemExit(
             "distributed_strategy_runtime_mismatch:profile_declares_zero3_but_strategy_fsdp_not_validated_as_zero3_sharded_runtime"
         )
+    if profile.name == "30B":
+        if profile.world_size < 2:
+            raise SystemExit("30b_requires_multi_gpu_world_size")
+        if strategy != "fsdp" or args.backend != "nccl":
+            raise SystemExit("30b_requires_fsdp_with_nccl_backend")
+        if args.checkpoint_backend != "dcp":
+            raise SystemExit("30b_requires_sharded_dcp_checkpoints")
 
     report = run_preflight(
         profile, manifest_path=args.manifest, tokenizer_path=args.tokenizer,
