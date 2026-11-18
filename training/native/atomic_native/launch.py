@@ -691,10 +691,28 @@ def build_docker_command(
             raise ValueError("30b_worker_environment_unexpected:" + ",".join(unexpected))
         if supplied["ATOMIC_TRAINING_MANIFEST"] != "/workspace/input/manifest.json":
             raise ValueError("30b_worker_manifest_mount_path_mismatch")
+        if supplied["ATOMIC_TRAINING_GRANT"] != "/run/atomic/training-grant.json":
+            raise ValueError("30b_worker_grant_mount_path_mismatch")
+        if supplied["ATOMIC_TRAINING_PUBLIC_KEY"] != "/run/atomic/owner-ed25519-public.pem":
+            raise ValueError("30b_worker_public_key_mount_path_mismatch")
         if supplied["ATOMIC_TRAINING_PROFILE"] != "30B":
             raise ValueError("30b_worker_profile_mismatch")
         if supplied["ATOMIC_TRAINING_PROVIDER"] != "gpuai" or supplied["AXYRON_GPU_PROVIDER"] != "gpuai":
             raise ValueError("30b_gpuai_provider_marker_required")
+        def _command_value(flag: str) -> str | None:
+            try:
+                return command[command.index(flag) + 1]
+            except (ValueError, IndexError):
+                return None
+        for flag, env_name in (
+            ("--authorization-reference", "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE"),
+            ("--budget-approved-usd", "ATOMIC_TRAINING_BUDGET_USD"),
+            ("--gpu-hourly-cost", "ATOMIC_TRAINING_GPU_HOURLY_COST"),
+            ("--max-wall-clock-seconds", "ATOMIC_TRAINING_MAX_WALL_SECONDS"),
+        ):
+            value = _command_value(flag)
+            if value is None or value != supplied[env_name]:
+                raise ValueError(f"30b_worker_environment_command_mismatch:{env_name}")
         result += [
             "-v", f"{input_volume}:/workspace/input:ro",
             "-v", f"{tokenizer_volume}:/workspace/tokenizer:ro",
