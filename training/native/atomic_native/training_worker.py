@@ -470,7 +470,8 @@ def _build_child_environment(args) -> dict[str, str]:
         "PATH", "HOME", "TMPDIR", "CUDA_VISIBLE_DEVICES", "CUDA_DEVICE_ORDER",
         "NVIDIA_VISIBLE_DEVICES", "LD_LIBRARY_PATH", "CUDA_HOME", "CUDA_PATH",
         "PYTORCH_CUDA_ALLOC_CONF", "OMP_NUM_THREADS", "MKL_NUM_THREADS",
-        "OPENBLAS_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS", "AXYRON_GPU_PROVIDER",
+        "AXYRON_PERSISTENT_VOLUME",
     )
     child_env = {
         name: inherited[name]
