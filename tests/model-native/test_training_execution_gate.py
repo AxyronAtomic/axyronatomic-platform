@@ -57,12 +57,11 @@ class TrainingExecutionGateTests(unittest.TestCase):
         self.assertIn("estimated_cost_exceeds_approved_budget", report["blockers"])
         self.assertEqual(report["estimated_max_cost_usd"], 2.0)
 
-    def test_approved_budget_cannot_exceed_project_cap(self):
-        report = _gate(budget_approved_usd=25.01, gpu_hourly_cost=0.0,
+    def test_approved_budget_has_no_obsolete_fixed_project_cap(self):
+        report = _gate(budget_approved_usd=2500.0, gpu_hourly_cost=0.0,
                        max_wall_clock_seconds=3600.0)
-        self.assertEqual(report["status"], "BLOCKED")
-        self.assertIn("approved_budget_exceeds_project_cap_25_usd",
-                      report["blockers"])
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["estimated_max_cost_usd"], 0.0)
 
     def test_zero_cost_gpu_quote_is_valid_within_project_budget(self):
         report = _gate(gpu_hourly_cost=0.0, budget_approved_usd=25.0)
