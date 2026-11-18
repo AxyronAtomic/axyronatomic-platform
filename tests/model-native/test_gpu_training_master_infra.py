@@ -181,6 +181,24 @@ class LaunchProfileTest(unittest.TestCase):
         self.assertIn("--nproc_per_node=8", command)
         self.assertIn("atomic_native.train_cli", command)
 
+    def test_30b_command_enters_signed_worker_before_torchrun(self):
+        profile = build_profile("30B", world_size=8)
+        command = build_train_command(
+            profile, manifest_path="/workspace/input/manifest.json",
+            tokenizer_path="/workspace/tokenizer/tokenizer.json",
+            output_dir="/workspace/output/first-real-run",
+        )
+        self.assertEqual(command[:3], ["python3", "-m", "atomic_native.train_cli"])
+        self.assertIn("--world-size", command)
+        self.assertIn("8", command)
+        self.assertIn("--backend", command)
+        self.assertIn("nccl", command)
+        self.assertIn("--strategy", command)
+        self.assertIn("fsdp", command)
+        self.assertIn("--checkpoint-backend", command)
+        self.assertIn("dcp", command)
+        self.assertNotEqual(command[0], "torchrun")
+
     def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
         self.assertIn("dataset_manifest", report["blockers"])
