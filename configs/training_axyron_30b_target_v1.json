@@ -54,9 +54,10 @@
     "vocab_size": 32768,
     "special_tokens": [],
     "train_split_only": true,
-    "artifact_path": "data/domain/production_vocab/axyron_byte_bpe_32768.json",
+    "artifact_path": null,
     "registry_path": "data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json",
-    "note": "Reutiliza el ByteBPE 32.768 existente/validado; no reconstruir sin autorización."
+    "note": "El artefacto anterior fue retirado por decisión del propietario porque correspondía a un snapshot incompatible. Construir un tokenizer nuevo únicamente después de reconciliar y validar el corpus train vigente; no reutilizar el artefacto anterior.",
+    "status": "NOT_PROVISIONED_REBUILD_REQUIRED"
   },
   "data": {
     "source": "data/domain/approved/axyron_domain_corpus.jsonl",
