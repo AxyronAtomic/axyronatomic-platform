@@ -5,12 +5,12 @@ What is implemented:
 * RoPE with linear and NTK-aware dynamic scaling (in ``torch_model``);
 * declared context capacity separate from the training sequence length;
 * incremental KV cache whose logits are checked against the full forward pass;
-* a progressive probe that attempts real forward passes at 8K/16K/32K/64K/125K
+* a progressive probe that attempts real forward passes at 8K/16K/32K/64K/128K
   and records per-length state, time and (on CUDA) measured peak memory.
 
 What is *not* claimed: passing a forward pass proves the architecture can execute
 at that length on that hardware. It does not prove that a random-initialized
-model can retrieve information or stay coherent over 125K tokens. Capability
+model can retrieve information or stay coherent over 128K tokens. Capability
 evaluation requires a trained model and independent benchmarks, and is reported
 as NOT_EVALUATED / NOT_VERIFIABLE here.
 """
@@ -24,8 +24,8 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required for long-context probes") from exc
 
-PROGRESSIVE_CONTEXTS = (8_192, 16_384, 32_768, 65_536, 125_000)
-TARGET_CONTEXT = 125_000
+PROGRESSIVE_CONTEXTS = (8_192, 16_384, 32_768, 65_536, 128_000)
+TARGET_CONTEXT = 128_000
 
 
 def progressive_lengths(target: int = TARGET_CONTEXT, start: int = 8_192) -> list[int]:
