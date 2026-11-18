@@ -23,7 +23,7 @@ El código y la evidencia muestran una plataforma sustancialmente implementada, 
 | AEE | Runtime, contratos, registry, scheduler, dispatcher, persistencia, ciclos y gobernanza; catálogo de 30 workers y 10 equipos | El catálogo no demuestra que los 30 workers ejecuten autónomamente tareas completas end-to-end en producción |
 | Modelo nativo | Transformer propio, RoPE, RMSNorm, SwiGLU, GQA, MoE disponible, trainer, checkpoints y pipeline distribuido | No existe evidencia de entrenamiento real completado del modelo de producción |
 | Corpus | Manifiestos compactos y splits versionados presentes en el repositorio | Hay más de una generación de manifiestos; debe quedar un único snapshot canónico y reconciliarse con la procedencia autorizada |
-| Tokenizer | El propietario confirma que el tokenizer ByteBPE ya fue construido; existe manifiesto de build con 32.512 merges, roundtrip y hash | El artefacto tokenizer no aparece en el árbol Git inspeccionado y el manifiesto de build apunta a un hash de corpus distinto del manifiesto actualmente rastreado |
+| Tokenizer | Build vigente ByteBPE 32.768 confirmado por el propietario, con artefacto y manifiesto en el repositorio HF privado; train-only, roundtrip y hashes registrados | El sidecar antiguo aún rastreado en Git no representa el build vigente; falta sincronizar la evidencia actual en Git sin reconstruir el tokenizer |
 | GPU Bridge | Transporte, gestión de jobs y adaptadores existentes | Código todavía contiene referencias/adaptadores OnlineGPU; no está adaptado y probado integralmente con GPU.ai |
 | Inferencia comercial | Rutas de API y jobs de inferencia implementados | No hay servicio de inferencia respaldado por el modelo propio entrenado |
 | SaaS y cobros | Checkout, webhooks, QvaPay, ledger y operaciones de créditos presentes | El modelo activo es por créditos; conservar suscripciones como código reservado, sin activar cobros recurrentes |
@@ -46,29 +46,45 @@ El manifiesto actualmente rastreado en `data/domain/approved/manifest/manifest.j
 
 También existe una generación anterior en `data/domain/approved_expanded_2026-11-15/manifest/manifest.json` con 11.460 registros (9.143 train, 1.171 validation y 1.146 test). No debe confundirse con el manifiesto de 22.251 registros.
 
-### Tokenizer registrado
+### Tokenizer vigente confirmado por el propietario
 
-`data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json` registra:
+El build vigente del 18 de noviembre de 2026 fue construido sobre el snapshot canónico de corpus de 22.251 documentos, usando exclusivamente el split train:
 
-- Algoritmo: `byte_bpe_incremental`
-- Merges: **32.512**
-- Vocabulario objetivo: **32.768**
-- Train usado: **7.386 documentos**
-- Validation: **949 documentos**
-- Test: **917 documentos**, excluidos del entrenamiento del tokenizer
-- Roundtrip: `true`
-- SHA-256 del tokenizer: `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40`
-- Gate de autorización del build: PASS para `cisa-kev` y `openai-gsm8k`.
+- Formato: `axyron-tokenizer-build-v1`; algoritmo `byte_bpe_incremental`.
+- Vocabulario: **32.768**; merges: **32.512**.
+- Documentos: train **19.276**; validation **1.829**; test **1.146**.
+- `train_only=true`, `validation_used=false`, `test_used=false`; roundtrip correcto.
+- SHA-256 del artefacto tokenizer: `4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5`.
+- `tokenizer_hash`: `9dffa5ecea621cb4dc50ad5d3e3f2a50e5272e149f0e5f558404696eda711437`.
+- Manifiesto canónico del corpus: `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb`.
+- SHA-256 del split train: `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc`.
+- Gates registrados para el build vigente: `training_document_gate PASS`, `authorization_gate PASS`, `source_registry_gate PASS`.
 
-**Discrepancia que debe resolverse:** el manifiesto del tokenizer apunta a un manifiesto de corpus con SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33` y 9.252 registros; el manifiesto `approved/manifest.json` actualmente rastreado declara SHA `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb` y 22.251 registros. Además, el árbol Git inspeccionado contiene el manifiesto del tokenizer, pero no el archivo `axyron_byte_bpe_32768.json`. El propietario confirma que el corpus y tokenizer ya están creados; esta nota describe únicamente lo que se puede verificar en el commit. No se debe reconstruirlos ni sobrescribirlos por esta discrepancia: primero reconciliar referencias y ubicación del artefacto.
+El propietario confirmó que el artefacto y su manifiesto se cargaron en el único repositorio Hugging Face privado autorizado:
+- [Tokenizer](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/bde73254ec67211e59a35b2429d0062554bc88f1)
+- [Manifiesto](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/1cfd86caf05fe5efac59197fdc261f199441aa22)
+
+El corpus y sus splits no deben publicarse en Hugging Face. El repositorio HF debe permanecer privado. La presencia del tokenizer allí no autoriza entrenamiento, evaluación ni publicación de pesos.
+
+### Evidencia histórica aún rastreada en Git
+
+El sidecar que actualmente aparece en `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json` todavía describe un build anterior: 9.252 documentos (7.386 train, 949 validation, 917 test), tokenizer SHA `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` y corpus-manifest SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`. No confundir ese registro histórico con el build vigente del 18 de noviembre ni usarlo como manifiesto canónico de entrenamiento. No reconstruir ni sobrescribir el tokenizer para hacer coincidir hashes antiguos.
 
 ### Fuentes y aislamiento
 
-- La autorización aplicable para este primer corpus está limitada a CISA KEV y OpenAI GSM8K.
-- `python-docs-examples` permanece DEFERRED; el registro de fuentes actualmente rastreado contiene una entrada contradictoria que aparece como APPROVED. Debe corregirse la metadata antes de cualquier ejecución.
-- GSM8K test (1.319 registros en el snapshot fuente) es exclusivamente evaluación aislada; nunca entrenamiento, tokenizer, selección de vocabulario ni tuning.
-- No ampliar fuentes por inferencia ni mezclar snapshots de distintas generaciones.
+El registro vigente de autorización del propietario permite únicamente ingestión y construcción train-only del tokenizer para estas seis fuentes:
 
+- `cisa-kev`
+- `openai-gsm8k`
+- `python-docs-examples`
+- `rust-book-official`
+- `go-official-docs-examples`
+- `mitre-attack-stix-data`
+
+La autorización de estas operaciones no autoriza entrenamiento. GSM8K test (1.319 registros del snapshot fuente) permanece exclusivamente para evaluación independiente: nunca train, tokenizer, selección de vocabulario ni tuning. Las demás fuentes candidatas/deferidas/excluidas siguen fuera del alcance.
+
+El manifiesto y el sidecar históricos aún presentes en Git contienen notas de autorización antiguas que solo mencionan CISA KEV y GSM8K. La evidencia vigente de seis fuentes está en `data/domain/reviews/owner_decisions/source_authorization_status.json` y debe mantenerse sincronizada con los documentos de preparación sin alterar snapshots históricos.
+ 
 ## AEE y pruebas
 
 El código incluye contratos, dispatch, scheduler, leases/fencing, idempotencia, persistencia, autorización y ciclos gobernados. El reporte de trabajo del 18 de noviembre registra pruebas locales de TypeScript/API/AEE y PostgreSQL aislado. Es evidencia local, no evidencia de producción distribuida multi-host.
