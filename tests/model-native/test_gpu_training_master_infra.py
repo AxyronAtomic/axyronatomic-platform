@@ -199,6 +199,8 @@ class LaunchProfileTest(unittest.TestCase):
         self.assertIn("fsdp", command)
         self.assertIn("--checkpoint-backend", command)
         self.assertIn("dcp", command)
+        self.assertIn("--attention-backend", command)
+        self.assertIn("flash", command)
         self.assertNotEqual(command[0], "torchrun")
 
     def test_docker_command_binds_and_exports_persistent_volume(self):
