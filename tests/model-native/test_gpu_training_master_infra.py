@@ -46,6 +46,7 @@ from atomic_native.distributed_train import (
     tensor_parallel_plan,
 )
 from atomic_native.launch import build_profile, build_train_command, build_docker_command, launch_plan, run_preflight
+from atomic_native.torch_model import _sdpa_context
 from atomic_native.long_context import (
     kv_cache_equivalence,
     progressive_lengths,
@@ -255,6 +256,12 @@ class LaunchProfileTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "requires_persistent_input_tokenizer_and_authorization_mounts"):
             build_docker_command("axyron-native:latest", train_command)
+
+    def test_forced_flash_attention_never_silently_falls_back(self):
+        with patch("torch.cuda.is_available", return_value=True), \
+             patch("torch.backends.cuda.sdp_kernel", side_effect=RuntimeError("flash unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "requested_flash_attention_backend_unavailable"):
+                _sdpa_context("flash")
 
     def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
