@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(ROOT, "training", "native"))
 from atomic_native.config import stable_json
 from atomic_native.training_worker import (
     GRANT_FORMAT, REQUIRED_PAYLOAD_FIELDS, _utc, _validate_child_command,
-    _verify_ed25519_signature, _sha256_file, build_grant_revalidator,
+    _verify_ed25519_signature, _sha256_file, _estimate_max_run_cost, build_grant_revalidator,
     _assert_revalidation_environment, _build_child_environment, main,
 )
 
@@ -35,6 +35,11 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
         self.assertEqual(GRANT_FORMAT, "axyron-training-worker-grant-v1")
 
 
+
+    def test_grant_cost_ceiling_multiplies_per_gpu_rate_by_world_size(self):
+        self.assertEqual(_estimate_max_run_cost(1.25, 3600, 8), 10.0)
+        with self.assertRaisesRegex(ValueError, "world_size_invalid"):
+            _estimate_max_run_cost(1.25, 3600, 0)
 
     def test_grant_schema_has_unique_required_fields(self):
         self.assertEqual(len(REQUIRED_PAYLOAD_FIELDS), len(set(REQUIRED_PAYLOAD_FIELDS)))
