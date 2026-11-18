@@ -11,4 +11,4 @@ Use these canonical sources:
 
 The project includes the foundation model, AEE, thirty-worker layer, SaaS, backend/API, data, infrastructure, security, commercial systems, IP, operations and integration.
 
-GPU.ai is the only provider for the first training; GPU spend ceiling is 25 USD. No Colab, T4, OnlineGPU or RTX A4000. Training, evaluation and publication require independent approvals. A local test, mock or prototype does not establish production readiness.
+GPU.ai is the only provider for the first training. There is no fixed cumulative GPU spending cap; spending is authorized up to the funds actually available, which must be verified live before provisioning. No Colab, T4, OnlineGPU or RTX A4000. Training, evaluation and publication require independent approvals. A local test, mock or prototype does not establish production readiness.
