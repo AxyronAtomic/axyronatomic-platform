@@ -537,6 +537,8 @@ def main(argv=None) -> int:
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command:
         raise SystemExit("worker_training_command_required")
+    if args.profile not in ("first_training_moe", "30B"):
+        raise ValueError("worker_profile_not_allowed")
     training_args = _validate_child_command(command, args)
     _assert_revalidation_environment(args)
     ids = _source_ids(args.manifest)
