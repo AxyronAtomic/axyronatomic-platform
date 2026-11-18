@@ -727,7 +727,7 @@ def build_docker_command(
         required_environment = {
             "ATOMIC_TRAINING_GRANT", "ATOMIC_TRAINING_PUBLIC_KEY",
             "ATOMIC_TRAINING_MANIFEST", "ATOMIC_TRAINING_PROFILE",
-            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE", "ATOMIC_TRAINING_BUDGET_USD",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE", "ATOMIC_TRAINING_WINDOW", "ATOMIC_TRAINING_BUDGET_USD",
             "ATOMIC_TRAINING_GPU_HOURLY_COST", "ATOMIC_TRAINING_MAX_WALL_SECONDS",
             "ATOMIC_TRAINING_PROVIDER", "AXYRON_GPU_PROVIDER",
         }
@@ -752,6 +752,7 @@ def build_docker_command(
             raise ValueError("30b_gpuai_provider_marker_required")
         for flag, env_name in (
             ("--authorization-reference", "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE"),
+            ("--confirm-training-window", "ATOMIC_TRAINING_WINDOW"),
             ("--budget-approved-usd", "ATOMIC_TRAINING_BUDGET_USD"),
             ("--gpu-hourly-cost", "ATOMIC_TRAINING_GPU_HOURLY_COST"),
             ("--max-wall-clock-seconds", "ATOMIC_TRAINING_MAX_WALL_SECONDS"),
