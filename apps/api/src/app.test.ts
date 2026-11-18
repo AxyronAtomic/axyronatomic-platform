@@ -88,6 +88,37 @@ test("login does not reveal whether an account exists or is email-verified", asy
   assert.deepEqual(await unknown.json(), { ok: false, error: "invalid_credentials" });
 });
 
+test("login throttling is scoped per client address and cannot lock an account globally", async () => {
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
+  process.env.TRUST_PROXY_HEADERS = "true";
+  try {
+    const email = `login-scope-${randomUUID()}@test.local`;
+    const registration = await (await app.request("/api/auth/register", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "password123", acceptTerms: true }),
+    })).json();
+    const verified = await app.request("/api/auth/verify-email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: registration.emailVerification.devToken }),
+    });
+    assert.equal(verified.status, 200);
+
+    const attempt = (ip: string, password: string) => app.request("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-forwarded-for": ip },
+      body: JSON.stringify({ email, password }),
+    });
+    for (let i = 0; i < 10; i++) assert.equal((await attempt("203.0.113.10", "wrong-password")).status, 401);
+    assert.equal((await attempt("203.0.113.10", "password123")).status, 429);
+    assert.equal((await attempt("203.0.113.11", "password123")).status, 200);
+  } finally {
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
+  }
+});
+
 test("register/login/me flow", async () => {
   const u = await regLogin("u");
   const res = await app.request("/api/auth/me", { headers: { authorization: `Bearer ${u.token}` } });

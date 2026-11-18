@@ -201,6 +201,48 @@ test("AEE contract API enforces authentication, admin access, safe JSON parsing 
   assert.equal(missingTask.status, 404);
 });
 
+test("AEE contract authorization is compensated when the protected core transaction rolls back", async () => {
+  const user = await registerAndLogin();
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, user.userId)).run();
+
+  const initial = await app.request("/api/aee/summary", { headers: user.headers });
+  assert.equal(initial.status, 200);
+
+  state.sqlite.prepare("UPDATE aee_core_state SET mode='disabled' WHERE id='axyron-aee-core'").run();
+  const payload = { rollback: true };
+  const authz = await app.request("/api/aee/governance/authorize", {
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources",
+      resource: { type: "aee_research", id: "core" }, payload,
+      nonce: "rollback-auth-nonce-0001", idempotencyKey: "rollback-auth-idem-0001",
+    }),
+  });
+  assert.equal(authz.status, 200, await authz.clone().text());
+  const requestId = (await authz.json()).authorization.requestId as string;
+
+  const failed = await app.request("/api/aee/core/actions", {
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources", payload,
+      authorizationRequestId: requestId, authorizationNonce: "rollback-consume-0001",
+    }),
+  });
+  assert.equal(failed.status, 409);
+  assert.equal((await failed.json()).error, "aee_core_disabled");
+
+  state.sqlite.prepare("UPDATE aee_core_state SET mode='guarded' WHERE id='axyron-aee-core'").run();
+  const retried = await app.request("/api/aee/core/actions", {
+    method: "POST", headers: user.headers,
+    body: JSON.stringify({
+      engine: "research", action: "inspect_sources", payload,
+      authorizationRequestId: requestId, authorizationNonce: "rollback-consume-0002",
+    }),
+  });
+  assert.equal(retried.status, 200, await retried.clone().text());
+  assert.equal((await retried.json()).overall, "allow");
+});
+
 test("AEE worker runtime observability endpoints require admin access", async () => {
   const user = await registerAndLogin();
   const runtimeWorkers = await app.request("/api/aee/workers", { headers: user.headers });

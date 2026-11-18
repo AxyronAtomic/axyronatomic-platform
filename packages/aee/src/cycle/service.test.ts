@@ -203,11 +203,11 @@ test("cycle creation idempotency rejects changed budgets and timeout before auth
     (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
   );
   await assert.rejects(
-    service.create({ authorizationRequestId: "auth-cycle-create", authorizationNonce: "nonce-cycle-create", ...input, maxSteps: 11 }),
+    service.create({ ...input, authorizationRequestId: "auth-cycle-create", authorizationNonce: "nonce-cycle-create", maxSteps: 11 }),
     (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
   );
   await assert.rejects(
-    service.create({ authorizationRequestId: "auth-cycle-create", authorizationNonce: "nonce-cycle-create", ...input, timeoutMs: 90_000 }),
+    service.create({ ...input, authorizationRequestId: "auth-cycle-create", authorizationNonce: "nonce-cycle-create", timeoutMs: 90_000 }),
     (error: unknown) => error instanceof CycleError && error.code === "idempotency_conflict",
   );
 });
@@ -243,6 +243,8 @@ test("invalid lifecycle controls are rejected during preflight before authorizat
   const cycle = await service.create({ authorizationRequestId: "auth-cycle-create", authorizationNonce: "nonce-cycle-create",
     actorId: admin, idempotencyKey: "cycle-control-preflight-01", maxSteps: 10, maxCost: 10, timeoutMs: 60_000,
   });
+  assert.equal(consumptions, 1);
+  consumptions = 0;
   await assert.rejects(
     service.validateControl({
       cycleId: cycle.id, actorId: admin, reason: "cannot resume active", idempotencyKey: "control-invalid-resume-01",
@@ -434,7 +436,7 @@ test("authorization and evidence failures stop the cycle before execution or com
   );
   const { harness: harness2, service: service2 } = setup();
   const admin2 = harness2.addUser(undefined, "admin");
-  const cycle2 = await service2.create({ actorId: admin2, idempotencyKey: "cycle-create-0008", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
+  const cycle2 = await service2.create({ authorizationRequestId: "auth-cycle-create-0008", authorizationNonce: "nonce-cycle-create-0008", actorId: admin2, idempotencyKey: "cycle-create-0008", maxSteps: 10, maxCost: 10, timeoutMs: 60_000 });
   for (const action of ["start_research", "complete_research", "request_authorization", "authorize", "complete_experiment", "complete_execution", "complete_evaluation", "complete_learning"]) {
     await advance(service2, {
       cycleId: cycle2.id, actorId: admin2, action, stepKey: `step-evidence-${action}`,
@@ -545,7 +547,10 @@ test("cycle advance rolls back authorization-side writes when the transition fai
   const cycleService = new CycleService(harness.store, {
     now: harness.now,
     authorization: {
-      consumeForActionInTransaction: async (tx: any, input: { actorId: string; nonce: string }) => {
+      consumeForActionInTransaction: async (tx: any, input: { action: string; actorId: string; nonce: string; requestId: string }) => {
+        if (input.action === "cycle_create") {
+          return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
+        }
         const inserted = await tx.insertReplayNonce({
           id: "rollback-replay-nonce",
           actorId: input.actorId,
@@ -560,6 +565,8 @@ test("cycle advance rolls back authorization-side writes when the transition fai
     } as unknown as AuthorizationService,
   });
   const cycle = await cycleService.create({
+    authorizationRequestId: "auth-cycle-rollback",
+    authorizationNonce: "nonce-cycle-rollback",
     actorId: admin,
     idempotencyKey: "cycle-rollback-authorization-01",
     maxSteps: 10,
@@ -608,12 +615,20 @@ test("concurrent different steps cannot both consume authorization for one cycle
   const harness = createGovernanceHarness();
   harnesses.push(harness);
   const admin = harness.addUser(undefined, "admin");
-  let authorizationConsumptions = 0;
   const service = new CycleService(harness.store, {
     now: harness.now,
     authorization: {
-      consumeForActionInTransaction: async (_tx: unknown, input: { requestId: string }) => {
-        authorizationConsumptions += 1;
+      consumeForActionInTransaction: async (tx: any, input: { action: string; actorId: string; nonce: string; requestId: string }) => {
+        if (input.action !== "cycle_create") {
+          await tx.insertReplayNonce({
+            id: `concurrent-consume-${input.nonce}`,
+            actorId: input.actorId,
+            scope: "authorization_consume",
+            nonce: input.nonce,
+            createdAt: harness.now(),
+            expiresAt: new Date(harness.now().getTime() + 60_000),
+          });
+        }
         return { consumed: true, requestId: input.requestId, reason: "authorization_consumed" };
       },
     } as unknown as AuthorizationService,
@@ -631,7 +646,10 @@ test("concurrent different steps cannot both consume authorization for one cycle
   ]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   assert.equal(results.filter((result) => result.status === "rejected").length, 1);
-  assert.equal(authorizationConsumptions, 1);
+  const consumed = harness.sqlite.prepare(
+    "SELECT COUNT(*) AS count FROM aee_replay_nonces WHERE scope='authorization_consume' AND nonce LIKE 'nonce-step-distinct-%'",
+  ).get() as { count: number };
+  assert.equal(consumed.count, 1);
   const state = await service.get(cycle.id);
   assert.equal(state.transitions.length, 1);
   assert.equal(state.cycle.version, cycle.version + 1);

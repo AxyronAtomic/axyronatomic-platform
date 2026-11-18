@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   assertProductionPersistence,
+  assertProductionEmailConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
@@ -20,6 +21,9 @@ test("production rejects missing or local database configuration before initiali
     { APP_ENV: "production" },
     { APP_ENV: "production", DB_DRIVER: "sqlite", DATABASE_URL: "file:./data/app.sqlite" },
     { APP_ENV: "production", DATABASE_URL: "file:./data/app.sqlite" },
+    { APP_ENV: "production", DB_DRIVER: "sqlite", DATABASE_URL: "postgresql://db.example/app" },
+    { APP_ENV: "production", DB_DRIVER: "memory", DATABASE_URL: "postgresql://db.example/app" },
+    { NODE_ENV: "production", DATABASE_URL: "file:./data/app.sqlite" },
   ]) {
     assert.throws(() => assertProductionPersistenceConfiguration(env), /production_requires_managed_postgres/);
   }
@@ -28,6 +32,9 @@ test("production rejects missing or local database configuration before initiali
 test("production requires PostgreSQL URL and PostgreSQL runtime", () => {
   const env = { APP_ENV: "production", DATABASE_URL: "postgresql://db.example/app" };
   assert.doesNotThrow(() => assertProductionPersistenceConfiguration(env));
+  assert.doesNotThrow(() => assertProductionPersistenceConfiguration({
+    NODE_ENV: "production", DB_DRIVER: "postgres", DATABASE_URL: "postgresql://db.example/app",
+  }));
   assert.throws(() => assertProductionPersistenceRuntime(env, { mode: "sqlite" }), /production_runtime_must_be_postgres/);
   assert.doesNotThrow(() => assertProductionPersistence(env, { mode: "postgres" }));
 });
@@ -43,13 +50,35 @@ test("production requires strong session and JWT secrets from the provider", asy
   }), /production_secret_is_weak_or_placeholder:JWT_SECRET/);
   const manager = new SecretManager({ get: async (name) => ({ value: `${name.toLowerCase()}-${"x".repeat(40)}`, version: "managed-v1" }) });
   await assert.doesNotReject(() => assertProductionSecrets(env, manager));
+  await assert.rejects(() => assertProductionSecrets({ NODE_ENV: "production" }), /required_secret_missing:SESSION_SECRET/);
 });
 
 test("production rejects wildcard or invalid CORS origin", () => {
   assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "*" }), /production_cors_origin_must_not_be_wildcard/);
   assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "http://insecure.example" }), /production_cors_origin_must_use_https/);
   assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "not-a-url" }), /production_cors_origin_invalid/);
-  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "https://axyronatomic.com" }));
-  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "production" }));
+  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "production", CORS_ORIGIN: "https://axyronatomic.com", TRUST_PROXY_HEADERS: "true" }));
+  assert.doesNotThrow(() => assertProductionSecurityConfiguration({ NODE_ENV: "production", TRUST_PROXY_HEADERS: "true" }));
   assert.doesNotThrow(() => assertProductionSecurityConfiguration({ APP_ENV: "development", CORS_ORIGIN: "*" }));
+  assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production" }), /production_requires_trusted_proxy_headers/);
+  assert.throws(() => assertProductionSecurityConfiguration({ APP_ENV: "production", TRUST_PROXY_HEADERS: "false" }), /production_requires_trusted_proxy_headers/);
+  assert.throws(() => assertProductionSecurityConfiguration({ NODE_ENV: "production" }), /production_requires_trusted_proxy_headers/);
+});
+
+test("production rejects missing, placeholder or insecure email delivery", () => {
+  const valid = {
+    APP_ENV: "production",
+    EMAIL_PROVIDER: "resend",
+    EMAIL_FROM: "noreply@axyronatomic.com",
+    EMAIL_API_KEY: "re_live_configured_value",
+    APP_BASE_URL: "https://axyronatomic.com",
+  };
+  assert.doesNotThrow(() => assertProductionEmailConfiguration(valid));
+  assert.throws(() => assertProductionEmailConfiguration({ APP_ENV: "production" }), /production_email_provider_must_be_resend/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_PROVIDER: "smtp" }), /production_email_provider_must_be_resend/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_API_KEY: "replace-me" }), /production_email_api_key_missing_or_placeholder/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_FROM: "invalid" }), /production_email_from_invalid/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, APP_BASE_URL: "http://axyronatomic.com" }), /production_app_base_url_must_be_https_origin/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, APP_BASE_URL: "https://axyronatomic.com/?next=evil" }), /production_app_base_url_must_be_https_origin/);
+  assert.doesNotThrow(() => assertProductionEmailConfiguration({ APP_ENV: "development" }));
 });

@@ -52,6 +52,27 @@ test("production refuses a shared unknown client identity when trusted proxy hea
   }
 });
 
+test("trusted proxy flag accepts the same truthy values as production configuration", async () => {
+  const previous = process.env.APP_ENV;
+  const previousTrust = process.env.TRUST_PROXY_HEADERS;
+  process.env.APP_ENV = "test";
+  process.env.TRUST_PROXY_HEADERS = "yes";
+  resetLocalRateLimitStateForTests();
+  const app = new Hono();
+  app.get("/identity", rateLimit({ bucket: "rate-limit-truthy-proxy", limit: 10, windowMs: 60_000 }), (c) => c.json({ ok: true }));
+  try {
+    const response = await app.request("/identity", { headers: { "x-forwarded-for": "198.51.100.7" } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-ratelimit-remaining"), "9");
+  } finally {
+    resetLocalRateLimitStateForTests();
+    if (previous === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = previous;
+    if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+    else process.env.TRUST_PROXY_HEADERS = previousTrust;
+  }
+});
+
 test("production fails closed when a shared PostgreSQL limiter is unavailable", async () => {
   const previous = process.env.APP_ENV;
   const previousTrust = process.env.TRUST_PROXY_HEADERS;

@@ -31,6 +31,24 @@ async function consumeContractAuthorization(input: {
   return result;
 }
 
+async function withContractAuthorization<T>(
+  input: Parameters<typeof consumeContractAuthorization>[0],
+  run: () => Promise<T>,
+): Promise<T> {
+  await consumeContractAuthorization(input);
+  try {
+    return await run();
+  } catch (error) {
+    const authorization = new AuthorizationService(await getGovernanceStore());
+    await authorization.releaseConsumed({
+      requestId: input.requestId,
+      actorId: input.actorId,
+      reason: "contract_operation_rolled_back",
+    }).catch(() => {});
+    throw error;
+  }
+}
+
 
 function unavailableResponse(c: any, error: unknown) {
   if (error instanceof AuthorizationError) {
@@ -65,16 +83,15 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
       mode: parsed.data.mode,
       ...(parsed.data.policyProfile ? { policyProfile: parsed.data.policyProfile } : {}),
     };
-    await consumeContractAuthorization({
+    const core = await withContractAuthorization({
       requestId: parsed.data.authorizationRequestId, actorId: String(user.id), nonce: parsed.data.authorizationNonce,
       engine: "atomic_core", action: "set_mode", resource: { type: "aee_core", id: "core" }, payload: authorizationPayload,
-    });
-    const core = await contractBackedCore.setCoreMode(
+    }, () => contractBackedCore.setCoreMode(
       getAeeUnitOfWorkFactory(),
       user.id,
       parsed.data.mode,
       parsed.data.policyProfile,
-    );
+    ));
     return c.json({ ok: true, core });
   } catch (error) {
     return unavailableResponse(c, error);
@@ -98,18 +115,17 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
   try {
     const { authorizationRequestId, authorizationNonce, ...actionData } = parsed.data;
     const actionPayload = actionData.payload ?? {};
-    await consumeContractAuthorization({
+    const result = await withContractAuthorization({
       requestId: authorizationRequestId, actorId: String(user.id), nonce: authorizationNonce,
       engine: actionData.engine, action: actionData.action,
       resource: { type: actionData.engine === "atomic_core" ? "aee_core" : `aee_${actionData.engine}`, id: "core" },
       payload: actionPayload,
-    });
-    const result = await contractBackedCore.coordinateAction(getAeeUnitOfWorkFactory(), {
+    }, () => contractBackedCore.coordinateAction(getAeeUnitOfWorkFactory(), {
       ...actionData,
       payload: actionPayload,
       requestedBy: user.id,
       dryRun: true,
-    });
+    }));
     return c.json(result);
   } catch (error) {
     return unavailableResponse(c, error);
@@ -126,11 +142,11 @@ aeeContracts.get("/summary", async (c) => {
       resource: { type: "aee_core", id: "core" }, nonce, idempotencyKey: randomUUID(),
     });
     if (!request.executionPermitted) throw new AuthorizationError("permission_denied");
-    await consumeContractAuthorization({
+    const summary = await withContractAuthorization({
       requestId: request.requestId, actorId: String(user.id), nonce: randomUUID(),
       engine: "atomic_core", action: "summary", resource: { type: "aee_core", id: "core" },
-    });
-    return c.json(await contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
+    }, () => contractBackedCore.getSummary(getAeeUnitOfWorkFactory()));
+    return c.json(summary);
   } catch (error) {
     return unavailableResponse(c, error);
   }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createMiddleware } from "hono/factory";
 import { state } from "../lib/state.ts";
+import { isProductionEnvironment, isTruthyFlag } from "../lib/env.ts";
 
 type RateLimitOptions = {
   bucket: string;
@@ -18,7 +19,7 @@ export function fixedWindow(nowMs: number, windowMs: number) {
 export function trustedClientAddress(c: any): string | null {
   // Forwarded headers are attacker-controlled unless the edge proxy is
   // configured to strip incoming copies and set the canonical client address.
-  if (process.env.TRUST_PROXY_HEADERS !== "true") return null;
+  if (!isTruthyFlag(process.env.TRUST_PROXY_HEADERS)) return null;
   const forwarded = c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
   if (!forwarded || forwarded.length > 128 || /[\\r\\n]/.test(forwarded)) return null;
@@ -83,7 +84,7 @@ export function rateLimit(options: RateLimitOptions) {
       // Never collapse every production client into one shared unknown bucket.
       // Configure a trusted edge proxy that strips client-supplied forwarding
       // headers and sets the canonical client address before enabling this.
-      if (process.env.APP_ENV === "production") {
+      if (isProductionEnvironment()) {
         const rid = c.res.headers.get("x-request-id") || undefined;
         return c.json({ ok: false, error: "rate_limit_client_identity_unavailable", ...(rid ? { requestId: rid } : {}) }, 503, { "retry-after": "30" });
       }
@@ -94,7 +95,7 @@ export function rateLimit(options: RateLimitOptions) {
     try {
       if (state.mode === "postgres") {
         count = await consumeDistributed(key, now, options.windowMs);
-      } else if (process.env.APP_ENV !== "production") {
+      } else if (!isProductionEnvironment()) {
         // Local-only fallback. It is deliberately unavailable in production.
         count = consumeLocal(key, now, options.windowMs);
       } else {
@@ -104,7 +105,7 @@ export function rateLimit(options: RateLimitOptions) {
     } catch {
       // Fail closed in production: a broken shared limiter must not silently
       // degrade to per-process protection.
-      if (process.env.APP_ENV === "production") {
+      if (isProductionEnvironment()) {
         const rid = c.res.headers.get("x-request-id") || undefined;
         return c.json({ ok: false, error: "rate_limit_store_unavailable", ...(rid ? { requestId: rid } : {}) }, 503, { "retry-after": "30" });
       }

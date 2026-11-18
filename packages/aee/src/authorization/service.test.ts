@@ -174,6 +174,70 @@ test("transaction-scoped consume uses the caller transaction without opening ano
   assert.equal(nestedTransactions, 0);
 });
 
+test("releaseConsumed compensates a rolled-back operation without resurrecting the replay nonce", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const input = {
+    actorId: admin,
+    engine: "research" as const,
+    action: "inspect_sources",
+    resource: { type: "aee_research", id: "release-resource-1" },
+    payload: { rollback: true },
+    nonce: "release-request-nonce-1",
+    idempotencyKey: "release-request-idem-1",
+  };
+  const request = await service.authorize(input);
+  const consumed = await service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "release-consume-1",
+    engine: input.engine, action: input.action, resource: input.resource, payload: input.payload,
+  });
+  assert.equal(consumed.consumed, true);
+
+  const released = await service.releaseConsumed({
+    requestId: request.requestId, actorId: admin, reason: "protected operation rolled back",
+  });
+  assert.equal(released.released, true);
+  const afterRelease = await harness.store.transaction((tx) => tx.getAuthorizationRequest(request.requestId));
+  assert.equal(afterRelease?.status, "approved");
+
+  await assert.rejects(service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "release-consume-1",
+    engine: input.engine, action: input.action, resource: input.resource, payload: input.payload,
+  }), (error: unknown) => error instanceof AuthorizationError && error.code === "nonce_replayed");
+
+  const retried = await service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "release-consume-2",
+    engine: input.engine, action: input.action, resource: input.resource, payload: input.payload,
+  });
+  assert.equal(retried.consumed, true);
+});
+
+test("releaseConsumed is bounded, actor-bound and only applies to consumed requests", async () => {
+  const { harness, service } = setup();
+  const admin = harness.addUser(undefined, "admin");
+  const other = harness.addUser(undefined, "admin");
+  const request = await service.authorize(readInput(admin, "release-window-request"));
+  const notConsumed = await service.releaseConsumed({
+    requestId: request.requestId, actorId: admin, reason: "not consumed yet",
+  });
+  assert.equal(notConsumed.released, false);
+  assert.equal(notConsumed.reason, "not_consumed");
+  await service.consumeForAction({
+    requestId: request.requestId, actorId: admin, nonce: "release-window-consume",
+    engine: "research", action: "inspect_sources",
+    resource: { type: "aee_research", id: "research-1" },
+  });
+  await assert.rejects(service.releaseConsumed({
+    requestId: request.requestId, actorId: other, reason: "wrong actor",
+  }), (error: unknown) => error instanceof AuthorizationError && error.code === "permission_denied");
+  harness.advance(61_000);
+  const expired = await service.releaseConsumed({
+    requestId: request.requestId, actorId: admin, reason: "too late to compensate",
+  });
+  assert.equal(expired.released, false);
+  assert.equal(expired.reason, "release_window_expired");
+});
+
 test("consumed authorization replay is opt-in and remains bound to the exact request scope", async () => {
   const { harness, service } = setup();
   const admin = harness.addUser(undefined, "admin");

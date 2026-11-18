@@ -1,16 +1,21 @@
 import type { DbRuntime } from "@axyron/db";
 import { EnvironmentSecretProvider, SecretManager } from "./secrets.ts";
+import { isProductionEnvironment, isTruthyFlag } from "./env.ts";
 
 /**
  * Reject an unsafe production configuration before initDbRuntime can create
  * a local SQLite file. Keep SQLite available for development and tests.
  */
 export function assertProductionPersistenceConfiguration(env: Record<string, string | undefined>) {
-  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
-  const driver = String(env.DB_DRIVER || "").toLowerCase();
+  if (!isProductionEnvironment(env)) return;
+  const driver = String(env.DB_DRIVER || "").trim().toLowerCase();
   const databaseUrl = String(env.DATABASE_URL || "");
-  const postgresSelected = driver === "postgres" || driver === "postgresql" || /^postgres(ql)?:\/\//i.test(databaseUrl);
-  if (!postgresSelected || !/^postgres(ql)?:\/\//i.test(databaseUrl)) {
+  // An explicit non-PostgreSQL driver must never be rescued by a PostgreSQL URL;
+  // resolveDbMode gives the explicit driver precedence and would create SQLite.
+  if (driver && driver !== "postgres" && driver !== "postgresql") {
+    throw new Error("production_requires_managed_postgres_no_sqlite_or_local_filesystem_fallback");
+  }
+  if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) {
     throw new Error("production_requires_managed_postgres_no_sqlite_or_local_filesystem_fallback");
   }
 }
@@ -20,7 +25,7 @@ export async function assertProductionSecrets(
   env: Record<string, string | undefined>,
   manager = new SecretManager(new EnvironmentSecretProvider(env)),
 ) {
-  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
+  if (!isProductionEnvironment(env)) return;
   for (const name of ["SESSION_SECRET", "JWT_SECRET"]) {
     const secret = await manager.require(name);
     if (secret.value.length < 32 || /^(replace|changeme|password|secret)/i.test(secret.value)) {
@@ -31,7 +36,7 @@ export async function assertProductionSecrets(
 
 /** Reject insecure production CORS/origin configuration. */
 export function assertProductionSecurityConfiguration(env: Record<string, string | undefined>) {
-  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
+  if (!isProductionEnvironment(env)) return;
   const cors = String(env.CORS_ORIGIN || "").trim();
   if (cors === "*") throw new Error("production_cors_origin_must_not_be_wildcard");
   // If explicitly set, require an https origin (localhost allowed only for controlled internal cases).
@@ -46,15 +51,41 @@ export function assertProductionSecurityConfiguration(env: Record<string, string
       throw new Error("production_cors_origin_must_use_https");
     }
   }
-  if (env.TRUST_PROXY_HEADERS === "true" && env.APP_ENV === "production") {
-    // Not a hard failure here, but require explicit awareness; deployment must ensure
-    // the proxy strips client-supplied forwarding headers. Documented in ops.
+  if (!isTruthyFlag(env.TRUST_PROXY_HEADERS)) {
+    throw new Error("production_requires_trusted_proxy_headers");
+  }
+}
+
+/** Production auth email delivery cannot be silently disabled or half-configured. */
+export function assertProductionEmailConfiguration(env: Record<string, string | undefined>) {
+  if (!isProductionEnvironment(env)) return;
+  const provider = String(env.EMAIL_PROVIDER ?? "").trim().toLowerCase();
+  if (provider !== "resend") {
+    throw new Error("production_email_provider_must_be_resend");
+  }
+  const from = String(env.EMAIL_FROM ?? "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) {
+    throw new Error("production_email_from_invalid");
+  }
+  const apiKey = String(env.EMAIL_API_KEY ?? "").trim();
+  if (!apiKey || /^(replace|changeme|<)/i.test(apiKey)) {
+    throw new Error("production_email_api_key_missing_or_placeholder");
+  }
+  const base = String(env.APP_BASE_URL ?? "").trim();
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new Error("production_app_base_url_invalid");
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new Error("production_app_base_url_must_be_https_origin");
   }
 }
 
 /** Verify the initialized runtime matches the already-validated production configuration. */
 export function assertProductionPersistenceRuntime(env: Record<string, string | undefined>, runtime: Pick<DbRuntime, "mode">) {
-  if (String(env.APP_ENV || "").toLowerCase() !== "production") return;
+  if (!isProductionEnvironment(env)) return;
   if (runtime.mode !== "postgres") {
     throw new Error("production_runtime_must_be_postgres");
   }

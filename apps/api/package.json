@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/node-server.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test --import tsx --import ./src/test-env.mjs src/*.test.ts",
+    "test": "node --test --import tsx --import ./src/test-env.mjs src/*.test.ts src/**/*.test.ts",
     "build": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

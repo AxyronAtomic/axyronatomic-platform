@@ -1,6 +1,6 @@
 # AVANCE — AXYRON ATOMIC AEE (Consolidación, Integridad y Operación)
 
-**Fecha:** 2026-11-16  
+**Fecha:** 2026-11-18
 **Rama/base:** `master` @ `38ce55c` (worktree con muchos cambios no commiteados/preexistentes y de iteraciones previas en API, packages, docs/ops, infra, training; no revertidos ni atribuidos a esta iteración).  
 **Alcance:** motor central AEE (plataforma/orquestación/gobernanza/persistencia). **Excluido:** modelo fundacional, arquitectura del modelo y entrenamiento.  
 **Restricciones respetadas:** sin despliegue, sin reinicios, sin cambios en infraestructura/DNS/TLS/DB/contenedores reales, sin contratación de GPU, sin ejecución de entrenamiento. Sin credenciales/URLs inventadas. Sin auto-habilitación de workers ni operaciones privilegiadas sin autorización.
@@ -15,11 +15,11 @@
 |---|---|---:|---|
 | 1. Atomicidad transaccional | Parcial (avance P1 en mutaciones gobernadas clave) | 40% | Parcial (transición worker, submit/mensajes/interrupts atómicos auth+mutación; suite parcial) |
 | 2. Journal y auditoría | Parcial | 30% | Parcial (journal/decisiones/hashes; sin hash-chain fuerte) |
-| 3. PostgreSQL real | Preparado, no revalidado en esta iteración | 40% (preparado) | **No en esta iteración** (sin `TEST_DATABASE_URL` activo ahora) |
+| 3. PostgreSQL real | Preparado y revalidado localmente en esta iteración (aislado) | 40% (preparado) | **Sí** (global 468/468; integración PG 185/185; sin staging/gestionado) |
 | 4. Runtime distribuido | Preparado, evidencia local parcial | 35% | **Parcial** (2 procesos SQLite previo); **No** en PG/multi-host/30 workers |
 | 5. Operación supervisada | Parcial | 35% | Parcial (health/métricas/supervisión/control gobernado) |
 
-**Avance global real estimado: ~36%** (núcleo/coordinación y nuevas mutaciones gobernadas atómicas en rutas críticas probados localmente; atomicidad end-to-end de ejecución/cola, mensajería durable, journal hash-chain, validación PostgreSQL real actual y distribución multi-host/30 workers siguen pendientes).
+**Avance global real estimado: ~36%** (núcleo/coordinación y nuevas mutaciones gobernadas atómicas en rutas críticas probados localmente; atomicidad end-to-end de ejecución/cola, mensajería durable, journal hash-chain, PostgreSQL gestionado/staging y distribución multi-host/30 workers siguen pendientes).
 
 ### Bloque 1 — Atomicidad transaccional (prioridad máxima)
 - **Previo (validado antes):** transición administrativa de worker unificada consume autorización + mutación en la misma transacción con rollback conjunto (PG mismo cliente/tx; SQLite tx governance reutilizable) en `POST /api/aee/orchestration/workers/:workerId/transition`.
@@ -28,6 +28,8 @@
   - Store SQLite de orquestación reutiliza transacción activa (`sqlite.inTransaction ? work() : sqlite.transaction(work).immediate()`) para composición (`packages/db/src/aee/sqlite/orchestration-store.ts`).
   - `withAuthorizedMutation` en API: consume `AuthorizationService.consumeForActionInTransaction` y ejecuta mutación de dominio en la **misma transacción física** (PG: `client` + `createPostgresGovernanceTransaction(client)` + `createPostgresAeeOrchestrationOps(client)`; SQLite: `governanceStore.transaction(...)` + stores SQLite) con rollback conjunto (`apps/api/src/routes/aee-orchestration.ts`).
   - Aplicado a: `POST /objectives` (submit), `POST /objectives/:id/messages` (envío), `POST /objectives/:id/pause|resume|cancel` (interrupciones). `getOrchestrator` read-path y rutas `run/cycles/supervise/worker-transition`/listados conservan su flujo existente.
+  - Hardening auth 2026-11-18: bcrypt de registro/reset/login pasa a API async (no bloquea el event loop); el umbral de intentos de login se evalúa por `email + IP` y su lock asesor usa esa misma clave, por lo que un atacante desde otra IP no puede bloquear el acceso legítimo. El límite global por IP sigue siendo el control primario de fuerza bruta.
+- **Iteración 2026-11-18:** contratos core (`core/state`, `core/actions`, `summary`) consumen autorización y, si la mutación protegida falla, la liberan mediante `releaseConsumed` (CAS con ventana temporal); preflight de `run`/`cycles/run` rechaza objetivos terminales/inexistentes antes de consumir; `CycleService.advance` detecta conflicto de versión capturada al inicio. Sigue siendo compensación, no atomicidad física única en SQLite.
 - **Falta:** atomicidad compuesta para `run/tick`, `cycles/run`, `supervise` y paths de ejecución/cola/receipts/outbox (patrón intención/recibo idempotente por paso gobernado; `run` largo no viable en una tx única); eliminar ventanas consumo↔mutación restantes; pruebas de fallo/rollback inyectado por operación demostrando “todo o nada” y ausencia de divergencia autorización↔estado↔journal↔outbox en PG y SQLite.
 
 ### Bloque 2 — Journal y auditoría
@@ -35,9 +37,9 @@
 - **Falta (para 100% del área/gates G6,G8,G18):** hash-chain verificable (prev/hash/secuencia) para eventos/decisiones, inmutabilidad reforzada (esquema/guards append-only), identificación/secuencia unificada, reconciliación completa, evidencia independiente verificable de resultados y auditoría integral encadenada de operaciones administrativas/autónomas.
 
 ### Bloque 3 — PostgreSQL real
-- **Preparado:** migraciones `0019`/`0020`, stores/cola/orquestación PG (claims, leases/fencing, requeue/recovery), integración `packages/db/src/aee/postgres-orchestration.integration.test.ts`.
-- **Estado:** **no revalidado en esta iteración** (no se configuró `TEST_DATABASE_URL`/entorno aislado). Sesión previa documentada: suite completa `457/457` con `TEST_DATABASE_URL='postgres://axyron_test:axyron_test@127.0.0.1:5432/axyron_test'` y DB tests incluyendo integración PG.
-- **Falta (G4):** ejecutar en BD PostgreSQL de pruebas aislada (no producción): migraciones, persistencia objetivos/tareas/mensajes/eventos/decisiones, concurrencia, claims, leases/fencing, recuperación tras interrupciones, idempotencia y ausencia de duplicados; evidencia reproducible y paridad SQLite/PG.
+- **Preparado:** migraciones `0019`/`0020`/`0021`, stores/cola/orquestación PG (claims, leases/fencing, requeue/recovery), integración `packages/db/src/aee/postgres-orchestration.integration.test.ts`.
+- **Estado (2026-11-18):** revalidado localmente con PostgreSQL aislado (no producción). Suite global con `TEST_DATABASE_URL`: **468/468 PASS, 0 SKIP**. Script por archivo `scripts/run-postgres-integration-tests.mjs --only=all`: **185/185 PASS** (db+api). Se creó un rol/DB temporal y se eliminó al terminar.
+- **Falta (G4):** PostgreSQL gestionado/staging autorizado, backup/restore verificable, failover/recuperación operativa, migraciones sobre datos existentes y paridad multi-instancia real. La validación local no equivale a G4 en producción.
 
 ### Bloque 4 — Runtime distribuido
 - **Evidencia local previa:** `multiprocess.test.ts` 1/1 PASS (2 procesos Node, SQLite/WAL, coordinación fenced, sin duplicados).
@@ -52,14 +54,19 @@
 
 ## 2. Pruebas ejecutadas
 
-### Esta iteración (2026-11-16, sesión actual)
+### Esta iteración (2026-11-18, sesión actual)
 | Prueba / comando | Resultado | Notas |
 |---|---|---|
-| `npm run typecheck -w @axyron/db` | **PASS** | Incluye cambios en stores PG/SQLite de orquestación y exports. |
-| `npm run typecheck -w @axyron/api` | **PASS** | Tras adaptar `withAuthorizedMutation` y rutas. |
-| `npm run typecheck -w @axyron/aee` | **PASS** | Sin cambios funcionales; verificación de no regresión. |
-| `npm test -w @axyron/aee` | **169/169 PASS** | Núcleo/orquestación/workers/gobernanza (suite completa del paquete). |
-| `npm test -w @axyron/api` | **73 PASS, 2 SKIP, 0 FAIL** | Suite completa del paquete en estado actual del worktree. |
+| `npm run typecheck` (global, 10 workspaces) | **PASS** | `api`, `web`, `aee`, `aee-contracts`, `atomic-layers`, `db`, `gpu-bridge`, `gpu-orchestrator`, `payments`, `shared`. |
+| `npm test` (global, 10 workspaces, sin PG) | **463 tests: 433 PASS, 30 SKIP, 0 FAIL** (exit 0) | `api` 83/2 skip; `web` 1; `aee` 172; `aee-contracts` 22; `atomic-layers` 10; `db` 74/27 skip; `gpu-bridge` 53/1 skip; `gpu-orchestrator` 10; `payments` 9; `shared` 1. |
+| `TEST_DATABASE_URL=<PG aislado> npm test` (global) | **468 tests: 468 PASS, 0 SKIP, 0 FAIL** (exit 0) | `api` 83; `web` 1; `aee` 172; `aee-contracts` 22; `atomic-layers` 10; `db` 106; `gpu-bridge` 54; `gpu-orchestrator` 10; `payments` 9; `shared` 1. Rol/DB temporales eliminados. |
+| `scripts/run-postgres-integration-tests.mjs --only=all` (PG aislado) | **185/185 PASS** (exit 0) | DB+API por archivo, DB temporal por test, sin skip; migraciones/ledger/colas/recovery/rate-limit PG. |
+| `npm run build` (global) | **PASS** (exit 0) | `@axyron/api` typecheck/build y `@axyron/web` Vite build. |
+| `npm test -w @axyron/aee` | **172/172 PASS** | Incluye compensación de autorización, preflight de ciclo y concurrencia por versión. |
+| `npm test -w @axyron/api` | **81 PASS, 2 SKIP, 0 FAIL** sin PG; **83/83 PASS** con PG | Incluye rollback compensado de contratos core, cancelación idempotente y rate-limit de login por IP. |
+| `npm test -w @axyron/db` | **74 PASS, 27 SKIP, 0 FAIL** sin PG; **106/106 PASS** con PG | Incluye idempotencia de ledger, migración `0021` e integración PG. |
+| `npm run typecheck -w @axyron/db` | **PASS** | Incluye `sameOptional` en ledger. |
+| `npm run typecheck -w @axyron/aee` | **PASS** | Incluye el ajuste de concurrencia por versión en `CycleService`. |
 
 ### Evidencia previa relevante (misma fase, 2026-11-16)
 | Prueba / comando | Resultado | Notas |
@@ -72,13 +79,38 @@
 | `node --test --import tsx apps/api/src/aee-worker-maintenance.test.ts` | **4/4 PASS** | Mantenimiento/registro catálogo. |
 | `node --test --import tsx packages/db/src/db.test.ts` | **18/18 PASS** | Persistencia/migraciones/colas/recuperación. |
 
-**No ejecutadas:** revalidación global 457/457 en esta sesión, suite PG real aislada ahora, validación distribuida multi-host/PG, E2E/staging/producción, drills backup/restore reales, pruebas de seguridad externas, despliegues/reinicios.
+**No ejecutadas:** PostgreSQL gestionado/staging, validación distribuida multi-host, E2E/staging/producción, drills backup/restore reales, pruebas de seguridad externas, despliegues/reinicios, carga/fault-injection.
 
 ---
 
 ## 3. Archivos principales
 
-### Modificados en esta iteración (P1 atomicidad)
+### Modificados en esta iteración (2026-11-18: contratos, compensación, ledger, ciclo, arranque productivo)
+- `apps/api/src/lib/env.ts` — detección unificada `APP_ENV`/`NODE_ENV` para producción y test.
+- `apps/api/src/lib/production-config.ts` — falla en arranque si `NODE_ENV=production`/`APP_ENV=production` con SQLite, driver explícito no PG, sin `TRUST_PROXY_HEADERS=true` o sin email Resend/`APP_BASE_URL` HTTPS válidos.
+- `apps/api/src/node-server.ts` — valida email de producción antes de inicializar DB/servir.
+- `apps/api/src/app.ts`, `apps/api/src/middleware/rate-limit.ts`, `apps/api/src/routes/auth.ts`, `apps/api/src/lib/gpu.ts` — usan la detección de producción unificada; evitan tokens dev/adapter de test si `NODE_ENV=production`.
+- `apps/api/src/lib/production-config.test.ts` — cobertura de `NODE_ENV=production`, driver explícito SQLite, proxy de confianza y email inseguro/incompleto.
+- `apps/api/src/lib/auth.ts` — variantes async de bcrypt para no bloquear el event loop.
+- `apps/api/src/routes/auth.ts` — registro/reset/login con bcrypt async; lockout de login por `email + IP` en lugar de solo email.
+- `apps/api/src/app.test.ts` — test de que 10 fallos desde una IP no bloquean el login correcto desde otra.
+- `OWNER_ACTION_REQUIRED.md` — corrige `TRUST_PROXY` a `TRUST_PROXY_HEADERS=true`.
+- `docs/OWNER_ACTION_REQUIRED.md`, `docs/AUDIT_EVIDENCE.md` — alinean proxy confiable, email obligatorio en producción y login con email verificado.
+- `apps/api/src/routes/aee-contracts.ts` — `withContractAuthorization` envuelve `core/state`, `core/actions` y `summary`; libera la autorización consumida (`releaseConsumed`) si la mutación protegida falla.
+- `apps/api/src/aee-contracts.test.ts` — prueba de rollback compensado de autorización; resource id alineado con la ruta (`core`).
+- `packages/aee/src/authorization/service.ts` — `releaseConsumed` (CAS `consumed → approved`, ventana temporal, validación de actor/nonce).
+- `packages/aee/src/authorization/service.test.ts` — cobertura de compensación y límites de ventana.
+- `packages/aee-contracts/src/governance.ts` — contrato `releaseConsumedAuthorizationRequest`.
+- `packages/db/src/governance/sql-store.ts` — implementación SQLite/PG de liberación de autorización consumida.
+- `apps/api/src/routes/aee-orchestration.ts` — preflight (`objective_terminal`, `objective_not_found`) e `installWorkerCatalog` antes del consumo en `run`/`cycles/run`.
+- `packages/aee/src/cycle/service.ts` — concurrencia optimista por versión capturada al inicio de `advance`; evita dos transiciones sobre la misma versión.
+- `packages/aee/src/cycle/service.test.ts` — tests de ciclo alineados con autorización en `create`; conteo de consumo transaccional real.
+- `packages/db/src/ledger.ts` — idempotencia normaliza `refType`/`refId` nulos vs. ausentes (`sameOptional`).
+- `packages/db/src/db.test.ts` — migración `0021_login_attempts_rate_limit_idx` y longitud dinámica de migraciones.
+- `apps/api/src/inference-jobs-transactional.test.ts` — cancelación SQLite confirma estado terminal del proveedor antes de liberar.
+- `apps/api/src/routes/billing.ts` — corrección de typo `qvaPayAuthFromEnv` → `qvapayAuthFromEnv`.
+
+### Modificados en la iteración previa (P1 atomicidad)
 - `apps/api/src/routes/aee-orchestration.ts` — `withAuthorizedMutation` (consume+mutación en misma tx PG/SQLite) aplicado a submit de objetivos, envío de mensajes worker y pause/resume/cancel; imports/ops tx-aware.
 - `packages/db/src/aee/postgres/orchestration-store.ts` — `createPostgresAeeOrchestrationOps` (ops sobre `Pool`/`PoolClient`) y `createObjectiveBundleOn`; `createPostgresAeeOrchestrationStore` usa tx propia sobre pool.
 - `packages/db/src/aee/sqlite/orchestration-store.ts` — `tx` reutiliza transacción activa (`inTransaction`) para composición atómica.
@@ -107,7 +139,7 @@
 |---|---|
 | **Atomicidad e integridad** (G4, G5, G8) | Patrón intención/recibo idempotente y atomicidad por paso para `run/tick`, `cycles/run`, `supervise`, dispatch/cola/receipts/outbox; cubrir todos los caminos (objetivo/tarea/evento/decisión/outbox/mensajería/mantenimiento) en PG y SQLite; pruebas de fallo/rollback inyectado demostrando todo-o-nada y no divergencia auth↔estado↔journal↔outbox. |
 | **Journal y auditoría** (G6, G8, G18) | Hash-chain verificable (prev/hash/secuencia) eventos/decisiones, append-only/inmutabilidad reforzada, secuencia unificada, reconciliación completa, evidencia independiente verificable de resultados y auditoría integral encadenada. |
-| **PostgreSQL real y datos** (G4) | Ejecución con BD aislada: migraciones 0019/0020, persistencia completa, concurrencia/claims/leases/fencing, recuperación tras interrupciones, idempotencia sin duplicados, paridad SQLite/PG y drills backup/restore donde aplique. |
+| **PostgreSQL real y datos** (G4) | La BD aislada ya pasó migraciones, concurrencia/claims/leases/fencing, recuperación e idempotencia local (468/468; 185/185). Falta PostgreSQL gestionado/staging, migración de datos existentes, backup/restore verificado, failover y paridad multi-instancia real. |
 | **Runtime distribuido y resiliencia** (G8, G18) | Procesos independientes contra PG real y multi-host autorizado; despacho continuo 30 workers, expiración/reasignación segura, anti-workers obsoletos, persistencia tras reinicios; coordinación segura demostrada de 30 workers (no afirmar sin evidencia). |
 | **Operación supervisada** (G7, G8, G18, G20) | Supervisión continua, health/metrics/logs estructurados+alertas, recuperación cerrada end-to-end, promoción gobernada, observabilidad centralizada, SLO/runbooks validados. |
 | **Mensajería durable (P2, soporte G8/G18)** | Tabla dedicada de mensajes/ACK/reintentos/idempotencia persistente ilimitada/orden/obsolescencia/retención segura (hoy: eventos en journal, idempotencia limitada). |
@@ -122,7 +154,7 @@
 
 | Bloqueo / autorización | Impacto | Desbloqueo requerido |
 |---|---|---|
-| PostgreSQL de pruebas aislado no disponible en esta sesión (`TEST_DATABASE_URL`/`AXYRON_TEST_DATABASE_URL`) | No revalidación de Bloque 3 ni paridad/concurrencia/recuperación real en PG | Provisión/credenciales de BD aislada autorizada (no producción) |
+| PostgreSQL gestionado/staging autorizado no disponible | G4 no puede cerrarse con backup/restore, failover y datos existentes; la validación local aislada no lo sustituye | Provisión/credenciales de staging o PG gestionado autorizado (no producción) |
 | Sin entorno multi-host/procesos distribuidos contra PG real | Bloque 4/P3 no cerrables; no afirmar 30 workers distribuidos | Infra/hosts autorizados y ejecución supervisada |
 | Autorización para despliegue/reinicio/cambios de infra real | Staging/prod, drills reales, hardening perimetral efectivo no ejecutables | Aprobación explícita y acceso controlado |
 | Secretos/credenciales e integraciones (QvaPay, email, storage, inferencia) y docs oficiales | G5/G15/G16/G20 no cerrables end-to-end | Accesos/entornos autorizados y contratos validados |
@@ -134,7 +166,8 @@
 ## 6. Commits y acciones operativas
 
 - **Commits realizados:** 0.
-- **Cambios:** no commiteados (esta iteración: P1 atómico en rutas/store/exports; ver sección 3).
+- **Cambios:** no commiteados (iteración actual: compensación de autorización en contratos, preflight de orquestación, concurrencia de ciclo, idempotencia de ledger, hardening de arranque productivo y auth, y ajustes de tests; ver sección 3).
+- **Verificación local:** `npm run typecheck` PASS; `npm run build` PASS; `npm test` 463 tests, 433 PASS, 30 SKIP, 0 FAIL (sin PG); `TEST_DATABASE_URL=<PG aislado> npm test` 468/468 PASS; integración PG por archivo 185/185 PASS. Sin skips con PG.
 - **No realizado:** despliegue, reinicio de servicios, modificación de infraestructura/DNS/TLS/BD/contenedores reales, contratación de GPU, ejecución de entrenamiento.
 
 ---

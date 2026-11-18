@@ -4,12 +4,13 @@ import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
-import { hashPassword, hashToken, makeToken, verifyPassword } from "../lib/auth.ts";
+import { hashPassword, hashPasswordAsync, hashToken, makeToken, verifyPasswordAsync } from "../lib/auth.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { trustedClientAddress } from "../middleware/rate-limit.ts";
 import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
+import { isProductionEnvironment } from "../lib/env.ts";
 
 export const auth = new Hono<Authed>();
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
@@ -17,6 +18,7 @@ const passwordSchema = z.string().min(8).max(200);
 // Equalize password-hash work for unknown accounts to reduce login enumeration timing.
 const DUMMY_PASSWORD_HASH = hashPassword(randomBytes(32).toString("hex"));
 export function shouldExposeDevAuthTokens(env: Record<string, string | undefined> = process.env) {
+  if (isProductionEnvironment(env)) return false;
   return (env.APP_ENV === "development" || env.APP_ENV === "test") && env.EXPOSE_DEV_AUTH_TOKENS === "true";
 }
 const exposeDevTokens = shouldExposeDevAuthTokens();
@@ -44,9 +46,10 @@ auth.post("/register", async (c) => {
     const ex = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [email]);
     if (ex.rowCount) return c.json({ ok: false, error: "email_exists" }, 409);
     const token = makeToken();
+    const passwordHash = await hashPasswordAsync(parsed.data.password);
     try {
       await tx(async (cx) => {
-        await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, hashPassword(parsed.data.password), now]);
+        await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, passwordHash, now]);
         await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
         await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
       });
@@ -63,8 +66,9 @@ auth.post("/register", async (c) => {
   }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
   const token = makeToken();
+  const passwordHash = await hashPasswordAsync(parsed.data.password);
   state.sqlite.transaction(() => {
-    state.db.insert(users).values({ id, email, passwordHash: hashPassword(parsed.data.password), role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+    state.db.insert(users).values({ id, email, passwordHash, role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
     state.db.insert(authTokens).values({ id: randomUUID(), userId: id, kind: "email_verify", tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 3600_000), createdAt: now }).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   }).immediate();
@@ -189,12 +193,13 @@ auth.post("/password-reset/confirm", async (c) => {
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
   const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const passwordHash = await hashPasswordAsync(parsed.data.password);
   if (isPg()) {
     const ok = await tx(async (cx) => {
       const now = new Date();
       const rec = (await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind='password_reset' AND expires_at>$1 AND used_at IS NULL RETURNING *`, [now, hashToken(parsed.data.token)])).rows[0];
       if (!rec) return null;
-      const updated = await cx.query(`UPDATE users SET password_hash=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [hashPassword(parsed.data.password), now, rec.user_id]);
+      const updated = await cx.query(`UPDATE users SET password_hash=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [passwordHash, now, rec.user_id]);
       if (updated.rowCount !== 1) throw new Error("auth_token_user_missing");
       await cx.query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, rec.user_id]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_completed','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
@@ -209,7 +214,7 @@ auth.post("/password-reset/confirm", async (c) => {
     if (!rec) return false;
     const consumed = state.db.update(authTokens).set({ usedAt: now }).where(and(eq(authTokens.id, rec.id), isNull(authTokens.usedAt))).run();
     if (Number((consumed as any)?.changes ?? 0) !== 1) return false;
-    const updated = state.db.update(users).set({ passwordHash: hashPassword(parsed.data.password), updatedAt: now }).where(eq(users.id, rec.userId)).run();
+    const updated = state.db.update(users).set({ passwordHash, updatedAt: now }).where(eq(users.id, rec.userId)).run();
     if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
     state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
@@ -231,20 +236,21 @@ auth.post("/login", async (c) => {
   const user: any = isPg()
     ? (await pg().query("SELECT * FROM users WHERE email=$1 LIMIT 1", [email])).rows[0]
     : state.db.select().from(users).where(eq(users.email, email)).get();
-  const passwordMatches = verifyPassword(parsed.data.password, user?.password_hash ?? user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const passwordMatches = await verifyPasswordAsync(parsed.data.password, user?.password_hash ?? user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   const credentialsOk = !!user && passwordMatches && user.status === "active";
   const authenticated = credentialsOk && !!(user.email_verified_at ?? user.emailVerifiedAt);
   const token = authenticated ? makeToken() : null;
   const sessionId = authenticated ? randomUUID() : null;
 
-  // Serialize attempts per normalized account so parallel requests cannot all
-  // pass the failure threshold before any of them records its attempt.
+  // Serialize attempts per normalized account and client address. A
+  // distributed attacker must not be able to lock a legitimate account out.
+  // The endpoint's IP rate limit remains the primary brute-force control.
   const outcome = isPg()
     ? await tx(async (cx) => {
-        await cx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`login:${email}`]);
+        await cx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`login:${email}:${ip}`]);
         const fails = await cx.query(
-          "SELECT id FROM login_attempts WHERE email=$1 AND ok=false AND created_at >= $2 LIMIT 10",
-          [email, since],
+          "SELECT id FROM login_attempts WHERE email=$1 AND ip=$2 AND ok=false AND created_at >= $3 LIMIT 10",
+          [email, ip, since],
         );
         if ((fails.rowCount ?? 0) >= 10) return { rateLimited: true };
         await cx.query(
@@ -260,7 +266,7 @@ auth.post("/login", async (c) => {
       })
     : state.sqlite.transaction(() => {
         const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts)
-          .where(and(eq(loginAttempts.email, email), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since)))
+          .where(and(eq(loginAttempts.email, email), eq(loginAttempts.ip, ip), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since)))
           .limit(10).all();
         if (fails.length >= 10) return { rateLimited: true };
         state.db.insert(loginAttempts).values({

@@ -112,7 +112,7 @@ async function main() {
     }
   }
   if (only === "all" || only === "api") {
-    for (const file of collect("apps/api/src")) {
+    for (const file of collect("apps/api/src", true)) {
       targets.push({ workspace: "api", file, args: ["--test", "--import", "tsx", "--import", "./apps/api/src/test-env.mjs", path.relative(repoRoot, file)] });
     }
   }

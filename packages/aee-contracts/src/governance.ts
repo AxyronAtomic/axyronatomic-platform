@@ -254,6 +254,7 @@ export interface GovernanceTransaction {
       "status" | "decision" | "reason" | "approvalsReceived" | "decidedAt" | "consumedAt">>,
   ): Promise<void>;
   consumeAuthorizationRequest(id: string, at: Date): Promise<boolean>;
+  releaseConsumedAuthorizationRequest(id: string): Promise<boolean>;
 
   insertApproval(record: AuthorizationApprovalRecord): Promise<void>;
   getApproval(requestId: string, approverId: string): Promise<AuthorizationApprovalRecord | null>;

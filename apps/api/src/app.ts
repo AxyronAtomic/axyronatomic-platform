@@ -18,6 +18,7 @@ import { aeeOrchestration } from "./routes/aee-orchestration.ts";
 import { rateLimit } from "./middleware/rate-limit.ts";
 import { requestLog } from "./middleware/request-log.ts";
 import { bodyLimit } from "./middleware/body-limit.ts";
+import { isProductionEnvironment } from "./lib/env.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -48,7 +49,7 @@ app.onError((err, c) => {
   }));
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
 });
-const corsOrigin = process.env.CORS_ORIGIN || (process.env.APP_ENV === "production" ? "https://axyronatomic.com" : "*");
+const corsOrigin = process.env.CORS_ORIGIN || (isProductionEnvironment() ? "https://axyronatomic.com" : "*");
 app.use("/api/*", cors({
   origin: corsOrigin,
   allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],

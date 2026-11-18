@@ -230,10 +230,10 @@ export class CycleService {
       output ? { ...output, _cycleRequestHash: requestHash } : { _cycleRequestHash: requestHash };
     const existing = await this.store.transaction(async (tx) => {
       const transition = await tx.findCycleTransition(cycleId, stepKey);
-      if (!transition) return null;
       const cycle = await tx.getCycle(cycleId);
       if (!cycle) throw new CycleError("cycle_not_found");
       await this.assertActor(tx, cycle, actorId);
+      if (!transition) return { cycle, transition: null };
       if (transition.actor !== actorId) throw new CycleError("actor_not_allowed");
       if (transition.reason !== action && transition.reason !== `cycle_timeout:${action}` && transition.reason !== `cycle_budget_exhausted:${action}`) {
         throw new CycleError("invalid_transition");
@@ -241,7 +241,10 @@ export class CycleService {
       if (transition.output?._cycleRequestHash !== requestHash) throw new CycleError("idempotency_conflict");
       return { cycle, transition };
     });
-    if (existing) return { cycle: existing.cycle, transition: publicTransition(existing.transition), idempotent: true, output: publicTransition(existing.transition).output };
+    if (existing.transition) {
+      return { cycle: existing.cycle, transition: publicTransition(existing.transition), idempotent: true, output: publicTransition(existing.transition).output };
+    }
+    const initialVersion = existing.cycle.version;
 
     // Read-only preflight determines the transition and checks actor/state.
     // Authorization is intentionally deferred to the mutation transaction below.
@@ -292,7 +295,7 @@ export class CycleService {
         const cycle = await tx.getCycle(cycleId);
         if (!cycle) throw new CycleError("cycle_not_found");
         await this.assertActor(tx, cycle, actorId);
-        if (cycle.version !== preflight.cycle.version) throw new CycleError("cycle_concurrency_conflict");
+        if (cycle.version !== initialVersion) throw new CycleError("cycle_concurrency_conflict");
         if (terminal(cycle)) throw new CycleError("cycle_terminal");
         if (cycle.status === "paused") throw new CycleError("cycle_paused");
 

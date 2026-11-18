@@ -3,6 +3,7 @@ import { app } from "./app.ts";
 import { initState, closeState } from "./lib/state.ts";
 import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
 import {
+  assertProductionEmailConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
@@ -16,6 +17,7 @@ async function main() {
   // files or start serving when production secrets/persistence are unsafe.
   assertProductionPersistenceConfiguration(process.env);
   assertProductionSecurityConfiguration(process.env);
+  assertProductionEmailConfiguration(process.env);
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);

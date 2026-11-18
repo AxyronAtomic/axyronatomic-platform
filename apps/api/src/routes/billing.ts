@@ -123,7 +123,7 @@ billing.post("/credits/purchase-intent", async (c) => {
     return c.json(formatExisting(existing), 202);
   }
 
-  const auth = qvaPayAuthFromEnv(process.env as Record<string, string | undefined>);
+  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
   let providerStatus = "merchant_app_credentials_required";
   let providerInvoiceId: string | undefined;
   let paymentUrl: string | undefined;
@@ -296,7 +296,7 @@ async function createSubscriptionInvoice(
   let providerInvoiceId: string | undefined;
   let paymentUrl: string | undefined;
   let providerStatus = "merchant_app_credentials_required";
-  const auth = qvaPayAuthFromEnv(process.env as Record<string, string | undefined>);
+  const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
   if (canCreateMerchantInvoices(auth) && auth?.mode === "app") {
     // Persist the external-side-effect boundary before calling QvaPay. If the
     // process stops or the response is lost, retries reuse this invoice rather

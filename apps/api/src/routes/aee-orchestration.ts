@@ -465,6 +465,11 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
   try {
     const objectiveId = c.req.param("id");
     const orchestrator = await getOrchestrator(String(user.id));
+    await orchestrator.installWorkerCatalog();
+    const current = await orchestrator.getSnapshot(objectiveId);
+    if (["completed", "failed", "canceled"].includes(current.objective.status)) {
+      throw new Error("objective_terminal");
+    }
     await consume({
       requestId: parsed.data.authorizationRequestId,
       actorId: String(user.id),
@@ -473,7 +478,6 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
       resource: { type: "aee_objective", id: objectiveId },
       payload: { objectiveId, maxCycles: parsed.data.maxCycles ?? 8 },
     });
-    await orchestrator.installWorkerCatalog();
     const result = await orchestrator.runObjective({ objectiveId, actorId: String(user.id), maxCycles: parsed.data.maxCycles });
     return c.json({
       ok: true,
@@ -523,6 +527,13 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
   if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
   try {
     const orchestrator = await getOrchestrator(String(user.id));
+    await orchestrator.installWorkerCatalog();
+    if (parsed.data.objectiveIds) {
+      const known = new Set((await orchestrator.listObjectives(500)).map((objective) => objective.id));
+      for (const objectiveId of parsed.data.objectiveIds) {
+        if (!known.has(objectiveId)) throw new Error("objective_not_found");
+      }
+    }
     await consume({
       requestId: parsed.data.authorizationRequestId,
       actorId: String(user.id),
@@ -535,7 +546,6 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
         objectiveCount: parsed.data.objectiveIds?.length ?? null,
       },
     });
-    await orchestrator.installWorkerCatalog();
     const results = await orchestrator.runAutonomousCycles({
       actorId: String(user.id),
       objectiveIds: parsed.data.objectiveIds,

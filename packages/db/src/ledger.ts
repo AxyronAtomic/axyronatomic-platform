@@ -40,13 +40,17 @@ function readBalance(db: AppDb, userId: string): number {
 
 export function getBalance(db: AppDb, userId: string): number { return readBalance(db, userId); }
 
+function sameOptional(a: string | null | undefined, b: string | null | undefined): boolean {
+  return (a ?? null) === (b ?? null);
+}
+
 function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
   assertAmount(input.amount);
   return asTx(db, () => {
     if (input.idempotencyKey) {
       const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
       if (existing) {
-        if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || existing.refType !== input.refType || existing.refId !== input.refId) throw new Error("idempotency_key_conflict");
+        if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || !sameOptional(existing.refType, input.refType) || !sameOptional(existing.refId, input.refId)) throw new Error("idempotency_key_conflict");
         return { id: existing.id, deduped: true, balance: readBalance(db, input.userId) };
       }
     }
@@ -60,7 +64,7 @@ function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
       if (input.idempotencyKey && /UNIQUE|constraint/i.test(String(e?.message || e))) {
         const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
         if (existing) {
-          if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || existing.refType !== input.refType || existing.refId !== input.refId) throw new Error("idempotency_key_conflict");
+          if (existing.userId !== input.userId || existing.type !== input.type || existing.source !== input.source || existing.amount !== input.amount || !sameOptional(existing.refType, input.refType) || !sameOptional(existing.refId, input.refId)) throw new Error("idempotency_key_conflict");
           return { id: existing.id, deduped: true, balance: readBalance(db, input.userId) };
         }
       }

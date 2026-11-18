@@ -109,6 +109,12 @@ export interface ConsumeInput {
   allowConsumedReplay?: boolean;
 }
 
+export interface ReleaseConsumedInput {
+  requestId: string;
+  actorId: string;
+  reason?: string;
+}
+
 const UNKNOWN_POLICY: AuthorizationActionPolicy = {
   engine: "atomic_core",
   action: "unknown",
@@ -203,6 +209,7 @@ export interface AuthorizationServiceOptions {
   requestTtlMs?: number;
   maxGrantTtlMs?: number;
   approvalTtlMs?: number;
+  releaseWindowMs?: number;
 }
 
 export class AuthorizationService {
@@ -211,6 +218,7 @@ export class AuthorizationService {
   private readonly requestTtlMs: number;
   private readonly maxGrantTtlMs: number;
   private readonly approvalTtlMs: number;
+  private readonly releaseWindowMs: number;
 
   constructor(private readonly store: GovernanceStore, options: AuthorizationServiceOptions = {}) {
     this.now = options.now ?? (() => new Date());
@@ -218,6 +226,7 @@ export class AuthorizationService {
     this.requestTtlMs = options.requestTtlMs ?? 10 * 60_000;
     this.maxGrantTtlMs = options.maxGrantTtlMs ?? 24 * 60 * 60_000;
     this.approvalTtlMs = options.approvalTtlMs ?? 10 * 60_000;
+    this.releaseWindowMs = options.releaseWindowMs ?? 60_000;
   }
 
   static listPolicies() {
@@ -660,6 +669,43 @@ export class AuthorizationService {
 
   async consume(input: ConsumeInput): Promise<{ consumed: boolean; requestId: string; reason: string }> {
     return this.store.transaction((tx) => this.consumeWithinTransaction(tx, input));
+  }
+
+  async releaseConsumed(input: ReleaseConsumedInput): Promise<{ released: boolean; requestId: string; reason: string }> {
+    const requestId = requiredString(input.requestId, "request_id", 1, 200);
+    const actorId = requiredString(input.actorId, "actor_id", 1, 200);
+    const reason = input.reason === undefined
+      ? "protected_operation_failed"
+      : requiredString(input.reason, "reason", 3, 500);
+    const now = this.now();
+    return this.store.transaction(async (tx) => {
+      const request = await tx.getAuthorizationRequest(requestId);
+      if (!request) throw new AuthorizationError("request_not_found");
+      if (request.actorId !== actorId) throw new AuthorizationError("permission_denied");
+      if (request.status !== "consumed") {
+        return { released: false, requestId, reason: "not_consumed" };
+      }
+      if (!request.consumedAt
+        || now.getTime() - request.consumedAt.getTime() > this.releaseWindowMs) {
+        return { released: false, requestId, reason: "release_window_expired" };
+      }
+      const released = await tx.releaseConsumedAuthorizationRequest(request.id);
+      await appendDecision(tx, {
+        requestId: request.id,
+        actorId,
+        action: `${request.engine}:${request.action}`,
+        decision: released ? "allow" : "block",
+        reason: released ? "authorization_consumption_released" : "authorization_release_conflict",
+        policy: { requestHash: request.requestHash, reason },
+        now,
+        nextId: this.nextId,
+      });
+      return {
+        released,
+        requestId,
+        reason: released ? "authorization_consumption_released" : "authorization_release_conflict",
+      };
+    });
   }
 
   async listDecisions(limit = 100): Promise<AuthorizationDecisionRecord[]> {

@@ -388,6 +388,13 @@ function createTransaction(connection: SqlConnection): GovernanceTransaction {
       );
       return result.changes === 1;
     },
+    releaseConsumedAuthorizationRequest: async (id) => {
+      const result = await connection.run(
+        "UPDATE aee_auth_requests SET status='approved', consumed_at_ms=NULL WHERE id=? AND status='consumed' AND decision='allow'",
+        [id],
+      );
+      return result.changes === 1;
+    },
 
     insertApproval: async (record) => {
       await connection.run(
