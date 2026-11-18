@@ -126,6 +126,7 @@ class PreflightGateTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "30b_training_plan_mismatch:context_length"):
                 train_cli.main([
                     "--profile", "30B", "--manifest", "m.json",
+                    "--confirm-training-window", "2026-11-18",
                     "--tokenizer", "t.json", "--context-length", "8192",
                     "--device", "cuda", "--world-size", "4",
                     "--strategy", "fsdp", "--backend", "nccl",
@@ -140,6 +141,7 @@ class PreflightGateTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "30b_training_plan_mismatch:steps"):
                 train_cli.main([
                     "--profile", "30B", "--manifest", "m.json",
+                    "--confirm-training-window", "2026-11-18",
                     "--tokenizer", "t.json", "--steps", "100000",
                     "--device", "cuda", "--world-size", "4",
                     "--strategy", "fsdp", "--backend", "nccl",
