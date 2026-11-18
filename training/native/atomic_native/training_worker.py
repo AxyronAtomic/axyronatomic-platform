@@ -521,7 +521,7 @@ def main(argv=None) -> int:
     print(json.dumps({"worker_grant": report}, sort_keys=True), flush=True)
     child_command = [sys.executable, *command[1:]]
     child_environment = _build_child_environment(args)
-    if training_args.profile == "30B":
+    if getattr(training_args, "profile", None) == "30B":
         # The signed grant is checked by this parent worker before torchrun;
         # every spawned rank rechecks the same immutable grant in train_cli.
         child_command = [
