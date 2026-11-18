@@ -3,7 +3,7 @@
   "name": "axyron_30b_target_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
   "classification": "ENGINEERING_DESIGN_TARGET_NOT_AUTHORIZED_FOR_EXECUTION",
-  "purpose": "Configuración objetivo de ingeniería para el perfil 30B. Los parámetros y el presupuesto no autorizan por sí mismos la ejecución. Entrenamiento bloqueado hasta autorización expresa e independiente; evaluación, despliegue y publicación permanecen bloqueados.",
+  "purpose": "Configuración objetivo de ingeniería para el perfil 30B. No existe un límite máximo de gasto preestablecido. La ejecución sigue bloqueada hasta autorización expresa e independiente; evaluación, despliegue y publicación permanecen bloqueados.",
   "definitive_targets": {
     "total_parameters_target": "30B",
     "realized_parameters_from_implemented_architecture": 29998454784,
@@ -88,16 +88,15 @@
     "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware. Contexto objetivo de entrenamiento: 128K tokens; memoria, atención, throughput y estrategia de secuencias deben medirse con esta longitud.",
     "budget_policy": {
       "provider": "GPU.ai",
-      "spending_scope": "maximum_usd_25_total",
-      "balance_must_be_checked_immediately_before_provisioning": true,
-      "hard_spend_ceiling": "USD 25.00",
-      "hard_spend_ceiling_usd": 25,
-      "allow_top_up": false,
-      "allow_overdraft_or_external_payment": false,
+      "spending_scope": "no_predefined_spending_cap",
+      "spending_cap": null,
+      "spending_cap_usd": null,
+      "cost_estimate_required_before_provisioning": true,
+      "cost_reporting_required": true,
+      "prevent_unattended_or_abandoned_resources": true,
       "allow_recurring_or_auto_renewal": false,
-      "automatic_stop_required": true,
-      "stop_when_remaining_balance_reaches_safe_shutdown_reserve": true,
-      "scope": "AXYRON ATOMIC 30B 10,000-step training only"
+      "scope": "AXYRON ATOMIC 30B 10,000-step training",
+      "notes": "No aplicar un techo monetario fijo. Informar costes estimados y reales; la autorización de ejecución del entrenamiento sigue siendo un gate independiente."
     }
   },
   "gates": {
