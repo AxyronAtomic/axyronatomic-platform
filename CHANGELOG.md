@@ -6,7 +6,7 @@ Este archivo resume el estado operativo vigente; no es una cronología de ramas,
 
 - Se retiraron del índice operativo documentos de exploración de fuentes, revisiones de candidatos y planes de escala que ya no forman parte del primer entrenamiento.
 - Se consolidó la primera generación en el objetivo 30B, inicialización aleatoria y contexto de 128K.
-- Se fijó GPU.ai como único proveedor y USD 25 como límite total de gasto.
+- Se confirmó GPU.ai como único proveedor; no existe un límite máximo de gasto preestablecido para el entrenamiento.
 - Se documentó que el tokenizer ByteBPE 32.768 está en el repositorio HF privado.
 - Se identificó que el paquete HF parte del commit GitHub 2d90834c4dbfad7f7b21d1fb71957d42325e033e y no está sincronizado con master.
 - Se identificó que el repositorio HF no contiene train.jsonl ni manifest.json del corpus. El corpus debe permanecer fuera de HF y llegar al worker mediante almacenamiento privado aprobado.
