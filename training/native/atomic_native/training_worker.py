@@ -521,6 +521,13 @@ def main(argv=None) -> int:
     print(json.dumps({"worker_grant": report}, sort_keys=True), flush=True)
     child_command = [sys.executable, *command[1:]]
     child_environment = _build_child_environment(args)
+    if training_args.profile == "30B":
+        # The signed grant is checked by this parent worker before torchrun;
+        # every spawned rank rechecks the same immutable grant in train_cli.
+        child_command = [
+            sys.executable, "-m", "torch.distributed.run", "--standalone",
+            f"--nproc_per_node={training_args.world_size}", *command[1:],
+        ]
     completed = subprocess.run(
         child_command, check=False, env=child_environment, close_fds=True
     )
