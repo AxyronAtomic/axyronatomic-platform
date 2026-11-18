@@ -144,7 +144,7 @@ def test_budget_rejected_without_approval_or_real_price():
     assert "budget_owner_approval_missing" in v["blockers"]
     assert "real_price_not_confirmed_by_gpuai" in v["blockers"]
     ok = {
-        "owner_approved": True, "max_budget_authorized": 25, "currency": "USD", "spend_limit": 25,
+        "owner_approved": True, "max_budget_authorized": 2500, "currency": "USD", "spend_limit": 2500,
         "real_price_confirmed_by_gpuai": True, "documented_estimated_cost": 20,
         "estimated_or_confirmed_total": 20, "recurring_charges_unauthorized_absent": True,
     }
