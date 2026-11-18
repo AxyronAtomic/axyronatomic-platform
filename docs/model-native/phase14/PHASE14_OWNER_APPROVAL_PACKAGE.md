@@ -5,7 +5,7 @@ Generado: 2026-11-13T22:59:55+00:00 (plantillas; **no** completado, firmado ni r
 - Cada operación requiere aprobación independiente, explícita y revocable, limitada a su alcance. **No heredar** autorizaciones entre operaciones. No convertir aprobaciones técnicas en autorización del propietario.
 
 ## Solicitudes de aprobación (pendientes de decisión del propietario)
-### 1. Adquisición y utilización de GPU (OnlineGPU exclusivamente)
+### 1. Adquisición y utilización de GPU (GPU.ai exclusivamente; gasto hasta fondos disponibles, sin tope acumulado fijo)
 - Operación: `gpu_acquisition_use`
 - Estado: **PENDING_OWNER_DECISION**
 - Alcance (plantilla): Contratar/usar instancia GPU, sin ejecución automática de entrenamiento; sujeto a presupuesto/precio real confirmados.
@@ -48,6 +48,6 @@ Generado: 2026-11-13T22:59:55+00:00 (plantillas; **no** completado, firmado ni r
 - Campos requeridos si el propietario aprueba: authorization_id, issued_at, expires_at_optional, scope_exact, reference, revocation_or_validity
 
 ## Condiciones
-- OnlineGPU es el único proveedor GPU permitido. GSM8K test (1319) aislado, solo evaluación final expresamente autorizada.
+- GPU.ai es el único proveedor GPU permitido. No existe un límite acumulado fijo de gasto; verificar fondos disponibles y cargos reales antes de provisionar. GSM8K test (1319) aislado, solo evaluación final expresamente autorizada.
 - Publicación futura solo en `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` con autorización independiente y comprobaciones de privacidad/integridad/licencia.
 - Registrar aprobación/rechazo únicamente mediante evidencia explícita del propietario cuando corresponda; no se activa ninguna operación automáticamente.
