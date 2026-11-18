@@ -3,7 +3,7 @@
 **Modelo:** AxyronAtomic-v1.0-APEX-AEE  
 **Objetivo:** 30B parámetros, inicialización aleatoria, contexto 128K  
 **Proveedor único:** GPU.ai  
-**Límite máximo total:** USD 25
+**Política de gasto:** sin límite máximo preestablecido
 
 Este documento prepara la ejecución; no constituye por sí mismo una autorización para provisionar GPU o iniciar entrenamiento.
 
@@ -52,17 +52,17 @@ No modificar la arquitectura, el contexto ni los hiperparámetros objetivo sin a
 6. Ejecutar el tokenizer real sobre train y registrar el conteo exacto de tokens.
 7. Confirmar que GSM8K test permanece excluido.
 8. Validar en GPU.ai GPU/VRAM, driver, CUDA, PyTorch, NCCL, ancho de banda, almacenamiento persistente y recuperación.
-9. Calcular el coste máximo con número de GPU, tarifa, tiempo máximo, almacenamiento y cargos adicionales.
-10. Demostrar un mecanismo de parada que impida superar USD 25.
+9. Calcular y comunicar el coste estimado con número de GPU, tarifa, tiempo, almacenamiento y cargos adicionales.
+10. Definir observabilidad de coste, alertas y control operativo para evitar recursos abandonados o consumo accidental.
 
 El corpus y los splits no deben subirse al repositorio Hugging Face. Deben llegar al worker desde almacenamiento privado aprobado.
 
-## Límites de gasto
+## Política de gasto
 
-- USD 25 es el máximo total, no un saldo objetivo que pueda agotarse por encima del límite.
-- No top-ups, sobregiro, pagos externos, renovaciones ni cargos recurrentes.
-- No provisionar si la tarifa, el tiempo máximo y los cargos asociados no permiten garantizar razonablemente el límite.
-- La preparación y el preflight no autorizan gasto.
+- No existe un techo monetario preestablecido para el entrenamiento.
+- Informar el coste estimado antes de provisionar y registrar el coste real durante la ejecución.
+- Mantener alertas y controles para detectar recursos activos innecesarios o abandonados.
+- La preparación y el preflight no autorizan por sí mismos la ejecución.
 
 ## Autorizaciones
 
