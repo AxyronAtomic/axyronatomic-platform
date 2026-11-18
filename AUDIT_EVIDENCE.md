@@ -31,9 +31,9 @@
 ## Límites de ejecución
 
 - Proveedor GPU único: GPU.ai.
-- Límite máximo total: USD 25.
-- Sin top-ups, sobregiro, pagos externos ni renovaciones.
-- No provisionar ni entrenar mientras no exista autorización expresa de ejecución y un mecanismo de control de gasto.
+- No existe un límite máximo de gasto preestablecido para el entrenamiento.
+- Informar costes estimados y reales y mantener observabilidad de recursos.
+- No provisionar ni entrenar mientras no exista autorización expresa de ejecución.
 - Evaluación y publicación requieren autorizaciones separadas.
 - No hay entrenamiento real completado ni checkpoints de producción acreditados.
 
@@ -43,5 +43,5 @@
 2. Suministro seguro del corpus train y manifiesto exacto al worker.
 3. Verificación byte a byte de tokenizer y manifiesto en el entorno de ejecución.
 4. Conteo real de tokens del split train con el tokenizer exacto.
-5. Preflight real de GPU.ai y cálculo del coste máximo dentro de USD 25.
+5. Preflight real de GPU.ai y cálculo del coste máximo sin un techo fijo de gasto.
 6. Autorización expresa de ejecución de entrenamiento.
