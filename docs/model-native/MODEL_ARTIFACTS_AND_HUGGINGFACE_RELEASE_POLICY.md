@@ -9,7 +9,8 @@
 **Hugging Face organization:** `AxyronAtomic`  
 **Exact model repository ID:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`  
 **Target model URL:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE  
-**Source/platform repository:** `AxyronAtomic/axyronatomic-platform`
+**Private native model source repository:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`  
+**Platform repository:** `AxyronAtomic/axyronatomic-platform`
 
 ## 1. GitHub and Hugging Face have different jobs
 
@@ -17,11 +18,12 @@ The model is **not supposed to live as large model-weight files in the Git sourc
 
 | Destination | What belongs there |
 |---|---|
-| GitHub `AxyronAtomic/axyronatomic-platform` | Native model source code, architecture, tokenizer implementation, training/evaluation engine, tests, notebooks, reproducible configs, release tooling, documentation and CI |
-| Hugging Face organization `AxyronAtomic` → `AXYRON-ATOMIC-2` | Released model artifacts: trained weights/checkpoints selected for release, model config, tokenizer files, generation config, model card, provenance/lineage manifests and approved evaluation reports |
+| GitHub `AxyronAtomic/Axyronatomic-v1.0-APEX-AEE` (private) | Native model source code, architecture, tokenizer implementation, approved corpus tooling, training/evaluation engine, tests, reproducible configs, release tooling, documentation and model-specific CI |
+| GitHub `AxyronAtomic/axyronatomic-platform` | Product orchestration, 30-worker AEE layer, ten specialized engines, application/API services, billing, GPU Bridge control plane and the platform-side model adapter |
+| Hugging Face organization `AxyronAtomic` → `AxyronAtomic-v1.0-APEX-AEE` | Released model artifacts: trained weights/checkpoints selected for release, model config, tokenizer files, generation config, model card, provenance/lineage manifests and approved evaluation reports |
 | GPU.ai GPU instance + persistent volume during an independently authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
 
-GitHub remains the source of truth for code. Hugging Face becomes the canonical distribution and versioning destination for released model artifacts. Do not commit large weights, optimizer states, training checkpoints or datasets to the platform Git repository.
+The private native-model GitHub repository is the source of truth for model implementation; the platform GitHub repository is the source of truth for product and orchestration code. Hugging Face is the canonical distribution destination for separately approved released model artifacts. Do not commit large weights, optimizer states, training checkpoints or datasets to either Git repository.
 
 ## 2. Canonical identity
 
