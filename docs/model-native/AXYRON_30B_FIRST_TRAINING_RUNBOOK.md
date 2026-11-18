@@ -2,12 +2,12 @@
 
 **Modelo/config objetivo:** `AxyronAtomic-v1.0-APEX-AEE` / `configs/training_axyron_30b_target_v1.json` (`axyron_30b_target_v1`)  
 **Parámetros realizados (arquitectura implementada):** 29,998,454,784 (denso, sin MoE activo)  
-**Estado:** PREPARACIÓN TÉCNICA. El usuario autorizó entrenamiento del modelo y provisión GPU.ai con un límite total estricto de **USD 25** (2026-11-18). Esta autorización no inicia por sí sola una instancia ni un entrenamiento: primero debe superarse el preflight técnico y quedar configurado un límite operativo de gasto/auto-stop. Evaluación formal, despliegue y publicación de pesos siguen requiriendo autorizaciones separadas.
+**Estado:** PREPARACIÓN TÉCNICA. El usuario autorizó entrenamiento del modelo durante **10.000 pasos** y el uso de **todo el saldo disponible en su cuenta GPU.ai**, exclusivamente para este entrenamiento (2026-11-18). El techo de gasto será el saldo real verificado inmediatamente antes de provisionar; quedan prohibidos recargas, sobregiros, cargos externos, renovaciones y gastos fuera de este entrenamiento. Antes de iniciar debe superarse el preflight técnico y quedar configurado un límite operativo/auto-stop que impida superar el saldo disponible. Evaluación formal, despliegue y publicación de pesos siguen requiriendo autorizaciones separadas.
 
 ## 1. Doble verificación de autorización (obligatoria, antes de cualquier comando de lanzamiento)
 
 1. La autorización de entrenamiento está registrada en la config: `execution_authorization.authorized == true` y `training_execution_blocked == false`. El plan se fija en **10.000 pasos**. Esto no omite los preflight ni los guards técnicos.
-2. Alcance autorizado: (a) provisión GPU.ai y entrenamiento, con gasto acumulado máximo de **USD 25**; (b) inicio solo después de demostrar compatibilidad, viabilidad, persistencia, sharding y mecanismo de auto-stop. Evaluación formal, despliegue y publicación de pesos no están autorizados por este registro. Si el coste estimado o real amenaza superar USD 25, **STOP**.
+2. Alcance autorizado: (a) provisión GPU.ai y entrenamiento, con gasto acumulado máximo igual al **saldo disponible verificado de la cuenta GPU.ai al iniciar**; (b) inicio solo después de demostrar compatibilidad, viabilidad, persistencia, sharding y mecanismo de auto-stop. Evaluación formal, despliegue y publicación de pesos no están autorizados por este registro. Si el coste estimado o real amenaza superar el saldo disponible verificado, **STOP**.
 3. Registrar referencia de autorización `USER_APPROVAL_2026-11-18`, fecha, operador, commit Git y hash de config/manifiestos en `runs/axyron_30b/<run_id>/run_metadata.json` antes de iniciar.
 4. Prohibido: reconstruir tokenizer/corpus, modificar manifiestos/autorizaciones/fuentes, publicar pesos/checkpoints, crear ramas/repos.
 
@@ -113,12 +113,12 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 
 1. **Estrategia distribuida 30B no validada:** `fsdp_zero3_multi_gpu_multi_node` es planificación; FSDP/ZeRO/TP/PP y combinaciones no demostradas end-to-end en CUDA/NCCL/multi-nodo; rutas de checkpoint FSDP no escalables (full gather/rank0) y DCP sharded no productivo/validado a escala.
 2. **Hardware/entorno:** sin GPUs CUDA/NCCL verificadas/provisionadas, sin DeepSpeed runtime validado; 128K contexto, throughput, VRAM pico, estabilidad y save/load/resume reales no medidos.
-3. **Gobernanza/presupuesto:** autorización de provisión y entrenamiento registrada con tope total USD 25; evaluación formal, despliegue y publicación permanecen sin autorización. El límite de USD 25 puede resultar insuficiente incluso para una validación representativa de 30B. No provisionar hasta comprobar que el proveedor permite limitar gasto y detener automáticamente antes de exceder el tope.
+3. **Gobernanza/presupuesto:** autorización de provisión y entrenamiento registrada con tope igual al saldo disponible de la cuenta GPU.ai; evaluación formal, despliegue y publicación permanecen sin autorización. El saldo disponible puede resultar insuficiente incluso para una validación representativa de 30B. No provisionar hasta consultar el saldo real y comprobar que el proveedor permite limitar gasto y detener automáticamente antes de excederlo. No añadir fondos, habilitar sobregiro, método de pago externo ni renovación automática.
 4. **Evidencia de suite (local, CPU, 2026-11-16, commit `0a7a970cf2d92c011598d0851e563eeea67c51bc`, `/tmp/venv-torch`, `PYTHONPATH=training/native`):** 744 tests recolectados; cobertura completa ejecutada por tramos con logs persistentes en `artifacts/gpuai-prep-logs/` (`pytest-chunk-*.log`, `pytest-model-native-chunked-summary-20261116.txt`) — **741 passed, 3 skipped, 927 subtests, 0 failed, EXIT=0 por tramo**. Ejecuciones monolíticas se estancaron tras ~62% en este entorno aunque el proceso seguía vivo (`pytest-model-native-full-*.log`, run2/run3); no hay regresión funcional observada, pero el entorno no produjo un resumen final único. **No equivale a validación GPU/CUDA/NCCL/distribuida real.**
 
 
 
-**Fin — runbook preparatorio. La autorización de entrenamiento existe, pero no ejecutar hasta que todos los preflight técnicos y el control de gasto USD 25 estén demostrados.**
+**Fin — runbook preparatorio. La autorización de entrenamiento y uso del saldo disponible existe, pero no ejecutar hasta que todos los preflight técnicos, el saldo verificable y el control de gasto/auto-stop estén demostrados.**
 
 
 ## Anexo — actualización del objetivo de contexto (2026-11-18)
