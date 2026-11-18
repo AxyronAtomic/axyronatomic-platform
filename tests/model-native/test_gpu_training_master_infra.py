@@ -206,7 +206,53 @@ class LaunchProfileTest(unittest.TestCase):
         )
         self.assertIn("/mnt/gpuai-volume:/workspace/persistent:rw", command)
         self.assertIn("AXYRON_PERSISTENT_VOLUME=/workspace/persistent", command)
-\n    def test_preflight_blocks_without_dataset(self):
+\n    def test_30b_docker_command_requires_and_mounts_all_protected_inputs(self):
+        profile = build_profile("30B", world_size=8)
+        train_command = build_train_command(
+            profile,
+            manifest_path="/workspace/input/manifest.json",
+            tokenizer_path="/workspace/tokenizer/tokenizer.json",
+            output_dir="/workspace/persistent/first-real-run",
+        )
+        worker_environment = {
+            "ATOMIC_TRAINING_GRANT": "/run/atomic/training-grant.json",
+            "ATOMIC_TRAINING_PUBLIC_KEY": "/run/atomic/owner-ed25519-public.pem",
+            "ATOMIC_TRAINING_MANIFEST": "/workspace/input/manifest.json",
+            "ATOMIC_TRAINING_PROFILE": "30B",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE": "USER_APPROVAL_2026-11-18",
+            "ATOMIC_TRAINING_BUDGET_USD": "25",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST": "1",
+            "ATOMIC_TRAINING_MAX_WALL_SECONDS": "3600",
+            "ATOMIC_TRAINING_PROVIDER": "gpuai",
+            "AXYRON_GPU_PROVIDER": "gpuai",
+        }
+        docker_command = build_docker_command(
+            "axyron-native:latest", train_command,
+            volume="/mnt/gpuai-volume",
+            input_volume="/mnt/approved-manifest",
+            tokenizer_volume="/mnt/approved-tokenizer",
+            authorization_volume="/mnt/atomic-authorization",
+            worker_environment=worker_environment,
+        )
+        self.assertIn("/mnt/gpuai-volume:/workspace/persistent:rw", docker_command)
+        self.assertIn("/mnt/approved-manifest:/workspace/input:ro", docker_command)
+        self.assertIn("/mnt/approved-tokenizer:/workspace/tokenizer:ro", docker_command)
+        self.assertIn("/mnt/atomic-authorization:/run/atomic:ro", docker_command)
+        self.assertIn("ATOMIC_TRAINING_PROFILE=30B", docker_command)
+        self.assertIn("AXYRON_GPU_PROVIDER=gpuai", docker_command)
+
+    def test_30b_docker_command_refuses_missing_protected_mounts(self):
+        profile = build_profile("30B", world_size=8)
+        train_command = build_train_command(
+            profile,
+            manifest_path="/workspace/input/manifest.json",
+            tokenizer_path="/workspace/tokenizer/tokenizer.json",
+            output_dir="/workspace/persistent/first-real-run",
+        )
+        with self.assertRaisesRegex(ValueError, "requires_persistent_input_tokenizer_and_authorization_mounts"):
+            build_docker_command("axyron-native:latest", train_command)
+
+    def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
         self.assertIn("dataset_manifest", report["blockers"])
         self.assertNotEqual(report["status"], "PASS")
