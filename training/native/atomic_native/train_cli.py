@@ -20,6 +20,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .distributed_train import DistributedConfig, environment_summary
 from .execution_gate import evaluate_training_gate
 from .preventive_stop import authorize_training_start
 from .source_authorization import operation_gate_status
@@ -34,6 +35,7 @@ from .run_metadata import (
     write_run_metadata,
 )
 from .scaling import SCALE_ORDER
+from .torch_train import checkpoint_artifact_paths, train_from_manifest
 from .training_worker import build_grant_revalidator
 
 
@@ -129,12 +131,6 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
-
-    # Keep argument parsing usable by security/policy tooling without importing
-    # the optional PyTorch runtime. The actual training entrypoint loads these
-    # modules only after a command is invoked.
-    from .distributed_train import DistributedConfig, environment_summary
-    from .torch_train import checkpoint_artifact_paths, train_from_manifest
     if args.allow_resume_after_preventive_stop and not args.preventive_stop_override_reference:
         parser.error("--allow-resume-after-preventive-stop requires --preventive-stop-override-reference")
     if args.preventive_stop_override_reference and not args.allow_resume_after_preventive_stop:
