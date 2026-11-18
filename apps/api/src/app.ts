@@ -80,7 +80,7 @@ app.get("/api/inference/status", (c) => c.json({
     lineage: "independent",
   },
   streaming: "not_validated",
-  message: "Private inference requires an authorized OnlineGPU endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
+  message: "Private inference requires an authorized GPU.ai endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
 }));
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);
