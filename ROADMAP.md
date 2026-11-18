@@ -2,7 +2,7 @@
 
 **Estado de referencia:** 2026-11-18  
 **Rama oficial:** master  
-**Objetivo inmediato:** preparar de forma reproducible el primer entrenamiento real de AxyronAtomic-v1.0-APEX-AEE sin alterar arquitectura, contexto ni límites de gasto.
+**Objetivo inmediato:** preparar de forma reproducible el primer entrenamiento real de AxyronAtomic-v1.0-APEX-AEE sin alterar arquitectura ni contexto.
 
 ## Estado ejecutivo
 
@@ -11,7 +11,7 @@
 - El paquete HF no está sincronizado con el último commit de master.
 - No se encontró el corpus train ni el manifiesto del corpus dentro del repositorio HF. El corpus debe permanecer fuera de HF y montarse desde almacenamiento privado aprobado.
 - La autorización de datos cubre ingestión y tokenizer para seis fuentes; no autoriza entrenamiento, evaluación ni publicación.
-- GPU.ai es el único proveedor permitido, con un máximo total de USD 25.
+- GPU.ai es el único proveedor permitido, sin un límite máximo de gasto preestablecido.
 - No hay entrenamiento real, GPU provisionada ni pesos publicados.
 
 ## Prioridades inmediatas
@@ -45,7 +45,7 @@
 - No reducir 30B ni el contexto de 128K sin autorización expresa.
 - No incorporar modelos preentrenados, adaptadores ni pesos de terceros.
 - No usar otro proveedor GPU distinto de GPU.ai.
-- No superar USD 25 de gasto total ni permitir recargas, sobregiro o cargos externos.
+- No imponer un límite máximo de gasto al entrenamiento; informar los costes estimados y reales con transparencia.
 - No subir el corpus ni los splits a Hugging Face.
 - Mantener privado el repositorio HF canónico.
 - No entrenar, evaluar formalmente ni publicar sin la autorización correspondiente.
