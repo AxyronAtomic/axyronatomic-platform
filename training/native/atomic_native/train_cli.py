@@ -93,6 +93,8 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
     parser.add_argument("--authorization-reference", default=None,
                         help="Owner authorization record required for non-smoke profiles")
+    parser.add_argument("--confirm-training-window", default=None,
+                        help="ISO date bound into the owner-signed training grant")
     parser.add_argument("--budget-approved-usd", type=float, default=None,
                         help="Maximum approved compute budget for this run")
     parser.add_argument("--session-budget-usd", type=float, default=None,
@@ -203,6 +205,8 @@ def main(argv=None):
         overrides["grad_checkpoint_last_n_layers"] = args.grad_checkpoint_last_n_layers
     profile = build_profile(args.profile, **overrides)
     if profile.name == "30B":
+        if not args.confirm_training_window:
+            raise SystemExit("30b_training_window_confirmation_required")
         required_plan = {
             "steps": 10_000,
             "batch_size": 1,
@@ -300,6 +304,7 @@ def main(argv=None):
             max_wall_clock_seconds=args.max_wall_clock_seconds,
             authorization_reference=args.authorization_reference,
             budget_approved_usd=args.budget_approved_usd,
+            confirm_training_window=args.confirm_training_window,
         )
         output = {
             "preflight": report,
