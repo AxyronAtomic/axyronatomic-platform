@@ -35,8 +35,10 @@ COPY training/native/docker/entrypoint.sh /usr/local/bin/atomic-entrypoint
 RUN chmod +x /usr/local/bin/atomic-entrypoint \
     && useradd --create-home --uid 10001 atomic \
     && mkdir -p /workspace/persistent /workspace/output /run/atomic \
+    && chown root:root /workspace \
+    && chmod 0755 /workspace \
+    && chown atomic:atomic /workspace/persistent /workspace/output \
     && chmod 0555 /run/atomic \
-    && chown -R atomic:atomic /workspace \
     && chown -R root:root /opt/atomic \
     && chmod -R a-w /opt/atomic
 
