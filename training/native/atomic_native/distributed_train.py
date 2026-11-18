@@ -385,7 +385,8 @@ def unwrap_model(model):
 
 
 def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
-               device: str | None = None, precision: str = "fp32"):
+               device: str | None = None, precision: str = "fp32",
+                param_init_fn=None):
     """Wrap a model with real DDP/FSDP. Returns the wrapped model."""
     config.validate()
     if not config.enabled or not state.is_distributed or config.strategy == "none":
@@ -408,14 +409,15 @@ def wrap_model(model, state: DistributedState, config: DistributedConfig, *,
         if getattr(state, "is_pipeline_parallel", False):
             raise DistributedSetupError("pipeline_parallel_with_fsdp_not_implemented")
         if state.is_data_parallel or not state.is_tensor_parallel:
-            return _wrap_fsdp(model, state, config, precision=precision)
+            return _wrap_fsdp(model, state, config, precision=precision, param_init_fn=param_init_fn)
         return model
     if config.strategy == "zero":
         raise DistributedSetupError("deepspeed_zero_requires_initialize_deepspeed_not_wrap_model")
     raise DistributedSetupError(f"unsupported_wrap_strategy:{config.strategy}")
 
 
-def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, precision: str = "fp32"):
+def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *,
+               precision: str = "fp32", param_init_fn=None):
     try:
         from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
         from torch.distributed.fsdp import MixedPrecision, CPUOffload, ShardingStrategy, BackwardPrefetch
@@ -479,6 +481,8 @@ def _wrap_fsdp(model, state: DistributedState, config: DistributedConfig, *, pre
         limit_all_gathers=bool(getattr(config, "fsdp_limit_all_gathers", True)),
         forward_prefetch=bool(getattr(config, "fsdp_forward_prefetch", False)),
     )
+    if param_init_fn is not None:
+        kwargs["param_init_fn"] = param_init_fn
     if backward_prefetch is not None:
         kwargs["backward_prefetch"] = backward_prefetch
     if process_group is not None:
