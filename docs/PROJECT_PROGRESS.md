@@ -44,7 +44,7 @@ La autorización no cubre ejecución de entrenamiento, evaluación formal, adqui
 - master está en 0fdb153b468cc90af1b82d338b4a921410e5cfb0; por tanto el paquete HF está desfasado.
 - El tokenizer y su manifiesto existen.
 - No se encontraron train.jsonl, manifest.json ni archivos JSONL del corpus en HF.
-- El paquete HF conserva una configuración que declara ejecución autorizada y uso de todo el saldo disponible; esa declaración no coincide con el registro de autorizaciones vigente ni con el límite actual de USD 25. Debe reemplazarse por la configuración reconciliada antes de usar el paquete.
+- El paquete HF conserva una configuración que declara ejecución autorizada y uso de todo el saldo disponible; esa declaración no coincide con el registro de autorizaciones vigente. Debe reemplazarse por la configuración reconciliada antes de usar el paquete.
 
 ## Estado por dominio
 
