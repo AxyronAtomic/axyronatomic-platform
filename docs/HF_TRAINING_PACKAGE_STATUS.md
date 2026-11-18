@@ -1,32 +1,65 @@
-# Estado del paquete de entrenamiento en Hugging Face
+# Estado actual del paquete de entrenamiento
 
-**Repositorio:** AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE  
-**Visibilidad requerida:** privado  
-**Commit GitHub de origen registrado por el paquete:** 2d90834c4dbfad7f7b21d1fb71957d42325e033e  
-**Commit actual de master al inspeccionar:** 0fdb153b468cc90af1b82d338b4a921410e5cfb0
+**Última verificación:** 2026-11-18  
+**Fuente de verdad:** rama `master` de este repositorio.  
+**Modelo:** `AxyronAtomic-v1.0-APEX-AEE`  
+**Destino Hugging Face:** `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` — debe permanecer privado.
 
-## Resultado de inspección
+## Estado ejecutivo
 
-- El tokenizer ByteBPE 32.768 y su manifiesto están presentes en la raíz del repositorio HF.
-- Existen copias del tokenizer y del sidecar bajo training-package/data/domain/production_vocab/.
-- El manifiesto declara tokenizer SHA-256 4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5 y manifiesto de corpus SHA-256 04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb.
-- La búsqueda recursiva no encontró train.jsonl, manifest.json ni archivos JSONL del corpus.
-- El paquete de código no está sincronizado con el último master.
-- La configuración dentro del paquete HF declara autorización de entrenamiento y uso de todo el saldo disponible de GPU.ai. Esa declaración está desactualizada y contradice el registro vigente de autorización; debe sustituirse por la configuración actual antes de ejecutar.
+**NO LISTO PARA ENTRENAMIENTO.** La configuración objetivo existe, pero el corpus train publicado en el árbol Git y el tokenizer registrado no corresponden al mismo snapshot. No se debe provisionar GPU ni iniciar entrenamiento con este paquete.
 
-## Estado correcto para el siguiente paquete
+## Configuración objetivo vigente
 
-1. Sincronizar los archivos de código y runbooks desde master 0fdb153b468cc90af1b82d338b4a921410e5cfb0.
-2. Sustituir la configuración de ejecución por configs/training_axyron_30b_target_v1.json reconciliada: 30B, contexto 128K, sin límite máximo de gasto preestablecido y ejecución bloqueada hasta autorización expresa.
-3. Mantener el tokenizer existente; no reconstruirlo ni sustituirlo.
-4. No subir corpus ni splits a HF. El corpus train y manifiesto se suministrarán al worker desde almacenamiento privado aprobado, con montajes de solo lectura.
-5. Medir tokens con el tokenizer exacto cuando el corpus train esté disponible en el entorno de ejecución.
-6. Mantener el repositorio HF privado y no publicar pesos/checkpoints.
+La configuración `configs/training_axyron_30b_target_v1.json` define:
 
-## Restricción de herramienta
+- Modelo de 30B parámetros, inicialización aleatoria desde cero.
+- Contexto objetivo de 128.000 tokens; todavía no validado en hardware.
+- Arquitectura decoder-only densa, GQA, RoPE, RMSNorm y SwiGLU.
+- Tokenizer ByteBPE de 32.768 tokens.
+- Proveedor previsto: GPU.ai.
+- Sin límite máximo de gasto preestablecido; los costes deben estimarse e informarse antes de provisionar.
+- No autoriza por sí sola la provisión, el gasto ni la ejecución.
 
-La conexión disponible en esta sesión permite inspeccionar y leer el repositorio HF, pero no proporciona una operación de subida/commit de archivos. Por ello este documento registra la discrepancia y el plan exacto, pero no afirma que el paquete HF ya haya sido actualizado.
+Los gates del archivo mantienen bloqueados el entrenamiento, la evaluación formal, el despliegue y la publicación hasta sus autorizaciones expresas e independientes.
 
-## Autorizaciones
+## Corpus: discrepancia que bloquea el paquete
 
-El registro vigente permite ingestión y tokenizer train-only para seis fuentes aprobadas. No autoriza ejecución de entrenamiento, evaluación formal, adquisición GPU ni publicación. Esas acciones siguen sujetas a sus autorizaciones separadas.
+El manifiesto actual en `data/domain/approved/manifest/manifest.json` declara:
+
+| Split | Registros | Bytes | SHA-256 |
+|---|---:|---:|---|
+| Train | 19.276 | 62.958.393 | `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc` |
+| Validation | 1.829 | 9.276.820 | `006df1356346c5832bbbb5eec9c9ecd6451bf62bcc2fc609365c63d51abef386` |
+| Test | 1.146 | 3.148.726 | `af4c816eb5e578058199a9f6225c6ba5f860e66337370d62662fecb5b7fe7e14` |
+
+En el árbol actual de GitHub están el manifiesto, `validation.jsonl` y `test.jsonl`, pero **no está** `data/domain/approved/manifest/train.jsonl`. El archivo train está excluido por una regla de `.gitignore`; su ausencia en GitHub no demuestra que haya sido borrado del VPS. Su existencia e integridad local todavía deben comprobarse.
+
+El registro vigente de fuentes contiene seis fuentes aprobadas: CISA KEV, OpenAI GSM8K, Python Docs, Rust Book, Go Docs y MITRE ATT&CK STIX. Las restricciones de licencia, procedencia y separación del test deben mantenerse por registro. El test de GSM8K sigue siendo exclusivamente de evaluación y nunca puede utilizarse para entrenamiento ni para construir el vocabulario.
+
+## Tokenizer: artefacto existente, pero no reconciliado
+
+El artefacto `data/domain/production_vocab/axyron_byte_bpe_32768.json` y su sidecar existen en `master`.
+
+El sidecar declara que el tokenizer se construyó con 7.386 documentos train de un corpus de 9.252 registros y referencia el hash de manifiesto `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`.
+
+Ese hash y esos conteos **no coinciden** con el manifiesto actual, que declara 22.251 registros y 19.276 train. Por tanto, el tokenizer existente no puede considerarse validado para el corpus actual, aunque el archivo del tokenizer esté presente. No se debe modificar el manifiesto para hacer coincidir hashes antiguos ni declarar válido el artefacto por su mera presencia.
+
+## Secuencia necesaria para desbloquear la preparación
+
+1. Comprobar en el entorno de trabajo si existe el train local y verificar tamaño, SHA-256 y número de registros contra el manifiesto actual.
+2. Si no existe o no coincide, reconstruir el split train de forma determinista desde los snapshots y fuentes aprobados, respetando las autorizaciones vigentes y la política de aislamiento.
+3. Ejecutar las verificaciones de corpus: hashes, conteos, esquema, procedencia, duplicados, contaminación entre splits y exclusión del test.
+4. Construir o validar el tokenizer exclusivamente con el train reconciliado y emitir un sidecar nuevo que apunte al hash exacto del manifiesto actual.
+5. Repetir el preflight completo del perfil 30B y verificar los requisitos reales de memoria, sharding y contexto 128K antes de considerar la provisión de GPU.ai.
+
+## Protección de datos y publicación
+
+- No subir corpus, splits ni snapshots de datos a Hugging Face.
+- El corpus debe entregarse al worker desde almacenamiento privado aprobado y montarse en solo lectura.
+- Mantener privado el repositorio HF existente; no crear repositorios nuevos ni publicar pesos o checkpoints.
+- No ejecutar entrenamiento, evaluación formal, despliegue ni publicación sin sus autorizaciones separadas.
+
+## Regla de mantenimiento
+
+Este documento refleja el estado comprobado en `master` al momento indicado. Los informes antiguos y commits históricos son evidencia de auditoría, no el estado operativo actual. Antes de cualquier cambio, verificar la rama, el contenido y el historial del archivo afectado.
