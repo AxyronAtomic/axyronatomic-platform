@@ -213,6 +213,10 @@ class LaunchProfileTest(unittest.TestCase):
             manifest_path="/workspace/input/manifest.json",
             tokenizer_path="/workspace/tokenizer/tokenizer.json",
             output_dir="/workspace/persistent/first-real-run",
+            authorization_reference="USER_APPROVAL_2026-11-18",
+            budget_approved_usd=25,
+            gpu_hourly_cost=1,
+            max_wall_clock_seconds=3600,
         )
         worker_environment = {
             "ATOMIC_TRAINING_GRANT": "/run/atomic/training-grant.json",
