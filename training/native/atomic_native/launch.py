@@ -286,7 +286,16 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
     elif deepspeed_available:
         add("deepspeed", "NOT_VERIFIABLE", "DeepSpeed present but not used by the native trainer")
     if profile.world_size > 1:
-        hardware_count = gpu_count if gpu_count is not None else (1 if cuda_available else 0)
+        if gpu_count is not None:
+            hardware_count = gpu_count
+        elif cuda_available:
+            try:
+                import torch
+                hardware_count = int(torch.cuda.device_count())
+            except (ImportError, RuntimeError):
+                hardware_count = 0
+        else:
+            hardware_count = 0
         if not cuda_available:
             add("distributed_hardware", "FAIL", "multi-process GPU strategy requires CUDA")
         elif hardware_count < profile.world_size:
