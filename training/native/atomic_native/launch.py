@@ -726,6 +726,8 @@ def build_docker_command(
             raise ValueError("30b_worker_environment_missing:" + ",".join(missing))
         if unexpected:
             raise ValueError("30b_worker_environment_unexpected:" + ",".join(unexpected))
+        if any(not isinstance(value, str) or not value.strip() for value in supplied.values()):
+            raise ValueError("30b_worker_environment_values_must_be_nonempty_strings")
         if supplied["ATOMIC_TRAINING_MANIFEST"] != "/workspace/input/manifest.json":
             raise ValueError("30b_worker_manifest_mount_path_mismatch")
         if supplied["ATOMIC_TRAINING_GRANT"] != "/run/atomic/training-grant.json":
@@ -748,7 +750,20 @@ def build_docker_command(
             ("--max-wall-clock-seconds", "ATOMIC_TRAINING_MAX_WALL_SECONDS"),
         ):
             value = _command_value(flag)
-            if value is None or value != supplied[env_name]:
+            if value is None:
+                raise ValueError(f"30b_worker_environment_command_mismatch:{env_name}")
+            if env_name in (
+                "ATOMIC_TRAINING_BUDGET_USD",
+                "ATOMIC_TRAINING_GPU_HOURLY_COST",
+                "ATOMIC_TRAINING_MAX_WALL_SECONDS",
+            ):
+                try:
+                    matches = float(value) == float(supplied[env_name])
+                except (TypeError, ValueError):
+                    matches = False
+            else:
+                matches = value == supplied[env_name]
+            if not matches:
                 raise ValueError(f"30b_worker_environment_command_mismatch:{env_name}")
         result += [
             "-v", f"{input_volume}:/workspace/input:ro",
