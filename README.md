@@ -16,7 +16,7 @@ Plataforma propietaria de IA: modelo fundacional propio, AEE, aplicación web/Sa
 - El modelo se entrena desde cero con inicialización aleatoria. No usar modelos base, Qwen, LoRA ni pesos de terceros.
 - Objetivo de primera generación: arquitectura de 30B parámetros y contexto de 128K. No reducir estos objetivos sin autorización expresa.
 - GPU.ai es el único proveedor GPU permitido para el primer entrenamiento.
-- Límite total de gasto GPU: USD 25. Sin recargas, sobregiro, cargos externos ni renovaciones.
+- No existe un límite máximo de gasto preestablecido para el entrenamiento. Los costes estimados y reales deben comunicarse con transparencia antes y durante la ejecución.
 - El repositorio Hugging Face canónico debe permanecer privado.
 - La autorización vigente de datos cubre ingestión y construcción train-only del tokenizer para seis fuentes aprobadas. No autoriza por sí sola entrenamiento, evaluación ni publicación.
 - Entrenamiento, evaluación y publicación son autorizaciones separadas.
