@@ -1,7 +1,7 @@
 # AXYRON ATOMIC GPU BRIDGE — current alignment
 
 **Current provider:** GPU.ai exclusively for the first training.  
-**Maximum GPU budget:** 25 USD total.  
+**GPU spending:** no fixed cumulative USD 25 cap; authorized spending may continue up to the funds actually available, after live balance and full-charge verification.  
 **Current operational state:** preparation only unless a dated, verifiable execution record says otherwise.
 
 The GPU Bridge is a governed boundary between the platform/AEE and externally provisioned training compute. It must not be treated as permission to create paid resources or execute training.
@@ -12,7 +12,7 @@ The GPU Bridge is a governed boundary between the platform/AEE and externally pr
 - No Colab, T4, OnlineGPU or RTX A4000 route.
 - No provider credentials or secrets in Git, logs or notebook output.
 - No instance, deposit, volume or GPU spend without the applicable explicit authorization.
-- Budget ceiling is 25 USD total; do not exceed it.
+- No fixed cumulative GPU spending cap exists. Verify the available funds and all provider charges before provisioning. Training, formal evaluation and publication remain separate authorization gates.
 - Training execution, evaluation and Hugging Face publication have independent approvals.
 - Worker identities cannot grant themselves permissions or bypass owner approval.
 - Checkpoints require persistent storage, hashes, lineage and verified recovery.
