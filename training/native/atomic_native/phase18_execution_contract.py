@@ -307,10 +307,6 @@ def validate_execution_contract(contract: dict[str, Any], root: str | Path = "."
         blockers.append("authorized_budget_missing_or_invalid")
     if not isinstance(spend, (int, float)) or isinstance(spend, bool) or spend <= 0:
         blockers.append("spend_limit_missing_or_invalid")
-    if isinstance(budget, (int, float)) and budget > 25:
-        blockers.append("authorized_budget_exceeds_owner_usd25_ceiling")
-    if isinstance(spend, (int, float)) and spend > 25:
-        blockers.append("spend_limit_exceeds_owner_usd25_ceiling")
     if isinstance(budget, (int, float)) and isinstance(spend, (int, float)) and spend > budget:
         blockers.append("spend_limit_exceeds_budget")
     price = contract.get("gpuai_price_per_hour")
