@@ -9,13 +9,20 @@ Este runbook describe el estado y los controles de la primera ejecución real. N
 
 ## 1. Estado actual confirmado
 
-- El propietario confirma que el corpus y el tokenizer ya fueron construidos.
-- El repositorio contiene manifiestos de corpus con splits train/validation/test y hashes.
-- El manifiesto de build del tokenizer registra ByteBPE incremental, 32.512 merges, roundtrip correcto y hash SHA-256.
-- La metadata rastreada no está completamente reconciliada: el tokenizer refiere un manifiesto anterior (9.252 registros) mientras el manifiesto actualmente rastreado en `data/domain/approved/manifest/manifest.json` declara 22.251 registros. El archivo tokenizer JSON tampoco aparece en el árbol Git inspeccionado, aunque sí aparece su manifiesto.
-- No reconstruir, reemplazar ni sobrescribir corpus/tokenizer para corregir documentación. Primero localizar el artefacto ya creado y reconciliar sus hashes, rutas y manifiestos.
+El propietario confirmó el 18 de noviembre de 2026 que el corpus y el tokenizer vigentes ya fueron construidos. El build actual utiliza el manifiesto canónico de 22.251 documentos y únicamente el split train:
 
-## 2. Snapshot de corpus visible en Git
+- Corpus: 22.251 documentos; train 19.276; validation 1.829; test 1.146.
+- Tokenizer ByteBPE incremental: vocabulario 32.768, merges 32.512.
+- SHA-256 del artefacto tokenizer: `4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5`.
+- `tokenizer_hash`: `9dffa5ecea621cb4dc50ad5d3e3f2a50e5272e149f0e5f558404696eda711437`.
+- SHA-256 del manifiesto canónico de corpus: `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb`.
+- SHA-256 del split train: `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc`.
+- `train_only=true`; validation/test no se usaron para entrenar el tokenizer; roundtrip correcto.
+- Gates del build vigente: `training_document_gate PASS`, `authorization_gate PASS`, `source_registry_gate PASS`.
+
+El tokenizer y su manifiesto se encuentran en el único repositorio Hugging Face privado autorizado. El corpus y los splits deben permanecer fuera de Hugging Face y conservarse en el repositorio de trabajo. No reconstruir ni sobrescribir estos artefactos.
+
+## 2. Snapshot canónico de corpus
 
 Manifiesto: `data/domain/approved/manifest/manifest.json`
 
@@ -28,32 +35,29 @@ Manifiesto: `data/domain/approved/manifest/manifest.json`
 | Vocabulario declarado | 32.768 |
 | Seed | 42 |
 | Formato | `atomic-compact-corpus-manifest-v2` |
+| SHA-256 del manifiesto | `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb` |
+| SHA-256 del split train | `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc` |
 
-## 3. Registro de tokenizer visible en Git
+## 3. Tokenizer vigente y registro histórico de Git
 
-Manifiesto: `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json`
+El build vigente tiene los hashes y conteos descritos en la sección 1. El artefacto y el manifiesto actuales se cargaron en el repositorio privado canónico:
+- [Commit del tokenizer](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/bde73254ec67211e59a35b2429d0062554bc88f1)
+- [Commit del manifiesto](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/1cfd86caf05fe5efac59197fdc261f199441aa22)
 
-| Campo | Valor registrado |
-|---|---:|
-| Algoritmo | `byte_bpe_incremental` |
-| Vocabulario objetivo | 32.768 |
-| Merges | 32.512 |
-| Documentos train usados | 7.386 |
-| Documentos validation | 949 |
-| Documentos test aislados | 917 |
-| Roundtrip | PASS |
-| SHA-256 del tokenizer | `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` |
-
-El sidecar registra que el build histórico usó solo `cisa-kev` y `openai-gsm8k`, con test fuera del entrenamiento del tokenizer. El hash de ese manifiesto histórico (`59aea08d...`) es distinto del manifiesto activo posterior (`04ae1ece...`). No reconstruir ni reemplazar el tokenizer para forzar una coincidencia. Cualquier entrenamiento futuro debe contar con autorización independiente y una decisión explícita sobre la generación de corpus que utilizará.
+El sidecar que aún está rastreado en Git describe un build anterior de 9.252 documentos (7.386 train, 949 validation y 917 test), con tokenizer SHA `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` y manifiesto SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`. Es evidencia histórica, no el build vigente. No utilizarlo como manifiesto de entrenamiento ni reconstruir el tokenizer para igualar hashes antiguos.
 
 ## 4. Fuentes y límites de uso
 
-- Fuentes autorizadas para esta preparación: CISA KEV y OpenAI GSM8K, dentro del alcance de sus decisiones y snapshots aprobados.
-- CISA KEV: conservar procedencia, licencia, referencias, identificadores y hashes.
-- GSM8K: solo el train pool puede alimentar train/validation y tokenizer según el split autorizado.
-- GSM8K test (1.319 registros del snapshot original): evaluación aislada; nunca entrenamiento, tokenizer, vocab selection ni tuning.
-- `python-docs-examples`: DEFERRED. El registro de fuentes contiene metadata contradictoria; no incorporarlo hasta corregir y verificar la autorización.
-- No agregar MITRE, CodeQL, OWASP, PySecPatch, Code Security u otras fuentes por inferencia.
+La autorización vigente del propietario permite exclusivamente ingestión y construcción train-only del tokenizer para estas seis fuentes aprobadas:
+
+- `cisa-kev`
+- `openai-gsm8k`
+- `python-docs-examples`
+- `rust-book-official`
+- `go-official-docs-examples`
+- `mitre-attack-stix-data`
+
+La autorización está limitada a ingestión y tokenizer; no autoriza entrenamiento, evaluación formal, adquisición de GPU ni publicación. Mantener procedencia, licencias, avisos y hashes de cada fuente. GSM8K test (1.319 registros del snapshot fuente) permanece exclusivamente para evaluación independiente: nunca train, tokenizer, selección de vocabulario ni tuning. Todas las fuentes candidatas/deferidas/excluidas restantes continúan fuera del alcance.
 
 ## 5. Gates antes de entrenar
 
