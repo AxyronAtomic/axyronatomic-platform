@@ -21,7 +21,7 @@ SCALE_ORDER = ("smoke_test", "small_model", "first_training_moe", "1B", "3B", "7
 # presets keep smaller local vocabularies for cheap validation runs.
 PRODUCTION_VOCAB_SIZE = CANONICAL_TOKENIZER_VOCAB_SIZE
 TRAINING_CONTEXT = 8_192
-TARGET_CONTEXT = 125_000
+TARGET_CONTEXT = 128_000
 
 _BYTES_PER_PARAM_FP32_ADAM = 16  # weights 4 + grads 4 + AdamW m/v 8
 _BYTES_PER_PARAM_AUTOCAST = 2    # temporary bf16/fp16 copy of parameters
