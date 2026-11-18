@@ -15,7 +15,7 @@ Reglas que deben preservarse:
 
 - Inicialización aleatoria desde cero y arquitectura propia. No Qwen, modelos base preentrenados, pesos de terceros, LoRA, adaptadores ni destilación.
 - Proveedor GPU exclusivo: **GPU.ai**.
-- Ejecución autorizada: **10.000 pasos**, con gasto GPU total máximo de **USD 25**. No recargas, sobregiros, pagos externos ni cargos recurrentes. Debe existir un mecanismo de parada efectivo antes de alcanzar el límite.
+- Ejecución autorizada: **10.000 pasos**. La única limitación económica es un **gasto GPU total acumulado máximo de USD 25**. No se establecen límites adicionales por hora, instancia, almacenamiento, transferencia ni categorías de gasto. El control de ejecución debe impedir que el gasto GPU total supere USD 25.
 - No iniciar recursos facturables mientras no se demuestre la viabilidad técnica y económica.
 - El tokenizer y corpus ya existentes se reutilizan. No reconstruir, regenerar, reemplazar ni volver a subirlos por rutina.
 - Repositorio HF único: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`, siempre privado. No crear otro repo ni publicar pesos públicamente.
@@ -254,7 +254,7 @@ La subida a HF de futuros checkpoints/pesos está autorizada, pero el mecanismo 
 - Probar fallos de rank, interrupciones, shard ausente/corrupto, manifiesto inválido y publicación interrumpida.
 - Verificar atomicidad y recuperación desde última generación completa.
 - Medir espacio real requerido, staging, transferencia y tiempo de checkpoint.
-- Resolver destino durable real compatible con el presupuesto y autorizaciones existentes; no contratar ni añadir costes sin aprobación.
+- Resolver y validar el destino durable real para checkpoints reanudables, sin convertir el presupuesto GPU total de USD 25 en límites adicionales por almacenamiento o transferencia.
 - Implementar/validar sincronización a HF privado, hashes remotos, reintentos y reconciliación. No declarar sincronización automática operativa hasta probarla.
 - La limpieza automática de generaciones no debe activarse sin protocolo de bloqueo/retención y pruebas; preservar generaciones válidas.
 
@@ -431,7 +431,7 @@ Los siguientes documentos contienen decisiones/evidencias útiles, pero no deben
 - `artifacts/gpuai-prep/30b_production_route_feasibility_2026-11-17.md`
 - `artifacts/gpuai-prep/30b_distributed_viability_summary.md`
 
-Conflictos conocidos a corregir en esos documentos: límite de gasto (debe ser USD 25 máximo), publicación (solo futuro almacenamiento autorizado en HF privado; no publicación pública), rutas de corpus/tokenizer (layout canónico HF), contexto (128K configurado frente a cálculos históricos de 8K), estado de DCP (experimental/validación física pendiente) y afirmaciones de autorización/ejecución.
+Conflictos conocidos a corregir en esos documentos: límite económico (únicamente gasto GPU total acumulado máximo de USD 25, sin límites adicionales por hora, instancia, almacenamiento o transferencia), publicación (solo almacenamiento autorizado en HF privado; no publicación pública), rutas de corpus/tokenizer (layout canónico HF), contexto (128K configurado frente a cálculos históricos de 8K), estado de DCP (experimental/validación física pendiente) y afirmaciones de autorización/ejecución.
 
 ## 17. Lista maestra de trabajo pendiente, en orden
 
@@ -469,7 +469,7 @@ Conflictos conocidos a corregir en esos documentos: límite de gasto (debe ser U
 - [ ] Resolver persistencia durable de checkpoint reanudable ~391 GiB o más, sin asumir que disco efímero sirve.
 - [ ] Probar guardado, transferencia, hash remoto y recuperación desde HF privado.
 - [ ] Verificar espacio, tiempos de I/O y retención.
-- [ ] Demostrar coste total de 10.000 pasos ≤USD 25.
+- [ ] Demostrar que el gasto GPU total acumulado de la ejecución de 10.000 pasos no supera USD 25; no aplicar topes adicionales por hora, instancia u otras categorías.
 - [ ] Demostrar auto-stop real, fail-safe y ausencia de recursos abandonados.
 - [ ] Si no se puede demostrar todo lo anterior dentro de las autorizaciones existentes, mantener NO-GO; no provisionar.
 
