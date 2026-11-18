@@ -1,55 +1,59 @@
-# PRODUCTION GATES — AXYRON ATOMIC
+# Gates de producción — AXYRON ATOMIC
 
-Este documento define los criterios de aceptación para el proyecto integral. Ninguna fase se declara terminada sin evidencia. Los estados distinguen trabajo local, validación externa y producción.
+Este documento define los criterios de aceptación del producto completo. Ninguna fase se declara terminada sin evidencia verificable.
 
-Estados: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTERNAL_VALIDATION, PASS_PRODUCTION.
+Estados: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `PASS_LOCAL_ONLY`, `PASS_EXTERNAL_VALIDATION`, `PASS_PRODUCTION`.
 
-| Gate | Criterio de aceptación | Evidencia mínima |
-|---|---|---|---|
-| G0 Repositorio y cadena de suministro | Rama oficial master, commits trazables, sin secretos, dependencias revisadas | Git history, secret/dependency scans |
-| G1 Calidad de software | Typecheck, tests, builds, migraciones y notebooks válidos | CI vigente sobre commit identificado |
-| G2 Plataforma web/API | Flujos completos, errores, contratos, auth y accesibilidad | Tests unitarios/e2e y staging |
-| G3 Identidad y permisos | Registro, sesiones, RBAC, recuperación, MFA según alcance, aislamiento | Tests de seguridad y flujos integrados |
-| G4 Persistencia y datos | PostgreSQL, migraciones, transacciones, ledger, backup/restore | Pruebas PG aisladas, concurrencia y restore |
-| G5 Almacenamiento de artefactos | Persistencia, multipart/resume, hashes, permisos y limpieza | Pruebas del servicio real autorizado |
-| G6 Seguridad y gobernanza | Threat model, mínimo privilegio, autorización, auditoría, rate limits y secretos | Reportes y pruebas adversariales |
-| G7 AEE diez motores | Contratos y ejecución integrada, memoria, ciclo durable y recuperación | Tests integrados y evidencias de ciclo |
-| G8 AEE treinta trabajadores | Runtime/Manager/Registry, scheduler durable, equipos, memoria, límites y auditor independiente | Pruebas de carga, aislamiento, recuperación y aceptación |
-| G9 Corpus y tokenizer | Derechos, snapshots, manifiesto, dedup, splits sin leakage, tokenizer verificable | Inventarios, hashes, manifiesto y pruebas reproducibles |
-| G10 Arquitectura y pipeline del modelo | Arquitectura propia, init aleatoria, trainer, checkpoints y recuperación | Configuración versionada, tests y evidencia de linaje |
-| G11 Preflight GPU.ai | Cuenta, hardware, VRAM, conexión, persistencia, coste y recuperación verificados | Evidencia de GPU.ai y cálculo de coste <= 25 USD |
-| G12 Autorización de entrenamiento | Corpus y configuración aprobados; aprobación expresa para ejecutar | Registro de autorización con alcance, coste y límites |
-| G13 Primer entrenamiento de producción | Modelo propio inicializado aleatoriamente y entrenamiento de producción real completado | Logs, métricas, hashes, checkpoints y coste real GPU.ai |
-| G14 Evaluación de producción | Evaluación reproducible y autorizada, sin contaminación del test | Informe, datasets/splits, métricas y revisión independiente |
-| G15 Inferencia privada | Modelo servido con auth, cuotas, streaming/cancelación, aislamiento y observabilidad | Pruebas integradas autorizadas y métricas |
-| G16 Sistema comercial | QvaPay, webhooks, conciliación, créditos, suscripciones, facturación y API | Contrato oficial verificado y pruebas autorizadas |
-| G17 Propiedad intelectual | Licencias, copyright, colaboradores, terceros y model card revisados | Documentos aprobados y registro legal |
-| G18 Operaciones y despliegue | CI/CD, staging/prod, DNS/TLS, backups, observabilidad, incident response y rollback | Evidencia de despliegue y recuperación |
-| G19 Publicación privada HF | Solo artefactos aprobados en el repositorio canónico privado | Hashes, model card, permisos y autorización expresa |
-| G20 Integración y aceptación global | Todos los dominios integrados y aceptados; no quedan bloqueantes críticos | Matriz de aceptación global firmada y pruebas end-to-end |
+| Gate | Criterio | Evidencia mínima |
+|---|---|---|
+| G0 Repositorio y cadena de suministro | Rama oficial, commits trazables, sin secretos | Git history y scans |
+| G1 Calidad de software | Typecheck, tests, builds y migraciones | CI verde sobre commit identificado |
+| G2 Web/API | Flujos integrados, contratos y errores | Tests E2E y staging |
+| G3 Identidad y permisos | Sesiones, RBAC, recuperación y aislamiento | Tests adversariales e integración |
+| G4 Persistencia | PostgreSQL, transacciones, ledger y recuperación | Integración PG y backup/restore |
+| G5 Almacenamiento | Persistencia, multipart/resume, hashes y permisos | Pruebas del servicio real |
+| G6 Seguridad y gobernanza | Threat model, autorización, auditoría, rate limits y secretos | Auditoría y pruebas adversariales |
+| G7 AEE — diez motores | Ejecución integrada, memoria, ciclo durable y recuperación | Tests integrados y ciclos verificables |
+| G8 AEE — treinta workers | Runtime, registry, scheduler, equipos, memoria y límites | Carga, aislamiento y recuperación multiworker |
+| G9 Corpus y tokenizer | Fuentes autorizadas, hashes, splits sin leakage y tokenizer verificable | Manifiestos reconciliados, artefacto tokenizer y procedencia |
+| G10 Modelo y pipeline | Arquitectura propia, inicialización aleatoria, trainer y checkpoints | Configuración, tests y linaje |
+| G11 GPU.ai | GPU, VRAM, conexión, persistencia, coste y recuperación | Evidencia actual de GPU.ai y coste <= USD 25 |
+| G12 Autorización de entrenamiento | Corpus y configuración aceptados; autorización expresa | Registro de autorización |
+| G13 Entrenamiento de producción | Entrenamiento real del modelo propio completado | Logs, métricas, hashes, checkpoints y coste |
+| G14 Evaluación | Evaluación reproducible y autorizada, sin contaminación del test | Informe y revisión independiente |
+| G15 Inferencia privada | Servicio real con auth, cuotas, streaming y observabilidad | Pruebas integradas con el modelo propio |
+| G16 SaaS y cobros | Compra/consumo de créditos, webhooks, conciliación y facturación | Pruebas de pago autorizadas; suscripciones recurrentes inactivas |
+| G17 Propiedad intelectual | Licencias, copyright, terceros y model card | Revisión y aprobación legal |
+| G18 Operaciones | CI/CD, staging/producción, backups, alertas e incident response | Evidencia de despliegue y recuperación |
+| G19 Publicación privada HF | Artefactos autorizados en el único repositorio privado | Hashes, permisos y autorización expresa |
+| G20 Integración global | Todos los dominios integrados y aceptados | Matriz firmada y pruebas end-to-end |
 
-## Autorizaciones independientes
+## Autorizaciones separadas
 
-1. **Entrenamiento:** no se infiere de la autorización presupuestaria. Requiere autorización expresa para ejecutar.
-2. **Evaluación:** requiere autorización independiente.
-3. **Publicación:** requiere autorización independiente.
+1. Entrenamiento: requiere autorización expresa de ejecución.
+2. Evaluación: requiere autorización independiente.
+3. Publicación: requiere autorización independiente.
 
-La autorización de una fase no autoriza las demás. Preparación técnica y correcciones documentales pueden continuar sin iniciar estas fases.
+La preparación técnica y la corrección documental no autorizan esas operaciones.
 
-## Reglas de GPU y coste
+## GPU y presupuesto
 
-- GPU.ai es el único proveedor para el primer entrenamiento.
-- Techo total autorizado: **25 USD**. No superar sin nueva autorización.
-- No usar rutas heredadas ni proveedores alternativos.
-- No crear instancias, depósitos o cargos sin autorización de ejecución.
-- No asumir disponibilidad, VRAM, API, SSH, volumen o tarifa de GPU.ai sin verificación.
+- GPU.ai es el único proveedor permitido para el primer entrenamiento.
+- Límite total: **USD 25**. No exceder sin nueva autorización.
+- No provisionar si no hay un mecanismo razonable de control del gasto.
+- No asumir GPU, VRAM, SSH, almacenamiento, API ni tarifas sin verificación directa.
+- No añadir proveedores alternativos ni rutas fallback.
 
-## Regla de producción
+## Cobros
 
-“Listo para producción” exige que todos los gates aplicables estén en PASS_PRODUCTION, con evidencia y autorizaciones. Un test local, mock, notebook válido, preflight o prototipo no satisface por sí solo un gate de servicio real.
+El modelo comercial activo de la versión actual es por créditos. Mantener el código de suscripciones para una futura actualización, pero no activar renovaciones ni cobros recurrentes.
 
-## Destino Hugging Face
+## Hugging Face
 
 Único destino: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
-Debe permanecer privado. La existencia del repositorio no demuestra privacidad, permisos, contenido ni modelo entrenado. No subir pesos ni checkpoints hasta superar G13 y G14, revisar integridad/licencia y recibir la autorización G19.
+Debe permanecer privado. No subir pesos ni checkpoints hasta superar los gates de entrenamiento y evaluación y recibir autorización de publicación expresa.
+
+## Criterio de producción
+
+“Listo para producción” requiere que todos los gates aplicables estén en `PASS_PRODUCTION`, con evidencia y autorizaciones. Tests locales, mocks, notebooks y documentación no demuestran por sí solos un servicio real.

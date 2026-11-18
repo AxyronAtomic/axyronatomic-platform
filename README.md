@@ -1,77 +1,55 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
-**Proyecto propietario de inteligencia artificial y plataforma autónoma.**
+Plataforma propietaria de IA que integra modelo fundacional propio, AEE, aplicación web/SaaS, backend, infraestructura, seguridad y servicios comerciales.
 
-- Nombre oficial: AXYRON ATOMIC — Autonomous Evolution Engine
-- Modelo objetivo: AXYRONATOMIC-v1.0-APEX-AEE
-- Organización: AxyronAtomic
-- Dominio: https://axyronatomic.com
-- Repositorio oficial: https://github.com/AxyronAtomic/axyronatomic-platform
-- Rama de trabajo: master
-- Repositorio canónico de artefactos: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE (debe permanecer privado)
+## Identidad y repositorio
 
-## Alcance integral
+- **Proyecto:** AXYRON ATOMIC — Autonomous Evolution Engine
+- **Modelo:** AXYRON ATOMIC v1.0 APEX AEE
+- **Repositorio:** https://github.com/AxyronAtomic/axyronatomic-platform
+- **Rama de trabajo:** `master`
+- **Dominio:** https://axyronatomic.com
+- **Destino privado de artefactos:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
-AXYRON ATOMIC no es solo un modelo ni solo un conjunto de agentes. Es el proyecto completo que integra:
+## Alcance del producto
 
-1. Modelo fundacional propio, entrenado desde cero con inicialización aleatoria.
-2. Autonomous Evolution Engine (AEE), diez motores especializados existentes y una capa objetivo de treinta trabajadores autónomos.
-3. Aplicación web/SaaS: interfaz, cuentas, autenticación, chat, historial y administración.
-4. Backend, API, persistencia, PostgreSQL y almacenamiento de artefactos.
-5. Infraestructura de entrenamiento e inferencia, orquestación GPU y recuperación de checkpoints.
-6. Ciberseguridad, privacidad, aislamiento, permisos, auditoría y gobernanza.
-7. Sistema comercial: QvaPay, créditos, suscripciones, facturación, API y servicios empresariales.
-8. Propiedad intelectual, licencias, documentación, despliegue, operaciones y escalabilidad.
-9. Integración de todos los componentes y evolución continua supervisada.
+1. Modelo nativo propio, inicializado aleatoriamente y entrenado desde cero.
+2. AEE: diez motores especializados existentes y arquitectura de treinta workers.
+3. Web/SaaS, cuentas, autenticación, chat, historial y administración.
+4. Backend/API, persistencia, PostgreSQL y almacenamiento de artefactos.
+5. Entrenamiento, inferencia, GPU Bridge y recuperación de checkpoints.
+6. Seguridad, privacidad, aislamiento, permisos, auditoría y gobernanza.
+7. Cobros por créditos, QvaPay, facturación y API. El código de suscripciones se conserva, pero no se activan renovaciones recurrentes en la versión actual.
+8. Propiedad intelectual, licencias, despliegue, operaciones y escalabilidad.
 
-El progreso principal debe medirse sobre todo el proyecto, no solo sobre el AEE o el modelo. Los desgloses por área explican el indicador global.
+## Decisiones vigentes
 
-## Decisiones vinculantes
+- Desarrollar sobre el repositorio oficial y la rama `master`; no crear repositorios alternativos ni duplicar componentes.
+- El modelo se construye desde cero. No usar modelos base preentrenados, Qwen, LoRA ni pesos de terceros.
+- GPU.ai es el único proveedor GPU autorizado para el primer entrenamiento. El gasto total máximo autorizado es **USD 25**; no provisionar ni gastar si no se puede controlar razonablemente ese límite.
+- Entrenamiento, evaluación y publicación requieren autorizaciones independientes.
+- El repositorio Hugging Face canónico debe permanecer **privado**. No publicar pesos ni checkpoints sin autorización expresa.
+- Corpus y tokenizer: el propietario confirma que ambos ya fueron construidos. La documentación de estado registra los artefactos y las discrepancias de manifiestos que aún deben reconciliarse antes de utilizarlos en una ejecución.
+- No declarar una funcionalidad como producción por la mera existencia de código, mocks, tests locales o documentación.
 
-- Trabajar directamente en el repositorio oficial y en master; no crear repositorios alternativos ni duplicar módulos.
-- Preservar la arquitectura y funcionalidades existentes. Priorizar implementación real sobre demostraciones o auditorías repetitivas.
-- Modelo nativo: AXYRONATOMIC-v1.0-APEX-AEE, inicialización aleatoria y componentes propios. No presentar modelos externos adaptados, demos ni prototipos como el modelo de producción.
-- Objetivo arquitectónico a largo plazo: MoE de 250B parámetros, 64–128 expertos, 4–8 activos y contexto objetivo de 125K. Son metas, no capacidades ya demostradas.
-- Primer entrenamiento: GPU.ai es el único proveedor autorizado. Límite total de gasto GPU: 25 USD; no superar este techo sin autorización adicional. No asumir catálogo, GPU, tarifa o modalidad de acceso sin verificación.
-- No incorporar proveedores, runtimes ni perfiles de hardware alternativos.
-- Preparación técnica puede continuar, pero entrenamiento, evaluación y publicación requieren autorizaciones independientes.
-- Los únicos datos aprobados para la preparación indicada en el documento maestro son los snapshots de CISA y GSM8K. No inferir que toda fuente está aprobada para entrenamiento comercial hasta verificar sus derechos y autorizaciones.
-- Hugging Face canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE; privado. No publicar pesos ni checkpoints sin autorización expresa.
-- El usuario realiza manualmente las pruebas en su VPS. No pedir nuevas rondas de pruebas hasta que el proyecto haya avanzado aproximadamente 5–10%, salvo bloqueo imprescindible.
-- No almacenar secretos en Git, logs, artefactos públicos ni memoria compartida de trabajadores.
+## Documentación operativa actual
 
-## Infraestructura de desarrollo registrada
-
-- VPS temporal: 8 CPU, 16 GB RAM, 200 GB de almacenamiento.
-- Ruta del repositorio en VPS: /home/korzadi/axyronatomic-platform.
-- Entorno Python: /home/korzadi/.venvs/axyron-native.
-- Stack registrado: Python, PyTorch, NumPy, PostgreSQL, TypeScript, Git y Hugging Face.
-- Mantener portabilidad: no acoplar el sistema permanentemente a las rutas, puertos o filesystem del VPS.
-
-## Estado y honestidad de los informes
-
-No declarar producción, integración real, entrenamiento, evaluación, publicación ni porcentajes sin evidencia verificable. Los tests locales, mocks y prototipos no equivalen a validación en servicios reales.
-
-El informe de progreso debe mostrar primero AVANCE GLOBAL DE TODO AXYRON ATOMIC, con desglose de todos los dominios y evidencias. Si no hay una base de tareas y evidencias suficiente para calcular un porcentaje fiable, indicar “pendiente de consolidar”; nunca inventarlo.
-
-## Documentación central
-
+- [Índice de documentación vigente](./docs/README.md)
+- [Estado global del proyecto y evidencias](./docs/PROJECT_PROGRESS.md)
 - [Hoja de ruta integral](./ROADMAP.md)
 - [Arquitectura integral](./ARCHITECTURE.md)
-- [Progreso global y evidencias](./docs/PROJECT_PROGRESS.md)
 - [Plan maestro de producción](./docs/PRODUCTION_MASTER_PLAN.md)
-- [Gates de producción y autorizaciones](./docs/PRODUCTION_GATES.md)
+- [Gates de aceptación y autorizaciones](./docs/PRODUCTION_GATES.md)
 - [Seguridad](./SECURITY.md)
 - [Despliegue](./DEPLOYMENT.md)
 - [Costes](./COSTS.md)
 - [Base de datos](./DATABASE.md)
 - [API](./API.md)
-- [Proveedor GPU exclusivo](./GPU_PROVIDERS.md)
-- [Runbook GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
-- [Arquitectura AEE de 30 trabajadores](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
-- [Progreso técnico AEE (registro histórico)](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md)
-- [Índice de documentación histórica obsoleta](./docs/LEGACY_DOCUMENTS_INDEX.md)
+- [Política GPU.ai](./GPU_PROVIDERS.md)
+- [Runbook de entrenamiento GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
+- [Auditoría del tokenizer](./docs/gpu-training-prep/TOKENIZER_AUDIT.md)
+- [Arquitectura AEE de 30 workers](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
 
-## Regla de cierre
+## Regla de finalización
 
-El proyecto solo podrá declararse terminado cuando todos los dominios aplicables estén implementados, integrados, probados y aceptados con evidencia, con las aprobaciones humanas correspondientes. “Preparado”, “probado localmente” y “en producción” son estados diferentes.
+El proyecto solo se declara terminado cuando los dominios aplicables están implementados, integrados, probados y aceptados con evidencia verificable y las autorizaciones humanas correspondientes. Preparación, validación local, validación externa y producción son estados distintos.

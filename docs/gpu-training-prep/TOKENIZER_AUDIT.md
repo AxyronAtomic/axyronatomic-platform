@@ -1,50 +1,55 @@
-# Tokenizer Audit
+# Auditoría del tokenizer ByteBPE
 
-Módulo auditado: `training/native/atomic_native/tokenizer.py` (`ByteBPETokenizer`).
-Fecha: misma que la evidencia CPU de `master-infra-cpu`. Estado: **auditoría de código y CPU**, sin tokenizer de producción.
+## Estado
 
-## 1. Hallazgos
+El propietario confirma que el tokenizer ya fue construido. En el repositorio se encuentra el manifiesto de build:
 
-| Aspecto | Resultado | Evidencia |
-|---|---|---|
-| Tipo | Byte-level BPE determinista, propio | `ByteBPETokenizer.train` |
-| Dependencia externa | Ninguna; no carga tokenizers de terceros | Sin imports de `transformers`/`sentencepiece` |
-| Origen de entrenamiento | Solo textos autorizados del split train en el flujo oficial | `train_from_manifest` |
-| Rango de vocabulario | 256 a 1.000.000; mínimo byte-level | Validación en `train` |
-| Determinismo | Empates resueltos por `(-frecuencia, par)` | `min(counts.items(), key=...)` |
-| Hash de artefacto | `save` escribe `tokenizer_hash`; `load` lo verifica | `tokenizer_hash_mismatch` |
-| Roundtrip | `decode(encode(text))` recupera UTF-8 (reemplazo si es inválido) | Tests de tokenizer |
-| Tokens especiales | No hay BOS/EOS/PAD formales; el pipeline acepta separador de documento | `pack_documents(separator_token_id=...)` |
-| Dropout/normalización | Sin BPE dropout; normalización en la capa de corpus | `normalize_text` |
+`data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json`
 
-## 2. Compatibilidad con presets
+El árbol Git inspeccionado no contiene el archivo `axyron_byte_bpe_32768.json`; contiene el manifiesto que registra su ruta y hash. Por tanto, esta auditoría distingue entre **build registrado** y **artefacto binario/JSON disponible y verificado en el commit**.
 
-Los presets de producción declaran `vocab_size=65.536`. El entrenador solo alcanza ese tamaño si el corpus tiene suficientes pares con frecuencia ≥ 2. Un corpus pequeño se detiene antes y el pre-flight falla por desajuste de vocabulario. Por eso `train_cli --tokenizer` exige un tokenizer ya entrenado que coincida exactamente con el vocabulario del preset.
+## Datos registrados por el manifiesto
 
-## 3. Riesgos
+| Campo | Valor |
+|---|---|
+| Formato | `axyron-tokenizer-build-v1` |
+| Algoritmo | `byte_bpe_incremental` |
+| Modo | `PRODUCTION_TRAIN_SPLIT_ONLY` |
+| Vocabulario objetivo | 32.768 |
+| Merges | 32.512 |
+| Documentos train usados | 7.386 |
+| Documentos validation | 949 |
+| Documentos test aislados | 917 |
+| Roundtrip | `true` |
+| Tokenizer SHA-256 | `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` |
+| Manifest SHA-256 asociado al build | `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33` |
+| Fuentes declaradas en gate | `cisa-kev`, `openai-gsm8k` |
+| Gate de autorización registrado | PASS |
 
-- **Vocabulario no garantizado:** no se fuerza el tamaño objetivo; se debe verificar `len(tokenizer) == config.vocab_size`.
-- **Calidad no medida:** no hay evaluación de compresión, fertilidad ni cobertura multilingüe/código.
-- **Sin tokens especiales:** el modelo no tiene EOS/PAD formales; la generación y el packing dependen de convenciones externas.
-- **Decodificación tolerante:** bytes inválidos se sustituyen, lo que puede ocultar corrupción; el hash del tokenizer protege la integridad del artefacto, no la del texto.
-- **Licencias:** el tokenizer hereda las restricciones del corpus; no se puede publicar sin revisar derechos.
+El manifiesto registra que GSM8K test no fue usado para entrenar el tokenizer, seleccionar vocabulario ni tuning. Mantener esa separación.
 
-## 4. Requisitos antes de producción
+## Discrepancia de integridad documental
 
-1. Corpus autorizado y auditado.
-2. Entrenar tokenizer solo con train; reservar validation/test.
-3. Verificar `len(tokenizer) == 65.536` o ajustar el preset de forma explícita.
-4. Medir fertilidad y cobertura en dominios objetivo (software, ciberseguridad defensiva, razonamiento).
-5. Versionar tokenizer + hash junto al manifiesto de datos.
-6. Repetir la auditoría si cambia el corpus o el algoritmo.
+El manifiesto de corpus actualmente rastreado en `data/domain/approved/manifest/manifest.json` declara SHA `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb`, con 22.251 registros (19.276 train, 1.829 validation y 1.146 test).
 
-## 5. Conclusión
+El manifiesto del tokenizer apunta a SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`, con 9.252 registros (7.386 train, 949 validation y 917 test). Son snapshots distintos. No afirmar que el tokenizer está vinculado al manifiesto actual hasta reconciliar la referencia y verificar el archivo real.
 
-El tokenizer es determinista, verificable por hash y adecuado para el flujo nativo. **No existe tokenizer de producción**; afirmar lo contrario sería incorrecto. Los tests actuales cubren entrenamiento, roundtrip, hash y rechazo de desajustes, no calidad lingüística.
+Además, `data/domain/sources.registry.json` contiene una entrada de `python-docs-examples` marcada APPROVED, mientras la decisión vigente del propietario es DEFERRED. No incorporar esa fuente; corregir la metadata del registro antes de cualquier ejecución.
 
-## Memoria de entrenamiento BPE (actualización 2026-11-11)
+## Controles pendientes para aceptar el artefacto en el entrenamiento
 
-- El algoritmo incremental mantiene tokens en `array('i')`/`bytearray`, pero conserva un índice de posiciones por par; **sin límite la memoria es O(tokens del corpus)**.
-- `ByteBPETokenizer.train(..., max_tokens=N)` limita explícitamente el corpus y acota la memoria al límite elegido, no al tamaño total del archivo.
-- Mediciones CPU con `tracemalloc`: con `max_tokens=20.000`, corpus de 20k/80k/320k tokens dieron el mismo pico (~12,25 MB); sin límite, 5k/10k/20k tokens dieron ~3,04/6,11/12,25 MB (crecimiento lineal).
-- El objetivo de 65.536 merges sigue sin validar con corpus real. Aceptar el parámetro no equivale a haberlo alcanzado ni a demostrar calidad o fertilidad.
+1. Localizar el tokenizer ya creado sin reconstruirlo.
+2. Calcular su SHA-256 y compararlo con el manifiesto.
+3. Determinar y fijar el manifiesto exacto de corpus usado durante su build.
+4. Confirmar que el corpus asociado contiene solo las fuentes aprobadas para esta ejecución.
+5. Verificar el tamaño efectivo del vocabulario y la correspondencia con la configuración del modelo.
+6. Mantener validation/test fuera del entrenamiento del tokenizer.
+7. Registrar ruta, SHA, corpus-manifest SHA y configuración como un conjunto inmutable.
+
+## Implementación
+
+El código del tokenizer está en `training/native/atomic_native/tokenizer.py`; el CLI en `training/native/atomic_native/tokenizer_cli.py`. El código y los tests prueban comportamiento del algoritmo, serialización y gates, pero no sustituyen la verificación del artefacto concreto que se utilizará en entrenamiento.
+
+## Conclusión
+
+El build está registrado y el propietario confirma que el corpus y tokenizer existen. La evidencia rastreada en Git todavía no demuestra que el archivo tokenizer esté presente ni que su manifiesto corresponda al corpus canónico actual. El trabajo correcto es reconciliar hashes y procedencia, no repetir el build ni declarar validación completa prematuramente.

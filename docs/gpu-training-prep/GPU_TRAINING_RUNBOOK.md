@@ -1,112 +1,101 @@
-# GPU Training Runbook — GPU.ai
+# Runbook de entrenamiento — GPU.ai
 
-**Modelo:** AXYRONATOMIC-v1.0-APEX-AEE  
+**Modelo:** AXYRON ATOMIC v1.0 APEX AEE  
 **Proveedor exclusivo:** GPU.ai  
-**Techo autorizado de gasto GPU:** 25 USD en total  
-**Rama:** master
+**Límite máximo total de gasto GPU:** USD 25  
+**Rama de trabajo:** `master`
 
-Este documento prepara el primer entrenamiento real. No crea instancias, deposita fondos, ejecuta entrenamiento ni publica artefactos por sí mismo.
+Este runbook describe el estado y los controles de la primera ejecución real. No autoriza por sí mismo a provisionar GPU, gastar, entrenar, evaluar ni publicar.
 
-## 0. Condiciones obligatorias
+## 1. Estado actual confirmado
 
-- [ ] Repositorio oficial actualizado desde master.
-- [ ] Corpus preparado exclusivamente con fuentes aprobadas y derechos comerciales revisados.
-- [ ] Manifiesto, snapshots, procedencia y hashes verificados.
-- [ ] Splits train/validation/test separados y sin contaminación.
-- [ ] Tokenizer propio construido y verificado únicamente con train.
-- [ ] Arquitectura y configuración de producción aprobadas.
-- [ ] Preflight de hardware, memoria, almacenamiento y duración completado.
-- [ ] Coste total estimado, incluidos almacenamiento y cargos adicionales, dentro del máximo de 25 USD.
-- [ ] Autorización expresa e independiente para iniciar entrenamiento.
-- [ ] Plan de checkpoints, recuperación y cierre verificado.
+- El propietario confirma que el corpus y el tokenizer ya fueron construidos.
+- El repositorio contiene manifiestos de corpus con splits train/validation/test y hashes.
+- El manifiesto de build del tokenizer registra ByteBPE incremental, 32.512 merges, roundtrip correcto y hash SHA-256.
+- La metadata rastreada no está completamente reconciliada: el tokenizer refiere un manifiesto anterior (9.252 registros) mientras el manifiesto actualmente rastreado en `data/domain/approved/manifest/manifest.json` declara 22.251 registros. El archivo tokenizer JSON tampoco aparece en el árbol Git inspeccionado, aunque sí aparece su manifiesto.
+- No reconstruir, reemplazar ni sobrescribir corpus/tokenizer para corregir documentación. Primero localizar el artefacto ya creado y reconciliar sus hashes, rutas y manifiestos.
 
-La autorización del presupuesto máximo de 25 USD no equivale por sí sola a la autorización para iniciar una ejecución. No iniciar el entrenamiento hasta contar con la autorización correspondiente. No hay una fecha fija de entrenamiento: se inicia únicamente cuando estén cumplidos los requisitos y exista autorización expresa.
+## 2. Snapshot de corpus visible en Git
 
-## 1. Preparación local
+Manifiesto: `data/domain/approved/manifest/manifest.json`
 
-El VPS es un entorno temporal de preparación. Mantener portabilidad y no hacer depender el pipeline de sus rutas o almacenamiento local.
+| Campo | Valor |
+|---|---:|
+| Registros de entrada/limpios | 22.251 |
+| Train | 19.276 |
+| Validation | 1.829 |
+| Test | 1.146 |
+| Vocabulario declarado | 32.768 |
+| Seed | 42 |
+| Formato | `atomic-compact-corpus-manifest-v2` |
 
-Las fuentes CISA y GSM8K están autorizadas para la preparación indicada en el Documento Maestro. Antes de incorporarlas al corpus de entrenamiento, comprobar snapshot exacto, licencia, derechos comerciales, procedencia, integridad y autorización aplicable. No ampliar el conjunto de fuentes por inferencia.
+También existe una generación anterior `approved_expanded_2026-11-15` con 11.460 registros. No mezclar generaciones ni asumir que ambas son el mismo snapshot.
 
-Preparar:
-- inventario de documentos y metadatos de origen;
-- limpieza, normalización y deduplicación;
-- particiones train/validation/test con control de leakage;
-- manifiesto determinista y hashes SHA-256;
-- tokenizer ByteBPE propio y su configuración;
-- configuración de arquitectura y entrenamiento;
-- scripts de validación y recuperación.
+## 3. Registro de tokenizer visible en Git
 
-Los resultados históricos registrados (9.365 documentos extraídos, procesamiento inicial de 3.000, ByteBPE de 8.192 tokens y merges construidos en unos 6,4 segundos) no prueban que el corpus esté completo ni que el tokenizer sea definitivo. Volver a validar con artefactos actuales antes de declarar completada una tarea.
+Manifiesto: `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json`
 
-## 2. GPU.ai: verificación previa
+| Campo | Valor registrado |
+|---|---:|
+| Algoritmo | `byte_bpe_incremental` |
+| Vocabulario objetivo | 32.768 |
+| Merges | 32.512 |
+| Documentos train usados | 7.386 |
+| Documentos validation | 949 |
+| Documentos test aislados | 917 |
+| Roundtrip | PASS |
+| SHA-256 del tokenizer | `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` |
 
-La selección de GPU.ai no prueba que una GPU concreta, cuenta, tarifa, SSH/API, almacenamiento persistente o modalidad de ejecución estén disponibles.
+El manifiesto registra que el build usó solo `cisa-kev` y `openai-gsm8k`, con test fuera del entrenamiento del tokenizer. Sin embargo, su hash de corpus (`59aea08d...`) no coincide con el hash del manifiesto de corpus actualmente rastreado (`04ae1ece...`). Este desacople debe resolverse antes de ejecutar el entrenamiento.
 
-Antes de diseñar la ejecución, verificar directamente:
-- acceso y condiciones de la cuenta;
-- catálogo, GPU exacta y VRAM;
-- método de conexión y transferencia;
-- almacenamiento persistente y sus cargos;
-- tarifa, facturación, mínimos y cargos adicionales;
-- límites de tiempo, interrupción y recuperación.
+## 4. Fuentes y límites de uso
 
-No inventar endpoints, tarifas ni capacidades. No reutilizar especificaciones de otros proveedores. No usar rutas heredadas ni proveedores alternativos.
+- Fuentes autorizadas para esta preparación: CISA KEV y OpenAI GSM8K, dentro del alcance de sus decisiones y snapshots aprobados.
+- CISA KEV: conservar procedencia, licencia, referencias, identificadores y hashes.
+- GSM8K: solo el train pool puede alimentar train/validation y tokenizer según el split autorizado.
+- GSM8K test (1.319 registros del snapshot original): evaluación aislada; nunca entrenamiento, tokenizer, vocab selection ni tuning.
+- `python-docs-examples`: DEFERRED. El registro de fuentes contiene metadata contradictoria; no incorporarlo hasta corregir y verificar la autorización.
+- No agregar MITRE, CodeQL, OWASP, PySecPatch, Code Security u otras fuentes por inferencia.
 
-## 3. Viabilidad y presupuesto
+## 5. Gates antes de entrenar
 
-Calcular la memoria de parámetros, gradientes, estados del optimizador, activaciones, contexto, batch, overhead, almacenamiento y duración con la configuración real. Estimar el coste total usando tarifa verificada.
+- [ ] Localizar el archivo tokenizer ya construido y comprobar su SHA-256 frente al manifiesto.
+- [ ] Identificar cuál manifiesto de corpus corresponde realmente al tokenizer; no reconstruir artefactos como atajo.
+- [ ] Corregir la contradicción de estado de `python-docs-examples` en el registro, conservando su decisión DEFER.
+- [ ] Confirmar que los registros efectivos del corpus contienen únicamente fuentes autorizadas.
+- [ ] Verificar aislamiento de GSM8K test y ausencia de leakage.
+- [ ] Confirmar configuración de arquitectura y su correspondencia con el objetivo aprobado.
+- [ ] Verificar cuenta, instancia GPU, GPU/VRAM, CUDA, conexión y almacenamiento persistente directamente en GPU.ai.
+- [ ] Verificar tarifa, granularidad, mínimos, almacenamiento, egress y cargos adicionales.
+- [ ] Disponer de un control operativo razonable para no exceder USD 25.
+- [ ] Tener autorización expresa e independiente para ejecutar el entrenamiento.
 
-- Límite total: 25 USD.
-- Si el primer modelo de producción no es viable dentro del hardware y presupuesto verificados, registrar el bloqueo y presentar las alternativas para decisión del propietario.
-- No reemplazar el primer modelo de producción por un modelo de demostración, smoke test o prototipo reducido.
-- No aumentar presupuesto ni cambiar proveedor sin autorización expresa.
+No comenzar si cualquiera de los puntos bloqueantes falla. La autorización del límite presupuestario no sustituye la autorización de ejecución.
 
-## 4. Preflight
+## 6. Preflight GPU.ai
 
-El preflight debe comprobar:
-- identidad de proveedor GPU.ai;
-- hardware y VRAM detectados;
-- versiones de Python, PyTorch y CUDA;
-- configuración exacta y arquitectura;
-- hashes del corpus, manifiesto y tokenizer;
-- autorización de uso de cada fuente;
-- separación de datos;
-- ruta persistente de checkpoints;
-- límite de gasto y tiempo;
-- disponibilidad de recuperación.
+Verificar directamente en GPU.ai, sin inferir capacidades:
 
-Un PASS técnico no es autorización de entrenamiento. Si falta un requisito, bloquear la ejecución.
+1. Identidad de la cuenta y permisos.
+2. Instancia y GPU exactas, VRAM y driver.
+3. Python, PyTorch, CUDA y NCCL compatibles.
+4. SSH/transferencia y ancho de banda.
+5. Persistencia de datos y checkpoints, incluyendo precio y retención.
+6. Facturación por tiempo, mínimos, almacenamiento, transferencia y cargos al detener.
+7. Mecanismo de parada y control de coste.
 
-## 5. Entrenamiento real
+Si no se puede controlar razonablemente el gasto total dentro de USD 25, no provisionar ni ejecutar.
 
-Solo después de la autorización independiente:
-1. Inicializar los pesos aleatoriamente.
-2. Ejecutar la configuración de producción aprobada, sin reutilizar pesos externos.
-3. Registrar pérdida train/validation, gradientes, LR, tokens/s, VRAM pico, duración y coste real.
-4. Guardar checkpoints verificables en almacenamiento persistente.
-5. Comprobar integridad, cambios de pesos y posibilidad de reanudación.
-6. Mantener evidencia reproducible del entorno, código, corpus, configuración y autorización.
+## 7. Entrenamiento, recuperación y cierre
 
-No presentar un entrenamiento de prueba como el primer modelo de producción.
-
-## 6. Checkpoints y recuperación
-
-- Usar almacenamiento persistente verificado.
-- Verificar SHA-256 antes y después de transferir artefactos.
-- Mantener checkpoints versionados; no sobrescribir evidencia previa.
-- Ensayar recuperación con una autorización de prueba separada si el ensayo genera coste.
-- No confiar en almacenamiento efímero como única copia.
-
-## 7. Cierre y control de costes
-
-- Registrar tarifa aplicada, tiempo facturado, almacenamiento y coste total.
-- Confirmar que el coste no supera 25 USD.
-- Detener los recursos al terminar.
-- Verificar transferencia e integridad de artefactos.
-- No borrar volúmenes, corpus o checkpoints sin autorización.
-- No publicar pesos en Hugging Face: la publicación tiene autorización independiente.
+Solo con autorización independiente:
+- Inicialización aleatoria; no cargar pesos preentrenados, Qwen, LoRA ni pesos externos.
+- Registrar commit, configuración, hashes de corpus/tokenizer, hardware, coste, duración y métricas.
+- Guardar checkpoints en almacenamiento persistente verificado.
+- Validar integridad y recuperación sin sobrescribir evidencia anterior.
+- Registrar coste total y confirmar apagado de recursos.
+- No exceder USD 25.
 
 ## 8. Evaluación y publicación
 
-La evaluación de producción y la publicación son etapas separadas. Cada una requiere autorización expresa propia. El destino exclusivo de publicación es el repositorio privado AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE.
+Evaluación y publicación requieren autorizaciones independientes. El único destino permitido para artefactos publicados es el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. No publicar pesos ni checkpoints sin autorización expresa.
