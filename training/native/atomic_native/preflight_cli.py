@@ -10,7 +10,8 @@ from .preflight import preflight_manifest
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="atomic-native-preflight")
     parser.add_argument("--manifest", required=True)
-    parser.add_argument("--vocab-size", type=int, default=2048)
+    parser.add_argument("--vocab-size", type=int, default=32768)
+    parser.add_argument("--tokenizer", required=True, help="Path to the existing approved tokenizer JSON; preflight never trains a tokenizer")
     parser.add_argument("--context-length", type=int, default=512)
     parser.add_argument("--layers", type=int, default=6)
     parser.add_argument("--width", type=int, default=256)
@@ -35,6 +36,7 @@ def main(argv=None):
     result = preflight_manifest(
         args.manifest,
         tokenizer_vocab_size=args.vocab_size,
+        tokenizer_path=args.tokenizer,
         config_kwargs={
             "context_length": args.context_length,
             "n_layers": args.layers,
