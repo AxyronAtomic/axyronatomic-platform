@@ -45,6 +45,41 @@ class RMSNorm(nn.Module):
         return x * torch.rsqrt(variance + self.eps) * self.weight
 
 
+def initialize_fsdp_meta_module(module: nn.Module, *, device, init_std: float) -> None:
+    """Materialize and initialize one module's direct meta parameters for FSDP.
+
+    FSDP calls this per module before sharding. Initializing only direct
+    parameters avoids ever materializing the complete 30B model on one GPU.
+    """
+    direct_parameters = list(module.parameters(recurse=False))
+    has_meta_parameters = any(parameter.is_meta for parameter in direct_parameters)
+    has_meta_buffers = any(buffer.is_meta for buffer in module.buffers(recurse=False))
+    if not has_meta_parameters and not has_meta_buffers:
+        return
+    module.to_empty(device=torch.device(device), recurse=False)
+    if not has_meta_parameters:
+        return
+    with torch.no_grad():
+        if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, mean=0.0, std=init_std)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            nn.init.normal_(module.weight, mean=0.0, std=init_std)
+        elif isinstance(module, RMSNorm):
+            nn.init.ones_(module.weight)
+        elif isinstance(module, nn.LayerNorm):
+            if module.weight is not None:
+                nn.init.ones_(module.weight)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        else:
+            raise RuntimeError(
+                "fsdp_meta_initializer_unsupported_module:"
+                f"{type(module).__module__}.{type(module).__qualname__}"
+            )
+
+
 def build_norm(config, d_model: int) -> nn.Module:
     if config.norm_type == "layernorm":
         return nn.LayerNorm(d_model)
