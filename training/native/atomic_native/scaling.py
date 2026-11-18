@@ -181,12 +181,12 @@ PRESETS: dict[str, ScalePreset] = {
         training_context_length=128_000,
         declared_max_context_length=TARGET_CONTEXT,
         precision="bf16",
-        distribution_strategy="fsdp_zero3_multi_gpu_multi_node",
+        distribution_strategy="fsdp_multi_gpu_single_node",
         notes=(
             "First-generation 30B dense decoder-only target configuration (exact realized parameter count from implemented architecture).",
             "Architecture: RoPE (dynamic scaling to declared max context), RMSNorm, SwiGLU, GQA, tied embeddings, vocab 32768, random init.",
             "Resource figures are static/estimated planning proxies, not measured peaks; not trained or validated.",
-            "Requires multi-GPU FSDP/ZeRO-style sharding on GPU.ai-class infrastructure; distributed execution and recovery remain NOT_VERIFIED without hardware runs.",
+            "Requires single-node multi-GPU FSDP with NCCL and sharded DCP checkpoints; runtime and recovery remain NOT_VERIFIED until verified on GPU.ai hardware.",
         ),
     ),
     "32B": ScalePreset(
