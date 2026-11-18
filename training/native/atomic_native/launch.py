@@ -510,12 +510,13 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
 # ---------------------------------------------------------------------------
 def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_path: str | None,
                         output_dir: str, resume: str | None = None,
-                        strategy: str | None = None, gpu_hourly_cost: float | None = None,
+                        strategy: str | None = None, backend: str | None = None,
+                        gpu_hourly_cost: float | None = None,
                         max_wall_clock_seconds: float | None = None,
                         authorization_reference: str | None = None,
                         budget_approved_usd: float | None = None,
                         allow_unvalidated_planning: bool | None = None,
-                        checkpoint_backend: str = "legacy",
+                        checkpoint_backend: str | None = None,
                         session_budget_usd: float | None = None,
                         project_budget_usd: float | None = None,
                         project_budget_ledger: str | None = None,
@@ -530,6 +531,8 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
     declared = str(getattr(profile, "distributed_strategy", "") or "")
     complex_planning = any(token in declared for token in ("multi_node", "tensor_parallel", "pipeline_parallel"))
     planning_only = bool(getattr(profile, "locked", False)) if allow_unvalidated_planning is None else bool(allow_unvalidated_planning)
+    if checkpoint_backend is None:
+        checkpoint_backend = "dcp" if profile.name == "30B" else "legacy"
     if strategy is None:
         if complex_planning and not planning_only:
             raise ValueError(
@@ -552,6 +555,13 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         raise ValueError(
             "distributed_strategy_runtime_mismatch:profile_declares_zero3_but_strategy_fsdp_not_validated_as_zero3_sharded_runtime"
         )
+    if profile.world_size > 1:
+        backend = backend or "nccl"
+    if profile.name == "30B":
+        if profile.world_size < 2:
+            raise ValueError("30b_requires_multi_gpu_world_size")
+        if strategy != "fsdp" or backend != "nccl" or checkpoint_backend != "dcp":
+            raise ValueError("30b_requires_fsdp_nccl_and_sharded_dcp")
     module_args = [
         "python3", "-m", "atomic_native.train_cli",
         "--profile", profile.preset_name,
@@ -572,6 +582,8 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "--device", "cuda",
         "--checkpoint-backend", checkpoint_backend,
     ]
+    if profile.world_size > 1:
+        module_args += ["--world-size", str(profile.world_size), "--backend", str(backend)]
     if tokenizer_path:
         module_args += ["--tokenizer", tokenizer_path]
     if profile.grad_checkpointing:
@@ -610,11 +622,13 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         module_args += ["--persistent-local-dir", persistent_local_dir]
     if persistent_s3_uri:
         module_args += ["--persistent-s3-uri", persistent_s3_uri]
-    if profile.world_size > 1:
+    if profile.world_size > 1 and profile.name != "30B":
         return [
             "torchrun", f"--nproc_per_node={profile.world_size}",
             "--standalone", *module_args,
         ]
+    # 30B is wrapped by the signed training worker, which verifies the grant
+    # before spawning torchrun itself.
     return module_args
 
 
