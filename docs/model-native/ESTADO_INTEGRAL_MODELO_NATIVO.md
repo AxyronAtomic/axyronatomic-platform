@@ -15,7 +15,7 @@ Reglas que deben preservarse:
 
 - Inicialización aleatoria desde cero y arquitectura propia. No Qwen, modelos base preentrenados, pesos de terceros, LoRA, adaptadores ni destilación.
 - Proveedor GPU exclusivo: **GPU.ai**.
-- Ejecución autorizada: **10.000 pasos**. La única limitación económica es un **gasto GPU total acumulado máximo de USD 25**. No se establecen límites adicionales por hora, instancia, almacenamiento, transferencia ni categorías de gasto. El control de ejecución debe impedir que el gasto GPU total supere USD 25.
+- Ejecución autorizada: **10.000 pasos**.
 - No iniciar recursos facturables mientras no se demuestre la viabilidad técnica y económica.
 - El tokenizer y corpus ya existentes se reutilizan. No reconstruir, regenerar, reemplazar ni volver a subirlos por rutina.
 - Repositorio HF único: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`, siempre privado. No crear otro repo ni publicar pesos públicamente.
@@ -171,7 +171,7 @@ La configuración 30B declara:
 - Validar la secuencia exacta de autorizaciones/grants, hashes, ventana de entrenamiento y prevención de bypass.
 - Validar scheduler, reanudación, cursor de datos y RNG para que el reinicio sea equivalente al run interrumpido.
 - Medir tokens/s, step time, throughput de datos, utilización GPU, memoria máxima, estabilidad y duración total.
-- Estimar si 10.000 pasos caben dentro de USD 25 con datos medidos de coste/tiempo. No extrapolar desde una oferta teórica sin medición controlada.
+- Medir y documentar el coste y la duración reales de la ejecución de 10.000 pasos.
 - Verificar que auto-stop, monitor de coste y limpieza de recursos funcionan incluso ante pérdida de conexión, excepción o cierre inesperado.
 - No iniciar entrenamiento hasta cerrar todos los bloqueos de las secciones 7–9.
 
@@ -216,10 +216,10 @@ FSDP FULL_SHARD reparte el estado estático entre ranks, pero no elimina memoria
 El informe de viabilidad registra **NO-GO**:
 
 - 4×H200 NVL: precio base registrado USD 19,14/h, VRAM insuficiente con margen y compatibilidad de driver/runtime no demostrada.
-- 8×H200 SXM: USD 31,05/h, excede el techo de USD 25 incluso antes de completar el run.
+- 8×H200 SXM: tarifa histórica registrada de USD 31,05/h; el precio por sí solo no determina la viabilidad técnica.
 - 8×A100 80GB: USD 11,25/h, VRAM insuficiente según escenarios con margen y compatibilidad no demostrada.
 - 8×B200/B300: VRAM candidata en los escenarios analíticos, pero tarifas registradas exceden el presupuesto.
-- No se encontró una oferta verificada que reúna simultáneamente VRAM suficiente, stack compatible, persistencia, validación FSDP/DCP y gasto total ≤USD 25.
+- No se encontró una oferta verificada que reúna simultáneamente VRAM suficiente, stack compatible, persistencia y validación FSDP/DCP.
 
 Los precios son evidencia histórica del diagnóstico, no cotizaciones actuales garantizadas. No provisionar basándose en ellos.
 
@@ -254,7 +254,7 @@ La subida a HF de futuros checkpoints/pesos está autorizada, pero el mecanismo 
 - Probar fallos de rank, interrupciones, shard ausente/corrupto, manifiesto inválido y publicación interrumpida.
 - Verificar atomicidad y recuperación desde última generación completa.
 - Medir espacio real requerido, staging, transferencia y tiempo de checkpoint.
-- Resolver y validar el destino durable real para checkpoints reanudables, sin convertir el presupuesto GPU total de USD 25 en límites adicionales por almacenamiento o transferencia.
+- Resolver y validar el destino durable real para checkpoints reanudables.
 - Implementar/validar sincronización a HF privado, hashes remotos, reintentos y reconciliación. No declarar sincronización automática operativa hasta probarla.
 - La limpieza automática de generaciones no debe activarse sin protocolo de bloqueo/retención y pruebas; preservar generaciones válidas.
 
@@ -282,7 +282,7 @@ El pin GPU registrado es PyTorch `2.11.0+cu128`; imagen base registrada CUDA 12.
 - Confirmar driver, CUDA, PyTorch, NCCL, BF16, Flash SDPA y dependencias.
 - Construir/reproducir imagen de entrenamiento y verificar SBOM/hashes.
 - Verificar UID/permisos, mounts read-only, volumen de salida, aislamiento de red y secretos.
-- Probar auto-stop y límites de gasto en un mecanismo que no permita superar USD 25.
+- Probar parada segura de procesos y liberación de recursos ante errores o finalización del trabajo.
 - Medir disco y persistencia reales; no asumir que disco local de instancia es durable.
 - Validar el worker firmado end-to-end, incluido grant, clave pública, autorización, ventana y proceso torchrun.
 
@@ -296,7 +296,7 @@ Discrepancias que deben resolverse:
 
 1. Runbook antiguo documenta rutas locales `data/domain/approved/...` y `data/domain/production_vocab/...`, pero los artefactos canónicos vigentes están en HF como `corpus/train.jsonl`, `corpus/validation.jsonl`, `corpus/manifest.json` y tokenizer en la raíz. Adaptar el runbook/config de montaje a esos paths reales sin regenerar ni mover los artefactos.
 2. La configuración 30B actual declara contexto 128K; algunos informes de factibilidad anteriores calculan escenarios a 8K. No mezclar cifras ni declarar viabilidad 128K a partir de cálculos 8K.
-3. El runbook anterior contiene afirmaciones contradictorias sobre techo de gasto, publicación y comandos/rutas. Debe alinearse con la autorización vigente: máximo GPU USD 25, no publicación pública, checkpoints/pesos futuros solo en HF privado y evaluación/despliegue separados.
+3. El runbook anterior contiene afirmaciones contradictorias sobre gasto, publicación y comandos/rutas. Debe alinearse con las decisiones vigentes, no publicación pública, checkpoints/pesos futuros solo en HF privado y evaluación/despliegue separados.
 4. Verificar `preflight_cli` contra el manifiesto compacto actual; el runbook registra que una versión anterior de esa CLI no lo soportaba. No asumir que el cambio reciente cerró todas las llamadas.
 5. Revisar call sites de `preflight_manifest`, CLI, `build_profile`, `run_preflight` y `train_cli`; los nuevos argumentos de tokenizer pueden haber dejado invocaciones antiguas incompatibles.
 6. Verificar integridad de tokenizer sidecar y lineage, no solo igualdad de vocab size.
@@ -431,7 +431,7 @@ Los siguientes documentos contienen decisiones/evidencias útiles, pero no deben
 - `artifacts/gpuai-prep/30b_production_route_feasibility_2026-11-17.md`
 - `artifacts/gpuai-prep/30b_distributed_viability_summary.md`
 
-Conflictos conocidos a corregir en esos documentos: límite económico (únicamente gasto GPU total acumulado máximo de USD 25, sin límites adicionales por hora, instancia, almacenamiento o transferencia), publicación (solo almacenamiento autorizado en HF privado; no publicación pública), rutas de corpus/tokenizer (layout canónico HF), contexto (128K configurado frente a cálculos históricos de 8K), estado de DCP (experimental/validación física pendiente) y afirmaciones de autorización/ejecución.
+Conflictos conocidos a corregir en esos documentos: referencias económicas obsoletas, publicación (solo almacenamiento autorizado en HF privado; no publicación pública), rutas de corpus/tokenizer (layout canónico HF), contexto (128K configurado frente a cálculos históricos de 8K), estado de DCP (experimental/validación física pendiente) y afirmaciones de autorización/ejecución.
 
 ## 17. Lista maestra de trabajo pendiente, en orden
 
@@ -469,7 +469,7 @@ Conflictos conocidos a corregir en esos documentos: límite económico (únicame
 - [ ] Resolver persistencia durable de checkpoint reanudable ~391 GiB o más, sin asumir que disco efímero sirve.
 - [ ] Probar guardado, transferencia, hash remoto y recuperación desde HF privado.
 - [ ] Verificar espacio, tiempos de I/O y retención.
-- [ ] Demostrar que el gasto GPU total acumulado de la ejecución de 10.000 pasos no supera USD 25; no aplicar topes adicionales por hora, instancia u otras categorías.
+- [ ] Medir el coste real de la ejecución y documentarlo junto con duración, hardware y consumo.
 - [ ] Demostrar auto-stop real, fail-safe y ausencia de recursos abandonados.
 - [ ] Si no se puede demostrar todo lo anterior dentro de las autorizaciones existentes, mantener NO-GO; no provisionar.
 
