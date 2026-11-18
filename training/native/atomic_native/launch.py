@@ -46,7 +46,8 @@ _TRAINING_DEFAULTS: dict[str, dict[str, Any]] = {
     "14B": dict(steps=100_000, batch_size=1, grad_accum_steps=32, learning_rate=8e-5,
                 warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "30B": dict(steps=10_000, batch_size=1, grad_accum_steps=64, learning_rate=6e-5,
-                warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
+                warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000,
+                attention_backend="flash"),
     "32B": dict(steps=100_000, batch_size=1, grad_accum_steps=64, learning_rate=6e-5,
                 warmup_steps=2_000, eval_interval=500, eval_batches=20, checkpoint_interval=1_000),
     "70B": dict(steps=100_000, batch_size=1, grad_accum_steps=128, learning_rate=4e-5,
@@ -485,8 +486,17 @@ def run_preflight(profile: TrainProfile, *, manifest_path: str | None = None,
     add("evaluation", "PASS" if manifest and manifest["counts"]["validation"] > 0 else "BLOCKED",
         "validation split present" if manifest else "requires verified manifest with validation split")
 
-    add("long_context_125k", "NOT_VERIFIABLE",
-        "architecture supports RoPE scaling and KV cache; 125K capability needs a trained model on GPU")
+    if profile.context_length >= 32_768 and profile.attention_backend != "flash":
+        add("long_context_attention_kernel", "BLOCKED",
+            "long-context training requires the explicitly forced Flash SDPA kernel; math fallback is not acceptable")
+    elif profile.context_length >= 32_768 and not cuda_available:
+        add("long_context_attention_kernel", "BLOCKED",
+            "Flash attention for long-context training requires a CUDA runtime")
+    else:
+        add("long_context_attention_kernel", "PASS",
+            f"attention backend policy={profile.attention_backend}; actual CUDA kernel dispatch remains a runtime check")
+    add("long_context_128k", "NOT_VERIFIABLE",
+        "architecture is configured for 128K RoPE context; execution and quality at 128K require GPU evidence")
     add("real_gpu_execution", "NOT_VERIFIABLE" if not cuda_available else "PENDING",
         "no CUDA device on this host" if not cuda_available else "requires operator execution on rented GPU")
 
