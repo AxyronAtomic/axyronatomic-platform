@@ -562,6 +562,18 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
             raise ValueError("30b_requires_multi_gpu_world_size")
         if strategy != "fsdp" or backend != "nccl" or checkpoint_backend != "dcp":
             raise ValueError("30b_requires_fsdp_nccl_and_sharded_dcp")
+        required_paths = {
+            "manifest_path": (manifest_path, "/workspace/input/manifest.json"),
+            "tokenizer_path": (tokenizer_path, "/workspace/tokenizer/tokenizer.json"),
+            "output_dir": (output_dir, "/workspace/persistent/first-real-run"),
+        }
+        path_mismatches = [
+            f"{name}={actual!r}:required={expected!r}"
+            for name, (actual, expected) in required_paths.items()
+            if actual != expected
+        ]
+        if path_mismatches:
+            raise ValueError("30b_container_paths_mismatch:" + ",".join(path_mismatches))
     module_args = [
         "python3", "-m", "atomic_native.train_cli",
         "--profile", profile.preset_name,
@@ -582,6 +594,11 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         "--device", "cuda",
         "--checkpoint-backend", checkpoint_backend,
     ]
+    if profile.name == "30B":
+        module_args += [
+            "--source-registry", "/run/atomic/sources.registry.json",
+            "--authorization-status", "/run/atomic/source_authorization_status.json",
+        ]
     if profile.world_size > 1:
         module_args += ["--world-size", str(profile.world_size), "--backend", str(backend)]
     if tokenizer_path:
@@ -632,8 +649,17 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
     return module_args
 
 
-def build_docker_command(image: str, command: list[str], *, gpus: str = "all",
-                         volume: str | None = None) -> list[str]:
+def build_docker_command(
+    image: str,
+    command: list[str],
+    *,
+    gpus: str = "all",
+    volume: str | None = None,
+    input_volume: str | None = None,
+    tokenizer_volume: str | None = None,
+    authorization_volume: str | None = None,
+    worker_environment: dict[str, str] | None = None,
+) -> list[str]:
     result = ["docker", "run", "--rm", "--gpus", gpus,
               "--ipc=host", "--shm-size=16g"]
     if volume:
@@ -641,6 +667,41 @@ def build_docker_command(image: str, command: list[str], *, gpus: str = "all",
             "-v", f"{volume}:/workspace/persistent:rw",
             "-e", "AXYRON_PERSISTENT_VOLUME=/workspace/persistent",
         ]
+    is_30b = (
+        len(command) >= 5
+        and command[:3] == ["python3", "-m", "atomic_native.train_cli"]
+        and command[3] == "--profile" and command[4] == "30B"
+    )
+    if is_30b:
+        if not all((volume, input_volume, tokenizer_volume, authorization_volume)):
+            raise ValueError("30b_docker_requires_persistent_input_tokenizer_and_authorization_mounts")
+        required_environment = {
+            "ATOMIC_TRAINING_GRANT", "ATOMIC_TRAINING_PUBLIC_KEY",
+            "ATOMIC_TRAINING_MANIFEST", "ATOMIC_TRAINING_PROFILE",
+            "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE", "ATOMIC_TRAINING_BUDGET_USD",
+            "ATOMIC_TRAINING_GPU_HOURLY_COST", "ATOMIC_TRAINING_MAX_WALL_SECONDS",
+            "ATOMIC_TRAINING_PROVIDER", "AXYRON_GPU_PROVIDER",
+        }
+        supplied = worker_environment or {}
+        missing = sorted(required_environment - set(supplied))
+        unexpected = sorted(set(supplied) - required_environment)
+        if missing:
+            raise ValueError("30b_worker_environment_missing:" + ",".join(missing))
+        if unexpected:
+            raise ValueError("30b_worker_environment_unexpected:" + ",".join(unexpected))
+        if supplied["ATOMIC_TRAINING_MANIFEST"] != "/workspace/input/manifest.json":
+            raise ValueError("30b_worker_manifest_mount_path_mismatch")
+        if supplied["ATOMIC_TRAINING_PROFILE"] != "30B":
+            raise ValueError("30b_worker_profile_mismatch")
+        if supplied["ATOMIC_TRAINING_PROVIDER"] != "gpuai" or supplied["AXYRON_GPU_PROVIDER"] != "gpuai":
+            raise ValueError("30b_gpuai_provider_marker_required")
+        result += [
+            "-v", f"{input_volume}:/workspace/input:ro",
+            "-v", f"{tokenizer_volume}:/workspace/tokenizer:ro",
+            "-v", f"{authorization_volume}:/run/atomic:ro",
+        ]
+        for name in sorted(required_environment):
+            result += ["-e", f"{name}={supplied[name]}"]
     result += [image, *command]
     return result
 
