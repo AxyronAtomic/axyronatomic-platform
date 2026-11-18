@@ -7,7 +7,7 @@
 ## 1. Doble verificación de autorización (obligatoria, antes de cualquier comando de lanzamiento)
 
 1. Confirmar por escrito y en artefactos vigentes: `execution_authorization.authorized == true` y `training_execution_blocked == false` en la config/run autorizada (actualmente **false/true**).
-2. Confirmar aprobaciones separadas: (a) acceso/provisión a infraestructura GPU.ai, (b) presupuesto/gasto (máx. declarado USD 25; ver viabilidad), (c) inicio de entrenamiento, (d) evaluación, (e) publicación. Sin (a)-(c), **STOP**.
+2. Confirmar aprobaciones separadas: (a) acceso/provisión a infraestructura GPU.ai, (b) autorización de gasto hasta los fondos realmente disponibles (sin límite acumulado fijo), (c) inicio de entrenamiento, (d) evaluación, (e) publicación. Verificar saldo, tarifa y cargos en vivo. Sin las autorizaciones operativas y de entrenamiento correspondientes, **STOP**.
 3. Registrar referencia de autorización, fecha, operador, commit Git y hash de config/manifiestos en `runs/axyron_30b/<run_id>/run_metadata.json` antes de iniciar.
 4. Prohibido: reconstruir tokenizer/corpus, modificar manifiestos/autorizaciones/fuentes, publicar pesos/checkpoints, crear ramas/repos.
 
@@ -113,7 +113,7 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 
 1. **Estrategia distribuida 30B no validada:** `fsdp_zero3_multi_gpu_multi_node` es planificación; FSDP/ZeRO/TP/PP y combinaciones no demostradas end-to-end en CUDA/NCCL/multi-nodo; rutas de checkpoint FSDP no escalables (full gather/rank0) y DCP sharded no productivo/validado a escala.
 2. **Hardware/entorno:** sin GPUs CUDA/NCCL verificadas/provisionadas, sin DeepSpeed runtime validado; 125K contexto, throughput, VRAM pico, estabilidad y save/load/resume reales no medidos.
-3. **Gobernanza/presupuesto:** `training_execution_blocked=true`, `execution_authorization.authorized=false`; sin autorizaciones explícitas de provisión/gasto/inicio/evaluación/publicación; presupuesto USD 25 insuficiente para validación/entrenamiento representativo de 30B.
+3. **Gobernanza/presupuesto:** `training_execution_blocked=true`, `execution_authorization.authorized=false`; el gasto GPU no tiene un límite acumulado fijo y está autorizado hasta los fondos realmente disponibles. Este permiso de gasto no desbloquea entrenamiento, evaluación ni publicación; sus autorizaciones siguen separadas.
 4. **Evidencia de suite (local, CPU, 2026-11-16, commit `0a7a970cf2d92c011598d0851e563eeea67c51bc`, `/tmp/venv-torch`, `PYTHONPATH=training/native`):** 744 tests recolectados; cobertura completa ejecutada por tramos con logs persistentes en `artifacts/gpuai-prep-logs/` (`pytest-chunk-*.log`, `pytest-model-native-chunked-summary-20261116.txt`) — **741 passed, 3 skipped, 927 subtests, 0 failed, EXIT=0 por tramo**. Ejecuciones monolíticas se estancaron tras ~62% en este entorno aunque el proceso seguía vivo (`pytest-model-native-full-*.log`, run2/run3); no hay regresión funcional observada, pero el entorno no produjo un resumen final único. **No equivale a validación GPU/CUDA/NCCL/distribuida real.**
 
 
