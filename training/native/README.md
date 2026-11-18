@@ -7,7 +7,7 @@ Native model implementation and training engine.
 
 ## Architecture and implementation
 
-- Native decoder-only Transformer and sparse MoE components, initialized from random weights.
+- Native dense decoder-only Transformer for the 30B target (MoE disabled in this model), plus reusable sparse MoE components in the platform; initialized from random weights.
 - Native byte-level BPE tokenizer; the canonical production vocabulary artifact has 32,768 entries.
 - Source-aware JSONL ingestion, normalization, deduplication, deterministic split isolation and SHA-256 provenance.
 - Protected manifest-based training flow; train data is used for gradient updates, validation for in-training evaluation, and test is reserved for independent evaluation.
@@ -24,9 +24,9 @@ Candidate, deferred, unapproved and historical corpus copies are not production 
 
 ## Training authorization boundary
 
-Training execution, formal evaluation, paid GPU allocation and publication are separate approval gates. Training remains blocked until explicit owner authorization is recorded and all source, tokenizer, architecture, hardware and budget gates pass. GPU.ai is the sole permitted GPU provider. The GPU spending ceiling is USD 25; this ceiling is not itself authorization to provision or spend.
+Training execution, formal evaluation, paid GPU allocation and publication are separate approval gates. Owner authorization for the 10,000-step 30B training run using the existing available GPU.ai account balance has been recorded; execution remains blocked until source, tokenizer, architecture, hardware, corpus-capacity and budget gates pass. GPU.ai is the sole permitted GPU provider. The hard spending ceiling is the account balance verified immediately before provisioning; top-ups, overdraft, external payment and recurring charges are prohibited.
 
-The first production-generation architecture and its parameter count must be finalized and validated before training. Engineering reference configurations and old fixture configurations are not production model definitions.
+The 30B production target uses 128K context, 10,000 optimizer steps, batch 1, gradient accumulation 64, BF16, forced Flash SDPA, multi-GPU single-node FSDP and sharded DCP checkpoints. This is a launch contract, not proof of GPU.ai runtime validation. The current approved train split is materially too small for the planned token volume; the preflight rejects the run rather than silently repeating the corpus.
 
 ## Data preparation
 
