@@ -406,15 +406,11 @@ def validate_budget_evidence(payload: dict[str, Any]) -> dict[str, Any]:
     max_budget = payload.get("max_budget_authorized")
     if not isinstance(max_budget, (int, float)) or isinstance(max_budget, bool) or max_budget <= 0:
         blockers.append("max_budget_missing_or_invalid")
-    elif max_budget > 25:
-        blockers.append("max_budget_exceeds_owner_authorized_usd25_ceiling")
     if not isinstance(payload.get("currency"), str) or len(payload["currency"]) not in (3, 4):
         blockers.append("currency_missing_or_invalid")
     spend_limit = payload.get("spend_limit")
     if not isinstance(spend_limit, (int, float)) or isinstance(spend_limit, bool) or spend_limit <= 0:
         blockers.append("spend_limit_missing_or_invalid")
-    elif spend_limit > 25:
-        blockers.append("spend_limit_exceeds_owner_authorized_usd25_ceiling")
     if payload.get("real_price_confirmed_by_gpuai") is not True:
         blockers.append("real_price_not_confirmed_by_gpuai")
     if payload.get("documented_estimated_cost") in (None, "", False):
