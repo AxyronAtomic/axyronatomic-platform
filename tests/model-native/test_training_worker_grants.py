@@ -353,5 +353,85 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             _validate_child_command(command, args)
 
 
+    def test_30b_worker_requires_multi_gpu_fsdp_nccl_and_dcp(self):
+        worker_args = mock.Mock(
+            manifest="/workspace/input/manifest.json", profile="30B",
+            provider="gpuai", authorization_reference="owner-record-2026-11",
+            budget_approved_usd=25.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        command = [
+            "python3", "-m", "atomic_native.train_cli",
+            "--manifest", "/workspace/input/manifest.json",
+            "--profile", "30B", "--provider", "gpuai",
+            "--authorization-reference", "owner-record-2026-11",
+            "--budget-approved-usd", "25", "--gpu-hourly-cost", "1",
+            "--max-wall-clock-seconds", "3600",
+            "--tokenizer", "/workspace/tokenizer/tokenizer.json",
+            "--out-dir", "/workspace/output/first-real-run",
+            "--source-registry", "/run/atomic/sources.registry.json",
+            "--authorization-status", "/run/atomic/source_authorization_status.json",
+            "--device", "cuda", "--world-size", "4",
+            "--strategy", "fsdp", "--backend", "nccl",
+            "--checkpoint-backend", "dcp",
+        ]
+        parsed = _validate_child_command(command, worker_args)
+        self.assertEqual(parsed.profile, "30B")
+        self.assertEqual(parsed.world_size, 4)
+        self.assertEqual(parsed.strategy, "fsdp")
+        self.assertEqual(parsed.backend, "nccl")
+        self.assertEqual(parsed.checkpoint_backend, "dcp")
+
+    def test_30b_worker_rejects_single_gpu_world_size(self):
+        worker_args = mock.Mock(
+            manifest="/workspace/input/manifest.json", profile="30B",
+            provider="gpuai", authorization_reference="owner-record-2026-11",
+            budget_approved_usd=25.0, gpu_hourly_cost=1.0,
+            max_wall_clock_seconds=3600.0,
+        )
+        command = [
+            "python3", "-m", "atomic_native.train_cli",
+            "--manifest", "/workspace/input/manifest.json",
+            "--profile", "30B", "--provider", "gpuai",
+            "--authorization-reference", "owner-record-2026-11",
+            "--budget-approved-usd", "25", "--gpu-hourly-cost", "1",
+            "--max-wall-clock-seconds", "3600",
+            "--tokenizer", "/workspace/tokenizer/tokenizer.json",
+            "--out-dir", "/workspace/output/first-real-run",
+            "--source-registry", "/run/atomic/sources.registry.json",
+            "--authorization-status", "/run/atomic/source_authorization_status.json",
+            "--device", "cuda", "--world-size", "1",
+            "--strategy", "fsdp", "--backend", "nccl",
+            "--checkpoint-backend", "dcp",
+        ]
+        with self.assertRaisesRegex(ValueError, "requires_multi_gpu_world_size"):
+            _validate_child_command(command, worker_args)
+
+    def test_30b_worker_wraps_child_in_torchrun(self):
+        argv = [
+            "--grant", "/run/atomic/grant.json",
+            "--public-key", "/run/atomic/owner-ed25519-public.pem",
+            "--manifest", "/workspace/input/manifest.json",
+            "--profile", "30B", "--provider", "gpuai",
+            "--authorization-reference", "owner-approval-2026-11",
+            "--budget-approved-usd", "20", "--gpu-hourly-cost", "1",
+            "--max-wall-clock-seconds", "3600",
+            "--", "python3", "-m", "atomic_native.train_cli", "--profile", "30B",
+        ]
+        parsed = mock.Mock(profile="30B", world_size=4)
+        with mock.patch("atomic_native.training_worker._validate_child_command", return_value=parsed), \
+             mock.patch("atomic_native.training_worker._assert_revalidation_environment"), \
+             mock.patch("atomic_native.training_worker._source_ids", return_value=["source-a"]), \
+             mock.patch("atomic_native.training_worker.verify_grant", return_value={"status": "PASS"}), \
+             mock.patch("atomic_native.training_worker.subprocess.run", return_value=mock.Mock(returncode=0)) as run:
+            self.assertEqual(main(argv), 0)
+        command = run.call_args.args[0]
+        self.assertEqual(command[:4], [
+            sys.executable, "-m", "torch.distributed.run", "--standalone",
+        ])
+        self.assertIn("--nproc_per_node=4", command)
+        self.assertEqual(command[-3:], ["-m", "atomic_native.train_cli", "--profile", "30B"][-3:])
+
+
 if __name__ == "__main__":
     unittest.main()
