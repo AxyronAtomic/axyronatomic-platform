@@ -22,7 +22,7 @@
 **Hardware/GPU (medir, no asumir):**
 - GPUs visibles, VRAM total/libre por dispositivo, `nvidia-smi`/`torch.cuda.mem_get_info`, driver/CUDA/NCCL, RAM host, CPU, disco persistente libre.
 - Interconexión (NVLink/PCIe/IB si aplica), filesystem compartido o local por nodo, latencia/anchura de banda si es multi-nodo.
-- Estimación teórica 30B (ctx 8k, bf16, AdamW fp32 master+moments 12 B/param, grad ckpt): estático ~447 GiB total (55.88 pesos + 55.88 grads + 335.26 opt), activaciones+buffers ~35–71 GiB aprox., **total ~482–517 GiB** (no pico medido). Requiere sharding multi-GPU real validado.
+- Estimación teórica 30B (bf16, AdamW fp32 master+moments 12 B/param): estados estáticos ~447 GiB (55.88 pesos + 55.88 grads + 335.26 optimizador), antes de activaciones y buffers. La estimación anterior de activaciones para 8K queda obsoleta: a contexto objetivo 128K, memoria pico, atención, buffers y viabilidad deben medirse; no extrapolar linealmente ni asumir que cabe. Requiere sharding multi-GPU real validado.
 - **Métricas a medir antes de provisionar/ejecutar:** VRAM pico por rank, tokens/s, step time, overhead comunicación, tiempo checkpoint save/load, throughput I/O, estabilidad >N pasos, uso disco.
 
 **Comandos de verificación locales/GPU.ai (rutas y CLI reales, verificados localmente en CPU donde aplica, commit `0a7a970cf2d92c011598d0851e563eeea67c51bc`, `PYTHONPATH=training/native`):**
@@ -72,7 +72,7 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 
 ## 4. Inicialización y configuración (aleatoria, desde cero)
 
-- `init=random`, `seed=42` (config 30B). Arquitectura densa decoder-only (RoPE/RMSNorm/SwiGLU/GQA, tied embeddings), bf16, grad_checkpointing=true, ctx train 8192.
+- `init=random`, `seed=42` (config 30B). Arquitectura densa decoder-only (RoPE/RMSNorm/SwiGLU/GQA, tied embeddings), bf16, grad_checkpointing=true, contexto de entrenamiento objetivo 128K.
 - Sin pesos base/preentrenados/adaptadores externos. Verificar lineage esperado en checkpoints.
 
 ## 5. Configuración distribuida (solo estrategias soportadas/validadas)
@@ -112,10 +112,18 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 ## 10. Bloqueos abiertos (impiden ejecución)
 
 1. **Estrategia distribuida 30B no validada:** `fsdp_zero3_multi_gpu_multi_node` es planificación; FSDP/ZeRO/TP/PP y combinaciones no demostradas end-to-end en CUDA/NCCL/multi-nodo; rutas de checkpoint FSDP no escalables (full gather/rank0) y DCP sharded no productivo/validado a escala.
-2. **Hardware/entorno:** sin GPUs CUDA/NCCL verificadas/provisionadas, sin DeepSpeed runtime validado; 125K contexto, throughput, VRAM pico, estabilidad y save/load/resume reales no medidos.
+2. **Hardware/entorno:** sin GPUs CUDA/NCCL verificadas/provisionadas, sin DeepSpeed runtime validado; 128K contexto, throughput, VRAM pico, estabilidad y save/load/resume reales no medidos.
 3. **Gobernanza/presupuesto:** `training_execution_blocked=true`, `execution_authorization.authorized=false`; sin autorizaciones explícitas de provisión/gasto/inicio/evaluación/publicación; presupuesto USD 25 insuficiente para validación/entrenamiento representativo de 30B.
 4. **Evidencia de suite (local, CPU, 2026-11-16, commit `0a7a970cf2d92c011598d0851e563eeea67c51bc`, `/tmp/venv-torch`, `PYTHONPATH=training/native`):** 744 tests recolectados; cobertura completa ejecutada por tramos con logs persistentes en `artifacts/gpuai-prep-logs/` (`pytest-chunk-*.log`, `pytest-model-native-chunked-summary-20261116.txt`) — **741 passed, 3 skipped, 927 subtests, 0 failed, EXIT=0 por tramo**. Ejecuciones monolíticas se estancaron tras ~62% en este entorno aunque el proceso seguía vivo (`pytest-model-native-full-*.log`, run2/run3); no hay regresión funcional observada, pero el entorno no produjo un resumen final único. **No equivale a validación GPU/CUDA/NCCL/distribuida real.**
 
 
 
 **Fin — runbook preparatorio. No ejecutar.**
+
+
+## Anexo — actualización del objetivo de contexto (2026-11-18)
+
+- El objetivo del modelo se fija en **128.000 tokens**. `context_length`, `max_context_length` y `training_context_tokens` de la configuración se alinean a 128.000; `rope_scaling_factor` se ajusta a 15.625 respecto a la base 8.192.
+- No reducir el contexto a 8K/32K/64K para abaratar la ejecución. El contexto de 128K es requisito de diseño.
+- Esta actualización es de configuración/diseño, no evidencia de que 128K ya funcione en GPU. Antes de entrenar hay que validar kernels de atención compatibles, memoria pico por rank, throughput y checkpoint/reanudación a 128K.
+- Los 100.000 pasos y acumulación 64 permanecen como valores de planificación no ajustados; no se presentan como decisiones óptimas ni como objetivo definitivo de tokens.
