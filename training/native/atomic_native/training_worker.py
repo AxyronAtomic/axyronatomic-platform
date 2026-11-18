@@ -288,6 +288,13 @@ def _verify_ed25519_signature(payload: dict, signature_b64: str, public_key_byte
         raise ValueError("worker_grant_signature_invalid") from exc
 
 
+def _estimate_max_run_cost(gpu_hourly_cost: float, max_wall_clock_seconds: float,
+                           world_size: int) -> float:
+    if isinstance(world_size, bool) or not isinstance(world_size, int) or world_size < 1:
+        raise ValueError("worker_world_size_invalid_for_cost_estimate")
+    return float(gpu_hourly_cost) * float(max_wall_clock_seconds) * world_size / 3600.0
+
+
 def verify_grant(*, grant_path: str, public_key_path: str,
                  manifest_path: str, training_args, provider: str,
                  source_ids: list[str], authorization_reference: str,
@@ -379,7 +386,10 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         raise ValueError("worker_grant_gpu_hourly_cost_cap_exceeded")
     if max_wall_clock_seconds <= 0 or max_wall_clock_seconds > payload["max_wall_clock_seconds"]:
         raise ValueError("worker_grant_wall_clock_cap_exceeded")
-    estimated_cost = gpu_hourly_cost * max_wall_clock_seconds / 3600.0
+    billed_units = max(1, int(training_args.world_size))
+    estimated_cost = _estimate_max_run_cost(
+        gpu_hourly_cost, max_wall_clock_seconds, billed_units
+    )
     if estimated_cost > budget_approved_usd:
         raise ValueError("worker_grant_estimated_cost_exceeds_approved_budget")
 
@@ -390,6 +400,7 @@ def verify_grant(*, grant_path: str, public_key_path: str,
         "manifest_sha256": payload["manifest_sha256"],
         "model_config_sha256": payload["model_config_sha256"],
         "source_ids": granted_sources,
+        "billed_unit_count": billed_units,
         "estimated_max_cost_usd": round(estimated_cost, 6),
         "expires_at": payload["expires_at"],
     }
