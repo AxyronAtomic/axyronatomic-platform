@@ -8,11 +8,13 @@
   "future_execution_preconditions": {
     "approved_verified_corpus_manifest": false,
     "budget_and_spend_authorized": true,
-    "budget_max_usd": 25.0,
+    "budget_max_usd": null,
     "definitive_train_only_tokenizer_built": false,
     "gpu_priority": "GPU.ai only; no acquisition until real price and operational gates are verified",
     "hardware_measured_and_approved": false,
-    "separate_explicit_owner_execution_authorization": false
+    "separate_explicit_owner_execution_authorization": false,
+    "budget_policy": "up_to_available_funds_no_fixed_cumulative_cap",
+    "available_funds_verified": false
   },
   "gates": {
     "acquisition_executed": false,
@@ -34,5 +36,13 @@
   "generated_at": "2026-11-15T03:09:02+00:00",
   "mode": "PREPARATION_ONLY_NO_EXECUTION",
   "phase": 11,
-  "preparation_ready": true
+  "preparation_ready": true,
+  "status": "SUPERSEDED_POLICY_CORRECTION_2026-11-18",
+  "owner_policy_correction": {
+    "date": "2026-11-18",
+    "budget_policy": "GPU spending is authorized up to funds actually available; no fixed cumulative USD 25 cap.",
+    "supersedes": "Historical budget_max_usd=25.0 in this 2026-11-15 generated snapshot.",
+    "available_funds_verified": false,
+    "training_evaluation_publication_authorizations": "remain separate and blocked"
+  }
 }
