@@ -21,7 +21,7 @@
 ## Restricciones del modelo y GPU
 
 - GPU.ai es el único proveedor del primer entrenamiento.
-- Techo máximo de gasto GPU: 25 USD.
+- No existe un límite acumulado fijo de gasto GPU. El gasto autorizado se limita a los fondos realmente disponibles; verificar saldo, tarifa, facturación, almacenamiento y egreso antes de provisionar.
 - No incorporar rutas heredadas ni proveedores alternativos.
 - No crear instancias ni incurrir en gasto sin autorización independiente de ejecución.
 - No entrenar, evaluar ni publicar sin las autorizaciones separadas correspondientes.
