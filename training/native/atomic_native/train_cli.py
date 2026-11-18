@@ -87,7 +87,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-grad-checkpointing", action="store_true")
     parser.add_argument("--no-health-checks", action="store_true")
     parser.add_argument("--resume", default=None)
-    parser.add_argument("--checkpoint-backend", choices=("legacy", "dcp"), default="legacy",
+    parser.add_argument("--checkpoint-backend", choices=("legacy", "dcp"), default=None,
                         help="Checkpoint backend: legacy rank0 full-state or DCP sharded distributed checkpoints (required for TP/PP and for FSDP sharded save/load paths)")
     parser.add_argument("--max-wall-clock-seconds", type=float, default=None)
     parser.add_argument("--gpu-hourly-cost", type=float, default=None)
@@ -131,6 +131,8 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv=None):
     parser = _parser()
     args = parser.parse_args(argv)
+    if args.checkpoint_backend is None:
+        args.checkpoint_backend = "dcp" if args.profile == "30B" else "legacy"
     if args.allow_resume_after_preventive_stop and not args.preventive_stop_override_reference:
         parser.error("--allow-resume-after-preventive-stop requires --preventive-stop-override-reference")
     if args.preventive_stop_override_reference and not args.allow_resume_after_preventive_stop:
