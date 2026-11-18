@@ -3,7 +3,7 @@
   "version": "0.1.0-phase11-scaffold",
   "private": true,
   "type": "module",
-  "description": "Phase 11 isolated metadata for AXYRON ATOMIC 2 native model pipeline (Python implementation in training/native).",
+  "description": "Platform-side metadata and integration boundary for the native AxyronAtomic-v1.0-APEX-AEE model; model runtime source is maintained in its separate private repository.",
   "scripts": {
     "test:native": "python3 -m unittest discover -s ../../tests/model-native -p 'test_*.py' -v"
   }
