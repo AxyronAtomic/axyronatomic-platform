@@ -2,13 +2,13 @@
 
 **Modelo/config objetivo:** `AxyronAtomic-v1.0-APEX-AEE` / `configs/training_axyron_30b_target_v1.json` (`axyron_30b_target_v1`)  
 **Parámetros realizados (arquitectura implementada):** 29,998,454,784 (denso, sin MoE activo)  
-**Estado:** PREPARACIÓN TÉCNICA. **No autoriza ni inicia entrenamiento, evaluación, provisión GPU.ai ni gasto.** Requiere autorizaciones explícitas independientes y validación GPU real antes de cualquier lanzamiento.
+**Estado:** PREPARACIÓN TÉCNICA. El usuario autorizó entrenamiento del modelo y provisión GPU.ai con un límite total estricto de **USD 25** (2026-11-18). Esta autorización no inicia por sí sola una instancia ni un entrenamiento: primero debe superarse el preflight técnico y quedar configurado un límite operativo de gasto/auto-stop. Evaluación formal, despliegue y publicación de pesos siguen requiriendo autorizaciones separadas.
 
 ## 1. Doble verificación de autorización (obligatoria, antes de cualquier comando de lanzamiento)
 
-1. Confirmar por escrito y en artefactos vigentes: `execution_authorization.authorized == true` y `training_execution_blocked == false` en la config/run autorizada (actualmente **false/true**).
-2. Confirmar aprobaciones separadas: (a) acceso/provisión a infraestructura GPU.ai, (b) presupuesto/gasto (máx. declarado USD 25; ver viabilidad), (c) inicio de entrenamiento, (d) evaluación, (e) publicación. Sin (a)-(c), **STOP**.
-3. Registrar referencia de autorización, fecha, operador, commit Git y hash de config/manifiestos en `runs/axyron_30b/<run_id>/run_metadata.json` antes de iniciar.
+1. La autorización de entrenamiento está registrada en la config: `execution_authorization.authorized == true` y `training_execution_blocked == false`. El plan se fija en **10.000 pasos**. Esto no omite los preflight ni los guards técnicos.
+2. Alcance autorizado: (a) provisión GPU.ai y entrenamiento, con gasto acumulado máximo de **USD 25**; (b) inicio solo después de demostrar compatibilidad, viabilidad, persistencia, sharding y mecanismo de auto-stop. Evaluación formal, despliegue y publicación de pesos no están autorizados por este registro. Si el coste estimado o real amenaza superar USD 25, **STOP**.
+3. Registrar referencia de autorización `USER_APPROVAL_2026-11-18`, fecha, operador, commit Git y hash de config/manifiestos en `runs/axyron_30b/<run_id>/run_metadata.json` antes de iniciar.
 4. Prohibido: reconstruir tokenizer/corpus, modificar manifiestos/autorizaciones/fuentes, publicar pesos/checkpoints, crear ramas/repos.
 
 ## 2. Preflight (entorno y hardware) — debe pasar y quedar evidenciado
@@ -113,12 +113,12 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 
 1. **Estrategia distribuida 30B no validada:** `fsdp_zero3_multi_gpu_multi_node` es planificación; FSDP/ZeRO/TP/PP y combinaciones no demostradas end-to-end en CUDA/NCCL/multi-nodo; rutas de checkpoint FSDP no escalables (full gather/rank0) y DCP sharded no productivo/validado a escala.
 2. **Hardware/entorno:** sin GPUs CUDA/NCCL verificadas/provisionadas, sin DeepSpeed runtime validado; 128K contexto, throughput, VRAM pico, estabilidad y save/load/resume reales no medidos.
-3. **Gobernanza/presupuesto:** `training_execution_blocked=true`, `execution_authorization.authorized=false`; sin autorizaciones explícitas de provisión/gasto/inicio/evaluación/publicación; presupuesto USD 25 insuficiente para validación/entrenamiento representativo de 30B.
+3. **Gobernanza/presupuesto:** autorización de provisión y entrenamiento registrada con tope total USD 25; evaluación formal, despliegue y publicación permanecen sin autorización. El límite de USD 25 puede resultar insuficiente incluso para una validación representativa de 30B. No provisionar hasta comprobar que el proveedor permite limitar gasto y detener automáticamente antes de exceder el tope.
 4. **Evidencia de suite (local, CPU, 2026-11-16, commit `0a7a970cf2d92c011598d0851e563eeea67c51bc`, `/tmp/venv-torch`, `PYTHONPATH=training/native`):** 744 tests recolectados; cobertura completa ejecutada por tramos con logs persistentes en `artifacts/gpuai-prep-logs/` (`pytest-chunk-*.log`, `pytest-model-native-chunked-summary-20261116.txt`) — **741 passed, 3 skipped, 927 subtests, 0 failed, EXIT=0 por tramo**. Ejecuciones monolíticas se estancaron tras ~62% en este entorno aunque el proceso seguía vivo (`pytest-model-native-full-*.log`, run2/run3); no hay regresión funcional observada, pero el entorno no produjo un resumen final único. **No equivale a validación GPU/CUDA/NCCL/distribuida real.**
 
 
 
-**Fin — runbook preparatorio. No ejecutar.**
+**Fin — runbook preparatorio. La autorización de entrenamiento existe, pero no ejecutar hasta que todos los preflight técnicos y el control de gasto USD 25 estén demostrados.**
 
 
 ## Anexo — actualización del objetivo de contexto (2026-11-18)
@@ -126,4 +126,4 @@ Registrar salida completa. `preflight_cli --config ...` no existe en la CLI actu
 - El objetivo del modelo se fija en **128.000 tokens**. `context_length`, `max_context_length` y `training_context_tokens` de la configuración se alinean a 128.000; `rope_scaling_factor` se ajusta a 15.625 respecto a la base 8.192.
 - No reducir el contexto a 8K/32K/64K para abaratar la ejecución. El contexto de 128K es requisito de diseño.
 - Esta actualización es de configuración/diseño, no evidencia de que 128K ya funcione en GPU. Antes de entrenar hay que validar kernels de atención compatibles, memoria pico por rank, throughput y checkpoint/reanudación a 128K.
-- Los 100.000 pasos y acumulación 64 permanecen como valores de planificación no ajustados; no se presentan como decisiones óptimas ni como objetivo definitivo de tokens.
+- El plan queda actualizado a **10.000 pasos** y acumulación 64. Si cada microbatch contiene una secuencia completa de 128.000 tokens, el volumen teórico sería 81.920.000.000 tokens (81,92B); el volumen real depende de longitudes efectivas y disponibilidad del corpus. Los pasos no son todavía una medición de throughput ni una garantía de coste.
