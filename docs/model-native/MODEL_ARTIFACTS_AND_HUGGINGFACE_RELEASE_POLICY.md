@@ -19,7 +19,7 @@ The model is **not supposed to live as large model-weight files in the Git sourc
 |---|---|
 | GitHub `AxyronAtomic/axyronatomic-platform` | Native model source code, architecture, tokenizer implementation, training/evaluation engine, tests, notebooks, reproducible configs, release tooling, documentation and CI |
 | Hugging Face organization `AxyronAtomic` → `AXYRON-ATOMIC-2` | Released model artifacts: trained weights/checkpoints selected for release, model config, tokenizer files, generation config, model card, provenance/lineage manifests and approved evaluation reports |
-| OnlineGPU GPU instance + persistent volume during the authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
+| GPU.ai GPU instance + persistent volume during an independently authorized experiment | Temporary/manual training execution, datasets permitted by the project, logs, intermediate checkpoints and recovery state; verified release candidates are packaged for Hugging Face after gates pass |
 
 GitHub remains the source of truth for code. Hugging Face becomes the canonical distribution and versioning destination for released model artifacts. Do not commit large weights, optimizer states, training checkpoints or datasets to the platform Git repository.
 
@@ -45,7 +45,7 @@ The project must complete the model implementation before the first real trainin
 3. Finish the evolution workflow: experiment records, reproducible configuration, candidate/champion comparison, rollback and release evidence.
 4. Run the full CPU test/CI suite and resolve all audit findings.
 5. Freeze a reviewed training release and its exact source commit.
-6. Only then start the explicitly authorized training campaign on OnlineGPU. Use the approved GPU tier and a persistent provider volume for recovery-critical files; do not rely on ephemeral NVMe/container storage.
+6. Only then start the explicitly authorized training campaign on GPU.ai. Verify the actual GPU tier, billing unit, price, available funds and persistent-volume capabilities live; use persistent storage for recovery-critical files and do not rely on ephemeral NVMe/container storage.
 7. Train, validate and evaluate with disjoint train/validation/test splits. The test split is held out and used only for final evaluation.
 8. Verify the final checkpoint, native lineage, corpus/tokenizer hashes, metrics, source commit, model dimensions and release evidence.
 9. Package the complete model release bundle and review the model card and metadata.
@@ -96,4 +96,4 @@ The current progressive publisher is a release mechanism prepared for a future a
 
 The owner has changed the sole canonical Hugging Face model repository to **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**. This supersedes the previous technical destination `AxyronAtomic/AXYRON-ATOMIC-Autonomous-Evolution-Engine`; the latter must not be used for new release plans, scripts, model cards, or uploads. Do not create a second repository. The display name remains **`AxyronAtomic-v1.0-APEX-AEE`**. The source repository remains `AxyronAtomic/axyronatomic-platform`.
 
-The training execution provider is **OnlineGPU**, not Google Colab T4. T4 notebooks and validation artifacts are historical/archival evidence only and must not be used as the first-training execution route. The selected OnlineGPU GPU SKU and final price remain subject to a live console check and explicit spend approval. No instance, volume, credit purchase, upload or training is authorized by this identity update.
+The training execution provider is **GPU.ai** exclusively. Previous OnlineGPU and Google Colab T4 plans are historical and are not execution routes. Verify the selected GPU.ai SKU, billing unit, live price, available funds and storage/egress charges before allocation. There is no fixed cumulative USD 25 spending cap. Training, evaluation and publication still require separate explicit approvals. No instance, volume, credit purchase, upload or training is authorized by this identity update.
