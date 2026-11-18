@@ -4,7 +4,7 @@
 
 **Modo:** `PREPARATION_ONLY_NO_EXECUTION` · **`execution_allowed=false`** · **Entrenamiento real: 0%**
 
-> Este informe separa lo demostrado de lo pendiente. No se creó ninguna autorización, precio, medición, corpus, tokenizer, checkpoint ni peso. No se contactó OnlineGPU ni se publicó nada.
+> Este informe separa lo demostrado de lo pendiente. No se creó ninguna autorización de entrenamiento/evaluación/publicación, precio, medición, corpus, tokenizer, checkpoint ni peso. No se contactó GPU.ai ni se publicó nada. La autorización de gasto GPU vigente permite gastar hasta los fondos realmente disponibles, sin tope acumulado fijo; esta corrección no crea una autorización de entrenamiento.
 
 ## 1. TypeScript: qué se corrigió y qué sigue bloqueado
 
@@ -91,8 +91,8 @@ Estado actual derivado del registro F14 y sondas reales: **0 válidas, 15 ausent
 | Evidencia operativa | Responsable | Formato/validación | Estado |
 |---|---|---|---|
 | `op_budget_approved` | Propietario | F14 `budget_approval`; `validate_budget_evidence` | MISSING |
-| `op_real_onlinegpu_price` | OnlineGPU/propietario | precio real con referencia/fecha; `validate_budget_evidence` + `_validate_price_evidence` | MISSING |
-| `op_hardware_onlinegpu_identity` | OnlineGPU/propietario | F14 `hardware_evidence` MEASURED/PROVIDER_CONFIRMED; `require_real_measurement=True` | MISSING |
+| `op_real_gpuai_price` | GPU.ai/propietario | precio real con referencia/fecha; `validate_budget_evidence` + `_validate_price_evidence` | MISSING |
+| `op_hardware_gpuai_identity` | OnlineGPU/propietario | F14 `hardware_evidence` MEASURED/PROVIDER_CONFIRMED; `require_real_measurement=True` | MISSING |
 | `op_real_preflight` | OnlineGPU/operador | F14 `preflight_real` real; `require_real_measurement=True` | MISSING |
 | `op_persistent_volume_mount` | Operador del host | sonda `/mnt/vol` con `is_mount=true`; `assert_persistent_volume_ready` | MISSING |
 | `op_persistent_storage_integrity` | Operador del host | sonda + checksums/manifiesto; F15 integridad | MISSING |
@@ -105,12 +105,12 @@ Cada ítem del JSON incluye: propósito, responsable, formato esperado, campos r
 ## 6. Bloqueos operativos reales
 
 - Sin autorizaciones independientes del propietario (GPU, corpus, tokenizer, entrenamiento, evaluación final, publicación).
-- Sin presupuesto máximo/límite aprobado y sin precio real OnlineGPU confirmado; coste `UNKNOWN`.
-- Sin hardware real OnlineGPU ni preflight medido/confirmado.
+- Sin presupuesto máximo/límite aprobado y sin precio real GPU.ai confirmado; coste `UNKNOWN`.
+- Sin hardware real GPU.ai ni preflight medido/confirmado.
 - `/mnt/vol` no existe/montado/verificado en este entorno; almacenamiento persistente bloqueado.
 - Corpus y tokenizer ByteBPE 8192 train-only no construidos ni verificados.
 - Sin aprobación final de lanzamiento ni ventana de ejecución habilitada (mínimo 2026-12-01).
-- No se contactó OnlineGPU ni se consumieron créditos.
+- No se contactó GPU.ai ni se consumieron créditos.
 
 ## 7. Porcentaje de preparación técnica recalculado (sin doble conteo)
 
