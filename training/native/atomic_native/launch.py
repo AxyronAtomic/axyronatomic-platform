@@ -599,18 +599,6 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
             raise ValueError("30b_requires_multi_gpu_world_size")
         if strategy != "fsdp" or backend != "nccl" or checkpoint_backend != "dcp":
             raise ValueError("30b_requires_fsdp_nccl_and_sharded_dcp")
-        required_paths = {
-            "manifest_path": (manifest_path, "/workspace/input/manifest.json"),
-            "tokenizer_path": (tokenizer_path, "/workspace/tokenizer/tokenizer.json"),
-            "output_dir": (output_dir, "/workspace/persistent/first-real-run"),
-        }
-        path_mismatches = [
-            f"{name}={actual!r}:required={expected!r}"
-            for name, (actual, expected) in required_paths.items()
-            if actual != expected
-        ]
-        if path_mismatches:
-            raise ValueError("30b_container_paths_mismatch:" + ",".join(path_mismatches))
     module_args = [
         "python3", "-m", "atomic_native.train_cli",
         "--profile", profile.preset_name,
@@ -712,6 +700,25 @@ def build_docker_command(
     if is_30b:
         if not all((volume, input_volume, tokenizer_volume, authorization_volume)):
             raise ValueError("30b_docker_requires_persistent_input_tokenizer_and_authorization_mounts")
+        def _command_value(flag: str) -> str | None:
+            try:
+                return command[command.index(flag) + 1]
+            except (ValueError, IndexError):
+                return None
+        required_container_paths = {
+            "--manifest": "/workspace/input/manifest.json",
+            "--tokenizer": "/workspace/tokenizer/tokenizer.json",
+            "--out-dir": "/workspace/persistent/first-real-run",
+            "--source-registry": "/run/atomic/sources.registry.json",
+            "--authorization-status": "/run/atomic/source_authorization_status.json",
+        }
+        path_mismatches = [
+            f"{flag}={_command_value(flag)!r}:required={expected!r}"
+            for flag, expected in required_container_paths.items()
+            if _command_value(flag) != expected
+        ]
+        if path_mismatches:
+            raise ValueError("30b_docker_container_paths_mismatch:" + ",".join(path_mismatches))
         required_environment = {
             "ATOMIC_TRAINING_GRANT", "ATOMIC_TRAINING_PUBLIC_KEY",
             "ATOMIC_TRAINING_MANIFEST", "ATOMIC_TRAINING_PROFILE",
@@ -738,11 +745,6 @@ def build_docker_command(
             raise ValueError("30b_worker_profile_mismatch")
         if supplied["ATOMIC_TRAINING_PROVIDER"] != "gpuai" or supplied["AXYRON_GPU_PROVIDER"] != "gpuai":
             raise ValueError("30b_gpuai_provider_marker_required")
-        def _command_value(flag: str) -> str | None:
-            try:
-                return command[command.index(flag) + 1]
-            except (ValueError, IndexError):
-                return None
         for flag, env_name in (
             ("--authorization-reference", "ATOMIC_TRAINING_AUTHORIZATION_REFERENCE"),
             ("--budget-approved-usd", "ATOMIC_TRAINING_BUDGET_USD"),
