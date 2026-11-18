@@ -32,7 +32,7 @@ El progreso principal debe medirse sobre todo el proyecto, no solo sobre el AEE 
 - Preservar la arquitectura y funcionalidades existentes. Priorizar implementación real sobre demostraciones o auditorías repetitivas.
 - Modelo nativo: AXYRONATOMIC-v1.0-APEX-AEE, inicialización aleatoria y componentes propios. No presentar modelos externos adaptados, demos ni prototipos como el modelo de producción.
 - Objetivo arquitectónico a largo plazo: MoE de 250B parámetros, 64–128 expertos, 4–8 activos y contexto objetivo de 125K. Son metas, no capacidades ya demostradas.
-- Primer entrenamiento: GPU.ai es el único proveedor autorizado. Límite total de gasto GPU: 25 USD; no superar este techo sin autorización adicional. No asumir catálogo, GPU, tarifa o modalidad de acceso sin verificación.
+- Primer entrenamiento: GPU.ai es el único proveedor autorizado. No existe un límite acumulado fijo de gasto GPU: el gasto autorizado puede llegar hasta agotar los fondos realmente disponibles. Verificar saldo y cargos completos en vivo antes de asignar recursos. La autorización de gasto no sustituye las aprobaciones independientes de entrenamiento, evaluación y publicación.
 - No incorporar proveedores, runtimes ni perfiles de hardware alternativos.
 - Preparación técnica puede continuar, pero entrenamiento, evaluación y publicación requieren autorizaciones independientes.
 - Los únicos datos aprobados para la preparación indicada en el documento maestro son los snapshots de CISA y GSM8K. No inferir que toda fuente está aprobada para entrenamiento comercial hasta verificar sus derechos y autorizaciones.
