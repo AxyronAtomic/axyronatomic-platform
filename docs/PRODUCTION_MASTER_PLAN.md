@@ -15,7 +15,7 @@ La primera generación del modelo tiene como objetivo una arquitectura propia de
 - Repositorio único: AxyronAtomic/axyronatomic-platform, rama master.
 - Modelo entrenado desde cero; no modelos base, Qwen, LoRA ni pesos de terceros.
 - GPU.ai es el único proveedor GPU permitido para el primer entrenamiento.
-- Límite total de gasto: USD 25; sin recargas, sobregiro, pagos externos ni renovaciones.
+- No existe un límite máximo de gasto preestablecido para el entrenamiento; informar costes estimados y reales.
 - Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado y único destino.
 - El corpus y sus splits no se publican en Hugging Face.
 - La autorización de fuentes para ingestión/tokenizer no autoriza entrenamiento.
@@ -43,7 +43,7 @@ La primera generación del modelo tiene como objetivo una arquitectura propia de
 - Suministrar corpus train y manifiesto al worker desde almacenamiento privado aprobado, sin subirlos a HF.
 - Ejecutar el tokenizer sobre el train exacto y registrar tokens medidos.
 - Validar el perfil 30B/128K y el entrenamiento distribuido en hardware compatible.
-- Completar preflight de GPU.ai y demostrar que el coste máximo no excede USD 25.
+- Completar preflight de GPU.ai y comunicar el coste estimado y establecer observabilidad de costes.
 - No provisionar ni entrenar sin autorización expresa de ejecución.
 
 ## Método de progreso
