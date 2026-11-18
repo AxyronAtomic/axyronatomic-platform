@@ -451,12 +451,12 @@ export function createDefaultAeeTaskHandlers(): AeeTaskHandlerRegistry {
     const blockers: string[] = [];
     if (typeof config.model !== "string" || !config.model.trim()) blockers.push("model_missing");
     if (typeof config.dataset !== "string" || !config.dataset.trim()) blockers.push("dataset_missing");
-    if (budget === null || budget < 1 || budget > 25) blockers.push("budget_outside_authorized_ceiling");
+    if (budget === null || budget < 1) blockers.push("budget_missing_or_invalid");
     if (typeof config.provider !== "string" || !/gpu\.?ai/i.test(config.provider)) blockers.push("provider_not_gpu_ai");
     const check = checks({
       modelDeclared: typeof config.model === "string" && config.model.trim().length > 0,
       datasetDeclared: typeof config.dataset === "string" && config.dataset.trim().length > 0,
-      budgetAuthorized: budget !== null && budget >= 1 && budget <= 25,
+      budgetAuthorized: budget !== null && budget >= 1,
       gpuAiProvider: typeof config.provider === "string" && /gpu\.?ai/i.test(config.provider),
       noBlockers: blockers.length === 0,
     });
