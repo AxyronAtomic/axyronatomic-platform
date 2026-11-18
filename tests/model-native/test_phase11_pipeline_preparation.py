@@ -75,7 +75,9 @@ def test_phase11_gsm8k_test_isolated_tokenizer_prepared_not_built_and_no_executi
     assert g['gpu_rented_or_credits_spent'] is False and g['published_to_huggingface'] is False
     assert gates['execution_allowed'] is False
     assert gates['future_execution_preconditions']['budget_and_spend_authorized'] is True
-    assert gates['future_execution_preconditions']['budget_max_usd'] == 25
+    assert gates['future_execution_preconditions']['budget_max_usd'] is None
+    assert gates['future_execution_preconditions']['available_funds_verified'] is False
+    assert gates['future_execution_preconditions']['budget_policy'] == 'up_to_available_funds_no_fixed_cumulative_cap'
     assert gates['gates']['gpu_budget_authorized'] is True
     assert gates['preparation_ready'] is False
     assert gates['gates']['authorization_states_verified'] is True
