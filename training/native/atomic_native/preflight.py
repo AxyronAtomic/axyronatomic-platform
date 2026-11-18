@@ -11,6 +11,11 @@ from pathlib import Path
 from .config import AtomicModelConfig
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
+from .compact_manifest import (
+    is_compact_manifest,
+    load_compact_manifest,
+    verify_compact_manifest,
+)
 from .resource_estimate import estimate_for_config, evaluate_memory_fit
 from .tokenizer import ByteBPETokenizer
 
@@ -80,7 +85,8 @@ def _measure_device_memory(device: str) -> dict:
 def preflight_manifest(
     manifest_path: str,
     *,
-    tokenizer_vocab_size: int = 2048,
+    tokenizer_vocab_size: int = 32768,
+    tokenizer_path: str | None = None,
     config_kwargs: dict | None = None,
     batch_size: int = 1,
     precision: str = "fp32",
@@ -109,16 +115,31 @@ def preflight_manifest(
     if not isinstance(grad_accum_steps, int) or isinstance(grad_accum_steps, bool) or grad_accum_steps < 1:
         raise ValueError("grad_accum_steps_must_be_positive")
 
-    manifest = load_manifest(str(Path(manifest_path)))
-    manifest_hash = verify_manifest(manifest)
-    assert_no_contamination(manifest)
-    train_texts = [row["text"] for row in manifest["train"]]
-    validation_count = len(manifest["validation"])
-    if not train_texts or validation_count == 0:
+    if not tokenizer_path:
+        raise ValueError("existing_tokenizer_path_required_preflight_never_trains_tokenizers")
+
+    manifest_file = str(Path(manifest_path))
+    if is_compact_manifest(manifest_file):
+        compact_report = verify_compact_manifest(manifest_file)
+        manifest = load_compact_manifest(manifest_file)
+        manifest_hash = compact_report["manifest_sha256"]
+        counts = dict(compact_report["counts"])
+        manifest_format = compact_report["format"]
+    else:
+        manifest = load_manifest(manifest_file)
+        manifest_hash = verify_manifest(manifest)
+        assert_no_contamination(manifest)
+        counts = dict(manifest["counts"])
+        manifest_format = "atomic-corpus-manifest-v1"
+
+    if counts.get("train", 0) < 1 or counts.get("validation", 0) < 1:
         raise ValueError("manifest_requires_train_and_validation_splits")
 
-    # Match the official training path: tokenizer is learned from train only.
-    tokenizer = ByteBPETokenizer.train(train_texts, tokenizer_vocab_size)
+    # Preflight must validate and reuse the already-approved tokenizer artifact.
+    # It must never call ByteBPETokenizer.train() or inspect the test split.
+    tokenizer = ByteBPETokenizer.load(str(Path(tokenizer_path)))
+    if len(tokenizer) != tokenizer_vocab_size:
+        raise ValueError("existing_tokenizer_vocab_size_mismatch")
     config = AtomicModelConfig(vocab_size=len(tokenizer), **(config_kwargs or {}))
     config.validate()
     estimate = estimate_for_config(
@@ -265,7 +286,11 @@ def preflight_manifest(
         "effective_training_config": effective_training_config,
         "grad_checkpointing": bool(grad_checkpointing),
         "manifest_sha256": manifest_hash,
-        "corpus_counts": dict(manifest["counts"]),
+        "manifest_format": manifest_format,
+        "corpus_counts": counts,
+        "tokenizer_path": str(Path(tokenizer_path)),
+        "tokenizer_sha256": tokenizer.hash(),
+        "tokenizer_loaded_existing": True,
         "test_split_used": False,
         "tokenizer_vocab_size": len(tokenizer),
         "model_config": config.to_dict(),
