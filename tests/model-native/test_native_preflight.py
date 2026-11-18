@@ -8,12 +8,16 @@ import unittest
 from atomic_native.corpus import CorpusDocument, build_manifest, save_manifest
 from atomic_native.preflight import preflight_manifest
 from atomic_native.config import AtomicModelConfig
+from atomic_native.tokenizer import ByteBPETokenizer
 
 
 class NativePreflightTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.manifest_path = os.path.join(self.tmp.name, "manifest.json")
+        self.tokenizer_path = os.path.join(self.tmp.name, "tokenizer.json")
+        tokenizer = ByteBPETokenizer.train(["authorized preflight fixture text " * 8], vocab_size=256)
+        tokenizer.save(self.tokenizer_path)
         docs = [
             CorpusDocument(
                 id=f"doc-{i}",
@@ -35,6 +39,7 @@ class NativePreflightTests(unittest.TestCase):
         result = preflight_manifest(
             self.manifest_path,
             tokenizer_vocab_size=256,
+            tokenizer_path=self.tokenizer_path,
             config_kwargs={
                 "context_length": 16, "n_layers": 2, "d_model": 32,
                 "n_heads": 4, "d_ff": 64, "seed": 7,
@@ -77,7 +82,7 @@ class NativePreflightTests(unittest.TestCase):
     def test_preflight_does_not_modify_manifest(self):
         with open(self.manifest_path, "rb") as handle:
             before = handle.read()
-        preflight_manifest(self.manifest_path, tokenizer_vocab_size=256)
+        preflight_manifest(self.manifest_path, tokenizer_vocab_size=256, tokenizer_path=self.tokenizer_path)
         with open(self.manifest_path, "rb") as handle:
             after = handle.read()
         self.assertEqual(before, after)
