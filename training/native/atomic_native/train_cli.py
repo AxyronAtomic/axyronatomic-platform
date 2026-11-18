@@ -200,6 +200,40 @@ def main(argv=None):
     if args.grad_checkpoint_last_n_layers != 0:
         overrides["grad_checkpoint_last_n_layers"] = args.grad_checkpoint_last_n_layers
     profile = build_profile(args.profile, **overrides)
+    if profile.name == "30B":
+        required_plan = {
+            "steps": 10_000,
+            "batch_size": 1,
+            "grad_accum_steps": 64,
+            "learning_rate": 6e-5,
+            "warmup_steps": 2_000,
+            "eval_interval": 500,
+            "eval_batches": 20,
+            "checkpoint_interval": 1_000,
+            "context_length": 128_000,
+            "precision": "bf16",
+            "grad_checkpointing": True,
+        }
+        actual_plan = {
+            "steps": profile.steps,
+            "batch_size": profile.batch_size,
+            "grad_accum_steps": profile.grad_accum_steps,
+            "learning_rate": profile.learning_rate,
+            "warmup_steps": profile.warmup_steps,
+            "eval_interval": profile.eval_interval,
+            "eval_batches": profile.eval_batches,
+            "checkpoint_interval": profile.checkpoint_interval,
+            "context_length": profile.context_length,
+            "precision": profile.precision,
+            "grad_checkpointing": profile.grad_checkpointing,
+        }
+        mismatches = [
+            f"{key}={actual_plan[key]!r}:required={value!r}"
+            for key, value in required_plan.items()
+            if actual_plan[key] != value
+        ]
+        if mismatches:
+            raise SystemExit("30b_training_plan_mismatch:" + ",".join(mismatches))
     if profile.name == "smoke_test":
         raise SystemExit("smoke_training_prohibited: no smoke, demo or reduced model may be trained")
     training_gate = evaluate_training_gate(
