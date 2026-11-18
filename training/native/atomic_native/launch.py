@@ -637,7 +637,10 @@ def build_docker_command(image: str, command: list[str], *, gpus: str = "all",
     result = ["docker", "run", "--rm", "--gpus", gpus,
               "--ipc=host", "--shm-size=16g"]
     if volume:
-        result += ["-v", f"{volume}:/workspace/persistent"]
+        result += [
+            "-v", f"{volume}:/workspace/persistent:rw",
+            "-e", "AXYRON_PERSISTENT_VOLUME=/workspace/persistent",
+        ]
     result += [image, *command]
     return result
 
