@@ -2338,8 +2338,11 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
                     from torch.distributed.checkpoint.state_dict import get_model_state_dict, get_optimizer_state_dict
                     _dcp_model = get_model_state_dict(model)
                     _dcp_optim = get_optimizer_state_dict(model, optimizer) if optimizer is not None else None
-                except Exception:
-                    pass
+                except Exception as exc:
+                    if dconfig.strategy == "fsdp" and distributed_state.is_distributed:
+                        raise RuntimeError("dcp_fsdp_sharded_state_dict_api_unavailable") from exc
+                    _dcp_model = model.state_dict()
+                    _dcp_optim = optimizer.state_dict() if optimizer is not None else None
                 topology_meta = {
                     "backend": backend_name,
                     "strategy": strategy_name,
