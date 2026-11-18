@@ -140,7 +140,7 @@ def _manual_attention(q, k, v, attn_mask, dropout_p):
 
 
 def _sdpa_context(backend):
-    """Best-effort SDPA kernel preference. Never proves runtime dispatch."""
+    """Force explicit memory-efficient SDPA kernels; never silently fall back to math."""
     if backend in ("flash", "efficient") and torch.cuda.is_available():
         try:
             from torch.backends.cuda import sdp_kernel
@@ -149,8 +149,8 @@ def _sdpa_context(backend):
                 enable_math=False,
                 enable_mem_efficient=backend == "efficient",
             )
-        except Exception:
-            return nullcontext()
+        except Exception as exc:
+            raise RuntimeError(f"requested_{backend}_attention_backend_unavailable") from exc
     return nullcontext()
 
 
