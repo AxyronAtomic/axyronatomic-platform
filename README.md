@@ -1,55 +1,44 @@
 # AXYRON ATOMIC — Autonomous Evolution Engine
 
-Plataforma propietaria de IA que integra modelo fundacional propio, AEE, aplicación web/SaaS, backend, infraestructura, seguridad y servicios comerciales.
+Plataforma propietaria de IA: modelo fundacional propio, AEE, aplicación web/SaaS, backend, infraestructura, seguridad y servicios comerciales.
 
-## Identidad y repositorio
+## Identidad oficial
 
-- **Proyecto:** AXYRON ATOMIC — Autonomous Evolution Engine
-- **Modelo:** AXYRON ATOMIC v1.0 APEX AEE
-- **Repositorio:** https://github.com/AxyronAtomic/axyronatomic-platform
-- **Rama de trabajo:** `master`
-- **Dominio:** https://axyronatomic.com
-- **Destino privado de artefactos:** https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
-
-## Alcance del producto
-
-1. Modelo nativo propio, inicializado aleatoriamente y entrenado desde cero.
-2. AEE: diez motores especializados existentes y arquitectura de treinta workers.
-3. Web/SaaS, cuentas, autenticación, chat, historial y administración.
-4. Backend/API, persistencia, PostgreSQL y almacenamiento de artefactos.
-5. Entrenamiento, inferencia, GPU Bridge y recuperación de checkpoints.
-6. Seguridad, privacidad, aislamiento, permisos, auditoría y gobernanza.
-7. Cobros por créditos, QvaPay, facturación y API. El código de suscripciones se conserva, pero no se activan renovaciones recurrentes en la versión actual.
-8. Propiedad intelectual, licencias, despliegue, operaciones y escalabilidad.
+- Proyecto: AXYRON ATOMIC — Autonomous Evolution Engine
+- Modelo de primera generación: AxyronAtomic-v1.0-APEX-AEE
+- Repositorio: https://github.com/AxyronAtomic/axyronatomic-platform
+- Rama de trabajo: master
+- Destino privado único: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 
 ## Decisiones vigentes
 
-- Desarrollar sobre el repositorio oficial y la rama `master`; no crear repositorios alternativos ni duplicar componentes.
-- El modelo se construye desde cero. No usar modelos base preentrenados, Qwen, LoRA ni pesos de terceros.
-- GPU.ai es el único proveedor GPU autorizado para el primer entrenamiento. El gasto total máximo autorizado es **USD 25**; no provisionar ni gastar si no se puede controlar razonablemente ese límite.
-- Entrenamiento, evaluación y publicación requieren autorizaciones independientes.
-- El repositorio Hugging Face canónico debe permanecer **privado**. No publicar pesos ni checkpoints sin autorización expresa.
-- Corpus y tokenizer: el propietario confirma que ambos ya fueron construidos. La documentación de estado registra los artefactos y las discrepancias de manifiestos que aún deben reconciliarse antes de utilizarlos en una ejecución.
-- No declarar una funcionalidad como producción por la mera existencia de código, mocks, tests locales o documentación.
+- Trabajar sobre el repositorio oficial y master. No crear repositorios ni ramas alternativas.
+- El modelo se entrena desde cero con inicialización aleatoria. No usar modelos base, Qwen, LoRA ni pesos de terceros.
+- Objetivo de primera generación: arquitectura de 30B parámetros y contexto de 128K. No reducir estos objetivos sin autorización expresa.
+- GPU.ai es el único proveedor GPU permitido para el primer entrenamiento.
+- Límite total de gasto GPU: USD 25. Sin recargas, sobregiro, cargos externos ni renovaciones.
+- El repositorio Hugging Face canónico debe permanecer privado.
+- La autorización vigente de datos cubre ingestión y construcción train-only del tokenizer para seis fuentes aprobadas. No autoriza por sí sola entrenamiento, evaluación ni publicación.
+- Entrenamiento, evaluación y publicación son autorizaciones separadas.
+- No publicar pesos ni checkpoints sin autorización expresa.
 
-## Documentación operativa actual
+## Estado operativo actual
 
+- El tokenizer ByteBPE de 32.768 tokens y su manifiesto están presentes en el repositorio privado de Hugging Face.
+- El paquete de entrenamiento de Hugging Face procede de un commit antiguo de GitHub y necesita sincronizarse con master.
+- La inspección del repositorio HF no encontró train.jsonl, manifest.json ni archivos JSONL del corpus. El corpus no debe publicarse en HF; debe suministrarse al worker GPU.ai mediante almacenamiento privado aprobado y montaje de solo lectura.
+- No hay entrenamiento real completado ni GPU provisionada.
+
+## Documentación de referencia
+
+- [Estado actual verificado](./docs/PROJECT_PROGRESS.md)
+- [Estado y sincronización del paquete HF](./docs/HF_TRAINING_PACKAGE_STATUS.md)
 - [Índice de documentación vigente](./docs/README.md)
-- [Estado global del proyecto y evidencias](./docs/PROJECT_PROGRESS.md)
-- [Hoja de ruta integral](./ROADMAP.md)
-- [Arquitectura integral](./ARCHITECTURE.md)
-- [Plan maestro de producción](./docs/PRODUCTION_MASTER_PLAN.md)
-- [Gates de aceptación y autorizaciones](./docs/PRODUCTION_GATES.md)
-- [Seguridad](./SECURITY.md)
-- [Despliegue](./DEPLOYMENT.md)
-- [Costes](./COSTS.md)
-- [Base de datos](./DATABASE.md)
-- [API](./API.md)
-- [Política GPU.ai](./GPU_PROVIDERS.md)
-- [Runbook de entrenamiento GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
+- [Hoja de ruta](./ROADMAP.md)
+- [Plan maestro](./docs/PRODUCTION_MASTER_PLAN.md)
+- [Gates y autorizaciones](./docs/PRODUCTION_GATES.md)
+- [Runbook GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
 - [Auditoría del tokenizer](./docs/gpu-training-prep/TOKENIZER_AUDIT.md)
 - [Arquitectura AEE de 30 workers](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
 
-## Regla de finalización
-
-El proyecto solo se declara terminado cuando los dominios aplicables están implementados, integrados, probados y aceptados con evidencia verificable y las autorizaciones humanas correspondientes. Preparación, validación local, validación externa y producción son estados distintos.
+La presencia de código o documentación no demuestra que una función esté validada en producción. Todo estado debe respaldarse con archivos, hashes, pruebas o ejecuciones verificables.

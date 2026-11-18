@@ -1,123 +1,70 @@
 # Estado global de AXYRON ATOMIC
 
 **Corte:** 2026-11-18  
-**Repositorio:** `AxyronAtomic/axyronatomic-platform`  
-**Rama inspeccionada:** `master`  
-**Commit inspeccionado:** `8b5114817aa5b4edb9353d1fa375714e091b4d91`
+**Repositorio:** AxyronAtomic/axyronatomic-platform  
+**Rama:** master  
+**Commit de referencia:** 0fdb153b468cc90af1b82d338b4a921410e5cfb0
 
-## Estado ejecutivo
+## Resumen ejecutivo
 
-No se publica un porcentaje global inventado. El repositorio no dispone todavía de una matriz única de tareas atómicas ponderadas con criterios de aceptación homogéneos para todos los dominios. Los porcentajes de informes antiguos no se promedian ni se reutilizan.
+La plataforma y el pipeline nativo están en desarrollo. No hay evidencia de entrenamiento real completado, GPU provisionada, inferencia de producción ni pesos publicados. El paquete de entrenamiento que está en Hugging Face no coincide con el último código de master y no contiene los archivos del corpus necesarios para ejecutar.
 
-El código y la evidencia muestran una plataforma sustancialmente implementada, pero **no está acreditada como producto completo en producción**. CI del commit inspeccionado tiene ejecuciones fallidas; GPU.ai no está integrado y validado en una instancia real; no hay entrenamiento real completado; inferencia comercial con el modelo propio y aceptación end-to-end siguen pendientes.
+No se publica un porcentaje global: falta una matriz única de tareas ponderadas y criterios de aceptación para todos los dominios.
+
+## Estado de preparación del primer modelo
+
+- Modelo: AxyronAtomic-v1.0-APEX-AEE.
+- Objetivo de primera generación: 30B parámetros, inicialización aleatoria.
+- Contexto objetivo y de entrenamiento configurado: 128K.
+- Tokenizer: ByteBPE incremental, vocabulario 32.768, merges 32.512.
+- Tokenizer y manifiesto presentes en el repositorio HF privado.
+- SHA-256 del tokenizer declarado por el manifiesto: 4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5.
+- SHA-256 del manifiesto del corpus declarado por el manifiesto del tokenizer: 04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb.
+- SHA-256 del split train declarado por el manifiesto: eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc.
+- Conteos declarados: 19.276 train, 1.829 validation y 1.146 test.
+- No se ha medido el número de tokens del corpus con el tokenizer real porque el archivo train.jsonl no está presente en el repositorio HF ni aparece como archivo de corpus en el inventario actual de GitHub. No estimar a partir de bytes.
+
+## Fuentes y autorizaciones
+
+El registro vigente data/domain/reviews/owner_decisions/source_authorization_status.json permite ingestión y construcción train-only del tokenizer para exactamente seis fuentes:
+
+- cisa-kev
+- openai-gsm8k
+- python-docs-examples
+- rust-book-official
+- go-official-docs-examples
+- mitre-attack-stix-data
+
+La autorización no cubre ejecución de entrenamiento, evaluación formal, adquisición GPU ni publicación. GSM8K test permanece fuera de entrenamiento y tokenizer. No ampliar el conjunto de fuentes sin una nueva decisión del propietario.
+
+## Estado del paquete Hugging Face
+
+- Repositorio privado canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE.
+- GITHUB_SOURCE_COMMIT.txt declara 2d90834c4dbfad7f7b21d1fb71957d42325e033e.
+- master está en 0fdb153b468cc90af1b82d338b4a921410e5cfb0; por tanto el paquete HF está desfasado.
+- El tokenizer y su manifiesto existen.
+- No se encontraron train.jsonl, manifest.json ni archivos JSONL del corpus en HF.
+- El paquete HF conserva una configuración que declara ejecución autorizada y uso de todo el saldo disponible; esa declaración no coincide con el registro de autorizaciones vigente ni con el límite actual de USD 25. Debe reemplazarse por la configuración reconciliada antes de usar el paquete.
 
 ## Estado por dominio
 
-| Dominio | Estado basado en código y evidencia | Bloqueo o límite actual |
-|---|---|---|
-| Aplicación web | Frontend React/Vite y páginas principales presentes | Flujos completos, UX y despliegue real requieren validación integrada |
-| Backend/API | API Hono, autenticación, chat, billing, webhooks, administración, jobs y rutas AEE | Chat no dispone todavía de un endpoint real del modelo propio |
-| Persistencia | SQLite/PostgreSQL, migraciones, ledger de créditos y stores AEE | La validación local no equivale a operación PostgreSQL gestionada en producción |
-| Identidad y permisos | Registro, verificación, sesiones, recuperación, middleware y controles de acceso | Aceptación integral de seguridad y staging pendiente |
-| Seguridad | Rate limits, headers, límites de payload, autorización, secretos y auditoría en código | CI de seguridad actual no está verde; revisar findings antes de release |
-| AEE | Runtime, contratos, registry, scheduler, dispatcher, persistencia, ciclos y gobernanza; catálogo de 30 workers y 10 equipos | El catálogo no demuestra que los 30 workers ejecuten autónomamente tareas completas end-to-end en producción |
-| Modelo nativo | Transformer propio, RoPE, RMSNorm, SwiGLU, GQA, MoE disponible, trainer, checkpoints y pipeline distribuido | No existe evidencia de entrenamiento real completado del modelo de producción |
-| Corpus | Manifiestos compactos y splits versionados presentes en el repositorio | Hay más de una generación de manifiestos; debe quedar un único snapshot canónico y reconciliarse con la procedencia autorizada |
-| Tokenizer | Build vigente ByteBPE 32.768 confirmado por el propietario, con artefacto y manifiesto en el repositorio HF privado; train-only, roundtrip y hashes registrados | El sidecar antiguo aún rastreado en Git no representa el build vigente; falta sincronizar la evidencia actual en Git sin reconstruir el tokenizer |
-| GPU Bridge | Transporte, gestión de jobs y adaptadores existentes | Código todavía contiene referencias/adaptadores OnlineGPU; no está adaptado y probado integralmente con GPU.ai |
-| Inferencia comercial | Rutas de API y jobs de inferencia implementados | No hay servicio de inferencia respaldado por el modelo propio entrenado |
-| SaaS y cobros | Checkout, webhooks, QvaPay, ledger y operaciones de créditos presentes | El modelo activo es por créditos; conservar suscripciones como código reservado, sin activar cobros recurrentes |
-| Infraestructura cloud | Configuración Cloudflare, almacenamiento compatible S3 y componentes de despliegue presentes | Build/deployment de Cloudflare falló en CI; migración y operación portable no aceptadas |
-| Operaciones | Workflows CI, runbooks, backups y recuperación documentados | CI actual tiene fallos; no se declara staging/producción ni restore operativo aceptado |
-| Propiedad intelectual | Registro de fuentes, licencias, decisiones y gates | Deben mantenerse las restricciones de fuentes y la revisión de derechos antes de cualquier uso/publicación |
+| Dominio | Estado |
+|---|---|
+| Modelo y trainer nativos | Implementación en repositorio; validación física GPU pendiente |
+| Corpus/tokenizer | Tokenizer disponible; archivo train y manifiesto deben suministrarse al worker y reconciliarse |
+| GPU.ai | Único proveedor permitido; preflight real pendiente; no provisionado |
+| AEE | Componentes y arquitectura presentes; aceptación integral de 30 workers pendiente |
+| Web/SaaS y backend | Base de producto en desarrollo; aceptación de producción pendiente |
+| Persistencia | Componentes y migraciones presentes; operación de producción no acreditada |
+| Seguridad | Controles en código; CI/auditoría integral deben verificarse en el commit vigente |
+| Operaciones | Runbooks presentes; staging/producción no declarados |
 
-## Evidencia de datos y tokenizer
+## Siguiente secuencia
 
-### Corpus registrado
-
-El manifiesto actualmente rastreado en `data/domain/approved/manifest/manifest.json` declara:
-
-- Registros de entrada/limpios: **22.251**
-- Train: **19.276**
-- Validation: **1.829**
-- Test: **1.146**
-- Vocabulario declarado: **32.768**
-- Tokenizer configurado para usar únicamente el split train.
-
-También existe una generación anterior en `data/domain/approved_expanded_2026-11-15/manifest/manifest.json` con 11.460 registros (9.143 train, 1.171 validation y 1.146 test). No debe confundirse con el manifiesto de 22.251 registros.
-
-### Tokenizer vigente confirmado por el propietario
-
-El build vigente del 18 de noviembre de 2026 fue construido sobre el snapshot canónico de corpus de 22.251 documentos, usando exclusivamente el split train:
-
-- Formato: `axyron-tokenizer-build-v1`; algoritmo `byte_bpe_incremental`.
-- Vocabulario: **32.768**; merges: **32.512**.
-- Documentos: train **19.276**; validation **1.829**; test **1.146**.
-- `train_only=true`, `validation_used=false`, `test_used=false`; roundtrip correcto.
-- SHA-256 del artefacto tokenizer: `4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5`.
-- `tokenizer_hash`: `9dffa5ecea621cb4dc50ad5d3e3f2a50e5272e149f0e5f558404696eda711437`.
-- Manifiesto canónico del corpus: `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb`.
-- SHA-256 del split train: `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc`.
-- Gates registrados para el build vigente: `training_document_gate PASS`, `authorization_gate PASS`, `source_registry_gate PASS`.
-
-El propietario confirmó que el artefacto y su manifiesto se cargaron en el único repositorio Hugging Face privado autorizado:
-- [Tokenizer](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/bde73254ec67211e59a35b2429d0062554bc88f1)
-- [Manifiesto](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/1cfd86caf05fe5efac59197fdc261f199441aa22)
-
-El corpus y sus splits no deben publicarse en Hugging Face. El repositorio HF debe permanecer privado. La presencia del tokenizer allí no autoriza entrenamiento, evaluación ni publicación de pesos.
-
-### Evidencia histórica aún rastreada en Git
-
-El sidecar que actualmente aparece en `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json` todavía describe un build anterior: 9.252 documentos (7.386 train, 949 validation, 917 test), tokenizer SHA `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` y corpus-manifest SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`. No confundir ese registro histórico con el build vigente del 18 de noviembre ni usarlo como manifiesto canónico de entrenamiento. No reconstruir ni sobrescribir el tokenizer para hacer coincidir hashes antiguos.
-
-### Fuentes y aislamiento
-
-El registro vigente de autorización del propietario permite únicamente ingestión y construcción train-only del tokenizer para estas seis fuentes:
-
-- `cisa-kev`
-- `openai-gsm8k`
-- `python-docs-examples`
-- `rust-book-official`
-- `go-official-docs-examples`
-- `mitre-attack-stix-data`
-
-La autorización de estas operaciones no autoriza entrenamiento. GSM8K test (1.319 registros del snapshot fuente) permanece exclusivamente para evaluación independiente: nunca train, tokenizer, selección de vocabulario ni tuning. Las demás fuentes candidatas/deferidas/excluidas siguen fuera del alcance.
-
-El manifiesto y el sidecar históricos aún presentes en Git contienen notas de autorización antiguas que solo mencionan CISA KEV y GSM8K. La evidencia vigente de seis fuentes está en `data/domain/reviews/owner_decisions/source_authorization_status.json` y debe mantenerse sincronizada con los documentos de preparación sin alterar snapshots históricos.
- 
-## AEE y pruebas
-
-El código incluye contratos, dispatch, scheduler, leases/fencing, idempotencia, persistencia, autorización y ciclos gobernados. El reporte de trabajo del 18 de noviembre registra pruebas locales de TypeScript/API/AEE y PostgreSQL aislado. Es evidencia local, no evidencia de producción distribuida multi-host.
-
-El artefacto de suite nativa CPU del 16 de noviembre registra 741 passed, 3 skipped y 0 failed en ejecución por tramos. Es evidencia almacenada, no una ejecución realizada en este corte ni una prueba de GPU real.
-
-## Estado CI del commit inspeccionado
-
-Para `master` en el commit indicado, GitHub reportó:
-- Workflow principal: fallaron los jobs `test` y `native-torch`.
-- Workflow de seguridad: fallaron los jobs Gitleaks y npm audit.
-- Build de Cloudflare: falló.
-
-Los logs completos no quedaron disponibles en la evidencia revisada; no atribuir causas sin inspeccionar los logs actuales. No considerar el pipeline CI como verde.
-
-## Modelo, entrenamiento y GPU
-
-- Arquitectura y trainer propios existen en el repositorio.
-- No hay evidencia de entrenamiento real de producción completado.
-- GPU.ai es el único proveedor permitido y el límite total de gasto es USD 25.
-- No provisionar GPU ni iniciar entrenamiento si no puede garantizarse razonablemente el límite de gasto.
-- Entrenamiento, evaluación y publicación requieren autorizaciones separadas.
-- El repositorio Hugging Face canónico debe permanecer privado.
-
-## Siguiente orden técnico
-
-1. Reconciliar el manifiesto canónico del corpus, el registro de fuentes y el manifiesto/artefacto real del tokenizer sin reconstruir ni sobrescribir artefactos existentes.
-2. Retirar las rutas OnlineGPU restantes del GPU Bridge y completar la integración GPU.ai sin fallback de proveedor.
-3. Corregir los fallos actuales de CI y volver a verificar el commit.
-4. Resolver la configuración real de arquitectura 30B frente a la configuración MoE objetivo.
-5. Validar el servicio de inferencia propio y la integración end-to-end.
-6. Completar aceptación de seguridad, cloud, operaciones y SaaS antes de declarar producción.
-
-## Método de actualización
-
-Cada estado futuro debe apuntar a código, commit, test, workflow, log o salida verificable. Separar implementación, pruebas locales, validación externa y producción. No promediar documentos históricos ni convertir la cantidad de archivos en porcentaje de avance.
+1. Sincronizar el paquete de código/configuración de HF desde master, manteniendo privado el repo.
+2. No subir el corpus a HF; suministrarlo al worker mediante almacenamiento privado aprobado.
+3. Reconciliar hashes y verificar el tokenizer en el entorno de ejecución.
+4. Medir tokens sobre el train real.
+5. Validar el perfil 30B/128K, memoria, distribución, persistencia y coste en GPU.ai sin provisionar.
+6. Mantener entrenamiento bloqueado hasta autorización expresa de ejecución.
+7. Mantener evaluación y publicación bloqueadas hasta sus autorizaciones separadas.

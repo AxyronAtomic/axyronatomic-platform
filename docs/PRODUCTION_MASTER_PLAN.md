@@ -1,75 +1,55 @@
-# PRODUCTION MASTER PLAN — AXYRON ATOMIC
+# PLAN MAESTRO — AXYRON ATOMIC
 
-**Documento central del proyecto integral · Rama oficial: master · Revisión: 2026-11-14**
+**Proyecto:** AXYRON ATOMIC — Autonomous Evolution Engine  
+**Rama oficial:** master  
+**Modelo de primera generación:** AxyronAtomic-v1.0-APEX-AEE
 
-## Propósito
+## Objetivo
 
-Construir AXYRON ATOMIC — Autonomous Evolution Engine como una plataforma propietaria, autónoma, escalable y comercial. El alcance incluye modelo fundacional, AEE, treinta trabajadores, web/SaaS, backend/API, datos, infraestructura, seguridad, pagos, propiedad intelectual, operaciones e integración.
+Construir una plataforma propietaria con modelo fundacional propio, AEE, web/SaaS, backend/API, persistencia, infraestructura, seguridad, operaciones y servicios comerciales.
 
-Preparación no significa ejecución; implementación local no significa servicio real; servicio real no significa producción.
+La primera generación del modelo tiene como objetivo una arquitectura propia de 30B parámetros, inicialización aleatoria y contexto de 128K. Estos objetivos no deben reducirse sin autorización expresa.
 
 ## Decisiones vinculantes
 
-- Repositorio: AxyronAtomic/axyronatomic-platform, rama master.
-- Modelo: AXYRONATOMIC-v1.0-APEX-AEE, entrenado desde cero e inicialización aleatoria.
-- Objetivo arquitectónico a largo plazo: MoE 250B, 64–128 expertos, 4–8 activos, contexto 125K. Son objetivos, no resultados demostrados.
-- AEE: diez motores especializados existentes más una capa objetivo de treinta trabajadores autónomos.
-- GPU del primer entrenamiento: GPU.ai exclusivamente.
-- Presupuesto máximo GPU: 25 USD en total. No superar sin autorización adicional.
-- No incorporar rutas heredadas ni proveedores alternativos.
-- Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado y único destino autorizado.
-- No publicar artefactos sin autorización expresa.
-- Tres aprobaciones separadas: entrenamiento, evaluación y publicación.
-- El usuario realiza las pruebas manuales del VPS; evitar pedir nuevas rondas hasta acumular aproximadamente 5–10% de avance nuevo, salvo bloqueo imprescindible.
+- Repositorio único: AxyronAtomic/axyronatomic-platform, rama master.
+- Modelo entrenado desde cero; no modelos base, Qwen, LoRA ni pesos de terceros.
+- GPU.ai es el único proveedor GPU permitido para el primer entrenamiento.
+- Límite total de gasto: USD 25; sin recargas, sobregiro, pagos externos ni renovaciones.
+- Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado y único destino.
+- El corpus y sus splits no se publican en Hugging Face.
+- La autorización de fuentes para ingestión/tokenizer no autoriza entrenamiento.
+- Entrenamiento, evaluación y publicación requieren autorizaciones separadas.
+- Mantener el código existente de suscripciones reservado, sin activar cobros recurrentes en la versión actual.
 
-## Líneas de producto que componen el proyecto completo
+## Líneas de trabajo
 
-1. Modelo fundacional: arquitectura, tokenizer, corpus, trainer, checkpoints, entrenamiento, evaluación, inferencia y versionado.
-2. AEE: diez motores, coordinación, persistencia, memoria versionada, gobernanza, recuperación y treinta trabajadores.
-3. Aplicación SaaS: web, registro, autenticación, chat, historial, cuenta, pricing, créditos y administración.
-4. Backend/API: contratos, servicios, jobs, RBAC, pagos, inferencia, cuotas y observabilidad.
-5. Datos: PostgreSQL, migraciones, ledger, almacenamiento de artefactos, backup y restore.
-6. Infraestructura: GPU.ai, GPU Bridge, preflight, transferencia, persistencia, recuperación y control de costes.
-7. Seguridad: threat model, mínimo privilegio, aislamiento, secretos, auditoría y respuesta a incidentes.
-8. Comercial: QvaPay, suscripciones, créditos, facturación, API y servicios empresariales.
-9. Propiedad intelectual: licencias, copyright, colaboradores, terceros y model card.
-10. Operaciones: CI/CD, staging, producción, DNS/TLS, monitorización, backups y rollback.
-11. Integración/evolución: interoperabilidad de dominios, aprendizaje supervisado y mejora continua gobernada.
+1. Modelo fundacional: arquitectura, tokenizer, corpus, trainer, checkpoints, entrenamiento e inferencia.
+2. Datos: procedencia, licencias, snapshots, hashes, deduplicación y aislamiento de splits.
+3. AEE: diez motores especializados existentes y arquitectura de treinta workers bajo contratos y gobernanza.
+4. SaaS: web, registro, autenticación, chat, historial, créditos y administración.
+5. Backend/API: contratos, servicios, jobs, RBAC, inferencia y observabilidad.
+6. Persistencia: PostgreSQL, migraciones, ledger, almacenamiento y recuperación.
+7. Infraestructura: GPU.ai, worker, transferencia, persistencia y control de coste.
+8. Seguridad: threat model, mínimo privilegio, aislamiento, secretos y auditoría.
+9. Comercial: créditos, QvaPay y facturación.
+10. Operaciones: CI/CD, staging, despliegue, monitorización, backup y rollback.
+11. Integración: aceptación end-to-end y evolución gobernada.
 
-## Plan de ejecución
+## Secuencia inmediata del modelo
 
-### Trabajo continuo sin autorización de ejecución sensible
-- Implementar y consolidar código real en master.
-- Completar preparación del corpus aprobado, tokenizer, arquitectura y pipeline.
-- Continuar AEE, persistencia, gobernanza y coordinación.
-- Avanzar SaaS, backend/API, base de datos, seguridad, pagos y documentación.
-- Preparar GPU.ai sin crear recursos ni incurrir en gastos.
-- Mantener inventario de tareas, pruebas y evidencias.
+- Reconciliar el paquete HF con el último master.
+- Mantener el tokenizer ByteBPE 32.768 existente; no reconstruirlo.
+- Suministrar corpus train y manifiesto al worker desde almacenamiento privado aprobado, sin subirlos a HF.
+- Ejecutar el tokenizer sobre el train exacto y registrar tokens medidos.
+- Validar el perfil 30B/128K y el entrenamiento distribuido en hardware compatible.
+- Completar preflight de GPU.ai y demostrar que el coste máximo no excede USD 25.
+- No provisionar ni entrenar sin autorización expresa de ejecución.
 
-### Entrenamiento
-Requiere corpus, derechos, manifiestos, tokenizer, configuración, hardware y coste verificados; gasto máximo 25 USD; autorización independiente. Si el objetivo de producción no es viable dentro del límite, bloquear y escalar la decisión. No sustituirlo por una demo.
+## Método de progreso
 
-### Evaluación
-Requiere autorización independiente, plan reproducible, particiones correctas, métricas y revisión de resultados.
+Cada tarea debe tener criterio de aceptación y evidencia. Distinguir implementación, prueba local, validación externa y producción. No promediar porcentajes de fases heterogéneas. Si la matriz de tareas no está completa, informar “pendiente de consolidar” en vez de inventar un porcentaje.
 
-### Publicación
-Requiere autorización independiente, integridad, revisión legal/licencia, model card y comprobación de privacidad/permisos. Único destino: repositorio Hugging Face privado canónico.
+## Finalización
 
-### Lanzamiento comercial
-Completar seguridad, pagos, inferencia privada, operaciones, soporte, backups, rollback y aceptación integral antes de declarar producción.
-
-## Método de progreso global
-
-El indicador principal es AVANCE GLOBAL DE TODO AXYRON ATOMIC. El cálculo debe abarcar todos los dominios anteriores, no únicamente AEE y modelo.
-
-- Definir tareas atómicas y pesos por alcance/criticidad antes de calcular.
-- Cada tarea necesita criterio de aceptación y referencia de evidencia.
-- Distinguir implementado, probado localmente, validado externamente y producción.
-- No contar mocks como servicios reales ni prototipos como producto final.
-- No promediar porcentajes incompatibles de documentos históricos.
-- Si la evidencia o el inventario está incompleto, informar “pendiente de consolidar” en vez de inventar un porcentaje.
-- Mostrar el indicador global primero y el desglose por dominios después.
-
-## Criterio de finalización
-
-El proyecto estará terminado únicamente cuando todos los dominios aplicables estén integrados, probados, aceptados y autorizados. La finalización de una fase o de un subsistema no significa que AXYRON ATOMIC completo esté terminado.
+El producto solo se declara terminado cuando los dominios aplicables están integrados, probados, aceptados y autorizados. La finalización de un subsistema no equivale a la finalización del producto completo.

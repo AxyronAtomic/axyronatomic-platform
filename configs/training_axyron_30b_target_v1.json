@@ -2,8 +2,8 @@
   "format": "axyron-first-training-config-v1",
   "name": "axyron_30b_target_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
-  "classification": "ENGINEERING_DESIGN_TARGET_WITH_USER_AUTHORIZED_TRAINING",
-  "purpose": "Configuración objetivo de ingeniería para el perfil 30B. El usuario autoriza entrenamiento de 10.000 pasos y uso de todo el saldo disponible en la cuenta GPU.ai exclusivamente para este entrenamiento, sin superar el saldo ni generar cargos externos. No autoriza evaluación formal, despliegue ni publicación.",
+  "classification": "ENGINEERING_DESIGN_TARGET_NOT_AUTHORIZED_FOR_EXECUTION",
+  "purpose": "Configuración objetivo de ingeniería para el perfil 30B. Los parámetros y el presupuesto no autorizan por sí mismos la ejecución. Entrenamiento bloqueado hasta autorización expresa e independiente; evaluación, despliegue y publicación permanecen bloqueados.",
   "definitive_targets": {
     "total_parameters_target": "30B",
     "realized_parameters_from_implemented_architecture": 29998454784,
@@ -84,13 +84,14 @@
     "distributed_strategy_planning": "fsdp_multi_gpu_single_node",
     "attention_backend": "flash",
     "hyperparameters_status": "NOT_TUNED_PLANNING_DEFAULTS",
-    "device_preference": "GPU.ai exclusivamente (sin provisión ni gasto por esta auditoría)",
+    "device_preference": "GPU.ai exclusivamente (sin provisión ni gasto hasta autorización expresa)",
     "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware. Contexto objetivo de entrenamiento: 128K tokens; memoria, atención, throughput y estrategia de secuencias deben medirse con esta longitud.",
     "budget_policy": {
       "provider": "GPU.ai",
-      "spending_scope": "entire_available_account_balance",
+      "spending_scope": "maximum_usd_25_total",
       "balance_must_be_checked_immediately_before_provisioning": true,
-      "hard_spend_ceiling": "verified_available_account_balance_at_launch",
+      "hard_spend_ceiling": "USD 25.00",
+      "hard_spend_ceiling_usd": 25,
       "allow_top_up": false,
       "allow_overdraft_or_external_payment": false,
       "allow_recurring_or_auto_renewal": false,
@@ -100,14 +101,15 @@
     }
   },
   "gates": {
-    "no_paid_gpu": false,
-    "no_production_training_without_owner_approval": false,
+    "no_paid_gpu": true,
+    "no_production_training_without_owner_approval": true,
     "no_deploy": true,
     "no_weight_publication": true,
-    "training_execution_blocked": false
+    "training_execution_blocked": true
   },
   "execution_authorization": {
-    "authorized": true,
-    "authorization_reference": "USER_APPROVAL_2026-11-18: authorize 10,000-step training and use of the entire available GPU.ai account balance exclusively for this training; no top-ups, overdraft, recurring charges, or external spend beyond existing balance. Evaluation, deployment, and weight publication remain separately unauthorized."
+    "authorized": false,
+    "authorization_reference": null,
+    "status": "BLOCKED_PENDING_EXPLICIT_TRAINING_EXECUTION_APPROVAL"
   }
 }

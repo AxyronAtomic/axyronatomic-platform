@@ -1,36 +1,35 @@
 # Documentación vigente
 
-Este directorio contiene la documentación operativa y técnica que debe mantenerse alineada con el código actual. Los informes de ejecución puntuales, snapshots de progreso y diseños sustituidos se eliminan cuando dejan de aportar instrucciones o evidencia necesaria.
+Este índice contiene únicamente las instrucciones y referencias que siguen vigentes. Los documentos de exploración de fuentes y planes de escala antiguos se retiraron del índice y del repositorio operativo.
 
-## Fuente de verdad del proyecto
+## Fuente de verdad
 
-- [Estado global y evidencias](./PROJECT_PROGRESS.md)
-- [Plan maestro de producción](./PRODUCTION_MASTER_PLAN.md)
-- [Gates de producción y autorizaciones](./PRODUCTION_GATES.md)
+- [Estado global verificado](./PROJECT_PROGRESS.md)
+- [Estado del paquete HF y sincronización](./HF_TRAINING_PACKAGE_STATUS.md)
+- [Plan maestro](./PRODUCTION_MASTER_PLAN.md)
+- [Gates y autorizaciones](./PRODUCTION_GATES.md)
 - [Arquitectura integral](../ARCHITECTURE.md)
-- [Hoja de ruta](../ROADMAP.md)
+- [Roadmap](../ROADMAP.md)
 
-## Ingeniería y operaciones
+## Modelo y entrenamiento
+
+- [Runbook GPU.ai](./gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
+- [Auditoría del tokenizer ByteBPE](./gpu-training-prep/TOKENIZER_AUDIT.md)
+- [Pipeline de datos](./gpu-training-prep/DATASET_PIPELINE.md)
+- [Arquitectura nativa](./gpu-training-prep/NATIVE_MODEL_ARCHITECTURE.md)
+- [Entrenamiento distribuido](./gpu-training-prep/DISTRIBUTED_TRAINING_ARCHITECTURE.md)
+- [Criterios de aceptación](./gpu-training-prep/TRAINING_ACCEPTANCE_CRITERIA.md)
+
+## AEE, seguridad y operaciones
 
 - [Arquitectura AEE de 30 workers](./model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
-- [Runbook de entrenamiento GPU.ai](./gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
-- [Auditoría ByteBPE](./gpu-training-prep/TOKENIZER_AUDIT.md)
-- [Operaciones](./OPERATIONS.md)
-- [Seguridad](./security/THREAT_MODEL.md)
-- [Respuesta a incidentes](./security/INCIDENT_RESPONSE.md)
-- [Migración, backup y restore](./infrastructure/MIGRATION_BACKUP_RESTORE_RUNBOOK.md)
-
-## Arquitectura y decisiones
-
 - [ADRs](./architecture/)
+- [Threat model](./security/THREAT_MODEL.md)
+- [Respuesta a incidentes](./security/INCIDENT_RESPONSE.md)
+- [Operaciones](./OPERATIONS.md)
+- [Migración, backup y restore](./infrastructure/MIGRATION_BACKUP_RESTORE_RUNBOOK.md)
 - [Contratos de infraestructura](./ops-evidence/INFRA_CONTRACTS.md)
-- [Contratos AEE](./architecture/aee-capability-contracts.md)
 
-## Reglas documentales
+## Regla documental
 
-- El código, configuración, tests, manifiestos y resultados de CI son la fuente para describir el comportamiento actual.
-- Cada cifra debe indicar archivo, commit, ejecución o manifiesto que la respalda.
-- Separar estado implementado, validado localmente, validado externamente y producción.
-- No mantener dashboards duplicados ni snapshots históricos de progreso como si fueran estado actual.
-- Preservar decisiones de propietario, licencias, procedencia, ADRs y evidencia legal/operativa necesaria.
-- No documentar como disponible una integración que solo tenga scaffolding, mocks o diseño.
+El código, configuración, pruebas, manifiestos y resultados de CI son la fuente de verdad. Cada estado debe citar una evidencia identificable. Preservar las decisiones del propietario, licencias, procedencia y controles de autorización; no conservar dashboards ni planes antiguos como si fueran instrucciones vigentes.

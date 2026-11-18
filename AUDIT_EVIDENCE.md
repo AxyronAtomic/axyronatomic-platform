@@ -1,38 +1,47 @@
-# AUDIT EVIDENCE — AXYRON ATOMIC (incremental)
+# Registro de evidencia vigente — AXYRON ATOMIC
 
-## 2026-11-09 audit-fix pass (local, no deploy/costs)
-- Branch: `audit-fixes/credits-inference-lifecycle` (not merged to `main`).
-- **Inference/credits lifecycle:** `packages/db/src/ledger.ts` now uses SQLite transactions (`getSqlite(...).transaction`) where available, adds idempotent transition guards, `markInferenceJobQueued/running`, settles only via confirmed `settleInference` (idempotent), releases on fail/cancel without double-release. `apps/api/src/routes/chat.ts` no longer consumes credits on provider submit; it reserves, marks queued, stores `providerJobId`, returns `billing:"reserved_pending_confirmed_result"`. Credits remain reserved until a confirmed result/cancel/failure settlement path runs. **No external provider result polling implemented.**
-- **QvaPay/billing/webhooks:** `apps/api/src/routes/billing.ts` computes amount/currency from server pricing (`CREDITS_UNIT_CENTS`, default 100), rejects client amount mismatch, stores `expectedCredits`. `apps/api/src/routes/webhooks.ts` verifies HMAC, maps status, uses local invoice as source of truth, rejects amount mismatch, grants credits only from local `expectedCredits` with idempotency key `qvapay-paid:<invoiceId>` and event hash dedupe, transactional processing. Merchant webhook contract remains partially confirmed; fail closed/config-required.
-- **Auth/security:** `TRUST_PROXY` gates forwarded IP headers; login rate-limits by email and IP; `REQUIRE_EMAIL_VERIFICATION` optional gate (default off to preserve existing users/flows); `/api/auth/sessions` and `/api/auth/logout-all` added; logout-all on password reset preserved. Dev auth tokens exposure remains controlled by `EXPOSE_DEV_AUTH_TOKENS`/non-production.
-- **DB/migrations:** additive columns for `gpu_jobs` lifecycle/provider fields and `invoices.provider_status/webhook_event_id/expired`; `@axyron/db` exports `getSqlite`/`DbHandle`; `balance_after` now written on ledger inserts. SQLite dev path only; PostgreSQL multi-instance atomicity still not validated.
-- **GPU Bridge:** idempotency conflict reason mapping fixed (`idempotency_key_required` distinct); worker route returns 400 for missing required key. Protocol semantics preserved.
-- **Admin:** `/api/admin/credits/adjust` accepts optional idempotency key.
-- **Tests run locally (pass):** `@axyron/db` 6/6, `@axyron/payments` 8/8, `@axyron/api` 15/15, `@axyron/gpu-bridge` 25/25, `@axyron/aee` 10/10, `@axyron/gpu-orchestrator` 6/6, `@axyron/shared` 1/1, `@axyron/web` 1/1; `npm run typecheck`; `npm run build -w @axyron/web`. No deploy, no GPU, no real payments.
+**Rama:** master  
+**Commit de referencia al consolidar este registro:** 0fdb153b468cc90af1b82d338b4a921410e5cfb0
 
-## 2026-11-10 Phase 7 — PostgreSQL ledger runtime parity (local isolated PG, no deploy)
-- Branch: `fix/phase7-runtime-ledger-parity` (not merged to `main`).
-- **Defect found:** the runtime ledger selector (`packages/db/src/runtime-select.ts`) used `ledger-pg.ts`, while the hardened implementation and its tests targeted `postgres-ledger.ts`. The runtime path lacked the users-row lock anchor, safe-integer/negative-balance invariants, and allowed generic `reserve`/`consume`/`release` inserts that bypass the reservation lifecycle.
-- **Fix:** `runtime-select.ts` now routes every PostgreSQL ledger operation to `postgres-ledger.ts`. `ledger-pg.ts` is a compatibility shim over the same implementation; there is no second runtime code path.
-- **Lifecycle:** added `settlePostgresInference` / `releasePostgresInference` with users-row + job-row locking, idempotent `consume:`/`release:` keys, guarded job transitions, and no double settle/release. Added `listStalePostgresReservations` for recovering incomplete reservations.
-- **Schema:** added `0004_ledger_indexes.sql` (`credit_ledger(ref_id,type)`, `credit_ledger(user_id,type)`, `gpu_jobs(user_id,status)`).
-- **Tests (disposable isolated PostgreSQL 16 via `TEST_DATABASE_URL`):** `@axyron/db` 25/25 pass, including 5 new tests that exercise the runtime `ledgerApi` (bypass rejection, 8-way concurrent reservations, settle/release idempotency, stale-reservation recovery, concurrent settle-vs-release); `tests/integration/postgres.integration.test.ts` 4/4; `npm run typecheck` and `npm run build` pass.
-- **Pending / not claimed:** PostgreSQL API inference sync/cancel still returns 501 (Phase 12); no app-level PG end-to-end; no production migration; no real provider/GPU/payments.
+## Repositorio y código
 
-## 2026-11-10 Phase 12 — PostgreSQL inference lifecycle (local isolated PG, no deploy)
-- Branch: `feat/phase12-pg-inference-lifecycle` (stacked on Phase 7; not merged to `main`).
-- **Implemented:** PostgreSQL `sync` and `cancel` no longer return 501. `apps/api/src/lib/inference-jobs-pg.ts` provides `syncInferenceJobPg`, `cancelInferenceJobPg` and `recoverInferenceJobsPg`; the routes dispatch to them when the runtime is PostgreSQL.
-- **Settlement rules:** credits settle only when the provider reports success **and** a usable assistant result is extracted. A success without extractable text leaves the reservation untouched. Provider failure/timeout releases the reservation; cancellation releases it exactly once; races resolve through the Phase 7 ledger locks.
-- **Idempotency:** final assistant message (`assistant:<jobId>`) and settlement audit (`audit:settle:<jobId>`) use deterministic IDs + `ON CONFLICT DO NOTHING`; repeated sync/cancel cannot double-charge or duplicate artifacts.
-- **Recovery:** `POST /api/admin/inference/recover` (admin-only, PG) syncs stale provider jobs and releases stale reservations with no provider id. Defaults: 30 minutes, limit 50.
-- **Tests (disposable isolated PostgreSQL 16; provider responses simulated, clearly not a real GPU):** new `tests/integration/inference-pg.integration.test.ts` 6/6 pass: confirmed-result settlement + replay, no-extractable-result non-settlement, provider-failure release, cancel idempotency, stale recovery, and 6-way concurrent sync settling exactly once. CI now runs all `tests/integration/*.integration.test.ts`.
-- **Not claimed:** no HTTP-level PG end-to-end test, no real provider/GPU, no production migration/deploy.
+- Repositorio oficial: AxyronAtomic/axyronatomic-platform.
+- Rama de trabajo: master.
+- El código nativo incluye arquitectura Transformer propia, inicialización aleatoria, tokenizer ByteBPE, trainer, entrenamiento distribuido y gestión de checkpoints.
+- La presencia de código no acredita entrenamiento real ni funcionamiento en GPU.
 
-## 2026-11-10 Phase 4 — database consolidation (local, isolated PG, no deploy)
-- Branch: `feat/phase4-db-consolidation` (not merged to `main`).
-- **Versioned migrations:** SQLite now uses `schema_migrations` with ordered, transactional migrations (`0001_core`, `0002_additive_columns`, `0003_aee`, `0004_indexes`, `0005_integrity`); re-running is a no-op and the applied set is queryable via `getAppliedSqliteMigrations`. The PostgreSQL migration runner now takes a `pg_advisory_lock`, so concurrent runners cannot double-apply; the applied check and insert stay in one transaction.
-- **Indexes:** SQLite added ledger (`user_id,created_at`, `ref_id,type`, `user_id,type`), jobs (`user_id,status`, `status,created_at`), sessions/auth/subscriptions/invoices/messages/audit indexes.
-- **Integrity:** SQLite triggers reject negative/non-integer ledger amounts, unknown ledger types/sources, negative balances, unknown job states and negative job amounts; `credit_ledger` is append-only (UPDATE/DELETE rejected). `foreign_keys=ON` is verified by test.
-- **Adapter parity:** SQLite `addLedger` now rejects `reserve`/`consume`/`release` bypass (`use_sqlite_reservation_lifecycle`), matching PostgreSQL; reservation/settlement/release validate safe integers; internal lifecycle writes use a private insert path.
-- **Tests:** a new shared contract suite runs identical grant/reserve/settle/release/idempotency/conflict/bypass/insufficient-credit scenarios against SQLite and PostgreSQL. `@axyron/db` 36/36 pass with isolated PostgreSQL 16 (fresh schema + two concurrent migration runners); full workspace suite 91/91 pass; `npm run typecheck` and `npm run build` pass.
-- **Not claimed:** no production migration, no backup/restore drill, no app-level PostgreSQL E2E, no real provider/GPU/payments.
+## Hugging Face privado
+
+- Repositorio único: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE.
+- Visibilidad esperada: privado.
+- Commit de origen registrado por el paquete: 2d90834c4dbfad7f7b21d1fb71957d42325e033e.
+- Tokenizer presente: axyron_byte_bpe_32768.json.
+- El manifiesto del tokenizer declara vocabulario 32.768, 32.512 merges, tokenizer SHA-256 4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5 y corpus manifest SHA-256 04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb.
+- La inspección recursiva no encontró train.jsonl, manifest.json ni archivos JSONL del corpus en el repositorio HF.
+- El paquete HF está desfasado respecto de master y requiere sincronización antes de usarlo como paquete de ejecución.
+
+## Datos y autorizaciones
+
+- Fuentes autorizadas para ingestión y tokenizer: cisa-kev, openai-gsm8k, python-docs-examples, rust-book-official, go-official-docs-examples y mitre-attack-stix-data.
+- GSM8K test permanece excluido de train y tokenizer.
+- La autorización vigente de fuentes no autoriza entrenamiento, evaluación ni publicación.
+- La referencia de autorización vigente es data/domain/reviews/owner_decisions/source_authorization_status.json.
+- El corpus y los splits no se publican en Hugging Face; deben suministrarse desde almacenamiento privado aprobado.
+
+## Límites de ejecución
+
+- Proveedor GPU único: GPU.ai.
+- Límite máximo total: USD 25.
+- Sin top-ups, sobregiro, pagos externos ni renovaciones.
+- No provisionar ni entrenar mientras no exista autorización expresa de ejecución y un mecanismo de control de gasto.
+- Evaluación y publicación requieren autorizaciones separadas.
+- No hay entrenamiento real completado ni checkpoints de producción acreditados.
+
+## Evidencia pendiente
+
+1. Sincronización del paquete HF con master.
+2. Suministro seguro del corpus train y manifiesto exacto al worker.
+3. Verificación byte a byte de tokenizer y manifiesto en el entorno de ejecución.
+4. Conteo real de tokens del split train con el tokenizer exacto.
+5. Preflight real de GPU.ai y cálculo del coste máximo dentro de USD 25.
+6. Autorización expresa de ejecución de entrenamiento.
