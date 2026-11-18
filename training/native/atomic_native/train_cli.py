@@ -213,6 +213,7 @@ def main(argv=None):
             "context_length": 128_000,
             "precision": "bf16",
             "grad_checkpointing": True,
+            "attention_backend": "flash",
         }
         actual_plan = {
             "steps": profile.steps,
