@@ -45,7 +45,7 @@ from atomic_native.distributed_train import (
     partition_indices,
     tensor_parallel_plan,
 )
-from atomic_native.launch import build_profile, build_train_command, launch_plan, run_preflight
+from atomic_native.launch import build_profile, build_train_command, build_docker_command, launch_plan, run_preflight
 from atomic_native.long_context import (
     kv_cache_equivalence,
     progressive_lengths,
@@ -186,7 +186,7 @@ class LaunchProfileTest(unittest.TestCase):
         command = build_train_command(
             profile, manifest_path="/workspace/input/manifest.json",
             tokenizer_path="/workspace/tokenizer/tokenizer.json",
-            output_dir="/workspace/output/first-real-run",
+            output_dir="/workspace/persistent/first-real-run",
         )
         self.assertEqual(command[:3], ["python3", "-m", "atomic_native.train_cli"])
         self.assertIn("--world-size", command)
@@ -199,7 +199,14 @@ class LaunchProfileTest(unittest.TestCase):
         self.assertIn("dcp", command)
         self.assertNotEqual(command[0], "torchrun")
 
-    def test_preflight_blocks_without_dataset(self):
+    def test_docker_command_binds_and_exports_persistent_volume(self):
+        command = build_docker_command(
+            "axyron-native:latest", ["python3", "-m", "atomic_native.hardware"],
+            volume="/mnt/gpuai-volume",
+        )
+        self.assertIn("/mnt/gpuai-volume:/workspace/persistent:rw", command)
+        self.assertIn("AXYRON_PERSISTENT_VOLUME=/workspace/persistent", command)
+\n    def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
         self.assertIn("dataset_manifest", report["blockers"])
         self.assertNotEqual(report["status"], "PASS")
