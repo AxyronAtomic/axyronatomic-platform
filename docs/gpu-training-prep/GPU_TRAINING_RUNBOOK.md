@@ -29,8 +29,6 @@ Manifiesto: `data/domain/approved/manifest/manifest.json`
 | Seed | 42 |
 | Formato | `atomic-compact-corpus-manifest-v2` |
 
-También existe una generación anterior `approved_expanded_2026-11-15` con 11.460 registros. No mezclar generaciones ni asumir que ambas son el mismo snapshot.
-
 ## 3. Registro de tokenizer visible en Git
 
 Manifiesto: `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json`
@@ -46,7 +44,7 @@ Manifiesto: `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.js
 | Roundtrip | PASS |
 | SHA-256 del tokenizer | `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` |
 
-El manifiesto registra que el build usó solo `cisa-kev` y `openai-gsm8k`, con test fuera del entrenamiento del tokenizer. Sin embargo, su hash de corpus (`59aea08d...`) no coincide con el hash del manifiesto de corpus actualmente rastreado (`04ae1ece...`). Este desacople debe resolverse antes de ejecutar el entrenamiento.
+El sidecar registra que el build histórico usó solo `cisa-kev` y `openai-gsm8k`, con test fuera del entrenamiento del tokenizer. El hash de ese manifiesto histórico (`59aea08d...`) es distinto del manifiesto activo posterior (`04ae1ece...`). No reconstruir ni reemplazar el tokenizer para forzar una coincidencia. Cualquier entrenamiento futuro debe contar con autorización independiente y una decisión explícita sobre la generación de corpus que utilizará.
 
 ## 4. Fuentes y límites de uso
 
