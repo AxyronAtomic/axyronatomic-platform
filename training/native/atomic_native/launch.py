@@ -786,7 +786,12 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
                 budget_approved_usd: float | None = None,
                 checkpoint_backend: str | None = None,
                 allow_resume_after_preventive_stop: bool = False,
-                preventive_stop_override_reference: str | None = None) -> dict:
+                preventive_stop_override_reference: str | None = None,
+                volume: str | None = None,
+                input_volume: str | None = None,
+                tokenizer_volume: str | None = None,
+                authorization_volume: str | None = None,
+                worker_environment: dict[str, str] | None = None) -> dict:
     planning_only = bool(getattr(profile, "locked", False))
     command = build_train_command(
         profile, manifest_path=manifest_path, tokenizer_path=tokenizer_path,
@@ -805,15 +810,22 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
         "profile": profile.to_dict(),
         "hardware_requirement": requirement.to_dict(),
         "train_command": command,
-        "docker_command": build_docker_command(image, command) if image else None,
+        "docker_command": build_docker_command(
+            image, command, volume=volume, input_volume=input_volume,
+            tokenizer_volume=tokenizer_volume, authorization_volume=authorization_volume,
+            worker_environment=worker_environment,
+        ) if image else None,
         "locked": profile.locked,
-        "execution": "DRY_PLAN_ONLY" if profile.locked else "READY_FOR_OPERATOR",
+        "execution": (
+            "DRY_PLAN_ONLY" if profile.locked
+            else ("PREFLIGHT_REQUIRED" if profile.name == "30B" else "READY_FOR_OPERATOR")
+        ),
         "notes": [
             "Commands are generated, not executed by this tool.",
             "Provide credentials through environment variables or a secret store; never commit them.",
             "Mount persistent storage for checkpoints; verify SHA-256 after transfer.",
             "Stop/terminate rented infrastructure explicitly after checkpoints are verified.",
-            "Planning strategies containing zero3/tensor_parallel/pipeline_parallel/multi_node are not end-to-end validated for production scale; explicit strategy/launch requires hardware evidence.",
+            "30B FSDP/NCCL/DCP and 128K Flash attention remain NOT_VERIFIED until executed on the exact GPU.ai hardware; preflight and corpus-capacity gates are mandatory.",
         ],
     }
     return plan
