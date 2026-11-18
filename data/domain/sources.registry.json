@@ -1,6 +1,6 @@
 {
   "format": "axyron-domain-corpus-source-registry-v1",
-  "status": "APPROVED_SOURCES_RECORDED_SNAPSHOT_MATERIALIZATION_PENDING",
+  "status": "APPROVED_SOURCES_VERIFIED_FOR_TOKENIZER_BUILD_2026-11-18",
   "purpose": "Registro de datasets de dominio real antes de su adquisición e incorporación al corpus",
   "domains": [
     "software_engineering",
@@ -127,7 +127,7 @@
         "No usar para entrenamiento hasta aprobación owner en source_authorization_status.json y gates PASS.",
         "GSM8K TEST nunca mezclar."
       ],
-      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_FILE_SCOPE_AND_OWNER_APPROVAL",
+      "audit_status": "OWNER_APPROVED_FILE_SCOPE_VERIFIED_2026-11-18",
       "evidence_primary": [
         "https://docs.python.org/3/license.html",
         "https://github.com/python/cpython/blob/main/Doc/license.rst"
@@ -177,7 +177,7 @@
         "Solo contenido cubierto por MIT OR Apache-2.0 del repo; revisar assets/terceros.",
         "Sin incorporación hasta aprobación formal y gates PASS."
       ],
-      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_ASSET_REVIEW_AND_OWNER_APPROVAL",
+      "audit_status": "OWNER_APPROVED_ASSET_SCOPE_VERIFIED_2026-11-18",
       "evidence_primary": [
         "https://github.com/rust-lang/book/blob/4717cec4ba387b4925cff394d71e3d95fb36476b/COPYRIGHT"
       ],
@@ -226,7 +226,7 @@
         "Atribución CC-BY requerida donde aplique prosa; conservar avisos BSD en código.",
         "Verificar alcance por archivo/ruta antes de aprobar."
       ],
-      "audit_status": "SNAPSHOT_DOWNLOADED_SHA256_RECORDED_PENDING_SCOPE_SPLIT_AND_OWNER_APPROVAL",
+      "audit_status": "OWNER_APPROVED_LICENSE_SCOPE_SPLIT_VERIFIED_2026-11-18",
       "evidence_primary": [
         "https://go.dev/copyright",
         "https://go.dev/LICENSE"
@@ -292,7 +292,7 @@
       ]
     }
   ],
-  "note": "Owner-approved source scope is limited to CISA KEV official defensive metadata and GSM8K main train split. Registry entries preserve owner approval references and exact staging candidate hashes. Snapshot files must still be materialized under data/domain/snapshots/ and physically SHA-256 verified on the VPS before source-registry verification can pass. GSM8K test (1,319 records) remains evaluation-only and is never eligible for training, validation, tokenizer or vocabulary selection. All other candidate sources remain unapproved/excluded.",
+  "note": "El alcance aprobado por el propietario para ingestión y construcción del tokenizer train-only del 2026-11-18 comprende exactamente las seis fuentes de este registro: cisa-kev, openai-gsm8k, python-docs-examples, rust-book-official, go-official-docs-examples y mitre-attack-stix-data. La referencia operativa de autorización es data/domain/reviews/owner_decisions/source_authorization_status.json; su execution_enablement.allowed_sources enumera estas seis fuentes y limita las operaciones autorizadas a ingestion y tokenizer. El build vigente registró authorization_gate PASS y source_registry_gate PASS. Esta aprobación no autoriza entrenamiento, evaluación formal, adquisición de GPU ni publicación. GSM8K test (1.319 registros) permanece exclusivamente para evaluación independiente y nunca puede usarse para entrenamiento, tokenizer, selección de vocabulario ni tuning. candidate_sources permanece fuera del alcance salvo aprobación posterior explícita.",
   "candidate_sources": [
     {
       "id": "cyberset-code-filtered",
