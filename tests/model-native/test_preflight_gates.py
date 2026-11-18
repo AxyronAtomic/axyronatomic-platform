@@ -119,5 +119,34 @@ class PreflightGateTests(unittest.TestCase):
             self.assertFalse(captured["streaming"])
 
 
+    def test_30b_rejects_context_override_below_128k_before_preflight(self):
+        with mock.patch.object(train_cli, "run_preflight") as preflight, \
+             contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "30b_training_plan_mismatch:context_length"):
+                train_cli.main([
+                    "--profile", "30B", "--manifest", "m.json",
+                    "--tokenizer", "t.json", "--context-length", "8192",
+                    "--device", "cuda", "--world-size", "4",
+                    "--strategy", "fsdp", "--backend", "nccl",
+                    "--checkpoint-backend", "dcp",
+                ])
+        preflight.assert_not_called()
+
+    def test_30b_rejects_step_override_from_approved_10000_steps(self):
+        with mock.patch.object(train_cli, "run_preflight") as preflight, \
+             contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "30b_training_plan_mismatch:steps"):
+                train_cli.main([
+                    "--profile", "30B", "--manifest", "m.json",
+                    "--tokenizer", "t.json", "--steps", "100000",
+                    "--device", "cuda", "--world-size", "4",
+                    "--strategy", "fsdp", "--backend", "nccl",
+                    "--checkpoint-backend", "dcp",
+                ])
+        preflight.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
