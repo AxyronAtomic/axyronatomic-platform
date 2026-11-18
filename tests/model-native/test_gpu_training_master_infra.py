@@ -45,6 +45,7 @@ from atomic_native.distributed_train import (
     partition_indices,
     tensor_parallel_plan,
 )
+import atomic_native.launch as launch_module
 from atomic_native.launch import build_profile, build_train_command, build_docker_command, launch_plan, run_preflight
 from atomic_native.torch_model import _sdpa_context
 from atomic_native.long_context import (
@@ -262,6 +263,26 @@ class LaunchProfileTest(unittest.TestCase):
              patch("torch.backends.cuda.sdp_kernel", side_effect=RuntimeError("flash unavailable")):
             with self.assertRaisesRegex(RuntimeError, "requested_flash_attention_backend_unavailable"):
                 _sdpa_context("flash")
+
+    def test_30b_preflight_blocks_when_train_corpus_cannot_supply_token_budget(self):
+        profile = build_profile("30B", world_size=2)
+        with tempfile.TemporaryDirectory() as directory:
+            manifest_path = os.path.join(directory, "manifest.json")
+            with open(manifest_path, "w", encoding="utf-8") as handle:
+                handle.write('{"format":"atomic-compact-corpus-manifest-v2"}')
+            with patch.object(launch_module, "is_compact_manifest", return_value=True), \
+                 patch.object(launch_module, "verify_compact_manifest",
+                              return_value={"counts": {"train": 10, "validation": 2}}), \
+                 patch.object(launch_module, "load_compact_manifest",
+                              return_value={"splits": {"train": {"bytes": 1_000}}}):
+                report = run_preflight(
+                    profile, manifest_path=manifest_path,
+                    cuda_available=False, torch_available=True,
+                )
+        checks = {item["id"]: item for item in report["checks"]}
+        self.assertEqual(checks["training_corpus_capacity"]["status"], "FAIL")
+        self.assertIn("repeated epochs or more authorized data", checks["training_corpus_capacity"]["detail"])
+        self.assertEqual(report["status"], "FAIL")
 
     def test_preflight_blocks_without_dataset(self):
         report = run_preflight(build_profile("smoke_test"))
