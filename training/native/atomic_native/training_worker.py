@@ -189,6 +189,7 @@ def _training_plan_digest(training_args) -> str:
             "streaming": training_args.streaming,
             "resume": training_args.resume,
             "no_health_checks": training_args.no_health_checks,
+            "checkpoint_backend": training_args.checkpoint_backend,
         },
     }
     return hashlib.sha256(stable_json(plan).encode("utf-8")).hexdigest()
@@ -228,23 +229,27 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         raise ValueError("worker_requires_real_training_command")
     if training_args.tokenizer_max_tokens is not None:
         raise ValueError("worker_tokenizer_must_be_prebuilt")
+    is_30b = training_args.profile == "30B"
     fixed_runtime = {
-        "profile": "first_training_moe",
+        "profile": worker_args.profile,
         "device": "cuda",
         "manifest": "/workspace/input/manifest.json",
         "tokenizer": "/workspace/tokenizer/tokenizer.json",
         "out_dir": "/workspace/output/first-real-run",
         "source_registry": "/run/atomic/sources.registry.json",
         "authorization_status": "/run/atomic/source_authorization_status.json",
-        "world_size": 1,
+        "world_size": training_args.world_size if is_30b else 1,
         "streaming": True,
         "no_health_checks": False,
-        "strategy": None,
-        "backend": None,
+        "strategy": "fsdp" if is_30b else None,
+        "backend": "nccl" if is_30b else None,
+        "checkpoint_backend": "dcp" if is_30b else "legacy",
     }
     for field, value in fixed_runtime.items():
         if getattr(training_args, field) != value:
             raise ValueError(f"worker_runtime_{field}_outside_approved_container_profile")
+    if is_30b and training_args.world_size < 2:
+        raise ValueError("worker_30b_requires_multi_gpu_world_size")
     return training_args
 
 
