@@ -12,7 +12,7 @@ Este roadmap cubre el producto completo: modelo, AEE, trabajadores, SaaS, backen
 - El modelo de producción todavía no ha completado su primer entrenamiento real.
 - La capa de 30 trabajadores es una arquitectura objetivo; no se debe afirmar que el runtime completo existe.
 - No se declara despliegue de producción ni publicación de pesos.
-- El proveedor GPU del primer entrenamiento es exclusivamente GPU.ai, con techo de gasto de 25 USD.
+- El proveedor GPU del primer entrenamiento es exclusivamente GPU.ai. No existe un techo acumulado fijo; el gasto autorizado se limita a los fondos realmente disponibles y debe verificarse en vivo.
 - Los porcentajes históricos de documentos anteriores no son el progreso actual global; deben recalcularse con evidencia vigente.
 
 ## Hoja de ruta integral
@@ -52,7 +52,7 @@ Este roadmap cubre el producto completo: modelo, AEE, trabajadores, SaaS, backen
 
 ### C. Entrenamiento, evaluación y publicación
 1. Obtener autorización independiente de entrenamiento.
-2. Ejecutar desde cero únicamente con corpus y configuración aprobados, en GPU.ai, respetando el techo de 25 USD.
+2. Ejecutar desde cero únicamente con corpus y configuración aprobados, en GPU.ai, verificando los fondos disponibles y los cargos antes de provisionar. No existe un tope acumulado fijo de USD 25.
 3. Obtener autorización independiente de evaluación y generar resultados reproducibles.
 4. Obtener autorización independiente de publicación; mantener Hugging Face privado y usar únicamente el repositorio canónico.
 
