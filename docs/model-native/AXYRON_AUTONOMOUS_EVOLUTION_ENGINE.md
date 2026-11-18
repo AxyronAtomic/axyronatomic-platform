@@ -24,7 +24,7 @@ The separate evolution system is intended to plan reproducible experiments, enfo
 - Official model name: **`AxyronAtomic-v1.0-APEX-AEE`**
 - Hugging Face artifact repository ID (not the display name): **`AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`**
 - Training implementation: native PyTorch engine under `training/native/`
-- OnlineGPU es el único proveedor GPU autorizado; los flujos progresivos/manuales T4/Colab fueron retirados del árbol activo.
+- GPU.ai es el único proveedor GPU autorizado; las rutas T4/Colab y los planes anteriores de OnlineGPU son históricos y no son rutas de ejecución.
 
 The model name and Hugging Face repository ID are separate values. Always use the exact official model name in user-facing labels. The Hugging Face repository ID is case-sensitive; do not silently replace it with `Korzadi/AXYRON-ATOMIC-2` or another namespace.
 
@@ -50,7 +50,7 @@ The source repository and the model repository are separate by design:
 
 - GitHub `AxyronAtomic/axyronatomic-platform`: native architecture and model code, training/evaluation engine, tokenizer implementation, tests, notebooks, reproducible configurations, CI and release tooling.
 - Hugging Face organization `AxyronAtomic`, exact model ID `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`: final approved model weights and their config, tokenizer artifacts, generation settings, model card, lineage/provenance and evaluation bundle.
-- OnlineGPU with persistent provider volume: manually provisioned, authorized training execution and recovery storage.
+- GPU.ai with persistent provider volume: only after live verification of provider capabilities, available funds and separate execution approvals.
 
 Large model weights and training checkpoints do not belong in the platform Git repository. The Hugging Face repository is the canonical destination for released model artifacts, not a replacement for the GitHub source repository.
 
@@ -166,11 +166,11 @@ This document establishes the target architecture and policy boundaries. It does
 
 The experiment lifecycle, local persistent experiment registry, validation comparison policy, and local champion metadata registry now have implementations and CI coverage. The full orchestrator, resource-aware search, automatic checkpoint verification/rollback and unattended evolution loop remain unimplemented.
 
-The existing native trainer and progressive T4 flow remain separate implementation components. The OnlineGPU runbook is manually launched; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
+The existing native trainer and prior T4/Colab flow are separate historical components. The GPU.ai preparation runbook is not a training authorization; no training run, GPU execution, checkpoint promotion, or Hugging Face publication is implied by this architecture document.
 
 ## Hardware reality
 
-The OnlineGPU workflow is intended for bounded experiments and measured scaling. It does not establish that a 10B model can be trained from scratch on a 16 GB T4. The largest viable configuration must be determined through measured, reproducible runs. Different architecture sizes remain independent random-initialized experiments unless a tested weight-growth method is implemented.
+The GPU.ai workflow requires live provider, hardware, billing and available-funds verification before any allocation. It does not establish that any target model scale is viable. The largest viable configuration must be determined through measured, reproducible runs. Different architecture sizes remain independent random-initialized experiments unless a tested weight-growth method is implemented.
 
 ## Future implementation sequence
 
