@@ -374,6 +374,7 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "--manifest", "/workspace/input/manifest.json",
             "--profile", "30B", "--provider", "gpuai",
             "--authorization-reference", "owner-record-2026-11",
+            "--confirm-training-window", "2026-11-18",
             "--budget-approved-usd", "25", "--gpu-hourly-cost", "1",
             "--max-wall-clock-seconds", "3600",
             "--tokenizer", "/workspace/tokenizer/tokenizer.json",
@@ -423,9 +424,11 @@ class TrainingWorkerGrantSchemaTests(unittest.TestCase):
             "--manifest", "/workspace/input/manifest.json",
             "--profile", "30B", "--provider", "gpuai",
             "--authorization-reference", "owner-approval-2026-11",
+            "--confirm-training-window", "2026-11-18",
             "--budget-approved-usd", "20", "--gpu-hourly-cost", "1",
             "--max-wall-clock-seconds", "3600",
             "--", "python3", "-m", "atomic_native.train_cli", "--profile", "30B",
+            "--confirm-training-window", "2026-11-18",
         ]
         parsed = mock.Mock(profile="30B", world_size=4)
         with mock.patch("atomic_native.training_worker._validate_child_command", return_value=parsed), \
