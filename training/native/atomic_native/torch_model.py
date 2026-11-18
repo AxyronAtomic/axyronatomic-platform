@@ -57,6 +57,16 @@ def initialize_fsdp_meta_module(module: nn.Module, *, device, init_std: float) -
     if not has_meta_parameters and not has_meta_buffers:
         return
     module.to_empty(device=torch.device(device), recurse=False)
+    if isinstance(module, RotaryEmbedding):
+        inv_freq = 1.0 / (
+            module.theta ** (
+                torch.arange(0, module.head_dim, 2, dtype=torch.float32, device=device)
+                / module.head_dim
+            )
+        )
+        module._base_inv_freq = inv_freq
+        module.inv_freq = inv_freq
+        return
     if not has_meta_parameters:
         return
     with torch.no_grad():
