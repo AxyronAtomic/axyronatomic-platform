@@ -1,55 +1,73 @@
-# Auditoría del tokenizer ByteBPE
+# Auditoría del tokenizer ByteBPE — build vigente
 
-## Estado
+## Estado actual
 
-El propietario confirma que el tokenizer ya fue construido. En el repositorio se encuentra el manifiesto de build:
+El propietario confirmó el 18 de noviembre de 2026 que el tokenizer de 32.768 tokens fue construido correctamente y que el artefacto y su manifiesto se cargaron en el único repositorio Hugging Face privado autorizado:
 
-`data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json`
+- [Commit del tokenizer](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/bde73254ec67211e59a35b2429d0062554bc88f1)
+- [Commit del manifiesto](https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE/commit/1cfd86caf05fe5efac59197fdc261f199441aa22)
 
-El árbol Git inspeccionado no contiene el archivo `axyron_byte_bpe_32768.json`; contiene el manifiesto que registra su ruta y hash. Por tanto, esta auditoría distingue entre **build registrado** y **artefacto binario/JSON disponible y verificado en el commit**.
+El corpus y los splits no se publican en Hugging Face. Deben permanecer en el repositorio de trabajo. La publicación del tokenizer no autoriza entrenamiento, evaluación ni publicación de pesos.
 
-## Datos registrados por el manifiesto
+## Evidencia del build vigente
 
 | Campo | Valor |
 |---|---|
 | Formato | `axyron-tokenizer-build-v1` |
 | Algoritmo | `byte_bpe_incremental` |
 | Modo | `PRODUCTION_TRAIN_SPLIT_ONLY` |
-| Vocabulario objetivo | 32.768 |
+| Vocabulario | 32.768 |
 | Merges | 32.512 |
-| Documentos train usados | 7.386 |
-| Documentos validation | 949 |
-| Documentos test aislados | 917 |
-| Roundtrip | `true` |
-| Tokenizer SHA-256 | `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40` |
-| Manifest SHA-256 asociado al build | `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33` |
-| Fuentes declaradas en gate | `cisa-kev`, `openai-gsm8k` |
-| Gate de autorización registrado | PASS |
+| Documentos train | 19.276 |
+| Documentos validation | 1.829 |
+| Documentos test | 1.146 |
+| Train-only | `true` |
+| Validation usado | `false` |
+| Test usado | `false` |
+| Roundtrip | PASS |
+| SHA-256 del artefacto | `4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5` |
+| Tokenizer hash | `9dffa5ecea621cb4dc50ad5d3e3f2a50e5272e149f0e5f558404696eda711437` |
+| SHA-256 del manifiesto canónico de corpus | `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb` |
+| SHA-256 del split train | `eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc` |
 
-El manifiesto registra que GSM8K test no fue usado para entrenar el tokenizer, seleccionar vocabulario ni tuning. Mantener esa separación.
+Gates del build vigente: `training_document_gate PASS`, `authorization_gate PASS`, `source_registry_gate PASS`.
 
-## Discrepancia de integridad documental
+## Fuentes autorizadas para ingestión y tokenizer
 
-El manifiesto de corpus actualmente rastreado en `data/domain/approved/manifest/manifest.json` declara SHA `04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb`, con 22.251 registros (19.276 train, 1.829 validation y 1.146 test).
+La autorización vigente del propietario enumera exactamente seis fuentes:
 
-El manifiesto del tokenizer apunta a SHA `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`, con 9.252 registros (7.386 train, 949 validation y 917 test). Son snapshots distintos. No afirmar que el tokenizer está vinculado al manifiesto actual hasta reconciliar la referencia y verificar el archivo real.
+1. `cisa-kev`
+2. `openai-gsm8k`
+3. `python-docs-examples`
+4. `rust-book-official`
+5. `go-official-docs-examples`
+6. `mitre-attack-stix-data`
 
-Además, `data/domain/sources.registry.json` contiene una entrada de `python-docs-examples` marcada APPROVED, mientras la decisión vigente del propietario es DEFERRED. No incorporar esa fuente; corregir la metadata del registro antes de cualquier ejecución.
+La autorización vigente cubre ingestión y construcción de tokenizer con el split train. No cubre entrenamiento, evaluación formal, adquisición de GPU ni publicación. Las fuentes candidatas/deferidas/excluidas no deben añadirse.
 
-## Controles pendientes para aceptar el artefacto en el entrenamiento
+GSM8K test (1.319 registros del snapshot original) permanece aislado para evaluación independiente y nunca puede utilizarse para entrenamiento, tokenizer, selección de vocabulario ni tuning.
 
-1. Localizar el tokenizer ya creado sin reconstruirlo.
-2. Calcular su SHA-256 y compararlo con el manifiesto.
-3. Determinar y fijar el manifiesto exacto de corpus usado durante su build.
-4. Confirmar que el corpus asociado contiene solo las fuentes aprobadas para esta ejecución.
-5. Verificar el tamaño efectivo del vocabulario y la correspondencia con la configuración del modelo.
-6. Mantener validation/test fuera del entrenamiento del tokenizer.
-7. Registrar ruta, SHA, corpus-manifest SHA y configuración como un conjunto inmutable.
+## Discrepancia del registro histórico en Git
 
-## Implementación
+El archivo `data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json` que aún está rastreado en la rama `master` describe un build anterior:
 
-El código del tokenizer está en `training/native/atomic_native/tokenizer.py`; el CLI en `training/native/atomic_native/tokenizer_cli.py`. El código y los tests prueban comportamiento del algoritmo, serialización y gates, pero no sustituyen la verificación del artefacto concreto que se utilizará en entrenamiento.
+- Corpus histórico: 9.252 documentos (7.386 train, 949 validation, 917 test).
+- Tokenizer SHA histórico: `1bc2b94edf2a964d21115f737b9d99174064f1b384f57a2fa3ff52b7a2a13b40`.
+- Corpus-manifest SHA histórico: `59aea08d753ea7864f5365fb5c913317adedd1afef2e8e579c625f165a629d33`.
 
-## Conclusión
+Ese sidecar no representa el build vigente del 18 de noviembre. Debe conservarse como evidencia histórica hasta que el manifiesto vigente pueda sincronizarse desde el artefacto exacto, sin reconstruirlo ni modificar sus hashes. No usar el sidecar histórico como prueba del build actual.
 
-El build está registrado y el propietario confirma que el corpus y tokenizer existen. La evidencia rastreada en Git todavía no demuestra que el archivo tokenizer esté presente ni que su manifiesto corresponda al corpus canónico actual. El trabajo correcto es reconciliar hashes y procedencia, no repetir el build ni declarar validación completa prematuramente.
+El registro `data/domain/reviews/owner_decisions/source_authorization_status.json` es la referencia de autorización vigente y enumera las seis fuentes. Las notas antiguas en `data/domain/sources.registry.json` y en el sidecar histórico deben mantenerse sincronizadas con esa decisión, sin alterar los snapshots ni sus hashes.
+
+## Criterios pendientes para el gate de entrenamiento
+
+El tokenizer build está completado; el gate global de entrenamiento no:
+
+1. Sincronizar en Git el manifiesto exacto del build vigente, preservando el registro histórico.
+2. Verificar desde el repositorio de trabajo que el artefacto y el manifiesto descargados coinciden byte por byte con los hashes indicados.
+3. Verificar que el corpus canónico y su manifiesto contienen únicamente las seis fuentes autorizadas y mantienen la separación de splits.
+4. Finalizar y validar la arquitectura de producción de 30B y su viabilidad real.
+5. Completar la integración y el preflight de GPU.ai sin adquirir recursos ni gastar.
+6. Obtener autorización independiente para ejecutar entrenamiento.
+
+No reconstruir el tokenizer ni modificar corpus/splits como atajo para cerrar estas discrepancias. La existencia de un tokenizer validado no significa que el modelo haya sido entrenado.
