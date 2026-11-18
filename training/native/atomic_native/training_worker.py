@@ -244,6 +244,11 @@ def _validate_child_command(command: list[str], worker_args) -> object:
     if training_args.tokenizer_max_tokens is not None:
         raise ValueError("worker_tokenizer_must_be_prebuilt")
     is_30b = training_args.profile == "30B"
+    if is_30b:
+        try:
+            date.fromisoformat(training_args.confirm_training_window)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("worker_training_window_invalid") from exc
     fixed_runtime = {
         "profile": worker_args.profile,
         "device": "cuda",
