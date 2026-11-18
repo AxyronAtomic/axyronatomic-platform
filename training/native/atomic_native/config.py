@@ -120,7 +120,7 @@ class AtomicModelConfig:
             raise ValueError("invalid_native_version_marker")
         integer_bounds = {
             "vocab_size": (1, 1_000_000),
-            "context_length": (1, 125_000),
+            "context_length": (1, 128_000),
             "n_layers": (1, 256),
             "d_model": (1, 16_384),
             "n_heads": (1, 256),
@@ -154,7 +154,7 @@ class AtomicModelConfig:
             raise ValueError("invalid_tie_embeddings")
         if not isinstance(self.max_context_length, int) or isinstance(self.max_context_length, bool):
             raise ValueError("invalid_max_context_length")
-        if self.max_context_length < 0 or self.max_context_length > 125_000:
+        if self.max_context_length < 0 or self.max_context_length > 128_000:
             raise ValueError("invalid_max_context_length")
         if 0 < self.max_context_length < self.context_length:
             raise ValueError("max_context_length_must_be_at_least_context_length")
