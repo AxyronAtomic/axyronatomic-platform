@@ -210,7 +210,8 @@ class LaunchProfileTest(unittest.TestCase):
         )
         self.assertIn("/mnt/gpuai-volume:/workspace/persistent:rw", command)
         self.assertIn("AXYRON_PERSISTENT_VOLUME=/workspace/persistent", command)
-\n    def test_30b_docker_command_requires_and_mounts_all_protected_inputs(self):
+
+    def test_30b_docker_command_requires_and_mounts_all_protected_inputs(self):
         profile = build_profile("30B", world_size=8)
         train_command = build_train_command(
             profile,
