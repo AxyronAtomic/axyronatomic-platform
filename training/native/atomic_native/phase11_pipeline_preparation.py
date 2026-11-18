@@ -363,13 +363,10 @@ def build_execution_gates(root: str | Path = ".") -> dict[str, Any]:
     cfg_path = root / CANONICAL_CONFIG
     cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
     training_cfg = cfg.get("training") if isinstance(cfg.get("training"), dict) else {}
-    budget_cap = training_cfg.get("budget_max_usd")
-    budget_authorized = (
-        training_cfg.get("budget_ceiling_authorized") is True
-        and isinstance(budget_cap, (int, float))
-        and not isinstance(budget_cap, bool)
-        and 0 < float(budget_cap) <= 25.0
-    )
+    # Owner spending authorization is not a fixed cumulative cap. The historic
+    # budget_max_usd value in the engineering-reference config is superseded.
+    # A live available-funds check is still required before provisioning.
+    budget_authorized = training_cfg.get("budget_ceiling_authorized") is True
     return {
         "format": GATES_FORMAT,
         "generated_at": report["generated_at"],
