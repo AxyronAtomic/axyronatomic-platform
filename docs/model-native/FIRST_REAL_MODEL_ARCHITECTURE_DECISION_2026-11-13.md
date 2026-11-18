@@ -4,7 +4,7 @@
 **Official model:** AXYRONATOMIC-v1.0-APEX-AEE  
 **Canonical HF destination:** AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE (private)  
 **GPU provider:** GPU.ai exclusively  
-**Maximum GPU budget:** 25 USD total
+**GPU spending:** authorized up to funds actually available; no fixed cumulative USD 25 cap
 
 ## Binding production identity
 
@@ -26,7 +26,7 @@ The 108,040,704-parameter first_training_moe profile (12 layers, d_model 512, 4 
 
 ## GPU and budget
 
-GPU.ai is the sole provider for the first training. The total GPU budget ceiling is 25 USD. Exact hardware, VRAM, connection, persistent storage, tariff and cost must be verified directly. No instance, deposit or paid execution without explicit training authorization. If the production architecture cannot be trained within the verified hardware and budget, stop and report the blocker; do not silently reduce scope or change provider.
+GPU.ai is the sole provider for the first training. There is no fixed cumulative GPU spending cap; authorized spending may continue up to the funds actually available. Verify live balance, hardware, VRAM, connection, persistent storage, billing unit, tariff and all charges before provisioning. Spending authorization does not authorize training, formal evaluation or publication; each remains a separate approval. If the production architecture cannot be completed with available resources, stop and report the blocker; do not silently reduce scope or change provider.
 
 ## Independent gates
 
