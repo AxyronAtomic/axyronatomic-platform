@@ -15,7 +15,7 @@ Preparación no significa ejecución; implementación local no significa servici
 - Objetivo arquitectónico a largo plazo: MoE 250B, 64–128 expertos, 4–8 activos, contexto 125K. Son objetivos, no resultados demostrados.
 - AEE: diez motores especializados existentes más una capa objetivo de treinta trabajadores autónomos.
 - GPU del primer entrenamiento: GPU.ai exclusivamente.
-- Presupuesto máximo GPU: 25 USD en total. No superar sin autorización adicional.
+- Gasto GPU autorizado hasta agotar los fondos realmente disponibles; no existe un límite acumulado fijo. Verificar saldo, tarifa y cargos en vivo antes de provisionar.
 - No incorporar rutas heredadas ni proveedores alternativos.
 - Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado y único destino autorizado.
 - No publicar artefactos sin autorización expresa.
@@ -47,7 +47,7 @@ Preparación no significa ejecución; implementación local no significa servici
 - Mantener inventario de tareas, pruebas y evidencias.
 
 ### Entrenamiento
-Requiere corpus, derechos, manifiestos, tokenizer, configuración, hardware y coste verificados; gasto máximo 25 USD; autorización independiente. Si el objetivo de producción no es viable dentro del límite, bloquear y escalar la decisión. No sustituirlo por una demo.
+Requiere corpus, derechos, manifiestos, tokenizer, configuración, hardware y coste verificados; comprobar los fondos realmente disponibles y mantener la autorización independiente de entrenamiento. No existe un tope acumulado fijo de USD 25. Si el objetivo de producción no es viable con los recursos disponibles, bloquear y escalar la decisión. No sustituirlo por una demo.
 
 ### Evaluación
 Requiere autorización independiente, plan reproducible, particiones correctas, métricas y revisión de resultados.
