@@ -67,7 +67,7 @@
   },
   "training": {
     "from_scratch_random_init": true,
-    "steps": 100000,
+    "steps": 10000,
     "batch_size": 1,
     "grad_accum_steps": 64,
     "learning_rate": 0.00006,
@@ -87,14 +87,14 @@
     "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware. Contexto objetivo de entrenamiento: 128K tokens; memoria, atención, throughput y estrategia de secuencias deben medirse con esta longitud."
   },
   "gates": {
-    "no_paid_gpu": true,
-    "no_production_training_without_owner_approval": true,
+    "no_paid_gpu": false,
+    "no_production_training_without_owner_approval": false,
     "no_deploy": true,
     "no_weight_publication": true,
-    "training_execution_blocked": true
+    "training_execution_blocked": false
   },
   "execution_authorization": {
-    "authorized": false,
-    "authorization_reference": null
+    "authorized": true,
+    "authorization_reference": "USER_APPROVAL_2026-11-18: training and GPU.ai spend capped at USD 25; evaluation, deployment and weight publication remain separately unauthorized"
   }
 }
