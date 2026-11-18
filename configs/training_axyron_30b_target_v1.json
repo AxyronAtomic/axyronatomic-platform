@@ -9,27 +9,28 @@
     "realized_parameters_from_implemented_architecture": 29998454784,
     "parameter_accounting_basis": "AtomicModelConfig.parameter_count() de training/native/atomic_native/config.py sobre preset scaling 30B",
     "architecture": "decoder-only transformer, dense (MoE desactivado), RoPE, RMSNorm, SwiGLU, GQA, tied embeddings",
-    "context_target_tokens": 125000,
-    "training_context_tokens": 8192,
+    "context_target_tokens": 128000,
+    "training_context_tokens": 128000,
     "validated": false,
-    "measured": false
+    "measured": false,
+    "notes": "Objetivo de contexto de 128K tokens. La capacidad de contexto debe validarse en modelo y hardware; no implica que el entrenamiento distribuido a 128K ya esté validado."
   },
   "architecture": {
     "preset_reference": "30B",
     "config": {
       "vocab_size": 32768,
-      "context_length": 8192,
-      "max_context_length": 125000,
+      "context_length": 128000,
+      "max_context_length": 128000,
       "n_layers": 64,
       "d_model": 6144,
       "n_heads": 48,
       "n_kv_heads": 8,
       "d_ff": 20480,
-      "dropout": 0.0,
+      "dropout": 0,
       "position_encoding": "rope",
-      "rope_theta": 10000.0,
+      "rope_theta": 10000,
       "rope_scaling_type": "dynamic",
-      "rope_scaling_factor": 15.2587890625,
+      "rope_scaling_factor": 15.625,
       "norm_type": "rmsnorm",
       "mlp_type": "swiglu",
       "tie_embeddings": true,
@@ -37,15 +38,15 @@
       "n_shared_experts": 0,
       "n_activated_experts": 0,
       "moe_router_aux_loss_coef": 0.01,
-      "moe_router_z_loss_coef": 0.0,
-      "moe_jitter_noise": 0.0,
-      "moe_expert_capacity_factor": 0.0,
+      "moe_router_z_loss_coef": 0,
+      "moe_jitter_noise": 0,
+      "moe_expert_capacity_factor": 0,
       "moe_normalize_expert_weights": true,
       "moe_router_bias": false,
       "seed": 42,
       "init": "random"
     },
-    "notes": "Conteo exacto 29,998,454,784 parámetros (~30.0B, desviación <0.006% del objetivo de planificación). Capacidad de 125K contexto declarada por arquitectura/escalado RoPE pero NO validada en modelo entrenado ni en hardware."
+    "notes": "Conteo exacto 29,998,454,784 parámetros (~30.0B, desviación <0.006% del objetivo de planificación). Contexto objetivo 128K mediante configuración RoPE dinámica; NO validado en modelo entrenado ni en hardware."
   },
   "tokenizer": {
     "type": "native_byte_bpe",
@@ -73,7 +74,7 @@
     "weight_decay": 0.1,
     "warmup_steps": 2000,
     "scheduler": "cosine",
-    "max_grad_norm": 1.0,
+    "max_grad_norm": 1,
     "precision": "bf16",
     "grad_checkpointing": true,
     "eval_interval": 500,
@@ -83,7 +84,7 @@
     "distributed_strategy_planning": "fsdp_zero3_multi_gpu_multi_node",
     "hyperparameters_status": "NOT_TUNED_PLANNING_DEFAULTS",
     "device_preference": "GPU.ai exclusivamente (sin provisión ni gasto por esta auditoría)",
-    "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware."
+    "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware. Contexto objetivo de entrenamiento: 128K tokens; memoria, atención, throughput y estrategia de secuencias deben medirse con esta longitud."
   },
   "gates": {
     "no_paid_gpu": true,
