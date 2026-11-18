@@ -190,6 +190,20 @@ def _training_plan_digest(training_args) -> str:
             "resume": training_args.resume,
             "no_health_checks": training_args.no_health_checks,
             "checkpoint_backend": training_args.checkpoint_backend,
+            "grad_checkpoint_every_n_layers": training_args.grad_checkpoint_every_n_layers,
+            "grad_checkpoint_last_n_layers": training_args.grad_checkpoint_last_n_layers,
+            "fsdp_mixed_precision": training_args.fsdp_mixed_precision,
+            "fsdp_sharding_strategy": training_args.fsdp_sharding_strategy,
+            "session_budget_usd": training_args.session_budget_usd,
+            "project_budget_usd": training_args.project_budget_usd,
+            "project_budget_ledger": training_args.project_budget_ledger,
+            "budget_margin_ratio": training_args.budget_margin_ratio,
+            "budget_margin_usd": training_args.budget_margin_usd,
+            "persistent_backend": training_args.persistent_backend,
+            "persistent_local_dir": training_args.persistent_local_dir,
+            "persistent_s3_uri": training_args.persistent_s3_uri,
+            "persistent_s3_endpoint_url": training_args.persistent_s3_endpoint_url,
+            "persistent_s3_region": training_args.persistent_s3_region,
         },
     }
     return hashlib.sha256(stable_json(plan).encode("utf-8")).hexdigest()
@@ -244,6 +258,11 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         "strategy": "fsdp" if is_30b else None,
         "backend": "nccl" if is_30b else None,
         "checkpoint_backend": "dcp" if is_30b else "legacy",
+        "persistent_backend": None,
+        "persistent_local_dir": None,
+        "persistent_s3_uri": None,
+        "persistent_s3_endpoint_url": None,
+        "persistent_s3_region": None,
     }
     for field, value in fixed_runtime.items():
         if getattr(training_args, field) != value:
