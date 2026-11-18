@@ -72,7 +72,7 @@
     "train_split_only": true,
     "production_vocab_target": 32768,
     "production_vocab_validated": true,
-    "note": "ByteBPE nativo de 32768 tokens validado contra train del corpus aprobado y registrado en data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json. El manifiesto histórico de 8192 tokens permanece intacto. Publicación y entrenamiento requieren autorización separada; no se usan validation/test."
+    "note": "ByteBPE nativo de 32768 tokens validado y registrado en data/domain/production_vocab/axyron_byte_bpe_32768.json.manifest.json. Su procedencia corresponde al manifiesto histórico específico registrado en ese artefacto; no debe reconstruirse con un manifiesto posterior ni modificarse su hash. Publicación y entrenamiento requieren autorización separada; no se usan validation/test."
   },
   "data": {
     "source": "data/domain/approved/axyron_domain_corpus.jsonl",
