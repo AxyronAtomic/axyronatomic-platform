@@ -12,7 +12,7 @@
 - El manifiesto declara tokenizer SHA-256 4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5 y manifiesto de corpus SHA-256 04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb.
 - La búsqueda recursiva no encontró train.jsonl, manifest.json ni archivos JSONL del corpus.
 - El paquete de código no está sincronizado con el último master.
-- La configuración dentro del paquete HF declara autorización de entrenamiento y uso de todo el saldo disponible de GPU.ai. Esa declaración está desactualizada y contradice el registro vigente de autorización y el límite de gasto que ya no está vigente.
+- La configuración dentro del paquete HF declara autorización de entrenamiento y uso de todo el saldo disponible de GPU.ai. Esa declaración está desactualizada y contradice el registro vigente de autorización; debe sustituirse por la configuración actual antes de ejecutar.
 
 ## Estado correcto para el siguiente paquete
 
