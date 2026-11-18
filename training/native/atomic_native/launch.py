@@ -551,6 +551,7 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
                         gpu_hourly_cost: float | None = None,
                         max_wall_clock_seconds: float | None = None,
                         authorization_reference: str | None = None,
+                        confirm_training_window: str | None = None,
                         budget_approved_usd: float | None = None,
                         allow_unvalidated_planning: bool | None = None,
                         checkpoint_backend: str | None = None,
@@ -595,6 +596,8 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
     if profile.world_size > 1:
         backend = backend or "nccl"
     if profile.name == "30B":
+        if not isinstance(confirm_training_window, str) or not confirm_training_window.strip():
+            raise ValueError("30b_training_window_confirmation_required")
         if profile.world_size < 2:
             raise ValueError("30b_requires_multi_gpu_world_size")
         if strategy != "fsdp" or backend != "nccl" or checkpoint_backend != "dcp":
@@ -638,6 +641,8 @@ def build_train_command(profile: TrainProfile, *, manifest_path: str, tokenizer_
         module_args += ["--max-wall-clock-seconds", str(max_wall_clock_seconds)]
     if authorization_reference:
         module_args += ["--authorization-reference", authorization_reference]
+    if confirm_training_window:
+        module_args += ["--confirm-training-window", confirm_training_window]
     if budget_approved_usd is not None:
         module_args += ["--budget-approved-usd", str(budget_approved_usd)]
     if session_budget_usd is not None:
@@ -783,6 +788,7 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
                 gpu_hourly_cost: float | None = None,
                 max_wall_clock_seconds: float | None = None,
                 authorization_reference: str | None = None,
+                confirm_training_window: str | None = None,
                 budget_approved_usd: float | None = None,
                 checkpoint_backend: str | None = None,
                 allow_resume_after_preventive_stop: bool = False,
@@ -798,6 +804,7 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
         output_dir=output_dir, gpu_hourly_cost=gpu_hourly_cost,
         max_wall_clock_seconds=max_wall_clock_seconds,
         authorization_reference=authorization_reference,
+        confirm_training_window=confirm_training_window,
         budget_approved_usd=budget_approved_usd,
         allow_unvalidated_planning=planning_only,
         checkpoint_backend=checkpoint_backend,
