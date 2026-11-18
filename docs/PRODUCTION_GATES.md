@@ -17,7 +17,7 @@ Estados: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTERNAL_VALID
 | G8 AEE treinta trabajadores | Runtime/Manager/Registry, scheduler durable, equipos, memoria, límites y auditor independiente | Pruebas de carga, aislamiento, recuperación y aceptación |
 | G9 Corpus y tokenizer | Derechos, snapshots, manifiesto, dedup, splits sin leakage, tokenizer verificable | Inventarios, hashes, manifiesto y pruebas reproducibles |
 | G10 Arquitectura y pipeline del modelo | Arquitectura propia, init aleatoria, trainer, checkpoints y recuperación | Configuración versionada, tests y evidencia de linaje |
-| G11 Preflight GPU.ai | Cuenta, hardware, VRAM, conexión, persistencia, coste y recuperación verificados | Evidencia de GPU.ai y cálculo de coste <= 25 USD |
+| G11 Preflight GPU.ai | Cuenta, hardware, VRAM, conexión, persistencia, coste y recuperación verificados | Evidencia de GPU.ai, coste real y verificación de fondos disponibles; sin límite acumulado fijo |
 | G12 Autorización de entrenamiento | Corpus y configuración aprobados; aprobación expresa para ejecutar | Registro de autorización con alcance, coste y límites |
 | G13 Primer entrenamiento de producción | Modelo propio inicializado aleatoriamente y entrenamiento de producción real completado | Logs, métricas, hashes, checkpoints y coste real GPU.ai |
 | G14 Evaluación de producción | Evaluación reproducible y autorizada, sin contaminación del test | Informe, datasets/splits, métricas y revisión independiente |
@@ -39,7 +39,7 @@ La autorización de una fase no autoriza las demás. Preparación técnica y cor
 ## Reglas de GPU y coste
 
 - GPU.ai es el único proveedor para el primer entrenamiento.
-- Techo total autorizado: **25 USD**. No superar sin nueva autorización.
+- Gasto GPU autorizado hasta los fondos realmente disponibles; no existe un límite acumulado fijo. Verificar saldo y cargos en vivo antes de provisionar. Entrenamiento, evaluación y publicación mantienen aprobaciones independientes.
 - No usar rutas heredadas ni proveedores alternativos.
 - No crear instancias, depósitos o cargos sin autorización de ejecución.
 - No asumir disponibilidad, VRAM, API, SSH, volumen o tarifa de GPU.ai sin verificación.
