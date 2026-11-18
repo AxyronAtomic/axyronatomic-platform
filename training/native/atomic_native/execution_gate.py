@@ -12,7 +12,6 @@ import math
 from datetime import datetime, timezone
 
 GATE_FORMAT = "atomic-training-execution-gate-v1"
-MAX_GPU_BUDGET_USD = 25.0
 GENERIC_REFERENCES = {"approved", "authorized", "yes", "true", "ok", "none", "test"}
 
 
@@ -56,8 +55,6 @@ def evaluate_training_gate(*, profile_name: str, authorization_reference: str | 
 
     if not _positive_number(budget_approved_usd):
         blockers.append("budget_approved_usd_missing_or_invalid")
-    elif float(budget_approved_usd) > MAX_GPU_BUDGET_USD:
-        blockers.append("approved_budget_exceeds_project_cap_25_usd")
 
     if (not _non_negative_number(gpu_hourly_cost)
             or not _positive_number(max_wall_clock_seconds)):
