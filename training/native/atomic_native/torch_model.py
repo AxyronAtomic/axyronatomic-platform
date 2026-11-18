@@ -148,6 +148,7 @@ def _sdpa_context(backend):
                 enable_flash=backend == "flash",
                 enable_math=False,
                 enable_mem_efficient=backend == "efficient",
+                enable_cudnn=False,
             )
         except Exception as exc:
             raise RuntimeError(f"requested_{backend}_attention_backend_unavailable") from exc
