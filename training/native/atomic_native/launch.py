@@ -648,7 +648,7 @@ def launch_plan(profile: TrainProfile, *, manifest_path: str, tokenizer_path: st
                 max_wall_clock_seconds: float | None = None,
                 authorization_reference: str | None = None,
                 budget_approved_usd: float | None = None,
-                checkpoint_backend: str = "legacy",
+                checkpoint_backend: str | None = None,
                 allow_resume_after_preventive_stop: bool = False,
                 preventive_stop_override_reference: str | None = None) -> dict:
     planning_only = bool(getattr(profile, "locked", False))
