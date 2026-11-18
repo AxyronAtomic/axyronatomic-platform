@@ -77,7 +77,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--checkpoint-interval", type=int)
     parser.add_argument("--precision", choices=("fp32", "bf16", "fp16"))
     parser.add_argument("--context-length", type=int)
-    parser.add_argument("--attention-backend", default="sdpa",
+    parser.add_argument("--attention-backend", default=None,
                         choices=("sdpa", "math", "flash", "xformers", "efficient", "conventional", "unknown"))
     parser.add_argument("--strategy", choices=("none", "ddp", "fsdp", "zero"), default=None)
     parser.add_argument("--backend", choices=("nccl", "gloo", "mpi"), default=None)
