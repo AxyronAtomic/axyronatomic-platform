@@ -39,6 +39,8 @@ def _auth_manifest(td):
     docs = [CorpusDocument(str(i), f'Authorized document {i}. ' * 5, f's-{i}', 'CC-BY-4.0', f'p-{i}', f'record:auth-{i}') for i in range(20)]
     p = os.path.join(td, 'manifest.json')
     save_manifest(build_manifest(docs, seed=3), p)
+    tokenizer = ByteBPETokenizer.train(['authorized regression fixture text ' * 8], vocab_size=256)
+    tokenizer.save(os.path.join(td, 'tokenizer.json'))
     return p
 
 
@@ -89,7 +91,7 @@ class PreflightTargetDeviceTests(unittest.TestCase):
     def test_preflight_accepts_target_device_and_marks_estimate_scope(self):
         with tempfile.TemporaryDirectory() as td:
             m = _auth_manifest(td)
-            cpu = preflight_manifest(m, tokenizer_vocab_size=256, config_kwargs={'context_length':16,'n_layers':1,'d_model':16,'n_heads':2,'d_ff':32}, device='cpu')
+            cpu = preflight_manifest(m, tokenizer_vocab_size=256, tokenizer_path=os.path.join(td, 'tokenizer.json'), config_kwargs={'context_length':16,'n_layers':1,'d_model':16,'n_heads':2,'d_ff':32}, device='cpu')
             gpu = preflight_manifest(m, tokenizer_vocab_size=256, config_kwargs={'context_length':16,'n_layers':1,'d_model':16,'n_heads':2,'d_ff':32}, device='cuda')
             self.assertEqual(cpu['target_device'], 'cpu')
             self.assertEqual(gpu['target_device'], 'cuda')
