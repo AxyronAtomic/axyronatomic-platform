@@ -2,8 +2,8 @@
   "format": "axyron-first-training-config-v1",
   "name": "axyron_30b_target_v1",
   "official_name": "AxyronAtomic-v1.0-APEX-AEE",
-  "classification": "ENGINEERING_DESIGN_TARGET_NOT_AUTHORIZED_FOR_EXECUTION",
-  "purpose": "Configuración objetivo de ingeniería para el perfil 30B. No existe un límite máximo de gasto preestablecido. La ejecución sigue bloqueada hasta autorización expresa e independiente; evaluación, despliegue y publicación permanecen bloqueados.",
+  "classification": "AUTHORIZED_TRAINING_SCOPE_BUT_EXECUTION_BLOCKED_PENDING_TECHNICAL_AND_GPUAI_BUDGET_PREFLIGHT",
+  "purpose": "Configuración objetivo de ingeniería para el primer entrenamiento real 30B desde inicialización aleatoria. La ejecución autorizada comprende 10.000 pasos con GPU.ai y un gasto total máximo de USD 25; no iniciar hasta superar las verificaciones técnicas y confirmar un mecanismo efectivo de parada que respete ese máximo. Evaluación formal y despliegue/publicación permanecen sujetos a autorizaciones separadas.",
   "definitive_targets": {
     "total_parameters_target": "30B",
     "realized_parameters_from_implemented_architecture": 29998454784,
@@ -54,17 +54,19 @@
     "vocab_size": 32768,
     "special_tokens": [],
     "train_split_only": true,
-    "artifact_path": null,
-    "registry_path": "data/domain/reviews/phase11/PRODUCTION_VOCAB_ARTIFACT_32768.json",
-    "note": "El artefacto anterior fue retirado por decisión del propietario porque correspondía a un snapshot incompatible. Construir un tokenizer nuevo únicamente después de reconciliar y validar el corpus train vigente; no reutilizar el artefacto anterior.",
-    "status": "NOT_PROVISIONED_REBUILD_REQUIRED"
+    "artifact_path": "axyron_byte_bpe_32768.json",
+    "registry_path": "axyron_byte_bpe_32768.manifest.json",
+    "note": "Reutilizar exactamente el tokenizer ByteBPE 32768 existente en la raíz del repositorio privado HF y su sidecar de procedencia. No reconstruir, reentrenar, reemplazar ni volver a subir el tokenizer.",
+    "status": "EXISTING_ARTIFACT_REUSE_ONLY"
   },
   "data": {
-    "source": "data/domain/approved/axyron_domain_corpus.jsonl",
-    "manifest_dir": "data/domain/approved/manifest",
+    "source": "corpus/train.jsonl",
+    "manifest_dir": "corpus",
     "manifest_format": "atomic-compact-corpus-manifest-v2",
     "streaming_required": true,
-    "split_policy": "deduplicate-and-group-before-split; immutable group isolation; train/validation/test never overlap"
+    "split_policy": "deduplicate-and-group-before-split; immutable group isolation; train/validation/test never overlap",
+    "validation_source": "corpus/validation.jsonl",
+    "manifest_path": "corpus/manifest.json"
   },
   "training": {
     "from_scratch_random_init": true,
@@ -85,31 +87,36 @@
     "distributed_strategy_planning": "fsdp_multi_gpu_single_node",
     "attention_backend": "flash",
     "hyperparameters_status": "NOT_TUNED_PLANNING_DEFAULTS",
-    "device_preference": "GPU.ai exclusivamente (sin provisión ni gasto hasta autorización expresa)",
-    "notes": "30B no es entrenable en un único dispositivo; requiere particionado/sharding multi-GPU verificado en hardware. Contexto objetivo de entrenamiento: 128K tokens; memoria, atención, throughput y estrategia de secuencias deben medirse con esta longitud.",
+    "device_preference": "GPU.ai exclusivamente",
+    "notes": "30B requiere sharding multi-GPU validado en hardware. La longitud de contexto, memoria, atención, throughput y estrategia de secuencias deben medirse antes de provisionar. No deducir insuficiencia del corpus por tamaño en bytes ni por posiciones teóricas; calcular tokens reales del split train con el tokenizer aprobado y verificar política de reutilización/épocas.",
     "budget_policy": {
       "provider": "GPU.ai",
-      "spending_scope": "no_predefined_spending_cap",
-      "spending_cap": null,
-      "spending_cap_usd": null,
+      "spending_scope": "this_training_run_only",
+      "spending_cap_usd": 25,
+      "hard_spend_ceiling_usd": 25,
       "cost_estimate_required_before_provisioning": true,
-      "cost_reporting_required": true,
-      "prevent_unattended_or_abandoned_resources": true,
+      "enforceable_auto_stop_required": true,
+      "stop_before_cap_with_safety_margin": true,
+      "allow_topups": false,
+      "allow_overdraft": false,
+      "allow_external_payment": false,
       "allow_recurring_or_auto_renewal": false,
+      "prevent_unattended_or_abandoned_resources": true,
       "scope": "AXYRON ATOMIC 30B 10,000-step training",
-      "notes": "No aplicar un techo monetario fijo. Informar costes estimados y reales; la autorización de ejecución del entrenamiento sigue siendo un gate independiente."
+      "notes": "No iniciar ni mantener recursos facturables si GPU.ai no permite demostrar un control operativo que impida superar USD 25. El límite corresponde al gasto GPU; no crea un límite adicional para guardar o transferir artefactos ya autorizados."
     }
   },
   "gates": {
     "no_paid_gpu": true,
-    "no_production_training_without_owner_approval": true,
+    "no_production_training_without_owner_approval": false,
     "no_deploy": true,
     "no_weight_publication": true,
     "training_execution_blocked": true
   },
   "execution_authorization": {
-    "authorized": false,
-    "authorization_reference": null,
-    "status": "BLOCKED_PENDING_EXPLICIT_TRAINING_EXECUTION_APPROVAL"
+    "authorized": true,
+    "authorization_reference": "OWNER_AUTHORIZATION_10000_STEPS_GPUAI_MAX_USD25",
+    "status": "AUTHORIZED_BUT_BLOCKED_PENDING_TECHNICAL_AND_BUDGET_PREFLIGHT",
+    "scope": "10,000 training steps; GPU.ai only; total GPU spend <= USD 25"
   }
 }
