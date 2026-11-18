@@ -53,7 +53,7 @@ El porcentaje de implementación, cobertura de pruebas, validación externa y pr
 ## Restricciones vigentes
 
 - GPU.ai exclusivamente para el primer entrenamiento.
-- Presupuesto máximo GPU: 25 USD.
+- Gasto GPU: autorizado hasta agotar los fondos realmente disponibles; no existe un límite acumulado fijo. Verificar saldo y cargos en vivo antes de provisionar.
 - No incorporar rutas heredadas ni proveedores alternativos.
 - No iniciar entrenamiento, evaluación o publicación sin autorización independiente.
 - Hugging Face canónico debe permanecer privado.
