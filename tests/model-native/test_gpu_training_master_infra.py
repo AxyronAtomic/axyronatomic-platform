@@ -260,6 +260,7 @@ class LaunchProfileTest(unittest.TestCase):
             manifest_path="/workspace/input/manifest.json",
             tokenizer_path="/workspace/tokenizer/tokenizer.json",
             output_dir="/workspace/persistent/first-real-run",
+            confirm_training_window="2026-11-18",
         )
         with self.assertRaisesRegex(ValueError, "requires_persistent_input_tokenizer_and_authorization_mounts"):
             build_docker_command("axyron-native:latest", train_command)
