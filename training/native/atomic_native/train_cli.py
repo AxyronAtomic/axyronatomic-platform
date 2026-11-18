@@ -207,6 +207,8 @@ def main(argv=None):
     if profile.name == "30B":
         if not args.confirm_training_window:
             raise SystemExit("30b_training_window_confirmation_required")
+        if args.fsdp_mixed_precision is not None or args.fsdp_sharding_strategy is not None:
+            raise SystemExit("30b_fsdp_policy_must_use_approved_bf16_full_shard_defaults")
         required_plan = {
             "steps": 10_000,
             "batch_size": 1,
