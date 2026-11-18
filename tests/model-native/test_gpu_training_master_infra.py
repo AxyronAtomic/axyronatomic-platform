@@ -150,7 +150,7 @@ class ScalingPresetTest(unittest.TestCase):
             config = PRESETS[name].config
             self.assertEqual(config.position_encoding, "rope")
             self.assertEqual(config.rope_scaling_type, "dynamic")
-            self.assertEqual(config.effective_max_context_length, 125_000)
+            self.assertEqual(config.effective_max_context_length, 128_000)
 
     def test_parameter_formula_matches_real_model_for_smoke_preset(self):
         preset = get_preset("smoke_test")
@@ -419,8 +419,8 @@ class DataPipelineTest(unittest.TestCase):
 
 
 class LongContextTest(unittest.TestCase):
-    def test_progressive_lengths_reach_125k(self):
-        self.assertEqual(progressive_lengths(), [8192, 16384, 32768, 65536, 125000])
+    def test_progressive_lengths_reach_128k(self):
+        self.assertEqual(progressive_lengths(), [8192, 16384, 32768, 65536, 128000])
 
     def test_kv_cache_matches_full_forward(self):
         model = _tiny_model(max_context=256)
