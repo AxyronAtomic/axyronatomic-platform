@@ -21,7 +21,7 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise ImportError("PyTorch is required: install training/native/requirements-optional.txt") from exc
 
-from .torch_model import AtomicTorchDecoder
+from .torch_model import AtomicTorchDecoder, initialize_fsdp_meta_module
 from .config import AtomicModelConfig, sha256_text, stable_json
 from .corpus import load_manifest, verify_manifest
 from .dataset import assert_no_contamination
@@ -1783,7 +1783,26 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         )
     elif enforce_memory_check and torch.device(device).type != "cuda":
         memory_check = {"class":"estimated_memory_fit","sufficient":None,"reason":"cuda_memory_not_measurable_on_non_cuda_device","estimate": estimate.to_dict(), "attention_backend": backend_selection, "is_measured": False}
-    base_model = AtomicTorchDecoder(config, attention_backend=backend_selection.get("selected")).to(device)
+    fsdp_param_init_fn = None
+    use_fsdp_meta_init = (
+        dconfig.strategy == "fsdp"
+        and distributed_state.is_distributed
+        and torch.device(device).type == "cuda"
+    )
+    if use_fsdp_meta_init:
+        # Keep the full 30B parameter set on meta; FSDP materializes one
+        # auto-wrapped module at a time directly on its owning GPU before sharding.
+        with torch.device("meta"):
+            base_model = AtomicTorchDecoder(
+                config, attention_backend=backend_selection.get("selected")
+            )
+        fsdp_param_init_fn = lambda module: initialize_fsdp_meta_module(
+            module, device=device, init_std=config.init_std,
+        )
+    else:
+        base_model = AtomicTorchDecoder(
+            config, attention_backend=backend_selection.get("selected")
+        ).to(device)
     base_model.gradient_checkpointing = bool(grad_checkpointing)
     try:
         base_model.gradient_checkpointing_every_n_layers = max(1, int(grad_checkpoint_every_n_layers))
@@ -1846,7 +1865,8 @@ def _train_native_impl(config, tokenizer, train_texts, validation_texts, *, outp
         }
         model = stage_model
     else:
-        model = wrap_model(base_model, distributed_state, dconfig, device=device)
+        model = wrap_model(base_model, distributed_state, dconfig, device=device,
+                             precision=precision, param_init_fn=fsdp_param_init_fn)
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.1)
     data_generator = torch.Generator()
     data_generator.manual_seed(config.seed + data_rank * 1_000_003)
