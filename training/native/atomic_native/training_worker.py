@@ -263,6 +263,8 @@ def _validate_child_command(command: list[str], worker_args) -> object:
         "strategy": "fsdp" if is_30b else None,
         "backend": "nccl" if is_30b else None,
         "checkpoint_backend": "dcp" if is_30b else "legacy",
+        "fsdp_mixed_precision": None,
+        "fsdp_sharding_strategy": None,
         "persistent_backend": None,
         "persistent_local_dir": None,
         "persistent_s3_uri": None,
