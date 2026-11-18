@@ -6,7 +6,7 @@
 
 | Servicio | Uso previsto | Estado de coste |
 |---|---|---|
-| GPU.ai | Único proveedor GPU para el primer entrenamiento | Presupuesto máximo autorizado: **25 USD total**. Tarifa, GPU, almacenamiento y cargos adicionales deben verificarse en la cuenta antes de cualquier ejecución |
+| GPU.ai | Único proveedor GPU para el primer entrenamiento | No existe un tope acumulado fijo. Gasto autorizado hasta los fondos realmente disponibles; tarifa, GPU, unidad mínima, almacenamiento, egreso e impuestos deben verificarse en vivo antes de asignar recursos |
 | GitHub | Código y documentación del proyecto | Plan/costes según cuenta; no asumir gratuidad |
 | Hugging Face | Repositorio privado de artefactos del modelo | Verificar condiciones del plan, almacenamiento y permisos |
 | PostgreSQL gestionado | Persistencia comercial/operativa | Proveedor y tarifa pendientes de decisión/verificación |
@@ -17,11 +17,11 @@
 ## Control de gasto GPU
 
 - GPU.ai es exclusivo para el primer entrenamiento.
-- El límite total autorizado es 25 USD.
+- No existe un límite acumulado fijo de gasto GPU. El gasto autorizado puede continuar hasta agotar los fondos realmente disponibles.
 - No crear instancias, depositar saldo, reservar recursos ni iniciar cargos sin autorización expresa de ejecución.
 - Incluir cómputo, almacenamiento, snapshots, transferencia, impuestos y cualquier cargo adicional en la estimación.
-- Si el coste completo supera 25 USD, detenerse y solicitar una decisión; no ampliar el límite ni cambiar de proveedor.
-- La autorización del techo presupuestario no sustituye la autorización independiente de entrenamiento.
+- Antes de cada asignación, comprobar que el saldo disponible cubre el coste estimado y los cargos asociados. No gastar fondos no disponibles ni cambiar de proveedor.
+- La autorización de gasto no sustituye las autorizaciones independientes de entrenamiento, evaluación formal y publicación.
 
 ## Principios
 
