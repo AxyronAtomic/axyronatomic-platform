@@ -9,7 +9,6 @@ The GPU Bridge is a governed boundary between the platform/AEE and externally pr
 ## Current invariants
 
 - Provider allowlist for the first native-model training contains GPU.ai only.
-- No Colab, T4 or OnlineGPU route for the native-model training path.
 - Preserve generic provider adapters used by unrelated platform workloads.
 - No provider credentials or secrets in Git, logs or notebook output.
 - No instance, deposit, volume or GPU spend without the applicable explicit authorization.
@@ -18,4 +17,4 @@ The GPU Bridge is a governed boundary between the platform/AEE and externally pr
 - Worker identities cannot grant themselves permissions or bypass owner approval.
 - Checkpoints require persistent storage, hashes, lineage and verified recovery.
 
-Historical Phase 5/Colab references are retained only where needed to understand prior implementation history; they do not define the current native-model provider. See root GPU_PROVIDERS.md, docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md and docs/PRODUCTION_GATES.md for current policy.
+See root GPU_PROVIDERS.md, docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md and docs/PRODUCTION_GATES.md for current policy.
