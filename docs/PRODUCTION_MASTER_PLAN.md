@@ -1,6 +1,6 @@
 # PRODUCTION MASTER PLAN — AXYRON ATOMIC
 
-**Documento central del proyecto integral · Rama oficial: master · Revisión: 2026-11-14**
+**Documento central del proyecto integral · Revisión de separación: 2026-11-20**
 
 ## Propósito
 
@@ -10,7 +10,8 @@ Preparación no significa ejecución; implementación local no significa servici
 
 ## Decisiones vinculantes
 
-- Repositorio: AxyronAtomic/axyronatomic-platform, rama master.
+- Repositorio de plataforma: AxyronAtomic/axyronatomic-platform (main/master).
+- Repositorio privado del modelo nativo: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE (main). Mantenerlo privado; no duplicar aquí el runtime, corpus, tokenizer, entrenamiento ni documentación específica.
 - Modelo: AXYRONATOMIC-v1.0-APEX-AEE, entrenado desde cero e inicialización aleatoria.
 - Objetivo arquitectónico a largo plazo: MoE 250B, 64–128 expertos, 4–8 activos, contexto 125K. Son objetivos, no resultados demostrados.
 - AEE: diez motores especializados existentes más una capa objetivo de treinta trabajadores autónomos.
@@ -21,10 +22,11 @@ Preparación no significa ejecución; implementación local no significa servici
 - No publicar artefactos sin autorización expresa.
 - Tres aprobaciones separadas: entrenamiento, evaluación y publicación.
 - El usuario realiza las pruebas manuales del VPS; evitar pedir nuevas rondas hasta acumular aproximadamente 5–10% de avance nuevo, salvo bloqueo imprescindible.
+- Las seis fuentes aprobadas del pipeline del modelo son CISA KEV, OpenAI GSM8K, Python Docs Examples, Rust Book Official, Go Official Docs Examples y MITRE ATT&CK STIX Data; sus detalles y restricciones se mantienen en el repositorio privado del modelo.
 
 ## Líneas de producto que componen el proyecto completo
 
-1. Modelo fundacional: arquitectura, tokenizer, corpus, trainer, checkpoints, entrenamiento, evaluación, inferencia y versionado.
+1. Modelo fundacional: arquitectura, tokenizer, corpus, trainer, checkpoints, entrenamiento, evaluación, inferencia y versionado; responsabilidad del repositorio privado del modelo.
 2. AEE: diez motores, coordinación, persistencia, memoria versionada, gobernanza, recuperación y treinta trabajadores.
 3. Aplicación SaaS: web, registro, autenticación, chat, historial, cuenta, pricing, créditos y administración.
 4. Backend/API: contratos, servicios, jobs, RBAC, pagos, inferencia, cuotas y observabilidad.
@@ -60,7 +62,7 @@ Completar seguridad, pagos, inferencia privada, operaciones, soporte, backups, r
 
 ## Método de progreso global
 
-El indicador principal es AVANCE GLOBAL DE TODO AXYRON ATOMIC. El cálculo debe abarcar todos los dominios anteriores, no únicamente AEE y modelo.
+El indicador de este repositorio debe describir la plataforma y distinguir el avance del modelo, que se lleva en el repositorio privado separado. El tablero por fase/dominio está en `docs/PROJECT_PROGRESS.md`. El cálculo debe abarcar todos los dominios anteriores, no únicamente AEE y modelo.
 
 - Definir tareas atómicas y pesos por alcance/criticidad antes de calcular.
 - Cada tarea necesita criterio de aceptación y referencia de evidencia.
