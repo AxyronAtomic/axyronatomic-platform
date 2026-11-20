@@ -1,4 +1,6 @@
-# FASE 9 — Cloud portability: implementation and validation tracker
+# FASE 9 — Cloud portability: historical implementation and validation record
+
+> **Corte histórico 2026-11-10.** Branch, baseline, CI IDs, percentages and dependency comparisons below are not current. Current estimated platform progress is 60% as recorded in `docs/PROJECT_PROGRESS.md`; fresh CI/staging/provider validation remains outstanding.
 
 **Branch:** `phase/09-cloud-portability`  
 **Baseline:** `master` at `d28e3bb188f585d468709d51e50c12595029a250`  
@@ -25,7 +27,7 @@ Percentages are evidence-based completion estimates, not production-readiness cl
 | 11. Multi-provider documentation | 100% | Provider matrix and service boundaries documented |
 | 12. VPS migration plan | 100% | Ordered migration, rehearsal, rollback and decommission gates documented |
 
-**Weighted phase progress: 66%.** This is an implementation/documentation estimate. It is not a test-pass or production-readiness score.
+**Historical weighted phase progress: 66% (2026-11-10).** Superseded for current reporting; not a current test-pass or production-readiness score.
 
 ## Implemented
 
