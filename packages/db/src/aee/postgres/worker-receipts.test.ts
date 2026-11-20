@@ -1,0 +1,224 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { AeeWorkerDefinition } from "@axyron/aee-contracts";
+import { createPostgresAeeOutbox } from "./outbox.ts";
+import { createPostgresAeeWorkerReceipts } from "./worker-receipts.ts";
+import { createPostgresAeeWorkerQueue } from "./worker-queue.ts";
+import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "../../migrate-postgres.ts";
+
+const url = process.env.TEST_DATABASE_URL || process.env.AXYRON_TEST_DATABASE_URL || "";
+const enabled = !!url && /^postgres(ql)?:\/\//i.test(url);
+if (process.env.CI === "true" && !enabled) throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+
+const worker: AeeWorkerDefinition = {
+  id: "worker-receipt-test", name: "Receipt test", team: "security",
+  specialty: "idempotency", capabilities: ["aee:read", "aee:security_audit"],
+  risk: "read_only", prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+const now = new Date("2032-01-01T00:00:00.000Z");
+
+test("worker receipt payload canonicalization rejects accessors and unsafe JSON before database access", async () => {
+  let getterInvoked = false;
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const accessorPayload = { value: "safe" };
+  Object.defineProperty(accessorPayload, "value", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: accessorPayload, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(getterInvoked, false);
+  assert.equal(connected, false);
+
+  const sparse = new Array(2);
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: { sparse }, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(connected, false);
+
+  const cyclic: Record<string, unknown> = {};
+  cyclic.self = cyclic;
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: cyclic, owner: "consumer-1", now,
+  }), /invalid_worker_receipt_payload/);
+  assert.equal(connected, false);
+});
+
+test("worker receipt completion rejects executable result properties before database access", async () => {
+  let getterInvoked = false;
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const lease = {
+    eventId: "event-1", workerId: "worker-1", owner: "consumer-1",
+    expiresAt: now, fencingToken: 1,
+  };
+  const accessorResult = Object.defineProperty({}, "value", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(receipts.complete(lease, accessorResult), /invalid_worker_receipt_result/);
+  assert.equal(getterInvoked, false);
+  assert.equal(connected, false);
+
+  let toJsonInvoked = false;
+  const toJsonResult = {
+    toJSON() { toJsonInvoked = true; return { accepted: true }; },
+  };
+  await assert.rejects(receipts.complete(lease, toJsonResult), /invalid_worker_receipt_result/);
+  assert.equal(toJsonInvoked, false);
+  assert.equal(connected, false);
+});
+
+test("worker receipt complete and release reject malformed leases before database access", async () => {
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  await assert.rejects(receipts.complete(null as never), /invalid_worker_receipt_lease/);
+  await assert.rejects(receipts.release({
+    eventId: "event-1", workerId: "worker-1", owner: "x".repeat(201),
+    expiresAt: now, fencingToken: 1,
+  }), /invalid_worker_receipt_lease/);
+  assert.equal(connected, false);
+});
+
+test("worker receipt claim rejects malformed identities and out-of-range leases before database access", async () => {
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const base = {
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: { ok: true }, owner: "consumer-1", now,
+  };
+  for (const input of [
+    { ...base, eventId: null as never },
+    { ...base, workerId: 7 as never },
+    { ...base, owner: "x".repeat(201) },
+  ]) {
+    await assert.rejects(receipts.claim(input), /invalid_worker_receipt_claim/);
+  }
+  await assert.rejects(
+    receipts.claim({ ...base, now: new Date(8_640_000_000_000_000), leaseMs: 1_000 }),
+    /invalid_worker_receipt_claim/,
+  );
+  await assert.rejects(
+    receipts.claim({ ...base, leaseMs: 86_400_001 }),
+    /invalid_worker_receipt_claim/,
+  );
+  assert.equal(connected, false);
+});
+
+test("worker receipt team compatibility migration is loaded exactly once", () => {
+  const ids = loadCorePgMigrations().map(x => x.id);
+  assert.equal(ids.filter(x => x === "0018_aee_worker_receipt_team_compatibility").length, 1);
+  const migration = loadCorePgMigrations().find(x => x.id === "0018_aee_worker_receipt_team_compatibility");
+  assert.ok(migration?.sql.includes("'cybersecurity'"));
+  assert.ok(migration?.sql.includes("'core_governance'"));
+});
+
+test("worker receipt migration is loaded exactly once", () => {
+  const ids = loadCorePgMigrations().map(x => x.id);
+  assert.equal(ids.filter(x => x === "0017_aee_worker_event_receipts").length, 1);
+});
+
+test("worker receipts fence claims, reject conflicts and suppress completed redelivery",
+  { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+    const pool = await createIsolatedPgPool(url);
+    try {
+      await migratePostgresPool(pool, loadCorePgMigrations());
+      const queue = createPostgresAeeWorkerQueue(pool);
+      const outbox = createPostgresAeeOutbox(pool);
+      const receipts = createPostgresAeeWorkerReceipts(pool);
+      await queue.registerWorker(worker, "registered", now);
+      await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+      const eventId = randomUUID();
+      const payload = { taskId: "task-1", value: 42 };
+      await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+
+      await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "forged.topic", payload, owner: "consumer-x", now }), /event_mismatch/);
+      const first = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-a", now, leaseMs: 1_000 });
+      assert.equal(first.status, "claimed");
+      if (first.status !== "claimed") throw new Error("expected_receipt_claim");
+      const busy = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 100), leaseMs: 1_000 });
+      assert.equal(busy.status, "busy");
+      await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload: { taskId: "tampered" }, owner: "consumer-b", now }), /payload_conflict|event_mismatch/);
+
+      assert.equal(await receipts.reapExpired(new Date(now.getTime() + 1_001)), 1);
+      const reclaimed = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 1_001), leaseMs: 1_000 });
+      assert.equal(reclaimed.status, "claimed");
+      if (reclaimed.status !== "claimed") throw new Error("expected_reclaimed_receipt");
+      assert.ok(reclaimed.lease.fencingToken > first.lease.fencingToken);
+      await assert.rejects(receipts.complete(first.lease, {}, new Date(now.getTime() + 1_002)), /stale_or_invalid/);
+      await receipts.complete(reclaimed.lease, { accepted: true }, new Date(now.getTime() + 1_002));
+      const duplicate = await receipts.claim({ eventId, workerId: worker.id, team: "security",
+        topic: "task.completed", payload, owner: "consumer-c", now: new Date(now.getTime() + 1_003) });
+      assert.deepEqual(duplicate, { status: "completed" });
+    } finally {
+      await pool.end();
+    }
+  });
+
+test("worker receipt completion and outbox acknowledgement commit atomically", {
+  skip: !enabled && "isolated PostgreSQL is not configured",
+}, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const outbox = createPostgresAeeOutbox(pool);
+    const receipts = createPostgresAeeWorkerReceipts(pool);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+    const eventId = randomUUID();
+    const payload = { taskId: "atomic-finalize", accepted: true };
+    await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+    const [outboxClaim] = await outbox.claim("dispatcher-atomic", now, 5_000);
+    assert.ok(outboxClaim);
+    const receiptClaim = await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-atomic", now, leaseMs: 5_000,
+    });
+    assert.equal(receiptClaim.status, "claimed");
+    if (receiptClaim.status !== "claimed") throw new Error("expected_atomic_receipt_claim");
+
+    await assert.rejects(
+      receipts.completeAndAcknowledge(
+        receiptClaim.lease,
+        { ...outboxClaim.lease, fencingToken: outboxClaim.lease.fencingToken + 1 },
+        { accepted: true },
+        new Date(now.getTime() + 1),
+      ),
+      /stale_or_invalid_outbox_lease/,
+    );
+    assert.equal((await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-retry", now: new Date(now.getTime() + 2),
+    })).status, "busy");
+    assert.equal((await outbox.list("leased")).some(event => event.id === eventId), true);
+
+    await receipts.completeAndAcknowledge(
+      receiptClaim.lease, outboxClaim.lease, { accepted: true }, new Date(now.getTime() + 3),
+    );
+    assert.equal((await outbox.list("delivered")).some(event => event.id === eventId), true);
+    assert.deepEqual(await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-duplicate", now: new Date(now.getTime() + 4),
+    }), { status: "completed" });
+  } finally {
+    await pool.end();
+  }
+});

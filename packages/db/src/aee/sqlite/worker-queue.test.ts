@@ -1,0 +1,323 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { migrateSchema } from "../../migrator.ts";
+import { createSqliteAeeWorkerQueue } from "./worker-queue.ts";
+import type { AeeWorkerDefinition, AeeWorkerTask } from "@axyron/aee-contracts";
+
+const worker: AeeWorkerDefinition = {
+  id: "worker-test-security", name: "Security test worker", team: "security",
+  specialty: "test", capabilities: ["aee:read", "aee:security_audit"],
+  risk: "read_only",
+  prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+};
+const now = new Date("2030-01-01T00:00:00.000Z");
+function task(id: string): AeeWorkerTask {
+  return {
+    id, type: "security_scan", requiredCapabilities: ["aee:security_audit"],
+    risk: "read_only", payload: { target: "fixture" }, createdAt: now,
+    deadlineAt: new Date(now.getTime() + 60_000),
+  };
+}
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aee-worker-queue-"));
+  const filename = path.join(dir, "aee.sqlite");
+  const db = new Database(filename);
+  migrateSchema(db);
+  const queue = createSqliteAeeWorkerQueue(db);
+  queue.registerWorker(worker, "registered", now);
+  queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+  return {
+    db, queue, filename,
+    close() { db.close(); fs.rmSync(dir, { recursive: true, force: true }); },
+  };
+}
+
+test("durable queue persists tasks and worker state across database reopen", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("persisted-task"));
+    f.db.close();
+    const reopened = new Database(f.filename);
+    try {
+      const queue = createSqliteAeeWorkerQueue(reopened);
+      assert.equal(queue.getTask("persisted-task")?.status, "queued");
+      assert.equal((reopened.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as {status:string}).status, "enabled");
+    } finally { reopened.close(); }
+  } finally { try { f.close(); } catch { /* already closed */ } }
+});
+
+test("claims are atomic, fenced and stale claims cannot complete", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("claim-task"));
+    const first = f.queue.claim(worker.id, now, 100)!;
+    assert.ok(first);
+    assert.equal(f.queue.claim(worker.id, now, 100), null);
+    const expiredAt = new Date(now.getTime() + 101);
+    assert.equal(f.queue.reapExpired(expiredAt), 1);
+    const second = f.queue.claim(worker.id, expiredAt, 100)!;
+    assert.ok(second.fencingToken > first.fencingToken);
+    assert.throws(() => f.queue.complete("claim-task", first, { ok: true }, expiredAt), /stale_or_invalid_worker_lease/);
+    f.queue.complete("claim-task", second, { ok: true }, new Date(expiredAt.getTime() + 1));
+    assert.equal(f.queue.getTask("claim-task")?.status, "completed");
+  } finally { f.close(); }
+});
+
+test("disabled workers cannot claim and failed work is retried then dead-lettered", () => {
+  const f = fixture();
+  try {
+    f.queue.setWorkerStatus(worker.id, "suspended", now);
+    f.queue.enqueue(task("retry-task"), 2);
+    assert.equal(f.queue.claim(worker.id, now, 100), null);
+    f.queue.setWorkerStatus(worker.id, "enabled", now);
+    const first = f.queue.claim(worker.id, now, 100)!;
+    f.queue.fail("retry-task", first, "temporary failure", new Date(now.getTime() + 1));
+    assert.equal(f.queue.getTask("retry-task")?.status, "queued");
+    const second = f.queue.claim(worker.id, new Date(now.getTime() + 2), 100)!;
+    f.queue.fail("retry-task", second, "permanent failure", new Date(now.getTime() + 3));
+    assert.equal(f.queue.getTask("retry-task")?.status, "dead_letter");
+  } finally { f.close(); }
+});
+
+
+test("SQLite task enqueue replays only the exact immutable task and retry budget", () => {
+  const f = fixture();
+  try {
+    const original = task("enqueue-idempotency-task");
+    const first = f.queue.enqueue(original, 3);
+    const replay = f.queue.enqueue(original, 3);
+    assert.equal(first.task.id, replay.task.id);
+    assert.equal(replay.status, "queued");
+    assert.throws(
+      () => f.queue.enqueue({ ...original, payload: { target: "different-target" } }, 3),
+      /worker_task_idempotency_conflict/,
+    );
+    assert.throws(
+      () => f.queue.enqueue(original, 4),
+      /worker_task_idempotency_conflict/,
+    );
+    assert.equal(f.queue.listTasks().length, 1);
+  } finally { f.close(); }
+});
+
+
+test("SQLite worker lifecycle uses compare-and-set transitions and blocks direct enablement", () => {
+  const f = fixture();
+  try {
+    assert.throws(
+      () => f.queue.registerWorker({ ...worker, id: "direct-enabled" }, "enabled", now),
+      /worker_registration_must_start_registered/,
+    );
+    f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now),
+      /worker_status_conflict/,
+    );
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+      /worker_status_conflict/,
+    );
+    f.queue.transitionWorkerStatus(worker.id, "suspended", "enabled", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "enabled", "retired", now),
+      /invalid_worker_status_transition/,
+    );
+  } finally { f.close(); }
+});
+
+test("SQLite worker retirement refuses active leases", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("active-lease-retirement"));
+    const assignment = f.queue.claim(worker.id, now, 30_000)!;
+    f.queue.transitionWorkerStatus(worker.id, "enabled", "suspended", now);
+    assert.throws(
+      () => f.queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+      /worker_has_active_leases/,
+    );
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+    // Lease remains intact; retirement did not invalidate active work.
+    assert.equal(f.queue.getTask(assignment.taskId)?.status, "leased");
+  } finally { f.close(); }
+});
+
+
+test("legacy SQLite setWorkerStatus cannot bypass the guarded lifecycle graph", () => {
+  const f = fixture();
+  try {
+    f.queue.setWorkerStatus(worker.id, "suspended", now);
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+    assert.throws(
+      () => f.queue.setWorkerStatus(worker.id, "registered", now),
+      /invalid_worker_status_transition/,
+    );
+    assert.equal(
+      (f.db.prepare("SELECT status FROM aee_workers WHERE id=?").get(worker.id) as { status: string }).status,
+      "suspended",
+    );
+  } finally { f.close(); }
+});
+
+
+test("SQLite catalog re-registration cannot overwrite an enabled worker definition", () => {
+  const f = fixture();
+  try {
+    f.queue.registerWorker({ ...worker, name: "attempted replacement" }, "registered", now);
+    const row = f.db.prepare("SELECT status,definition_json FROM aee_workers WHERE id=?").get(worker.id) as {
+      status: string; definition_json: string;
+    };
+    assert.equal(row.status, "enabled");
+    assert.equal(JSON.parse(row.definition_json).name, worker.name);
+  } finally { f.close(); }
+});
+
+test("SQLite persistence boundary rejects self-approving worker definitions", () => {
+  const f = fixture();
+  try {
+    assert.throws(
+      () => f.queue.registerWorker({
+        ...worker,
+        id: "self-approving-worker",
+        capabilities: [...worker.capabilities, "aee:governance:approve"],
+      } as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(
+      f.db.prepare("SELECT 1 FROM aee_workers WHERE id=?").get("self-approving-worker"),
+      undefined,
+    );
+  } finally { f.close(); }
+});
+
+test("SQLite persistence boundary rejects accessor-backed worker definitions without invoking them", () => {
+  const f = fixture();
+  try {
+    let invoked = false;
+    const hostile = Object.defineProperties({}, {
+      id: { enumerable: true, get() { invoked = true; return "hostile-worker"; } },
+      name: { enumerable: true, value: "Hostile worker" },
+      team: { enumerable: true, value: "security" },
+      specialty: { enumerable: true, value: "test" },
+      capabilities: { enumerable: true, value: ["aee:read"] },
+      risk: { enumerable: true, value: "read_only" },
+      prohibited: { enumerable: true, value: [...worker.prohibited] },
+    });
+    assert.throws(
+      () => f.queue.registerWorker(hostile as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(invoked, false);
+  } finally { f.close(); }
+});
+
+test("expired queued SQLite tasks are dead-lettered instead of remaining permanently queued", () => {
+  const f = fixture();
+  try {
+    const expired = {
+      ...task("expired-queued-task"),
+      deadlineAt: new Date(now.getTime() + 10),
+    };
+    f.queue.enqueue(expired);
+    assert.equal(f.queue.reapExpired(new Date(now.getTime() + 10)), 1);
+    const record = f.queue.getTask(expired.id);
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "task_deadline_expired");
+    assert.equal(record?.assignment, null);
+  } finally { f.close(); }
+});
+
+test("SQLite failed tasks past their deadline are dead-lettered immediately", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("expired-after-handler-failure"), 3);
+    const assignment = f.queue.claim(worker.id, now, 30_000)!;
+    assert.ok(assignment);
+    f.queue.fail("expired-after-handler-failure", assignment, "handler_timeout",
+      new Date(now.getTime() + 60_001));
+    const record = f.queue.getTask("expired-after-handler-failure");
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "handler_timeout");
+  } finally { f.close(); }
+});
+
+
+test("SQLite queue rejects hostile lease shapes without leaking TypeErrors", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("hostile-lease-task"));
+    const assignment = f.queue.claim(worker.id, now, 10_000)!;
+    for (const malformed of [
+      null,
+      { ...assignment, leaseExpiresAt: undefined },
+      { ...assignment, fencingToken: Number.MAX_SAFE_INTEGER + 1 },
+      { ...assignment, workerId: "" },
+    ]) {
+      assert.throws(
+        () => f.queue.complete("hostile-lease-task", malformed as never, { ok: true }, now),
+        /stale_or_invalid_worker_lease/,
+      );
+    }
+    assert.equal(f.queue.getTask("hostile-lease-task")?.status, "leased");
+  } finally { f.close(); }
+});
+
+test("SQLite queue date validation ignores overridden Date methods", () => {
+  const f = fixture();
+  try {
+    const hostileNow = new Date(now);
+    Object.defineProperty(hostileNow, "getTime", {
+      value: () => { throw new Error("untrusted method executed"); },
+    });
+    assert.throws(() => f.queue.claim(worker.id, hostileNow, 1_000), /invalid_now/);
+    f.queue.enqueue(task("hostile-date-lease-task"));
+    const assignment = f.queue.claim(worker.id, now, 1_000)!;
+    const hostileCompletionTime = new Date(now.getTime() + 1);
+    Object.defineProperty(hostileCompletionTime, "getTime", {
+      value: () => { throw new Error("untrusted method executed"); },
+    });
+    assert.throws(
+      () => f.queue.complete("hostile-date-lease-task", assignment, { ok: true }, hostileCompletionTime),
+      /invalid_now/,
+    );
+    assert.equal(f.queue.getTask("hostile-date-lease-task")?.status, "leased");
+  } finally { f.close(); }
+});
+
+test("SQLite queue rejects lease timestamp overflow before claiming work", () => {
+  const f = fixture();
+  try {
+    const nearLimit = new Date(8_640_000_000_000_000);
+    f.queue.enqueue({
+      ...task("lease-overflow-task"),
+      createdAt: new Date(8_639_999_999_000_000),
+      deadlineAt: new Date(8_640_000_000_000_000),
+    });
+    assert.throws(() => f.queue.claim(worker.id, nearLimit, 2_000_000), /invalid_lease_ms/);
+    assert.equal(f.queue.getTask("lease-overflow-task")?.status, "queued");
+  } finally { f.close(); }
+});
+
+
+test("SQLite persistence boundary rejects coercible non-string risk without invoking it", () => {
+  const f = fixture();
+  try {
+    let invoked = false;
+    const hostileRisk = { toString() { invoked = true; return "read_only"; } };
+    assert.throws(
+      () => f.queue.registerWorker({ ...worker, id: "hostile-risk-worker", risk: hostileRisk } as never, "registered", now),
+      /invalid_worker_definition/,
+    );
+    assert.equal(invoked, false);
+    assert.equal(f.db.prepare("SELECT 1 FROM aee_workers WHERE id=?").get("hostile-risk-worker"), undefined);
+  } finally { f.close(); }
+});
