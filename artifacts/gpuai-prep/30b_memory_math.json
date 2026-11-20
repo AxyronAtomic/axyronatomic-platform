@@ -1,8 +1,0 @@
-{
-  "params": 29998454784,
-  "weights_bf16_GiB": 55.8764762878418,
-  "grads_bf16_GiB": 55.8764762878418,
-  "optim_fp32_master_m_v_GiB": 335.2588577270508,
-  "static_total_GiB": 447.0118103027344,
-  "config_hash": "30663ddb9db093fad8f8413cb7ad63e84019e8dd0a509b7bc780d32c8cd56c86"
-}
