@@ -24,7 +24,7 @@ This file is retained at its historical path for compatibility with existing lin
 - Do not use Colab, T4 or OnlineGPU for the native-model training path.
 - Preserve generic provider adapters needed by unrelated platform workloads.
 - Do not use AXYRON ATOMIC 2, Qwen/LoRA or external weights as the foundation model.
-- Keep Hugging Face destination AxyronAtomic/Axyronatomic-v1.0-APEX-AEE private.
+- Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
 - Training, evaluation and publication each require separate authorization.
 - No production status without service-level evidence and all applicable gates.
 
