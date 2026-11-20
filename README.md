@@ -35,7 +35,7 @@ El progreso principal debe medirse sobre todo el proyecto, no solo sobre el AEE 
 - Primer entrenamiento: GPU.ai es el único proveedor autorizado. No existe un límite acumulado fijo de gasto GPU: el gasto autorizado puede llegar hasta agotar los fondos realmente disponibles. Verificar saldo y cargos completos en vivo antes de asignar recursos. La autorización de gasto no sustituye las aprobaciones independientes de entrenamiento, evaluación y publicación.
 - No incorporar proveedores, runtimes ni perfiles de hardware alternativos.
 - Preparación técnica puede continuar, pero entrenamiento, evaluación y publicación requieren autorizaciones independientes.
-- Los únicos datos aprobados para la preparación indicada en el documento maestro son los snapshots de CISA y GSM8K. No inferir que toda fuente está aprobada para entrenamiento comercial hasta verificar sus derechos y autorizaciones.
+- Las seis fuentes aprobadas para el pipeline de datos del modelo son: CISA KEV, OpenAI GSM8K, Python Docs Examples, Rust Book Official, Go Official Docs Examples y MITRE ATT&CK STIX Data. Respetar el alcance, licencia, snapshot y restricciones de cada fuente; el registro detallado vive en el repositorio privado del modelo.
 - Hugging Face canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE; privado. No publicar pesos ni checkpoints sin autorización expresa.
 - El usuario realiza manualmente las pruebas en su VPS. No pedir nuevas rondas de pruebas hasta que el proyecto haya avanzado aproximadamente 5–10%, salvo bloqueo imprescindible.
 - No almacenar secretos en Git, logs, artefactos públicos ni memoria compartida de trabajadores.
@@ -52,7 +52,7 @@ El progreso principal debe medirse sobre todo el proyecto, no solo sobre el AEE 
 
 No declarar producción, integración real, entrenamiento, evaluación, publicación ni porcentajes sin evidencia verificable. Los tests locales, mocks y prototipos no equivalen a validación en servicios reales.
 
-El informe de progreso debe mostrar primero AVANCE GLOBAL DE TODO AXYRON ATOMIC, con desglose de todos los dominios y evidencias. Si no hay una base de tareas y evidencias suficiente para calcular un porcentaje fiable, indicar “pendiente de consolidar”; nunca inventarlo.
+El informe de progreso de este repositorio debe mostrar el desglose por fase/dominio y separar explícitamente el trabajo del modelo que vive en el repositorio privado. El estado vigente está en [docs/PROJECT_PROGRESS.md](./docs/PROJECT_PROGRESS.md). Si no hay una base de tareas y evidencias suficiente para calcular un porcentaje fiable, indicar “pendiente de consolidar”; nunca inventarlo.
 
 ## Documentación central
 
@@ -67,9 +67,9 @@ El informe de progreso debe mostrar primero AVANCE GLOBAL DE TODO AXYRON ATOMIC,
 - [Base de datos](./DATABASE.md)
 - [API](./API.md)
 - [Proveedor GPU exclusivo](./GPU_PROVIDERS.md)
-- [Runbook GPU.ai](./docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md)
-- [Arquitectura AEE de 30 trabajadores](./docs/model-native/AXYRON_AEE_30_WORKERS_ARCHITECTURE_PLAN.md)
-- [Progreso técnico AEE (registro histórico)](./docs/model-native/AXYRON_AEE_PROGRESS_2026-11-10.md)
+- [GPU Bridge compartido](./docs/GPU_BRIDGE.md)
+- [Progreso de la plataforma por fase/dominio](./docs/PROJECT_PROGRESS.md)
+- Modelo, entrenamiento y documentación específica: repositorio privado [AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE](https://github.com/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE).
 - [Índice de documentación histórica obsoleta](./docs/LEGACY_DOCUMENTS_INDEX.md)
 
 ## Regla de cierre
