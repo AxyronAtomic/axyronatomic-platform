@@ -3,11 +3,11 @@
 ## External/authorized actions (not performed)
 1. **QvaPay production contract/signature:** confirm merchant invoice webhook exact fields, signature header/algorithm, status taxonomy, and test with a provider-authorized non-production flow. Set `QVPAY_APP_ID`, `QVPAY_APP_SECRET`, `QVPAY_WEBHOOK_SECRET` (or confirmed value), `QVPAY_WEBHOOK_CALLBACK_URL`, and rotate any previously exposed credentials.
 2. **Pricing policy:** confirm `CREDITS_UNIT_CENTS`/currency policy before enabling real billing; server currently defaults to 100 cents per credit.
-3. **Email verification delivery:** configure a real provider; production startup now fails closed unless `EMAIL_PROVIDER=resend`, `EMAIL_FROM`, `EMAIL_API_KEY` and an HTTPS `APP_BASE_URL` are valid. Login requires a verified email.
-4. **Proxy/CORS hardening for deploy:** set `TRUST_PROXY_HEADERS=true` only behind a trusted proxy that strips client-supplied forwarding headers and sets the canonical client IP; set `CORS_ORIGIN` to exact production origin(s), set `APP_ENV=production` and/or `NODE_ENV=production`, and never set `EXPOSE_DEV_AUTH_TOKENS=true` in production.
+3. **Email verification delivery:** configure real provider and decide whether to set `REQUIRE_EMAIL_VERIFICATION=true` (default false for compatibility).
+4. **Proxy/CORS hardening for deploy:** set `TRUST_PROXY=true` only behind trusted proxy/CDN, set `CORS_ORIGIN` to exact production origin(s), `APP_ENV=production`, `EXPOSE_DEV_AUTH_TOKENS` must not be true in production.
 5. **PostgreSQL migration:** provide authorized staging DB target and run non-destructive migration validation; distributed multi-instance idempotency/transactions/outbox not validated.
-6. **GPU/inference provider:** OnlineGPU es el único proveedor GPU autorizado para cómputo; cualquier integración adicional requiere autorización explícita. `ALLOW_PAID_GPU_EXECUTION` permanece en false por defecto. No se han ejecutado trabajos GPU reales.
-7. **Axyron Atomic native model:** not trained; 10B viability/strategy/corpus/tokenizer/compute plan still requires owner decisions.
+6. **GPU/inference provider:** GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. El runtime de entrenamiento se mantiene en el repositorio privado del modelo. La inferencia SaaS requiere un endpoint/modelo autorizado y validación independiente. No se han ejecutado trabajos GPU reales.
+7. **Modelo nativo:** el código, corpus, tokenizer y plan de entrenamiento se mantienen en `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (privado). El entrenamiento, evaluación y publicación conservan autorizaciones independientes.
 8. **Merge/release:** review branch `audit-fixes/credits-inference-lifecycle`, run CI/staging validation, then authorize merge/deploy separately.
 
 ## Cycle 6 additions
