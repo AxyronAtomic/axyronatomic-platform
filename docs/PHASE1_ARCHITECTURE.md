@@ -1,3 +1,5 @@
+> **REGISTRO HISTÓRICO:** esta ficha describe la estructura inicial del 2026-11-09. La arquitectura vigente de plataforma está en `../ARCHITECTURE.md` y el progreso en `PROJECT_PROGRESS.md`. El runtime y la documentación específica del modelo nativo se mantienen en el repositorio privado separado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # FASE 1 — Arquitectura y estructura (implementación inicial)
 
 **Fecha:** 2026-11-09  
