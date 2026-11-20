@@ -1,8 +1,10 @@
 # PHASE 15 — OPERATIONS, MIGRATION AND RELEASE RUNBOOK
 
 Repository: AxyronAtomic/axyronatomic-platform
-Branch: phase/15-production-launch
+Branch: phase/15-production-launch (historical runbook)
 State: PREPARATION ONLY. No environment has been provisioned or changed by this runbook.
+
+The native model runtime, training code, corpus, tokenizer and model-specific artifacts are maintained in the separate private repository AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE. This platform runbook covers only platform integration and operations. Current platform status: docs/PROJECT_PROGRESS.md.
 
 ## 1. Authorization boundary
 
@@ -48,11 +50,11 @@ Before migration: implement/review the durable PostgreSQL adapter and versioned 
 
 Backups require encryption, least-privilege access, frequency/retention/PITR policy, checksum/manifest, isolated restore, schema/integrity/ledger checks and application smoke tests. RPO and RTO are owner decisions and remain TBD. No backup is valid until a timestamped isolated restore drill proves it.
 
-## 6. Object storage and model artifacts
+## 6. Object storage and platform/model integration artifacts
 
 Gate G4 remains open. Validate the selected provider in an isolated non-production account: multipart upload/resume/abort/expiry cleanup; server-side SHA-256 against downloaded bytes; manifest/receipt persistence in durable DB; worker/job authorization; short-lived method-specific signed URLs; restart recovery/orphan cleanup; least-privilege credentials and retention policy.
 
-Do not upload customer data, real checkpoints, model weights or sensitive artifacts during preparation. Hugging Face release remains separate gate G13 and requires explicit approval.
+Do not upload customer data, real model checkpoints, model weights or sensitive artifacts during platform preparation. The model repository is private; Hugging Face release remains a separate gate and requires explicit approval.
 
 ## 7. DNS, TLS and domain cutover
 
