@@ -2,14 +2,14 @@
 
 - **Status:** Proposed; no scale preset is changed by this ADR.
 - **Date:** 2026-11-11
-- **Scope:** Native decoder architecture and parameter accounting from the smoke-test preset through the future 250B target.
+- **Scope:** Native decoder architecture and parameter accounting for the first 30B production target and future scale planning.
 - **Decision owner:** AXYRON ATOMIC project operator.
 
 ## Context
 
-The native implementation supports sparse Mixture-of-Experts (MoE), but the current scale presets in `training/native/atomic_native/scaling.py` are dense. The first-training fixture in `configs/training_axyron_first_training_v1.json` is a small experimental pipeline fixture (4 routed experts, 1 shared expert, top-2 routed selection). It is not evidence that this topology is suitable for every scale.
+The native implementation supports sparse Mixture-of-Experts (MoE), but the current scale presets in `training/native/atomic_native/scaling.py` are dense. A former small experimental first-training fixture has been retired and is not an active or supported production training path. Its topology must not be used as a substitute for the 30B production architecture.
 
-The project target is **250B total parameters** and a future 125K-token context. Neither target is a measured or trained capability. The 250B preset remains locked.
+The first production model target is **30B total parameters** with a 128K context objective. A future 250B scale remains a separate long-term research target, not the first model and not a measured or trained capability.
 
 ## Current implementation facts
 
@@ -31,7 +31,7 @@ The configuration's `parameter_count()` and `active_parameter_count()` are inten
 
 ## Proposed design constraints
 
-1. **Keep total and active parameters separate.** The 250B project target means total model parameters unless the project operator explicitly changes that definition. Every preset report must show both total parameters and active parameters per token.
+1. **Keep total and active parameters separate.** Future 250B planning means total model parameters unless the project operator explicitly changes that definition; it does not change the first-generation 30B target. Every preset report must show both total parameters and active parameters per token.
 2. **Do not copy the first-training topology to all scales by default.** Its 4/1/top-2 configuration is a smoke-test choice, not a scaling law or validated production architecture.
 3. **Make MoE placement explicit before implementation.** The current implementation applies MoE to all blocks. A future sparse-layer schedule requires a config/schema change and model implementation, not just new preset numbers.
 4. **Keep expert FFN width explicit.** A preset must state whether each expert uses the same `d_ff` as a dense block or a separately defined expert width. Do not silently change the meaning of `d_ff`.
@@ -69,11 +69,11 @@ A future preset update is acceptable only when all of the following are true:
 - Tests cover dense and MoE accounting, mixed layer placement if introduced, routing top-k, overflow semantics, and checkpoint/config round-trips.
 - Resource estimates clearly separate static theoretical values, estimated activations, and measured peaks.
 - Multi-GPU and multi-node claims are backed by execution evidence on the declared topology.
-- The 250B lock remains in place until architecture, data rights/provenance, distributed recovery, 125K context, measured resource/throughput, and budget gates are satisfied.
+- Future 250B scaling remains a separate planning topic until architecture, data rights/provenance, distributed recovery, context, measured resource/throughput and operational gates are satisfied.
 
 ## Current disposition
 
-**No scale preset is changed by this ADR.** The existing 1B–250B presets remain dense planning configurations and must not be described as the definitive MoE architecture. The first-training fixture remains an experimental pipeline test only. The 250B target remains future, locked, untrained, and unverified.
+**No scale preset is changed by this ADR.** The existing 1B–250B presets remain dense planning configurations and must not be described as the definitive MoE architecture. The former experimental first-training pipeline is retired and must not be restored as an active path. The 250B target remains future, locked, untrained, and unverified.
 
 ## Next design work
 
