@@ -29,16 +29,15 @@ La especificación publicada por la aplicación en `GET /api/openapi.json` es la
 
 ## Límites que no deben confundirse
 
-- La existencia de una ruta no demuestra que el servicio externo esté conectado.\n- `POST /api/billing/credits/purchase-intent` acepta `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`). Repetir la clave con el mismo usuario y los mismos créditos reutiliza la factura; reutilizarla con un importe/cantidad diferente devuelve `409 idempotency_key_payload_mismatch`. La descripción no forma parte de la huella de facturación. Sin cabecera, se conserva el comportamiento compatible sin deduplicación entre solicitudes.
-- `POST /api/admin/credits/adjust` exige `Idempotency-Key` (8–128 caracteres `[A-Za-z0-9._:-]`), aislada por administrador. Repetir clave y payload idéntico no vuelve a acreditar; cambiar usuario, importe o motivo devuelve `409 idempotency_key_payload_mismatch`.
+- La existencia de una ruta no demuestra que el servicio externo esté conectado.
 - La creación/reserva de un trabajo no demuestra que se haya ejecutado inferencia ni que exista un resultado real.
 - El estado de desarrollo y las pruebas locales no equivalen a certificación de producción.
 - No se acredita saldo por redirección del navegador; la confirmación debe proceder del webhook validado.
-- GPU.ai es el único proveedor autorizado para el futuro entrenamiento del modelo nativo; su integración de entrenamiento no significa que el runtime de inferencia SaaS esté conectado a ese proveedor.
+- El entrenamiento del modelo nativo se gestiona en el repositorio privado del modelo y utiliza GPU.ai como único proveedor autorizado. Esto no implica que el runtime de inferencia SaaS esté conectado a GPU.ai.
 
 ## Próximas verificaciones
 
 1. Contratos y permisos de producción para autenticación, PostgreSQL, correo y QvaPay.
-2. Proveedor GPU de entrenamiento: GPU.ai, almacenamiento persistente, SSH, CUDA/PyTorch y recuperación de checkpoints.
+2. Integración de inferencia: validar por separado el endpoint privado, autenticación, colas, streaming, cancelación y costes; la preparación del entrenamiento nativo no se implementa en este repositorio.
 3. Modelo fundacional: referencia técnica oficial `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (única identidad activa). Identificadores heredados pueden aparecer solo en registros históricos de auditoría.
 4. Pruebas end-to-end con servicios reales solo después de autorización y presupuesto.
