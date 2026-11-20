@@ -1,3 +1,5 @@
+> **CORTE HISTÓRICO AEE — 2026-11-16.** Este documento describe el estado local de una iteración anterior y no sustituye el tablero vigente de plataforma [docs/PROJECT_PROGRESS.md](./docs/PROJECT_PROGRESS.md). Su estimación AEE de ~36% se conserva como evidencia histórica conservadora, no como validación actual de producción. El modelo nativo, su runtime y su documentación específica ya están separados en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+
 # AVANCE — AXYRON ATOMIC AEE (Consolidación, Integridad y Operación)
 
 **Fecha:** 2026-11-16  
