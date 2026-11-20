@@ -21,7 +21,6 @@ This file is retained at its historical path for compatibility with existing lin
 - Work only in AxyronAtomic/axyronatomic-platform on master.
 - GPU.ai is the sole provider for the first training.
 - No fixed cumulative GPU spending cap is established; verify the funds actually available and all charges before provisioning.
-- Do not use Colab, T4 or OnlineGPU for the native-model training path.
 - Preserve generic provider adapters needed by unrelated platform workloads.
 - Do not use AXYRON ATOMIC 2, Qwen/LoRA or external weights as the foundation model.
 - Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
