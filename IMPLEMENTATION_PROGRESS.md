@@ -1,10 +1,7 @@
-# IMPLEMENTATION PROGRESS — historical snapshot notice
+# IMPLEMENTATION PROGRESS — índice vigente
 
-This file contains implementation notes from earlier branches and dated development cycles. It is not the current project-wide progress dashboard. Its old provider and model references must not be used as current instructions.
+El tablero vigente de implementación de la plataforma es [docs/PROJECT_PROGRESS.md](./docs/PROJECT_PROGRESS.md). El alcance completo está en [ROADMAP.md](./ROADMAP.md), la arquitectura en [ARCHITECTURE.md](./ARCHITECTURE.md) y los criterios de aceptación en [docs/PRODUCTION_GATES.md](./docs/PRODUCTION_GATES.md).
 
-Current source of truth:
-- [Global project progress](./docs/PROJECT_PROGRESS.md)
-- [Project roadmap](./ROADMAP.md)
-- [Production gates](./docs/PRODUCTION_GATES.md)
+Este repositorio contiene plataforma y componentes AEE compartidos. El runtime, entrenamiento, corpus, tokenizer y documentación específica del modelo nativo están separados en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; no duplicarlos aquí.
 
-Current binding GPU provider: GPU.ai only; total GPU budget ceiling 25 USD. Do not use Colab, T4, OnlineGPU or RTX A4000. The current foundation model is AXYRONATOMIC-v1.0-APEX-AEE, trained from scratch. Training, evaluation and publication require separate authorization.
+Los porcentajes históricos de este archivo quedan sustituidos por el tablero actual. Las estimaciones no certifican pruebas recién ejecutadas, validación externa ni producción. GPU.ai es el único proveedor del primer entrenamiento; no existe límite acumulado fijo de gasto GPU. Entrenamiento, evaluación y publicación requieren autorizaciones independientes.
