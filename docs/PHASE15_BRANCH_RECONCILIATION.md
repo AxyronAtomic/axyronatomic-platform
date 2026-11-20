@@ -1,3 +1,5 @@
+> **INFORME HISTÓRICO — 2026-11-10.** Los conteos de branches, SHAs, PRs y CI describen una comparación anterior y no el estado actual de `main`/ `master`. La plataforma ya separó el runtime y la documentación específica del modelo al repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Estado actual: [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md).
+
 # Phase 15 — Upstream branch reconciliation report
 
 **Date:** 2026-11-10 (historical branch-divergence snapshot captured before PR #52 merge)  
