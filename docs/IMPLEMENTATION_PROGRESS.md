@@ -1,7 +1,7 @@
-# IMPLEMENTATION PROGRESS — historical snapshot notice
+# IMPLEMENTATION PROGRESS — índice vigente
 
-This file preserves dated implementation notes from an earlier development cycle. It is not the current project-wide progress dashboard. Old Colab/T4 and provider assumptions are superseded.
+La fuente actual del avance por fase/dominio es [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md). El alcance completo está en [../ROADMAP.md](../ROADMAP.md), y los criterios de aceptación en [PRODUCTION_GATES.md](./PRODUCTION_GATES.md).
 
-Use [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md) for the global AXYRON ATOMIC status, [../ROADMAP.md](../ROADMAP.md) for the whole-project scope, and [PRODUCTION_GATES.md](./PRODUCTION_GATES.md) for acceptance criteria.
+Este repositorio conserva la plataforma y sus componentes compartidos. El código, datos, tokenizer, entrenamiento y documentación específica del modelo nativo se mantienen en el repositorio privado separado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
-Current binding GPU provider: GPU.ai only; total GPU budget ceiling 25 USD. Do not use Colab, T4, OnlineGPU or RTX A4000. Training, evaluation and publication require separate authorization.
+Los snapshots de progreso anteriores son históricos y no deben usarse como estado actual. Los porcentajes actuales son estimaciones de implementación, no resultados de pruebas recién ejecutadas ni certificación de producción.
