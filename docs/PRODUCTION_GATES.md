@@ -1,5 +1,7 @@
 # PRODUCTION GATES — AXYRON ATOMIC
 
+**Repository boundary:** this is the project-wide acceptance matrix. Native-model implementation evidence is maintained in the private repository `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; this platform repository retains only shared integration contracts and platform gates. Do not reintroduce native-model runtime, corpus, tokenizer or training files here.
+
 Este documento define los criterios de aceptación para el proyecto integral. Ninguna fase se declara terminada sin evidencia. Los estados distinguen trabajo local, validación externa y producción.
 
 Estados: NOT_STARTED, IN_PROGRESS, BLOCKED, PASS_LOCAL_ONLY, PASS_EXTERNAL_VALIDATION, PASS_PRODUCTION.
