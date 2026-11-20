@@ -4,7 +4,7 @@
 
 **GPU.ai is the only approved GPU provider for AXYRON ATOMIC native-model preparation and the first real training.**
 
-- Do not use Google Colab/T4, OnlineGPU, or other providers for the native model.
+- GPU.ai is the sole provider for the native model's first training; keep all provider selection and provisioning fail-closed until the required live checks and action-specific authorization pass.
 - Do not infer GPU availability, VRAM, SSH/API access, persistent storage, price, billing granularity, or instance lifecycle from historical notes. Verify them directly with GPU.ai before any allocation.
 - Preserve generic provider adapters used by unrelated platform workloads; this policy applies to the native model training path.
 
@@ -17,7 +17,7 @@ Before allocating compute, verify the funds currently available, the exact GPU.a
 ## Independent authorization gates
 
 GPU spending authorization does not itself authorize:
-- corpus ingestion or tokenizer construction beyond the specifically approved CISA KEV and OpenAI GSM8K training snapshots;
+- corpus ingestion or tokenizer construction beyond the six approved sources and their specific scopes: CISA KEV, OpenAI GSM8K, Python Docs Examples, Rust Book Official, Go Official Docs Examples and MITRE ATT&CK STIX Data;
 - model training execution;
 - formal model evaluation;
 - checkpoint promotion or model-artifact publication to Hugging Face.
