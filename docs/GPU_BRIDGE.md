@@ -17,4 +17,4 @@ The GPU Bridge is a governed boundary between the platform/AEE and externally pr
 - Worker identities cannot grant themselves permissions or bypass owner approval.
 - Checkpoints require persistent storage, hashes, lineage and verified recovery.
 
-Older Phase 5/Colab references in this document are superseded. See root GPU_PROVIDERS.md, docs/gpu-training-prep/GPU_TRAINING_RUNBOOK.md and docs/PRODUCTION_GATES.md for current policy.
+The GPU Bridge packages retained here are platform integration components, not the native model training implementation. Native-model training code and its runbook live in the private model repository. See root GPU_PROVIDERS.md and docs/PRODUCTION_GATES.md for current platform policy.
