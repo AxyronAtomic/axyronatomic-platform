@@ -2,7 +2,7 @@
 
 **Canonical architecture:** root ARCHITECTURE.md  
 **Current project plan:** docs/PRODUCTION_MASTER_PLAN.md  
-**Alignment:** 2026-11-14
+**Alignment:** 2026-11-20
 
 This file is retained at its historical path for compatibility with existing links. Its previous Phase 5 architecture and provider assumptions are superseded.
 
@@ -19,10 +19,12 @@ This file is retained at its historical path for compatibility with existing lin
 ## Binding decisions
 
 - Work only in AxyronAtomic/axyronatomic-platform on master.
-- GPU.ai is the sole provider for the first training. Total GPU budget ceiling: 25 USD.
-- Do not use Colab, T4, OnlineGPU or RTX A4000.
+- GPU.ai is the sole provider for the first training.
+- No fixed cumulative GPU spending cap is established; verify the funds actually available and all charges before provisioning.
+- Do not use Colab, T4 or OnlineGPU for the native-model training path.
+- Preserve generic provider adapters needed by unrelated platform workloads.
 - Do not use AXYRON ATOMIC 2, Qwen/LoRA or external weights as the foundation model.
-- Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
+- Keep Hugging Face destination AxyronAtomic/Axyronatomic-v1.0-APEX-AEE private.
 - Training, evaluation and publication each require separate authorization.
 - No production status without service-level evidence and all applicable gates.
 
