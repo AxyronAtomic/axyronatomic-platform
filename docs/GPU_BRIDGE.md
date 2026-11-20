@@ -9,7 +9,7 @@ The GPU Bridge is a governed boundary between the platform/AEE and externally pr
 ## Current invariants
 
 - Provider allowlist for the first training contains GPU.ai only.
-- No Colab, T4, OnlineGPU or RTX A4000 route.
+- Native-model training provider selection is GPU.ai only; provider details and training execution live in the private model repository.
 - No provider credentials or secrets in Git, logs or notebook output.
 - No instance, deposit, volume or GPU spend without the applicable explicit authorization.
 - No fixed cumulative GPU spending cap exists. Verify the available funds and all provider charges before provisioning. Training, formal evaluation and publication remain separate authorization gates.
