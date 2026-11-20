@@ -1,3 +1,5 @@
+> **REGISTRO HISTÓRICO DE RECONCILIACIÓN.** Los commits y ejecuciones CI siguientes documentan la reconciliación de noviembre 2026, no el HEAD actual después de la limpieza y alineación documental. Consultar [PROJECT_PROGRESS.md](../PROJECT_PROGRESS.md) para el estado vigente.
+
 # Phase 14 — Reconciliation Record
 
 ## Final disposition
