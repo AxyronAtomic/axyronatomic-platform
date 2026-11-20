@@ -1,22 +1,26 @@
-# GPU Bridge Architecture (Portable, Phase 2)
+# GPU Bridge Architecture — current provider alignment
 
 ## Planes
-- **Control plane**: admin/API coordination of workers, experiments, jobs, authorizations, protocol validation, audit. Must be deployable outside current VPS (cloud/container/serverless-compatible app layer). No fixed IP dependency.
-- **Worker plane**: external ephemeral GPU workers (OnlineGPU training/local adapters). Connect outbound via HTTPS polling; never receive arbitrary command execution.
-- **Storage plane**: portable object-store interface for checkpoints/artifacts/results/manifests (`packages/gpu-bridge/src/storage/objects.ts`). Dev uses in-memory/mock; production target is cloud object storage adapter (not VPS-only disk).
-- **Transport layer**: authenticated protocol envelopes over HTTPS outbound from worker (`/api/gpu-bridge/worker/*`), nonce/replay/freshness checks, explicit job authorization.
-- **Provider adapters**: normalize hardware/capabilities by provider (`colab`, `kaggle`, `runpod_training`, `local`, future).
+
+- **Control plane**: admin/API coordination of workers, experiments, jobs, authorizations, protocol validation and audit. It must remain deployable independently of the temporary VPS.
+- **Worker plane**: GPU.ai worker sessions for the native-model training path. Workers connect outbound through authenticated HTTPS polling and never receive arbitrary command execution.
+- **Storage plane**: portable object-store interfaces for checkpoints, artifacts, results and manifests. Development mocks are not production storage validation.
+- **Transport layer**: authenticated protocol envelopes over outbound HTTPS, with nonce/replay/freshness checks and explicit job authorization.
+- **Provider adapters**: the native-model training allowlist is GPU.ai only. Keep local adapters for isolated development/tests; do not expose Colab, T4, OnlineGPU, Kaggle or RunPod as native-training routes.
 
 ## Separation (non-negotiable)
-1. Commercial platform + AXYRON ATOMIC 2 inference.
-2. Commercial inference providers: Modal/RunPod.
-3. GPU Bridge training experiments/workers. No shared commercial queues, states, budgets, or browser model exposure.
+
+1. The GPU Bridge is the governed control/worker boundary for native-model training.
+2. Commercial inference and unrelated platform workloads remain separate from native training and must not inherit GPU Bridge provider permissions.
+3. The native-model training path uses GPU.ai only. Generic interfaces may remain where unrelated platform workloads demonstrably depend on them, but they must not be reachable as training-provider fallbacks.
 
 ## Portability rules
-No VPS-absolute path dependencies in protocol/architecture, no fixed IP, no Docker-only assumptions, no exclusive local-disk checkpoint authority. Interfaces/adapters required for storage, DB, transport, worker registry, job execution.
+
+No VPS-absolute path dependencies in protocol/architecture, no fixed IP, no Docker-only assumptions, and no exclusive local-disk checkpoint authority. Keep interfaces for storage, database, transport, worker registry and job execution.
 
 ## Status labels
-- `simulated`: local/mock tests/fixtures only.
+
+- `simulated`: local/mock tests or fixtures only.
 - `prepared`: registered/configured, not connected.
-- `connected`: control-plane communication observed in current environment.
-- `validated_real_session`: only after an explicitly authorized real GPU worker session has been tested and recorded. **Currently not claimed.**
+- `connected`: control-plane communication observed in the current environment.
+- `validated_real_session`: only after an explicitly authorized real GPU.ai worker session has been tested and recorded. No real session is claimed by this document.
