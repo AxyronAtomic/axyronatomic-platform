@@ -36,9 +36,9 @@ This is a placement and migration plan. It does not claim that any external prov
 - Preserve the official GitHub repository and its existing modules.
 - Official model: `AxyronAtomic-v1.0-APEX-AEE`, initialized from random weights with its own architecture and tokenizer; no third-party pretrained base or third-party weights.
 - Hugging Face destination: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`; it must remain private. No weights or checkpoints may be published without separate explicit publication approval.
-- GPU.ai is the sole GPU provider. The maximum previously authorized GPU budget is USD 25 total, not a recurring infrastructure allowance. No GPU instance, deposit or paid execution without separate authorization.
+- GPU.ai is the sole GPU provider. There is no fixed cumulative GPU spending cap; GPU spending may use funds actually available. Verify live balance, prices and all additional charges before any provision. No GPU instance, deposit or paid execution without the applicable separate authorization.
 - Training, evaluation and publication approvals remain independent.
-- Corpus/tokenizer preparation is limited to the specifically approved CISA KEV and OpenAI GSM8K training snapshots. GSM8K test remains evaluation-only and excluded from training/tokenizer/vocabulary selection.
+- Corpus/tokenizer preparation must use the six approved sources recorded in the current source-authorization registry and their exact approved snapshots and scopes. Preserve all six approvals and their source-specific conditions. Evaluation-only partitions remain excluded from training, tokenizer construction and vocabulary selection.
 - No external model/API inference provider is assumed or authorized as a substitute for the native model.
 - Never place secrets, tokens, SSH keys, private data or payment credentials in Git, logs, CI artifacts or worker memory.
 
