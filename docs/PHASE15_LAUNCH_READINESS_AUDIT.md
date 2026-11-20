@@ -4,7 +4,7 @@
 
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Working branch:** `phase/15-production-launch`  
-**Baseline:** `master` at `d28e3bb188f585d468709d51e50c12595029a250`  
+**Historical baseline:** `master` at `d28e3bb188f585d468709d51e50c12595029a250`  
 **Audit date:** 2026-11-10  
 **Status:** BLOCKED — preparation only; no production authorization.
 
@@ -12,7 +12,9 @@
 
 This phase prepares and certifies a launch; it does not authorize one. Do not deploy, change DNS/TLS, migrate or retire the temporary VPS, enable real payments, publish model weights, start training, incur paid usage, or perform cutover. Each requires explicit owner approval. The current VPS is temporary; the target architecture and runbooks must support migration away from it without executing that migration.
 
-## 2. Repository baseline
+## 2. Historical repository baseline
+
+The native model runtime and model-specific documentation have since been separated into the private repository `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. This platform repository retains shared AEE/GPU Bridge contracts and application integration only.
 
 - The repository is private and its canonical GitHub owner is `AxyronAtomic`.
 - `main`, `master`, and `phase/15-production-launch` were identical at the audit baseline.
@@ -33,7 +35,7 @@ This phase prepares and certifies a launch; it does not authorize one. Do not de
 | G4 Object storage real | Authorized S3-compatible integration, multipart/resume, hash/receipt, cleanup | BLOCKED | Provider-backed validation and credentials/approval absent |
 | G5 Cloud runtime portability | Edge/Node split, bundle/import validation, staging smoke | BLOCKED | Runtime portability and authorized staging evidence not certified |
 | G6 GPU Bridge control plane | HTTPS/TLS, auth lifecycle, idempotency in staging | BLOCKED | No deployed authorized control plane evidence |
-| G7 Colab/worker real | Authorized worker session, heartbeat, checkpoint/recovery evidence | BLOCKED | No real authorized worker session evidence |
+| G7 GPU.ai/worker real | Authorized worker session, heartbeat, checkpoint/recovery evidence | BLOCKED | No real authorized worker session evidence |
 | G8 Native model | Own init=random lineage, trained artifacts, reproducible evaluation | BLOCKED | Native model is documented as not trained; training requires separate approval |
 | G9 Commercial inference | Authorized private endpoint, streaming/cancel/queues/cost controls | BLOCKED | No real endpoint/provider validation |
 | G10 SaaS/payments real | Auth/ledger/webhooks/reconciliation against approved non-production contract | BLOCKED | QvaPay contract and real non-production evidence incomplete; no live payments |
