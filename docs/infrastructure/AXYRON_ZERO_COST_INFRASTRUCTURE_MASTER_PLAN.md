@@ -96,11 +96,11 @@ Do not operate multiple overlapping database, cache, vector and object-storage v
 | Approved corpus preparation | Local/approved compute; only the authorized snapshots |
 | Tokenizer build | Local execution; no cloud compute charge |
 | Training preflight and runbook | GitHub |
-| Actual GPU training | GPU.ai only, separately authorized and subject to the USD 25 total ceiling |
+| Actual GPU training | GPU.ai only, subject to separate authorization; no fixed cumulative GPU spending cap, limited by funds actually available |
 | Private model artifacts | Existing private Hugging Face repository only, after verifying access, privacy and quota |
 | Evaluation | Separate approval; local CPU checks may be used only where they are genuinely evaluation preparation and do not violate the approval boundary |
 
-A 30B model cannot be trained or served as a full production model merely by using free web hosting. GPU execution is not included in the USD 0/month operating target and remains blocked until separately authorized. The USD 25 GPU ceiling must not be interpreted as an approved spend or training authorization.
+A 30B model cannot be trained or served as a full production model merely by using free web hosting. GPU execution is not included in the USD 0/month operating target and remains blocked until separately authorized. There is no fixed cumulative GPU spending cap; any future provisioning must verify the funds actually available and all charges, and this policy is not itself training authorization.
 
 ### 3.5 CI/CD, source control and operations
 
@@ -274,17 +274,15 @@ This is a source-tree inventory, not a live VPS inspection. Paths below were enu
 - The training engine is a separate Python/PyTorch workload; it is not suitable for Cloudflare Workers/Pages execution.
 - The current 30B target config records `validated: false`, `measured: false`, and training execution blocked. The 125K context target is not validated on trained weights or hardware.
 
-### 9.5 Critical configuration drift found during inventory
+### 9.5 Native GPU provider alignment
 
-The repository contains legacy provider identifiers in configuration/source documentation despite the current project rule that GPU.ai is the sole GPU provider and OnlineGPU has been removed from the training plan:
+The native-model GPU Bridge has been aligned to the current provider decision:
 
-- Root `.env.example` still contains an OnlineGPU training-host section and `SPOT_API_KEY`.
-- `infra/cloudflare/workers.env.example` still contains Modal and RunPod variables.
-- `packages/gpu-bridge/src/adapters/providers.ts` exports an `onlinegpuAdapter`.
-- `training/native/README.md` still describes OnlineGPU-only launch commands.
-- The generic GPU bridge provider type/adapter and historical docs require a complete reference audit before removing or replacing these identifiers.
-
-These are **inventory findings, not approved provider options**. They must not be used to provision or execute anything. A dedicated compatibility cleanup must update source, tests, examples and docs coherently, retaining the local adapter and GPU.ai-only policy. Do not perform a partial text-only replacement that breaks provider types or tests. No external GPU execution is authorized.
+- The native-training provider type and adapter expose GPU.ai plus a local-only development/test adapter.
+- The provider contract and its tests were updated together.
+- Generic commercial-inference and unrelated platform adapters remain separate; they must not become native-training fallbacks.
+- Historical infrastructure/provider audits remain preserved as evidence and are not current execution instructions.
+- No external GPU.ai worker session, paid instance or real training execution is claimed.
 
 ### 9.6 VPS-only information still required
 
@@ -401,7 +399,7 @@ Production readiness requires separate service-real validation and owner approva
 |---|---|---|
 | A — Protección | **EN CURSO (parcial)** | Git status/branch/remote/locks/procesos inspeccionados; 19 modificados + 8 untracked activos detectados y preservados; procedimiento de sync documentado y check script añadido. |
 | B — Auditoría | **EN CURSO (parcial)** | OS/CPU/RAM/disco, runtimes, servicios, env names, archivos `.env*` por nombre, systemd/cron/nginx/cloudflare/postgres/docker inventariados a alto nivel. Falta: puertos detallados, tamaños/hashes de datos, esquema/volúmenes DB, dependencias por componente y clasificación completa. |
-| C — Portabilidad | **DOCUMENTADO (inicial)** | Drift/provider legacy identificado en plan (OnlineGPU/Modal/RunPod refs); acoplamientos VPS (systemd/nginx/cloudflared/pg local) identificados. Correcciones de código pendientes con coordinación. |
+| C — Portabilidad | **DOCUMENTADO (inicial)** | Acoplamientos VPS (systemd/nginx/cloudflared/PG local) identificados. El contrato activo del GPU Bridge nativo ya está alineado con GPU.ai y el adaptador local de pruebas; los adaptadores de otros dominios permanecen separados. |
 | D — Arquitectura permanente $0 | **DOCUMENTADO (plan existente + revisión)** | Plan maestro existente; candidatos edge/static/DB/object storage descritos. Ningún proveedor verificado/seleccionado para runtime stateful; sin despliegues ni cuentas. |
 | E — Migración preparada | **DOCUMENTADO (inicial)** | Scripts/units de backup/restore PG y collector existen; falta inventario de datos, pruebas de restore verificadas en entorno aislado, runbooks y criterios de aceptación completos. |
 | F — Validación | **PENDIENTE** | No se ejecutaron pruebas de migración/restore/deploy; pruebas de código no ejecutadas para no interferir con trabajo activo. |
@@ -433,7 +431,7 @@ Production readiness requires separate service-real validation and owner approva
 | PostgreSQL operativa | Candidato: Neon/Supabase (pendiente verificación oficial en cuenta) | Búsqueda web automatizada no concluyente en este intento; verificar límites actuales (storage, compute-hours, conexiones, pausa/suspend, PITR, backups, egress) antes de cualquier uso | Pausas automáticas, límites de conexión/storage, posibles requisitos de tarjeta/upgrade, pérdida de datos si no hay backup/restore probado | SQLite/local PostgreSQL dev, exports SQL cifrados, restauración documentada; elegir 1 solo proveedor gestionado tras evidencia |
 | Object storage (artefactos/corpus no-Git) | Candidato: Cloudflare R2 free allowance (pendiente) / local cifrado | R2 requiere verificación de cuota, clase A/B ops, egress y condiciones de cuenta | Requests/almacenamiento/egress fuera de free tier; dependencia de cuenta | Archivo local cifrado + copia secundaria gratuita solo tras prueba de restore/cuota |
 | CI/CD | GitHub Actions (pendiente verificación) | Búsqueda web no concluyente en este intento; verificar minutos, storage, runners, concurrencia y política para repos públicos/privados | Consumo de minutos/storage, artefactos grandes, jobs de modelo costosos | Ejecutar checks mínimos localmente; jobs opcionales bajo demanda; retención mínima |
-| Modelo 30B / GPU / inferencia pesada | GPU.ai (único autorizado) + local CPU limitado | **No incluido en $0/mes**; tope USD 25 total solo con autorización separada; sin ejecución/training/eval/publicación ahora | Cualquier ejecución GPU puede generar coste; 30B no viable en hosting web gratuito | Preflight local, código/config versionados, checkpoints locales cifrados, cola bloqueada hasta aprobación |
+| Modelo 30B / GPU / inferencia pesada | GPU.ai (único autorizado para entrenamiento nativo) + local CPU limitado | **No incluido en $0/mes**; sin límite acumulado fijo, limitado por fondos realmente disponibles y autorizaciones separadas; sin ejecución/training/eval/publicación ahora | Cualquier ejecución GPU puede generar coste; 30B no viable en hosting web gratuito | Preflight local, código/config versionados, checkpoints locales cifrados, cola bloqueada hasta aprobación |
 
 **Decisión provisional:** frontend estático y edge ligero candidatos viables con límites estrictos; backend stateful + AEE 30 workers + DB productiva + almacenamiento de corpus/modelo **no tienen destino $0 verificado** aún → operar en modo preparado/local/on-demand y fail-closed.
 
@@ -505,11 +503,11 @@ Production readiness requires separate service-real validation and owner approva
 - Gestión de secretos en almacén cifrado separado (rotación/migración), sin Git.
 - Inventario hashes de checkpoints/model artifacts y backup verificado si existen.
 - Simulacro DR E2E en entorno aislado/destino aprobado (app+DB+workers+AEE) y pruebas de lectura/consistencia ampliadas.
-- Limpieza atómica de provider drift (OnlineGPU/Modal/RunPod refs) con tests en ventana segura; verificación real de proveedores $0.
+- Verificar en entorno real los proveedores gratuitos de infraestructura de plataforma; la alineación del GPU Bridge nativo con GPU.ai y su contrato de pruebas ya está aplicada en GitHub.
 
 ### 17.4 Modelo nativo y corpus (preservado)
 - WIP no modificado/commiteado: `training/native/atomic_native/distributed_train.py`, `torch_model.py`, `torch_train.py`, `tests/model-native/test_tensor_parallel_runtime.py`, `tests/model-native/test_gpu_training_master_infra.py`.
-- Política intacta: AxyronAtomic-v1.0-APEX-AEE, from scratch, 30B objetivo, ByteBPE 32768, GPU.ai único, USD 25 máx (sin autorización ejecución), HF privado sin publicación, corpus aprobado CISA KEV + GSM8K train (GSM8K test solo eval).
+- Política vigente: AxyronAtomic-v1.0-APEX-AEE, from scratch, 30B objetivo, ByteBPE 32768, GPU.ai único para entrenamiento nativo, sin límite acumulado fijo de gasto (fondos disponibles verificados antes de provisionar), HF privado sin publicación; preparación de datos autorizada para las seis fuentes aprobadas según el registro vigente y sus condiciones; particiones de evaluación excluidas de train/tokenizer.
 
 ### 17.5 Porcentaje estimado de esta fase crítica
 **~60%** (inventario sustancial + tooling + backup/verificación/restauración aislada demostrada para PG test y SQLite dev; pendientes: DB productiva real, cobertura completa `data/domain`/artefactos/secretos con restore verificado, y simulacro DR E2E). No declarar completada hasta cumplir criterios de la directiva.
@@ -540,8 +538,12 @@ Production readiness requires separate service-real validation and owner approva
 - **Verificado por componentes:** restauración de datos/esquemas DB incluyendo estructuras AEE/workers/outbox/memoria/receipts/auth/audit/colas lógicas; integridad SQLite; código y configuración versionados recuperables desde Git.
 - **No verificado E2E:** arranque aislado completo de API + AEE Core + 30 workers + 10 motores + colas + memoria persistente con configuración/secretos de prueba y pruebas de lectura/contratos/consistencia. No expuesto a Internet; sin cambios en producción. **No declarar recuperación integral.**
 
-### 18.7 Portabilidad / providers legacy
-- Auditoría conteo: **384 refs** `OnlineGPU|onlinegpu|Modal|RunPod|runpod` (código, tests, docs, env examples, `__pycache__`/datos con coincidencias textuales). Plan atómico: `docs/infrastructure/PROVIDER_LEGACY_AUDIT_PLAN.md`. Sin reemplazos parciales. GPU.ai único autorizado, sin gasto/ejecución.
+### 18.7 Portabilidad / alineación de GPU Bridge
+
+- La auditoría de infraestructura anterior se conserva como evidencia histórica.
+- El contrato de proveedores del GPU Bridge nativo se actualizó a GPU.ai y adaptador local de pruebas; sus tipos, adaptador y prueba de contrato se actualizaron de forma conjunta.
+- Los adaptadores de inferencia comercial y otros dominios no se convierten en rutas de entrenamiento nativo.
+- No se ha validado una sesión externa GPU.ai ni se ha provisionado una GPU.
 
 ### 18.8 Desarrollo concurrente preservado
 - No modificados/commiteados WIP nativos: `training/native/atomic_native/{distributed_train.py,torch_model.py,torch_train.py}`, `tests/model-native/{test_tensor_parallel_runtime.py,test_gpu_training_master_infra.py}`. Sin `git reset/clean/restore/force-push`.
