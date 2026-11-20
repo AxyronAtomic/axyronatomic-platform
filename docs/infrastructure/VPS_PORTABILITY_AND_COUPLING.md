@@ -30,17 +30,16 @@
 - `packages/db/src/migrate-postgres.ts`, `scripts/run-postgres-integration-tests.mjs`, `tests/integration/*` — hosts locales/test permitidos (esperado para test/dev).
 - **Acción:** no eliminar controles de seguridad; parametrizar por config/entorno y documentar contratos para runtime portable (Workers/edge/stateful externo) sin asumir host fijo.
 
-### 2.2 Drift de providers / política GPU (no autorizado, requiere cleanup coherente)
-**Política vigente del proyecto:** GPU.ai único proveedor GPU autorizado; USD 25 máx total (sin autorización de gasto/ejecución); sin modelos/pesos third-party; sin entrenamiento/eval/publicación sin aprobación separada.
+### 2.2 Adaptadores GPU heredados y política vigente
 
-**Hallazgos (inventario, no opciones aprobadas):**
-- `.env.example`: sección/comentarios `SPOT_API_KEY`/OnlineGPU.
-- `infra/cloudflare/workers.env.example`: `MODAL_*`, `RUNPOD_*`.
-- `packages/gpu-bridge/src/adapters/providers.ts`: exporta `onlinegpuAdapter` (además de `localAdapter`).
-- `apps/api/src/lib/gpu.ts`, `apps/api/src/lib/gpu.test.ts`, `apps/api/src/app.ts`, `apps/api/src/openapi.ts` y múltiples tests/integración: referencias a `onlinegpu`/mensajería legacy.
-- Docs/estado/evidencia históricos (`PROJECT_STATUS.md`, `API.md`, `CHANGELOG.md`, `GPU_PROVIDERS.md`, etc.) con menciones Modal/RunPod/OnlineGPU.
+**Política vigente:** GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. No existe un límite acumulado fijo de gasto; comprobar fondos disponibles y cargos completos antes de provisionar. Entrenamiento, evaluación y publicación requieren autorizaciones independientes.
 
-**Riesgo:** confusión operativa y potencial uso accidental de identificadores obsoletos. **Acción recomendada (ventana segura, con tests):** auditoría completa de referencias, unificación a `local` (dev/control) + contrato `gpu.ai` solo como destino futuro autorizado, actualización atómica de tipos/adapters/tests/examples/docs; no provisión/ejecución externa.
+El runtime, corpus, tokenizer y ejecución específica del modelo se mantienen en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. La plataforma conserva contratos y adaptadores compartidos, algunos de los cuales requieren revisión para separar los contratos genéricos de cualquier ruta específica de entrenamiento.
+
+**Hallazgo:** permanecen referencias de adaptadores/proveedores heredados en archivos compartidos de GPU Bridge, API, OpenAPI y pruebas. Este inventario es evidencia de acoplamiento de código, no una lista de proveedores aprobados ni una instrucción de ejecución.
+
+**Riesgo:** confusión operativa y selección accidental de un adaptador heredado. **Acción recomendada:** alinear tipos, selección de adaptadores, configuración, API y pruebas en un único cambio coordinado; mantener fail-closed y no romper la inferencia comercial ni los contratos worker compartidos.
+
 
 ### 2.3 Runtime split API/Web
 - API: Node server + entry Worker/edge (`apps/api/src/{node-server,worker,edge-app}.ts`, wrangler). No asumir que todo el backend corre en Workers (deps Node/estado).
@@ -65,7 +64,7 @@
 - **Object storage:** límites GB/ops/egress, cifrado, export.
 - **CI/CD (GitHub Actions):** minutos/storage/artifacts; deshabilitar jobs costosos ante riesgo.
 - **DNS/dominio:** renovación y coste anual separados del cómputo mensual.
-- **GPU.ai:** solo bajo autorización separada y tope USD 25 total (no aprobado).
+- **GPU.ai:** único proveedor; gasto autorizado hasta fondos realmente disponibles, sin tope acumulado fijo. El entrenamiento sigue bloqueado hasta su autorización independiente.
 - **HF privado:** cuotas de storage/bandwidth; mantener checkpoints locales hasta verificación.
 
 ## 5. Próximos pasos (seguros, priorizados)
