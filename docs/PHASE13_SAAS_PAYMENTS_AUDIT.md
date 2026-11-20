@@ -1,3 +1,5 @@
+> **REGISTRO HISTÓRICO:** auditoría fechada 2026-11-10; branch comparisons y findings no representan el HEAD actual. Para el avance actual, consultar [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md). No activar pagos reales sin contrato oficial y autorización.
+
 # Phase 13 — SaaS / payments audit
 
 **Review date:** 2026-11-10  
