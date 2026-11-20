@@ -38,7 +38,7 @@ La limpieza de separación del modelo quedó aplicada y verificada en GitHub en 
 
 ### Cómo interpretar estos porcentajes
 
-- Son estimaciones de implementación, no certificaciones.
+- Son estimaciones de implementación basadas en presencia de código, estructura y trackers técnicos disponibles; no son porcentajes de pruebas aprobadas ni certificaciones.
 - Las cifras de fases 4, 10 y 12 proceden de los últimos trackers técnicos específicos disponibles; no se han presentado como pruebas nuevas.
 - Las fases 6–9 y 11–15 son estimaciones conservadoras por inspección del inventario y de la evidencia documental disponible.
 - No se promedian fases de distinto alcance para fabricar un total global.
@@ -75,7 +75,7 @@ La plataforma conserva únicamente las interfaces, contratos y componentes compa
 
 - La limpieza de rutas específicas se verificó en los árboles GitHub de `main` y `master`.
 - Se conservaron los seis paquetes compartidos indicados arriba.
-- No se ejecutó una nueva suite completa, typecheck o build después de la limpieza.
+- GitHub Actions se disparó automáticamente tras los commits documentales del 2026-11-20, pero los jobs más recientes terminaron en `failure` antes de ejecutar pasos: `main` run [44781124721](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/44781124721); `master` run [44781233394](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/44781233394); seguridad `master` run [44781233410](https://github.com/AxyronAtomic/axyronatomic-platform/actions/runs/44781233410). Los jobs reportan `runner_id=0` y `steps=[]`; por tanto, no hay resultados nuevos de tests/typecheck/build y la causa del fallo de arranque no quedó determinada.
 - No se realizó validación de staging/producción, pagos reales, endpoint real de inferencia ni GPU.ai.
 - No se modificó ni se limpió el VPS en esta operación.
 - Producción y aceptación global permanecen pendientes.
