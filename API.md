@@ -33,11 +33,11 @@ La especificación publicada por la aplicación en `GET /api/openapi.json` es la
 - La creación/reserva de un trabajo no demuestra que se haya ejecutado inferencia ni que exista un resultado real.
 - El estado de desarrollo y las pruebas locales no equivalen a certificación de producción.
 - No se acredita saldo por redirección del navegador; la confirmación debe proceder del webhook validado.
-- El proveedor OnlineGPU se utilizará para el primer entrenamiento del modelo nativo, pero su integración de entrenamiento no significa que el runtime de inferencia SaaS esté conectado a ese proveedor.
+- El entrenamiento del modelo nativo se gestiona en el repositorio privado del modelo y utiliza GPU.ai como único proveedor autorizado. Esto no implica que el runtime de inferencia SaaS esté conectado a GPU.ai.
 
 ## Próximas verificaciones
 
 1. Contratos y permisos de producción para autenticación, PostgreSQL, correo y QvaPay.
-2. Proveedor GPU de entrenamiento: OnlineGPU, almacenamiento persistente, SSH, CUDA/PyTorch y recuperación de checkpoints.
+2. Integración de inferencia: validar por separado el endpoint privado, autenticación, colas, streaming, cancelación y costes; la preparación del entrenamiento nativo no se implementa en este repositorio.
 3. Modelo fundacional: referencia técnica oficial `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (única identidad activa). Identificadores heredados pueden aparecer solo en registros históricos de auditoría.
 4. Pruebas end-to-end con servicios reales solo después de autorización y presupuesto.
