@@ -1,6 +1,8 @@
+> **REGISTRO HISTÓRICO:** cifras, branch y CI de esta ficha corresponden al corte del 2026-11-10. El 65% es una estimación histórica de implementación, no una validación nueva del HEAD actual. El estado actual de la plataforma se publica en [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md).
+
 # Phase 13 — SaaS and payments progress
 
-**Date:** 2026-11-10  
+**Historical date:** 2026-11-10  
 **Repository:** `AxyronAtomic/axyronatomic-platform`  
 **Branch:** `phase/13-saas-payments`  
 **Integration target:** `master` only. Never modify `main`.  
@@ -50,7 +52,7 @@ The API test file currently defines 26 test cases, including the concurrent dupl
 | 17 | Administration and audit | 55% | Existing admin endpoints plus permission guards; full role-specific admin UI and audit completeness pending |
 | 18 | Duplicate-payment prevention | 70% | Paid-state and ledger idempotency guards exist; concurrent duplicate merchant callbacks on PostgreSQL not yet tested |
 
-**Weighted implementation estimate: 65%** (simple mean of the 18 work-package estimates above). The remaining 35% includes subscription lifecycle hardening, refunds, reconciliation durability and independent verification.
+**Historical weighted implementation estimate: 65%** (simple mean of the 18 work-package estimates above, as of 2026-11-10). This is not current-branch test evidence. The remaining 35% includes subscription lifecycle hardening, refunds, reconciliation durability and independent verification.
 
 ## Implemented in the current branch
 
