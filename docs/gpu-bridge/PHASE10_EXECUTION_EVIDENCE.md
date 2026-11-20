@@ -1,3 +1,5 @@
+> **EVIDENCIA HISTÓRICA:** este documento contiene resultados de ejecuciones anteriores y no debe interpretarse como el estado actual del modelo ni del repositorio. La plataforma conserva únicamente GPU Bridge y contratos compartidos. El runtime y los activos del modelo nativo se mantienen en el repositorio privado separado. Consultar [PROJECT_PROGRESS.md](../PROJECT_PROGRESS.md) para el avance vigente.
+
 # Phase 10 — GPU Bridge execution and evidence register
 
 **Target branch:** `phase/10-gpu-bridge`  
