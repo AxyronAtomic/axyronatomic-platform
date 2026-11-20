@@ -1,8 +1,8 @@
 # PHASE 15 — RELEASE EVIDENCE REGISTER AND ACCEPTANCE PACK
 
-**Branch:** `phase/15-production-launch`  
-**Status:** PREPARATION / NO-GO  
-**Purpose:** One control sheet for collecting verifiable evidence and deciding whether the release candidate may advance. A checked box requires a linked artifact, exact commit SHA, timestamp and reviewer; a plan or statement is not evidence.
+**Branch:** `phase/15-production-launch` (historical snapshot)  
+**Status:** PREPARATION / NO-GO — historical register; current release evidence must be collected on a current commit  
+**Purpose:** Historical control sheet; use `docs/PROJECT_PROGRESS.md` and current production gates for present status. One control sheet for collecting verifiable evidence and deciding whether the release candidate may advance. A checked box requires a linked artifact, exact commit SHA, timestamp and reviewer; a plan or statement is not evidence.
 
 ## 1. Release candidate identity
 
