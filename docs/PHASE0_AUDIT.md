@@ -1,6 +1,8 @@
-> **AVISO — REGISTRO HISTÓRICO:** este documento describe una auditoría de entorno del 2026-11-09, con rutas, recursos, repositorios y ramas anteriores. No representa el estado actual de master ni define la identidad o el modelo vigente de AXYRON ATOMIC. La referencia canónica actual es AxyronAtomic/axyronatomic-platform en master y el modelo AXYRONATOMIC-v1.0-APEX-AEE. Las referencias a AXYRON ATOMIC 2, Korzadi, ramas main o repositorios separados son históricas y no constituyen bloqueantes ni dependencias del proyecto actual. GPU.ai es el único proveedor GPU del primer entrenamiento; el presupuesto máximo es 25 USD. No usar Colab, T4, OnlineGPU o RTX A4000.
+> **AVISO — REGISTRO HISTÓRICO:** este documento describe una auditoría de entorno del 2026-11-09, con rutas, recursos, repositorios y ramas anteriores. No representa el estado actual de master ni define la identidad o el modelo vigente de AXYRON ATOMIC. La referencia canónica actual es AxyronAtomic/axyronatomic-platform en master y el modelo AXYRONATOMIC-v1.0-APEX-AEE. Las referencias a AXYRON ATOMIC 2, Korzadi, ramas main o repositorios separados son históricas y no constituyen bloqueantes ni dependencias del proyecto actual. GPU.ai es el único proveedor GPU del primer entrenamiento; no existe un límite acumulado fijo de gasto. Verificar los fondos disponibles y todos los cargos antes de provisionar. No usar Colab, T4, OnlineGPU o RTX A4000.
 
-# FASE 0 — Auditoría del entorno y del modelo (evidencia)
+# FASE 0 — Auditoría del entorno y del modelo (registro histórico)
+
+> Este documento es una captura histórica del 2026-11-09. No representa la configuración ni el inventario actual de repositorios. El modelo nativo y su documentación específica se mantienen ahora en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. El estado vigente de la plataforma está en `docs/PROJECT_PROGRESS.md`.
 
 **Fecha:** 2026-11-09 (entorno VPS)  
 **Directorio de trabajo (plataforma):** `/home/korzadi/axyronatomic-platform`  
