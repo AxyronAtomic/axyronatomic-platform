@@ -1,6 +1,6 @@
 # AXYRON ATOMIC — Arquitectura integral del proyecto
 
-**Documento vivo · Rama oficial: master · Revisión de alineación: 2026-11-20**
+**Documento vivo · Rama oficial: master · Revisión de alineación: 2026-11-14**
 
 ## 1. Visión
 
@@ -23,15 +23,16 @@ AXYRON ATOMIC — Autonomous Evolution Engine es una plataforma propietaria de I
 ## 3. Identidad y repositorios canónicos
 
 - Modelo: AXYRONATOMIC-v1.0-APEX-AEE.
-- GitHub: AxyronAtomic/axyronatomic-platform, rama master; contiene plataforma, código, AEE, pipelines, pruebas y documentación.
+- GitHub plataforma: AxyronAtomic/axyronatomic-platform, ramas main/master; contiene aplicación, backend, pagos, persistencia, AEE compartido, GPU Bridge, seguridad y operaciones.
+- GitHub modelo: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, rama main, privado; contiene el runtime nativo, arquitectura fundacional, corpus, tokenizer, entrenamiento, pruebas y documentación específica del modelo.
 - Hugging Face: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE; destino exclusivo de artefactos del modelo aprobados. Debe permanecer privado.
-- No crear repositorios alternativos, no duplicar módulos y no mezclar pesos grandes del modelo con el repositorio de la plataforma.
+- No crear repositorios alternativos, no duplicar módulos y no mezclar el runtime, corpus, tokenizer, entrenamiento, pesos o documentación específica del modelo con el repositorio de la plataforma. La plataforma conserva solo contratos y componentes compartidos de integración.
 
 ## 4. Modelo fundacional
 
-El primer modelo de producción debe ser propio y partir de inicialización aleatoria. No usar pesos externos, LoRA de Qwen ni modelos de demostración como sustituto. Objetivo de primera generación: modelo propio de 30B parámetros y contexto objetivo de 128K, sujeto a validación técnica en la configuración y el hardware reales. No sustituirlo por un modelo de demostración ni reducirlo para ocultar incompatibilidades.
+El primer modelo de producción debe ser propio y partir de inicialización aleatoria. No usar pesos externos, LoRA de Qwen ni modelos de demostración como sustituto. Objetivos a largo plazo: MoE de 250B parámetros, 64–128 expertos, 4–8 activos y contexto 125K. Ninguno de estos objetivos se considera implementado o validado por estar escrito en una configuración.
 
-El pipeline debe cubrir derechos y procedencia del corpus, ingestión, limpieza, normalización, deduplicación, splits sin contaminación, tokenizer propio, manifiestos, hashes, entrenamiento, checkpoints, recuperación y evaluación reproducible.
+El pipeline del modelo se mantiene en el repositorio privado del modelo. Sus seis fuentes aprobadas son CISA KEV, OpenAI GSM8K, Python Docs Examples, Rust Book Official, Go Official Docs Examples y MITRE ATT&CK STIX Data; cada una conserva sus restricciones de licencia y uso. La plataforma no debe duplicar esos activos.
 
 ## 5. AEE y trabajadores
 
@@ -47,7 +48,9 @@ QvaPay es la integración comercial prevista, pero los contratos, firmas, webhoo
 
 ## 7. Infraestructura GPU y límites
 
-GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. No existe un límite máximo acumulado de gasto GPU preestablecido; el gasto puede llegar hasta agotar los fondos realmente disponibles. Antes de provisionar deben verificarse en vivo saldo, tarifas, cargos adicionales, capacidad, conexión y persistencia. No crear instancias ni incurrir en gasto sin la autorización operativa correspondiente. El VPS es temporal y no debe convertirse en dependencia arquitectónica.
+GPU.ai es el único proveedor autorizado para preparar el primer entrenamiento. No existe un límite acumulado fijo de gasto GPU: el gasto autorizado llega hasta los fondos realmente disponibles. No incorporar rutas heredadas, proveedores alternativos ni perfiles de hardware no verificados. La disponibilidad de una GPU concreta, su memoria, método de conexión, persistencia, unidad de facturación y tarifa debe verificarse en GPU.ai antes de configurar una ejecución.
+
+No crear instancias ni incurrir en gasto sin la autorización operativa correspondiente y sin verificar fondos disponibles. No hay un tope acumulado fijo de USD 25. El VPS es temporal y no debe convertirse en dependencia arquitectónica.
 
 ## 8. Autorizaciones separadas
 
