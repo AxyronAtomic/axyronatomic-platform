@@ -6,7 +6,8 @@
 - Modelo objetivo: AXYRONATOMIC-v1.0-APEX-AEE
 - Organización: AxyronAtomic
 - Dominio: https://axyronatomic.com
-- Repositorio oficial: https://github.com/AxyronAtomic/axyronatomic-platform
+- Repositorio oficial de plataforma: https://github.com/AxyronAtomic/axyronatomic-platform
+- Repositorio privado canónico del modelo nativo: https://github.com/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
 - Rama de trabajo: master
 - Repositorio canónico de artefactos: https://huggingface.co/AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE (debe permanecer privado)
 
