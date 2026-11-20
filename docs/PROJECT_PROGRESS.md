@@ -1,70 +1,89 @@
-# Estado global de AXYRON ATOMIC
+# PROJECT PROGRESS — AXYRON ATOMIC platform repository
 
-**Corte:** 2026-11-18  
-**Repositorio:** AxyronAtomic/axyronatomic-platform  
-**Rama:** master  
-**Commit de referencia:** 0fdb153b468cc90af1b82d338b4a921410e5cfb0
+**Actualizado:** 2026-11-20  
+**Repositorio:** `AxyronAtomic/axyronatomic-platform`  
+**Ramas revisadas:** `main` y `master`  
+**Alcance de este informe:** contenido y avance de la plataforma. El código, documentación, corpus, tokenizer y pipeline propios del modelo nativo se mantienen en el repositorio privado separado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
-## Resumen ejecutivo
+## Estado ejecutivo
 
-La plataforma y el pipeline nativo están en desarrollo. No hay evidencia de entrenamiento real completado, GPU provisionada, inferencia de producción ni pesos publicados. El paquete de entrenamiento que está en Hugging Face no coincide con el último código de master y no contiene los archivos del corpus necesarios para ejecutar.
+La limpieza de separación del modelo quedó aplicada y verificada en GitHub en ambas ramas:
 
-No se publica un porcentaje global: falta una matriz única de tareas ponderadas y criterios de aceptación para todos los dominios.
+- `main`: commit `704a19e4198a3abae3badaa1b6f0a92c62ecce34`, 454 archivos.
+- `master`: commit `30255245f5ac2d32108d4ffcf4c6f7c7c0081a67`, 429 archivos.
+- Se retiraron de la plataforma las rutas específicas de modelo nativo, entrenamiento, corpus, tokenizer, preparación GPU.ai, evidencias y pruebas del modelo.
+- Se conservaron los paquetes compartidos requeridos por la aplicación: `packages/aee`, `packages/aee-contracts`, `packages/atomic-layers`, `packages/db`, `packages/gpu-bridge` y `packages/gpu-orchestrator`.
 
-## Estado de preparación del primer modelo
+**No se declara un porcentaje global único del proyecto completo.** Los porcentajes siguientes son estimaciones de implementación por dominio basadas en el código y los últimos registros disponibles. No equivalen a pruebas recién ejecutadas, validación externa ni producción. El inventario ponderado de tareas y evidencias aún debe consolidarse.
 
-- Modelo: AxyronAtomic-v1.0-APEX-AEE.
-- Objetivo de primera generación: 30B parámetros, inicialización aleatoria.
-- Contexto objetivo y de entrenamiento configurado: 128K.
-- Tokenizer: ByteBPE incremental, vocabulario 32.768, merges 32.512.
-- Tokenizer y manifiesto presentes en el repositorio HF privado.
-- SHA-256 del tokenizer declarado por el manifiesto: 4c3b28cc3ed0b7b764a4726ef26ae131fcdee96060f9a24e08888ab83b2cb2f5.
-- SHA-256 del manifiesto del corpus declarado por el manifiesto del tokenizer: 04ae1ece030c64e4297556ead292f9200b70738529556e90f9317efb8003cedb.
-- SHA-256 del split train declarado por el manifiesto: eb0450e479f03b4b8b7762cf0172cb88e5374a9ef33986fab1a1f3b51adab8cc.
-- Conteos declarados: 19.276 train, 1.829 validation y 1.146 test.
-- No se ha medido el número de tokens del corpus con el tokenizer real porque el archivo train.jsonl no está presente en el repositorio HF ni aparece como archivo de corpus en el inventario actual de GitHub. No estimar a partir de bytes.
+## Avance por fase / dominio
 
-## Fuentes y autorizaciones
+| Fase | Dominio que permanece en este repositorio | Avance estimado | Estado y límite |
+|---:|---|---:|---|
+| 1 | Identidad, arquitectura y estructura del monorepo | **85%** | Estructura y contratos principales presentes; arquitectura y aceptación integral aún requieren consolidación |
+| 2 | Modelo fundacional nativo | **0% en este repositorio** | Separado al repositorio privado del modelo; este 0% no representa el avance del modelo |
+| 3 | Corpus, tokenizer y pipeline de datos del modelo | **0% en este repositorio** | Separados al repositorio privado del modelo; no deben reintroducirse aquí |
+| 4 | AEE y motores especializados compartidos | **36%** | Última estimación conservadora registrada para el núcleo de orquestación; atomicidad end-to-end, journal fuerte y distribución siguen pendientes |
+| 5 | Capa de treinta trabajadores | **35%** | Objetivo arquitectónico y componentes base; runtime completo, scheduler durable y aceptación de treinta workers no demostrados |
+| 6 | Web y SaaS | **65%** | Flujos y pantallas implementados parcialmente; hardening y validación externa pendientes |
+| 7 | Backend y API | **70%** | Rutas, servicios y contratos existentes; suite completa y comportamiento integrado no revalidados tras la limpieza |
+| 8 | Persistencia y datos de plataforma | **60%** | Adaptadores SQLite/PostgreSQL y migraciones presentes; concurrencia, recuperación y operación productiva pendientes |
+| 9 | GPU Bridge y orquestación de infraestructura | **65%** | Paquetes y contratos compartidos conservados; no implica GPU.ai provisionado ni validación real de proveedor |
+| 10 | Inferencia privada/comercial | **44%** | Estimación del tracker técnico de inferencia; sin endpoint/modelo privado real validado |
+| 11 | Seguridad y gobernanza | **60%** | Controles, auditoría y workflows presentes parcialmente; pruebas adversariales, restore y operación siguen abiertos |
+| 12 | Créditos, pagos y sistema comercial | **65%** | Implementación parcial registrada; contrato QvaPay, conciliación y pruebas reales pendientes |
+| 13 | Propiedad intelectual y cumplimiento | **25%** | Estructura documental parcial; revisión legal y evidencias de derechos completas pendientes |
+| 14 | Operaciones, migración y despliegue | **35%** | Runbooks y preparación presentes; staging, restore, observabilidad, rollback y despliegue no certificados |
+| 15 | Integración extremo a extremo y aceptación global | **25%** | Contratos y componentes existen; aceptación integral de plataforma no demostrada |
 
-El registro vigente data/domain/reviews/owner_decisions/source_authorization_status.json permite ingestión y construcción train-only del tokenizer para exactamente seis fuentes:
+### Cómo interpretar estos porcentajes
 
-- cisa-kev
-- openai-gsm8k
-- python-docs-examples
-- rust-book-official
-- go-official-docs-examples
-- mitre-attack-stix-data
+- Son estimaciones de implementación, no certificaciones.
+- Las cifras de fases 4, 10 y 12 proceden de los últimos trackers técnicos específicos disponibles; no se han presentado como pruebas nuevas.
+- Las fases 6–9 y 11–15 son estimaciones conservadoras por inspección del inventario y de la evidencia documental disponible.
+- No se promedian fases de distinto alcance para fabricar un total global.
+- La limpieza del repositorio no aumenta artificialmente el avance funcional de la aplicación.
 
-La autorización no cubre ejecución de entrenamiento, evaluación formal, adquisición GPU ni publicación. GSM8K test permanece fuera de entrenamiento y tokenizer. No ampliar el conjunto de fuentes sin una nueva decisión del propietario.
+## Inventario actual del repositorio de plataforma
 
-## Estado del paquete Hugging Face
+**Aplicación y producto**
+- `apps/api/`: backend HTTP, autenticación, administración, trabajos, pagos, inferencia y endpoints de plataforma.
+- `apps/web/`: interfaz web/SaaS.
+- `packages/shared/` y `packages/payments/`: contratos compartidos y lógica comercial.
 
-- Repositorio privado canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE.
-- GITHUB_SOURCE_COMMIT.txt declara 2d90834c4dbfad7f7b21d1fb71957d42325e033e.
-- master está en 0fdb153b468cc90af1b82d338b4a921410e5cfb0; por tanto el paquete HF está desfasado.
-- El tokenizer y su manifiesto existen.
-- No se encontraron train.jsonl, manifest.json ni archivos JSONL del corpus en HF.
-- El paquete HF conserva una configuración que declara ejecución autorizada y uso de todo el saldo disponible; esa declaración no coincide con el registro de autorizaciones vigente. Debe reemplazarse por la configuración reconciliada antes de usar el paquete.
+**AEE y ejecución compartida**
+- `packages/aee/`
+- `packages/aee-contracts/`
+- `packages/atomic-layers/`
+- `packages/gpu-orchestrator/`
+- `packages/gpu-bridge/`
 
-## Estado por dominio
+**Persistencia**
+- `packages/db/`, migraciones, adaptadores y pruebas de persistencia.
 
-| Dominio | Estado |
-|---|---|
-| Modelo y trainer nativos | Implementación en repositorio; validación física GPU pendiente |
-| Corpus/tokenizer | Tokenizer disponible; archivo train y manifiesto deben suministrarse al worker y reconciliarse |
-| GPU.ai | Único proveedor permitido; preflight real pendiente; no provisionado |
-| AEE | Componentes y arquitectura presentes; aceptación integral de 30 workers pendiente |
-| Web/SaaS y backend | Base de producto en desarrollo; aceptación de producción pendiente |
-| Persistencia | Componentes y migraciones presentes; operación de producción no acreditada |
-| Seguridad | Controles en código; CI/auditoría integral deben verificarse en el commit vigente |
-| Operaciones | Runbooks presentes; staging/producción no declarados |
+**Infraestructura, seguridad y operación**
+- Configuración del monorepo, CI, seguridad, despliegue, inventarios, runbooks, evidencias operativas y documentación general de plataforma.
+- Documentación compartida de GPU Bridge; no documentación específica del entrenamiento nativo.
 
-## Siguiente secuencia
+## Fuera del alcance de este repositorio
 
-1. Sincronizar el paquete de código/configuración de HF desde master, manteniendo privado el repo.
-2. No subir el corpus a HF; suministrarlo al worker mediante almacenamiento privado aprobado.
-3. Reconciliar hashes y verificar el tokenizer en el entorno de ejecución.
-4. Medir tokens sobre el train real.
-5. Validar el perfil 30B/128K, memoria, distribución, persistencia y coste en GPU.ai sin provisionar.
-6. Mantener entrenamiento bloqueado hasta autorización expresa de ejecución.
-7. Mantener evaluación y publicación bloqueadas hasta sus autorizaciones separadas.
+El repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` es el destino canónico del modelo nativo. Allí corresponde mantener arquitectura fundacional, código de entrenamiento, tokenizer, corpus, datos, documentación específica, pruebas y artefactos del modelo. Debe permanecer privado.
+
+La plataforma conserva únicamente las interfaces, contratos y componentes compartidos que necesita para integrarse con el modelo. No duplicar ni volver a copiar el runtime del modelo a este repositorio.
+
+## Validación y bloqueantes
+
+- La limpieza de rutas específicas se verificó en los árboles GitHub de `main` y `master`.
+- Se conservaron los seis paquetes compartidos indicados arriba.
+- No se ejecutó una nueva suite completa, typecheck o build después de la limpieza.
+- No se realizó validación de staging/producción, pagos reales, endpoint real de inferencia ni GPU.ai.
+- No se modificó ni se limpió el VPS en esta operación.
+- Producción y aceptación global permanecen pendientes.
+
+## Reglas vigentes
+
+- GPU.ai es el único proveedor del primer entrenamiento del modelo.
+- No existe un límite acumulado fijo de gasto GPU; antes de cualquier provisión se deben verificar los fondos disponibles y todos los cargos.
+- Entrenamiento, evaluación y publicación mantienen autorizaciones independientes.
+- El destino Hugging Face canónico debe permanecer privado.
+- Los porcentajes se actualizan únicamente con evidencia identificable y se separa implementación, pruebas, validación externa y producción.
