@@ -1,8 +1,0 @@
-# GPU.ai CUDA runtime dependencies (preparation only; no install implies training authorization).
-# torch pin: cu128 index currently publishes up to 2.11.0+cu128 (verified 2026-11-16 via pip index);
-# 2.14.1+cu128 was not available on the index and must not be assumed installable. Re-verify on target image.
---index-url https://download.pytorch.org/whl/cu128
-torch==2.11.0+cu128
-
---extra-index-url https://pypi.org/simple
-cryptography>=42,<47

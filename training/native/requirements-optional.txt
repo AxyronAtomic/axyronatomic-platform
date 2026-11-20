@@ -1,4 +1,0 @@
-# Optional CPU/GPU runtime for the native PyTorch engine.
-# CI installs torch from the CPU wheel index explicitly.
-numpy
-torch
