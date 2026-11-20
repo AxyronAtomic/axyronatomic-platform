@@ -6,7 +6,7 @@
 - **Worker plane**: GPU.ai worker sessions for the native-model training path. Workers connect outbound through authenticated HTTPS polling and never receive arbitrary command execution.
 - **Storage plane**: portable object-store interfaces for checkpoints, artifacts, results and manifests. Development mocks are not production storage validation.
 - **Transport layer**: authenticated protocol envelopes over outbound HTTPS, with nonce/replay/freshness checks and explicit job authorization.
-- **Provider adapters**: the native-model training allowlist is GPU.ai only. Keep local adapters for isolated development/tests; do not expose Colab, T4, OnlineGPU, Kaggle or RunPod as native-training routes.
+- **Provider adapters**: the native-model training allowlist is GPU.ai only. Keep local adapters for isolated development/tests; no alternative external provider is available to the native-training path.
 
 ## Separation (non-negotiable)
 
