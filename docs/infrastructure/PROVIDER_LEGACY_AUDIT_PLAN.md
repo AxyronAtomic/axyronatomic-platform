@@ -1,23 +1,38 @@
-# Auditoría de Referencias Legacy a Proveedores (preparada)
+# Auditoría de referencias heredadas en integraciones GPU
 
-**Estado:** `AUDITADO (conteo) / REMEDIACIÓN PENDIENTE` — no se realizan reemplazos parciales que rompan interfaces, tipos o pruebas.
+**Estado:** revisión documental actualizada el 2026-11-20. Este documento no autoriza provisión, ejecución ni gasto.
 
-## Hallazgo (2026-11-16)
-- Búsqueda `OnlineGPU|onlinegpu|Modal|RunPod|runpod` (excl. `node_modules`, `.git`): **384 coincidencias** en repo (incluye docs históricas/evidencias, tests, código, `__pycache__/*.pyc` binarios, configs, datasets/staging JSON grandes con texto coincidente por contexto de dataset — requiere filtrado por relevancia).
-- Política vigente corregida por el propietario (2026-11-18): **GPU.ai es el único proveedor GPU**. El gasto está autorizado hasta los fondos realmente disponibles; no existe un tope acumulado fijo de USD 25. El entrenamiento, evaluación formal y publicación siguen requiriendo autorizaciones independientes. Las cifras anteriores de este informe son históricas.
+## Política vigente
 
-## Alcance probable a remediar (atómico, con tests)
-1. **Config/env examples:** `.env.example`, `infra/cloudflare/workers.env.example` (vars OnlineGPU/Modal/RunPod).
-2. **Código/runtime:** `packages/gpu-bridge/src/adapters/providers.ts` (`onlinegpuAdapter`), `apps/api/src/lib/gpu.ts`, `apps/api/src/app.ts`, `apps/api/src/openapi.ts`, tipos/contratos relacionados.
-3. **Tests:** `apps/api/src/gpu-bridge.test.ts`, `apps/api/src/lib/gpu.test.ts`, `tests/integration/*`, `tests/model-native/*onlinegpu*` y expectativas de provider.
-4. **Scripts/docs:** `training/native/README.md`, `GPU_PROVIDERS.md`, `PROJECT_STATUS.md`, `API.md`, `CHANGELOG.md`, docs históricas (decidir: actualizar "estado actual" vs preservar histórico con anotación explícita).
-5. **Excluir/ignorar:** binarios `__pycache__`, `node_modules`, datos de corpus/staging que contengan cadenas no relacionadas a proveedor (validar caso por caso), y archivos WIP nativos activos.
+GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. No existe un límite acumulado fijo de gasto GPU; antes de provisionar se deben verificar los fondos realmente disponibles y todos los cargos. Entrenamiento, evaluación y publicación mantienen autorizaciones independientes.
 
-## Plan atómico seguro (ventana coordinada)
-1. Congelar alcance: lista exacta de archivos fuente + tests afectados.
-2. Definir contrato objetivo: mantener `local`/dry-run y referencia autorizada `gpu.ai` solo donde corresponda a policy/config futura; eliminar identificadores no autorizados de paths ejecutables.
-3. Cambio en un solo lote coherente: tipos → adaptadores → API → tests → env examples → docs vigentes.
-4. Ejecutar typecheck/tests relevantes (packages/api/integration afectados) y corregir regresiones.
-5. Commit/push separado con evidencia; no mezclar con WIP ajeno.
+El runtime, el corpus, el tokenizer y la preparación específica del modelo se mantienen en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`. Este repositorio de plataforma conserva únicamente los contratos y componentes compartidos necesarios para la integración.
 
-**Riesgo:** reemplazo parcial romperá compilación/interfaces/pruebas y puede inducir configuración errónea. No ejecutar hasta ventana segura.
+## Hallazgo de plataforma
+
+La limpieza del repositorio retiró las rutas específicas del modelo nativo, pero los paquetes compartidos de GPU Bridge/orquestación todavía contienen interfaces y adaptadores heredados orientados a proveedores. Su presencia no debe interpretarse como autorización ni como proveedor operativo para el primer entrenamiento.
+
+Archivos compartidos que requieren revisión técnica coordinada antes de modificar:
+- `packages/gpu-bridge/src/adapters/providers.ts`
+- `packages/gpu-bridge/src/types.ts`
+- `packages/gpu-orchestrator/src/index.ts`
+- `packages/gpu-orchestrator/src/types.ts`
+- `apps/api/src/lib/gpu.ts`
+- `apps/api/src/openapi.ts`
+- Pruebas unitarias e integración que fijan contratos de proveedor.
+
+## Alcance de la siguiente remediación técnica
+
+1. Determinar qué adaptadores son contratos genéricos de plataforma y cuáles son rutas específicas de entrenamiento que ya pertenecen al repositorio privado del modelo.
+2. Mantener el protocolo worker y los contratos compartidos necesarios para la aplicación.
+3. Alinear la selección de proveedor de entrenamiento con GPU.ai sin romper los flujos de inferencia comercial ni adaptadores no relacionados.
+4. Actualizar tipos, adaptadores, API, OpenAPI, configuración y pruebas en un mismo cambio coherente.
+5. Ejecutar typecheck, pruebas específicas y suite de integración sobre el commit exacto antes de declarar la remediación terminada.
+
+## Estado de validación
+
+- La separación documental y de directorios del modelo nativo fue verificada en `main` y `master`.
+- Esta auditoría no ejecutó pruebas ni modificó los adaptadores compartidos.
+- No se ha validado una sesión real de GPU.ai.
+- No se debe afirmar que las referencias de proveedor heredadas en código compartido están totalmente remediadas hasta completar el cambio y sus pruebas.
+
