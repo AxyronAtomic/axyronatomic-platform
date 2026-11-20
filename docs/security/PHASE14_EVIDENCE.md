@@ -1,3 +1,5 @@
+> **REGISTRO DE EVIDENCIA HISTÓRICO — 2026-11-10.** Los resultados CI, branches y estados siguientes corresponden a los SHAs indicados en este informe; no son verificación del HEAD actual. Para el estado actual de la plataforma, consultar [PROJECT_PROGRESS.md](../PROJECT_PROGRESS.md). La limpieza posterior separó el runtime/documentación del modelo nativo al repositorio privado del modelo.
+
 # Phase 14 — security, quality and operational evidence
 
 **Date:** 2026-11-10  
