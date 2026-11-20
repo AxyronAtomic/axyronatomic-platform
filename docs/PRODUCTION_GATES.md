@@ -17,7 +17,7 @@ Estados: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `PASS_LOCAL_ONLY`, `PASS_EXTER
 | G8 AEE — treinta workers | Runtime, registry, scheduler, equipos, memoria y límites | Carga, aislamiento y recuperación multiworker |
 | G9 Corpus y tokenizer | Fuentes autorizadas, hashes, splits sin leakage y tokenizer verificable | Manifiestos reconciliados, artefacto tokenizer y procedencia |
 | G10 Modelo y pipeline | Arquitectura propia, inicialización aleatoria, trainer y checkpoints | Configuración, tests y linaje |
-| G11 GPU.ai | GPU, VRAM, conexión, persistencia, coste y recuperación | Evidencia actual de GPU.ai y coste <= USD 25 |
+| G11 GPU.ai | GPU, VRAM, conexión, persistencia, coste y recuperación | Evidencia actual de GPU.ai y disponibilidad financiera comprobada |
 | G12 Autorización de entrenamiento | Corpus y configuración aceptados; autorización expresa | Registro de autorización |
 | G13 Entrenamiento de producción | Entrenamiento real del modelo propio completado | Logs, métricas, hashes, checkpoints y coste |
 | G14 Evaluación | Evaluación reproducible y autorizada, sin contaminación del test | Informe y revisión independiente |
@@ -39,10 +39,10 @@ La preparación técnica y la corrección documental no autorizan esas operacion
 ## GPU y presupuesto
 
 - GPU.ai es el único proveedor permitido para el primer entrenamiento.
-- Límite total: **USD 25**. No exceder sin nueva autorización.
-- No provisionar si no hay un mecanismo razonable de control del gasto.
+- No existe un límite máximo acumulado de gasto GPU preestablecido; el gasto autorizado puede llegar hasta agotar los fondos realmente disponibles.
+- Antes de provisionar, verificar en vivo saldo, precios, cargos adicionales y condiciones de facturación.
+- No provisionar ni generar gasto sin la autorización operativa correspondiente.
 - No asumir GPU, VRAM, SSH, almacenamiento, API ni tarifas sin verificación directa.
-- No añadir proveedores alternativos ni rutas fallback.
 
 ## Cobros
 
