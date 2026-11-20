@@ -21,9 +21,9 @@
 - **Contratos:** `packages/gpu-bridge` define hashing SHA-256, manifests/parts, multipart, verificación de integridad (`checkpoints/integrity`, `storage/contracts`, providers S3-compatible mock/esqueleto). Requiere backend autorizado, credenciales seguras, control de acceso, versionado/retención y pruebas reales antes de producción.
 - **Política:** no almacenar secretos en objetos; registrar checksums/metadata; permitir verificación pre/post transferencia.
 
-## GPU Bridge (OnlineGPU exclusivo, sin gasto no autorizado)
-- Orquestador restringido a proveedor `onlinegpu`; valida `authorizedModelRef` + SHA-256, presupuesto/quotas, `ALLOW_PAID_GPU_EXECUTION` (default bloqueado). Estados de proveedor normalizados; trabajos GPU/inferencia con reserva/settlement controlado por ledger y políticas.
-- **Sin provisión/ejecución/gasto** sin autorización explícita y endpoint/adaptador verificado. Presupuesto máximo autorizado informado: 25 USD (no consumir sin aprobación específica por operación).
+## GPU Bridge (integración de plataforma; proveedor de entrenamiento GPU.ai)
+- GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. Este repositorio conserva contratos compartidos de GPU Bridge; el runtime de entrenamiento y su configuración viven en el repositorio privado del modelo. Los trabajos siguen fail-closed y requieren autorización específica.
+- **Sin provisión/ejecución/gasto** sin autorización explícita y endpoint/adaptador verificado. No existe un límite acumulado fijo de gasto GPU; comprobar fondos disponibles y todos los cargos antes de provisionar.
 
 ## SaaS, billing y webhooks
 - Facturas/créditos/suscripciones/ledger auditables; QvaPay merchant/webhook con verificación HMAC+timestamp, correlación `transaction_uuid`/`remote_id`, idempotencia y transiciones seguras en código. Activación/consumo solo tras confirmación verificada.
