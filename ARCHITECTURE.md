@@ -1,6 +1,6 @@
 # AXYRON ATOMIC — Arquitectura integral del proyecto
 
-**Documento vivo · Rama oficial: master · Revisión de alineación: 2026-11-14**
+**Documento vivo · Rama oficial: master · Revisión de alineación: 2026-11-20**
 
 ## 1. Visión
 
@@ -29,7 +29,7 @@ AXYRON ATOMIC — Autonomous Evolution Engine es una plataforma propietaria de I
 
 ## 4. Modelo fundacional
 
-El primer modelo de producción debe ser propio y partir de inicialización aleatoria. No usar pesos externos, LoRA de Qwen ni modelos de demostración como sustituto. Objetivos a largo plazo: MoE de 250B parámetros, 64–128 expertos, 4–8 activos y contexto 125K. Ninguno de estos objetivos se considera implementado o validado por estar escrito en una configuración.
+El primer modelo de producción debe ser propio y partir de inicialización aleatoria. No usar pesos externos, LoRA de Qwen ni modelos de demostración como sustituto. Objetivo de primera generación: modelo propio de 30B parámetros y contexto objetivo de 128K, sujeto a validación técnica en la configuración y el hardware reales. No sustituirlo por un modelo de demostración ni reducirlo para ocultar incompatibilidades.
 
 El pipeline debe cubrir derechos y procedencia del corpus, ingestión, limpieza, normalización, deduplicación, splits sin contaminación, tokenizer propio, manifiestos, hashes, entrenamiento, checkpoints, recuperación y evaluación reproducible.
 
@@ -47,9 +47,7 @@ QvaPay es la integración comercial prevista, pero los contratos, firmas, webhoo
 
 ## 7. Infraestructura GPU y límites
 
-GPU.ai es el único proveedor autorizado para preparar el primer entrenamiento. El presupuesto máximo de GPU autorizado es 25 USD. No incorporar rutas heredadas, proveedores alternativos ni perfiles de hardware no verificados. La disponibilidad de una GPU concreta, su memoria, método de conexión, persistencia y tarifa debe verificarse en GPU.ai antes de configurar una ejecución.
-
-No crear instancias, depositar fondos ni incurrir en gasto sin autorización de ejecución correspondiente. No superar 25 USD. El VPS es temporal y no debe convertirse en dependencia arquitectónica.
+GPU.ai es el único proveedor autorizado para el primer entrenamiento del modelo nativo. No existe un límite máximo acumulado de gasto GPU preestablecido; el gasto puede llegar hasta agotar los fondos realmente disponibles. Antes de provisionar deben verificarse en vivo saldo, tarifas, cargos adicionales, capacidad, conexión y persistencia. No crear instancias ni incurrir en gasto sin la autorización operativa correspondiente. El VPS es temporal y no debe convertirse en dependencia arquitectónica.
 
 ## 8. Autorizaciones separadas
 
