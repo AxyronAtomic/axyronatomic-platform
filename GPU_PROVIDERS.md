@@ -1,50 +1,42 @@
 # GPU PROVIDERS — AXYRON ATOMIC
 
-## Decisión vinculante
+## Current binding decision
 
-**GPU.ai es el único proveedor de GPU autorizado para la preparación y el primer entrenamiento real de AXYRON ATOMIC.**
+**GPU.ai is the only approved GPU provider for AXYRON ATOMIC native-model preparation and the first real training.**
 
-- No existe un límite máximo acumulado de gasto GPU preestablecido; el gasto autorizado puede llegar hasta agotar los fondos realmente disponibles.
-- Antes de cualquier provisión deben verificarse en vivo el saldo disponible, los precios, los cargos adicionales y las condiciones de facturación.
-- No añadir proveedores alternativos ni rutas fallback para el entrenamiento del modelo nativo.
-- No asumir que GPU.ai ofrece una GPU, VRAM, SSH, API, almacenamiento persistente, tarifa o modalidad concreta hasta verificarlo directamente.
-- Preservar adaptadores genéricos utilizados por otros servicios de la plataforma cuando no formen parte de la ruta de entrenamiento del modelo nativo.
+- Do not use Google Colab/T4, OnlineGPU, or other providers for the native model.
+- Do not infer GPU availability, VRAM, SSH/API access, persistent storage, price, billing granularity, or instance lifecycle from historical notes. Verify them directly with GPU.ai before any allocation.
+- Preserve generic provider adapters used by unrelated platform workloads; this policy applies to the native model training path.
 
-## Estado de verificación
+## GPU spending authorization
 
-La elección de GPU.ai es una decisión del proyecto; no constituye por sí sola evidencia operativa completa. Registrar por separado cada comprobación y su evidencia fechada.
+There is **no fixed cumulative USD 25 cap**. GPU spending is authorized up to the funds actually available under the owner's current instruction. Historical balances, quotes, budget examples, and previous limits are not current caps or evidence of today's balance.
 
-| Elemento | Estado | Evidencia/nota |
-|---|---|---|
-| Proveedor exclusivo para el modelo nativo | GPU.ai, decisión aprobada | Vinculante |
-| Cuenta/acceso autenticado | Verificado en sesión interactiva del usuario (2026-11-17) | No asumir acceso heredado ni manejar credenciales |
-| Saldo | Requiere comprobación en vivo | No reutilizar saldos históricos como actuales |
-| Límite de gasto | Sin límite acumulado fijo preestablecido | El gasto no puede exceder los fondos realmente disponibles |
-| GPU y VRAM concretas | Pendiente de verificación | Verificar catálogo y disponibilidad directamente |
-| Método de conexión y transferencia | Parcialmente conocido | Validar en instancia real antes de ejecutar |
-| Volumen persistente y coste | Pendiente de validación | No usar almacenamiento efímero como única copia |
-| Tarifa, mínimos y facturación | Requiere verificación actual | Incluir almacenamiento, transferencia, impuestos y cargos adicionales |
-| Instancia, depósito o gasto | No ejecutar sin autorización operativa aplicable | La preparación no autoriza gasto |
-| Entrenamiento de producción | Requiere autorización independiente | No iniciar por el mero hecho de completar el preflight |
+Before allocating compute, verify the funds currently available, the exact GPU.ai offer, the billing unit, minimum charges, storage/egress costs, and all other fees. Do not commit more than the funds available. Stop if the account cannot cover the operation.
 
-No reutilizar tarifas, URLs, endpoints, capacidades o condiciones de otros proveedores. No exponer credenciales. Toda afirmación debe enlazarse a evidencia oficial actual o salida verificable.
+## Independent authorization gates
 
-## Flujo de preparación
+GPU spending authorization does not itself authorize:
+- corpus ingestion or tokenizer construction beyond the specifically approved CISA KEV and OpenAI GSM8K training snapshots;
+- model training execution;
+- formal model evaluation;
+- checkpoint promotion or model-artifact publication to Hugging Face.
 
-1. Preparar localmente los artefactos de datos/modelo autorizados.
-2. Verificar cuenta, saldo, catálogo, GPU/VRAM, acceso, persistencia, tarifas y condiciones directamente en GPU.ai.
-3. Calcular memoria, duración y coste de la configuración real; incluir almacenamiento y cargos adicionales.
-4. Confirmar que el gasto previsto no exceda los fondos realmente disponibles.
-5. Documentar preflight, plan de recuperación y hashes.
-6. Mantener la ejecución bloqueada hasta la autorización independiente de entrenamiento.
-7. Si el objetivo de entrenamiento no cabe en el hardware o fondos disponibles, registrar el bloqueo; no sustituir el modelo de producción por una demo o prototipo.
-8. Con autorización, registrar coste real, métricas, checkpoints y evidencia de apagado/retención.
+GSM8K test remains evaluation-only and must never be used for training, tokenizer learning, vocabulary selection, or hyperparameter selection. Training, formal evaluation, and publication each require their own explicit approval.
 
-## Seguridad y costes
+## Operational sequence
 
-- No guardar API keys, tokens, claves SSH ni datos de pago en Git.
-- No transferir corpus o checkpoints a almacenamiento efímero como única copia.
-- No crear instancia, depositar fondos, reservar GPU o generar gasto sin autorización expresa.
-- No asumir que el saldo histórico sigue disponible; comprobarlo antes de cualquier operación.
-- No publicar pesos/checkpoints en Hugging Face sin autorización de publicación.
-- Entrenamiento, evaluación y publicación son gates separados.
+1. Prepare and validate code and authorized data locally without paid compute.
+2. Verify GPU.ai account access, live catalog, exact hardware, connection method, persistent storage, billing terms, and total estimated cost.
+3. Run non-spending preflight and confirm all data, tokenizer, model, security, and recovery gates.
+4. Obtain the separate approval required for the intended action.
+5. Provision only the verified GPU.ai resource; record actual spend and stop resources after use.
+6. Preserve reproducible evidence, checkpoint hashes, and cost records.
+
+## Security and preservation
+
+- Never commit GPU.ai API keys, SSH private keys, payment credentials, or other secrets.
+- Do not store corpus snapshots, tokenizer artifacts, weights, or checkpoints in Git.
+- Do not publish weights or checkpoints publicly.
+- Do not delete or replace existing platform provider adapters merely because the native-model training path is GPU.ai-only.
+- Historical provider plans remain historical; they are not current execution instructions.
