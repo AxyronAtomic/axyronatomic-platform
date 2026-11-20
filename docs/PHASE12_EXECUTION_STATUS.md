@@ -1,3 +1,5 @@
+> **REGISTRO HISTÓRICO:** esta revisión es del 2026-11-10 y sus branch refs, SHA, porcentajes y estado de adapters no son una verificación del HEAD actual. El tracker histórico mencionaba una integración Modal/Qwen/LoRA; esa referencia no es una ruta aprobada para el modelo fundacional y no debe reactivarse. El modelo nativo y su runtime se mantienen en el repositorio privado separado. Estado vigente de la plataforma: [PROJECT_PROGRESS.md](./PROJECT_PROGRESS.md).
+
 # PHASE 12 — Commercial Inference execution status
 
 **Date:** 2026-11-10  
@@ -31,11 +33,11 @@
 | 13. Separation from training GPU Bridge | 65% | 45% | 0% | Separate packages/routes exist; deployment, credentials, queues and operational boundaries need proof. |
 | 14. Scalability and recovery | 40% | 35% | 0% | PostgreSQL recovery logic exists; no autoscaling, durable dispatch, multi-worker concurrency, or disaster-recovery exercise. |
 
-**Current estimated completion:** 44% implemented, 22% locally tested (tests are present in the repository but were not executed in this review), 0% validated against an authorized real inference service. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. Provider HTTP calls now use bounded abort timeouts, and adapters reject successful responses that do not return a genuine provider job identifier. Regression tests cover malformed request controls, configured digests, missing provider job IDs and timeout signal behavior; they have not been executed in this review. Provider submission exceptions now release reservations and persist failed job state; a dedicated regression test remains outstanding.
+**Historical estimated completion (2026-11-10):** 44% implemented, 22% test coverage written, 0% validated against an authorized real inference service. Current platform estimate: 44% (see `docs/PROJECT_PROGRESS.md`); not freshly revalidated. The implementation estimate is the rounded arithmetic mean of the 14 work-item estimates above. Provider HTTP calls now use bounded abort timeouts, and adapters reject successful responses that do not return a genuine provider job identifier. Regression tests cover malformed request controls, configured digests, missing provider job IDs and timeout signal behavior; they have not been executed in this review. Provider submission exceptions now release reservations and persist failed job state; a dedicated regression test remains outstanding.
 
 ## Critical blockers
 
-1. The Modal adapter explicitly documents a Qwen 2.5 base plus LoRA. It has now been removed from the commercial orchestrator provider list; do not re-enable it for commercial inference.
+1. The historical Modal/Qwen+LoRA adapter description is not an approved native-model path. Do not use or re-enable it as a foundation-model substitute.
 2. No native model artifact/version/digest has been verified as available for inference. The Phase 11 source documents a native training scaffold and explicitly says no trained/released native model has been verified.
 3. Modal status/cancel behavior is placeholder/no-op; RunPod pricing and runtime behavior are placeholders pending authorized validation.
 4. Current chat flow starts provider execution synchronously before setting the job to `queued`; this is not a durable queue dispatcher.
@@ -70,7 +72,7 @@ All comparisons below are against `main` (the repository default branch). `maste
 | `phase/14-security-quality` | 61 | 0 | 29 | 779 | 78 | ahead |
 | `phase/15-production-launch` | 10 | 0 | 5 | 318 | 1 | ahead |
 
-The Phase 12 branch has 24 commits ahead of `main` at this comparison snapshot: implementation commits cover immutable model identity checks, fail-closed tests, exclusion of the unapproved Modal runtime, and credit release when provider submission throws. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
+At the historical comparison snapshot, the Phase 12 branch had 24 commits ahead of `main`: implementation commits cover immutable model identity checks, fail-closed tests, exclusion of the unapproved Modal runtime, and credit release when provider submission throws. The latest code changes remove Modal from commercial provider selection, ensure `/api/inference/status` no longer reports a Modal endpoint as an available commercial integration, and reject malformed generation parameters before any provider quote or execution. Phase 9 and 11 dependency branches contain work not present on the current baseline. Do not merge or rebase dependency branches automatically: review their ownership and gates first, then integrate the required, approved commits into the Phase 12 working branch. Never update `main`.
 
 ## Safety and integration
 
