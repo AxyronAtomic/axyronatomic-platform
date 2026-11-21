@@ -109,7 +109,7 @@ gpuBridge.post("/experiments", async (c) => {
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { name: string; modelConfig: any; notes?: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgExperiment(getPg(), user.id, body) : createExperiment(getDb(), user.id, body)) }); }
-  catch (e) { return c.json({ ok: false, error: String(e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
+  catch (e) { return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
 });
 
 gpuBridge.post("/jobs", async (c) => {
@@ -118,7 +118,7 @@ gpuBridge.post("/jobs", async (c) => {
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { experimentId: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgTrainingJob(getPg(), user.id, body.experimentId) : createTrainingJob(getDb(), user.id, body.experimentId)) }); }
-  catch (e) { return c.json({ ok: false, error: String(e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
+  catch (e) { return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
 });
 
 gpuBridge.post("/jobs/:id/status", async (c) => {
