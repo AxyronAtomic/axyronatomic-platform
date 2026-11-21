@@ -51,3 +51,9 @@
 ## Regla
 
 Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contrato verificado). Separar implementado, probado localmente, validado externamente y producción.
+
+## Actualización técnica (2026-11-21, sesión continuación)
+
+- **CI GitHub**: runs en `cf026c4` bloqueados por billing/spending limit de GitHub Actions (sin pasos ejecutados), no por fallo de código. Acción owner requerida.
+- **Integración PostgreSQL local**: `tests/integration/postgres.integration.test.ts` PASS 5/5 contra PostgreSQL 16 aislado en Docker (`docker-compose.dev.yml`, `TEST_DATABASE_URL` local). Se corrigió aserción de esquema para usar `current_schema()` (compatible con `createIsolatedPgPool`).
+- **Validación local completa**: typecheck PASS, test PASS, build PASS, npm audit high PASS, links docs OK.
