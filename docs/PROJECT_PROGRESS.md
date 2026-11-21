@@ -68,3 +68,8 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 
 - **Backup/restore drill PG local aislado**: PASS. Docker Postgres 16, DB efímera migrada+seeded, `pg_dump -Fc` + `pg_restore --no-owner --no-privileges`, counts match (users/credit_ledger/invoices=1), `schema_migrations=20`, orphan credit_ledger=0. Evidencia: `docs/ops-evidence/PG_BACKUP_RESTORE_DRILL_2026-11-21.md`.
 - **Límite**: drill local aislado; no certifica backup/restore managed staging/prod, PITR, ni RTO/RPO productivo.
+
+## Actualización técnica (2026-11-21, continuación 4)
+
+- **DB PG aislado (runner real)**: `POSTGRES_TEST_ADMIN_URL=... node scripts/run-postgres-integration-tests.mjs --only=db` PASS. TOTAL tests=103 pass=103 fail=0 skipped=0 (13 archivos, DB temporal por archivo, drop al final).
+- **Sin cambios de código**: validación operativa; workspace limpio.
