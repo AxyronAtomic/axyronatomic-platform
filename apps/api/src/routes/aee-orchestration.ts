@@ -51,7 +51,7 @@ function unavailable(c: any, error: unknown) {
     worker_collaboration_denied: 403,
   };
   if (known[message]) return c.json({ ok: false, error: message }, known[message]);
-  return c.json({ ok: false, error: "aee_orchestration_operation_failed" }, 503);
+  return c.json({ ok: false, error: "aee_orchestration_operation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
 }
 
 async function consume(input: {
@@ -223,7 +223,7 @@ aeeOrchestration.get("/workers", async (c) => {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const workers = await (queue as any).listWorkers(limit);
     return c.json({ ok: true, count: workers.length, workers });
@@ -241,7 +241,7 @@ aeeOrchestration.post("/workers/:workerId/transition", requirePermission("admin:
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = bodyRes.data;
   const parsed = workerTransitionZ.safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const workerId = c.req.param("workerId");
     const actionByNext = { enabled: "worker_enable", suspended: "worker_suspend", retired: "worker_retire" } as const;
@@ -307,7 +307,7 @@ aeeOrchestration.post("/supervise", requirePermission("admin:write"), async (c) 
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = bodyRes.data;
   const parsed = authZ.strict().safeParse(body ?? {});
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const summary = await withAuthorizedMutation({
       actorId: String(user.id),
@@ -328,7 +328,7 @@ aeeOrchestration.get("/objectives/:id/messages", async (c) => {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const orchestrator = await getOrchestrator(String(user.id));
     const messages = await orchestrator.listWorkerMessages(c.req.param("id"), limit);
@@ -352,7 +352,7 @@ aeeOrchestration.post("/objectives/:id/messages", requirePermission("admin:write
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = bodyRes.data;
   const parsed = messageZ.safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const objectiveId = c.req.param("id");
     const message = await withAuthorizedMutation({
@@ -378,7 +378,7 @@ aeeOrchestration.post("/objectives/:id/messages", requirePermission("admin:write
         payload: parsed.data.payload as Record<string, unknown> | undefined,
       }),
     });
-    return c.json({ ok: true, message: serializeMessage(message) }, 201);
+    return c.json({ ok: true, message: serializeMessage(message), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
   } catch (error) { return unavailable(c, error); }
 });
 
@@ -388,7 +388,7 @@ aeeOrchestration.get("/objectives", async (c) => {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 50 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const orchestrator = await getOrchestrator(String(user.id));
     const objectives = await orchestrator.listObjectives(limit);
@@ -412,7 +412,7 @@ aeeOrchestration.post("/objectives", requirePermission("admin:write"), async (c)
     idempotencyKey: z.string().min(8).max(200),
     correlationId: z.string().min(8).max(200).optional(),
   }).merge(authZ).strict().safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const deadlineAt = parsed.data.deadlineAt ? new Date(parsed.data.deadlineAt) : null;
     const payload = {
@@ -442,7 +442,7 @@ aeeOrchestration.post("/objectives", requirePermission("admin:write"), async (c)
         correlationId: parsed.data.correlationId,
       }),
     });
-    return c.json({ ok: true, snapshot: serializeSnapshot(snapshot) }, 201);
+    return c.json({ ok: true, snapshot: serializeSnapshot(snapshot), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
   } catch (error) { return unavailable(c, error); }
 });
 
@@ -461,7 +461,7 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = bodyRes.data;
   const parsed = z.object({ maxCycles: z.number().int().min(1).max(1000).optional() }).merge(authZ).strict().safeParse(body ?? {});
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const objectiveId = c.req.param("id");
     const orchestrator = await getOrchestrator(String(user.id));
@@ -497,7 +497,7 @@ for (const action of ["pause", "resume", "cancel"] as const) {
     if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
     const body = bodyRes.data;
     const parsed = interruptZ.safeParse(body);
-    if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+    if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     try {
       const objectiveId = c.req.param("id");
       const objective = await withAuthorizedMutation({
@@ -524,7 +524,7 @@ aeeOrchestration.post("/cycles/run", requirePermission("admin:write"), async (c)
     maxObjectives: z.number().int().min(1).max(200).optional(),
     maxCyclesPerObjective: z.number().int().min(1).max(100).optional(),
   }).merge(authZ).strict().safeParse(body ?? {});
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const orchestrator = await getOrchestrator(String(user.id));
     await orchestrator.installWorkerCatalog();

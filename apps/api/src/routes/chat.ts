@@ -24,14 +24,14 @@ chat.get("/conversations", async (c) => {
 
 chat.post("/conversations", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (bodyRes.ok === false) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (bodyRes.ok === false) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const body = (bodyRes.data ?? {}) as unknown;
   const title = z.object({ title: z.string().min(1).max(120).optional() }).safeParse(body);
   const t = title.success && title.data.title ? title.data.title : "Nueva conversación";
   const id = randomUUID(); const now = new Date(); const userId = c.get("user").id;
   if (isPg()) await pg().query(`INSERT INTO conversations(id,user_id,title,created_at) VALUES($1,$2,$3,$4)`, [id, userId, t, now]);
   else state.db.insert(conversations).values({ id, userId, title: t, createdAt: now }).run();
-  return c.json({ ok: true, conversation: { id, title: t } }, 201);
+  return c.json({ ok: true, conversation: { id, title: t }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
 async function getConv(userId: string, convId: string) {
@@ -42,11 +42,11 @@ async function getConv(userId: string, convId: string) {
 chat.post("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
   const conv = await getConv(userId, convId);
-  if (!conv) return c.json({ ok: false, error: "not_found" }, 404);
+  if (!conv) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().min(0).max(2).optional() }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
   if (!prepared.ok || !prepared.prompt) {
@@ -59,12 +59,12 @@ chat.post("/conversations/:id/messages", async (c) => {
   const orchestrator = makeOrchestrator();
   const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: prepared.prompt, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
   const v = orchestrator.validate(req);
-  if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 400);
+  if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const quote = await orchestrator.select(req);
   const estimated = Math.max(1, quote?.estimatedCredits || 1);
   const L = ledger();
   const balance = await L.getBalance(userId);
-  if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
+  if (balance < estimated) return c.json({ ok: false, error: "insufficient_credits", balance, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 402);
   if (!quote) {
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
     else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
@@ -72,7 +72,7 @@ chat.post("/conversations/:id/messages", async (c) => {
     const text = "No hay proveedor GPU compatible/configurado para AxyronAtomic-v1.0-APEX-AEE. No se generan respuestas simuladas.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'assistant',$3,$4)`, [assistantId, convId, text, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, createdAt: new Date() }).run();
-    return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance, traceId: prepared.traceId, layers: layerMeta }, 202);
+    return c.json({ ok: true, messageId: assistantId, inference: "not_configured", reason: "no_compatible_provider", balance, traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   }
 
   const jobId = randomUUID();
@@ -88,13 +88,13 @@ chat.post("/conversations/:id/messages", async (c) => {
     if (reason === "insufficient_credits") {
       if (isPg()) await pg().query(`UPDATE gpu_jobs SET status='failed', error='reserve_failed', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
       else state.db.update(gpuJobs).set({ status: "failed", error: "reserve_failed", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
-      return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 402);
+      return c.json({ ok: false, error: "insufficient_credits", inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 402);
     }
     // A storage/connection error can occur after the reservation transaction committed.
     // Keep the job non-terminal: reconciliation must inspect the ledger before releasing anything.
     if (isPg()) await pg().query(`UPDATE gpu_jobs SET error='credit_reservation_outcome_unknown', updated_at=$1 WHERE id=$2 AND user_id=$3 AND status='reserved'`, [new Date(), jobId, userId]);
     else state.db.update(gpuJobs).set({ error: "credit_reservation_outcome_unknown", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
-    return c.json({ ok: false, error: "credit_reservation_outcome_unknown", inference: "pending_reconciliation", jobId, traceId: prepared.traceId, layers: layerMeta }, 503);
+    return c.json({ ok: false, error: "credit_reservation_outcome_unknown", inference: "pending_reconciliation", jobId, traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 
   // Persist only after validation and reservation succeed; rejected attempts must not create orphan history.
@@ -121,7 +121,7 @@ chat.post("/conversations/:id/messages", async (c) => {
       [assistantId, convId, content, jobId, new Date()],
     );
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
+    return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
@@ -131,7 +131,7 @@ chat.post("/conversations/:id/messages", async (c) => {
       : `Inferencia privada AxyronAtomic-v1.0-APEX-AEE no disponible (${run.reason}). No se generan respuestas simuladas. Créditos reservados liberados.`;
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "blocked_or_pending", reason: run.reason, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   }
 
   // No confirmed real result yet: keep reservation; mark submitted/queued. Settlement happens only after confirmed result.
@@ -158,19 +158,18 @@ chat.post("/conversations/:id/messages", async (c) => {
     return c.json({
       ok: false, error: "inference_submission_state_conflict",
       inference: "pending_reconciliation", jobId,
-      balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta,
-    }, 409);
+      balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
   const assistantId = randomUUID();
   const content = `Trabajo enviado a ${run.provider} (job ${run.providerJobId}). Resultado real pendiente de confirmación; créditos reservados, no liquidados.`;
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
   else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
+  return c.json({ ok: true, messageId: assistantId, jobId, inference: "submitted", billing: "reserved_pending_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
 });
 
 chat.get("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
-  if (!(await getConv(userId, convId))) return c.json({ ok: false, error: "not_found" }, 404);
+  if (!(await getConv(userId, convId))) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   if (isPg()) {
     const r = await pg().query(`SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC, id ASC LIMIT 500`, [convId]);
     return c.json({ ok: true, messages: r.rows });

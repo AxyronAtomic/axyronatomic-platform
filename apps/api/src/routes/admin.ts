@@ -101,21 +101,21 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
   } else {
     invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
   }
-  if (!invoice) return c.json({ ok: false, error: "invoice_not_found" }, 404);
+  if (!invoice) return c.json({ ok: false, error: "invoice_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const providerInvoiceId = invoice.provider_invoice_id ?? invoice.providerInvoiceId;
-  if (invoice.provider !== "qvapay" || !providerInvoiceId) return c.json({ ok: false, error: "invoice_provider_reference_missing" }, 409);
-  if (invoice.status !== "pending") return c.json({ ok: false, error: "invoice_not_pending" }, 409);
+  if (invoice.provider !== "qvapay" || !providerInvoiceId) return c.json({ ok: false, error: "invoice_provider_reference_missing", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+  if (invoice.status !== "pending") return c.json({ ok: false, error: "invoice_not_pending", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
 
   const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
-  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required" }, 503);
+  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
   let response: any;
   try {
     response = await client.getTransactionV2(String(providerInvoiceId));
   } catch {
-    return c.json({ ok: false, error: "qvapay_transaction_lookup_failed" }, 502);
+    return c.json({ ok: false, error: "qvapay_transaction_lookup_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
-  if (!response.ok) return c.json({ ok: false, error: "qvapay_transaction_lookup_failed", providerStatus: response.status }, 502);
+  if (!response.ok) return c.json({ ok: false, error: "qvapay_transaction_lookup_failed", providerStatus: response.status, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   // Official merchant detail response nests the transaction under "transaction".
   const transaction = response.data?.transaction;
   if (!transaction || String(transaction.uuid) !== String(providerInvoiceId) ||
@@ -133,12 +133,12 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
         metaJson: JSON.stringify({ providerInvoiceId, reason: "provider_identity_or_state_mismatch" }), createdAt: new Date(),
       }).run();
     }
-    return c.json({ ok: false, error: "qvapay_invoice_identity_or_state_mismatch" }, 409);
+    return c.json({ ok: false, error: "qvapay_invoice_identity_or_state_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
   const amount = Number(transaction.amount);
   const expectedCents = Number(invoice.amount_cents ?? invoice.amountCents);
   if (!Number.isFinite(amount) || Math.round(amount * 100) !== expectedCents) {
-    return c.json({ ok: false, error: "qvapay_amount_mismatch" }, 409);
+    return c.json({ ok: false, error: "qvapay_amount_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
 
   // Re-enter the same signed webhook processor after server-side provider verification;
@@ -157,7 +157,7 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
     body: payload,
   });
   const appliedBody = await applied.json().catch(() => ({}));
-  if (!applied.ok || !appliedBody.ok) return c.json({ ok: false, error: "reconciliation_apply_failed" }, 409);
+  if (!applied.ok || !appliedBody.ok) return c.json({ ok: false, error: "reconciliation_apply_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   if (isPg()) {
     await pg().query(
       `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'qvapay.invoice_reconciled','invoice',$3,$4::jsonb,$5)`,
@@ -177,19 +177,19 @@ admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async
 
 admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ page: z.number().int().min(1).max(100000).default(1), take: z.number().int().min(1).max(100).default(50) }).safeParse(bodyRes.data ?? {});
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const auth = qvapayAuthFromEnv(process.env as Record<string, string | undefined>);
-  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required" }, 503);
+  if (!auth || auth.mode !== "app") return c.json({ ok: false, error: "qvapay_app_credentials_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   const client = new QvaPayClient({ baseUrl: process.env.QVPAY_API_BASE, auth });
   let providerPage: any;
   try {
     providerPage = await client.request<{ transactions?: any[] }>("POST", "/v2/transactions", parsed.data);
   } catch {
-    return c.json({ ok: false, error: "qvapay_transaction_page_failed" }, 502);
+    return c.json({ ok: false, error: "qvapay_transaction_page_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
-  if (!providerPage.ok) return c.json({ ok: false, error: "qvapay_transaction_page_failed", providerStatus: providerPage.status }, 502);
+  if (!providerPage.ok) return c.json({ ok: false, error: "qvapay_transaction_page_failed", providerStatus: providerPage.status, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   const rows = Array.isArray(providerPage.data?.transactions) ? providerPage.data.transactions : [];
   let matched = 0, applied = 0, mismatched = 0, ignored = 0;
   const details: Array<{ remoteId: string; status: string; result: string }> = [];
@@ -273,9 +273,9 @@ admin.post("/qvapay/reconcile-page", requirePermission("billing:manage"), async 
 
 admin.post("/inference/recover", requirePermission("inference:recover"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ olderThanMinutes: z.number().int().min(1).max(10080).default(30), limit: z.number().int().min(1).max(500).default(50) }).safeParse((bodyRes.data as any) ?? {});
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const summary = isPg()
     ? await recoverInferenceJobsPg(pg(), gpuOrchestrator, parsed.data)
     : await recoverInferenceJobs({ db: state.db, orchestrator: gpuOrchestrator }, parsed.data);
@@ -295,9 +295,9 @@ admin.post("/inference/recover", requirePermission("inference:recover"), async (
 
 admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.string().default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const id = randomUUID(); const now = new Date();
   if (isPg()) await tx(async (cx) => {
     await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,'month',$5,$6,$7)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.includedCredits, parsed.data.active, now]);
@@ -309,18 +309,18 @@ admin.post("/plans", requirePermission("billing:manage"), async (c) => {
       state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
     }).immediate();
   }
-  return c.json({ ok: true, id }, 201);
+  return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
 admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ userId: z.string().uuid(), planId: z.string().min(1), status: z.enum(["active", "past_due", "canceled", "expired"]).default("active"), periodDays: z.number().int().min(1).max(366).default(30) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const now = new Date(); const id = randomUUID();
   if (isPg()) {
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
-    if (!plan) return c.json({ ok: false, error: "plan_not_found" }, 404);
+    if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     await tx(async (cx) => {
       await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now]);
@@ -331,7 +331,7 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
     });
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
-    if (!plan) return c.json({ ok: false, error: "plan_not_found" }, 404);
+    if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     state.sqlite.transaction(() => {
       state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
       if (parsed.data.status === "active" && plan.includedCredits > 0) {
@@ -342,20 +342,20 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
       state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "subscription.assigned", targetType: "subscription", targetId: id, metaJson: JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), createdAt: now }).run();
     }).immediate();
   }
-  return c.json({ ok: true, id }, 201);
+  return c.json({ ok: true, id, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
 admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({
     userId: z.string().uuid(), amount: z.number().int().min(1).max(1000000),
     reason: z.string().min(3).max(500),
   }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const suppliedKey = c.req.header("Idempotency-Key") ?? "";
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
-    return c.json({ ok: false, error: "idempotency_key_required" }, 400);
+    return c.json({ ok: false, error: "idempotency_key_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
   const actorId = c.get("user").id;
   const now = new Date();
@@ -426,10 +426,10 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
     }
   } catch (error) {
     if (String((error as Error)?.message ?? "") === "idempotency_key_payload_mismatch") {
-      return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+      return c.json({ ok: false, error: "idempotency_key_payload_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     if (String((error as Error)?.message ?? "") === "user_not_found") {
-      return c.json({ ok: false, error: "user_not_found" }, 404);
+      return c.json({ ok: false, error: "user_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     }
     throw error;
   }
@@ -438,11 +438,11 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
 
 admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const id = c.req.param("id"); const now = new Date();
-  if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (isPg()) {
     await tx(async (cx) => {
       const updated = await cx.query(`UPDATE users SET status=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [parsed.data.status, now, id]);

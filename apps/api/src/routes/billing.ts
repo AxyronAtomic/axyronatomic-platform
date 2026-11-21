@@ -23,7 +23,7 @@ billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().
 billing.get("/pricing", async (c) => {
   const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
   if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) {
-    return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
+    return c.json({ ok: false, error: "credit_pricing_not_configured", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
   return c.json({ ok: true, currency: "USD", unitPriceCents });
 });
@@ -38,18 +38,18 @@ billing.get("/invoices", async (c) => {
 
 billing.post("/credits/purchase-intent", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ credits: z.number().int().min(1).max(100000), description: z.string().max(255).optional() }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
-  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured" }, 503);
+  if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) return c.json({ ok: false, error: "credit_pricing_not_configured", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   const amountCents = parsed.data.credits * unitPriceCents;
-  if (!Number.isSafeInteger(amountCents) || amountCents > 10000000) return c.json({ ok: false, error: "purchase_amount_out_of_range" }, 400);
+  if (!Number.isSafeInteger(amountCents) || amountCents > 10000000) return c.json({ ok: false, error: "purchase_amount_out_of_range", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
   if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
-    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+    return c.json({ ok: false, error: "invalid_idempotency_key", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
   const localId = randomUUID();
   const idempotencyKey = `credits-intent:${userId}:${suppliedKey || localId}`;
@@ -118,7 +118,7 @@ billing.post("/credits/purchase-intent", async (c) => {
     const rawMeta = existing.meta_json ?? existing.metaJson;
     const meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {};
     if (meta.fingerprint !== fingerprint) {
-      return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+      return c.json({ ok: false, error: "idempotency_key_payload_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json(formatExisting(existing), 202);
   }
@@ -176,8 +176,7 @@ billing.post("/credits/purchase-intent", async (c) => {
     ok: true, invoiceId: localId, provider: "qvapay", providerStatus,
     providerInvoiceId, paymentUrl, credits: parsed.data.credits,
     amountCents, currency: "USD", idempotent: false,
-    message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret.",
-  }, 202);
+    message: "Credits granted only after verified webhook/payment confirmation, never by browser redirect. /v2/create_invoice requires app-id/app-secret.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
 });
 
 
@@ -345,9 +344,9 @@ async function createSubscriptionInvoice(
 
 billing.post("/subscriptions/checkout", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ planId: z.string().min(1).max(128) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   let plan: any;
   if (isPg()) {
     plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 AND active=true LIMIT 1`, [parsed.data.planId])).rows[0];
@@ -355,21 +354,21 @@ billing.post("/subscriptions/checkout", async (c) => {
     plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (plan && !plan.active) plan = null;
   }
-  if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
-  if (Number(plan.price_cents ?? plan.priceCents) <= 0) return c.json({ ok: false, error: "plan_not_billable" }, 409);
+  if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+  if (Number(plan.price_cents ?? plan.priceCents) <= 0) return c.json({ ok: false, error: "plan_not_billable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   const activeSubscription = isPg()
     ? (await pg().query("SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [c.get("user").id])).rows[0]
     : state.db.select().from(subscriptions).where(eq(subscriptions.userId, c.get("user").id)).all().find((sub: any) => sub.status === "active" || sub.status === "past_due");
-  if (activeSubscription) return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
+  if (activeSubscription) return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   try {
     const invoice = await createSubscriptionInvoice(c.get("user").id, plan);
-    return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation." }, 202);
+    return c.json({ ok: true, ...invoice, message: "Subscription activates and credits are granted only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "active_subscription_exists") {
-      return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
+      return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
-    return c.json({ ok: false, error: "subscription_invoice_creation_failed" }, 500);
+    return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
 });
 
@@ -392,16 +391,16 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     const sub = state.db.select().from(subscriptions).where(eq(subscriptions.id, subscriptionId)).get();
     plan = row?.plan && sub && ["active", "past_due"].includes(sub.status) ? { ...row.plan, subscriptionPeriodEnd: sub.currentPeriodEnd } : null;
   }
-  if (!plan) return c.json({ ok: false, error: "subscription_not_renewable" }, 404);
+  if (!plan) return c.json({ ok: false, error: "subscription_not_renewable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   try {
     const invoice = await createSubscriptionInvoice(userId, plan, subscriptionId);
-    return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation." }, 202);
+    return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
     if (reason === "subscription_renewal_state_changed") {
-      return c.json({ ok: false, error: "subscription_renewal_state_changed" }, 409);
+      return c.json({ ok: false, error: "subscription_renewal_state_changed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
-    return c.json({ ok: false, error: "subscription_renewal_invoice_failed" }, 500);
+    return c.json({ ok: false, error: "subscription_renewal_invoice_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
 });
 
@@ -444,7 +443,7 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
       );
       return true;
     });
-    return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
+    return result ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   }
   const canceled = state.sqlite.transaction(() => {
     const updated = state.db.update(subscriptions).set({ status: "canceled" })
@@ -457,5 +456,5 @@ billing.post("/subscriptions/:id/cancel", async (c) => {
     }).run();
     return true;
   }).immediate();
-  return canceled ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable" }, 404);
+  return canceled ? c.json({ ok: true }) : c.json({ ok: false, error: "subscription_not_cancellable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
 });

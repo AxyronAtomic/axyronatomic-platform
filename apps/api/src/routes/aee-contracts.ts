@@ -58,9 +58,9 @@ function unavailableResponse(c: any, error: unknown) {
   }
   const message = error instanceof Error ? error.message : String(error);
   if (message === "aee_core_disabled") {
-    return c.json({ ok: false, error: message }, 409);
+    return c.json({ ok: false, error: message, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
-  return c.json({ ok: false, error: "aee_contract_operation_failed" }, 503);
+  return c.json({ ok: false, error: "aee_contract_operation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
 }
 
 // Mutating core configuration and coordinating actions require write permission,
@@ -76,7 +76,7 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
     authorizationRequestId: z.string().min(1).max(200),
     authorizationNonce: z.string().min(8).max(200),
   }).strict().safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   try {
     const authorizationPayload = {
@@ -110,7 +110,7 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
     authorizationRequestId: z.string().min(1).max(200),
     authorizationNonce: z.string().min(8).max(200),
   }).strict().safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   try {
     const { authorizationRequestId, authorizationNonce, ...actionData } = parsed.data;
@@ -218,10 +218,10 @@ aeeContracts.get("/workers/contracts", (c) => {
 aeeContracts.get("/workers/contracts/:workerId", (c) => {
   const workerId = c.req.param("workerId");
   if (!workerId || workerId.length > 120) {
-    return c.json({ ok: false, error: "invalid_request" }, 400);
+    return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
   const contract = AEE_WORKER_CONTRACTS[workerId];
-  if (!contract) return c.json({ ok: false, error: "worker_contract_not_found" }, 404);
+  if (!contract) return c.json({ ok: false, error: "worker_contract_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   return c.json({ ok: true, contract });
 });
 
@@ -230,13 +230,13 @@ aeeContracts.get("/workers", async (c) => {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const queue = getWorkerQueue();
     const workers = await Promise.resolve(queue.listWorkers(limit));
     return c.json({ ok: true, count: workers.length, workers: workers.map(sanitizeWorker) });
   } catch {
-    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+    return c.json({ ok: false, error: "aee_worker_state_unavailable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });
 
@@ -245,31 +245,31 @@ aeeContracts.get("/workers/tasks", async (c) => {
     const status = c.req.query("status");
     const allowed = ["queued", "leased", "completed", "dead_letter"] as const;
     if (status !== undefined && !allowed.includes(status as any)) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const queue = getWorkerQueue();
     const tasks = await Promise.resolve(queue.listTasks(status as any, limit));
     return c.json({ ok: true, count: tasks.length, tasks: tasks.map(sanitizeTask) });
   } catch {
-    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+    return c.json({ ok: false, error: "aee_worker_state_unavailable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });
 
 aeeContracts.get("/workers/tasks/:id", async (c) => {
   try {
     const id = c.req.param("id");
-    if (!id || id.length > 200) return c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!id || id.length > 200) return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const queue = getWorkerQueue();
     const task = await Promise.resolve(queue.getTask(id));
-    if (!task) return c.json({ ok: false, error: "task_not_found" }, 404);
+    if (!task) return c.json({ ok: false, error: "task_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     return c.json({ ok: true, task: sanitizeTask(task) });
   } catch {
-    return c.json({ ok: false, error: "aee_worker_state_unavailable" }, 503);
+    return c.json({ ok: false, error: "aee_worker_state_unavailable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });
 
@@ -316,7 +316,6 @@ aeeContracts.get("/persistence", async (c) => {
       adapter: configuredAdapter,
       available: false,
       status: "unavailable",
-      reason: "persistence_initialization_failed",
-    }, 503);
+      reason: "persistence_initialization_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });

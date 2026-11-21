@@ -28,22 +28,22 @@ export function verifyQvaPayWebhookSignature(secret: string, raw: string, header
 
 webhooks.post("/qvapay", async (c) => {
   const secret = process.env.QVPAY_APP_SECRET;
-  if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured" }, 503);
+  if (!secret || secret.startsWith("replace-")) return c.json({ ok: false, error: "webhook_not_configured", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   const rawResult = await readTextBodySafe(c, resolveMaxJsonBytes());
   if (!rawResult.ok) {
-    if (rawResult.error === "payload_too_large") return c.json({ ok: false, error: "payload_too_large" }, 413);
-    return c.json({ ok: false, error: "payload_read_error" }, 400);
+    if (rawResult.error === "payload_too_large") return c.json({ ok: false, error: "payload_too_large", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 413);
+    return c.json({ ok: false, error: "payload_read_error", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
   const raw = rawResult.text;
-  if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature" }, 401);
+  if (!verifyQvaPayWebhookSignature(secret, raw, c.req.raw.headers)) return c.json({ ok: false, error: "invalid_signature", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 401);
   let body: any = {};
-  try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json" }, 400); }
+  try { body = JSON.parse(raw || "{}"); } catch { return c.json({ ok: false, error: "invalid_json", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
   // Merchant invoice contract only: TopUp's "uuid" payload is intentionally rejected.
   const providerInvoiceId = typeof body.transaction_uuid === "string" ? body.transaction_uuid.trim() : "";
   const remoteId = typeof body.remote_id === "string" ? body.remote_id.trim() : "";
   const status = typeof body.status === "string" ? body.status.trim().toLowerCase() : "";
   if (!providerInvoiceId || !remoteId || !["pending", "paid", "cancelled"].includes(status)) {
-    return c.json({ ok: false, error: "invalid_merchant_invoice_payload" }, 400);
+    return c.json({ ok: false, error: "invalid_merchant_invoice_payload", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
 
   if (isPg()) {
@@ -196,7 +196,7 @@ webhooks.post("/qvapay", async (c) => {
   }
   if (inv.id !== remoteId) {
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
-    return c.json({ ok: false, error: "invoice_correlation_mismatch" }, 409);
+    return c.json({ ok: false, error: "invoice_correlation_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
   if (inv.status === "paid") {
     const paidMeta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
@@ -211,7 +211,7 @@ webhooks.post("/qvapay", async (c) => {
         || grant.source !== expectedSource || grant.amount !== expectedCredits
         || grant.refType !== expectedRefType || (inv.kind === "credits" && grant.refId !== inv.id)
         || (inv.kind === "subscription" && !grant.refId)) {
-        return c.json({ ok: false, error: "paid_invoice_ledger_invariant_failed" }, 409);
+        return c.json({ ok: false, error: "paid_invoice_ledger_invariant_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
       }
     }
     return c.json({ ok: true, idempotent: true });

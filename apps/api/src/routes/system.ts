@@ -27,10 +27,10 @@ system.get("/ready", async (c) => {
     if (mode === "postgres") await state.pg.query("SELECT 1");
     else state.sqlite.prepare("SELECT 1").get();
     checks.database = "ok";
-    return c.json({ ok: true, service: "AXYRON ATOMIC API", ready: true, timestamp: new Date().toISOString(), checks }, 200);
+    return c.json({ ok: true, service: "AXYRON ATOMIC API", ready: true, timestamp: new Date().toISOString(), checks, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 200);
   } catch {
     checks.database = "unavailable";
-    return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, timestamp: new Date().toISOString(), checks }, 503);
+    return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, timestamp: new Date().toISOString(), checks, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });
 

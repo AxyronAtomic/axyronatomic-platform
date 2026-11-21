@@ -26,7 +26,7 @@ gpuBridge.use("*", requireAuth, requireAdmin, auditAdminAccess, async (c, next) 
   const pgUpdateJobStatus = c.req.method === "POST" && /\/jobs\/[^/]+\/status$/.test(c.req.path);
   const pgRecordCheckpoint = c.req.method === "POST" && /\/jobs\/[^/]+\/checkpoints$/.test(c.req.path);
   if (isPostgresRuntime() && !(pgReadOnlySummary || pgCreateWorker || pgRegisterWorker || pgRotateWorker || pgRevokeWorker || pgHeartbeatWorker || pgCreateExperiment || pgCreateJob || pgAuthorizeJob || pgUpdateJobStatus || pgRecordCheckpoint)) {
-    return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true }, 503);
+    return c.json({ ok: false, error: "postgres_gpu_bridge_admin_not_integrated", retryable: true, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
   await next();
 });
@@ -109,7 +109,7 @@ gpuBridge.post("/experiments", async (c) => {
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { name: string; modelConfig: any; notes?: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgExperiment(getPg(), user.id, body) : createExperiment(getDb(), user.id, body)) }); }
-  catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
+  catch (e) { return c.json({ ok: false, error: String(e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
 });
 
 gpuBridge.post("/jobs", async (c) => {
@@ -118,7 +118,7 @@ gpuBridge.post("/jobs", async (c) => {
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { experimentId: string };
   try { return c.json({ ok: true, ...(isPostgresRuntime() ? await createPgTrainingJob(getPg(), user.id, body.experimentId) : createTrainingJob(getDb(), user.id, body.experimentId)) }); }
-  catch (e) { return c.json({ ok: false, error: String(e) }, 400); }
+  catch (e) { return c.json({ ok: false, error: String(e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400); }
 });
 
 gpuBridge.post("/jobs/:id/status", async (c) => {
@@ -138,12 +138,12 @@ gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
     const user = c.get("user");
     const assigned = body.workerSessionId ? null : await getPg().query("SELECT worker_session_id FROM training_jobs WHERE id=$1", [c.req.param("id")]);
     const workerSessionId = body.workerSessionId || assigned?.rows?.[0]?.worker_session_id;
-    if (!workerSessionId) return c.json({ ok: false, error: "worker_session_required" }, 400);
+    if (!workerSessionId) return c.json({ ok: false, error: "worker_session_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     return c.json({ ok: true, ...await recordPgCheckpoint(getPg(), user.id, { jobId: c.req.param("id"), workerSessionId, step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, meta: body.meta }) });
   }
   const { trainingJobs } = await import("@axyron/db"); const { eq } = await import("drizzle-orm");
   const job = getDb().select().from(trainingJobs).where(eq(trainingJobs.id, c.req.param("id"))).get();
-  if (!body.workerSessionId && !job?.workerSessionId) return c.json({ ok: false, error: "worker_session_required" }, 400);
+  if (!body.workerSessionId && !job?.workerSessionId) return c.json({ ok: false, error: "worker_session_required", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   return c.json({ ok: true, ...recordCheckpoint(getDb(), { jobId: c.req.param("id"), workerSessionId: body.workerSessionId || job!.workerSessionId!, step: body.step, uri: body.uri, sha256: body.sha256, bytes: body.bytes, verified: !!body.verified, transferred: !!body.transferred, meta: body.meta }) });
 });
 
@@ -164,7 +164,7 @@ gpuBridge.post("/workers/:id/rotate-token", async (c) => {
     const result = isPostgresRuntime() ? await rotatePgWorkerSessionToken(getPg(), user.id, c.req.param("id")) : rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
     return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: result.token, expiresAt: result.expiresAt, note: "Previous token and job authorizations were invalidated. Store this token securely; it is shown once." });
   } catch (e) {
-    return c.json({ ok: false, error: String(e instanceof Error ? e.message : e) }, 400);
+    return c.json({ ok: false, error: String(e instanceof Error ? e.message : e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
 });
 

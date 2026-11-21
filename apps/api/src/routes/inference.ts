@@ -31,12 +31,12 @@ inference.get("/jobs/:id", async (c) => {
   const userId = c.get("user").id; const id = c.req.param("id");
   if (isPg()) {
     const r = await pg().query(`SELECT * FROM gpu_jobs WHERE id=$1 AND user_id=$2 LIMIT 1`, [id, userId]);
-    if (!r.rowCount) return c.json({ ok: false, error: "not_found" }, 404);
+    if (!r.rowCount) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     const j = r.rows[0];
     return c.json({ ok: true, job: j, settlement: j.status === "succeeded" && j.settled_at ? "settled_confirmed_result" : j.status === "succeeded" ? "succeeded_unverified_settlement_flag" : "not_settled_or_pending" });
   }
   const job = state.db.select().from(gpuJobs).where(and(eq(gpuJobs.id, id), eq(gpuJobs.userId, userId))).get();
-  if (!job) return c.json({ ok: false, error: "not_found" }, 404);
+  if (!job) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   return c.json({ ok: true, job, settlement: job.status === "succeeded" && job.settledAt ? "settled_confirmed_result" : "not_settled_or_pending" });
 });
 

@@ -101,7 +101,7 @@ gpuBridgeWorker.post("/report", async (c) => {
   try {
     env = parseEnvelope(parsedEnv.data);
     validateEnvelopeFreshness(env); assertAllowedWorkerAction(env);
-    if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch" }, 403);
+    if (env.workerSessionId !== r.worker.id) return c.json({ ok: false, error: "worker_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 403);
     const idemKey = c.req.header("idempotency-key");
 
     if (isPostgresRuntime()) {

@@ -84,8 +84,14 @@ test("login does not reveal whether an account exists or is email-verified", asy
   ]);
   assert.equal(unverified.status, 401);
   assert.equal(unknown.status, 401);
-  assert.deepEqual(await unverified.json(), { ok: false, error: "invalid_credentials" });
-  assert.deepEqual(await unknown.json(), { ok: false, error: "invalid_credentials" });
+  const unverifiedBody = await unverified.json();
+  const unknownBody = await unknown.json();
+  assert.equal(unverifiedBody.ok, false);
+  assert.equal(unknownBody.ok, false);
+  assert.equal(unverifiedBody.error, "invalid_credentials");
+  assert.equal(unknownBody.error, "invalid_credentials");
+  assert.equal(typeof unverifiedBody.requestId, "string");
+  assert.equal(typeof unknownBody.requestId, "string");
 });
 
 test("login throttling is scoped per client address and cannot lock an account globally", async () => {
@@ -539,8 +545,12 @@ test("unverified accounts cannot log in and can request a verification resend wi
   assert.equal(missingLogin.status, 401);
   const loginBody = await login.json();
   const missingLoginBody = await missingLogin.json();
-  assert.deepEqual(loginBody, missingLoginBody);
+  assert.equal(loginBody.ok, false);
+  assert.equal(missingLoginBody.ok, false);
   assert.equal(loginBody.error, "invalid_credentials");
+  assert.equal(missingLoginBody.error, "invalid_credentials");
+  assert.equal(typeof loginBody.requestId, "string");
+  assert.equal(typeof missingLoginBody.requestId, "string");
   const resend = await app.request("/api/auth/email-verification/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
   assert.equal(resend.status, 200);
   const resendBody = await resend.json();

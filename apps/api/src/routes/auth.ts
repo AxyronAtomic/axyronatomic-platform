@@ -38,13 +38,13 @@ async function createAuthTokenPg(userId: string, kind: "email_verify" | "passwor
 
 auth.post("/register", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const email = parsed.data.email; const now = new Date(); const id = randomUUID();
   if (isPg()) {
     const ex = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [email]);
-    if (ex.rowCount) return c.json({ ok: false, error: "email_exists" }, 409);
+    if (ex.rowCount) return c.json({ ok: false, error: "email_exists", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     const token = makeToken();
     const passwordHash = await hashPasswordAsync(parsed.data.password);
     try {
@@ -57,14 +57,14 @@ auth.post("/register", async (c) => {
       const pgError = error as { code?: string; constraint?: string };
       // The preflight SELECT is advisory; the UNIQUE constraint is the race-safe authority.
       if (pgError.code === "23505" && pgError.constraint === "users_email_key") {
-        return c.json({ ok: false, error: "email_exists" }, 409);
+        return c.json({ ok: false, error: "email_exists", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
       }
       throw error;
     }
     const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
-    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+    return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
   }
-  if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists" }, 409);
+  if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   const token = makeToken();
   const passwordHash = await hashPasswordAsync(parsed.data.password);
   state.sqlite.transaction(() => {
@@ -73,15 +73,15 @@ auth.post("/register", async (c) => {
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   }).immediate();
   const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
-  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) } }, 201);
+  return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
 
 
 auth.post("/email-verification/request", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const exposeDevTokens = shouldExposeDevAuthTokens(process.env as Record<string, string | undefined>);
   if (isPg()) {
     const user = (await pg().query(`SELECT id,email,email_verified_at FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email])).rows[0];
@@ -103,9 +103,9 @@ auth.post("/email-verification/request", async (c) => {
 
 auth.post("/verify-email", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ token: z.string().min(10).max(512) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (isPg()) {
     const verified = await tx(async (cx) => {
       const now = new Date();
@@ -116,7 +116,7 @@ auth.post("/verify-email", async (c) => {
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.email_verified','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
       return true;
     });
-    if (!verified) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+    if (!verified) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     return c.json({ ok: true });
   }
   const verified = state.sqlite.transaction(() => {
@@ -130,15 +130,15 @@ auth.post("/verify-email", async (c) => {
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.email_verified", targetType: "user", targetId: rec.userId, createdAt: now }).run();
     return true;
   }).immediate();
-  if (!verified) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+  if (!verified) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   return c.json({ ok: true });
 });
 
 auth.post("/password-reset/request", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const response = { ok: true };
   if (isPg()) {
     const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
@@ -190,9 +190,9 @@ auth.post("/password-reset/request", async (c) => {
 
 auth.post("/password-reset/confirm", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ token: z.string().min(10).max(512), password: passwordSchema }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const passwordHash = await hashPasswordAsync(parsed.data.password);
   if (isPg()) {
     const ok = await tx(async (cx) => {
@@ -205,7 +205,7 @@ auth.post("/password-reset/confirm", async (c) => {
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.password_reset_completed','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
       return rec;
     });
-    if (!ok) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+    if (!ok) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     return c.json({ ok: true });
   }
   const reset = state.sqlite.transaction(() => {
@@ -220,15 +220,15 @@ auth.post("/password-reset/confirm", async (c) => {
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
     return true;
   }).immediate();
-  if (!reset) return c.json({ ok: false, error: "invalid_or_expired" }, 400);
+  if (!reset) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   return c.json({ ok: true });
 });
 
 auth.post("/login", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ email: emailSchema, password: z.string().min(1).max(200) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const email = parsed.data.email;
   const ip = trustedClientAddress(c) ?? "unavailable";
   const now = new Date();
@@ -280,8 +280,8 @@ auth.post("/login", async (c) => {
         return { rateLimited: false };
       }).immediate();
 
-  if (outcome.rateLimited) return c.json({ ok: false, error: "rate_limited" }, 429);
-  if (!authenticated || !token) return c.json({ ok: false, error: "invalid_credentials" }, 401);
+  if (outcome.rateLimited) return c.json({ ok: false, error: "rate_limited", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 429);
+  if (!authenticated || !token) return c.json({ ok: false, error: "invalid_credentials", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 401);
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
 });
 
@@ -354,9 +354,9 @@ auth.get("/activity", requireAuth, async (c) => {
 
 auth.patch("/profile", requireAuth, async (c) => {
   const bodyRes = await readJsonBodySafe(c);
-  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ displayName: z.string().trim().min(1).max(80) }).safeParse(bodyRes.data);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_profile" }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_profile", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user") as any;
   const now = new Date();
   if (isPg()) {
@@ -364,7 +364,7 @@ auth.patch("/profile", requireAuth, async (c) => {
       `UPDATE users SET display_name=$1,updated_at=$2 WHERE id=$3 RETURNING id,email,display_name`,
       [parsed.data.displayName, now, user.id],
     );
-    if (!result.rowCount) return c.json({ ok: false, error: "user_not_found" }, 404);
+    if (!result.rowCount) return c.json({ ok: false, error: "user_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
     await pg().query(
       `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.profile_updated','user',$2,$3::jsonb,$4)`,
       [randomUUID(), user.id, JSON.stringify({ fields: ["displayName"] }), now],

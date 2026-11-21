@@ -42,12 +42,12 @@ function governanceError(c: any, error: unknown) {
     return c.json({ ok: false, error: error.code === "unique_violation" ? "governance_conflict" : "governance_store_unavailable" }, status);
   }
   if (error instanceof z.ZodError) {
-    return c.json({ ok: false, error: "invalid_request" }, 400);
+    return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
   if (error instanceof Error && /not_initialized|closing|unavailable/i.test(error.message)) {
-    return c.json({ ok: false, error: "governance_store_unavailable" }, 503);
+    return c.json({ ok: false, error: "governance_store_unavailable", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
-  return c.json({ ok: false, error: "internal_error" }, 500);
+  return c.json({ ok: false, error: "internal_error", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
 }
 
 async function services() {
@@ -70,7 +70,7 @@ aeeGovernance.post("/authorize", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       engine: engineSchema,
       action: z.string().min(2).max(120),
@@ -99,7 +99,7 @@ aeeGovernance.post("/approve", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       requestId: z.string().min(1).max(200),
       nonce: z.string().min(8).max(200),
@@ -124,7 +124,7 @@ aeeGovernance.post("/grants", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       actorId: z.string().min(1).max(200),
       permission: z.string().min(8).max(120),
@@ -157,7 +157,7 @@ aeeGovernance.post("/grants/:id/revoke", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       nonce: z.string().min(8).max(200),
@@ -179,7 +179,7 @@ aeeGovernance.post("/consume", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       requestId: z.string().min(1).max(200),
       nonce: z.string().min(8).max(200),
@@ -201,7 +201,7 @@ aeeGovernance.get("/decisions", async (c) => {
     const limitRaw = c.req.query("limit");
     const limit = limitRaw === undefined ? 100 : Number(limitRaw);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) {
-      return c.json({ ok: false, error: "invalid_request" }, 400);
+      return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     }
     const { authorization } = await services();
     const decisions = await authorization.listDecisions(limit);
@@ -232,7 +232,7 @@ aeeGovernance.post("/evidence", async (c) => {
       signature: z.string().min(16).max(4096).optional().nullable(),
     });
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       artifactId: z.string().min(1).max(200),
       artifactType: z.string().min(1).max(120),
@@ -272,7 +272,7 @@ aeeGovernance.post("/evidence/:id/verify", async (c) => {
     const user = c.get("user") as any;
     const sessionId = String(c.get("sessionId") || "");
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       targetArtifactId: z.string().min(1).max(200),
       targetCommitSha: z.string().length(40),
@@ -307,7 +307,7 @@ aeeGovernance.post("/cycles", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       correlationId: z.string().min(8).max(200).optional(),
       idempotencyKey: z.string().min(8).max(200),
@@ -344,7 +344,7 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       action: z.string().min(2).max(120),
       stepKey: z.string().min(8).max(200),
@@ -376,7 +376,7 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
@@ -399,7 +399,7 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
@@ -422,7 +422,7 @@ aeeGovernance.post("/cycles/:id/cancel", async (c) => {
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
-    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request" }, 400);
+    if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const body = z.object({
       reason: z.string().min(3).max(500),
       authorizationRequestId: z.string().min(1).max(200),
