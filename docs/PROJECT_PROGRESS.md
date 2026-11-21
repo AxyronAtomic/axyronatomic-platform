@@ -8,7 +8,7 @@
 ## Estado ejecutivo
 
 - **Validación local 2026-11-21:** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS (ejecutado en `/home/korzadi/axyronatomic-platform`).
-- **CI GitHub:** última señal registrada en este doc era fallos de arranque en runs 44781124721/44781233394/44781233410 (2026-11-20, sin steps). Requiere nueva ejecución tras cambios para evidencia actual.
+- **CI GitHub (2026-11-21):** runs `44946123526` (ci) y `44946123620` (security) en commit `cf026c4` fallaron por bloqueo de facturación/spending limit de GitHub Actions, no por error de código. Requiere resolver billing en GitHub para obtener señal CI remota.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
 **No se declara porcentaje global único.** El inventario ponderado con evidencia por tarea sigue pendiente de consolidación.
