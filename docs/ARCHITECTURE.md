@@ -20,9 +20,9 @@ This file is retained at its historical path for compatibility with existing lin
 
 - Work only in AxyronAtomic/axyronatomic-platform on master.
 - GPU.ai is the sole provider for the first training.
-- No fixed cumulative GPU spending cap is established; verify the funds actually available and all charges before provisioning.
+- No fixed cumulative GPU spending cap is established; verify funds actually available and all charges before provisioning.
 - Preserve generic provider adapters needed by unrelated platform workloads.
-- Do not use AXYRON ATOMIC 2, Qwen/LoRA or external weights as the foundation model.
+- Do not use external or pretrained weights as a substitute for the proprietary foundation model.
 - Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
 - Training, evaluation and publication each require separate authorization.
 - No production status without service-level evidence and all applicable gates.

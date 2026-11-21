@@ -1,7 +1,7 @@
 # Zero-Cost Provider Verification Checklist (No accounts/deploys created)
 
 **Status:** `CHECKLIST — VERIFICACIÓN PENDIENTE`  
-**Target:** USD 0/month recurring infra (operating). Domain renewal, transaction fees, and separately authorized GPU spend (max USD 25 total, not approved) are excluded/delimited.  
+**Target:** USD 0/month recurring infra (operating). Domain renewal, transaction fees, and separately authorized GPU spend (no fixed cumulative cap; funds/costs must be verified live; not approved) are excluded/delimited.  
 **Rule:** Do not assume free = unlimited or always-on. If uncertain, treat as potential charge and fail closed.
 
 ## 1. Global hard-stop controls (apply to every provider)
@@ -61,7 +61,7 @@
 - [ ] Hard-stop: no paid security products enabled implicitly.
 
 ## 9. GPU/model artifacts (separately governed)
-- [ ] GPU.ai only; max USD 25 total; **no execution/training/eval/publication without separate explicit authorization**.
+- [ ] GPU.ai only; no fixed cumulative cap; verify funds/costs live; **no execution/training/eval/publication without separate explicit authorization**.
 - [ ] HF private repo `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`: verify storage/bandwidth/quota and privacy before any upload (separate approval).
 - [ ] Keep large checkpoints local/encrypted until authorized destination verified.
 

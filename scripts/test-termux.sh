@@ -57,12 +57,7 @@ run_stage "Workspace TypeScript typecheck" npm run typecheck
 run_stage "All npm workspace tests" npm test
 run_stage "Production builds" npm run build
 
-if command -v python3 >/dev/null; then
-  run_stage "Native model Python unit tests" python3 -m unittest discover -s tests/model-native -p 'test_*.py' -v
-else
-  echo "RESULT: BLOCKED — Python 3 is unavailable; native model tests not run."
-  FAILED=1
-fi
+# Native model tests live in the private model repository; platform Termux checks cover TS workspaces only.
 
 echo
 echo "===== PostgreSQL integration tests ====="

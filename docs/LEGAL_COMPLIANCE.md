@@ -1,12 +1,16 @@
-# Legal / privacidad / licencias — estado (no asesoría legal)
+# Legal / privacidad / licencias
 
-## Requiere confirmación legal (no inventar)
-- [ ] Términos de servicio finales para `https://axyronatomic.com` (suscripciones, créditos, límites, cancelaciones, reembolsos, jurisdicción).
-- [ ] Política de privacidad y tratamiento de datos (roles, base legal, retención, transferencias, derechos, proveedores).
-- [ ] Política de uso aceptable del modelo y contenido generado.
+Estado documental, no asesoría legal.
+
+## Pendiente de confirmación legal
+
+- [ ] Términos de servicio para `https://axyronatomic.com`.
+- [ ] Política de privacidad y tratamiento de datos.
+- [ ] Política de uso aceptable.
 - [ ] Cumplimiento fiscal/pagos aplicable a QvaPay y jurisdicción operativa.
-- [ ] Verificar licencia/permiso comercial del adaptador **AXYRON ATOMIC 2** (`Korzadi/AXYRON-ATOMIC-2`): model card indica licencia incompleta ("More Information Needed").
-- [ ] Cumplir licencia **Apache-2.0** del base **Qwen/Qwen2.5-7B-Instruct** (atribución/NOTICE/condiciones según uso/distribución/serving).
+- [ ] Licencias/copyright/NOTICE para código, dependencias y activos propios.
+- [ ] Revisión legal de contratos de colaboradores y terceros antes de publicación o lanzamiento.
 
-## Estado técnico
-- UI muestra avisos de “textos finales pendientes/revisión legal”. No hay texto legal definitivo generado como autorización.
+## Regla
+
+No publicar texto legal definitivo sin revisión legal autorizada. No incluir secretos ni datos personales en documentación.

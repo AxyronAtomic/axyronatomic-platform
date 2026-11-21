@@ -12,7 +12,7 @@
 2. Secretos/config prod verificados (sin secretos en Git), auth/RBAC/auditoría endurecida, rate limiting/WAF/monitoring.
 3. GPU Bridge/entrenamiento: solo tras sesión real autorizada validada, control plane HTTPS desplegado, contratos verificados, idempotencia/concurrencia en PostgreSQL/multi-instancia.
 4. AEE autonomía: promoción/deploy/publish/training real requieren aprobaciones y evidence real; **nunca automáticos a producción** en estado actual.
-5. Legal/licencias/compliance (AXYRON/Qwen/base, términos) y runbooks/rollback.
+5. Legal/licencias/compliance, términos y runbooks/rollback.
 
 ## Política
 Etiquetar todo como `local_dev`, `simulado`, `preparado`, `no_validado_real` según corresponda. No reclamar producción lista sin validación real de servicio + gates operativos.

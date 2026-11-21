@@ -20,13 +20,12 @@
 
 ## Restricciones del modelo y GPU
 
-- GPU.ai es el único proveedor del primer entrenamiento.
-- Techo máximo de gasto GPU: 25 USD.
-- No incorporar rutas heredadas ni proveedores alternativos.
+- GPU.ai es el único proveedor del primer entrenamiento del modelo.
+- No existe tope acumulado fijo de gasto GPU; verificar fondos y cargos en vivo antes de provisionar.
 - No crear instancias ni incurrir en gasto sin autorización independiente de ejecución.
-- No entrenar, evaluar ni publicar sin las autorizaciones separadas correspondientes.
-- No conectar ni desplegar modelos externos o adaptadores como sustitutos del modelo fundacional propio.
-- Hugging Face canónico: AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE, privado; publicación solo con autorización expresa.
+- No entrenar, evaluar ni publicar sin autorizaciones separadas.
+- No usar modelos externos/preentrenados como sustituto del modelo fundacional propio.
+- Hugging Face canónico: `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`, privado.
 
 ## Desarrollo local
 

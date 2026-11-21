@@ -6,7 +6,7 @@
 - Explicit job authorization records (`job_authorizations`) with TTL and allowed action scope.
 - Protocol envelopes (`axyron.gpu-bridge.v1`) validated by schema, allowed action types, timestamp freshness, nonce/request replay protection, worker/job binding.
 - No arbitrary command execution from server payload; worker notebook validates config and only permitted actions.
-- Native training config guard: `init:"random"` required; rejects Qwen/DeepSeek/ATOMIC 1.1 base-weight init hints.
+- Native training config guard: training configs must declare random initialization; configs hinting external/pretrained base weights are rejected.
 - Checkpoint integrity: SHA-256 manifest/hash verification helpers; resumable part planning helpers.
 - Audit logging for worker/experiment/job actions.
 

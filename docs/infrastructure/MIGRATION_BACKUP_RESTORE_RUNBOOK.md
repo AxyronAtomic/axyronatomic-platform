@@ -111,7 +111,7 @@ Cada conjunto: SHA-256, tamaño, fecha, origen, clasificación, versión/manifie
 *RPO/RTO realistas, no garantizados; dependen de tamaño, ancho de banda, destino gratuito verificado y validaciones.*
 
 ### 6.2 Dependencias externas
-- GitHub (`origin/master`), runtime Node/Python, PostgreSQL 16, Nginx/Cloudflare (actual VPS), destino futuro $0 verificado (pendiente), HF privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (privado, sin publicación), GPU.ai (solo autorizado por separado, USD 25 máx, no aprobado).
+- GitHub (`origin/master`), runtime Node/Python, PostgreSQL 16, Nginx/Cloudflare (actual VPS), destino futuro $0 verificado (pendiente), HF privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` (privado, sin publicación), GPU.ai (solo autorizado por separado; sin tope acumulado fijo, verificar fondos/cargos en vivo; no aprobado).
 
 ### 6.3 Recuperación de aplicación/DB/workers/modelo
 - **App:** restaurar repo/config no secreta, reinstalar deps, aplicar migraciones en DB restaurada aislada→validada, configurar secretos en destino seguro, levantar API/web con healthchecks.
@@ -129,7 +129,7 @@ Cada conjunto: SHA-256, tamaño, fecha, origen, clasificación, versión/manifie
 
 ## 8. Gobernanza corpus y modelo (restricciones vigentes)
 - Fuentes aprobadas ingesta/tokenizer: **CISA KEV** y **OpenAI GSM8K train pool**. **GSM8K test solo evaluación.** No incorporar fuentes adicionales ni modificar/ampliar corpus autorizado.
-- No iniciar entrenamiento, evaluación ni publicación. GPU.ai único, USD 25 máx total, **sin autorización de ejecución/gasto**.
+- No iniciar entrenamiento, evaluación ni publicación. GPU.ai único, sin tope acumulado fijo, verificar fondos/cargos en vivo, **sin autorización de ejecución/gasto**.
 - Modelo: `AxyronAtomic-v1.0-APEX-AEE`, arquitectura propia, init desde cero, objetivo 30B, ByteBPE 32768. HF privado destino existente (sin publicar).
 - Preservar WIP nativo: `training/native/atomic_native/distributed_train.py`, `torch_model.py`, `torch_train.py`, `tests/model-native/test_tensor_parallel_runtime.py` (y otros WIP detectados).
 

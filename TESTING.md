@@ -1,31 +1,27 @@
-# TESTING
+# Testing
 
-**Estado:** sin suite implementada (FASE 3+). No marcar funciones terminadas sin pruebas suficientes.
+## Comandos
 
-## Cobertura prevista
-- Auth/registro/login, autorización, separación de datos por usuario.
-- Suscripciones, compras, webhooks (firma/idempotencia), ledger/consumo de créditos, reservas/liquidación/devolución segura.
-- Solicitudes GPU, cancelación, protección admin, recuperación ante errores.
-- Pruebas de integración + documentación de ejecución.
+```bash
+npm ci
+npm run typecheck
+npm run test
+npm run build
+```
 
-## Ejecutado en FASE 0
-- Verificaciones manuales de entorno/repos (`git`, `gh`, checks de rutas/remotos). Sin suite automatizada aún.
+## Cobertura actual
 
-## Ejecutado en FASE 1 (local)
-- `npm install` (workspaces)
-- `npm run typecheck` — **OK** (api, web, shared)
-- `npm run test` — **OK** (4 tests: api health + inference-pending, web smoke, shared constants)
+- **API**: rutas, auth, AEE, GPU Bridge, inferencia, webhooks, límites y configuración.
+- **Web**: smoke/build con Vite/TypeScript.
+- **Packages**: tests unitarios en `aee`, `aee-contracts`, `atomic-layers`, `db`, `gpu-bridge`, `gpu-orchestrator`, `payments`, `shared`.
+- **Integración PostgreSQL**: `tests/integration/*.integration.test.ts` requiere `TEST_DATABASE_URL` aislada.
 
-## Ejecutado (actual)
-- `npm install` workspaces.
-- `npm run typecheck` — OK (api, web, shared, db, payments, gpu-orchestrator).
-- `npm run test` — OK.
-  - `@axyron/db`: 4 tests (migración, ledger grant/reserve/consume/release, idempotencia, reserva insuficiente).
-  - `@axyron/payments`: 2 tests (HMAC, intent placeholder).
-  - `@axyron/gpu-orchestrator`: 2 tests (sin proveedor compatible, ejecución pagada no autorizada).
-  - `@axyron/api`: 4 tests (health, inference pending, register/login/me, chat bloqueado sin créditos/sin simulación).
-  - `@axyron/web` + `@axyron/shared`: smoke/constants.
+## CI
 
-## No ejecutado / pendiente
-- Integración E2E contra Neon/Postgres real, QvaPay real (test oficial), proveedores GPU reales, endpoint privado AXYRON ATOMIC 2.
-- Pruebas de carga, pentest, auditoría de dependencias en CI con política de bloqueo.
+`.github/workflows/ci.yml` ejecuta typecheck, tests, build, guard de imports Edge y dry-run de Wrangler. `.github/workflows/security.yml` ejecuta Gitleaks, npm audit high/critical y SBOM.
+
+## Pendiente
+
+- Validación E2E con servicios externos autorizados (QvaPay real, PostgreSQL staging/prod, almacenamiento real).
+- Pruebas de carga, pentest y drills de restore en entorno autorizado.
+- Validación de inferencia con endpoint/modelo privado real; el modelo nativo se prueba en su repo privado.

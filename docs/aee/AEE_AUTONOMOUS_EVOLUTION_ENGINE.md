@@ -13,7 +13,7 @@
 - Web: Vite + React SPA (`apps/web`), rutas en `App.tsx`; panel admin en `pages/Admin.tsx` consumiendo APIs reales (`/api/admin/*`).
 - DB dev: SQLite/better-sqlite3 + drizzle-orm + migrador aditivo `packages/db/src/{schema,migrator,client,ledger,index}.ts`. Runtime actual **no desplegable tal cual en Cloudflare Workers** (Node/SQLite/FS).
 - GPU Bridge ya existe como subsistema separado `packages/gpu-bridge` (workers/sesiones, jobs/experimentos/checkpoints/autorizaciones/protocolo idempotente, control plane portable, Colab notebook scaffold). **AEE no duplica GPU Bridge**: integra Training/Experiment/Recovery mediante adaptadores/contratos.
-- Inferencia comercial AXYRON ATOMIC 2 (`packages/gpu-orchestrator`, Modal/RunPod scaffolds) es subsistema separado; AEE **no ejecuta inferencia comercial** ni modifica modelo HF.
+- La inferencia comercial es un subsistema separado; AEE no ejecuta inferencia comercial ni modifica pesos/modelos.
 - No existe `AGENTS.md` en raíz del repo (fuera de node_modules). `/home/korzadi/Axyron-Atomic` no se modifica.
 
 ## Principios de integración
