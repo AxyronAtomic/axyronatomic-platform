@@ -302,7 +302,7 @@ aeeGovernance.get("/evidence/:id/verifications", async (c) => {
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const { evidence } = await services();
-    const verifications = await evidence.listVerifications(c.req.param("id"));
+    const verifications = await evidence.listVerifications(id);
     return c.json({ ok: true, verifications });
   } catch (error) {
     return governanceError(c, error);
@@ -341,7 +341,7 @@ aeeGovernance.get("/cycles/:id", async (c) => {
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const { cycle } = await services();
-    const record = await cycle.get(c.req.param("id"));
+    const record = await cycle.get(id);
     return c.json({ ok: true, ...record });
   } catch (error) {
     return governanceError(c, error);

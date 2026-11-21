@@ -94,7 +94,7 @@ gpuBridgeWorker.post("/report", async (c) => {
   if (!rawRes.ok) return jsonErrorResponse(c, rawRes.error);
   const raw = rawRes.data;
   const parsedEnv = reportPayload.safeParse(raw);
-  if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope" }, 400);
+  if (!parsedEnv.success) return c.json({ ok: false, error: "invalid_envelope", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   let env: any;
   let ownerToken: string | null = null;

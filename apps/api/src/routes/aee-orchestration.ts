@@ -458,7 +458,7 @@ aeeOrchestration.get("/objectives/:id", async (c) => {
   const user = c.get("user");
   try {
     const orchestrator = await getOrchestrator(String(user.id));
-    const snapshot = await orchestrator.getSnapshot(c.req.param("id"));
+    const snapshot = await orchestrator.getSnapshot(id);
     return c.json({ ok: true, snapshot: serializeSnapshot(snapshot) });
   } catch (error) { return unavailable(c, error); }
 });
