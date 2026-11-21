@@ -13,10 +13,11 @@ Decisiones externas que no puede inventar un agente.
 
 ## Verificaciones externas pendientes
 
-1. GPU.ai: acceso, GPU/VRAM, conexión, almacenamiento persistente, tarifa y coste real.
-2. Modelo: revisar viabilidad de arquitectura/entrenamiento con hardware y fondos disponibles.
-3. Datos: revisar derechos/licencias/evidencia de corpus antes de autorizar entrenamiento.
-4. QvaPay: contrato merchant, firma/webhook, reconciliación y flujo no productivo autorizado.
-5. Producción: aprobar hosting, DB, storage, DNS/TLS y despliegue cuando los gates estén listos.
+1. **GitHub Actions billing**: desbloquear facturación/spending limit en GitHub; CI/security runs fallan antes de ejecutar pasos.
+2. GPU.ai: acceso, GPU/VRAM, conexión, almacenamiento persistente, tarifa y coste real.
+3. Modelo: revisar viabilidad de arquitectura/entrenamiento con hardware y fondos disponibles.
+4. Datos: revisar derechos/licencias/evidencia de corpus antes de autorizar entrenamiento.
+5. QvaPay: contrato merchant, firma/webhook, reconciliación y flujo no productivo autorizado.
+6. Producción: aprobar hosting, DB, storage, DNS/TLS y despliegue cuando los gates estén listos.
 
 Ningún ítem autoriza gasto, provisión, entrenamiento, evaluación, publicación o despliegue.
