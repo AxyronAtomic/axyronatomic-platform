@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
-import { auditLog, creditLedger, gpuJobs, invoices, plans, subscriptions, users, addLedger } from "@axyron/db";
+import { auditLog, creditLedger, gpuJobs, invoices, plans, sessions, subscriptions, users, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
 import { auditAdminAccess } from "../middleware/admin-audit.ts";
@@ -443,21 +443,48 @@ admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => 
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const id = c.req.param("id"); const now = new Date();
   if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (isPg()) {
-    await tx(async (cx) => {
-      const updated = await cx.query(`UPDATE users SET status=$1, updated_at=$2 WHERE id=$3 RETURNING id`, [parsed.data.status, now, id]);
-      if (updated.rowCount !== 1) throw new Error("user_not_found");
-      await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.status_changed','user',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
-    });
-  } else {
-    state.sqlite.transaction(() => {
-      const updated = state.db.update(users).set({ status: parsed.data.status, updatedAt: now }).where(eq(users.id, id)).run();
-      if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("user_not_found");
-      state.db.insert(auditLog).values({
-        id: randomUUID(), actorUserId: c.get("user").id, action: "user.status_changed",
-        targetType: "user", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now,
-      }).run();
-    }).immediate();
+  const actor = c.get("user");
+  if (id === actor.id && parsed.data.status !== "active") {
+    return c.json({ ok: false, error: "cannot_self_demote", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 403);
   }
-  return c.json({ ok: true });
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        const target = (await cx.query(`SELECT id, role FROM users WHERE id=$1 LIMIT 1 FOR UPDATE`, [id])).rows[0];
+        if (!target) throw new Error("user_not_found");
+        if (target.role === "admin" && parsed.data.status !== "active") {
+          const admins = await cx.query(`SELECT count(*)::int AS n FROM users WHERE role='admin' AND status='active'`);
+          if (Number(admins.rows[0]?.n ?? 0) <= 1) throw new Error("cannot_disable_last_admin");
+        }
+        await cx.query(`UPDATE users SET status=$1, updated_at=$2 WHERE id=$3`, [parsed.data.status, now, id]);
+        if (parsed.data.status !== "active") {
+          await cx.query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, id]);
+        }
+        await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.status_changed','user',$3,$4::jsonb,$5)`, [randomUUID(), actor.id, id, JSON.stringify(parsed.data), now]);
+      });
+    } else {
+      state.sqlite.transaction(() => {
+        const target = state.db.select({ id: users.id, role: users.role, status: users.status }).from(users).where(eq(users.id, id)).get();
+        if (!target) throw new Error("user_not_found");
+        if (target.role === "admin" && parsed.data.status !== "active") {
+          const activeAdmins = state.db.select({ id: users.id }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active"))).all();
+          if (activeAdmins.length <= 1) throw new Error("cannot_disable_last_admin");
+        }
+        state.db.update(users).set({ status: parsed.data.status, updatedAt: now }).where(eq(users.id, id)).run();
+        if (parsed.data.status !== "active") {
+          state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, id), isNull(sessions.revokedAt))).run();
+        }
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: actor.id, action: "user.status_changed",
+          targetType: "user", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now,
+        }).run();
+      }).immediate();
+    }
+    return c.json({ ok: true });
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    if (reason === "user_not_found") return c.json({ ok: false, error: "user_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (reason === "cannot_disable_last_admin") return c.json({ ok: false, error: "cannot_disable_last_admin", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    throw error;
+  }
 });
