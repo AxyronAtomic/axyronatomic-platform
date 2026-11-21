@@ -95,6 +95,7 @@ admin.get("/summary", async (c) => {
 
 admin.post("/invoices/:id/reconcile", requirePermission("billing:manage"), async (c) => {
   const invoiceId = c.req.param("id");
+  if (!z.string().uuid().safeParse(invoiceId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   let invoice: any;
   if (isPg()) {
     invoice = (await pg().query(`SELECT * FROM invoices WHERE id=$1 LIMIT 1`, [invoiceId])).rows[0];

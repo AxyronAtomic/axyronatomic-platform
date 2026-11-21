@@ -85,6 +85,7 @@ gpuBridge.post("/workers", async (c) => {
 });
 
 gpuBridge.post("/workers/:id/register", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { hardware?: unknown; capabilities?: string[] };
@@ -95,6 +96,7 @@ gpuBridge.post("/workers/:id/register", async (c) => {
 });
 
 gpuBridge.post("/workers/:id/heartbeat", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { metrics?: unknown };
@@ -122,6 +124,7 @@ gpuBridge.post("/jobs", async (c) => {
 });
 
 gpuBridge.post("/jobs/:id/status", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { status: string; metrics?: unknown; error?: string };
@@ -131,6 +134,7 @@ gpuBridge.post("/jobs/:id/status", async (c) => {
 });
 
 gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as { workerSessionId?: string; step?: number; uri?: string; sha256?: string; bytes?: number; verified?: boolean; transferred?: boolean; meta?: unknown };
@@ -148,6 +152,7 @@ gpuBridge.post("/jobs/:id/checkpoints", async (c) => {
 });
 
 gpuBridge.post("/jobs/:id/authorize", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
@@ -159,6 +164,7 @@ gpuBridge.post("/jobs/:id/authorize", async (c) => {
 });
 
 gpuBridge.post("/workers/:id/rotate-token", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   try {
     const result = isPostgresRuntime() ? await rotatePgWorkerSessionToken(getPg(), user.id, c.req.param("id")) : rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
@@ -169,6 +175,7 @@ gpuBridge.post("/workers/:id/rotate-token", async (c) => {
 });
 
 gpuBridge.post("/workers/:id/revoke", async (c) => {
+  if (!/^[A-Za-z0-9._:-]{1,128}$/.test(c.req.param("id"))) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   if (isPostgresRuntime()) await revokePgWorkerSession(getPg(), user.id, c.req.param("id"));
   else {

@@ -374,6 +374,7 @@ billing.post("/subscriptions/checkout", async (c) => {
 
 billing.post("/subscriptions/:id/renew-intent", async (c) => {
   const subscriptionId = c.req.param("id");
+  if (!z.string().uuid().safeParse(subscriptionId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const userId = c.get("user").id;
   let plan: any;
   if (isPg()) {
@@ -428,6 +429,7 @@ billing.get("/subscriptions", async (c) => {
 billing.post("/subscriptions/:id/cancel", async (c) => {
   const userId = c.get("user").id;
   const subscriptionId = c.req.param("id");
+  if (!z.string().uuid().safeParse(subscriptionId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const now = new Date();
   if (isPg()) {
     const result = await tx(async (cx) => {

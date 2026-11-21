@@ -41,6 +41,7 @@ async function getConv(userId: string, convId: string) {
 
 chat.post("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
+  if (!z.string().uuid().safeParse(convId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const conv = await getConv(userId, convId);
   if (!conv) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const bodyRes = await readJsonBodySafe(c);
@@ -169,6 +170,7 @@ chat.post("/conversations/:id/messages", async (c) => {
 
 chat.get("/conversations/:id/messages", async (c) => {
   const userId = c.get("user").id; const convId = c.req.param("id");
+  if (!z.string().uuid().safeParse(convId).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (!(await getConv(userId, convId))) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   if (isPg()) {
     const r = await pg().query(`SELECT * FROM messages WHERE conversation_id=$1 ORDER BY created_at ASC, id ASC LIMIT 500`, [convId]);
