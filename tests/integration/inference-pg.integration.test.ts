@@ -140,7 +140,7 @@ test("PG inference sync releases the reservation on provider failure", { skip: !
   });
 });
 
-test("PG inference cancel releases the reservation exactly once", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+test("PG inference cancel releases the reservation only after provider confirms terminal state", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withDatabase(async pool => {
     const userId = await createUser(pool);
     const conversationId = await createConversation(pool, userId);
@@ -149,13 +149,19 @@ test("PG inference cancel releases the reservation exactly once", { skip: !enabl
     const jobId = await createJob(pool, { userId, conversationId, providerJobId: "p4" });
     await L.reserveCredits(userId, 5, jobId);
 
-    const first = await cancelInferenceJobPg(pool, orchestrator(fakeAdapter("running")), jobId, userId);
-    assert.equal(first.status, 200);
-    assert.equal((first.body as any).released.released, 5);
+    const pending = await cancelInferenceJobPg(pool, orchestrator(fakeAdapter("running")), jobId, userId);
+    assert.equal(pending.status, 409);
+    assert.equal((pending.body as any).error, "provider_cancellation_pending");
+    assert.equal(await L.getBalance(userId), 5, "reservation must remain until provider confirms terminal state");
+
+    const confirmed = await syncInferenceJobPg(pool, orchestrator(fakeAdapter("canceled")), jobId, userId);
+    assert.equal(confirmed.status, 200);
+    assert.equal((confirmed.body as any).terminal, true);
+    assert.equal((confirmed.body as any).released.released, 5);
     assert.equal(await L.getBalance(userId), 10);
     assert.equal((await readJob(pool, jobId)).status, "canceled");
 
-    const replay = await cancelInferenceJobPg(pool, orchestrator(fakeAdapter("running")), jobId, userId);
+    const replay = await cancelInferenceJobPg(pool, orchestrator(fakeAdapter("canceled")), jobId, userId);
     assert.equal(replay.status, 200);
     assert.equal((replay.body as any).deduped, true);
     assert.equal(await L.getBalance(userId), 10);
