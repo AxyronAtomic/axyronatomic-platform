@@ -154,6 +154,8 @@ aeeGovernance.post("/grants", async (c) => {
 });
 
 aeeGovernance.post("/grants/:id/revoke", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
@@ -268,6 +270,8 @@ aeeGovernance.post("/evidence", async (c) => {
 });
 
 aeeGovernance.post("/evidence/:id/verify", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const sessionId = String(c.get("sessionId") || "");
@@ -294,6 +298,8 @@ aeeGovernance.post("/evidence/:id/verify", async (c) => {
 });
 
 aeeGovernance.get("/evidence/:id/verifications", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const { evidence } = await services();
     const verifications = await evidence.listVerifications(c.req.param("id"));
@@ -331,6 +337,8 @@ aeeGovernance.post("/cycles", async (c) => {
 });
 
 aeeGovernance.get("/cycles/:id", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const { cycle } = await services();
     const record = await cycle.get(c.req.param("id"));
@@ -341,6 +349,8 @@ aeeGovernance.get("/cycles/:id", async (c) => {
 });
 
 aeeGovernance.post("/cycles/:id/advance", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
@@ -373,6 +383,8 @@ aeeGovernance.post("/cycles/:id/advance", async (c) => {
 });
 
 aeeGovernance.post("/cycles/:id/pause", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
@@ -396,6 +408,8 @@ aeeGovernance.post("/cycles/:id/pause", async (c) => {
 });
 
 aeeGovernance.post("/cycles/:id/resume", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);
@@ -419,6 +433,8 @@ aeeGovernance.post("/cycles/:id/resume", async (c) => {
 });
 
 aeeGovernance.post("/cycles/:id/cancel", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const user = c.get("user") as any;
     const bodyRes = await readJsonBodySafe(c);

@@ -236,6 +236,8 @@ const workerTransitionZ = z.object({
 }).merge(authZ).strict();
 
 aeeOrchestration.post("/workers/:workerId/transition", requirePermission("admin:write"), async (c) => {
+  const workerId = c.req.param('workerId');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(workerId)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
@@ -323,6 +325,8 @@ aeeOrchestration.post("/supervise", requirePermission("admin:write"), async (c) 
 });
 
 aeeOrchestration.get("/objectives/:id/messages", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   try {
     const limitRaw = c.req.query("limit");
@@ -347,6 +351,8 @@ const messageZ = z.object({
 }).merge(authZ).strict();
 
 aeeOrchestration.post("/objectives/:id/messages", requirePermission("admin:write"), async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
@@ -447,6 +453,8 @@ aeeOrchestration.post("/objectives", requirePermission("admin:write"), async (c)
 });
 
 aeeOrchestration.get("/objectives/:id", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   try {
     const orchestrator = await getOrchestrator(String(user.id));
@@ -456,6 +464,8 @@ aeeOrchestration.get("/objectives/:id", async (c) => {
 });
 
 aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
@@ -492,6 +502,8 @@ aeeOrchestration.post("/objectives/:id/run", requirePermission("admin:write"), a
 const interruptZ = z.object({ reason: z.string().min(3).max(500) }).merge(authZ).strict();
 for (const action of ["pause", "resume", "cancel"] as const) {
   aeeOrchestration.post(`/objectives/:id/${action}`, requirePermission("admin:write"), async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
     const user = c.get("user");
     const bodyRes = await readJsonBodySafe(c);
     if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);

@@ -261,6 +261,8 @@ aeeContracts.get("/workers/tasks", async (c) => {
 });
 
 aeeContracts.get("/workers/tasks/:id", async (c) => {
+  const id = c.req.param('id');
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   try {
     const id = c.req.param("id");
     if (!id || id.length > 200) return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
