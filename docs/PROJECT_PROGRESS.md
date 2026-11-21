@@ -63,3 +63,8 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **PG integración completa local (Docker aislado)**: `postgres.integration.test.ts` 5/5 PASS, `inference-pg.integration.test.ts` 6/6 PASS, `inference-http-pg.e2e.test.ts` 10/10 PASS, `pg-http-extended.e2e.test.ts` 7/7 PASS.
 - **Fix test**: `inference-pg.integration.test.ts` alineado con contrato real de cancelación PG: `cancelInferenceJobPg` responde `409 provider_cancellation_pending` mientras proveedor no confirme terminal; reserva se libera solo tras sync terminal confirmado. No se cambió lógica productiva.
 - **Sin TEST_DATABASE_URL**: suites PG siguen skip/fail-closed según diseño; CI requiere DB aislada configurada.
+
+## Actualización técnica (2026-11-21, continuación 3)
+
+- **Backup/restore drill PG local aislado**: PASS. Docker Postgres 16, DB efímera migrada+seeded, `pg_dump -Fc` + `pg_restore --no-owner --no-privileges`, counts match (users/credit_ledger/invoices=1), `schema_migrations=20`, orphan credit_ledger=0. Evidencia: `docs/ops-evidence/PG_BACKUP_RESTORE_DRILL_2026-11-21.md`.
+- **Límite**: drill local aislado; no certifica backup/restore managed staging/prod, PITR, ni RTO/RPO productivo.
