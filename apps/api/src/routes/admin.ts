@@ -70,8 +70,12 @@ export async function attachQvaPayProviderInvoice(invoiceId: string, providerInv
   }
 }
 
+const ADMIN_SUMMARY_TABLES = new Set(["plans","subscriptions","invoices","gpu_jobs","audit_log"]);
 async function list(table: string, order = "created_at DESC", limit = 100) {
-  return (await pg().query(`SELECT * FROM ${table} ORDER BY ${order} LIMIT $1`, [limit])).rows;
+  if (!ADMIN_SUMMARY_TABLES.has(table)) throw new Error("invalid_admin_summary_table");
+  const safeOrder = ["created_at DESC", "created_at ASC"].includes(order) ? order : "created_at DESC";
+  const safeLimit = Number.isSafeInteger(limit) && limit > 0 && limit <= 200 ? limit : 100;
+  return (await pg().query(`SELECT * FROM ${table} ORDER BY ${safeOrder} LIMIT $1`, [safeLimit])).rows;
 }
 
 admin.get("/summary", async (c) => {
