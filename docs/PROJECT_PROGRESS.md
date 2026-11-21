@@ -73,3 +73,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 
 - **DB PG aislado (runner real)**: `POSTGRES_TEST_ADMIN_URL=... node scripts/run-postgres-integration-tests.mjs --only=db` PASS. TOTAL tests=103 pass=103 fail=0 skipped=0 (13 archivos, DB temporal por archivo, drop al final).
 - **Sin cambios de código**: validación operativa; workspace limpio.
+
+## Actualización técnica (2026-11-21, continuación 5 - Bloque I)
+
+- **API observabilidad/correlación**: respuestas de error JSON en rutas API incluyen `requestId` cuando disponible (trazabilidad/auditoría). Ajustados tests de auth para nueva forma.
+- **Seguridad/Authz admin**: `POST /admin/users/:id/status` endurecido: UUID validado, prohibido auto-desactivarse, prohibido desactivar último admin activo, revocación de sesiones activas al suspender/bloquear, auditoría transaccional; errores 403/404/409 coherentes. SQLite+PG.
+- **Hardening errores**: removido leakage de mensajes internos (`String(e)`) en rutas AEE legacy/GPU bridge admin; respuestas usan códigos estables. Cast `any` removido en recovery admin input.
+- **Validación local**: `npm run typecheck` PASS; `@axyron/api` 129 tests, 127 pass, 0 fail, 2 skip. Sin migraciones, sin provisión infra, sin GitHub Actions.
+- **Commits master**: `0ab3198`, `4b30a51`, `093ad15`, `721e933`.
