@@ -57,3 +57,9 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **CI GitHub**: runs en `cf026c4` bloqueados por billing/spending limit de GitHub Actions (sin pasos ejecutados), no por fallo de código. Acción owner requerida.
 - **Integración PostgreSQL local**: `tests/integration/postgres.integration.test.ts` PASS 5/5 contra PostgreSQL 16 aislado en Docker (`docker-compose.dev.yml`, `TEST_DATABASE_URL` local). Se corrigió aserción de esquema para usar `current_schema()` (compatible con `createIsolatedPgPool`).
 - **Validación local completa**: typecheck PASS, test PASS, build PASS, npm audit high PASS, links docs OK.
+
+## Actualización técnica (2026-11-21, continuación 2)
+
+- **PG integración completa local (Docker aislado)**: `postgres.integration.test.ts` 5/5 PASS, `inference-pg.integration.test.ts` 6/6 PASS, `inference-http-pg.e2e.test.ts` 10/10 PASS, `pg-http-extended.e2e.test.ts` 7/7 PASS.
+- **Fix test**: `inference-pg.integration.test.ts` alineado con contrato real de cancelación PG: `cancelInferenceJobPg` responde `409 provider_cancellation_pending` mientras proveedor no confirme terminal; reserva se libera solo tras sync terminal confirmado. No se cambió lógica productiva.
+- **Sin TEST_DATABASE_URL**: suites PG siguen skip/fail-closed según diseño; CI requiere DB aislada configurada.
