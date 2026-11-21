@@ -27,7 +27,7 @@ test("postgres integration: migrations apply from empty-compatible state and rer
     await migratePostgresPool(pool, migrations); // idempotent rerun
     const applied = await pool.query("SELECT id FROM schema_migrations ORDER BY id");
     assert.ok(applied.rows.some((r: any) => /0001_core/.test(r.id)));
-    const t = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('users','credit_ledger','invoices','gpu_jobs','worker_sessions','protocol_idempotency','aee_core_state')");
+    const t = await pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_name IN ('users','credit_ledger','invoices','gpu_jobs','worker_sessions','protocol_idempotency','aee_core_state')");
     const names = new Set(t.rows.map((r: any) => r.table_name));
     for (const n of ["users","credit_ledger","invoices","gpu_jobs","worker_sessions","protocol_idempotency","aee_core_state"]) assert.ok(names.has(n), `missing table ${n}`);
   });
