@@ -424,6 +424,80 @@ test("discards a stale worker result when cancellation wins the orchestration ra
   } finally { f.close(); }
 });
 
+test("objective cancellation fences a stale worker even when task cancellation loses its CAS race", async () => {
+  const f = fixture();
+  try {
+    await f.orchestrator.installWorkerCatalog();
+    for (const worker of f.queue.listWorkers(100)) {
+      f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    }
+
+    let releaseHandler!: () => void;
+    let handlerStarted = false;
+    const handlerGate = new Promise<void>((resolve) => { releaseHandler = resolve; });
+    f.orchestrator.executionEngine.registerHandler("objective_analysis", async () => {
+      handlerStarted = true;
+      await handlerGate;
+      return {
+        ok: true,
+        mode: "deterministic_local",
+        summary: "late result after objective cancellation",
+        checks: {},
+        findings: [],
+        metrics: {},
+        proposals: [],
+        producedAt: new Date().toISOString(),
+      };
+    });
+
+    const snapshot = await f.orchestrator.submitObjective({
+      ...baseObjective(),
+      metadata: {
+        constraints: ["traceable"],
+        steps: [{
+          key: "analyze",
+          type: "objective_analysis",
+          title: "Analyze",
+          requiredCapabilities: ["aee:read", "aee:analyze"],
+          risk: "read_only",
+        }],
+      },
+      idempotencyKey: "objective-cancel-task-cas-race-1",
+    });
+
+    const runPromise = f.orchestrator.runObjective({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      maxCycles: 1,
+    });
+    for (let i = 0; i < 20 && !handlerStarted; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.equal(handlerStarted, true);
+
+    await f.orchestrator.cancel({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "operator_cancel_before_task_cas",
+    });
+
+    const task = f.store.getTask(snapshot.tasks[0]!.id)!;
+    // Simulate another writer winning the task CAS after objective cancellation.
+    assert.equal(f.store.updateTask(task.id, task.version, {
+      status: "running",
+      updatedAt: new Date("2030-01-01T00:00:00.000Z"),
+    }), true);
+
+    releaseHandler();
+    await runPromise;
+
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.status, "canceled");
+    assert.equal(final.tasks[0]?.status, "running");
+    assert.equal(final.events.some((event) => event.kind === "task.completed"), false);
+  } finally { f.close(); }
+});
+
 test("supervision does not automatically reset dead-letter retry budget", async () => {
   const f = fixture();
   try {
