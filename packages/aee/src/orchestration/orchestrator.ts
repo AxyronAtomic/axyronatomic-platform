@@ -843,18 +843,19 @@ export class AeeOrchestrator {
 
     const queueTask = await resolve(this.queue.getTask(task.id)) as AeeQueueTaskView | null;
     if (outcome.kind === "dead_letter") {
-      const recovered = await this.recoverDeadLetter(current, actor, this.now()) && false;
-      if (!recovered) {
-        const updated = await resolve(this.store.updateTask(task.id, current.version, {
-          status: "failed",
-          attempts: current.attempts + 1,
-          error: outcome.error,
-          updatedAt: this.now(),
-        }));
-        if (updated) await this.journal(objective.id, task.id, "task.failed", "error", actor, {
-          error: outcome.error,
-        }, this.now());
-      }
+      // Queue dead-letter is terminal for this execution attempt. Mirror the
+      // durable attempt consumed by the queue and do not run a second CAS
+      // update against the stale task version.
+      const updated = await resolve(this.store.updateTask(task.id, current.version, {
+        status: "failed",
+        attempts: current.attempts + 1,
+        workerId: outcome.workerId,
+        error: outcome.error,
+        updatedAt: this.now(),
+      }));
+      if (updated) await this.journal(objective.id, task.id, "task.failed", "error", actor, {
+        error: outcome.error,
+      }, this.now());
       return outcome;
     }
 
