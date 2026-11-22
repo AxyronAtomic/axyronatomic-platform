@@ -295,3 +295,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - El segundo coordinador observa el conflicto de versión y no redispatcha la tarea.
 
 **Avance global estimado: 64%.**
+
+### AEE — recuperación concurrente del supervisor (2026-11-22)
+
+- Verificada la idempotencia efectiva de `supervise()` bajo dos supervisores concurrentes.
+- La recuperación de una finalización durable en cola queda protegida por la versión de la tarea: solo un supervisor puede aplicar el ACK de orquestación.
+- Añadida regresión que ejecuta dos `supervise()` simultáneos y exige exactamente una recuperación y un único evento `task.completed`.
+
+**Avance global estimado: 64.5%.**
