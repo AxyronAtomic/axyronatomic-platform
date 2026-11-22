@@ -120,3 +120,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Verificación previa:** el dump ahora pasa `pg_restore --list` antes de restaurarse en la base aislada.
 - **Regla de seguridad:** el restore continúa siendo aislado; nunca se ejecuta sobre la base origen.
 - **Evidencia:** es hardening del procedimiento. No convierte todavía el backup local en un backup productivo certificado ni demuestra RPO/RTO.
+
+
+## Actualización técnica (2026-11-22, object storage readiness fix)
+
+- **Probe de readiness corregido:** el chequeo HEAD ahora usa una clave relativa; el provider aplica S3_PREFIX una sola vez y evita rutas duplicadas.
+- **Cache del provider endurecida:** la instancia de object storage se recrea si cambia la configuración de runtime, evitando reutilizar silenciosamente un backend creado con otra configuración.
+- **Tests:** añadida regresión para aislamiento del cache cuando cambia el bucket/configuración.
+- **Estado:** cambio de hardening verificable por código; no implica todavía certificación de proveedor S3 real.
