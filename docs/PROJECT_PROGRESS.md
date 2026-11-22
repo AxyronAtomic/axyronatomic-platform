@@ -438,3 +438,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — idempotencia bajo carrera de creación (2026-11-22)
+
+- Cerrada la ventana entre `findObjectiveByIdempotency()` y `createObjectiveBundle()`: si otro proceso gana la restricción única durante esa ventana, el orquestador vuelve a leer el objetivo durable y devuelve el mismo snapshot cuando la solicitud es equivalente.
+- Añadida regresión de integración PostgreSQL con dos `submitObjective()` concurrentes usando el mismo `actorId/idempotencyKey`; el contrato esperado es un único objetivo durable y ambos resultados apuntando al mismo ID.
+- Esto protege la frontera de persistencia real, no solo el store en memoria. La prueba depende de PostgreSQL aislado y no se afirma como ejecutada en este entorno.
+
+**Avance global estimado por promedio de fases: 54.5%.**
