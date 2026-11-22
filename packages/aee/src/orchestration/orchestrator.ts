@@ -137,6 +137,13 @@ async function resolve<T>(value: T | Promise<T>): Promise<T> {
   return await value;
 }
 
+function isUniqueConstraintError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as Record<string, unknown>;
+  const code = typeof record.code === "string" ? record.code : "";
+  return code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE" || code === "SQLITE_CONSTRAINT";
+}
+
 /**
  * Central AEE orchestrator: objective intake, decomposition, dependency
  * scheduling, governed worker assignment, bounded parallel execution,
@@ -272,12 +279,31 @@ export class AeeOrchestrator {
         taskCount: tasks.length,
         taskIds: tasks.map((task) => task.id),
       }, now);
-    await resolve(this.store.createObjectiveBundle({
-      objective,
-      tasks,
-      events: [event],
-      decisions: [decision],
-    }));
+    try {
+      await resolve(this.store.createObjectiveBundle({
+        objective,
+        tasks,
+        events: [event],
+        decisions: [decision],
+      }));
+    } catch (error) {
+      // A concurrent submit with the same actor/idempotency key can win the
+      // unique constraint between the initial lookup and bundle creation.
+      // Re-read durable state so the idempotency contract remains stable across
+      // SQLite/PostgreSQL instead of leaking a raw constraint error.
+      if (isUniqueConstraintError(error)) {
+        const raced = await resolve(this.store.findObjectiveByIdempotency(actorId, idempotencyKey));
+        if (raced) {
+          if (raced.title !== title || raced.description !== description
+            || raced.kind !== kind || raced.priority !== priority
+            || raced.maxCycles !== maxCycles) {
+            throw new Error("objective_idempotency_conflict");
+          }
+          return this.buildSnapshot(raced.id);
+        }
+      }
+      throw error;
+    }
     return this.buildSnapshot(objective.id);
   }
 
