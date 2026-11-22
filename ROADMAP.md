@@ -139,3 +139,9 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 
 - Renovación de leases disponible únicamente con el `attemptToken` vigente.
 - Intentos obsoletos y leases expirados quedan rechazados para evitar ejecución concurrente no autorizada.
+
+
+### AEE — cola durable (2026-11-22)
+
+- Renovación de leases con fencing implementada en SQLite y PostgreSQL.
+- Scheduler AEE expone renovación segura y limitada por deadline.
