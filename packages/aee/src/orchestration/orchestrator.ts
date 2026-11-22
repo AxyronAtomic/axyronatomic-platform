@@ -343,12 +343,21 @@ export class AeeOrchestrator {
     if (cancelTasks) {
       const tasks = await resolve(this.store.listTasks(objective.id, 500));
       for (const task of tasks) {
-        if (TERMINAL_TASK.has(task.status)) continue;
-        await resolve(this.store.updateTask(task.id, task.version, {
-          status: "canceled",
-          error: "objective_canceled",
-          updatedAt: now,
-        }));
+        let currentTask: AeePlanTaskRecord | null = task;
+        // Objective cancellation wins the primary CAS, but task rows have their
+        // own version fences. Retry a bounded number of times after a task CAS
+        // conflict so an unrelated concurrent task mutation does not leave a
+        // non-terminal task permanently attached to a canceled objective.
+        for (let attempt = 0; attempt < 3 && currentTask; attempt += 1) {
+          if (TERMINAL_TASK.has(currentTask.status)) break;
+          const canceled = await resolve(this.store.updateTask(currentTask.id, currentTask.version, {
+            status: "canceled",
+            error: "objective_canceled",
+            updatedAt: now,
+          }));
+          if (canceled) break;
+          currentTask = await resolve(this.store.getTask(currentTask.id));
+        }
       }
     }
     await this.journal(
