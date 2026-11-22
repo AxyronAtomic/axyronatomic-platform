@@ -316,3 +316,32 @@ test("retries a transient worker failure within the bounded attempt budget", asy
     context.close();
   }
 });
+
+
+test("does not allow an execution attempt token below one", async () => {
+  const context = setup();
+  try {
+    const task = taskFor("worker-20", {
+      taskId: "invalid-attempt-token",
+      idempotencyKey: "idempotency-invalid-attempt-token",
+    });
+    await assert.rejects(
+      () => context.organization.executeContractTask({
+        workerId: "worker-20",
+        taskId: task.taskId,
+        objectiveId: task.objectiveId,
+        correlationId: task.correlationId,
+        idempotencyKey: task.idempotencyKey,
+        input: task.input,
+        requiredCapabilities: task.requiredCapabilities,
+        risk: task.risk,
+        deadlineAt: task.deadlineAt,
+        attempts: task.attempts,
+        attemptToken: 0,
+      }),
+      /invalid_attempt_token/,
+    );
+  } finally {
+    context.close();
+  }
+});
