@@ -55,12 +55,18 @@ test("inference status is honest (no real provider configured)", async () => {
   assert.ok(["pending", "configured"].includes(body.integration));
   assert.equal(body.paidExecutionAuthorized, false);
   assert.equal(body.model.id, "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE");
-  assert.equal(body.model.architecture, "native_scaffold");
-  assert.equal(body.model.initialization, "random_required");
-  assert.equal(body.model.training, "not_trained");
+  assert.equal(body.model.architecture, "axyron_atomic_moe");
+  assert.equal(body.model.format, "safetensors");
+  assert.equal(body.model.runtime, "transformers-custom-code");
+  assert.equal(body.model.initialization, "random");
+  assert.equal(body.model.training, "checkpoint_verified");
+  assert.equal(body.model.artifact, "verified_hf_artifact");
+  assert.equal(body.model.artifactConfig, "valid");
+  assert.equal(body.model.contextLength, 131072);
+  assert.equal(body.model.maxTokens, 2048);
   assert.equal(body.model.pretrainedBase, null);
   assert.equal(body.model.lineage, "independent");
-  assert.match(body.message, /authorized provider endpoint\/adapter/);
+  assert.match(body.message, /GPU provider adapter/);
   assert.doesNotMatch(body.message, /OnlineGPU|Colab|OnlineGPU/i);
 });
 
