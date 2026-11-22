@@ -197,6 +197,49 @@ test("supervisor reconciles queue completion after process death before orchestr
   } finally { f.close(); }
 });
 
+test("supervisor expires an objective before reconciling late queue completion", async () => {
+  const f = fixture();
+  try {
+    await enableWorkers(f);
+    const planned = await f.orchestrator.submitObjective({
+      ...genericObjective("worker-supervisor-objective-deadline-1"),
+      deadlineAt: new Date("2030-01-01T00:00:10.000Z"),
+    });
+    const task = planned.tasks[0]!;
+    const at = new Date("2030-01-01T00:00:00.000Z");
+    const queued: AeeWorkerTask = {
+      id: task.id,
+      type: task.type,
+      requiredCapabilities: [...task.requiredCapabilities],
+      risk: task.risk,
+      payload: { ...task.payload },
+      createdAt: at,
+      deadlineAt: new Date("2030-01-01T00:01:00.000Z"),
+    };
+    f.queue.enqueue(queued, 3);
+    const assignment = f.queue.claimTask(task.id, "worker-08", at, 10_000) as any;
+    assert.ok(assignment);
+    const result = {
+      taskId: task.id,
+      workerId: "worker-08",
+      objectiveId: planned.objective.id,
+      summary: "late queue completion after objective deadline",
+    };
+    f.queue.complete(task.id, assignment, result, at);
+
+    f.advance(20_000);
+    const summary = await f.orchestrator.supervise({ actorId: "admin-int" });
+
+    assert.equal(summary.terminalObjectives, 1);
+    const final = await f.orchestrator.getSnapshot(planned.objective.id);
+    assert.equal(final.objective.status, "failed");
+    assert.equal(final.objective.version, 2);
+    assert.equal(final.tasks[0]?.status, "pending");
+    assert.equal(final.events.some((event) =>
+      event.kind === "objective_failed" && event.payload.reason === "objective_deadline_exceeded"), true);
+  } finally { f.close(); }
+});
+
 test("concurrent supervisors recover a completed queue task exactly once", async () => {
   const f = fixture();
   try {
