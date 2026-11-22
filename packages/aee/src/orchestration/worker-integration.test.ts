@@ -160,6 +160,35 @@ test("coordination messages survive restart, are idempotent and enforce team ACL
   } finally { f.close(); }
 });
 
+test("supervisor revalidates objective snapshots after a concurrent pause", async () => {
+  const f = fixture();
+  try {
+    await enableWorkers(f);
+    const planned = await f.orchestrator.submitObjective(genericObjective("worker-supervisor-pause-snapshot-1"));
+    const originalList = f.store.listObjectives.bind(f.store);
+    let paused = false;
+    f.store.listObjectives = async (limit: number) => {
+      const rows = await originalList(limit);
+      if (!paused) {
+        paused = true;
+        await f.orchestrator.pause({
+          objectiveId: planned.objective.id,
+          actorId: "admin-int",
+          reason: "pause_after_supervisor_snapshot",
+        });
+      }
+      return rows;
+    };
+
+    const summary = await f.orchestrator.supervise({ actorId: "admin-int" });
+    assert.equal(summary.reconciledTasks, 0);
+    const final = await f.orchestrator.getSnapshot(planned.objective.id);
+    assert.equal(final.objective.status, "paused");
+    assert.equal(final.objective.cyclesExecuted, 0);
+    assert.ok(final.tasks.every((task) => task.status === "pending"));
+  } finally { f.close(); }
+});
+
 test("supervisor reconciles queue completion after process death before orchestration ACK", async () => {
   const f = fixture();
   try {
