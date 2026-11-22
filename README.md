@@ -5,7 +5,10 @@ Repositorio de plataforma de AXYRON ATOMIC (SaaS, API, AEE compartido, persisten
 ## Estado actual
 
 - **Rama:** `master`
-- **Validación local (2026-11-21):** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS.
+- **Avance global estimado:** **52%** de implementación de plataforma (promedio simple de los dominios cuantificados en `docs/PROJECT_PROGRESS.md`; no certifica producción).
+- **Ramas:** `main` y `master` están actualmente idénticas.
+- **Validación local registrada (2026-11-21):** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS.
+- **CI remoto del HEAD actual:** no verificado; GitHub no reporta estados/runs asociados en la revisión actual.
 - **Producción:** no declarada. Faltan gates externos: staging/prod, PostgreSQL productivo validado, QvaPay real, inferencia privada real, observabilidad/restore/rollback certificados.
 - **Progreso:** ver [docs/PROJECT_PROGRESS.md](./docs/PROJECT_PROGRESS.md). Porcentajes son estimaciones de implementación, no certificación.
 
