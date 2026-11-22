@@ -269,3 +269,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión para garantizar que `supervise()` no convierta un dead-letter en un ciclo infinito de retries.
 
 **Avance global estimado: 62.5%.**
+
+
+### AEE — paridad de dead-letter y attempts (2026-11-22)
+
+- Corregida la transición terminal: cuando la cola consume el último intento y produce `dead_letter`, la capa de orquestación refleja exactamente ese intento una sola vez.
+- Eliminado el doble CAS sobre una versión ya modificada, evitando estados divergentes entre cola y plan.
+- Añadida regresión de paridad entre `queue.attempts` y `orchestrationTask.attempts`.
+
+**Avance global estimado: 63%.**
