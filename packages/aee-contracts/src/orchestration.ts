@@ -170,6 +170,8 @@ export interface AeeOrchestrationStore {
   getTask(id: string): Promise<AeePlanTaskRecord | null> | AeePlanTaskRecord | null;
   listTasks(objectiveId: string, limit?: number): Promise<AeePlanTaskRecord[]> | AeePlanTaskRecord[];
   updateTask(id: string, expectedVersion: number, patch: AeePlanTaskPatch): Promise<boolean> | boolean;
+  /** Persist the audit event and its decision record as one atomic journal operation. */
+  appendJournal(event: AeeObjectiveEventRecord, decision: AeeObjectiveDecisionRecord): Promise<void> | void;
   appendEvent(event: AeeObjectiveEventRecord): Promise<void> | void;
   appendDecision(decision: AeeObjectiveDecisionRecord): Promise<void> | void;
   listEvents(objectiveId: string, limit?: number): Promise<AeeObjectiveEventRecord[]> | AeeObjectiveEventRecord[];
