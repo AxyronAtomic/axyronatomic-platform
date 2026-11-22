@@ -28,11 +28,11 @@ test("production provider is cached between readiness checks", () => {
   assert.strictEqual(first, second);
 });
 
-test("production readiness reports provider failures without leaking secrets", async () => {
+test("production readiness reports configuration failures without leaking secrets", async () => {
   const env = {
     APP_ENV: "production",
     OBJECT_STORAGE_DRIVER: "s3",
-    S3_ENDPOINT: "https://objects.example.com",
+    S3_ENDPOINT: "https://objects.example.com/?secret=do-not-log",
     S3_BUCKET: "axyron-artifacts",
     S3_REGION: "us-east-1",
     S3_ACCESS_KEY_ID: "secret-access-id",
@@ -44,5 +44,6 @@ test("production readiness reports provider failures without leaking secrets", a
   if (!result.ok) {
     assert.ok(!result.reason.includes("secret-access-id"));
     assert.ok(!result.reason.includes("super-secret-value"));
+    assert.ok(!result.reason.includes("do-not-log"));
   }
 });
