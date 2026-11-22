@@ -44,7 +44,10 @@ export class GpuOrchestrator {
     return null;
   }
   async select(req: JobRequest): Promise<ProviderQuote | null> {
-    const quotes = (await Promise.all(this.adapters.map(a => a.quote(req)))).filter(q => q.compatible && q.provider === "onlinegpu");
+    const quotes = (await Promise.all(this.adapters.map(async a => {
+      try { return await a.quote(req); }
+      catch { return { provider: a.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "provider_quote_failed" } as ProviderQuote; }
+    }))).filter(q => q.compatible && q.provider === "onlinegpu");
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }
@@ -57,7 +60,16 @@ export class GpuOrchestrator {
     if (quote.estimatedCredits > this.cfg.operationalCreditBudget) return { status: "blocked", provider: quote.provider, reason: "over_operational_budget" };
     if (!this.cfg.allowPaidExecution) return { status: "blocked", provider: quote.provider, reason: "paid_execution_not_authorized" };
     const adapter = this.adapters.find(a => a.name === quote.provider)!;
-    const started = await adapter.start(req);
-    return { status: "submitted", provider: quote.provider, providerJobId: started.providerJobId, endpoint: started.endpoint, reason: "submitted" };
+    try {
+      const started = await adapter.start(req);
+      if (!started.providerJobId?.trim()) {
+        return { status: "blocked", provider: quote.provider, reason: "provider_submission_missing_reference" };
+      }
+      return { status: "submitted", provider: quote.provider, providerJobId: started.providerJobId, endpoint: started.endpoint, reason: "submitted" };
+    } catch {
+      // Never claim a submission occurred when the provider call failed before a
+      // durable provider job reference was returned.
+      return { status: "blocked", provider: quote.provider, reason: "provider_submission_failed" };
+    }
   }
 }
