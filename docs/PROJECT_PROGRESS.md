@@ -102,3 +102,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Configuración:** añadidas variables de producción de object storage a `infra/systemd/api.env.production.example` y documentadas en `.env.example`.
 - **Tests:** añadida cobertura del gate de object storage para producción/desarrollo.
 - **Límite de evidencia:** estas mejoras son código/configuración verificable en el repositorio; todavía no certifican un proveedor S3 real, staging ni producción.
+
+
+## Actualización técnica (2026-11-22, object storage readiness)
+
+- **Wiring real de object storage en API:** añadido servicio compartido `apps/api/src/lib/object-storage.ts` con provider singleton y chequeo de disponibilidad.
+- **Startup fail-closed:** en producción el API ya no solo valida configuración; antes de comenzar a servir comprueba acceso al bucket mediante una operación `HEAD` de solo lectura sobre una clave de probe.
+- **Readiness:** `GET /api/ready` reporta `objectStorage` y devuelve `503` si el almacenamiento durable no está disponible.
+- **Seguridad:** el probe no escribe datos y los errores de readiness se reducen a códigos resumidos para no exponer credenciales/configuración sensible.
+- **Tests:** añadida cobertura del singleton, bypass no-productivo y manejo seguro de errores de configuración.
+- **Límite:** la certificación de un proveedor real sigue pendiente hasta ejecutar staging con credenciales reales gestionadas fuera de Git.
