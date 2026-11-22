@@ -353,3 +353,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión específica para `paused -> resume` después del deadline.
 
 **Avance global estimado: 67%.**
+
+### AEE — fencing entre `resume()` y `cancel()` (2026-11-22)
+
+- Añadida cobertura de carrera entre reanudación y cancelación sobre el mismo objetivo pausado.
+- La versión durable del objetivo impide que una operación antigua pueda sobrescribir un estado terminal.
+- Una vez que `cancel()` gana, un `resume()` posterior queda rechazado y no puede reactivar el objetivo.
+
+**Avance global estimado: 67.5%.**
