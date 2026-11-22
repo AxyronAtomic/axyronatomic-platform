@@ -198,3 +198,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se registra `task_deadline_expired` y evento de auditoría antes de continuar con el resto del ciclo.
 
 **Avance global estimado actual: 61.5%.**
+
+
+### AEE — ACK durable y recuperación post-crash (2026-11-22)
+
+- Cubierto el caso de proceso muerto después de `queue.complete()` y antes del ACK de la capa de orquestación.
+- El supervisor puede reconciliar el resultado durable, verificar su hash y cerrar la tarea sin ejecutar nuevamente el handler.
+
+**Avance global estimado actual: 62%.**
