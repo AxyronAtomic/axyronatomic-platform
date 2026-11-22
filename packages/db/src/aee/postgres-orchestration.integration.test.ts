@@ -120,6 +120,36 @@ test("PostgreSQL orchestrator persists objectives, assignments, events and messa
   });
 });
 
+test("PostgreSQL concurrent idempotent submissions converge on one objective", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withDatabase(async (pool) => {
+    const actorId = await createUser(pool);
+    const first = buildOrchestrator(pool);
+    const second = buildOrchestrator(pool);
+    const idempotencyKey = `pg-idempotent-race-${randomUUID()}`;
+    const input = {
+      actorId,
+      title: "Concurrent idempotent objective",
+      description: "Two submissions must converge on the same durable objective.",
+      kind: "generic",
+      priority: 70 as const,
+      maxCycles: 12,
+      metadata: { constraints: ["local_deterministic"] },
+      idempotencyKey,
+    };
+    const [left, right] = await Promise.all([
+      first.submitObjective(input),
+      second.submitObjective(input),
+    ]);
+    assert.equal(left.objective.id, right.objective.id);
+    const rows = await pool.query(
+      "SELECT id, COUNT(*) OVER()::int AS total FROM aee_objectives WHERE actor_id=$1 AND idempotency_key=$2",
+      [actorId, idempotencyKey],
+    );
+    assert.equal(rows.rowCount, 1);
+    assert.equal(Number(rows.rows[0].total), 1);
+  });
+});
+
 test("PostgreSQL orchestrators coordinate concurrently with fenced, non-duplicated execution", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withDatabase(async (pool) => {
     const actorId = await createUser(pool);
