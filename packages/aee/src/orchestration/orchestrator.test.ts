@@ -606,6 +606,41 @@ test("late worker outcome cannot complete an objective after its deadline expire
   } finally { f.close(); }
 });
 
+test("objective outcome recomputes progress from durable tasks after a stale snapshot", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({
+      constraints: ["traceable"],
+    }));
+    const originalListTasks = f.store.listTasks.bind(f.store);
+    let staleInjected = false;
+    f.store.listTasks = async (objectiveId, limit) => {
+      const rows = await originalListTasks(objectiveId, limit);
+      if (!staleInjected) {
+        staleInjected = true;
+        const task = rows[0]!;
+        f.store.updateTask(task.id, task.version, {
+          status: "failed",
+          error: "concurrent_failure",
+          updatedAt: new Date("2030-01-01T00:00:01.000Z"),
+        });
+      }
+      return rows;
+    };
+
+    await f.orchestrator.runObjective({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      maxCycles: 1,
+    });
+
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(staleInjected, true);
+    assert.notEqual(final.objective.status, "completed");
+    assert.equal(final.tasks[0]?.status, "failed");
+  } finally { f.close(); }
+});
+
 test("objective cancellation retries a task CAS conflict and seals the task", async () => {
   const f = fixture();
   try {
