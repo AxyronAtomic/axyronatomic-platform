@@ -205,6 +205,55 @@ test("resume and concurrent ticks consume exactly one cycle", async () => {
   } finally { f.close(); }
 });
 
+test("fences concurrent resume and cancel so terminal cancellation cannot be overwritten", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({
+      constraints: ["traceable"],
+    }));
+    await f.orchestrator.pause({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "prepare_terminal_race",
+    });
+
+    const second = new AeeOrchestrator({
+      store: f.store,
+      queue: f.queue,
+      now: () => new Date("2030-01-01T00:00:00.000Z"),
+      nextId: (() => { let seq = 0; return () => "terminal-race-" + (++seq); })(),
+      maxParallel: 4,
+      defaultMaxCycles: 12,
+    });
+
+    const outcomes = await Promise.allSettled([
+      f.orchestrator.resume({
+        objectiveId: snapshot.objective.id,
+        actorId: "admin-1",
+        reason: "resume_race",
+      }),
+      second.cancel({
+        objectiveId: snapshot.objective.id,
+        actorId: "admin-2",
+        reason: "cancel_race",
+      }),
+    ]);
+
+    assert.equal(outcomes.filter((entry) => entry.status === "fulfilled").length, 2);
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.status, "canceled");
+
+    await assert.rejects(
+      () => f.orchestrator.resume({
+        objectiveId: snapshot.objective.id,
+        actorId: "admin-1",
+        reason: "stale_resume_after_cancel",
+      }),
+      /objective_not_paused|objective_terminal/,
+    );
+  } finally { f.close(); }
+});
+
 test("fences concurrent orchestration ticks with a single objective version", async () => {
   const f = fixture();
   try {
