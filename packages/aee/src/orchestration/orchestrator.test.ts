@@ -763,3 +763,70 @@ test("idempotent submit returns the same objective for identical request", async
     assert.equal(a.tasks.length, b.tasks.length);
   } finally { f.close(); }
 });
+
+
+test("in-memory objective bundle validation leaves no partial state", () => {
+  const store = new InMemoryAeeOrchestrationStore();
+  const at = new Date("2030-01-01T00:00:00.000Z");
+  const objective: AeeObjectiveRecord = {
+    id: "atomic-objective",
+    correlationId: "atomic-correlation",
+    idempotencyKey: "atomic-idempotency",
+    actorId: "admin-1",
+    title: "Atomic bundle",
+    description: "Validate all records before committing an in-memory objective bundle.",
+    kind: "test",
+    priority: 50,
+    status: "planned",
+    maxCycles: 1,
+    cyclesExecuted: 0,
+    deadlineAt: null,
+    metadata: {},
+    version: 1,
+    createdAt: at,
+    updatedAt: at,
+  };
+  const task = {
+    id: "atomic-task",
+    objectiveId: "different-objective",
+    key: "task",
+    type: "objective_analysis",
+    title: "Invalid task",
+    requiredCapabilities: [],
+    risk: "read_only" as const,
+    priority: 1,
+    dependsOn: [],
+    payload: {},
+    verification: { required: false, independentReview: false, requiredResultFields: [], maxRetries: 0 },
+    preferredWorkerId: null,
+    status: "pending" as const,
+    attempts: 0,
+    workerId: null,
+    result: null,
+    resultHash: null,
+    error: null,
+    queueTaskId: null,
+    version: 1,
+    createdAt: at,
+    updatedAt: at,
+  };
+
+  assert.throws(() => store.createObjectiveBundle({
+    objective,
+    tasks: [task],
+    events: [],
+    decisions: [],
+  }), /task_objective_mismatch/);
+  assert.equal(store.getObjective(objective.id), null);
+  assert.equal(store.findObjectiveByIdempotency(objective.actorId, objective.idempotencyKey), null);
+  assert.equal(store.getTask(task.id), null);
+
+  assert.throws(() => store.createObjectiveBundle({
+    objective,
+    tasks: [{ ...task, objectiveId: objective.id }, { ...task, objectiveId: objective.id }],
+    events: [],
+    decisions: [],
+  }), /task_already_exists/);
+  assert.equal(store.getObjective(objective.id), null);
+  assert.equal(store.getTask(task.id), null);
+});
