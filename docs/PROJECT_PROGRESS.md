@@ -112,3 +112,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Seguridad:** el probe no escribe datos y los errores de readiness se reducen a códigos resumidos para no exponer credenciales/configuración sensible.
 - **Tests:** añadida cobertura del singleton, bypass no-productivo y manejo seguro de errores de configuración.
 - **Límite:** la certificación de un proveedor real sigue pendiente hasta ejecutar staging con credenciales reales gestionadas fuera de Git.
+
+
+## Actualización técnica (2026-11-22, backup/restore hardening)
+
+- **Backup PostgreSQL:** reforzado `scripts/ops/pg-backup-verify-restore.sh` para generar checksum SHA-256 junto al dump.
+- **Verificación previa:** el dump ahora pasa `pg_restore --list` antes de restaurarse en la base aislada.
+- **Regla de seguridad:** el restore continúa siendo aislado; nunca se ejecuta sobre la base origen.
+- **Evidencia:** es hardening del procedimiento. No convierte todavía el backup local en un backup productivo certificado ni demuestra RPO/RTO.
