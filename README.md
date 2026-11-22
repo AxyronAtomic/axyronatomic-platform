@@ -68,3 +68,8 @@ SQLite es el default local. PostgreSQL requiere `DB_DRIVER=postgres` y `DATABASE
 ### Object storage de producción
 
 La API usa un provider explícito para object storage. En producción exige S3-compatible durable y, durante el arranque, verifica de forma read-only que el endpoint/bucket sea accesible. El endpoint `/api/ready` también incluye este estado para impedir que una instancia sin almacenamiento operativo se considere lista.
+
+
+### PostgreSQL backup verification
+
+El procedimiento operativo de backup/restore genera checksum SHA-256 y valida la legibilidad del dump con `pg_restore --list` antes de ejecutar un restore aislado. La certificación de RPO/RTO y backups productivos gestionados sigue pendiente.
