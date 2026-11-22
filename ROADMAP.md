@@ -269,3 +269,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión para la carrera de CAS entre objetivo y tarea.
 
 **Avance global estimado actual: 65.5%.**
+
+### AEE — deadline de objetivo y recuperación (2026-11-22)
+
+- La supervisión ahora respeta el deadline del objetivo antes de aplicar recuperación de tareas.
+- La transición a `failed` usa el versionado CAS del objetivo para evitar sobrescrituras concurrentes.
+- La recuperación tardía de una cola ya completada no puede revivir un objetivo cuyo deadline ya expiró.
+
+**Avance global estimado actual: 66%.**
