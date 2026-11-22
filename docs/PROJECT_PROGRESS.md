@@ -92,7 +92,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global:** 51,5% por promedio simple de los 13 dominios cuantificados; se reporta como **52%** redondeado.
+- **Porcentaje global:** **53%** estimado por promedio simple de los 13 dominios cuantificados, después de incorporar el contrato e integración del checkpoint HF privado y el hardening de object storage/backup. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
