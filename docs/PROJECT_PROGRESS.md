@@ -171,3 +171,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 
 - El puente de ejecución de los 30 workers rechaza tokens de intento no enteros, no seguros o menores que 1.
 - Se añadió una regresión específica para impedir tokens de intento inválidos.
+
+
+### AEE — leases con fencing (2026-11-22)
+
+- Añadida renovación explícita de lease para tareas en ejecución.
+- La renovación exige el `attemptToken` vigente y rechaza tokens obsoletos.
+- Se impide renovar leases ya expirados.
+- Añadida regresión para renovación válida y fencing de intentos antiguos.
