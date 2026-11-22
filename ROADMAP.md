@@ -366,3 +366,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Validación completa de suites y aceptación productiva siguen pendientes.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — consistencia CAS SQLite/PostgreSQL y snapshot durable (2026-11-22)
+
+- Verificados los dos adapters de persistencia: la actualización de objetivo y tarea usa el mismo patrón de fencing por `version`, sin aceptar una escritura sobre una versión obsoleta.
+- El orquestador dejó de pasar `tasks/progress` calculados antes de la última relectura; `updateObjectiveOutcome()` obtiene el estado durable antes de resolver transiciones terminales.
+- Esto reduce divergencias producidas por decisiones derivadas de snapshots antiguos; la atomicidad multi-fila sigue siendo una propiedad separada y no se presenta como garantizada por este CAS.
+- Validación completa de suites y aceptación productiva siguen pendientes.
+
+**Avance global estimado por promedio de fases: 54.5%.**
