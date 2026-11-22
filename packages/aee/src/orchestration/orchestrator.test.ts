@@ -160,6 +160,51 @@ test("rejects cyclic explicit plans", async () => {
   } finally { f.close(); }
 });
 
+test("resume and concurrent ticks consume exactly one cycle", async () => {
+  const f = fixture();
+  try {
+    await f.orchestrator.installWorkerCatalog();
+    for (const worker of f.queue.listWorkers(100)) {
+      f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    }
+
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({ constraints: ["traceable"] }));
+    await f.orchestrator.pause({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "prepare_resume_race",
+    });
+
+    const second = new AeeOrchestrator({
+      store: f.store,
+      queue: f.queue,
+      now: () => new Date("2030-01-01T00:00:00.000Z"),
+      nextId: (() => { let seq = 0; return () => "resume-second-" + (++seq); })(),
+      maxParallel: 4,
+      defaultMaxCycles: 12,
+    });
+
+    const resumed = await f.orchestrator.resume({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "operator_resume",
+    });
+    assert.equal(resumed.status, "planned");
+
+    const [first, secondTick] = await Promise.all([
+      f.orchestrator.tick(snapshot.objective.id, "admin-1"),
+      second.tick(snapshot.objective.id, "admin-2"),
+    ]);
+
+    assert.equal(first.objective.id, snapshot.objective.id);
+    assert.equal(secondTick.objective.id, snapshot.objective.id);
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.cyclesExecuted, 1);
+    assert.equal(final.objective.status, "completed");
+    assert.equal(final.progress.completed, 1);
+  } finally { f.close(); }
+});
+
 test("fences concurrent orchestration ticks with a single objective version", async () => {
   const f = fixture();
   try {
