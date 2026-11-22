@@ -155,3 +155,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se conserva el fencing de intentos: un resultado tardío del intento anterior no puede completar la nueva ejecución.
 
 **Avance global estimado actual: 58.5%.**
+
+
+### AEE — validación de resultados persistentes (2026-11-22)
+
+- SQLite/PostgreSQL rechazan resultados de worker que no sean objetos JSON planos antes de modificar el estado durable.
+- Regresiones añadidas para impedir que un resultado malformado produzca una transición parcial.
+- Se mantiene el fencing de lease para impedir doble finalización o resultados de intentos obsoletos.
+
+**Avance global estimado actual: 59%.**
