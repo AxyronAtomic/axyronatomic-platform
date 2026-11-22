@@ -173,3 +173,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se evita declarar `delivered` cuando el proceso perdió la autoridad sobre el evento durante la ejecución.
 
 **Avance global estimado actual: 60%.**
+
+
+### AEE — pruebas de lease renewal (2026-11-22)
+
+- Cobertura de renovación transaccional/fenced para outbox y worker receipts.
+- La regresión confirma rechazo de fencing stale y conservación de la autoridad del intento vigente.
+
+**Avance global estimado actual: 60.5%.**
