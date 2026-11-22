@@ -14,6 +14,7 @@ export interface PostgresAeeWorkerReceipts {
   claim(input: { eventId: string; workerId: string; team: string; topic: string;
     payload: Readonly<Record<string, unknown>>; owner: string; now?: Date; leaseMs?: number }): Promise<AeeWorkerReceiptClaim>;
   complete(lease: AeeWorkerReceiptLease, result?: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
+  renewLease(lease: AeeWorkerReceiptLease, now?: Date, leaseMs?: number): Promise<AeeWorkerReceiptLease>;
   completeAndAcknowledge(receiptLease: AeeWorkerReceiptLease, outboxLease: AeeOutboxLease,
     result?: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   release(lease: AeeWorkerReceiptLease, now?: Date): Promise<void>;
@@ -189,6 +190,19 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
           [input.eventId,input.workerId,input.team,input.topic,hash,input.owner,expiresAt.getTime(),token,now]);
         await c.query("COMMIT");
         return {status:"claimed",lease:{eventId:input.eventId,workerId:input.workerId,owner:input.owner,expiresAt,fencingToken:token}} as const;
+      } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
+    },
+    async renewLease(lease,now=new Date(),leaseMs=30000) {
+      assertLease(lease); const n=time(now);
+      if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86_400_000||!Number.isSafeInteger(n+leaseMs)) throw new Error("invalid_worker_receipt_renewal");
+      const expiresAtMs=n+leaseMs, c=await pool.connect();
+      try { await c.query("BEGIN"); await lock(c,lease,n);
+        const r=await c.query(`UPDATE aee_worker_event_receipts SET lease_expires_at_ms=$1,updated_at_ms=$2
+          WHERE event_id=$3 AND worker_id=$4 AND status='processing' AND lease_owner=$5 AND fencing_token=$6 RETURNING lease_expires_at_ms`,
+          [expiresAtMs,n,lease.eventId,lease.workerId,lease.owner,lease.fencingToken]);
+        if(r.rowCount!==1) throw new Error("stale_or_invalid_worker_receipt_lease");
+        await c.query("COMMIT");
+        return {...lease,expiresAt:new Date(expiresAtMs)};
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
     },
     async complete(lease,result={},now=new Date()) {
