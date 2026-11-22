@@ -606,6 +606,37 @@ test("late worker outcome cannot complete an objective after its deadline expire
   } finally { f.close(); }
 });
 
+test("objective cancellation retries a task CAS conflict and seals the task", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({
+      constraints: ["traceable"],
+    }));
+    const task = snapshot.tasks[0]!;
+    const originalUpdateTask = f.store.updateTask.bind(f.store);
+    let injectedConflict = false;
+    f.store.updateTask = (id, expectedVersion, patch) => {
+      if (!injectedConflict && id === task.id && patch.status === "canceled") {
+        injectedConflict = true;
+        return false;
+      }
+      return originalUpdateTask(id, expectedVersion, patch);
+    };
+
+    await f.orchestrator.cancel({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "retry_task_cancel_cas",
+    });
+
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(injectedConflict, true);
+    assert.equal(final.objective.status, "canceled");
+    assert.equal(final.tasks[0]?.status, "canceled");
+    assert.equal(final.tasks[0]?.error, "objective_canceled");
+  } finally { f.close(); }
+});
+
 test("objective cancellation fences a stale worker even when task cancellation loses its CAS race", async () => {
   const f = fixture();
   try {
