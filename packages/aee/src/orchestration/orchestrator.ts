@@ -602,6 +602,19 @@ export class AeeOrchestrator {
     let staleTasks = 0;
     let terminalObjectives = 0;
     for (const objective of objectives) {
+      if (objective.deadlineAt && now.getTime() > objective.deadlineAt.getTime()) {
+        const failed = await resolve(this.store.updateObjective(objective.id, objective.version, {
+          status: "failed",
+          updatedAt: now,
+        }));
+        if (failed) {
+          terminalObjectives += 1;
+          await this.journal(objective.id, null, "objective_failed", "error", actorId, {
+            reason: "objective_deadline_exceeded",
+          }, now);
+        }
+        continue;
+      }
       const reconciliation = await this.reconcileQueueTasks(objective.id, actorId, now);
       reconciledTasks += reconciliation.reconciled + reconciliation.recovered
         + reconciliation.deadLettered + reconciliation.stale;
