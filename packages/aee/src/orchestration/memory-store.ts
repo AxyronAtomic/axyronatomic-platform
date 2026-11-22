@@ -61,14 +61,27 @@ export class InMemoryAeeOrchestrationStore implements AeeOrchestrationStore {
     if (this.objectives.has(input.objective.id)) throw new Error("objective_already_exists");
     const key = `${input.objective.actorId}::${input.objective.idempotencyKey}`;
     if (this.idem.has(key)) throw new Error("objective_idempotency_conflict");
-    this.objectives.set(input.objective.id, reviveObjective(input.objective));
+    // Validate the complete bundle before mutating any in-memory collection.
+    // This mirrors the all-or-nothing contract provided by SQLite/PostgreSQL transactions.
+    const taskIds = new Set<string>();
     for (const task of input.tasks) {
       if (task.objectiveId !== input.objective.id) throw new Error("task_objective_mismatch");
-      if (this.tasks.has(task.id)) throw new Error("task_already_exists");
-      this.tasks.set(task.id, reviveTask(task));
+      if (this.tasks.has(task.id) || taskIds.has(task.id)) throw new Error("task_already_exists");
+      taskIds.add(task.id);
     }
-    for (const event of input.events) this.events.push({ ...event, payload: clone(event.payload), createdAt: reviveDate(event.createdAt) });
-    for (const decision of input.decisions) this.decisions.push({ ...decision, payload: clone(decision.payload), createdAt: reviveDate(decision.createdAt) });
+    const objective = reviveObjective(input.objective);
+    const tasks = input.tasks.map(reviveTask);
+    const events = input.events.map((event) => ({
+      ...event, payload: clone(event.payload), createdAt: reviveDate(event.createdAt),
+    }));
+    const decisions = input.decisions.map((decision) => ({
+      ...decision, payload: clone(decision.payload), createdAt: reviveDate(decision.createdAt),
+    }));
+
+    this.objectives.set(input.objective.id, objective);
+    for (const task of tasks) this.tasks.set(task.id, task);
+    this.events.push(...events);
+    this.decisions.push(...decisions);
     this.idem.set(key, input.objective.id);
   }
 
