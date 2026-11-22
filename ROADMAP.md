@@ -376,3 +376,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Validación completa de suites y aceptación productiva siguen pendientes.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — idempotencia durable frente a carreras (2026-11-22)
+
+- `submitObjective()` ahora tolera la carrera entre lectura de idempotencia y la restricción única de persistencia: reconsulta el objetivo ganador y conserva el contrato idempotente si la entrada es equivalente.
+- Se añadió una prueba de integración PostgreSQL para dos creadores concurrentes con la misma clave, verificando convergencia a un único objetivo.
+- No se declara ejecución de PostgreSQL ni aceptación end-to-end sin un entorno de base de datos de integración disponible.
+
+**Avance global estimado por promedio de fases: 54.5%.**
