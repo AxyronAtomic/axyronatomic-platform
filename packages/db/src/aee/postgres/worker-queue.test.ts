@@ -397,6 +397,22 @@ test("PostgreSQL task enqueue is idempotent only for the exact immutable payload
   await assert.rejects(queue.enqueue(task, 4), /worker_task_idempotency_conflict/);
 });
 
+test("PostgreSQL expired leased tasks are dead-lettered instead of being retried", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    const expired = { ...makeTask(id), deadlineAt: new Date(now.getTime() + 10) };
+    await queue.enqueue(expired, 3);
+    const assignment = await queue.claim(worker.id, now, 30_000);
+    assert.ok(assignment);
+    assert.equal(await queue.reapExpired(new Date(now.getTime() + 10)), 1);
+    const record = await queue.getTask(id);
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "task_deadline_expired");
+    assert.equal(record?.assignment, null);
+    assert.equal(await queue.reapExpired(new Date(now.getTime() + 10)), 0);
+  });
+});
+
 test("PostgreSQL queue dead-letters queued tasks whose deadline has elapsed", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
