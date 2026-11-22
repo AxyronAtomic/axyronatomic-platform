@@ -337,7 +337,7 @@ export function createWorkerTaskHandlers(
         taskId: context.task.id,
         objectiveId: context.objective.id,
         correlationId: context.objective.id,
-        idempotencyKey: `${context.task.id}:${context.task.attempts}:${route.workerId}`,
+        idempotencyKey: `${context.task.id}:${route.workerId}`,
         producerWorkerId: context.task.type === "result_verification" ? "worker-02" : null,
         input,
         requiredCapabilities: context.task.requiredCapabilities,
