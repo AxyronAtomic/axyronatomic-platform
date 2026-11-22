@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   assertProductionPersistence,
   assertProductionEmailConfiguration,
+  assertProductionObjectStorageConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
@@ -82,4 +83,29 @@ test("production rejects missing, placeholder or insecure email delivery", () =>
   assert.throws(() => assertProductionEmailConfiguration({ ...valid, APP_BASE_URL: "https://axyronatomic.com/?next=evil" }), /production_app_base_url_must_be_https_origin/);
   assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_DELIVERY_DISABLED: "true" }), /production_email_delivery_cannot_be_disabled/);
   assert.doesNotThrow(() => assertProductionEmailConfiguration({ APP_ENV: "development" }));
+});
+
+
+test("production requires durable object storage configuration", () => {
+  assert.throws(
+    () => assertProductionObjectStorageConfiguration({ APP_ENV: "production" }),
+    /object_storage_driver_required_in_production/,
+  );
+  assert.throws(
+    () => assertProductionObjectStorageConfiguration({ APP_ENV: "production", OBJECT_STORAGE_DRIVER: "memory" }),
+    /object_storage_memory_forbidden_in_production/,
+  );
+  assert.throws(
+    () => assertProductionObjectStorageConfiguration({
+      APP_ENV: "production",
+      OBJECT_STORAGE_DRIVER: "s3",
+      S3_ENDPOINT: "https://objects.example.test",
+      S3_BUCKET: "axyron-artifacts",
+    }),
+    /s3_credentials_required/,
+  );
+  assert.doesNotThrow(() => assertProductionObjectStorageConfiguration({
+    APP_ENV: "development",
+    OBJECT_STORAGE_DRIVER: "memory",
+  }));
 });
