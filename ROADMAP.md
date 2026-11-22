@@ -277,3 +277,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - La recuperación tardía de una cola ya completada no puede revivir un objetivo cuyo deadline ya expiró.
 
 **Avance global estimado actual: 66%.**
+
+### AEE — deadline después de dispatch (2026-11-22)
+
+- El fencing de deadline cubre ahora también la ventana entre inicio del worker y ACK del resultado.
+- Un resultado tardío no puede sobrescribir el estado terminal producido por la expiración del objetivo.
+- Se añadió cobertura de regresión para esta carrera temporal.
+
+**Avance global estimado actual: 66.5%.**
