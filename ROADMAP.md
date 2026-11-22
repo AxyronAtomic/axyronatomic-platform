@@ -339,3 +339,10 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - La validación automatizada de este cambio queda pendiente; no se presenta como test ejecutado ni como certificación productiva.
 
 **Avance global estimado por promedio de fases: 54.7%.**
+
+
+### AEE journal transaccional — 2026-11-22
+
+- Añadida regresión multiproceso/SQLite para appendJournal(): una colisión en la decisión provoca rollback completo y no deja el evento previamente insertado.
+- La implementación SQLite ya usa transacción inmediata; la implementación PostgreSQL mantiene el par evento+decisión en una única sentencia atómica.
+- Esto cierra una evidencia concreta de atomicidad del journal sin declarar todavía aceptación end-to-end de producción.
