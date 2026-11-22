@@ -133,3 +133,9 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 
 - Validación de `attemptToken` añadida al puente de ejecución de workers.
 - Regresión añadida para tokens inválidos antes de invocar motores.
+
+
+### AEE — leases con fencing (2026-11-22)
+
+- Renovación de leases disponible únicamente con el `attemptToken` vigente.
+- Intentos obsoletos y leases expirados quedan rechazados para evitar ejecución concurrente no autorizada.
