@@ -327,3 +327,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión que simula precisamente esa carrera de CAS.
 
 **Avance global estimado: 65.5%.**
+
+### AEE — fencing de deadline del objetivo en supervisión (2026-11-22)
+
+- `supervise()` ahora evalúa el `deadlineAt` durable del objetivo antes de reconciliar tareas de la cola.
+- Un objetivo expirado se marca como `failed` mediante CAS y no se permite que una finalización tardía de la cola lo convierta en `completed`.
+- Añadida regresión de integración para una finalización durable de cola posterior al deadline del objetivo.
+
+**Avance global estimado: 66%.**
