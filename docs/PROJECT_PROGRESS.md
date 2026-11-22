@@ -418,3 +418,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — fencing del resultado de objetivo contra snapshots de tareas obsoletos (2026-11-22)
+
+- `updateObjectiveOutcome()` ya no calcula una transición terminal únicamente a partir del snapshot de tareas recibido por el caller; vuelve a leer las tareas durables antes de decidir `completed`/`failed`/`blocked`.
+- La finalización de una tarea ahora solo genera `task.completed` si su propio CAS tuvo éxito, evitando registrar un evento terminal para una actualización que perdió la carrera.
+- Añadida regresión para introducir una mutación concurrente durante la lectura de tareas y exigir que el objetivo no se marque falsamente como `completed`.
+- No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
+
+**Avance global estimado por promedio de fases: 54.5%.**
