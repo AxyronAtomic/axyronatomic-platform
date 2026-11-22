@@ -331,8 +331,12 @@ export class AeeOrchestrator {
     const objective = await this.requireObjective(objectiveId);
     if (TERMINAL_OBJECTIVE.has(objective.status)) throw new Error("objective_terminal");
     const now = this.now();
+    const deadlineExpired = objective.deadlineAt && now.getTime() > objective.deadlineAt.getTime();
+    const effectiveStatus = deadlineExpired && (status === "planned" || status === "blocked")
+      ? "failed"
+      : status;
     const updated = await resolve(this.store.updateObjective(objective.id, objective.version, {
-      status,
+      status: effectiveStatus,
       updatedAt: now,
     }));
     if (!updated) throw new Error("objective_concurrency_conflict");
@@ -347,7 +351,17 @@ export class AeeOrchestrator {
         }));
       }
     }
-    await this.journal(objective.id, null, kind, "warn", actorId, { reason, status }, now);
+    await this.journal(
+      objective.id,
+      null,
+      effectiveStatus === "failed" && deadlineExpired ? "objective_failed" : kind,
+      effectiveStatus === "failed" && deadlineExpired ? "error" : "warn",
+      actorId,
+      deadlineExpired && effectiveStatus === "failed"
+        ? { reason: "objective_deadline_exceeded", status: effectiveStatus, source: kind }
+        : { reason, status: effectiveStatus },
+      now,
+    );
     return (await this.requireObjective(objective.id));
   }
 
