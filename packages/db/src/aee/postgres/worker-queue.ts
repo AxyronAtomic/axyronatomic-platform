@@ -159,6 +159,7 @@ export interface PostgresAeeWorkerQueue {
   transitionWorkerStatus(workerId: string, expected: AeeWorkerStatus, next: AeeWorkerStatus, now?: Date): Promise<void>;
   enqueue(task: AeeWorkerTask, maxAttempts?: number): Promise<DurableWorkerTaskRecord>;
   claim(workerId: string, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment | null>;
+  renewLease(taskId: string, assignment: AeeWorkerAssignment, now?: Date, leaseMs?: number): Promise<AeeWorkerAssignment>;
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): Promise<void>;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): Promise<void>;
   reapExpired(now?: Date): Promise<number>;
@@ -454,6 +455,41 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         WHERE id=$2 AND status='dead_letter'
           AND (task_json->>'deadlineAt')::timestamptz > to_timestamp($1 / 1000.0)`, [nowMs, taskId]);
       return result.rowCount === 1;
+    },
+    async renewLease(taskId, assignment, now = new Date(), leaseMs = 30_000) {
+      const nowMs = dateMs(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+        || !Number.isSafeInteger(nowMs + leaseMs) || nowMs + leaseMs > MAX_DATE_MS) {
+        throw new Error("invalid_lease_ms");
+      }
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const current = await client.query("SELECT status,worker_id,lease_expires_at_ms,fencing_token,task_json FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
+        const row = current.rows[0] as Row | undefined;
+        if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
+          || Number(row.fencing_token) !== assignment.fencingToken
+          || Number(row.lease_expires_at_ms) <= nowMs
+          || Number(row.lease_expires_at_ms) !== dateMs(assignment.leaseExpiresAt, "lease_expires_at")) {
+          throw new Error("stale_or_invalid_worker_lease");
+        }
+        const task = decode<AeeWorkerTask>(row.task_json);
+        const deadlineMs = dateMs(new Date(task.deadlineAt), "task_deadline_at");
+        const nextExpiry = Math.min(nowMs + leaseMs, deadlineMs);
+        if (nextExpiry <= nowMs) throw new Error("worker_lease_expired");
+        const updated = await client.query(`UPDATE aee_worker_tasks
+          SET lease_expires_at_ms=$1,updated_at_ms=$2
+          WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
+          [nextExpiry, nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        if (updated.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
+        await client.query("COMMIT");
+        return { ...assignment, leaseExpiresAt: new Date(nextExpiry) };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
     },
     async complete(taskId, assignment, result, now = new Date()) {
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
