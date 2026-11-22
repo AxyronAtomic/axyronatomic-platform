@@ -335,3 +335,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión de integración para una finalización durable de cola posterior al deadline del objetivo.
 
 **Avance global estimado: 66%.**
+
+### AEE — deadline fencing después del dispatch (2026-11-22)
+
+- Endurecida la ruta de `dispatchTask()` para volver a comprobar el deadline durable del objetivo después de que termine el handler.
+- Un worker que comenzó antes del deadline pero responde después ya no puede completar el objetivo.
+- El objetivo pasa a `failed` y la tarea activa se sella con `objective_deadline_exceeded`.
+- Añadida regresión para el caso de worker tardío posterior al deadline.
+
+**Avance global estimado: 66.5%.**
