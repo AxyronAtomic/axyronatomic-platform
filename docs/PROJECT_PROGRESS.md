@@ -252,3 +252,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Si la tarea ya venció, se marca como fallida con `task_deadline_expired` y se registra el evento de expiración, evitando que un proceso reiniciado ejecute trabajo fuera de su ventana autorizada.
 
 **Avance global estimado: 61.5%.**
+
+
+### AEE — recuperación tras ACK perdido (2026-11-22)
+
+- Añadida cobertura de integración para el escenario de caída del proceso después de completar durablemente la tarea en la cola pero antes de actualizar el estado de orquestación.
+- El supervisor reutiliza la reconciliación existente para recuperar el resultado completado, verificar su hash y llevar la tarea durable al estado `completed`, evitando reprocesamiento.
+
+**Avance global estimado: 62%.**
