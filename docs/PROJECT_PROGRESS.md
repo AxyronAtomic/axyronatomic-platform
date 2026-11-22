@@ -407,3 +407,14 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión multiproceso/SQLite para appendJournal(): una colisión en la decisión provoca rollback completo y no deja el evento previamente insertado.
 - La implementación SQLite ya usa transacción inmediata; la implementación PostgreSQL mantiene el par evento+decisión en una única sentencia atómica.
 - Esto cierra una evidencia concreta de atomicidad del journal sin declarar todavía aceptación end-to-end de producción.
+
+
+### AEE — retry de CAS al cancelar tareas (2026-11-22)
+
+- `cancel()` ya no deja una tarea no terminal simplemente porque su actualización CAS haya perdido una carrera con otro escritor.
+- Tras ganar el CAS del objetivo, cada tarea no terminal se revalida y se intenta cancelar hasta 3 veces de forma acotada; si otro escritor avanza la versión, se recarga la tarea antes del siguiente intento.
+- Añadida regresión que inyecta un conflicto CAS en la primera cancelación de tarea y verifica que el objetivo y la tarea terminan ambos en `canceled`.
+- Esta mejora reduce una ventana de divergencia objetivo/tarea sin convertir una operación concurrente en un bloqueo indefinido.
+- No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
+
+**Avance global estimado por promedio de fases: 54.5%.**
