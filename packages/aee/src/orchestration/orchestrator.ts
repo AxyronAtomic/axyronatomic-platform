@@ -1201,9 +1201,10 @@ export class AeeOrchestrator {
     payload: Record<string, unknown>,
     now: Date,
   ): Promise<void> {
-    await resolve(this.store.appendEvent(this.event(objectiveId, taskId, kind, severity, actor, payload, now)));
-    await resolve(this.store.appendDecision(this.decision(objectiveId, taskId, kind, actor,
-      typeof payload.reason === "string" ? payload.reason : kind, payload, now)));
+    const event = this.event(objectiveId, taskId, kind, severity, actor, payload, now);
+    const decision = this.decision(objectiveId, taskId, kind, actor,
+      typeof payload.reason === "string" ? payload.reason : kind, payload, now);
+    await resolve(this.store.appendJournal(event, decision));
   }
 
   private event(
