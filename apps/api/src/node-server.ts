@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { checkObjectStorageReadiness } from "./lib/object-storage.ts";
 import { app } from "./app.ts";
 import { initState, closeState } from "./lib/state.ts";
 import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
@@ -20,6 +21,10 @@ async function main() {
   assertProductionSecurityConfiguration(process.env);
   assertProductionEmailConfiguration(process.env);
   assertProductionObjectStorageConfiguration(process.env);
+  const objectStorageReadiness = await checkObjectStorageReadiness(process.env);
+  if (!objectStorageReadiness.ok) {
+    throw new Error(`production_object_storage_unavailable:${objectStorageReadiness.reason}`);
+  }
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);
