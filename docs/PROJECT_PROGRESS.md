@@ -194,3 +194,14 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - SQLite y PostgreSQL reutilizan la validación central de lease antes de renovar.
 - Asignaciones nulas, malformadas, con fencing obsoleto o expiradas se rechazan con error controlado.
 - Se añadieron regresiones para renovación válida, fencing stale y expiración.
+
+
+## Actualización técnica (2026-11-22, AEE recovery hardening)
+
+- SQLite y PostgreSQL ahora distinguen durante `reapExpired()` entre un lease vencido recuperable y una tarea cuyo `deadlineAt` ya expiró.
+- Una tarea leased cuyo deadline ya pasó se mueve directamente a `dead_letter` con `task_deadline_expired`; no puede volver a `queued` por efecto del reaper.
+- La recuperación mantiene el fencing: una finalización tardía del intento anterior sigue siendo rechazada por `stale_or_invalid_worker_lease`.
+- Añadidas regresiones para recuperación de leases expirados después del deadline y para que un segundo `reapExpired()` sea idempotente.
+- Esto reduce una ventana real de recuperación: un worker que termina tarde no puede resucitar trabajo fuera de su ventana de ejecución.
+
+**Avance global estimado: 58.5%.** Es una estimación de implementación/hardening, no una certificación de producción.
