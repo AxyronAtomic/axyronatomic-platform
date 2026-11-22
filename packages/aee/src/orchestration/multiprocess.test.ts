@@ -99,6 +99,45 @@ test("two independent processes coordinate one objective with fenced, non-duplic
     assert.equal(new Set(queueTasks.map((task) => task.result?.resultHash)).size, 4);
     const events = await store.listEvents(planned.objective.id, 500);
     assert.equal(events.filter((event) => event.kind === "task.assigned").length, 4);
+
+    // appendJournal must be atomic: if the decision insert conflicts, the event
+    // inserted earlier in the same transaction must also be rolled back.
+    await store.appendDecision({
+      id: "journal-conflict-decision",
+      objectiveId: planned.objective.id,
+      taskId: null,
+      kind: "test.seed",
+      actor: "admin-int",
+      reason: "seed duplicate decision id",
+      payload: {},
+      createdAt: new Date(),
+    });
+    await assert.rejects(
+      store.appendJournal(
+        {
+          id: "journal-rollback-event",
+          objectiveId: planned.objective.id,
+          taskId: null,
+          kind: "test.rollback",
+          severity: "info",
+          actor: "admin-int",
+          payload: {},
+          createdAt: new Date(),
+        },
+        {
+          id: "journal-conflict-decision",
+          objectiveId: planned.objective.id,
+          taskId: null,
+          kind: "test.conflict",
+          actor: "admin-int",
+          reason: "force rollback",
+          payload: {},
+          createdAt: new Date(),
+        },
+      ),
+    );
+    const afterRollback = await store.listEvents(planned.objective.id, 500);
+    assert.equal(afterRollback.some((event) => event.id === "journal-rollback-event"), false);
   } finally {
     created.sqlite.close();
     fs.rmSync(dir, { recursive: true, force: true });
