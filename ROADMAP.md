@@ -54,3 +54,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - No entrenar/evaluar/publicar modelo sin autorizaciones separadas.
 - GPU.ai único para primer entrenamiento del modelo; verificar fondos/cargos en vivo.
 - No commits con secretos, artefactos basura o datos sintéticos.
+
+
+## Trabajo ejecutado (2026-11-22)
+
+- Endurecido el arranque de producción para exigir object storage durable explícito.
+- Añadida validación fail-closed de S3-compatible (endpoint, bucket, credenciales y TLS) sin llamadas de red durante el boot.
+- Actualizadas plantillas de entorno de producción y documentación de progreso.
+- Añadida cobertura de tests para las nuevas condiciones de producción.
+
+**Siguiente bloque crítico:** desplegar/validar un proveedor S3-compatible real en staging, completar CI remoto sobre el HEAD, ejecutar pruebas E2E contra staging y cerrar los gates de operaciones, pagos, inferencia, seguridad y rollback con evidencia externa.
