@@ -164,3 +164,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se mantiene el fencing de lease para impedir doble finalización o resultados de intentos obsoletos.
 
 **Avance global estimado actual: 59%.**
+
+
+### AEE — leases para handlers de larga duración (2026-11-22)
+
+- Añadida renovación transaccional y con fencing para leases del outbox y receipts.
+- El dispatcher mantiene ambos leases durante handlers que exceden el lease inicial y falla cerrado si la renovación deja de ser válida.
+- Se evita declarar `delivered` cuando el proceso perdió la autoridad sobre el evento durante la ejecución.
+
+**Avance global estimado actual: 60%.**
