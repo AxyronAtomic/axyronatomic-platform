@@ -63,3 +63,8 @@ SQLite es el default local. PostgreSQL requiere `DB_DRIVER=postgres` y `DATABASE
 - [Base de datos](./DATABASE.md)
 - [Costes](./COSTS.md)
 - [Índice docs](./docs/README.md)
+
+
+### Object storage de producción
+
+La API usa un provider explícito para object storage. En producción exige S3-compatible durable y, durante el arranque, verifica de forma read-only que el endpoint/bucket sea accesible. El endpoint `/api/ready` también incluye este estado para impedir que una instancia sin almacenamiento operativo se considere lista.
