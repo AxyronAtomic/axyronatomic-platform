@@ -419,12 +419,17 @@ export class AeeOrchestrator {
         || objective.status === "running" || objective.status === "blocked")
       .filter((objective) => !filter || filter.has(objective.id))
       .sort((left, right) => right.priority - left.priority
-        || left.createdAt.getTime() - right.createdAt.getTime())
-      .slice(0, maxObjectives);
+        || left.createdAt.getTime() - right.createdAt.getTime());
     const results: AeeRunResult[] = [];
-    for (const objective of objectives) {
+    for (const candidate of objectives) {
+      if (results.length >= maxObjectives) break;
+      // The list is only a scheduling snapshot. Re-read durable state before
+      // spending a cycle so pause/cancel/terminal transitions win over stale work.
+      const current = await this.requireObjective(candidate.id);
+      if (TERMINAL_OBJECTIVE.has(current.status) || current.status === "paused") continue;
+      if (current.status !== "planned" && current.status !== "running" && current.status !== "blocked") continue;
       results.push(await this.runObjective({
-        objectiveId: objective.id,
+        objectiveId: current.id,
         actorId,
         maxCycles: maxCyclesPerObjective,
       }));
