@@ -34,11 +34,13 @@ export function getAuthorizedModelConfig(): AuthorizedModelConfig {
   };
 }
 
-export function validateAuthorizedModelConfig(config = getAuthorizedModelConfig()): string | null {
+export function validateAuthorizedModelConfig(config = getAuthorizedModelConfig(), production = /^(production|prod)$/i.test(process.env.APP_ENV || process.env.NODE_ENV || "")): string | null {
   if (config.ref !== CANONICAL_MODEL_REF) return "unauthorized_model_ref";
   if (!/^[A-Za-z0-9._/-]{1,128}$/.test(config.revision)) return "invalid_model_revision";
+  if (production && config.revision === "main") return "immutable_model_revision_required";
   if (config.format !== CANONICAL_MODEL_FORMAT) return "unsupported_model_format";
   if (config.runtime !== CANONICAL_MODEL_RUNTIME) return "unsupported_model_runtime";
+  if (!config.sha256 && production) return "authorized_model_sha256_required";
   if (config.sha256 && !/^[a-f0-9]{64}$/i.test(config.sha256)) return "invalid_model_sha256";
   if (config.contextLength > 131072) return "model_context_exceeds_verified_limit";
   if (config.maxTokens > 2048) return "max_tokens_exceeds_platform_limit";
