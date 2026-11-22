@@ -261,3 +261,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida cobertura específica de `resume()` seguida de dos ticks concurrentes.
 
 **Avance global estimado actual: 65.5%.**
+
+### AEE — cancelación durable y fencing multinivel (2026-11-22)
+
+- La cancelación ahora está protegida en dos niveles: versión del objetivo y versión de la tarea.
+- Un worker tardío no puede convertir una ejecución perteneciente a un objetivo cancelado en `completed` aunque exista una carrera en la actualización de la tarea.
+- Añadida regresión para la carrera de CAS entre objetivo y tarea.
+
+**Avance global estimado actual: 65.5%.**
