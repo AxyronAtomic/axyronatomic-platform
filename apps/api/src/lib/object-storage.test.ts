@@ -47,3 +47,19 @@ test("production readiness reports configuration failures without leaking secret
     assert.ok(!result.reason.includes("do-not-log"));
   }
 });
+
+test("provider cache is isolated when runtime storage configuration changes", () => {
+  const base = {
+    APP_ENV: "production",
+    OBJECT_STORAGE_DRIVER: "s3",
+    S3_ENDPOINT: "https://objects.example.com",
+    S3_BUCKET: "axyron-artifacts",
+    S3_REGION: "us-east-1",
+    S3_ACCESS_KEY_ID: "access-a",
+    S3_SECRET_ACCESS_KEY: "secret-a",
+    S3_FORCE_PATH_STYLE: "true",
+  };
+  const first = getObjectStorageProvider(base);
+  const second = getObjectStorageProvider({ ...base, S3_BUCKET: "axyron-artifacts-b" });
+  assert.notStrictEqual(first, second);
+});
