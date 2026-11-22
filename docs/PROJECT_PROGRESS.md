@@ -92,7 +92,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global:** **53%** estimado por promedio simple de los 13 dominios cuantificados, después de incorporar el contrato e integración del checkpoint HF privado y el hardening de object storage/backup. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción.
+- **Porcentaje global:** **54%** estimado por promedio simple de los 13 dominios cuantificados, después de incorporar el contrato del checkpoint HF privado y nuevos gates de seguridad de inferencia/producción. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
@@ -140,3 +140,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **API:** `/api/inference/status` ya no afirma que el modelo está sin entrenar. Expone el estado real del artefacto HF y mantiene la inferencia fail-closed porque el adaptador GPU real todavía no está conectado/validado.
 - **Configuración de producción:** documentadas `AXYRON_MODEL_REVISION`, `AXYRON_MODEL_FORMAT`, `AXYRON_MODEL_RUNTIME` y `AXYRON_MODEL_CONTEXT_LENGTH`.
 - **Límite de evidencia:** el acceso al repositorio y la inspección del artefacto están verificados; todavía no se ha ejecutado inferencia real sobre GPU desde esta plataforma ni se ha autorizado gasto/provisión real.
+
+
+## Actualización técnica (2026-11-22, gates de producción del modelo)
+
+- Producción ahora exige **revisión inmutable** del modelo HF; `main` queda rechazada.
+- Producción exige SHA-256 explícito del artefacto autorizado.
+- Añadida prueba de regresión para ambas condiciones y para el comportamiento de desarrollo.
+- `production-preflight.sh` ahora bloquea la preparación si faltan el ref autorizado, revisión inmutable, digest SHA-256 o `TRUST_PROXY_HEADERS=true`.
+- Esto evita que un despliegue pueda aparentar estar listo mientras el modelo o el rate limiting distribuido siguen sin identidad verificable.
