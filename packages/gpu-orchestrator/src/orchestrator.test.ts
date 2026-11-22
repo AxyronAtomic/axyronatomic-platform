@@ -90,3 +90,25 @@ test("rejects malformed configured model digest", () => {
   const o = new GpuOrchestrator([], { operationalCreditBudget: 100, allowPaidExecution: true, authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "not-a-sha256" });
   assert.equal(o.validate(req), "authorized_model_digest_invalid");
 });
+
+
+test("fails closed when provider quote throws", async () => {
+  const o = new GpuOrchestrator([fakeAdapter({ quote: async () => { throw new Error("provider down"); } })], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
+  const r = await o.run(req, 10);
+  assert.equal(r.status, "not_configured");
+  assert.equal(r.reason, "no_compatible_provider_configured");
+});
+
+test("fails closed when provider submission throws", async () => {
+  const o = new GpuOrchestrator([fakeAdapter({ start: async () => { throw new Error("provider down"); } })], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
+  const r = await o.run(req, 10);
+  assert.equal(r.status, "blocked");
+  assert.equal(r.reason, "provider_submission_failed");
+});
+
+test("never reports submitted without a provider job reference", async () => {
+  const o = new GpuOrchestrator([fakeAdapter({ start: async () => ({ providerJobId: "   " }) })], { operationalCreditBudget: 100, allowPaidExecution: true, ...modelPolicy });
+  const r = await o.run(req, 10);
+  assert.equal(r.status, "blocked");
+  assert.equal(r.reason, "provider_submission_missing_reference");
+});
