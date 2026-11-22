@@ -197,6 +197,48 @@ test("supervisor reconciles queue completion after process death before orchestr
   } finally { f.close(); }
 });
 
+test("concurrent supervisors recover a completed queue task exactly once", async () => {
+  const f = fixture();
+  try {
+    await enableWorkers(f);
+    const planned = await f.orchestrator.submitObjective(genericObjective("worker-supervisor-concurrent-1"));
+    const task = planned.tasks[0]!;
+    const at = new Date("2030-01-01T00:00:00.000Z");
+    const queued: AeeWorkerTask = {
+      id: task.id,
+      type: task.type,
+      requiredCapabilities: [...task.requiredCapabilities],
+      risk: task.risk,
+      payload: { ...task.payload },
+      createdAt: at,
+      deadlineAt: new Date(at.getTime() + 60_000),
+    };
+    f.queue.enqueue(queued, 3);
+    const assignment = f.queue.claimTask(task.id, "worker-08", at, 10_000) as any;
+    assert.ok(assignment);
+    const result = {
+      taskId: task.id,
+      workerId: "worker-08",
+      objectiveId: planned.objective.id,
+      summary: "concurrent supervisor recovery",
+    };
+    f.queue.complete(task.id, assignment, result, at);
+
+    const [first, second] = await Promise.all([
+      f.orchestrator.supervise({ actorId: "admin-int" }),
+      f.orchestrator.supervise({ actorId: "admin-int" }),
+    ]);
+    assert.equal(first.recoveredTasks + second.recoveredTasks, 1);
+
+    const after = f.store.getTask(task.id) as any;
+    assert.equal(after.status, "completed");
+    assert.equal(after.resultHash, AeeResultVerifier.hashResult(result));
+    const events = f.store.listEvents(planned.objective.id, 200)
+      .filter((event) => event.taskId === task.id && event.kind === "task.completed");
+    assert.equal(events.length, 1);
+  } finally { f.close(); }
+});
+
 test("supervisor reaps expired leases and repairs durable task state", async () => {
   const f = fixture();
   try {
