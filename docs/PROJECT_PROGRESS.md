@@ -244,3 +244,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esto alinea la idempotencia de efectos externos con el modelo at-least-once del dispatcher.
 
 **Avance global estimado: 61%.**
+
+
+### AEE — deadline fencing durante recuperación (2026-11-22)
+
+- La reconciliación durable ahora comprueba el `deadlineAt` persistido de la tarea antes de devolver una tarea `queued` o `leased` al ciclo de ejecución.
+- Si la tarea ya venció, se marca como fallida con `task_deadline_expired` y se registra el evento de expiración, evitando que un proceso reiniciado ejecute trabajo fuera de su ventana autorizada.
+
+**Avance global estimado: 61.5%.**
