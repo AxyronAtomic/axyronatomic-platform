@@ -92,7 +92,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global:** **54%** estimado por promedio simple de los 13 dominios cuantificados, después de incorporar el contrato del checkpoint HF privado y nuevos gates de seguridad de inferencia/producción. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción. Este porcentaje sigue siendo una estimación de implementación, no una certificación de producción.
+- **Porcentaje global:** **54.7%** estimado por promedio simple de los 13 dominios cuantificados. Es una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
@@ -388,3 +388,15 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión para mismatch de objetivo y duplicados, verificando que objetivo, tareas e idempotencia permanecen intactos tras el rechazo.
 - El cambio es una corrección de consistencia del adaptador de memoria; no modifica porcentajes de fase sin una nueva evidencia de aceptación integral.
 - Tests añadidos; ejecución de esta revisión pendiente.
+
+
+## Actualización técnica (2026-11-22, journal AEE atómico)
+
+- Añadido `appendJournal(event, decision)` al contrato de persistencia AEE para guardar cada evento y su decisión como una única operación.
+- SQLite inserta ambos registros dentro de una transacción inmediata; un fallo al insertar la decisión revierte también el evento.
+- PostgreSQL utiliza una única sentencia CTE de escritura, atómica incluso cuando el adapter recibe un `Pool` y no un `PoolClient` fijado.
+- El orquestador central ahora utiliza la operación atómica para los journals de auditoría y decisiones; los métodos individuales se conservan para compatibilidad con escrituras de un solo registro.
+- El almacén en memoria prepara ambas copias antes de añadirlas, manteniendo el mismo contrato funcional en pruebas.
+- No se afirma ejecución de tests en esta sesión; requiere typecheck y suites AEE/SQLite/PostgreSQL.
+
+**Avance global estimado por promedio de fases: 54.7%.**
