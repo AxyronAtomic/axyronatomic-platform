@@ -260,3 +260,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - El supervisor reutiliza la reconciliación existente para recuperar el resultado completado, verificar su hash y llevar la tarea durable al estado `completed`, evitando reprocesamiento.
 
 **Avance global estimado: 62%.**
+
+
+### AEE — protección del presupuesto de retries (2026-11-22)
+
+- La supervisión automática ya no reencola tareas `dead_letter` ni reinicia `attempts`.
+- Un dead-letter es tratado como decisión terminal de la cola; cualquier reintento administrativo debe ser explícito.
+- Añadida regresión para garantizar que `supervise()` no convierta un dead-letter en un ciclo infinito de retries.
+
+**Avance global estimado: 62.5%.**
