@@ -179,3 +179,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - La renovación exige el `attemptToken` vigente y rechaza tokens obsoletos.
 - Se impide renovar leases ya expirados.
 - Añadida regresión para renovación válida y fencing de intentos antiguos.
+
+
+### AEE durable queue — lease renewal (2026-11-22)
+
+- SQLite y PostgreSQL incorporan renovación de lease con fencing token.
+- La renovación valida identidad, token, expiración vigente y fecha límite de la tarea.
+- El scheduler expone la operación para que un worker pueda extender una ejecución legítimamente activa sin perder su fencing.
+- La operación es transaccional y no cambia el token de fencing.
