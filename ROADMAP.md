@@ -310,3 +310,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión que pausa un objetivo después de obtener el listado y antes de procesar el candidato.
 
 **Avance global por promedio de fases: 54.5%.**
+
+### AEE — snapshot seguro del supervisor (2026-11-22)
+
+- `supervise()` revalida cada objetivo contra el estado durable antes de recovery/reconciliation.
+- Pausas y estados terminales concurrentes prevalecen sobre el snapshot inicial; no se ejecuta recovery sobre objetivos ya pausados/cancelados.
+- Regresión de integración añadida para la carrera entre el listado del supervisor y `pause()`.
+
+**Avance global estimado por fases: 54.5%.**
