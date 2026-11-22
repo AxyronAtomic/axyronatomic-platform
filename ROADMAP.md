@@ -74,3 +74,10 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Tests añadidos para evitar regresiones y asegurar que secretos no aparezcan en errores de readiness.
 
 **Bloque siguiente:** cerrar persistencia/backup-restore y seguridad operativa con pruebas reproducibles, mientras se mantiene Actions fuera del camino hasta que vuelva a estar disponible.
+
+
+## Trabajo ejecutado adicional (2026-11-22, PostgreSQL backup verification)
+
+- Reforzado el script de backup/restore PostgreSQL con checksum SHA-256 persistido.
+- Añadida validación `pg_restore --list` antes del restore aislado.
+- El procedimiento mantiene aislamiento y limpieza; no se presenta como certificación de RPO/RTO productivo.
