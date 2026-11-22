@@ -293,3 +293,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - La expiración prevalece sobre una reactivación solicitada a `planned`/`blocked`.
 
 **Avance global estimado actual: 67%.**
+
+### AEE — carreras de interrupción terminal (2026-11-22)
+
+- `resume()` y `cancel()` quedan cubiertos por fencing de versión sobre el objetivo.
+- Un objetivo cancelado no puede ser reactivado por una operación de reanudación obsoleta.
+- Añadida regresión concurrente para validar la transición terminal.
+
+**Avance global estimado actual: 67.5%.**
