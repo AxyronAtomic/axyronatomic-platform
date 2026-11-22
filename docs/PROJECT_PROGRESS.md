@@ -311,3 +311,10 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión con handler bloqueado: pausa durante ejecución, liberación posterior y verificación de que el objetivo permanece pausado.
 
 **Avance global estimado: 65%.**
+
+### AEE — resume y ticks concurrentes (2026-11-22)
+
+- Confirmada la protección CAS al reanudar un objetivo: después de `resume()`, dos coordinadores concurrentes no pueden consumir más de un ciclo.
+- Añadida regresión con objetivo pausado, reanudación y dos `tick()` simultáneos; el resultado exige `cyclesExecuted = 1` y una única ejecución terminal.
+
+**Avance global estimado: 65.5%.**
