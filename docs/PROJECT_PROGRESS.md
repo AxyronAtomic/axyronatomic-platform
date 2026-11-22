@@ -287,3 +287,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión de integración que reproduce la carrera: el objetivo se cancela mientras el handler está bloqueado y la tarea permanece `canceled`, sin falso evento `task.completed`.
 
 **Avance global estimado: 63.5%.**
+
+### AEE — fencing de ticks concurrentes (2026-11-22)
+
+- La transición `planned/blocked -> running` ya usa el `version` durable como barrera CAS antes de consumir un ciclo o despachar trabajo.
+- Añadida regresión con dos instancias del orquestador ejecutando `tick()` simultáneamente sobre el mismo objetivo: solo una consume el ciclo y solo un handler obtiene ejecución.
+- El segundo coordinador observa el conflicto de versión y no redispatcha la tarea.
+
+**Avance global estimado: 64%.**
