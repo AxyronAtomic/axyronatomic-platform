@@ -346,3 +346,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión multiproceso/SQLite para appendJournal(): una colisión en la decisión provoca rollback completo y no deja el evento previamente insertado.
 - La implementación SQLite ya usa transacción inmediata; la implementación PostgreSQL mantiene el par evento+decisión en una única sentencia atómica.
 - Esto cierra una evidencia concreta de atomicidad del journal sin declarar todavía aceptación end-to-end de producción.
+
+
+### AEE — retry acotado de cancelación de tareas (2026-11-22)
+
+- `cancel()` mantiene el CAS como autoridad sobre el objetivo y ahora reintenta de forma acotada la transición de cada tarea no terminal cuando su propio CAS pierde una carrera.
+- La tarea se recarga antes de cada reintento, evitando reutilizar una versión obsoleta.
+- Regresión añadida para una pérdida CAS inyectada en la primera actualización de cancelación; se exige convergencia a `objective=canceled` y `task=canceled`.
+- No se presenta esta mejora como certificación productiva ni como ejecución completa de las suites.
+
+**Avance global estimado por promedio de fases: 54.5%.**
