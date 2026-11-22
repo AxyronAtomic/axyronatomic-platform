@@ -206,3 +206,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - El supervisor puede reconciliar el resultado durable, verificar su hash y cerrar la tarea sin ejecutar nuevamente el handler.
 
 **Avance global estimado actual: 62%.**
+
+
+### AEE — presupuesto de retries y dead-letter (2026-11-22)
+
+- La supervisión automática no reencola dead-letters ni reinicia el contador durable de intentos.
+- Los reintentos administrativos quedan separados de la recuperación automática, evitando loops de ejecución.
+
+**Avance global estimado actual: 62.5%.**
