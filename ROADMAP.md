@@ -230,3 +230,10 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión que reproduce la carrera con el handler bloqueado y cancelación concurrente.
 
 **Avance global estimado actual: 63.5%.**
+
+### AEE — coordinación concurrente de ticks (2026-11-22)
+
+- Reforzada la barrera CAS de versión del objetivo para que dos coordinadores no puedan consumir simultáneamente el mismo ciclo.
+- Añadida regresión multi-instancia: dos `tick()` concurrentes producen un único ciclo y una única ejecución del handler.
+
+**Avance global estimado actual: 64%.**
