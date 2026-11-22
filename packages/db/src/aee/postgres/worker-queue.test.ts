@@ -413,6 +413,18 @@ test("PostgreSQL expired leased tasks are dead-lettered instead of being retried
   });
 });
 
+test("PostgreSQL completion rejects non-object results before state mutation", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const assignment = await queue.claim(worker.id, now, 10_000);
+    assert.ok(assignment);
+    await assert.rejects(queue.complete(id, assignment, [] as never, now), /invalid_worker_result/);
+    assert.equal((await queue.getTask(id))?.status, "leased");
+    assert.equal((await queue.getTask(id))?.result, null);
+  });
+});
+
 test("PostgreSQL queue dead-letters queued tasks whose deadline has elapsed", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
