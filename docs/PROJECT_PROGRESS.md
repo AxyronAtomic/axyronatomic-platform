@@ -400,3 +400,10 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se afirma ejecución de tests en esta sesión; requiere typecheck y suites AEE/SQLite/PostgreSQL.
 
 **Avance global estimado por promedio de fases: 54.7%.**
+
+
+### AEE journal transaccional — 2026-11-22
+
+- Añadida regresión multiproceso/SQLite para appendJournal(): una colisión en la decisión provoca rollback completo y no deja el evento previamente insertado.
+- La implementación SQLite ya usa transacción inmediata; la implementación PostgreSQL mantiene el par evento+decisión en una única sentencia atómica.
+- Esto cierra una evidencia concreta de atomicidad del journal sin declarar todavía aceptación end-to-end de producción.
