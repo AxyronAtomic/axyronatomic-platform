@@ -159,6 +159,43 @@ test("coordination messages survive restart, are idempotent and enforce team ACL
   } finally { f.close(); }
 });
 
+test("supervisor reconciles queue completion after process death before orchestration ACK", async () => {
+  const f = fixture();
+  try {
+    await enableWorkers(f);
+    const planned = await f.orchestrator.submitObjective(genericObjective("worker-ack-recovery-1"));
+    const task = planned.tasks[0]!;
+    const at = new Date("2030-01-01T00:00:00.000Z");
+    const queued: AeeWorkerTask = {
+      id: task.id,
+      type: task.type,
+      requiredCapabilities: [...task.requiredCapabilities],
+      risk: task.risk,
+      payload: { ...task.payload },
+      createdAt: at,
+      deadlineAt: new Date(at.getTime() + 60_000),
+    };
+    f.queue.enqueue(queued, 3);
+    const assignment = f.queue.claimTask(task.id, "worker-08", at, 10_000) as any;
+    assert.ok(assignment);
+    const result = {
+      taskId: task.id,
+      workerId: "worker-08",
+      objectiveId: planned.objective.id,
+      summary: "durable completion before orchestration acknowledgement",
+    };
+    f.queue.complete(task.id, assignment, result, at);
+    const before = f.store.getTask(task.id) as any;
+    assert.equal(before.status, "pending");
+    const summary = await f.orchestrator.supervise({ actorId: "admin-int" });
+    assert.ok(summary.recoveredTasks >= 1);
+    const after = f.store.getTask(task.id) as any;
+    assert.equal(after.status, "completed");
+    assert.equal(after.resultHash, f.orchestrator.executionEngine["verifier"].hashResult(result));
+    assert.equal((f.queue.getTask(task.id) as any).status, "completed");
+  } finally { f.close(); }
+});
+
 test("supervisor reaps expired leases and repairs durable task state", async () => {
   const f = fixture();
   try {
