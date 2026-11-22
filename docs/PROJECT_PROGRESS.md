@@ -187,3 +187,10 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - La renovación valida identidad, token, expiración vigente y fecha límite de la tarea.
 - El scheduler expone la operación para que un worker pueda extender una ejecución legítimamente activa sin perder su fencing.
 - La operación es transaccional y no cambia el token de fencing.
+
+
+### AEE — validación de renovación de leases (2026-11-22)
+
+- SQLite y PostgreSQL reutilizan la validación central de lease antes de renovar.
+- Asignaciones nulas, malformadas, con fencing obsoleto o expiradas se rechazan con error controlado.
+- Se añadieron regresiones para renovación válida, fencing stale y expiración.
