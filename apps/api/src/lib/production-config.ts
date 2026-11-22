@@ -1,4 +1,5 @@
 import type { DbRuntime } from "@axyron/db";
+import { createObjectStorageProvider } from "@axyron/gpu-bridge";
 import { EnvironmentSecretProvider, SecretManager } from "./secrets.ts";
 import { isProductionEnvironment, isTruthyFlag } from "./env.ts";
 
@@ -99,3 +100,14 @@ export const assertProductionPersistence = (env: Record<string, string | undefin
   assertProductionPersistenceConfiguration(env);
   assertProductionPersistenceRuntime(env, runtime);
 };
+
+
+/** Production artifact storage must be an explicitly configured durable provider. */
+export function assertProductionObjectStorageConfiguration(
+  env: Record<string, string | undefined>,
+) {
+  if (!isProductionEnvironment(env)) return;
+  // Constructing the provider validates driver, endpoint, bucket, credentials and TLS
+  // without performing a network request or logging secret material.
+  createObjectStorageProvider(env);
+}
