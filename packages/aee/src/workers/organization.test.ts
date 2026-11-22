@@ -345,3 +345,37 @@ test("does not allow an execution attempt token below one", async () => {
     context.close();
   }
 });
+
+
+test("renews only the current live worker lease and fences stale attempts", async () => {
+  const context = setup();
+  try {
+    const collaboration = new AeeWorkerCollaboration({
+      registry: context.organization.registry,
+      defaultLeaseMs: 10_000,
+      clock: () => new Date("2030-01-01T00:00:00.000Z"),
+      executor: {
+        execute: async ({ envelope, workerId }) => fakeResult(envelope, workerId),
+      },
+    });
+    const task = taskFor("worker-20", {
+      taskId: "lease-renewal-task",
+      idempotencyKey: "idempotency-lease-renewal",
+    });
+    const submitted = collaboration.submit(task);
+    const renewed = collaboration.renewLease(submitted.taskId, 1, 20_000);
+    assert.equal(renewed.attemptToken, 1);
+    assert.equal(renewed.status, "running");
+    assert.throws(
+      () => collaboration.renewLease(submitted.taskId, 0),
+      /invalid_attempt_token/,
+    );
+    assert.throws(
+      () => collaboration.renewLease(submitted.taskId, 2),
+      /stale_worker_lease/,
+    );
+    await collaboration.awaitTask(task.taskId);
+  } finally {
+    context.close();
+  }
+});
