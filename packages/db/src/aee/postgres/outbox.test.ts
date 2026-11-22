@@ -47,3 +47,18 @@ test("outbox retries and dead-letters after the configured attempts",{skip:!enab
  assert.equal((await outbox.list("dead_letter")).some(x=>x.id===id),true);
  }finally{await pool.end();}
 });
+
+
+test("outbox renews only the current live fenced lease", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+ const pool=await createIsolatedPgPool(url); try {
+  await migratePostgresPool(pool,loadCorePgMigrations()); const outbox=createPostgresAeeOutbox(pool);
+  const id=randomUUID(), now=new Date("2030-01-01T00:00:00Z");
+  await outbox.publish({id,team:"security",topic:"task.completed",payload:{},now});
+  const [claim]=await outbox.claim("dispatcher-renew",now,1000); assert.ok(claim);
+  const renewed=await outbox.renewLease(claim.lease,new Date(now.getTime()+100),2000);
+  assert.equal(renewed.fencingToken,claim.lease.fencingToken);
+  assert.equal(renewed.expiresAt.getTime(),now.getTime()+2100);
+  await assert.rejects(outbox.renewLease({...claim.lease, fencingToken:claim.lease.fencingToken+1},new Date(now.getTime()+101),2000),/stale_or_invalid_outbox_lease/);
+  await outbox.acknowledge(renewed,new Date(now.getTime()+200));
+ } finally { await pool.end(); }
+});
