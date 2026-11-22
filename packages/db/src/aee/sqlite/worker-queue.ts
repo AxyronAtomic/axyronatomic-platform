@@ -428,16 +428,22 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     },
     reapExpired(now = new Date()) {
       const nowMs = validDate(now, "now");
+      const nowIso = new Date(nowMs).toISOString();
       return transaction(() => {
         const leases = sqlite.prepare(`UPDATE aee_worker_tasks SET
-          status=CASE WHEN attempts >= max_attempts THEN 'dead_letter' ELSE 'queued' END,
-          last_error='lease_expired', worker_id=NULL, assigned_at_ms=NULL,
-          lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=?
-          WHERE status='leased' AND lease_expires_at_ms <= ?`).run(nowMs, nowMs);
+          status=CASE WHEN attempts >= max_attempts
+            OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,
+          last_error=CASE WHEN json_extract(task_json,'$.deadlineAt') <= ?
+            THEN 'task_deadline_expired' ELSE 'lease_expired' END,
+          worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
+          fencing_token=NULL, updated_at_ms=?
+          WHERE status='leased' AND lease_expires_at_ms <= ?`).run(
+            nowIso, nowIso, nowMs, nowMs,
+          );
         const queued = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status='dead_letter',last_error='task_deadline_expired',updated_at_ms=?
           WHERE status='queued' AND json_extract(task_json,'$.deadlineAt') <= ?`)
-          .run(nowMs, new Date(nowMs).toISOString());
+          .run(nowMs, nowIso);
         return leases.changes + queued.changes;
       });
     },
