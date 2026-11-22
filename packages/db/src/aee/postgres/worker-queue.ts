@@ -517,11 +517,18 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       const nowMs = dateMs(now, "now");
       // Both recovery passes must commit together: a partial reaper could
       // otherwise release leases while leaving expired queued tasks behind.
+      // An expired deadline always wins over retry availability, so a leased
+      // task cannot be resurrected after its execution window has closed.
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const leases = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'queued' END,
-          last_error='lease_expired',worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
+        const leases = await client.query(`UPDATE aee_worker_tasks SET
+          status=CASE WHEN attempts>=max_attempts
+            OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)
+            THEN 'dead_letter' ELSE 'queued' END,
+          last_error=CASE WHEN (task_json->>'deadlineAt')::timestamptz <= to_timestamp($1 / 1000.0)
+            THEN 'task_deadline_expired' ELSE 'lease_expired' END,
+          worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
           WHERE status='leased' AND lease_expires_at_ms<=$1`, [nowMs]);
         const queued = await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
           last_error='task_deadline_expired',updated_at_ms=$1
