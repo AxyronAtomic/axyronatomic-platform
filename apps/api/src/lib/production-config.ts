@@ -63,6 +63,9 @@ export function assertProductionEmailConfiguration(env: Record<string, string | 
   if (provider !== "resend") {
     throw new Error("production_email_provider_must_be_resend");
   }
+  if (isTruthyFlag(env.EMAIL_DELIVERY_DISABLED)) {
+    throw new Error("production_email_delivery_cannot_be_disabled");
+  }
   const from = String(env.EMAIL_FROM ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(from)) {
     throw new Error("production_email_from_invalid");

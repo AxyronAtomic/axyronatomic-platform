@@ -80,5 +80,6 @@ test("production rejects missing, placeholder or insecure email delivery", () =>
   assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_FROM: "invalid" }), /production_email_from_invalid/);
   assert.throws(() => assertProductionEmailConfiguration({ ...valid, APP_BASE_URL: "http://axyronatomic.com" }), /production_app_base_url_must_be_https_origin/);
   assert.throws(() => assertProductionEmailConfiguration({ ...valid, APP_BASE_URL: "https://axyronatomic.com/?next=evil" }), /production_app_base_url_must_be_https_origin/);
+  assert.throws(() => assertProductionEmailConfiguration({ ...valid, EMAIL_DELIVERY_DISABLED: "true" }), /production_email_delivery_cannot_be_disabled/);
   assert.doesNotThrow(() => assertProductionEmailConfiguration({ APP_ENV: "development" }));
 });
