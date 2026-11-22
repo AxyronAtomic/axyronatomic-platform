@@ -285,3 +285,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se añadió cobertura de regresión para esta carrera temporal.
 
 **Avance global estimado actual: 66.5%.**
+
+### AEE — reanudación y deadline (2026-11-22)
+
+- `resume()` está protegido contra reactivar objetivos pausados que ya expiraron.
+- La comprobación de deadline también se realiza dentro de la transición CAS de interrupción para evitar una ventana TOCTOU entre lectura y escritura.
+- La expiración prevalece sobre una reactivación solicitada a `planned`/`blocked`.
+
+**Avance global estimado actual: 67%.**
