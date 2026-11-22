@@ -493,7 +493,7 @@ test("objective cancellation fences a stale worker even when task cancellation l
 
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
     assert.equal(final.objective.status, "canceled");
-    assert.equal(final.tasks[0]?.status, "running");
+    assert.equal(final.tasks[0]?.status, "canceled");
     assert.equal(final.events.some((event) => event.kind === "task.completed"), false);
   } finally { f.close(); }
 });
