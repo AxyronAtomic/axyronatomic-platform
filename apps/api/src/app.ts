@@ -19,6 +19,7 @@ import { rateLimit } from "./middleware/rate-limit.ts";
 import { requestLog } from "./middleware/request-log.ts";
 import { bodyLimit } from "./middleware/body-limit.ts";
 import { isProductionEnvironment } from "./lib/env.ts";
+import { modelArtifactSummary } from "./lib/model.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -44,7 +45,6 @@ app.onError((err, c) => {
     requestId,
     method: c.req.method,
     path: c.req.path,
-    // Never log stack traces with potential secrets in production by default; keep minimal.
     message: safe.slice(0, 300),
   }));
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
@@ -69,21 +69,40 @@ app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
 app.route("/api/aee/orchestration", aeeOrchestration);
-app.get("/api/inference/status", (c) => c.json({
-  ok: true,
-  integration: "pending",
-  paidExecutionAuthorized: /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || ""),
-  model: {
-    id: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
-    architecture: "native_scaffold",
-    initialization: "random_required",
-    training: "not_trained",
-    pretrainedBase: null,
-    lineage: "independent",
-  },
-  streaming: "not_validated",
-  message: "Private inference requires an explicitly authorized provider endpoint/adapter and ALLOW_PAID_GPU_EXECUTION. No public/demo inference.",
-}));
+app.get("/api/inference/status", (c) => {
+  const model = modelArtifactSummary();
+  const providerEnabled = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "");
+  const runtimeReady = model.validation === "valid" && providerEnabled;
+  return c.json({
+    ok: true,
+    integration: runtimeReady ? "provider_authorized_pending_runtime_validation" : "pending",
+    paidExecutionAuthorized: providerEnabled,
+    model: {
+      id: model.ref,
+      revision: model.revision,
+      architecture: "axyron_atomic_moe",
+      format: model.format,
+      runtime: model.runtime,
+      initialization: "random",
+      training: "checkpoint_verified",
+      pretrainedBase: null,
+      lineage: "independent",
+      artifact: model.artifact,
+      artifactConfig: model.validation,
+      contextLength: model.contextLength,
+      maxTokens: model.maxTokens,
+    },
+    provider: {
+      configured: providerEnabled,
+      realAdapter: false,
+      lifecycle: "not_validated",
+    },
+    streaming: "not_validated",
+    message: runtimeReady
+      ? "Authorized model artifact is configured; real GPU runtime/provider validation is still required. No simulated inference is exposed."
+      : "Private inference remains fail-closed until the authorized GPU provider adapter and runtime are validated. No public/demo inference and no simulated responses.",
+  });
+});
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);
 app.route("/api/billing", billing);
