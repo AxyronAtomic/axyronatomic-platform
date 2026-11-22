@@ -379,3 +379,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esta mejora incrementa la cobertura de concurrencia del AEE; no representa validación de producción ni ejecución de la suite completa.
 
 **Avance global estimado por fases: 54.5%.**
+
+
+## Hardening AEE (2026-11-22, atomicidad del store en memoria)
+
+- `InMemoryAeeOrchestrationStore.createObjectiveBundle()` ahora valida todos los IDs, relaciones objetivo-tarea y prepara copias antes de mutar cualquier colección.
+- Una tarea con `objectiveId` incorrecto o un ID duplicado ya no deja un objetivo/parte del bundle insertado; el comportamiento coincide con el contrato all-or-nothing de los stores SQLite/PostgreSQL.
+- Añadida regresión para mismatch de objetivo y duplicados, verificando que objetivo, tareas e idempotencia permanecen intactos tras el rechazo.
+- El cambio es una corrección de consistencia del adaptador de memoria; no modifica porcentajes de fase sin una nueva evidencia de aceptación integral.
+- Tests añadidos; ejecución de esta revisión pendiente.
