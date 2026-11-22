@@ -233,6 +233,74 @@ test("fences concurrent orchestration ticks with a single objective version", as
   } finally { f.close(); }
 });
 
+test("pause wins against a stale tick outcome and remains paused", async () => {
+  const f = fixture();
+  try {
+    await f.orchestrator.installWorkerCatalog();
+    for (const worker of f.queue.listWorkers(100)) {
+      f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    }
+
+    let handlerStarted = false;
+    let releaseHandler!: () => void;
+    const handlerGate = new Promise<void>((resolve) => { releaseHandler = resolve; });
+    f.orchestrator.executionEngine.registerHandler("objective_analysis", async () => {
+      handlerStarted = true;
+      await handlerGate;
+      return {
+        ok: true,
+        mode: "deterministic_local",
+        summary: "completed after pause race",
+        checks: {},
+        findings: [],
+        metrics: {},
+        proposals: [],
+        producedAt: new Date().toISOString(),
+      };
+    });
+
+    const snapshot = await f.orchestrator.submitObjective({
+      ...baseObjective(),
+      metadata: {
+        constraints: ["traceable"],
+        steps: [{
+          key: "analyze",
+          type: "objective_analysis",
+          title: "Analyze",
+          requiredCapabilities: ["aee:read", "aee:analyze"],
+          risk: "read_only",
+        }],
+      },
+      idempotencyKey: "objective-pause-race-1",
+    });
+
+    const runPromise = f.orchestrator.runObjective({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      maxCycles: 1,
+    });
+
+    for (let i = 0; i < 20 && !handlerStarted; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.equal(handlerStarted, true);
+
+    await f.orchestrator.pause({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "operator_pause_during_execution",
+    });
+    releaseHandler();
+
+    await runPromise;
+    const paused = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(paused.objective.status, "paused");
+    assert.equal(paused.tasks[0]?.status, "completed");
+    assert.equal(paused.events.some((event) => event.kind === "objective_paused"), true);
+    assert.equal(paused.events.some((event) => event.kind === "objective_completed"), false);
+  } finally { f.close(); }
+});
+
 test("discards a stale worker result when cancellation wins the orchestration race", async () => {
   const f = fixture();
   try {
