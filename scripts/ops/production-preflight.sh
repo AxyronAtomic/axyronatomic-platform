@@ -40,7 +40,32 @@ nginx -t >/dev/null 2>&1 && ok "nginx config valid" || bad "nginx config invalid
 # Frontend/routing hints
 if curl -fsS -m 5 http://127.0.0.1:8070/ >/dev/null 2>&1; then ok "frontend upstream 8070 reachable"; else bad "frontend upstream 8070 unreachable"; fi
 if nginx -T 2>/dev/null | grep -q 'location /api/'; then ok "nginx has /api/ location configured"; else warn "nginx missing /api/ location (public API routing not proxied directly)"; fi
-[ -f /etc/axyron-atomic/api.env ] && ok "/etc/axyron-atomic/api.env present" || warn "/etc/axyron-atomic/api.env missing (production env file not installed)"
+if [ -f /etc/axyron-atomic/api.env ]; then
+  ok "/etc/axyron-atomic/api.env present"
+  # Read only the names/shape needed for fail-closed model and rate-limit gates.
+  grep -Eq '^AXYRON_AUTHORIZED_MODEL_REF=AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE
+if [ -f "$ROOT/apps/web/dist/index.html" ]; then ok "web dist build present (apps/web/dist)"; else warn "web dist build missing (apps/web/dist)"; fi
+CODE=$(curl -ksS -o /dev/null -w '%{http_code}' -m 8 https://axyronatomic.com/api/health 2>/dev/null || echo 000)
+case "$CODE" in 200) ok "public /api/health reachable (200)";; 301|302) warn "public /api/health returns redirect ($CODE)";; *) warn "public /api/health status=$CODE";; esac
+
+echo "== summary: fail=$FAIL warn=$WARN =="
+[ "$FAIL" -eq 0 ]
+ /etc/axyron-atomic/api.env && ok "authorized HF model ref pinned" || bad "authorized HF model ref missing/incorrect"
+  REV=$(sed -n 's/^AXYRON_MODEL_REVISION=//p' /etc/axyron-atomic/api.env | head -n1)
+  [[ "$REV" =~ ^[A-Za-z0-9._/-]{1,128}$ && "$REV" != "main" ]] && ok "model revision immutable" || bad "production model revision must be immutable (not main)"
+  DIGEST=$(sed -n 's/^AXYRON_AUTHORIZED_MODEL_SHA256=//p' /etc/axyron-atomic/api.env | head -n1)
+  [[ "$DIGEST" =~ ^[a-fA-F0-9]{64}$ ]] && ok "authorized model SHA-256 configured" || bad "authorized model SHA-256 missing/invalid"
+  grep -Eq '^TRUST_PROXY_HEADERS=true
+if [ -f "$ROOT/apps/web/dist/index.html" ]; then ok "web dist build present (apps/web/dist)"; else warn "web dist build missing (apps/web/dist)"; fi
+CODE=$(curl -ksS -o /dev/null -w '%{http_code}' -m 8 https://axyronatomic.com/api/health 2>/dev/null || echo 000)
+case "$CODE" in 200) ok "public /api/health reachable (200)";; 301|302) warn "public /api/health returns redirect ($CODE)";; *) warn "public /api/health status=$CODE";; esac
+
+echo "== summary: fail=$FAIL warn=$WARN =="
+[ "$FAIL" -eq 0 ]
+ /etc/axyron-atomic/api.env && ok "trusted proxy headers explicitly enabled" || bad "TRUST_PROXY_HEADERS=true required for production distributed rate limiting"
+else
+  warn "/etc/axyron-atomic/api.env missing (production env file not installed)"
+fi
 if [ -f "$ROOT/apps/web/dist/index.html" ]; then ok "web dist build present (apps/web/dist)"; else warn "web dist build missing (apps/web/dist)"; fi
 CODE=$(curl -ksS -o /dev/null -w '%{http_code}' -m 8 https://axyronatomic.com/api/health 2>/dev/null || echo 000)
 case "$CODE" in 200) ok "public /api/health reachable (200)";; 301|302) warn "public /api/health returns redirect ($CODE)";; *) warn "public /api/health status=$CODE";; esac
