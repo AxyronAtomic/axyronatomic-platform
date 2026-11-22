@@ -321,3 +321,27 @@ test("SQLite persistence boundary rejects coercible non-string risk without invo
     assert.equal(f.db.prepare("SELECT 1 FROM aee_workers WHERE id=?").get("hostile-risk-worker"), undefined);
   } finally { f.close(); }
 });
+
+
+test("SQLite lease renewal preserves fencing and rejects stale or malformed assignments", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("renewal-task"));
+    const first = f.queue.claim(worker.id, now, 100)!;
+    const renewed = f.queue.renewLease("renewal-task", first, new Date(now.getTime() + 10), 200);
+    assert.equal(renewed.fencingToken, first.fencingToken);
+    assert.equal(renewed.leaseExpiresAt.getTime(), now.getTime() + 210);
+    assert.throws(
+      () => f.queue.renewLease("renewal-task", { ...first, fencingToken: first.fencingToken - 1 }, new Date(now.getTime() + 20), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+    assert.throws(
+      () => f.queue.renewLease("renewal-task", null as never, new Date(now.getTime() + 20), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+    assert.throws(
+      () => f.queue.renewLease("renewal-task", renewed, new Date(now.getTime() + 211), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+  } finally { f.close(); }
+});
