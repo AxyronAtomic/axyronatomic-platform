@@ -93,3 +93,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
 - **Porcentaje global:** 51,5% por promedio simple de los 13 dominios cuantificados; se reporta como **52%** redondeado.
+
+
+## Actualización técnica (2026-11-22, hardening de producción)
+
+- **Persistencia de artefactos:** la API ahora valida durante el arranque de producción que exista un backend de object storage explícito y durable; se rechazan los drivers `memory` y la ausencia de configuración.
+- **S3-compatible:** la plataforma ya dispone del adaptador firmado SigV4; el gate de arranque comprueba endpoint/bucket/credenciales/TLS sin ejecutar operaciones de red ni imprimir secretos.
+- **Configuración:** añadidas variables de producción de object storage a `infra/systemd/api.env.production.example` y documentadas en `.env.example`.
+- **Tests:** añadida cobertura del gate de object storage para producción/desarrollo.
+- **Límite de evidencia:** estas mejoras son código/configuración verificable en el repositorio; todavía no certifican un proveedor S3 real, staging ni producción.
