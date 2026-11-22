@@ -278,3 +278,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión de paridad entre `queue.attempts` y `orchestrationTask.attempts`.
 
 **Avance global estimado: 63%.**
+
+### AEE — fencing de resultados tras cancelación (2026-11-22)
+
+- Corregida una carrera entre `cancel()` y un worker que ya estaba ejecutando su handler.
+- Si la tarea de orquestación pasa a un estado terminal antes de que llegue el resultado, el outcome tardío ya no puede sobrescribir ni reinterpretar ese estado.
+- En cancelación, el resultado puede terminar durablemente en la cola por la naturaleza del lease, pero queda descartado en la capa de orquestación y se registra `task.execution_discarded`.
+- Añadida regresión de integración que reproduce la carrera: el objetivo se cancela mientras el handler está bloqueado y la tarea permanece `canceled`, sin falso evento `task.completed`.
+
+**Avance global estimado: 63.5%.**
