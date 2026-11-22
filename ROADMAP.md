@@ -190,3 +190,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - El fencing token sigue siendo el mecanismo de autoridad para impedir finalizaciones de intentos obsoletos.
 
 **Avance global estimado actual: 61%.**
+
+
+### AEE — deadline fencing en recuperación (2026-11-22)
+
+- Recovery/reconciliation ahora impide redispatch de tareas `queued/leased` cuyo deadline durable ya expiró.
+- Se registra `task_deadline_expired` y evento de auditoría antes de continuar con el resto del ciclo.
+
+**Avance global estimado actual: 61.5%.**
