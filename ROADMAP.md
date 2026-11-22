@@ -356,3 +356,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - No se presenta esta mejora como certificación productiva ni como ejecución completa de las suites.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — fencing de resultado de objetivo y task CAS (2026-11-22)
+
+- `updateObjectiveOutcome()` revalida el conjunto durable de tareas antes de calcular estados terminales, reduciendo el riesgo de decidir con una fotografía obsoleta.
+- `dispatchTask()` solo registra `task.completed` cuando la actualización CAS de la tarea realmente ganó; una carrera perdida ya no produce un journal terminal falso.
+- Regresión añadida para una mutación concurrente durante el snapshot de tareas.
+- Validación completa de suites y aceptación productiva siguen pendientes.
+
+**Avance global estimado por promedio de fases: 54.5%.**
