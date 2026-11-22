@@ -165,3 +165,9 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Las definiciones de los 30 workers ahora se congelan en runtime, incluyendo capacidades y permisos prohibidos.
 - Añadida regresión que intenta mutar el perfil y confirma que falla.
 - Esto impide que una mutación accidental de estado pueda elevar capacidades de un worker durante la ejecución.
+
+
+### AEE — ejecución segura de tareas (2026-11-22)
+
+- El puente de ejecución de los 30 workers rechaza tokens de intento no enteros, no seguros o menores que 1.
+- Se añadió una regresión específica para impedir tokens de intento inválidos.
