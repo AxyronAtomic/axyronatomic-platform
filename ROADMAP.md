@@ -64,3 +64,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida cobertura de tests para las nuevas condiciones de producción.
 
 **Siguiente bloque crítico:** desplegar/validar un proveedor S3-compatible real en staging, completar CI remoto sobre el HEAD, ejecutar pruebas E2E contra staging y cerrar los gates de operaciones, pagos, inferencia, seguridad y rollback con evidencia externa.
+
+
+## Trabajo ejecutado adicional (2026-11-22, object storage readiness)
+
+- Añadido servicio de object storage compartido en la API.
+- Producción falla cerrada si el bucket configurado no responde a una comprobación `HEAD` de solo lectura.
+- `/api/ready` incluye el estado del object storage para que el balanceador/orquestador no enrute tráfico a una instancia degradada.
+- Tests añadidos para evitar regresiones y asegurar que secretos no aparezcan en errores de readiness.
+
+**Bloque siguiente:** cerrar persistencia/backup-restore y seguridad operativa con pruebas reproducibles, mientras se mantiene Actions fuera del camino hasta que vuelva a estar disponible.
