@@ -47,3 +47,14 @@ test("accepts legacy persisted team labels while recognizing canonical teams", (
   assert.equal(isWorkerTeam("cybersecurity"), true);
   assert.equal(isWorkerTeam("unknown_team"), false);
 });
+
+
+test("worker least-privilege definitions are immutable at runtime", () => {
+  const worker = AEE_WORKERS[0]!;
+  assert.equal(Object.isFrozen(worker), true);
+  assert.equal(Object.isFrozen(worker.capabilities), true);
+  assert.equal(Object.isFrozen(worker.prohibited), true);
+  assert.throws(() => (worker as any).risk = "controlled_write", TypeError);
+  assert.throws(() => (worker.capabilities as any).push("infra:mutate"), TypeError);
+  assert.throws(() => (worker.prohibited as any).pop(), TypeError);
+});
