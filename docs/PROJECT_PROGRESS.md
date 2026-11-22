@@ -215,3 +215,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esto complementa el fencing existente: resultados tardíos/stale siguen rechazados y los resultados válidos solo pueden cerrar el lease vigente.
 
 **Avance global estimado: 59%.**
+
+
+## Actualización técnica (2026-11-22, long-handler lease renewal)
+
+- El dispatcher AEE ahora renueva de forma periódica y con fencing tanto el lease del outbox como el receipt del worker mientras un handler largo permanece ejecutándose.
+- La renovación se detiene al terminar el handler o ante el primer error de renovación; una renovación fallida no se ignora y la finalización queda bloqueada para evitar un falso `delivered/completed`.
+- La renovación usa el mismo owner/fencing token y las comprobaciones transaccionales existentes, por lo que un proceso antiguo no puede extender un lease que ya pertenece a otro intento.
+- Esto cubre la ventana crítica en la que un handler legítimo supera el lease inicial sin convertir el lease en indefinidamente válido.
+
+**Avance global estimado: 60%.**
