@@ -181,3 +181,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - La regresión confirma rechazo de fencing stale y conservación de la autoridad del intento vigente.
 
 **Avance global estimado actual: 60.5%.**
+
+
+### AEE — corrección de idempotency key en retries (2026-11-22)
+
+- El idempotency key de los handlers de tareas ahora es estable entre reintentos.
+- Se elimina el número de intento de la clave para impedir que un retry pueda parecer una operación externa nueva.
+- El fencing token sigue siendo el mecanismo de autoridad para impedir finalizaciones de intentos obsoletos.
+
+**Avance global estimado actual: 61%.**
