@@ -81,3 +81,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Reforzado el script de backup/restore PostgreSQL con checksum SHA-256 persistido.
 - Añadida validación `pg_restore --list` antes del restore aislado.
 - El procedimiento mantiene aislamiento y limpieza; no se presenta como certificación de RPO/RTO productivo.
+
+
+## Trabajo ejecutado adicional (2026-11-22, readiness hardening)
+
+- Corregido el probe de object storage para respetar S3_PREFIX sin duplicarlo.
+- Cache del provider invalidada automáticamente cuando cambia la configuración de storage.
+- Añadida regresión para evitar reutilización de un provider con configuración anterior.
+- Sigue pendiente la validación externa de un proveedor S3-compatible real en staging.
