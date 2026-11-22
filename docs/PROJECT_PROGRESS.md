@@ -344,3 +344,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión para el caso de worker tardío posterior al deadline.
 
 **Avance global estimado: 66.5%.**
+
+### AEE — `resume()` y deadline con fencing atómico (2026-11-22)
+
+- `resume()` ya no puede reactivar un objetivo pausado cuyo deadline expiró.
+- La transición de interrupción también revalida el deadline dentro del mismo CAS lógico, cerrando la ventana entre la lectura inicial y la reactivación.
+- Si el deadline vence durante esa ventana, la transición solicitada a `planned`/`blocked` se convierte en `failed` con `objective_deadline_exceeded`.
+- Añadida regresión específica para `paused -> resume` después del deadline.
+
+**Avance global estimado: 67%.**
