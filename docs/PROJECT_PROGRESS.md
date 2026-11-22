@@ -205,3 +205,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esto reduce una ventana real de recuperación: un worker que termina tarde no puede resucitar trabajo fuera de su ventana de ejecución.
 
 **Avance global estimado: 58.5%.** Es una estimación de implementación/hardening, no una certificación de producción.
+
+
+## Actualización técnica (2026-11-22, AEE result persistence hardening)
+
+- SQLite y PostgreSQL ahora validan la forma del resultado antes de persistirlo: debe ser un objeto JSON plano y no un array, valor primitivo, objeto con prototipo extraño o con símbolos.
+- La validación ocurre antes de la transición `leased -> completed`, por lo que un resultado malformado no puede cambiar el estado de la tarea ni escribir `result_json`.
+- Añadidas regresiones en ambos adapters para confirmar que la tarea permanece `leased` cuando el resultado no es válido.
+- Esto complementa el fencing existente: resultados tardíos/stale siguen rechazados y los resultados válidos solo pueden cerrar el lease vigente.
+
+**Avance global estimado: 59%.**
