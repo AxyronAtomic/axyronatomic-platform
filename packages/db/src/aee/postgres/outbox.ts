@@ -57,6 +57,7 @@ export interface PostgresAeeOutbox {
   publish(input:{id:string;team:string;topic:string;payload:Readonly<Record<string,unknown>>;now?:Date;maxAttempts?:number}):Promise<void>;
   claim(owner:string,now?:Date,leaseMs?:number,limit?:number):Promise<Array<{event:AeeOutboxEvent;lease:AeeOutboxLease}>>;
   acknowledge(lease:AeeOutboxLease,now?:Date):Promise<void>;
+  renewLease(lease:AeeOutboxLease,now?:Date,leaseMs?:number):Promise<AeeOutboxLease>;
   retry(lease:AeeOutboxLease,error:string,now?:Date,delayMs?:number):Promise<void>;
   reapExpired(now?:Date):Promise<number>;
   list(status?:AeeOutboxStatus,limit?:number):Promise<AeeOutboxEvent[]>;
@@ -104,6 +105,19 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
           if(upd.rowCount===1) {const row=upd.rows[0] as Row;claimed.push({event:map(row),lease:{id:String(row.id),owner,expiresAt,fencingToken:token}});}
         }
         await c.query("COMMIT");return claimed;
+      } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
+    },
+    async renewLease(lease,now=new Date(),leaseMs=30000) {
+      assertLease(lease); const n=timestamp(now);
+      if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000||!Number.isSafeInteger(n+leaseMs)) throw new Error("invalid_outbox_lease_renewal");
+      const expiresAtMs=n+leaseMs, c=await pool.connect();
+      try { await c.query("BEGIN"); await lockLease(c,lease,n);
+        const r=await c.query("UPDATE aee_worker_outbox SET lease_expires_at_ms=$1,updated_at_ms=$2
+          WHERE id=$3 AND status='leased' AND lease_owner=$4 AND fencing_token=$5 RETURNING lease_expires_at_ms",
+          [expiresAtMs,n,lease.id,lease.owner,lease.fencingToken]);
+        if(r.rowCount!==1) throw new Error("stale_or_invalid_outbox_lease");
+        await c.query("COMMIT");
+        return {...lease,expiresAt:new Date(expiresAtMs)};
       } catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;} finally{c.release();}
     },
     async acknowledge(lease,now=new Date()) {assertLease(lease);const n=timestamp(now),c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
