@@ -388,14 +388,9 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         throw new Error("invalid_lease_ms");
       }
       return transaction(() => {
+        requireLease(taskId, assignment, now);
         const current = sqlite.prepare("SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
-        if (!current || current.status !== "leased"
-          || current.worker_id !== assignment.workerId
-          || Number(current.fencing_token) !== assignment.fencingToken
-          || Number(current.lease_expires_at_ms) <= nowMs
-          || Number(current.lease_expires_at_ms) !== validDate(assignment.leaseExpiresAt, "lease_expires_at")) {
-          throw new Error("stale_or_invalid_worker_lease");
-        }
+        if (!current) throw new Error("stale_or_invalid_worker_lease");
         const taskRow = sqlite.prepare("SELECT task_json FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
         if (!taskRow) throw new Error("worker_task_not_found");
         const persistedTask = decode<AeeWorkerTask>(taskRow.task_json);
