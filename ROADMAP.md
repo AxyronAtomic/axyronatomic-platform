@@ -145,3 +145,13 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 
 - Renovación de leases con fencing implementada en SQLite y PostgreSQL.
 - Scheduler AEE expone renovación segura y limitada por deadline.
+
+
+### AEE — recovery e idempotencia de leases (2026-11-22)
+
+- Corregido `reapExpired()` en SQLite y PostgreSQL para que un lease expirado cuyo `deadlineAt` ya pasó vaya a `dead_letter` en vez de volver a `queued`.
+- El error persistido distingue `task_deadline_expired` de `lease_expired`.
+- Añadidas regresiones para evitar reintentos fuera de deadline y comprobar que la segunda recuperación no vuelve a modificar la tarea.
+- Se conserva el fencing de intentos: un resultado tardío del intento anterior no puede completar la nueva ejecución.
+
+**Avance global estimado actual: 58.5%.**
