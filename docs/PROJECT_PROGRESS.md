@@ -234,3 +234,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - El dispatcher ya consume estas renovaciones durante handlers prolongados, cerrando la ventana de recuperación prematura.
 
 **Avance global estimado: 60.5%.**
+
+
+### AEE — idempotencia estable por tarea (2026-11-22)
+
+- Corregido un punto crítico: el `idempotencyKey` de `createWorkerTaskHandlers` ya no incorpora el contador de intentos.
+- Antes, un retry generaba una clave distinta (`task:attempt:worker`), lo que podía permitir que un efecto externo idempotente por clave se ejecutara otra vez como una operación nueva.
+- Ahora la clave permanece estable por tarea y worker (`task:worker`) durante todos los retries, mientras el fencing token continúa distinguiendo la autoridad de ejecución.
+- Esto alinea la idempotencia de efectos externos con el modelo at-least-once del dispatcher.
+
+**Avance global estimado: 61%.**
