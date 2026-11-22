@@ -172,7 +172,7 @@ test("fences concurrent orchestration ticks with a single objective version", as
       store: f.store,
       queue: f.queue,
       now: () => new Date("2030-01-01T00:00:00.000Z"),
-      nextId: () => "second-" + Math.random(),
+      nextId: (() => { let seq = 0; return () => "second-" + (++seq); })(),
       maxParallel: 4,
       defaultMaxCycles: 12,
     });
