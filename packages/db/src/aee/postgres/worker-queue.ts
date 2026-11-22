@@ -89,6 +89,12 @@ function dateMs(value: Date, label: string): number {
   if (!Number.isSafeInteger(n)) throw new Error(`invalid_${label}`);
   return n;
 }
+function validateWorkerResult(value: unknown): Readonly<Record<string, unknown>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_result");
+  return value as Readonly<Record<string, unknown>>;
+}
 function encode(value: unknown): string {
   const s = JSON.stringify(value);
   if (s === undefined) throw new Error("invalid_json_value");
@@ -494,7 +500,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         const r = await client.query(`UPDATE aee_worker_tasks SET status='completed',result_json=$1::jsonb,
           worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
           WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
-        [encode(result), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        [encode(safeResult), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
         if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
