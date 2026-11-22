@@ -670,9 +670,8 @@ export class AeeOrchestrator {
       let tasks = reconciliation.tasks;
       const failed = await this.propagateDependencyFailures(tasks, actorId, now);
       if (failed) tasks = await resolve(this.store.listTasks(objective.id, 500));
-      const progress = computeObjectiveProgress(tasks);
       const updated = await this.updateObjectiveOutcome(
-        objective.id, tasks, progress, actorId, false, now,
+        objective.id, actorId, false, now,
       );
       if (updated && TERMINAL_OBJECTIVE.has((await this.requireObjective(objective.id)).status)) {
         terminalObjectives += 1;
@@ -1091,8 +1090,6 @@ export class AeeOrchestrator {
 
   private async updateObjectiveOutcome(
     objectiveId: string,
-    tasks: readonly AeePlanTaskRecord[],
-    progress: ReturnType<typeof computeObjectiveProgress>,
     actor: string,
     sawUnassigned: boolean,
     now: Date,
