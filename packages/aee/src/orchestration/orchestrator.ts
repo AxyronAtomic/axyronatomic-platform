@@ -516,8 +516,7 @@ export class AeeOrchestrator {
     for (const task of serial) await reset(task);
 
     tasks = await resolve(this.store.listTasks(id, 500));
-    const progress = computeObjectiveProgress(tasks);
-    const terminal = await this.updateObjectiveOutcome(id, tasks, progress, actor, sawUnassigned, now);
+    const terminal = await this.updateObjectiveOutcome(id, actor, sawUnassigned, now);
     objective = await this.requireObjective(id);
     const blockedReason = objective.status === "blocked" || objective.status === "failed"
       ? tasks.find((task) => task.status === "failed" || task.status === "blocked")?.error ?? null
