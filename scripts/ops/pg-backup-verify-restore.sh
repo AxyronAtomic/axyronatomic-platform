@@ -21,7 +21,9 @@ echo "[pg-backup] container=$CONTAINER db=$DB dump=$DUMP_FILE"
 docker exec "$CONTAINER" pg_dump -U "$USER" -d "$DB" -Fc -f "/tmp/$(basename "$DUMP_FILE")"
 docker cp "$CONTAINER:/tmp/$(basename "$DUMP_FILE")" "$DUMP_FILE"
 docker exec "$CONTAINER" rm -f "/tmp/$(basename "$DUMP_FILE")"
-echo "[pg-backup] bytes=$(wc -c < "$DUMP_FILE") sha256=$(sha256sum "$DUMP_FILE" | awk '{print $1}')"
+CHECKSUM_FILE="$DUMP_FILE.sha256"
+sha256sum "$DUMP_FILE" > "$CHECKSUM_FILE"
+echo "[pg-backup] bytes=$(wc -c < "$DUMP_FILE") sha256=$(awk '{print $1}' "$CHECKSUM_FILE")"
 
 cleanup_restore() {
   if [ "$KEEP_RESTORE_DB" != "true" ]; then
@@ -33,6 +35,7 @@ trap cleanup_restore EXIT
 echo "[pg-restore-verify] creating isolated db=$RESTORE_DB"
 docker exec "$CONTAINER" createdb -U "$USER" "$RESTORE_DB"
 docker cp "$DUMP_FILE" "$CONTAINER:/tmp/$(basename "$DUMP_FILE")"
+docker exec "$CONTAINER" pg_restore --list "/tmp/$(basename "$DUMP_FILE")" >/dev/null
 docker exec "$CONTAINER" pg_restore -U "$USER" -d "$RESTORE_DB" --no-owner --no-privileges "/tmp/$(basename "$DUMP_FILE")"
 docker exec "$CONTAINER" rm -f "/tmp/$(basename "$DUMP_FILE")"
 
