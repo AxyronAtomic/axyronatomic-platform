@@ -151,6 +151,10 @@ export class AeeWorkerScheduler {
     return this.queue.claim(workerId, now, leaseMs);
   }
 
+  renewLease(taskId: string, assignment: AeeWorkerAssignment, now = new Date(), leaseMs = 30_000): AeeWorkerAssignment {
+    return this.queue.renewLease(taskId, assignment, now, leaseMs);
+  }
+
   complete(
     taskId: string,
     assignment: AeeWorkerAssignment,
