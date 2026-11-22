@@ -202,7 +202,11 @@ export class AeeWorkerOrganization {
       requestedEngine: input.requestedEngine ?? null,
     };
     assertAeeWorkerTaskEnvelope(envelope, contract);
-    return this.execute(input.workerId, envelope, input.attemptToken ?? 1);
+    const attemptToken = input.attemptToken ?? 1;
+    if (!Number.isSafeInteger(attemptToken) || attemptToken < 1) {
+      throw new Error("invalid_attempt_token");
+    }
+    return this.execute(input.workerId, envelope, attemptToken);
   }
 
   submit(task: AeeWorkerTaskEnvelope): AeeCollaborationTask {
