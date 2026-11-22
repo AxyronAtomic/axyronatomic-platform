@@ -132,6 +132,12 @@ function validDate(value: Date, label: string): number {
   if (!Number.isSafeInteger(time)) throw new Error(`invalid_${label}`);
   return time;
 }
+function validateWorkerResult(value: unknown): Readonly<Record<string, unknown>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)
+    || Object.getOwnPropertySymbols(value).length) throw new Error("invalid_worker_result");
+  return value as Readonly<Record<string, unknown>>;
+}
 function encode(value: unknown): string {
   const result = JSON.stringify(value);
   if (result === undefined) throw new Error("invalid_json_value");
@@ -404,12 +410,13 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       });
     },
     complete(taskId, assignment, result, now = new Date()) {
+      const safeResult = validateWorkerResult(result);
       transaction(() => {
         const nowMs = requireLease(taskId, assignment, now);
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='completed', result_json=?,
           worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL, updated_at_ms=?
           WHERE id=? AND status='leased' AND worker_id=? AND fencing_token=?`)
-          .run(encode(result), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+           .run(encode(safeResult), nowMs, taskId, assignment.workerId, assignment.fencingToken);
         if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
       });
     },
