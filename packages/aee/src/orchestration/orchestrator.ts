@@ -298,6 +298,20 @@ export class AeeOrchestrator {
   async resume(input: { objectiveId: string; actorId: string; reason: string }): Promise<AeeObjectiveRecord> {
     const objective = await this.requireObjective(input.objectiveId);
     if (objective.status !== "paused") throw new Error("objective_not_paused");
+    const now = this.now();
+    if (objective.deadlineAt && now.getTime() > objective.deadlineAt.getTime()) {
+      const expired = await resolve(this.store.updateObjective(objective.id, objective.version, {
+        status: "failed",
+        updatedAt: now,
+      }));
+      if (!expired) throw new Error("objective_concurrency_conflict");
+      await this.journal(objective.id, null, "objective_failed", "error", input.actorId, {
+        reason: "objective_deadline_exceeded",
+        status: "failed",
+        source: "resume",
+      }, now);
+      return this.requireObjective(objective.id);
+    }
     return this.setInterruption(input, objective.cyclesExecuted >= objective.maxCycles ? "blocked" : "planned", "objective_resumed");
   }
 
