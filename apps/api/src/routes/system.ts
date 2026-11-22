@@ -4,6 +4,7 @@ import { createMiddleware } from "hono/factory";
 import { state } from "../lib/state.ts";
 import { getMetricsSnapshot } from "../lib/metrics.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
+import { checkObjectStorageReadiness } from "../lib/object-storage.ts";
 
 export const system = new Hono();
 
@@ -29,13 +30,17 @@ system.get("/ready", async (c) => {
     if (mode === "postgres") await state.pg.query("SELECT 1");
     else state.sqlite.prepare("SELECT 1").get();
     checks.database = "ok";
+    const storage = await checkObjectStorageReadiness(process.env);
+    checks.objectStorage = storage.ok ? "ok" : "unavailable";
+    if (!storage.ok) {
+      return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, timestamp: new Date().toISOString(), checks, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
+    }
     return c.json({ ok: true, service: "AXYRON ATOMIC API", ready: true, timestamp: new Date().toISOString(), checks, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 200);
   } catch {
     checks.database = "unavailable";
     return c.json({ ok: false, service: "AXYRON ATOMIC API", ready: false, timestamp: new Date().toISOString(), checks, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 503);
   }
 });
-
 
 
 system.get("/status", requireAuth, requireAdmin, (c) => c.json({
