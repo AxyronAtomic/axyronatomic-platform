@@ -989,6 +989,10 @@ export class AeeOrchestrator {
   ): Promise<boolean> {
     const objective = await this.requireObjective(objectiveId);
     if (TERMINAL_OBJECTIVE.has(objective.status)) return true;
+    // A pause is an explicit operator interruption. A stale tick may finish
+    // an already-running handler after the pause wins; it must not promote
+    // the paused objective back to completed/failed/blocked.
+    if (objective.status === "paused") return false;
     let status: AeeObjectiveStatus = objective.status;
     let decisionKind: string | null = null;
     let reason = "";
