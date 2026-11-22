@@ -245,3 +245,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión multi-supervisor para cubrir esta garantía.
 
 **Avance global estimado actual: 64.5%.**
+
+### AEE — interrupciones concurrentes (2026-11-22)
+
+- La pausa queda protegida frente a resultados tardíos de un ciclo ya iniciado.
+- Un tick no puede promover un objetivo que ya quedó `paused` a estado terminal por efecto de su resultado obsoleto.
+- Regresión añadida para cubrir la carrera pausa-versus-ejecución.
+
+**Avance global estimado actual: 65%.**
