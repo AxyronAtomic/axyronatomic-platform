@@ -303,3 +303,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión que ejecuta dos `supervise()` simultáneos y exige exactamente una recuperación y un único evento `task.completed`.
 
 **Avance global estimado: 64.5%.**
+
+### AEE — fencing de pausa frente a resultados tardíos (2026-11-22)
+
+- Corregida una carrera donde un `tick()` ya iniciado podía terminar después de que un operador pausara el objetivo y volver a promoverlo a `completed`, `failed` o `blocked`.
+- `updateObjectiveOutcome()` ahora respeta `paused` como interrupción vigente y descarta la transición terminal del tick antiguo.
+- Añadida regresión con handler bloqueado: pausa durante ejecución, liberación posterior y verificación de que el objetivo permanece pausado.
+
+**Avance global estimado: 65%.**
