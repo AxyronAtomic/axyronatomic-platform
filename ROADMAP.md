@@ -253,3 +253,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Regresión añadida para cubrir la carrera pausa-versus-ejecución.
 
 **Avance global estimado actual: 65%.**
+
+### AEE — reanudación concurrente (2026-11-22)
+
+- `resume()` devuelve el objetivo a `planned` mediante actualización versionada.
+- Los ticks concurrentes posteriores quedan sujetos al mismo fencing CAS y solo uno puede incrementar el ciclo.
+- Añadida cobertura específica de `resume()` seguida de dos ticks concurrentes.
+
+**Avance global estimado actual: 65.5%.**
