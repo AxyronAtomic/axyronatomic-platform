@@ -126,6 +126,13 @@ export class InMemoryAeeOrchestrationStore implements AeeOrchestrationStore {
     return true;
   }
 
+  appendJournal(event: AeeObjectiveEventRecord, decision: AeeObjectiveDecisionRecord): void {
+    const safeEvent = { ...event, payload: clone(event.payload), createdAt: reviveDate(event.createdAt) };
+    const safeDecision = { ...decision, payload: clone(decision.payload), createdAt: reviveDate(decision.createdAt) };
+    this.events.push(safeEvent);
+    this.decisions.push(safeDecision);
+  }
+
   appendEvent(event: AeeObjectiveEventRecord): void {
     this.events.push({ ...event, payload: clone(event.payload), createdAt: reviveDate(event.createdAt) });
   }
