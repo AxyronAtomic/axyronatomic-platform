@@ -225,3 +225,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esto cubre la ventana crítica en la que un handler legítimo supera el lease inicial sin convertir el lease en indefinidamente válido.
 
 **Avance global estimado: 60%.**
+
+
+### AEE — validación de renovación con fencing (2026-11-22)
+
+- Añadidas regresiones de PostgreSQL para renovar leases de outbox y receipts únicamente con el fencing token vigente.
+- Se verifica que la renovación conserva el token y extiende la expiración; un token alterado es rechazado.
+- El dispatcher ya consume estas renovaciones durante handlers prolongados, cerrando la ventana de recuperación prematura.
+
+**Avance global estimado: 60.5%.**
