@@ -244,6 +244,16 @@ export function createSqliteAeeOrchestrationStore(sqlite: Database.Database): Ae
       return result.changes === 1;
     },
 
+    appendJournal(event, decision) {
+      tx(() => {
+        sqlite.prepare(`INSERT INTO aee_objective_events (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
+          VALUES (?,?,?,?,?,?,?,?)`).run(event.id, event.objectiveId, event.taskId, event.kind, event.severity,
+            event.actor, encode(event.payload), toMs(event.createdAt));
+        sqlite.prepare(`INSERT INTO aee_objective_decisions (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
+          VALUES (?,?,?,?,?,?,?,?)`).run(decision.id, decision.objectiveId, decision.taskId, decision.kind,
+            decision.actor, decision.reason, encode(decision.payload), toMs(decision.createdAt));
+      });
+    },
     appendEvent(event) {
       sqlite.prepare(`INSERT INTO aee_objective_events
         (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
