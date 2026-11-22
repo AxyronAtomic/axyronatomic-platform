@@ -318,3 +318,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión con objetivo pausado, reanudación y dos `tick()` simultáneos; el resultado exige `cyclesExecuted = 1` y una única ejecución terminal.
 
 **Avance global estimado: 65.5%.**
+
+### AEE — fencing de cancelación a nivel de objetivo (2026-11-22)
+
+- Endurecida la carrera entre cancelación del objetivo y finalización tardía de un worker.
+- El ACK tardío ahora verifica también el estado durable del objetivo, no solamente el estado de la tarea.
+- Si `canceled` ganó el CAS del objetivo aunque la cancelación de la tarea haya perdido su propio CAS, el resultado del worker queda descartado y la tarea se sella como `canceled`.
+- Añadida regresión que simula precisamente esa carrera de CAS.
+
+**Avance global estimado: 65.5%.**
