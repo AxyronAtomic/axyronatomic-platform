@@ -428,3 +428,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+
+### AEE — alineación de fencing entre snapshot y store durable (2026-11-22)
+
+- Revisados los adapters SQLite y PostgreSQL: ambos aplican el mismo CAS lógico `WHERE id=? AND version=?`, incrementan la versión exactamente en uno y reportan conflicto cuando no se modifica ninguna fila.
+- Corregida la ruta del orquestador para que `updateObjectiveOutcome()` no reciba ni reutilice `tasks/progress` potencialmente obsoletos; el método recalcula desde las tareas durables antes de decidir el estado del objetivo.
+- Eliminada una firma intermedia que podía inducir a usar una fotografía anterior del conjunto de tareas.
+- No se declara ejecución de la suite completa ni aceptación end-to-end de producción.
+
+**Avance global estimado por promedio de fases: 54.5%.**
