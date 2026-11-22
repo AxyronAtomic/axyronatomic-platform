@@ -494,3 +494,28 @@ test("PostgreSQL persistence boundary rejects coercible non-string risk without 
   assert.equal(invoked, false);
   assert.equal(databaseTouched, false);
 });
+
+
+test("PostgreSQL lease renewal preserves fencing and rejects stale or malformed assignments", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const first = await queue.claim(worker.id, now, 100);
+    assert.ok(first);
+    const renewed = await queue.renewLease(id, first, new Date(now.getTime() + 10), 200);
+    assert.equal(renewed.fencingToken, first.fencingToken);
+    assert.equal(renewed.leaseExpiresAt.getTime(), now.getTime() + 210);
+    await assert.rejects(
+      queue.renewLease(id, { ...first, fencingToken: first.fencingToken - 1 }, new Date(now.getTime() + 20), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+    await assert.rejects(
+      queue.renewLease(id, null as never, new Date(now.getTime() + 20), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+    await assert.rejects(
+      queue.renewLease(id, renewed, new Date(now.getTime() + 211), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+  });
+});
