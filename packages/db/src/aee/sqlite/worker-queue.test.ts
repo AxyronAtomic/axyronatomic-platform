@@ -271,6 +271,17 @@ test("SQLite failed tasks past their deadline are dead-lettered immediately", ()
 });
 
 
+test("SQLite completion rejects non-object results before state mutation", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("invalid-result-task"));
+    const assignment = f.queue.claim(worker.id, now, 10_000)!;
+    assert.throws(() => f.queue.complete("invalid-result-task", assignment, [] as never, now), /invalid_worker_result/);
+    assert.equal(f.queue.getTask("invalid-result-task")?.status, "leased");
+    assert.equal(f.queue.getTask("invalid-result-task")?.result, null);
+  } finally { f.close(); }
+});
+
 test("SQLite queue rejects hostile lease shapes without leaking TypeErrors", () => {
   const f = fixture();
   try {
