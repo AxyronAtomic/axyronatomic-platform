@@ -102,3 +102,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - No se han descargado pesos al repositorio de plataforma ni se han ejecutado GPUs/pagos reales.
 
 **Bloque siguiente:** implementar el adapter real del proveedor autorizado y el lifecycle de runtime (provision -> load checkpoint -> ready -> inference -> drain -> shutdown), seguido de E2E de inferencia y aceptación.
+
+
+## Trabajo ejecutado adicional (2026-11-22, cierre de gates de inferencia)
+
+- Producción rechaza el uso de `main` como revisión del modelo: exige una revisión HF inmutable.
+- Producción exige SHA-256 del artefacto exacto autorizado.
+- Añadida regresión para impedir que estos requisitos se relajen accidentalmente.
+- El preflight operativo verifica estos gates antes de cutover.
+- El mismo preflight exige `TRUST_PROXY_HEADERS=true` para que el rate limiting distribuido no opere con identidad de cliente ambigua.
