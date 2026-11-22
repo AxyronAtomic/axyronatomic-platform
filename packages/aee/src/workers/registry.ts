@@ -12,7 +12,15 @@ function worker(
   capabilities: AeeWorkerDefinition["capabilities"],
   risk: AeeWorkerDefinition["risk"] = "read_only",
 ): AeeWorkerDefinition {
-  return { id, name, team, specialty, capabilities, risk, prohibited: NEVER };
+  return Object.freeze({
+    id,
+    name,
+    team,
+    specialty,
+    capabilities: Object.freeze([...capabilities]),
+    risk,
+    prohibited: Object.freeze([...NEVER]),
+  });
 }
 
 /**
