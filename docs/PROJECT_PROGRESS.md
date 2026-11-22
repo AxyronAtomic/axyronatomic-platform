@@ -370,3 +370,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida regresión que pausa un objetivo después de obtener el listado y antes de procesar el candidato.
 
 **Avance global por promedio de fases: 54.5%.**
+
+### AEE — fencing del snapshot del supervisor (2026-11-22)
+
+- `supervise()` vuelve a consultar el estado durable de cada objetivo antes de reconciliar su cola.
+- Si el objetivo fue pausado o pasó a estado terminal después del listado inicial, se omite y no se reconcilian sus tareas.
+- Añadida regresión de integración que pausa el objetivo justo después de obtener el snapshot del supervisor y verifica que no se consumen ciclos ni se alteran tareas.
+- Esta mejora incrementa la cobertura de concurrencia del AEE; no representa validación de producción ni ejecución de la suite completa.
+
+**Avance global estimado por fases: 54.5%.**
