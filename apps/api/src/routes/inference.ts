@@ -27,10 +27,15 @@ inference.get("/jobs", async (c) => {
   return c.json({ ok: true, jobs });
 });
 
+function parseJobId(c: any) {
+  const id = c.req.param("id");
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return null;
+  return id;
+}
+
 inference.get("/jobs/:id", async (c) => {
-  const userId = c.get("user").id; const id = c.req.param("id");
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const userId = c.get("user").id; const id = parseJobId(c);
+  if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (isPg()) {
     const r = await pg().query(`SELECT * FROM gpu_jobs WHERE id=$1 AND user_id=$2 LIMIT 1`, [id, userId]);
     if (!r.rowCount) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
@@ -43,9 +48,8 @@ inference.get("/jobs/:id", async (c) => {
 });
 
 inference.post("/jobs/:id/sync", async (c) => {
-  const userId = c.get("user").id; const id = c.req.param("id");
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const userId = c.get("user").id; const id = parseJobId(c);
+  if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (isPg()) {
     const r = await syncInferenceJobPg(pg(), gpuOrchestrator, id, userId);
     return c.json(r.body, r.status as any);
@@ -55,9 +59,8 @@ inference.post("/jobs/:id/sync", async (c) => {
 });
 
 inference.post("/jobs/:id/cancel", async (c) => {
-  const userId = c.get("user").id; const id = c.req.param("id");
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const userId = c.get("user").id; const id = parseJobId(c);
+  if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   if (isPg()) {
     const r = await cancelInferenceJobPg(pg(), gpuOrchestrator, id, userId);
     return c.json(r.body, r.status as any);

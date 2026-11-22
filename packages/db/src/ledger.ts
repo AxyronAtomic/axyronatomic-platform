@@ -22,7 +22,7 @@ function assertAmount(amount: number) {
 function asTx<T>(db: AppDb, fn: () => T): T {
   const sqlite = getSqlite(db);
   if (sqlite?.transaction) return sqlite.transaction(fn).immediate();
-  return fn();
+  throw new Error("sqlite_transaction_unavailable");
 }
 
 function readBalance(db: AppDb, userId: string): number {

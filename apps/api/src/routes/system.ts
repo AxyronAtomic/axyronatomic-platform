@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { readFileSync } from "node:fs";
+import { createMiddleware } from "hono/factory";
 import { state } from "../lib/state.ts";
 import { getMetricsSnapshot } from "../lib/metrics.ts";
+import { requireAdmin, requireAuth } from "../middleware/auth.ts";
 
 export const system = new Hono();
 
@@ -34,7 +36,9 @@ system.get("/ready", async (c) => {
   }
 });
 
-system.get("/status", (c) => c.json({
+
+
+system.get("/status", requireAuth, requireAdmin, (c) => c.json({
   ok: true,
   service: "AXYRON ATOMIC API",
   env: process.env.APP_ENV || process.env.NODE_ENV || "unknown",
@@ -45,7 +49,7 @@ system.get("/status", (c) => c.json({
   version: serviceVersion,
 }));
 
-system.get("/metrics", (c) => c.json({
+system.get("/metrics", requireAuth, requireAdmin, (c) => c.json({
   ok: true,
   service: "AXYRON ATOMIC API",
   timestamp: new Date().toISOString(),

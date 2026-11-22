@@ -10,7 +10,23 @@ import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const billing = new Hono<Authed>();
-billing.use("*", requireAuth);
+
+billing.get("/public-plans", async (c) => {
+  if (isPg()) {
+    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true ORDER BY created_at ASC, id ASC`);
+    return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
+  }
+  const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all();
+  return c.json({ ok: true, plans: rows, note: "Prices/credits admin-configurable; no public free inference." });
+});
+
+billing.use("/plans", requireAuth);
+billing.use("/credits", requireAuth);
+billing.use("/pricing", requireAuth);
+billing.use("/invoices", requireAuth);
+billing.use("/credits/*", requireAuth);
+billing.use("/subscriptions", requireAuth);
+billing.use("/subscriptions/*", requireAuth);
 
 billing.get("/plans", async (c) => {
   if (isPg()) {

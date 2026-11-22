@@ -105,7 +105,7 @@ export function Billing() {
       </>}
     </article>)}</div> : <p className="muted">Todavía no tienes suscripciones.</p>}
 
-    {message && <p className="muted">{message} {lastPaymentUrl && <a href={lastPaymentUrl} target="_blank" rel="noreferrer">Abrir pago QvaPay</a>}</p>}
+    {message && <p className="muted">{message} {lastPaymentUrl && /^https:\/\//i.test(lastPaymentUrl) && <a href={lastPaymentUrl} target="_blank" rel="noopener noreferrer">Abrir pago QvaPay</a>}</p>}
     <h3>Historial de facturas</h3>
     <pre>{JSON.stringify(data, null, 2)}</pre>
   </section>;

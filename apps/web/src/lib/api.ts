@@ -1,10 +1,21 @@
-export async function api(path: string, opts: RequestInit & { auth?: boolean } = {}) {
+export type ApiResult<T = any> = { ok: boolean; status: number; data: T | null; error?: string; requestId?: string };
+
+export async function api<T = any>(path: string, opts: RequestInit & { auth?: boolean } = {}): Promise<ApiResult<T> & T> {
   const headers: Record<string, string> = { "content-type": "application/json", ...(opts.headers as Record<string, string> | undefined) };
   if (opts.auth) {
     const t = localStorage.getItem("axyron_token");
     if (t) headers.authorization = `Bearer ${t}`;
   }
   const base = (import.meta as any).env?.VITE_API_BASE || "";
-  const res = await fetch(base + path, { ...opts, headers });
-  return res.json();
+  try {
+    const res = await fetch(base + path, { ...opts, headers });
+    const contentType = res.headers.get("content-type") || "";
+    const body = contentType.includes("application/json") ? await res.json().catch(() => null) : await res.text().catch(() => null);
+    const data = body && typeof body === "object" ? body : body == null ? null : { message: String(body) };
+    if (res.status === 401 && opts.auth) localStorage.removeItem("axyron_token");
+    const error = !res.ok ? String((data as any)?.error || (data as any)?.message || `http_${res.status}`) : undefined;
+    return { ...(data as any), ok: res.ok && (data as any)?.ok !== false, status: res.status, data: data as T | null, ...(error ? { error } : {}), requestId: (data as any)?.requestId || res.headers.get("x-request-id") || undefined } as any;
+  } catch (e) {
+    return { ok: false, status: 0, data: null, error: e instanceof Error ? e.message : "network_error" } as any;
+  }
 }

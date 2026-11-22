@@ -156,19 +156,21 @@ gpuBridgeWorker.post("/report", async (c) => {
     return c.json(committed.body as any, committed.status as any);
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
+    const status = bridgeErrorStatus(msg);
+    const safeError = status >= 500 ? "worker_report_unavailable" : msg;
+    if (status >= 500) console.error(JSON.stringify({ level: "error", event: "gpu_bridge.worker_report_failed", requestId: env?.requestId, workerSessionId: env?.workerSessionId, message: msg.slice(0, 300) }));
     if (ownerToken && env?.workerSessionId && env?.requestId) {
-      const status = bridgeErrorStatus(msg);
       try {
         if (isPostgresRuntime()) {
           if (status < 500) {
             const bridge = await import("@axyron/gpu-bridge");
-            await bridge.failPgIdempotentRequest(getPg(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+            await bridge.failPgIdempotentRequest(getPg(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: safeError });
           }
         } else {
-          failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: msg });
+          failIdempotentRequest(getDb(), env.workerSessionId, env.requestId, ownerToken, status, { ok: false, error: safeError });
         }
       } catch {}
     }
-    return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg));
+    return c.json({ ok: false, error: safeError, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, status as any);
   }
 });

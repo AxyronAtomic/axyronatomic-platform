@@ -1,6 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { app } from "./app.ts";
+import { state } from "./lib/state.ts";
+import { authTokens, sessions, users } from "@axyron/db";
+import { hashPassword, hashToken, makeToken } from "./lib/auth.ts";
+import { randomUUID } from "node:crypto";
+
+function seedAdmin() {
+  const email = `admin+${randomUUID()}@example.test`;
+  const password = "AdminPassword123!";
+  const now = new Date();
+  const userId = randomUUID();
+  const sessionToken = makeToken();
+  state.db.insert(users).values({ id: userId, email, passwordHash: hashPassword(password), role: "admin", status: "active", emailVerifiedAt: now, termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+  state.db.insert(authTokens).values({ id: randomUUID(), userId, kind: "email_verify", tokenHash: hashToken(makeToken()), expiresAt: new Date(now.getTime() + 3600_000), usedAt: now, createdAt: now }).run();
+  state.db.insert(sessions).values({ id: randomUUID(), userId, tokenHash: hashToken(sessionToken), expiresAt: new Date(now.getTime() + 3600_000), createdAt: now }).run();
+  return { token: sessionToken };
+}
 
 test("system live is healthy and returns request correlation", async () => {
   const response = await app.request("/api/system/live", { headers: { "x-request-id": "fixed-live-req-1234" } });
@@ -14,8 +30,11 @@ test("system live is healthy and returns request correlation", async () => {
   assert.equal(typeof body.version, "string");
 });
 
-test("system status reports runtime metadata without secrets", async () => {
-  const response = await app.request("/api/system/status");
+test("system status requires admin auth and reports runtime metadata without secrets", async () => {
+  const unauth = await app.request("/api/system/status");
+  assert.equal(unauth.status, 401);
+  const { token } = seedAdmin();
+  const response = await app.request("/api/system/status", { headers: { authorization: `Bearer ${token}` } });
   assert.equal(response.status, 200);
   assert.match(response.headers.get("x-request-id") || "", /^[A-Za-z0-9._:-]{8,}/);
   const body = await response.json() as any;
@@ -41,8 +60,11 @@ test("system readiness reports a structured database state and correlation", asy
   assert.ok(["sqlite", "postgres"].includes(String(body.checks?.dbMode)));
 });
 
-test("system metrics exposes safe aggregate counters only", async () => {
-  const response = await app.request("/api/system/metrics");
+test("system metrics requires admin auth and exposes safe aggregate counters only", async () => {
+  const unauth = await app.request("/api/system/metrics");
+  assert.equal(unauth.status, 401);
+  const { token } = seedAdmin();
+  const response = await app.request("/api/system/metrics", { headers: { authorization: `Bearer ${token}` } });
   assert.equal(response.status, 200);
   const body = await response.json() as any;
   assert.equal(body.ok, true);
@@ -53,5 +75,5 @@ test("system metrics exposes safe aggregate counters only", async () => {
   const serialized = JSON.stringify(body);
   assert.ok(!serialized.includes("token"));
   assert.ok(!serialized.includes("password"));
-  assert.ok(!serialized.includes("/api/auth/login")); // no path labels
+  assert.ok(!serialized.includes("/api/auth/login"));
 });
