@@ -4,6 +4,7 @@ import { initState, closeState } from "./lib/state.ts";
 import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
 import {
   assertProductionEmailConfiguration,
+  assertProductionObjectStorageConfiguration,
   assertProductionPersistenceConfiguration,
   assertProductionPersistenceRuntime,
   assertProductionSecrets,
@@ -18,6 +19,7 @@ async function main() {
   assertProductionPersistenceConfiguration(process.env);
   assertProductionSecurityConfiguration(process.env);
   assertProductionEmailConfiguration(process.env);
+  assertProductionObjectStorageConfiguration(process.env);
   await assertProductionSecrets(process.env);
   const runtime = await initState();
   assertProductionPersistenceRuntime(process.env, runtime);
