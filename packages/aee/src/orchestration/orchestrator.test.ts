@@ -424,6 +424,39 @@ test("discards a stale worker result when cancellation wins the orchestration ra
   } finally { f.close(); }
 });
 
+test("resume cannot reactivate a paused objective after its deadline expires", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective({
+      ...baseObjective(),
+      deadlineAt: new Date("2030-01-01T00:00:05.000Z"),
+      idempotencyKey: "objective-resume-expired-1",
+    });
+
+    await f.orchestrator.pause({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "operator_pause",
+    });
+
+    f.advance(10_000);
+
+    const resumed = await f.orchestrator.resume({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      reason: "operator_resume_after_delay",
+    });
+
+    assert.equal(resumed.status, "failed");
+    assert.equal(resumed.updatedAt.getTime(), f.now().getTime());
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.status, "failed");
+    assert.equal(final.events.some((event) =>
+      event.kind === "objective_failed" && event.payload.reason === "objective_deadline_exceeded"), true);
+    assert.equal(final.events.some((event) => event.kind === "objective_resumed"), false);
+  } finally { f.close(); }
+});
+
 test("late worker outcome cannot complete an objective after its deadline expires", async () => {
   const f = fixture();
   try {
