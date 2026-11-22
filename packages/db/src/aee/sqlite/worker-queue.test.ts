@@ -220,6 +220,26 @@ test("SQLite persistence boundary rejects accessor-backed worker definitions wit
   } finally { f.close(); }
 });
 
+test("SQLite expired leased tasks are dead-lettered instead of being retried", () => {
+  const f = fixture();
+  try {
+    const expired = {
+      ...task("expired-leased-task"),
+      deadlineAt: new Date(now.getTime() + 10),
+    };
+    f.queue.enqueue(expired, 3);
+    const assignment = f.queue.claim(worker.id, now, 30_000)!;
+    assert.ok(assignment);
+    const reaped = f.queue.reapExpired(new Date(now.getTime() + 10));
+    assert.equal(reaped, 1);
+    const record = f.queue.getTask(expired.id);
+    assert.equal(record?.status, "dead_letter");
+    assert.equal(record?.lastError, "task_deadline_expired");
+    assert.equal(record?.assignment, null);
+    assert.equal(f.queue.reapExpired(new Date(now.getTime() + 10)), 0);
+  } finally { f.close(); }
+});
+
 test("expired queued SQLite tasks are dead-lettered instead of remaining permanently queued", () => {
   const f = fixture();
   try {
