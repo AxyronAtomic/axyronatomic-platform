@@ -89,3 +89,16 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Cache del provider invalidada automáticamente cuando cambia la configuración de storage.
 - Añadida regresión para evitar reutilización de un provider con configuración anterior.
 - Sigue pendiente la validación externa de un proveedor S3-compatible real en staging.
+
+
+## Trabajo ejecutado adicional (2026-11-22, integración del modelo HF privado)
+
+- Confirmado acceso de la integración a `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE` en Hugging Face privado.
+- Verificado el artefacto de modelo 1.5B en safetensors y su configuración AXYRON Atomic MoE.
+- Añadido contrato central de identidad del modelo en `apps/api/src/lib/model.ts`.
+- GPU orchestration ahora consume la identidad/revisión/formato/runtime/contexto autorizados antes de preparar una ejecución.
+- `/api/inference/status` expone el estado real del checkpoint y permanece fail-closed hasta contar con un adapter GPU/runtime real validado.
+- Añadida configuración de producción para fijar la revisión y runtime del artefacto.
+- No se han descargado pesos al repositorio de plataforma ni se han ejecutado GPUs/pagos reales.
+
+**Bloque siguiente:** implementar el adapter real del proveedor autorizado y el lifecycle de runtime (provision -> load checkpoint -> ready -> inference -> drain -> shutdown), seguido de E2E de inferencia y aceptación.
