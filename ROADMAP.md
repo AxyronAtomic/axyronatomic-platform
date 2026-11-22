@@ -222,3 +222,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Se añadió cobertura de regresión para impedir divergencia de attempts.
 
 **Avance global estimado actual: 63%.**
+
+### AEE — fencing tras cancelación concurrente (2026-11-22)
+
+- Un resultado de worker que llega después de una transición terminal de la tarea ya no puede sobrescribir el estado de orquestación mediante un CAS obsoleto.
+- `cancel()` queda protegido frente a resultados tardíos: la ejecución se registra como descartada y no genera un falso `task.completed`.
+- Añadida regresión que reproduce la carrera con el handler bloqueado y cancelación concurrente.
+
+**Avance global estimado actual: 63.5%.**
