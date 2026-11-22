@@ -127,3 +127,9 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Catálogo de los 30 workers congelado en runtime.
 - Capacidades y lista de operaciones prohibidas son inmutables.
 - Regresión añadida contra mutaciones que podrían elevar permisos accidentalmente.
+
+
+### AEE — ejecución segura (2026-11-22)
+
+- Validación de `attemptToken` añadida al puente de ejecución de workers.
+- Regresión añadida para tokens inválidos antes de invocar motores.
