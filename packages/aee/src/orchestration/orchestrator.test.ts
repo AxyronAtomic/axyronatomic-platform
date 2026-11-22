@@ -254,6 +254,40 @@ test("fences concurrent resume and cancel so terminal cancellation cannot be ove
   } finally { f.close(); }
 });
 
+test("autonomous scheduler revalidates stale runnable snapshots after pause", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({
+      constraints: ["traceable"],
+    }));
+    const originalList = f.store.listObjectives.bind(f.store);
+    let paused = false;
+    f.store.listObjectives = async (limit) => {
+      const rows = await originalList(limit);
+      if (!paused) {
+        paused = true;
+        await f.orchestrator.pause({
+          objectiveId: snapshot.objective.id,
+          actorId: "admin-2",
+          reason: "pause_during_scheduler_snapshot",
+        });
+      }
+      return rows;
+    };
+
+    const results = await f.orchestrator.runAutonomousCycles({
+      actorId: "admin-1",
+      maxObjectives: 1,
+      maxCyclesPerObjective: 2,
+    });
+
+    assert.equal(results.length, 0);
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.status, "paused");
+    assert.equal(final.objective.cyclesExecuted, 0);
+  } finally { f.close(); }
+});
+
 test("fences concurrent orchestration ticks with a single objective version", async () => {
   const f = fixture();
   try {
