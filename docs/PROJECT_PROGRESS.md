@@ -149,3 +149,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Añadida prueba de regresión para ambas condiciones y para el comportamiento de desarrollo.
 - `production-preflight.sh` ahora bloquea la preparación si faltan el ref autorizado, revisión inmutable, digest SHA-256 o `TRUST_PROXY_HEADERS=true`.
 - Esto evita que un despliegue pueda aparentar estar listo mientras el modelo o el rate limiting distribuido siguen sin identidad verificable.
+
+
+### Hardening adicional GPU/orchestrator (2026-11-22)
+
+- El orquestador ahora convierte fallos de `quote()` en incompatibilidad segura en vez de propagar una excepción.
+- Un fallo de `start()` ya no puede quedar representado como ejecución enviada.
+- Una respuesta de proveedor sin `providerJobId` es rechazada.
+- Añadidas regresiones para los tres casos.
+- El adapter real de OnlineGPU sigue pendiente de integración porque el repositorio no contiene todavía un contrato/API verificable del proveedor; no se ha inventado ni simulado ese contrato.
