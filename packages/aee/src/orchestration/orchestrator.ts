@@ -821,6 +821,34 @@ export class AeeOrchestrator {
     // that won the objective CAS must prevent a stale worker outcome from
     // completing the orchestration task even if the task-level cancellation
     // update lost its own CAS race.
+    if (currentObjective.deadlineAt && this.now().getTime() > currentObjective.deadlineAt.getTime()
+      && !TERMINAL_OBJECTIVE.has(currentObjective.status)) {
+      const expired = await resolve(this.store.updateObjective(currentObjective.id, currentObjective.version, {
+        status: "failed",
+        updatedAt: this.now(),
+      }));
+      if (expired) {
+        await this.journal(currentObjective.id, null, "objective_failed", "error", actor, {
+          reason: "objective_deadline_exceeded",
+        }, this.now());
+      }
+      const latestTask = await resolve(this.store.getTask(task.id));
+      if (latestTask && !TERMINAL_TASK.has(latestTask.status)) {
+        const failedTask = await resolve(this.store.updateTask(task.id, latestTask.version, {
+          status: "failed",
+          error: "objective_deadline_exceeded",
+          updatedAt: this.now(),
+        }));
+        if (failedTask) {
+          await this.journal(currentObjective.id, task.id, "task.execution_discarded", "warn", actor, {
+            executionOutcome: outcome.kind,
+            reason: "objective_deadline_exceeded_before_execution_ack",
+          }, this.now());
+        }
+      }
+      return outcome;
+    }
+
     if (currentObjective.status === "canceled" && !TERMINAL_TASK.has(current.status)) {
       const canceled = await resolve(this.store.updateTask(task.id, current.version, {
         status: "canceled",
