@@ -34,6 +34,7 @@ export interface SqliteAeeWorkerQueue {
   transitionWorkerStatus(workerId: string, expected: AeeWorkerStatus, next: AeeWorkerStatus, now?: Date): void;
   enqueue(task: AeeWorkerTask, maxAttempts?: number): DurableWorkerTaskRecord;
   claim(workerId: string, now?: Date, leaseMs?: number): AeeWorkerAssignment | null;
+  renewLease(taskId: string, assignment: AeeWorkerAssignment, now?: Date, leaseMs?: number): AeeWorkerAssignment;
   complete(taskId: string, assignment: AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): void;
   fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now?: Date): void;
   reapExpired(now?: Date): number;
@@ -378,6 +379,28 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
           updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, taskId);
         return changed.changes === 1;
+      });
+    },
+    renewLease(taskId, assignment, now = new Date(), leaseMs = 30_000) {
+      const nowMs = validDate(now, "now");
+      if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
+        || !Number.isSafeInteger(nowMs + leaseMs) || nowMs + leaseMs > MAX_DATE_MS) {
+        throw new Error("invalid_lease_ms");
+      }
+      return transaction(() => {
+        const current = sqlite.prepare("SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+        if (!current || current.status !== "leased"
+          || current.worker_id !== assignment.workerId
+          || Number(current.fencing_token) !== assignment.fencingToken
+          || Number(current.lease_expires_at_ms) <= nowMs
+          || Number(current.lease_expires_at_ms) !== validDate(assignment.leaseExpiresAt, "lease_expires_at")) {
+          throw new Error("stale_or_invalid_worker_lease");
+        }
+        const nextExpiry = Math.min(nowMs + leaseMs, Number((sqlite.prepare("SELECT deadlineAt FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined)?.deadlineAt ?? nowMs + leaseMs));
+        const changed = sqlite.prepare("UPDATE aee_worker_tasks SET lease_expires_at_ms=?,updated_at_ms=? WHERE id=? AND status='leased' AND worker_id=? AND fencing_token=?")
+          .run(nextExpiry, nowMs, taskId, assignment.workerId, assignment.fencingToken);
+        if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
+        return { ...assignment, leaseExpiresAt: new Date(nextExpiry) };
       });
     },
     complete(taskId, assignment, result, now = new Date()) {
