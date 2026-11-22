@@ -801,6 +801,27 @@ export class AeeOrchestrator {
     const outcome = await this.engine.execute(task, objective, dependencyResults);
     const current = await resolve(this.store.getTask(task.id));
     if (!current) return outcome;
+    const currentObjective = await this.requireObjective(objective.id);
+
+    // Cancellation/terminal transitions can race with a worker that is already
+    // inside its handler. Fence on both the task and objective: a cancellation
+    // that won the objective CAS must prevent a stale worker outcome from
+    // completing the orchestration task even if the task-level cancellation
+    // update lost its own CAS race.
+    if (currentObjective.status === "canceled" && !TERMINAL_TASK.has(current.status)) {
+      const canceled = await resolve(this.store.updateTask(task.id, current.version, {
+        status: "canceled",
+        error: "objective_canceled",
+        updatedAt: this.now(),
+      }));
+      if (canceled) {
+        await this.journal(objective.id, task.id, "task.execution_discarded", "warn", actor, {
+          executionOutcome: outcome.kind,
+          reason: "objective_canceled_before_execution_ack",
+        }, this.now());
+      }
+      return outcome;
+    }
 
     // Cancellation/terminal transitions can race with a worker that is already
     // inside its handler. The queue lease may still finish, but the orchestration
