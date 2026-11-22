@@ -465,14 +465,10 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const current = await client.query("SELECT status,worker_id,lease_expires_at_ms,fencing_token,task_json FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
+        await requireLease(client, taskId, assignment, nowMs);
+        const current = await client.query("SELECT task_json FROM aee_worker_tasks WHERE id=$1 FOR UPDATE", [taskId]);
         const row = current.rows[0] as Row | undefined;
-        if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
-          || Number(row.fencing_token) !== assignment.fencingToken
-          || Number(row.lease_expires_at_ms) <= nowMs
-          || Number(row.lease_expires_at_ms) !== dateMs(assignment.leaseExpiresAt, "lease_expires_at")) {
-          throw new Error("stale_or_invalid_worker_lease");
-        }
+        if (!row) throw new Error("stale_or_invalid_worker_lease");
         const task = decode<AeeWorkerTask>(row.task_json);
         const deadlineMs = dateMs(new Date(task.deadlineAt), "task_deadline_at");
         const nextExpiry = Math.min(nowMs + leaseMs, deadlineMs);
