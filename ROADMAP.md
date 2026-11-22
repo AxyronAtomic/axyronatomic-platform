@@ -8,7 +8,7 @@ Este roadmap cubre la plataforma. El modelo nativo, corpus, tokenizer y entrenam
 
 ## Estado verificado (local)
 
-**Avance global estimado de implementación: 54.5%** (promedio simple de los 13 dominios de plataforma de la tabla; el redondeo es a una decimal). Es una estimación por fase, no una certificación de producción.
+**Avance global estimado de implementación: 54.7%** (promedio simple de los 13 dominios de plataforma de la tabla; el redondeo es a una decimal). Es una estimación por fase, no una certificación de producción.
 
 - `main` y `master`: **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -27,11 +27,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 | Dominio | Estado | Siguiente paso verificable |
 |---|---|---|
 | Identidad/arquitectura | 85% | Consolidar ADRs y contratos con evidencia de CI verde. |
-| AEE 10 motores | 45% | Cerrar atomicidad end-to-end, journal fuerte y recuperación. |
+| AEE 10 motores | 46% | Cerrar atomicidad end-to-end, journal fuerte y recuperación. |
 | AEE 30 trabajadores | 50% | Runtime/scheduler durable, aislamiento y aceptación por equipo. |
 | Web/SaaS | 65% | Hardening UX, errores, accesibilidad y e2e en staging. |
 | Backend/API | 70% | Revalidar suite completa en CI y contratos OpenAPI/edge. |
-| Persistencia | 65% | Validar PostgreSQL productivo, concurrencia, backup/restore. |
+| Persistencia | 66% | Validar PostgreSQL productivo, concurrencia, backup/restore. |
 | GPU Bridge/infra | 65% | Validar control plane con proveedor autorizado; sin gasto no autorizado. |
 | Inferencia privada | 44% | Endpoint/modelo privado real con auth, cuotas, observabilidad. |
 | Seguridad/gobernanza | 62% | Pruebas adversariales, secrets, rate limits, drills. |
@@ -327,3 +327,15 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión para mismatch de objetivo y duplicados, verificando que objetivo, tareas e idempotencia permanecen intactos tras el rechazo.
 - El cambio es una corrección de consistencia del adaptador de memoria; no modifica porcentajes de fase sin una nueva evidencia de aceptación integral.
 - Tests añadidos; ejecución de esta revisión pendiente.
+
+
+### AEE — escritura atómica de journal y decisiones (2026-11-22)
+
+- Añadido el método `appendJournal(event, decision)` al contrato común de persistencia.
+- SQLite inserta evento y decisión en una sola transacción; cualquier fallo revierte ambos registros.
+- PostgreSQL los inserta mediante una sola sentencia CTE, evitando transacciones partidas cuando se utiliza un `Pool`.
+- `AeeOrchestrator.journal()` usa ahora esta operación para que los eventos de auditoría y sus decisiones no queden desincronizados.
+- El adapter en memoria implementa el mismo contrato.
+- La validación automatizada de este cambio queda pendiente; no se presenta como test ejecutado ni como certificación productiva.
+
+**Avance global estimado por promedio de fases: 54.7%.**
