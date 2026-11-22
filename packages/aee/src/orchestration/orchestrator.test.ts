@@ -424,6 +424,72 @@ test("discards a stale worker result when cancellation wins the orchestration ra
   } finally { f.close(); }
 });
 
+test("late worker outcome cannot complete an objective after its deadline expires", async () => {
+  const f = fixture();
+  try {
+    await f.orchestrator.installWorkerCatalog();
+    for (const worker of f.queue.listWorkers(100)) {
+      f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    }
+
+    let releaseHandler!: () => void;
+    let handlerStarted = false;
+    const handlerGate = new Promise<void>((resolve) => { releaseHandler = resolve; });
+    f.orchestrator.executionEngine.registerHandler("objective_analysis", async () => {
+      handlerStarted = true;
+      await handlerGate;
+      return {
+        ok: true,
+        mode: "deterministic_local",
+        summary: "late result after objective deadline",
+        checks: {},
+        findings: [],
+        metrics: {},
+        proposals: [],
+        producedAt: new Date().toISOString(),
+      };
+    });
+
+    const snapshot = await f.orchestrator.submitObjective({
+      ...baseObjective(),
+      deadlineAt: new Date("2030-01-01T00:00:05.000Z"),
+      metadata: {
+        constraints: ["traceable"],
+        steps: [{
+          key: "analyze",
+          type: "objective_analysis",
+          title: "Analyze",
+          requiredCapabilities: ["aee:read", "aee:analyze"],
+          risk: "read_only",
+        }],
+      },
+      idempotencyKey: "objective-deadline-late-worker-1",
+    });
+
+    const runPromise = f.orchestrator.runObjective({
+      objectiveId: snapshot.objective.id,
+      actorId: "admin-1",
+      maxCycles: 1,
+    });
+    for (let i = 0; i < 20 && !handlerStarted; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.equal(handlerStarted, true);
+
+    f.advance(10_000);
+    releaseHandler();
+    await runPromise;
+
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.status, "failed");
+    assert.equal(final.tasks[0]?.status, "failed");
+    assert.equal(final.tasks[0]?.error, "objective_deadline_exceeded");
+    assert.equal(final.events.some((event) =>
+      event.kind === "objective_failed" && event.payload.reason === "objective_deadline_exceeded"), true);
+    assert.equal(final.events.some((event) => event.kind === "task.completed"), false);
+  } finally { f.close(); }
+});
+
 test("objective cancellation fences a stale worker even when task cancellation loses its CAS race", async () => {
   const f = fixture();
   try {
