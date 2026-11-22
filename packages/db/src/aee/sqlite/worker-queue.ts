@@ -396,7 +396,12 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           || Number(current.lease_expires_at_ms) !== validDate(assignment.leaseExpiresAt, "lease_expires_at")) {
           throw new Error("stale_or_invalid_worker_lease");
         }
-        const nextExpiry = Math.min(nowMs + leaseMs, Number((sqlite.prepare("SELECT deadlineAt FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined)?.deadlineAt ?? nowMs + leaseMs));
+        const taskRow = sqlite.prepare("SELECT task_json FROM aee_worker_tasks WHERE id=?").get(taskId) as Row | undefined;
+        if (!taskRow) throw new Error("worker_task_not_found");
+        const persistedTask = decode<AeeWorkerTask>(taskRow.task_json);
+        const deadlineMs = validDate(new Date(persistedTask.deadlineAt), "task_deadline_at");
+        const nextExpiry = Math.min(nowMs + leaseMs, deadlineMs);
+        if (nextExpiry <= nowMs) throw new Error("worker_lease_expired");
         const changed = sqlite.prepare("UPDATE aee_worker_tasks SET lease_expires_at_ms=?,updated_at_ms=? WHERE id=? AND status='leased' AND worker_id=? AND fencing_token=?")
           .run(nextExpiry, nowMs, taskId, assignment.workerId, assignment.fencingToken);
         if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
