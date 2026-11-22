@@ -925,7 +925,7 @@ export class AeeOrchestrator {
     }
 
     if (outcome.kind === "completed" || outcome.kind === "already_completed") {
-      await resolve(this.store.updateTask(task.id, current.version, {
+      const completed = await resolve(this.store.updateTask(task.id, current.version, {
         status: "completed",
         attempts: current.attempts + 1,
         workerId: outcome.workerId,
@@ -934,10 +934,12 @@ export class AeeOrchestrator {
         error: null,
         updatedAt: this.now(),
       }));
-      await this.journal(objective.id, task.id, "task.completed", "info", actor, {
-        workerId: outcome.workerId,
-        resultHash: outcome.resultHash,
-      }, this.now());
+      if (completed) {
+        await this.journal(objective.id, task.id, "task.completed", "info", actor, {
+          workerId: outcome.workerId,
+          resultHash: outcome.resultHash,
+        }, this.now());
+      }
       return outcome;
     }
 
@@ -1097,6 +1099,11 @@ export class AeeOrchestrator {
   ): Promise<boolean> {
     const objective = await this.requireObjective(objectiveId);
     if (TERMINAL_OBJECTIVE.has(objective.status)) return true;
+    // Do not derive a terminal objective transition from the caller's task
+    // snapshot: another coordinator may have advanced a task after that
+    // snapshot was captured. Re-read the durable task set before computing
+    // progress and keep the objective CAS as the final fence.
+    const durableTasks = await resolve(this.store.listTasks(objectiveId, 500));
     // A pause is an explicit operator interruption. A stale tick may finish
     // an already-running handler after the pause wins; it must not promote
     // the paused objective back to completed/failed/blocked.
@@ -1104,20 +1111,21 @@ export class AeeOrchestrator {
     let status: AeeObjectiveStatus = objective.status;
     let decisionKind: string | null = null;
     let reason = "";
-    if (progress.total > 0 && progress.completed === progress.total) {
+    const durableProgress = computeObjectiveProgress(durableTasks);
+    if (durableProgress.total > 0 && durableProgress.completed === durableProgress.total) {
       status = "completed";
       decisionKind = "objective_completed";
       reason = "all planned tasks completed and verified";
-    } else if (progress.failed + progress.blocked > 0
-      && progress.pending + progress.queued + progress.running === 0) {
+    } else if (durableProgress.failed + durableProgress.blocked > 0
+      && durableProgress.pending + durableProgress.queued + durableProgress.running === 0) {
       status = "failed";
       decisionKind = "objective_failed";
       reason = "one or more tasks failed or were blocked";
-    } else if (sawUnassigned && progress.running === 0) {
+    } else if (sawUnassigned && durableProgress.running === 0) {
       status = "blocked";
       decisionKind = "objective_blocked";
       reason = "no eligible enabled worker could claim ready tasks";
-    } else if (progress.pending === 0 && progress.queued === 0 && progress.running === 0) {
+    } else if (durableProgress.pending === 0 && durableProgress.queued === 0 && durableProgress.running === 0) {
       status = "blocked";
       decisionKind = "objective_blocked";
       reason = "no runnable task remains";
