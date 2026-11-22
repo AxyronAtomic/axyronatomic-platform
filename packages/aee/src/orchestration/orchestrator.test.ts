@@ -194,6 +194,46 @@ test("supervision does not automatically reset dead-letter retry budget", async 
   } finally { f.close(); }
 });
 
+test("dead-letter execution mirrors the consumed queue attempt exactly once", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({ constraints: ["traceable"] }));
+    const task = snapshot.tasks[0]!;
+    f.queue.enqueue({
+      id: task.id,
+      type: task.type,
+      requiredCapabilities: [...task.requiredCapabilities],
+      risk: task.risk,
+      payload: { ...task.payload },
+      createdAt: task.createdAt,
+      deadlineAt: new Date("2030-01-01T00:01:00.000Z"),
+    }, 1);
+    const worker = "worker-08";
+    f.queue.registerWorker({
+      id: worker, name: "worker", team: "research", specialty: "test",
+      capabilities: [...task.requiredCapabilities], risk: "read_only",
+      prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+    }, "registered", task.createdAt);
+    f.queue.transitionWorkerStatus(worker, "registered", "enabled", task.createdAt);
+    const assignment = f.queue.claimTask(task.id, worker, task.createdAt, 1) as any;
+    assert.ok(assignment);
+    f.queue.fail(task.id, assignment, "terminal_failure", new Date(task.createdAt.getTime() + 1));
+    assert.equal((f.queue.getTask(task.id) as any).status, "dead_letter");
+
+    const engine = f.orchestrator.executionEngine;
+    const outcome = await engine.execute(task, snapshot.objective, {});
+    assert.equal(outcome.kind, "dead_letter");
+
+    // Reconcile through the orchestrator's supervision path.
+    await f.orchestrator.supervise({ actorId: "admin-1" });
+    const final = f.queue.getTask(task.id) as any;
+    const orchestrationTask = f.store.getTask(task.id) as any;
+    assert.equal(final.status, "dead_letter");
+    assert.equal(orchestrationTask.status, "failed");
+    assert.equal(orchestrationTask.attempts, final.attempts);
+  } finally { f.close(); }
+});
+
 test("idempotent submit returns the same objective for identical request", async () => {
   const f = fixture();
   try {
