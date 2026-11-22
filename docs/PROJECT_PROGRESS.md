@@ -1,17 +1,20 @@
 # Project Progress — AXYRON ATOMIC Platform
 
-**Actualizado:** 2026-11-21  
+**Actualizado:** 2026-11-22  
 **Repositorio:** `AxyronAtomic/axyronatomic-platform`  
 **Rama:** `master`  
 **Alcance:** solo plataforma. El modelo nativo/corpus/tokenizer/training vive en `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
 ## Estado ejecutivo
 
-- **Validación local 2026-11-21:** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS (ejecutado en `/home/korzadi/axyronatomic-platform`).
-- **CI GitHub (2026-11-21):** runs `44946123526` (ci) y `44946123620` (security) en commit `cf026c4` fallaron por bloqueo de facturación/spending limit de GitHub Actions, no por error de código. Requiere resolver billing en GitHub para obtener señal CI remota.
+- **Validación local registrada:** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS; además se registraron suites PostgreSQL aisladas, backup/restore drill local y hardening API. Estas evidencias corresponden a las ejecuciones documentadas del 2026-11-21 y no se deben presentar como una nueva ejecución del 2026-11-22.
+- **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**No se declara porcentaje global único.** El inventario ponderado con evidencia por tarea sigue pendiente de consolidación.
+**Avance global estimado: 52%.** Es el promedio simple de los 13 dominios con porcentaje de implementación indicados abajo (670/13 = 51,5%, redondeado). No es una métrica ponderada ni una certificación de producción.
+
+- `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
+- HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 
 ## Dominios
 
@@ -81,3 +84,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Hardening errores**: removido leakage de mensajes internos (`String(e)`) en rutas AEE legacy/GPU bridge admin; respuestas usan códigos estables. Cast `any` removido en recovery admin input.
 - **Validación local**: `npm run typecheck` PASS; `@axyron/api` 129 tests, 127 pass, 0 fail, 2 skip. Sin migraciones, sin provisión infra, sin GitHub Actions.
 - **Commits master**: `0ab3198`, `4b30a51`, `093ad15`, `721e933`.
+
+
+## Actualización técnica (2026-11-22)
+
+- **Paridad de ramas:** comparación `master...main` = `identical`; no hay commits pendientes de sincronización entre ambas ramas.
+- **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
+- **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
+- **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
+- **Porcentaje global:** 51,5% por promedio simple de los 13 dominios cuantificados; se reporta como **52%** redondeado.
