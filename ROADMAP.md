@@ -237,3 +237,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión multi-instancia: dos `tick()` concurrentes producen un único ciclo y una única ejecución del handler.
 
 **Avance global estimado actual: 64%.**
+
+### AEE — supervisión concurrente y recuperación idempotente (2026-11-22)
+
+- La reconciliación concurrente queda protegida por versionado CAS de tareas y objetivos.
+- Dos supervisores pueden ejecutarse simultáneamente sin duplicar el ACK de una tarea completada en cola ni su evento `task.completed`.
+- Añadida regresión multi-supervisor para cubrir esta garantía.
+
+**Avance global estimado actual: 64.5%.**
