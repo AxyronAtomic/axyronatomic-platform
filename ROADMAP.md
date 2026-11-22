@@ -1,6 +1,6 @@
 # Roadmap — AXYRON ATOMIC Platform
 
-**Actualizado:** 2026-11-21  
+**Actualizado:** 2026-11-22  
 **Rama:** `master`  
 **Fuente:** código, CI/workflows y [docs/PROJECT_PROGRESS.md](./docs/PROJECT_PROGRESS.md).
 
@@ -8,13 +8,19 @@ Este roadmap cubre la plataforma. El modelo nativo, corpus, tokenizer y entrenam
 
 ## Estado verificado (local)
 
+**Avance global estimado de implementación: 52%** (promedio simple de los 13 dominios cuantificados en `docs/PROJECT_PROGRESS.md`). Este porcentaje es orientativo y no equivale a certificación de producción.
+
+- `main` y `master`: **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
+- HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
+- Estado CI remoto del HEAD: **sin estados/runs reportados por GitHub en la revisión actual**; por tanto no se marca CI remoto como verde.
+
 | Check | Resultado | Fecha |
 |---|---|---|
 | `npm run typecheck` | PASS | 2026-11-21 |
 | `npm run test` | PASS | 2026-11-21 |
 | `npm run build` | PASS | 2026-11-21 |
 
-No hay evidencia nueva de staging/producción, pagos reales, inferencia privada real ni GPU.ai provisionado.
+No hay evidencia nueva de staging/producción, pagos reales, inferencia privada real ni GPU.ai provisionado. La paridad `main/master` sí quedó verificada.
 
 ## Dominios de plataforma
 
@@ -36,7 +42,7 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 
 ## Prioridades inmediatas
 
-1. **Mantener CI verde**: typecheck/test/build/security sin refs a componentes fuera del repo.
+1. **Restablecer señal CI remota**: ejecutar/obtener una corrida de GitHub Actions sobre el HEAD actual y resolver cualquier bloqueo de billing/runner si reaparece.
 2. **Limpiar documentación**: solo docs vigentes, sin reportes sintéticos o históricos como estado actual.
 3. **Cerrar persistencia PG**: migraciones, concurrencia, integración aislada reproducible.
 4. **Cerrar seguridad operativa**: auditoría, rate limits, secretos, incident response drill.
