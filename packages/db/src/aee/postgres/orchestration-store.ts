@@ -196,6 +196,21 @@ export function createPostgresAeeOrchestrationOps(db: PgQueryable): AeeOrchestra
       const r = await db.query(`UPDATE aee_objective_tasks SET ${sets.join(", ")}, version=$${i++} WHERE id=$${i++} AND version=$${i}`, values);
       return r.rowCount === 1;
     },
+    async appendJournal(event, decision) {
+      // A single PostgreSQL statement makes the event + decision all-or-nothing,
+      // even when the caller supplies a Pool rather than a pinned PoolClient.
+      await db.query(`WITH inserted_event AS (
+        INSERT INTO aee_objective_events (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
+        VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id
+      )
+      INSERT INTO aee_objective_decisions (id,objective_id,task_id,kind,actor,reason,payload_json,created_at_ms)
+      SELECT $9,$10,$11,$12,$13,$14,$15::jsonb,$16 FROM inserted_event`, [
+        event.id, event.objectiveId, event.taskId, event.kind, event.severity, event.actor,
+        encode(event.payload), toMs(event.createdAt), decision.id, decision.objectiveId,
+        decision.taskId, decision.kind, decision.actor, decision.reason,
+        encode(decision.payload), toMs(decision.createdAt),
+      ]);
+    },
     async appendEvent(event) {
       await db.query(`INSERT INTO aee_objective_events (id,objective_id,task_id,kind,severity,actor,payload_json,created_at_ms)
         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8)`, [
