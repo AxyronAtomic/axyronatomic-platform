@@ -120,3 +120,10 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Respuestas sin referencia de job del proveedor quedan bloqueadas.
 - Añadidas pruebas de regresión.
 - El adapter real de OnlineGPU queda como gate de integración pendiente hasta disponer de un contrato/API verificable; no se implementa una API inventada.
+
+
+### AEE — hardening de permisos (2026-11-22)
+
+- Catálogo de los 30 workers congelado en runtime.
+- Capacidades y lista de operaciones prohibidas son inmutables.
+- Regresión añadida contra mutaciones que podrían elevar permisos accidentalmente.
