@@ -528,10 +528,26 @@ export class AeeOrchestrator {
         }
         continue;
       }
+      const queueDeadline = queueTask.task.deadlineAt instanceof Date
+        ? queueTask.task.deadlineAt
+        : new Date(queueTask.task.deadlineAt);
+      const queueDeadlineExpired = Number.isFinite(queueDeadline.getTime())
+        && queueDeadline.getTime() <= now.getTime();
+
       if (queueTask.status === "completed") {
         const applied = await this.applyCompletedQueueTask(task, queueTask, actor, now);
         if (applied) recovered += 1;
         progressed = progressed || applied;
+      } else if (queueDeadlineExpired) {
+        const updated = await this.markTaskFailed(task, "task_deadline_expired", actor, now);
+        if (updated) {
+          deadLettered += 1;
+          progressed = true;
+          await this.journal(objectiveId, task.id, "task.deadline_expired", "error", actor, {
+            queueStatus: queueTask.status,
+            deadlineAt: queueDeadline.toISOString(),
+          }, now);
+        }
       } else if (queueTask.status === "dead_letter") {
         const applied = await this.recoverDeadLetter(task, actor, now);
         if (applied) deadLettered += 1;
