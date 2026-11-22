@@ -222,3 +222,20 @@ test("worker receipt completion and outbox acknowledgement commit atomically", {
     await pool.end();
   }
 });
+
+
+test("worker receipt renews only the current live fenced lease", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+ const pool=await createIsolatedPgPool(url); try {
+  await migratePostgresPool(pool,loadCorePgMigrations()); const queue=createPostgresAeeWorkerQueue(pool);
+  const outbox=createPostgresAeeOutbox(pool); const receipts=createPostgresAeeWorkerReceipts(pool);
+  await queue.registerWorker(worker,"registered",now); await queue.transitionWorkerStatus(worker.id,"registered","enabled",now);
+  const eventId=randomUUID(); const payload={taskId:"renew-receipt"}; await outbox.publish({id:eventId,team:"security",topic:"task.completed",payload,now});
+  const claim=await receipts.claim({eventId,workerId:worker.id,team:"security",topic:"task.completed",payload,owner:"renew-worker",now,leaseMs:1000});
+  assert.equal(claim.status,"claimed"); if(claim.status!=="claimed") throw new Error("expected_receipt_claim");
+  const renewed=await receipts.renewLease(claim.lease,new Date(now.getTime()+100),2000);
+  assert.equal(renewed.fencingToken,claim.lease.fencingToken);
+  assert.equal(renewed.expiresAt.getTime(),now.getTime()+2100);
+  await assert.rejects(receipts.renewLease({...claim.lease,fencingToken:claim.lease.fencingToken+1},new Date(now.getTime()+101),2000),/stale_or_invalid_worker_receipt_lease/);
+  await receipts.release(renewed,new Date(now.getTime()+200));
+ } finally { await pool.end(); }
+});
