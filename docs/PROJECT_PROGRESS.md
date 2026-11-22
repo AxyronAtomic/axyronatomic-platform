@@ -128,3 +128,15 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **Cache del provider endurecida:** la instancia de object storage se recrea si cambia la configuración de runtime, evitando reutilizar silenciosamente un backend creado con otra configuración.
 - **Tests:** añadida regresión para aislamiento del cache cuando cambia el bucket/configuración.
 - **Estado:** cambio de hardening verificable por código; no implica todavía certificación de proveedor S3 real.
+
+
+## Actualización técnica (2026-11-22, integración del checkpoint HF)
+
+- **Acceso verificado:** la integración conectada a Hugging Face tiene acceso al repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
+- **Artefacto disponible:** el repositorio privado contiene el artefacto Transformers/safetensors raíz `model.safetensors` (1,499,267,328 parámetros; 5,997,126,560 bytes), además de checkpoints nativos de entrenamiento.
+- **Configuración verificada:** `config.json` declara `axyron_atomic`, MoE 8 routed / top-2, 17 capas, d_model 768, vocabulario 32,768 y máximo posicional 131,072.
+- **Runtime contract:** añadido `apps/api/src/lib/model.ts` para fijar identidad, revisión, formato, runtime, contexto y límites; rechaza referencias/formats/runtimes no autorizados.
+- **GPU orchestration:** `apps/api/src/lib/gpu.ts` ya consume el contrato del modelo antes de autorizar el artefacto al orquestador.
+- **API:** `/api/inference/status` ya no afirma que el modelo está sin entrenar. Expone el estado real del artefacto HF y mantiene la inferencia fail-closed porque el adaptador GPU real todavía no está conectado/validado.
+- **Configuración de producción:** documentadas `AXYRON_MODEL_REVISION`, `AXYRON_MODEL_FORMAT`, `AXYRON_MODEL_RUNTIME` y `AXYRON_MODEL_CONTEXT_LENGTH`.
+- **Límite de evidencia:** el acceso al repositorio y la inspección del artefacto están verificados; todavía no se ha ejecutado inferencia real sobre GPU desde esta plataforma ni se ha autorizado gasto/provisión real.
