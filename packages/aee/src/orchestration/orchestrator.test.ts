@@ -160,6 +160,79 @@ test("rejects cyclic explicit plans", async () => {
   } finally { f.close(); }
 });
 
+test("fences concurrent orchestration ticks with a single objective version", async () => {
+  const f = fixture();
+  try {
+    await f.orchestrator.installWorkerCatalog();
+    for (const worker of f.queue.listWorkers(100)) {
+      f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    }
+
+    const second = new AeeOrchestrator({
+      store: f.store,
+      queue: f.queue,
+      now: () => new Date("2030-01-01T00:00:00.000Z"),
+      nextId: () => "second-" + Math.random(),
+      maxParallel: 4,
+      defaultMaxCycles: 12,
+    });
+
+    let started = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const handler = async () => {
+      started += 1;
+      await gate;
+      return {
+        ok: true,
+        mode: "deterministic_local",
+        summary: "concurrent tick test",
+        checks: {},
+        findings: [],
+        metrics: {},
+        proposals: [],
+        producedAt: new Date().toISOString(),
+      };
+    };
+    f.orchestrator.executionEngine.registerHandler("objective_analysis", handler);
+    second.executionEngine.registerHandler("objective_analysis", handler);
+
+    const snapshot = await f.orchestrator.submitObjective({
+      ...baseObjective(),
+      metadata: {
+        constraints: ["traceable"],
+        steps: [{
+          key: "analyze",
+          type: "objective_analysis",
+          title: "Analyze",
+          requiredCapabilities: ["aee:read", "aee:analyze"],
+          risk: "read_only",
+        }],
+      },
+      idempotencyKey: "objective-concurrent-tick-1",
+    });
+
+    const firstTick = f.orchestrator.tick(snapshot.objective.id, "admin-1");
+    const secondTick = second.tick(snapshot.objective.id, "admin-2");
+
+    for (let i = 0; i < 20 && started === 0; i += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    assert.equal(started, 1);
+
+    release();
+    const [first, secondResult] = await Promise.all([firstTick, secondTick]);
+    assert.equal(first.objective.id, snapshot.objective.id);
+    assert.equal(secondResult.objective.id, snapshot.objective.id);
+
+    const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(final.objective.cyclesExecuted, 1);
+    assert.equal(final.objective.status, "completed");
+    assert.equal(final.progress.completed, 1);
+    assert.equal(started, 1);
+  } finally { f.close(); }
+});
+
 test("discards a stale worker result when cancellation wins the orchestration race", async () => {
   const f = fixture();
   try {
