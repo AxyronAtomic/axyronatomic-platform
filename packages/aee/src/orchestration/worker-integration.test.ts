@@ -11,6 +11,7 @@ import {
   users,
 } from "@axyron/db";
 import { AeeOrchestrator } from "./orchestrator.ts";
+import { AeeResultVerifier } from "./verification.ts";
 import { createWorkerTaskHandlers } from "./worker-handlers.ts";
 import { AeeWorkerOrganization } from "../workers/organization.ts";
 import { createAeeEngineInvoker } from "../workers/engine-adapter.ts";
@@ -191,7 +192,7 @@ test("supervisor reconciles queue completion after process death before orchestr
     assert.ok(summary.recoveredTasks >= 1);
     const after = f.store.getTask(task.id) as any;
     assert.equal(after.status, "completed");
-    assert.equal(after.resultHash, f.orchestrator.executionEngine["verifier"].hashResult(result));
+    assert.equal(after.resultHash, AeeResultVerifier.hashResult(result));
     assert.equal((f.queue.getTask(task.id) as any).status, "completed");
   } finally { f.close(); }
 });
