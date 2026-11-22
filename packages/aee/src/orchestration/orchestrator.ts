@@ -634,7 +634,11 @@ export class AeeOrchestrator {
     let deadLetteredTasks = 0;
     let staleTasks = 0;
     let terminalObjectives = 0;
-    for (const objective of objectives) {
+    for (const candidate of objectives) {
+      // Supervision uses a list snapshot; refresh durable state before recovery
+      // so a concurrent pause/cancel cannot be processed as runnable work.
+      const objective = await this.requireObjective(candidate.id);
+      if (TERMINAL_OBJECTIVE.has(objective.status) || objective.status === "paused") continue;
       if (objective.deadlineAt && now.getTime() > objective.deadlineAt.getTime()) {
         const failed = await resolve(this.store.updateObjective(objective.id, objective.version, {
           status: "failed",
