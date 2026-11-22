@@ -111,3 +111,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión para impedir que estos requisitos se relajen accidentalmente.
 - El preflight operativo verifica estos gates antes de cutover.
 - El mismo preflight exige `TRUST_PROXY_HEADERS=true` para que el rate limiting distribuido no opere con identidad de cliente ambigua.
+
+
+### GPU/orchestrator — hardening ejecutado (2026-11-22)
+
+- Fallos de cotización del proveedor se tratan como incompatibilidad segura.
+- Fallos de envío no producen falsos estados `submitted`.
+- Respuestas sin referencia de job del proveedor quedan bloqueadas.
+- Añadidas pruebas de regresión.
+- El adapter real de OnlineGPU queda como gate de integración pendiente hasta disponer de un contrato/API verificable; no se implementa una API inventada.
