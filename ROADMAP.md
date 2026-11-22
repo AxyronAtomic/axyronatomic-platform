@@ -214,3 +214,11 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Los reintentos administrativos quedan separados de la recuperación automática, evitando loops de ejecución.
 
 **Avance global estimado actual: 62.5%.**
+
+
+### AEE — paridad de dead-letter y attempts (2026-11-22)
+
+- La transición de dead-letter sincroniza el intento consumido por la cola con el registro de orquestación mediante una única actualización CAS.
+- Se añadió cobertura de regresión para impedir divergencia de attempts.
+
+**Avance global estimado actual: 63%.**
