@@ -437,6 +437,27 @@ export class AeeWorkerCollaboration {
     run.catch(() => {});
   }
 
+  renewLease(taskId: string, attemptToken: number, leaseMs = this.defaultLeaseMs): AeeCollaborationTask {
+    const task = this.tasks.get(taskId);
+    if (!task) throw new Error("worker_task_not_found");
+    if (!Number.isSafeInteger(attemptToken) || attemptToken < 1) {
+      throw new Error("invalid_attempt_token");
+    }
+    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1) {
+      throw new Error("invalid_collaboration_lease");
+    }
+    if (task.status !== "running" || task.attemptToken !== attemptToken) {
+      throw new Error("stale_worker_lease");
+    }
+    const now = this.now();
+    if (task.leaseExpiresAt && task.leaseExpiresAt.getTime() <= now.getTime()) {
+      throw new Error("worker_lease_expired");
+    }
+    task.leaseExpiresAt = new Date(now.getTime() + leaseMs);
+    task.updatedAt = now;
+    return snapshotTask(task);
+  }
+
   private resolveTaskWaiters(taskId: string, result: AeeWorkerResultEnvelope): void {
     const waiters = this.taskWaiters.get(taskId) ?? [];
     this.taskWaiters.delete(taskId);
