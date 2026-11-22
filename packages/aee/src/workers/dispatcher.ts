@@ -227,18 +227,25 @@ export class AeeWorkerEventDispatcher {
 
     for (const item of claimed) {
       const { event, lease } = item;
+      let activeOutboxLease = lease;
       const team = this.isTeam(event.team) ? event.team : null;
       const registration = team ? this.handlers.get(this.routeKey(team, event.topic)) : undefined;
       if (!registration) summary.unhandled += 1;
       let receiptLease: import("@axyron/db").AeeWorkerReceiptLease | undefined;
       let receiptLeaseTrusted = false;
+      let leaseRenewalTimer: ReturnType<typeof setInterval> | undefined;
+      let leaseRenewalError: unknown;
+      const stopLeaseRenewal = () => {
+        if (leaseRenewalTimer !== undefined) clearInterval(leaseRenewalTimer);
+        leaseRenewalTimer = undefined;
+      };
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
         if (!registration.workerId) throw new Error("worker_identity_required");
         if (!this.memoryStore) throw new Error("worker_memory_store_unavailable");
         if (!this.receipts) throw new Error("worker_receipt_store_unavailable");
         if (!this.deliveryCoordinator) throw new Error("worker_delivery_coordinator_unavailable");
-        this.assertOutboxLeaseActive(lease, event.id, owner, this.currentTime());
+        this.assertOutboxLeaseActive(activeOutboxLease, event.id, owner, this.currentTime());
         const handlerPayload = cloneWorkerEventPayload(event.payload);
         await this.memoryStore.assertWorker(registration.workerId, team);
         await this.memoryStore.assertWorkerCapability(
@@ -291,6 +298,20 @@ export class AeeWorkerEventDispatcher {
         }
         receiptLeaseTrusted = true;
         this.assertOutboxLeaseActive(lease, event.id, owner, this.currentTime());
+        const renewalIntervalMs = Math.max(1_000, Math.floor((this.options.leaseMs ?? 30_000) / 3));
+        leaseRenewalTimer = setInterval(() => {
+          void (async () => {
+            try {
+              activeOutboxLease = await this.outbox.renewLease(activeOutboxLease, this.currentTime(), this.options.leaseMs ?? 30_000);
+              if (receiptLease) {
+                receiptLease = await this.receipts!.renewLease(receiptLease, this.currentTime(), this.options.leaseMs ?? 30_000);
+              }
+            } catch (error) {
+              leaseRenewalError ??= error;
+              stopLeaseRenewal();
+            }
+          })();
+        }, renewalIntervalMs);
         await registration.handler(handlerPayload, {
           idempotencyKey: event.id,
           eventId: event.id,
@@ -299,16 +320,18 @@ export class AeeWorkerEventDispatcher {
           ...(memory ? { memory } : {}),
           requiredCapability: registration.requiredCapability,
         });
+        stopLeaseRenewal();
+        if (leaseRenewalError) throw leaseRenewalError;
         if (!receiptLease) throw new Error("worker_receipt_lease_missing");
         const completedAt = this.currentTime();
-        this.assertOutboxLeaseActive(lease, event.id, owner, completedAt);
+        this.assertOutboxLeaseActive(activeOutboxLease, event.id, owner, completedAt);
         if (!(receiptLease.expiresAt instanceof Date)
           || !Number.isFinite(receiptLease.expiresAt.getTime())
           || receiptLease.expiresAt.getTime() <= completedAt.getTime()) {
           throw new Error("worker_receipt_lease_expired");
         }
         await this.deliveryCoordinator.completeAndAcknowledge(
-          receiptLease, lease, {}, completedAt,
+          receiptLease, activeOutboxLease, {}, completedAt,
         );
         receiptLease = undefined;
         summary.delivered += 1;
@@ -319,8 +342,9 @@ export class AeeWorkerEventDispatcher {
           // A failed handler releases only its own fenced receipt; the outbox
           // retry remains responsible for scheduling another delivery.
           const retryAt = this.currentTime();
+          stopLeaseRenewal();
           if (receiptLease && receiptLeaseTrusted) await this.receipts!.release(receiptLease, retryAt);
-          await this.outbox.retry(lease, message, retryAt, delay);
+          await this.outbox.retry(activeOutboxLease, message, retryAt, delay);
           summary.retried += 1;
         } catch (retryError) {
           // Preserve the original delivery failure while surfacing lease/state
