@@ -802,6 +802,20 @@ export class AeeOrchestrator {
     const current = await resolve(this.store.getTask(task.id));
     if (!current) return outcome;
 
+    // Cancellation/terminal transitions can race with a worker that is already
+    // inside its handler. The queue lease may still finish, but the orchestration
+    // record is fenced by its version/status and must never be rewritten by the
+    // stale execution outcome.
+    if (TERMINAL_TASK.has(current.status)) {
+      if (current.status === "canceled") {
+        await this.journal(objective.id, task.id, "task.execution_discarded", "warn", actor, {
+          executionOutcome: outcome.kind,
+          reason: "task_terminal_before_execution_ack",
+        }, this.now());
+      }
+      return outcome;
+    }
+
     if (outcome.kind === "completed" || outcome.kind === "already_completed") {
       await resolve(this.store.updateTask(task.id, current.version, {
         status: "completed",
