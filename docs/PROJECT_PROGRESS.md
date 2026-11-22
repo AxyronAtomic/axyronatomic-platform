@@ -158,3 +158,10 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Una respuesta de proveedor sin `providerJobId` es rechazada.
 - Añadidas regresiones para los tres casos.
 - El adapter real de OnlineGPU sigue pendiente de integración porque el repositorio no contiene todavía un contrato/API verificable del proveedor; no se ha inventado ni simulado ese contrato.
+
+
+### Hardening AEE — catálogo de permisos (2026-11-22)
+
+- Las definiciones de los 30 workers ahora se congelan en runtime, incluyendo capacidades y permisos prohibidos.
+- Añadida regresión que intenta mutar el perfil y confirma que falla.
+- Esto impide que una mutación accidental de estado pueda elevar capacidades de un worker durante la ejecución.
