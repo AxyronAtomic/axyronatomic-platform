@@ -8,7 +8,7 @@ Este roadmap cubre la plataforma. El modelo nativo, corpus, tokenizer y entrenam
 
 ## Estado verificado (local)
 
-**Avance global estimado de implementación: 52%** (promedio simple de los 13 dominios cuantificados en `docs/PROJECT_PROGRESS.md`). Este porcentaje es orientativo y no equivale a certificación de producción.
+**Avance global estimado de implementación: 54.5%** (promedio simple de los 13 dominios de plataforma de la tabla; el redondeo es a una decimal). Es una estimación por fase, no una certificación de producción.
 
 - `main` y `master`: **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -26,19 +26,19 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 
 | Dominio | Estado | Siguiente paso verificable |
 |---|---|---|
-| Identidad/arquitectura | En progreso | Consolidar ADRs y contratos con evidencia de CI verde. |
-| AEE 10 motores | En progreso | Cerrar atomicidad end-to-end, journal fuerte y recuperación. |
-| AEE 30 trabajadores | En progreso | Runtime/scheduler durable, aislamiento y aceptación por equipo. |
-| Web/SaaS | En progreso | Hardening UX, errores, accesibilidad y e2e en staging. |
-| Backend/API | En progreso | Revalidar suite completa en CI y contratos OpenAPI/edge. |
-| Persistencia | En progreso | Validar PostgreSQL productivo, concurrencia, backup/restore. |
-| GPU Bridge/infra | En progreso | Validar control plane con proveedor autorizado; sin gasto no autorizado. |
-| Inferencia privada | En progreso | Endpoint/modelo privado real con auth, cuotas, observabilidad. |
-| Seguridad/gobernanza | En progreso | Pruebas adversariales, secrets, rate limits, drills. |
-| Comercial/QvaPay | En progreso | Contrato merchant, firma/webhook, conciliación real autorizada. |
-| IP/cumplimiento | Pendiente | Revisión legal, licencias, NOTICE, derechos terceros. |
-| Operaciones/despliegue | Pendiente | Staging, DNS/TLS, observabilidad, rollback, runbooks probados. |
-| Integración/aceptación | Pendiente | Matriz end-to-end con evidencia por gate. |
+| Identidad/arquitectura | 85% | Consolidar ADRs y contratos con evidencia de CI verde. |
+| AEE 10 motores | 45% | Cerrar atomicidad end-to-end, journal fuerte y recuperación. |
+| AEE 30 trabajadores | 50% | Runtime/scheduler durable, aislamiento y aceptación por equipo. |
+| Web/SaaS | 65% | Hardening UX, errores, accesibilidad y e2e en staging. |
+| Backend/API | 70% | Revalidar suite completa en CI y contratos OpenAPI/edge. |
+| Persistencia | 65% | Validar PostgreSQL productivo, concurrencia, backup/restore. |
+| GPU Bridge/infra | 65% | Validar control plane con proveedor autorizado; sin gasto no autorizado. |
+| Inferencia privada | 44% | Endpoint/modelo privado real con auth, cuotas, observabilidad. |
+| Seguridad/gobernanza | 62% | Pruebas adversariales, secrets, rate limits, drills. |
+| Comercial/QvaPay | 65% | Contrato merchant, firma/webhook, conciliación real autorizada. |
+| IP/cumplimiento | 25% | Revisión legal, licencias, NOTICE, derechos terceros. |
+| Operaciones/despliegue | 38% | Staging, DNS/TLS, observabilidad, rollback, runbooks probados. |
+| Integración/aceptación | 30% | Matriz end-to-end con evidencia por gate. |
 
 ## Prioridades inmediatas
 
@@ -301,3 +301,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Añadida regresión concurrente para validar la transición terminal.
 
 **Avance global estimado actual: 67.5%.**
+
+
+### AEE — revalidación de snapshots del scheduler autónomo (2026-11-22)
+
+- `runAutonomousCycles()` vuelve a leer el estado durable justo antes de ejecutar cada objetivo seleccionado.
+- Objetivos pausados, cancelados o terminales desde la fotografía inicial se omiten sin consumir ciclos.
+- Añadida regresión que pausa un objetivo después de obtener el listado y antes de procesar el candidato.
+
+**Avance global por promedio de fases: 54.5%.**
