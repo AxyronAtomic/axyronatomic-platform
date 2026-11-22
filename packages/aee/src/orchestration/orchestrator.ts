@@ -905,22 +905,9 @@ export class AeeOrchestrator {
   }
 
   private async recoverDeadLetter(task: AeePlanTaskRecord, actor: string, now: Date): Promise<boolean> {
-    const maxAttempts = task.verification.maxRetries + 1;
-    if (task.attempts < maxAttempts) {
-      const requeued = await resolve(this.queue.requeue(task.id, now)) as boolean;
-      if (requeued) {
-        await resolve(this.store.updateTask(task.id, task.version, {
-          status: "pending",
-          error: task.error ?? "dead_letter_recovery",
-          updatedAt: now,
-        }));
-        await this.journal(task.objectiveId, task.id, "task.recovery_scheduled", "warn", actor, {
-          attempts: task.attempts,
-          maxAttempts,
-        }, now);
-        return true;
-      }
-    }
+    // Dead-letter is a terminal queue decision. Automatic supervision must not
+    // reset the durable attempt counter and silently turn it into unlimited
+    // retries. Administrative requeue remains an explicit queue operation.
     return this.markTaskFailed(task, task.error ?? "task_dead_letter", actor, now);
   }
 
