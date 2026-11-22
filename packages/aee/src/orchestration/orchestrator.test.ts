@@ -160,6 +160,40 @@ test("rejects cyclic explicit plans", async () => {
   } finally { f.close(); }
 });
 
+test("supervision does not automatically reset dead-letter retry budget", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({ constraints: ["traceable"] }));
+    const task = snapshot.tasks[0]!;
+    f.queue.enqueue({
+      id: task.id,
+      type: task.type,
+      requiredCapabilities: [...task.requiredCapabilities],
+      risk: task.risk,
+      payload: { ...task.payload },
+      createdAt: new Date("2030-01-01T00:00:00.000Z"),
+      deadlineAt: new Date("2030-01-01T00:01:00.000Z"),
+    }, 1);
+    const worker = "worker-08";
+    f.queue.registerWorker({
+      id: worker, name: "worker", team: "research", specialty: "test",
+      capabilities: [...task.requiredCapabilities], risk: "read_only",
+      prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
+    }, "registered", new Date("2030-01-01T00:00:00.000Z"));
+    f.queue.transitionWorkerStatus(worker, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
+    const assignment = f.queue.claimTask(task.id, worker, new Date("2030-01-01T00:00:00.000Z"), 1) as any;
+    assert.ok(assignment);
+    f.queue.fail(task.id, assignment, "terminal_failure", new Date("2030-01-01T00:00:00.001Z"));
+    assert.equal((f.queue.getTask(task.id) as any).status, "dead_letter");
+    const before = f.queue.getTask(task.id) as any;
+    const summary = await f.orchestrator.supervise({ actorId: "admin-1" });
+    assert.equal(summary.deadLetteredTasks >= 1, true);
+    const after = f.queue.getTask(task.id) as any;
+    assert.equal(after.status, "dead_letter");
+    assert.equal(after.attempts, before.attempts);
+  } finally { f.close(); }
+});
+
 test("idempotent submit returns the same objective for identical request", async () => {
   const f = fixture();
   try {
