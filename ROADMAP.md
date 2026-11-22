@@ -318,3 +318,12 @@ No hay evidencia nueva de staging/producción, pagos reales, inferencia privada 
 - Regresión de integración añadida para la carrera entre el listado del supervisor y `pause()`.
 
 **Avance global estimado por fases: 54.5%.**
+
+
+## Hardening AEE (2026-11-22, atomicidad del store en memoria)
+
+- `InMemoryAeeOrchestrationStore.createObjectiveBundle()` ahora valida todos los IDs, relaciones objetivo-tarea y prepara copias antes de mutar cualquier colección.
+- Una tarea con `objectiveId` incorrecto o un ID duplicado ya no deja un objetivo/parte del bundle insertado; el comportamiento coincide con el contrato all-or-nothing de los stores SQLite/PostgreSQL.
+- Añadida regresión para mismatch de objetivo y duplicados, verificando que objetivo, tareas e idempotencia permanecen intactos tras el rechazo.
+- El cambio es una corrección de consistencia del adaptador de memoria; no modifica porcentajes de fase sin una nueva evidencia de aceptación integral.
+- Tests añadidos; ejecución de esta revisión pendiente.
