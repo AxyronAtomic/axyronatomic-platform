@@ -612,3 +612,15 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite en este entorno.
 
 **Avance estimado por fases:** GPU Bridge 94% · Persistence 73% · Integration/acceptance 66% · Global 70.0%.
+
+### Atomic inference claim fencing at settlement/release — 2026-11-23
+
+- Se detectó que comprobar `worker_session_id + worker_claim_token` antes de llamar al ledger no era suficiente: recovery/reclaim podía ocurrir entre la lectura del job y el settlement/release.
+- SQLite y PostgreSQL ahora vuelven a validar la pareja de fencing dentro de la misma transacción que liquida o libera los créditos.
+- El ledger SQLite usa su transacción inmediata; PostgreSQL bloquea la fila del job y compara la identidad de la ejecución antes de cualquier asiento de ledger.
+- Los caminos de complete y fail/cancel del inference worker pasan el claim esperado al ledger.
+- Las transiciones de retry ahora incluyen también `worker_claim_token` en el CAS; si pierden la carrera, fallan con `worker_claim_fence_mismatch` y no continúan hacia un release de la ejecución nueva.
+- La recuperación SQLite también condiciona el requeue al claim token capturado, igual que PostgreSQL.
+- Esto protege settlement y release exactamente contra la ventana snapshot → recovery → reclaim; no se declara todavía la matriz end-to-end ejecutada ni pruebas reales PostgreSQL/SQLite en esta sesión.
+
+**Avance estimado por fases:** GPU Bridge 95% · Persistence 75% · Integration/acceptance 68% · Global 70.5%.
