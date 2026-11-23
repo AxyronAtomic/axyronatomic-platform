@@ -4,6 +4,7 @@ import {
   claimInferenceJobPg,
   completeInferenceJobPg,
   failInferenceJobPg,
+  recoverStaleInferenceJobsPg,
 } from "./persistence/inference-workers.ts";
 
 test("claimInferenceJobPg persists and returns the durable claim token", async () => {
