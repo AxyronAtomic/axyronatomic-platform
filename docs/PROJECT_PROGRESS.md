@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 54.5%.** Es el promedio simple de los 13 dominios cuantificados abajo (709/13 = 54.5%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 55.8%.** Es el promedio simple de los 13 dominios cuantificados abajo (726/13 = 55.8%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -28,15 +28,15 @@
 | AEE 10 motores | 45% | Componentes/contratos/persistencia parcial | Atomicidad end-to-end y journal fuerte pendientes |
 | AEE 30 workers | 50% | Diseño y componentes base | Runtime completo/scheduler durable no demostrado |
 | Web/SaaS | 65% | `apps/web`, rutas/auth/chat/billing UI | Hardening, e2e staging pendientes |
-| Backend/API | 70% | `apps/api`, rutas, tests locales PASS | Revalidación CI/contratos externos pendiente |
+| Backend/API | 72% | `apps/api`, rutas, tests locales PASS | Revalidación CI/contratos externos pendiente |
 | Persistencia | 65% | `packages/db`, SQLite/PG, migraciones | Concurrencia/restore/productivo pendientes |
 | GPU Bridge/orquestación | 65% | `packages/gpu-bridge`, `gpu-orchestrator` | Sin validación proveedor real/GPU.ai provisionado |
 | Inferencia privada | 44% | Rutas/jobs y contratos existentes | Sin endpoint/modelo privado real validado |
-| Seguridad/gobernanza | 62% | Auth, auditoría, security workflow, Gitleaks | Adversarial/restore/drills pendientes |
+| Seguridad/gobernanza | 65% | Auth, auditoría, security workflow, Gitleaks | Adversarial/restore/drills pendientes |
 | Comercial/pagos | 65% | `packages/payments`, rutas billing/webhooks | Contrato QvaPay y pruebas reales pendientes |
 | IP/cumplimiento | 25% | Docs legales preliminares | Revisión legal y evidencias completas pendientes |
-| Operaciones/despliegue | 38% | Runbooks, CI, scripts | Staging/prod/observabilidad/rollback no certificados |
-| Integración/aceptación | 30% | Componentes existen | Matriz end-to-end no demostrada |
+| Operaciones/despliegue | 45% | Runbooks, CI, scripts | Staging/prod/observabilidad/rollback no certificados |
+| Integración/aceptación | 35% | Componentes existen | Matriz end-to-end no demostrada |
 
 ## Cambios de esta sesión (2026-11-21)
 
@@ -94,7 +94,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global:** **54.7%** estimado por promedio simple de los 13 dominios cuantificados. Es una estimación de implementación, no una certificación de producción.
+- **Porcentaje global anterior:** 54.7%; el nuevo control plane mueve la estimación a 55.8%. Es una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
