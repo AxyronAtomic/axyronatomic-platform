@@ -36,6 +36,14 @@ function fixture() {
   };
 }
 
+test("SQLite lease mutations reject malformed task identifiers without changing tasks", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.queue.complete(null as never, {} as never, {}, now), /stale_or_invalid_worker_lease/);
+    assert.equal(f.queue.listTasks().length, 0);
+  } finally { f.close(); }
+});
+
 test("SQLite setWorkerStatus rejects malformed requests without querying or changing state", () => {
   const f = fixture();
   try {
