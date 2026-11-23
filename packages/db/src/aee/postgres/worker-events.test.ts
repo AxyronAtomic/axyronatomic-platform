@@ -23,6 +23,32 @@ function task(id: string): AeeWorkerTask {
     deadlineAt: new Date(now.getTime() + 60_000) };
 }
 
+test("worker completion input validation rejects malformed assignment and event before database access", async () => {
+  let connected = false;
+  const coordinator = createPostgresAeeWorkerEventCoordinator({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const base = {
+    taskId: "task-1",
+    assignment: {
+      taskId: "task-1", workerId: "worker-1", fencingToken: 1,
+      leaseExpiresAt: new Date(now.getTime() + 30_000),
+    },
+    result: { ok: true },
+    event: { id: "event-1", team: "security", topic: "worker.task.completed", payload: { ok: true } },
+    now,
+  };
+  for (const input of [
+    { ...base, taskId: null as never },
+    { ...base, assignment: { ...base.assignment, workerId: null as never } },
+    { ...base, assignment: { ...base.assignment, leaseExpiresAt: "invalid" as never } },
+    { ...base, event: { ...base.event, topic: null as never } },
+  ]) {
+    await assert.rejects(coordinator.completeAndPublish(input), /invalid_worker_completion_event/);
+  }
+  assert.equal(connected, false);
+});
+
 test("worker completion serialization rejects executable properties before database access", async () => {
   let connected = false;
   const coordinator = createPostgresAeeWorkerEventCoordinator({
