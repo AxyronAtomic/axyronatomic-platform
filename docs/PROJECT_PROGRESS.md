@@ -85,6 +85,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - SQLite y PostgreSQL: recovery reencola jobs stale con compare-and-swap sin incrementar el contador de intentos; los intentos solo cuentan cuando un worker reclama realmente el job. Al llegar al límite de claims, recovery termina y libera la reserva.
 - Inference agent: el resultado generado ya no puede atribuirse a una referencia, revisión o SHA distinto del modelo cuya identidad confirmó `/ready`; si el runtime omite metadatos de generación, el agente informa la identidad verificada de `/ready`. Se añadieron pruebas unitarias para coincidencia, metadatos omitidos y tres clases de discrepancia.
 - Inference agent: temperatura no finita vuelve al default y valores finitos se limitan al rango admitido `0..2` antes de llamar al runtime.
+- Retry accounting: detectado y corregido el doble conteo de intentos en recovery stale. `worker_attempts` aumenta al reclamar un job, no al reencolarlo; el recovery solo libera la reserva cuando ya se alcanzó el máximo de claims.
 - Worker antiguo intenta completar después de que otro worker haya reclamado el job.
 - Worker antiguo intenta cancelar después del reclaim.
 - PostgreSQL settlement y release: el claim esperado se valida después de bloquear la fila del job y antes de consultar/escribir el ledger.
