@@ -3,6 +3,7 @@ import { checkObjectStorageReadiness } from "./lib/object-storage.ts";
 import { app } from "./app.ts";
 import { initState, closeState } from "./lib/state.ts";
 import { createApiAeeWorkerMaintenanceRunner, syncApiAeeWorkerCatalog } from "./lib/aee-worker-maintenance.ts";
+import { createInferenceWorkerRecoveryRunner } from "./lib/inference-worker-recovery.ts";
 import {
   assertProductionEmailConfiguration,
   assertProductionObjectStorageConfiguration,
@@ -36,8 +37,12 @@ async function main() {
   const workerMaintenance = runtime.mode === "postgres" && runtime.pg
     ? createApiAeeWorkerMaintenanceRunner(runtime.pg)
     : null;
+  const inferenceWorkerRecovery = runtime.mode === "postgres" && runtime.pg
+    ? createInferenceWorkerRecoveryRunner(runtime.pg)
+    : null;
   const server = serve({ fetch: app.fetch, port });
   workerMaintenance?.start();
+  inferenceWorkerRecovery?.start();
   console.log(`AXYRON ATOMIC API listening on http://localhost:${port}`);
 
   let shuttingDown = false;
@@ -48,6 +53,7 @@ async function main() {
     void (async () => {
       // Stop scheduling first and let the active pass settle before closing
       // the PostgreSQL pool it uses.
+      await inferenceWorkerRecovery?.stopAndWait();
       await workerMaintenance?.stopAndWait();
       await new Promise<void>((resolve, reject) => {
         server.close((error?: Error) => error ? reject(error) : resolve());
