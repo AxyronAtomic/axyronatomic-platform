@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict src/index.ts src/model-identity.ts"
   },
   "dependencies": {
-    "@axyron/gpu-bridge": "workspace:*",
+    "@axyron/gpu-bridge": "0.1.0",
     "tsx": "^4.19.3"
   },
   "devDependencies": {
