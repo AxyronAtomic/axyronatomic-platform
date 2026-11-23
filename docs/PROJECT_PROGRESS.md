@@ -197,3 +197,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La actualización SQL solo incrementa valores inferiores al límite; se valida que exactamente una fila haya sido actualizada y que el token devuelto siga siendo un entero seguro positivo.
 - Ante agotamiento o secuencia ausente, la transacción hace rollback antes de asignar el evento/recibo. Se añadieron regresiones con clientes PostgreSQL simulados para verificar que no se persista un claim sin token seguro.
 - Pruebas añadidas, no ejecutadas. PostgreSQL real, typecheck y suite siguen pendientes.
+
+
+### Límites consistentes en publicación de eventos AEE — 2026-11-23
+
+- El coordinador PostgreSQL que completa tareas e inserta eventos en outbox ahora aplica los mismos máximos de longitud para ID, equipo y tópico que el publicador directo.
+- `maxAttempts` queda limitado a 1–1000, igual que `createPostgresAeeOutbox.publish()`. Se evita que rutas internas acepten valores que la API pública rechaza o que la base de datos termine rechazando tardíamente.
+- Se añadieron casos de regresión para cada límite. Las pruebas están escritas, no ejecutadas.
