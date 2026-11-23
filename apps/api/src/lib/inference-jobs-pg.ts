@@ -216,7 +216,7 @@ export async function recoverInferenceJobsPg(
   const cutoff = new Date(Date.now() - minutes * 60_000);
   const rows = await pool.query<{ id: string; user_id: string; provider_job_id: string | null; error: string | null }>(
     `SELECT id,user_id,provider_job_id,error FROM gpu_jobs
-      WHERE status IN ('reserved','queued','running') AND updated_at < $1
+      WHERE status IN ('reserved','queued','running') AND worker_session_id IS NULL AND updated_at < $1
       ORDER BY updated_at ASC LIMIT $2`,
     [cutoff, limit],
   );
