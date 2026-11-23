@@ -189,3 +189,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Añadidas regresiones para entrada nula, payload array y timestamp textual; verifican que no se abra conexión.
 - Revisión de flujo: `completeAndAcknowledge()` conserva el orden de bloqueo outbox → receipt, coincidente con el camino de claim; recovery continúa siendo idempotente por etapas, no una transacción distribuida.
 - Pruebas añadidas pero no ejecutadas.
+
+
+### Protección de secuencias fencing AEE PostgreSQL — 2026-11-23
+
+- Outbox y recibos de workers ahora detienen el claim si la secuencia global falta o alcanza el límite de enteros seguros de JavaScript (`Number.MAX_SAFE_INTEGER`).
+- La actualización SQL solo incrementa valores inferiores al límite; se valida que exactamente una fila haya sido actualizada y que el token devuelto siga siendo un entero seguro positivo.
+- Ante agotamiento o secuencia ausente, la transacción hace rollback antes de asignar el evento/recibo. Se añadieron regresiones con clientes PostgreSQL simulados para verificar que no se persista un claim sin token seguro.
+- Pruebas añadidas, no ejecutadas. PostgreSQL real, typecheck y suite siguen pendientes.
