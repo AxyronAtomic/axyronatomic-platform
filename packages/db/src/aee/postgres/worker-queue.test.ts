@@ -33,6 +33,15 @@ async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof 
   } finally { await pool.end(); }
 }
 
+test("PostgreSQL setWorkerStatus rejects malformed requests before querying", async () => {
+  let queries = 0;
+  const pool = { async query() { queries += 1; return { rows: [], rowCount: 0 }; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.setWorkerStatus(null as never, "enabled"), /invalid_worker_status_request/);
+  await assert.rejects(queue.setWorkerStatus(worker.id, "unknown" as never), /invalid_worker_status_request/);
+  assert.equal(queries, 0);
+});
+
 test("PostgreSQL worker transition rejects malformed identifiers and states before querying", async () => {
   let queries = 0;
   const client = { async query() { queries += 1; return { rows: [], rowCount: 0 }; } };
