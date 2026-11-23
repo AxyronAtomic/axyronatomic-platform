@@ -217,7 +217,7 @@ test("PostgreSQL stale recovery locks worker then job and rechecks heartbeat bef
       txSql.push(text);
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
       if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
-        return { rowCount: 1, rows: [{ id: "worker-old", status: "active", last_heartbeat_at: new Date(Date.now() - 10 * 60_000) }] };
+        return { rowCount: 1, rows: [{ id: "worker-old", status: "active", last_heartbeat_at: new Date(Date.now() - 10 * 60_000), is_stale: true }] };
       }
       if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "job-stale", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1 }] };
@@ -249,7 +249,7 @@ test("PostgreSQL stale recovery skips a heartbeat refreshed before its locked re
     async query(text: string) {
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
       if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
-        return { rowCount: 1, rows: [{ id: "worker-fresh", status: "active", last_heartbeat_at: new Date() }] };
+        return { rowCount: 1, rows: [{ id: "worker-fresh", status: "active", last_heartbeat_at: new Date(), is_stale: false }] };
       }
       if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "job-fresh", status: "running", worker_session_id: "worker-fresh", worker_claim_token: "claim-fresh", worker_attempts: 1 }] };
