@@ -80,6 +80,8 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 ### Cobertura de regresión añadida al código
 
 - Query de claim PostgreSQL: orden de `LIMIT` y `FOR UPDATE SKIP LOCKED`.
+- SQLite real en test fixture: claim persiste un token durable, el segundo poll no duplica el claim, y workers revocados/expirados no pueden reclamar.
+- SQLite: un worker con claim antiguo no puede completar ni cancelar después de que el job recibe un claim nuevo.
 - Worker antiguo intenta completar después de que otro worker haya reclamado el job.
 - Worker antiguo intenta cancelar después del reclaim.
 - PostgreSQL settlement y release: el claim esperado se valida después de bloquear la fila del job y antes de consultar/escribir el ledger.
@@ -88,7 +90,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Estado de ejecución
 
-- **Tests añadidos/modificados:** sí.
+- **Tests añadidos/modificados:** sí; ahora incluye fixture SQLite real para claim, rechazo de credenciales revocadas/expiradas y fencing de worker obsoleto.
 - **Tests ejecutados en esta sesión:** no; el conector de GitHub permite modificar y consultar el repositorio, pero no ejecutar su runtime de pruebas.
 - **PostgreSQL real / SQLite real en esta sesión:** no verificados.
 - **Build/typecheck/CI del nuevo HEAD:** pendientes.
