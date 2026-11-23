@@ -242,8 +242,11 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
       try {
         await client.query("BEGIN");
         const workerResult = await client.query(
-          "SELECT id,status,last_heartbeat_at FROM worker_sessions WHERE id=$1 FOR UPDATE",
-          [candidate.worker_session_id],
+          `SELECT id,status,last_heartbeat_at,
+                  (status <> 'active' OR last_heartbeat_at IS NULL
+                    OR last_heartbeat_at < NOW() - ($2::int * INTERVAL '1 minute')) AS is_stale
+             FROM worker_sessions WHERE id=$1 FOR UPDATE`,
+          [candidate.worker_session_id, minutes],
         );
         const worker = workerResult.rows[0];
         const jobResult = await client.query(
@@ -257,9 +260,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
           || job.worker_claim_token !== candidate.worker_claim_token) {
           outcome = "skipped";
         } else {
-          const stale = !worker || worker.status !== "active"
-            || !worker.last_heartbeat_at
-            || new Date(worker.last_heartbeat_at).getTime() < Date.now() - minutes * 60_000;
+          const stale = !worker || worker.is_stale === true;
           if (!stale) {
             outcome = "skipped";
           } else if (Number(job.worker_attempts ?? 0) >= 3) {
