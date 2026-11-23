@@ -10,5 +10,9 @@
   "dependencies": {
     "@axyron/gpu-bridge": "workspace:*",
     "tsx": "^4.19.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.0",
+    "typescript": "^5.6.3"
   }
 }
