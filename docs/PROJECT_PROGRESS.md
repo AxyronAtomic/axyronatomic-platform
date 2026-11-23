@@ -94,3 +94,10 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 ### Siguiente criterio de salida
 
 Ejecutar `packages/gpu-bridge/src/inference-workers.test.ts`, `packages/db/src/postgres-ledger.test.ts` y `packages/db/src/ledger-contract.test.ts`; después ejecutar el typecheck, suite completa y build. Para integración PostgreSQL, configurar `TEST_DATABASE_URL` apuntando a una base aislada y desechable.
+
+
+### Actualización técnica — carrera de recovery y liquidación (2026-11-23)
+
+- Añadida una regresión para el caso en que el recovery lee un job stale, pero la finalización gana antes de que el recovery ejecute su actualización condicional. Si el UPDATE condicional con worker_session_id y worker_claim_token afecta cero filas, el recovery debe contabilizar el job como omitido y no como reencolado.
+- Ampliado el contrato compartido SQLite/PostgreSQL con dos rutas terminales concurrentes sobre una misma reserva: settlement frente a release. El contrato comprueba que ambas operaciones observan un resultado terminal válido y que el saldo final corresponde a una sola ruta, sin doble devolución.
+- Estas pruebas quedan añadidas al repositorio, pero no ejecutadas en esta sesión. La carrera PostgreSQL real y la integración con base aislada siguen pendientes de ejecución.
