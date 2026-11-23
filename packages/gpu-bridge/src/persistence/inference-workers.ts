@@ -118,7 +118,7 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
 }
 
 export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
-  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
   if (row.status === "failed" || row.status === "canceled") return { deduped: true };
@@ -223,8 +223,8 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
         const changed = await pool.query(
           `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,worker_attempts=$3,
             last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
-            WHERE id=$1 AND status='running' AND worker_session_id=$2`,
-          [row.id, row.worker_session_id, nextAttempt],
+            WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$4`,
+          [row.id, row.worker_session_id, nextAttempt, row.worker_claim_token],
         );
         if (changed.rowCount === 1) summary.requeued += 1;
         else summary.skipped += 1;
