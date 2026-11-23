@@ -108,8 +108,8 @@ chat.post("/conversations/:id/messages", async (c) => {
   const internalWorkerSessionId = process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim();
   if (internalWorkerSessionId) {
     const workerReady = isPg()
-      ? (await pg().query(`SELECT id FROM worker_sessions WHERE id=$1 AND status='active' AND token_revoked_at IS NULL AND (token_expires_at IS NULL OR token_expires_at > NOW())`, [internalWorkerSessionId])).rowCount === 1
-      : !!state.db.select({ id: workerSessions.id }).from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.status, "active"))).get();
+      ? (await pg().query(`SELECT id FROM worker_sessions WHERE id=$1 AND status='active' AND token_hash IS NOT NULL AND token_revoked_at IS NULL AND (token_expires_at IS NULL OR token_expires_at > NOW())`, [internalWorkerSessionId])).rowCount === 1
+      : !!state.db.select({ id: workerSessions.id }).from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.status, "active"), eq(workerSessions.tokenRevokedAt, null as any))).get();
     if (!workerReady) {
       await L.releaseInference(userId, jobId, estimated, "failed", "inference_worker_session_unavailable");
       return c.json({ ok: false, error: "inference_worker_session_unavailable", jobId, inference: "blocked_or_pending", traceId: prepared.traceId, layers: layerMeta }, 503);
