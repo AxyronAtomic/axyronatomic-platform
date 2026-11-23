@@ -131,3 +131,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Detectado y corregido un orden SQL inválido en dos selectores concurrentes: outbox (aee_worker_outbox) y cola durable (aee_worker_tasks).
 - La cláusula quedó como ORDER BY ... LIMIT ... FOR UPDATE SKIP LOCKED, respetando la gramática PostgreSQL. Antes estaba como ORDER BY ... FOR UPDATE SKIP LOCKED LIMIT, lo que impedía ejecutar esos claims en PostgreSQL real.
 - La validación de integración de ambas rutas sigue pendiente de ejecutar contra una base PostgreSQL aislada; no se declara PASS por la corrección estática.
+
+
+### Validación de entrada del claim AEE — 2026-11-23
+
+- El claim PostgreSQL de la cola AEE ahora rechaza worker IDs vacíos o no-string antes de abrir una conexión o iniciar una transacción.
+- Se añadió una regresión que confirma que valores inválidos no alcanzan la base de datos.
+- Prueba escrita; pendiente de ejecución junto con la suite PostgreSQL aislada.
