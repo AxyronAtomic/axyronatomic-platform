@@ -104,9 +104,9 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
+  if (row.status === "succeeded") return { deduped: true };
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
-  if (row.status === "succeeded") return { deduped: true };
   if (row.status !== "running") throw new Error(`invalid_inference_job_state:${row.status}`);
   assertResultIdentity(row.request_json, result);
   const text = extractText(result);
@@ -121,9 +121,9 @@ export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, 
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
+  if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
-  if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
   const maxAttempts = 3;
   const attempts = Number(row.worker_attempts ?? 0);
@@ -146,7 +146,7 @@ export interface InferenceWorkerRecoverySummary {
   errors: Array<{ jobId: string; error: string }>;
 }
 
-export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTimeoutMinutes?: number; limit?: number } = {}): InferenceWorkerRecoverySummary {
+export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTimeoutMinutes?: number; limit?: number } = {}): InferenceWorkerRecoverySummary {
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
