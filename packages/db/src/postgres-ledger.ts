@@ -384,8 +384,8 @@ export async function settlePostgresInference(
 }
 
 /** Releases the full reservation of a failed/canceled job exactly once. */
-export async function releasePostgresInference(
-  pool: Pool,
+export async function releasePostgresInferenceInTransaction(
+  client: PoolClient,
   userId: string,
   jobId: string,
   reserved: number,
@@ -395,56 +395,68 @@ export async function releasePostgresInference(
 ): Promise<{ released: number; balance: number; deduped: boolean; ignored?: string }> {
   if (status !== "failed" && status !== "canceled") throw new Error("invalid_terminal_status");
   if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
-  return inTransaction(pool, async client => {
-    await lockUser(client, userId);
-    const job = await lockJob(client, jobId, userId);
-    if (expectedWorkerClaim && (job.worker_session_id !== expectedWorkerClaim.workerSessionId || job.worker_claim_token !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
-    await assertJobReservation(client, job, userId, jobId, reserved);
-    const reservedAmount = Number(job.reserved_credits ?? reserved);
-    if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
-    if (job.status === status) {
-      if (reservedAmount > 0) {
-        const priorRelease = await client.query<{
-          user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number;
-          ref_type: string | null; ref_id: string | null;
-        }>(
-          "SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
-          [`release:${jobId}`],
-        );
-        const row = priorRelease.rows[0];
-        if (!row || row.user_id !== userId || row.type !== "release" || row.source !== "system"
-          || Number(row.amount) !== reservedAmount || row.ref_type !== "gpu_job" || row.ref_id !== jobId) {
-          throw new Error("terminal_job_release_ledger_invariant_failed");
-        }
-      }
-      return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
-    }
-    if (job.status === "succeeded") return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: "already_succeeded" };
-    if (TERMINAL_JOB_STATUSES.has(job.status)) return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: `already_${job.status}` };
-    assertJobTransition(job.status, status);
+  await lockUser(client, userId);
+  const job = await lockJob(client, jobId, userId);
+  if (expectedWorkerClaim && (job.worker_session_id !== expectedWorkerClaim.workerSessionId || job.worker_claim_token !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
+  await assertJobReservation(client, job, userId, jobId, reserved);
+  const reservedAmount = Number(job.reserved_credits ?? reserved);
+  if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
+  if (job.status === status) {
     if (reservedAmount > 0) {
-      await addLedgerLocked(client, {
-        userId, type: "release", source: "system", amount: reservedAmount,
-        refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}`,
-      });
+      const priorRelease = await client.query<{
+        user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number;
+        ref_type: string | null; ref_id: string | null;
+      }>(
+        "SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
+        [`release:${jobId}`],
+      );
+      const row = priorRelease.rows[0];
+      if (!row || row.user_id !== userId || row.type !== "release" || row.source !== "system"
+        || Number(row.amount) !== reservedAmount || row.ref_type !== "gpu_job" || row.ref_id !== jobId) {
+        throw new Error("terminal_job_release_ledger_invariant_failed");
+      }
     }
-    const now = new Date();
-    const updated = await client.query(
-      `UPDATE gpu_jobs
-          SET status = $1, error = $2, updated_at = $3, consumed_credits = 0,
-              canceled_at = CASE WHEN $1 = 'canceled' THEN COALESCE(canceled_at, $3) ELSE canceled_at END,
-              settled_at = COALESCE(settled_at, $3)
-        WHERE id = $4 AND user_id = $5 AND status = $6`,
-      [status, error?.slice(0, 500) ?? null, now, jobId, userId, job.status],
-    );
-    if (updated.rowCount !== 1) {
-      const after = await lockJob(client, jobId, userId);
-      if (after.status === status) return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
-      if (after.status === "succeeded") return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: "already_succeeded" };
-      throw new Error("job_state_conflict");
-    }
-    return { released: reservedAmount, balance: await readBalance(client, userId), deduped: false };
-  });
+    return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
+  }
+  if (job.status === "succeeded") return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: "already_succeeded" };
+  if (TERMINAL_JOB_STATUSES.has(job.status)) return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: `already_${job.status}` };
+  assertJobTransition(job.status, status);
+  if (reservedAmount > 0) {
+    await addLedgerLocked(client, {
+      userId, type: "release", source: "system", amount: reservedAmount,
+      refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}`,
+    });
+  }
+  const now = new Date();
+  const updated = await client.query(
+    `UPDATE gpu_jobs
+        SET status = $1, error = $2, updated_at = $3, consumed_credits = 0,
+            canceled_at = CASE WHEN $1 = 'canceled' THEN COALESCE(canceled_at, $3) ELSE canceled_at END,
+            settled_at = COALESCE(settled_at, $3)
+      WHERE id = $4 AND user_id = $5 AND status = $6`,
+    [status, error?.slice(0, 500) ?? null, now, jobId, userId, job.status],
+  );
+  if (updated.rowCount !== 1) {
+    const after = await lockJob(client, jobId, userId);
+    if (after.status === status) return { released: reservedAmount, balance: await readBalance(client, userId), deduped: true };
+    if (after.status === "succeeded") return { released: 0, balance: await readBalance(client, userId), deduped: true, ignored: "already_succeeded" };
+    throw new Error("job_state_conflict");
+  }
+  return { released: reservedAmount, balance: await readBalance(client, userId), deduped: false };
+}
+
+export async function releasePostgresInference(
+  pool: Pool,
+  userId: string,
+  jobId: string,
+  reserved: number,
+  status: "failed" | "canceled",
+  error?: string,
+  expectedWorkerClaim?: { workerSessionId: string; claimToken: string },
+): Promise<{ released: number; balance: number; deduped: boolean; ignored?: string }> {
+  return inTransaction(pool, client =>
+    releasePostgresInferenceInTransaction(client, userId, jobId, reserved, status, error, expectedWorkerClaim)
+  );
 }
 
 export interface PgStaleReservation {
