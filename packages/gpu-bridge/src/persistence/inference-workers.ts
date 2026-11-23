@@ -56,7 +56,7 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
   });
 }
 
-export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false) {
+export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
   if (job.status === "failed" || job.status === "canceled") return { deduped: true };
@@ -64,7 +64,7 @@ export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string,
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
   const maxAttempts = 3;
-  if (!canceled && (job.workerAttempts ?? 0) < maxAttempts) {
+  if (!canceled && !forceTerminal && (job.workerAttempts ?? 0) < maxAttempts) {
     const changed = db.update(gpuJobs).set({
       status: "queued",
       workerSessionId: null,
@@ -117,7 +117,7 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   });
 }
 
-export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false) {
+export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
@@ -127,7 +127,7 @@ export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, 
   if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
   const maxAttempts = 3;
   const attempts = Number(row.worker_attempts ?? 0);
-  if (!canceled && attempts < maxAttempts) {
+  if (!canceled && !forceTerminal && attempts < maxAttempts) {
     const changed = await pool.query(
       `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
         error=$3,last_provider_status='worker_retry_queued',updated_at=NOW()
@@ -169,6 +169,8 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
           row.id,
           row.workerClaimToken ?? "",
           "inference_worker_heartbeat_expired_max_retries",
+          false,
+          true,
         );
         if ((outcome as any)?.deduped) summary.skipped += 1;
       } else {
