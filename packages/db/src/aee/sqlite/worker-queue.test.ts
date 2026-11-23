@@ -46,6 +46,16 @@ test("SQLite worker transition rejects malformed identifiers and states without 
   } finally { f.close(); }
 });
 
+test("SQLite enqueue rejects malformed task identifiers without inserting rows", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.queue.enqueue(null as never), /invalid_task/);
+    assert.throws(() => f.queue.enqueue({ ...task("x"), id: null } as never), /invalid_task/);
+    assert.throws(() => f.queue.enqueue({ ...task("x"), type: 7 } as never), /invalid_task/);
+    assert.equal(f.queue.listTasks().length, 0);
+  } finally { f.close(); }
+});
+
 test("durable queue persists tasks and worker state across database reopen", () => {
   const f = fixture();
   try {
