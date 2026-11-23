@@ -71,7 +71,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Corrección de SQL detectada
 
-- Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR UPDATE SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL.
+- Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR UPDATE OF g SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL. El lock queda limitado a la fila del job, no a la sesión del worker.
 - El test de regresión verifica el orden de la cláusula; es una prueba de contrato SQL y no sustituye una ejecución real contra PostgreSQL.
 
 ### Cobertura de regresión añadida al código
