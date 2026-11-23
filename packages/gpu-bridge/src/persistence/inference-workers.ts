@@ -177,8 +177,8 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
       const stale = !worker || worker.status !== "active" || !heartbeatAt || heartbeatAt < cutoff.getTime();
       if (!stale) { summary.skipped += 1; continue; }
       const maxAttempts = 3;
-      const nextAttempt = (row.workerAttempts ?? 0) + 1;
-      if (nextAttempt >= maxAttempts) {
+      const attempts = row.workerAttempts ?? 0;
+      if (attempts >= maxAttempts) {
         const outcome = await failInferenceJobSqlite(
           db,
           row.workerSessionId!,
@@ -192,7 +192,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
       } else {
         const changed = db.update(gpuJobs).set({
           status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
-          workerAttempts: nextAttempt, lastProviderStatus: "worker_stale_requeued",
+          lastProviderStatus: "worker_stale_requeued",
           error: "inference_worker_heartbeat_expired", updatedAt: new Date(),
         }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId), eq(gpuJobs.workerClaimToken, row.workerClaimToken))).run();
         const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
@@ -223,8 +223,8 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
       const stale = row.worker_status !== "active" || !heartbeat || heartbeat < Date.now() - minutes * 60_000;
       if (!stale) { summary.skipped += 1; continue; }
       const maxAttempts = 3;
-      const nextAttempt = Number(row.worker_attempts ?? 0) + 1;
-      if (nextAttempt >= maxAttempts) {
+      const attempts = Number(row.worker_attempts ?? 0);
+      if (attempts >= maxAttempts) {
         const outcome = await failInferenceJobPg(
           pool,
           row.worker_session_id,
@@ -237,10 +237,10 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
         if ((outcome as any)?.deduped) summary.skipped += 1;
       } else {
         const changed = await pool.query(
-          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,worker_attempts=$3,
+          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
             last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
-            WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$4`,
-          [row.id, row.worker_session_id, nextAttempt, row.worker_claim_token],
+            WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$3`,
+          [row.id, row.worker_session_id, row.worker_claim_token],
         );
         if (changed.rowCount === 1) summary.requeued += 1;
         else summary.skipped += 1;
