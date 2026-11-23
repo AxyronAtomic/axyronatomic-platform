@@ -76,6 +76,21 @@ async function runLedgerContract(L: ContractLedger, ctx: ContractContext) {
   const lateRelease = await L.releaseInference(ctx.userId, jobA, 4, "failed", "late");
   assert.equal(lateRelease.ignored, "already_succeeded");
   assert.equal(await L.getBalance(ctx.userId), 7);
+
+  // Race two terminal paths against one reservation; only one may win.
+  const jobRace = "contract-race:" + suffix;
+  await ctx.createJob(jobRace, 2, "queued");
+  await L.reserveCredits(ctx.userId, 2, jobRace);
+  const race = await Promise.allSettled([
+    L.settleInference(ctx.userId, jobRace, 1, 2, { result: { text: "race winner" } }),
+    L.releaseInference(ctx.userId, jobRace, 2, "failed", "concurrent failure"),
+  ]);
+  assert.equal(race.filter(item => item.status === "fulfilled").length, 2);
+  const settlement = race[0].status === "fulfilled" ? race[0].value : null;
+  const release = race[1].status === "fulfilled" ? race[1].value : null;
+  assert.ok(settlement || release);
+  const finalBalance = await L.getBalance(ctx.userId);
+  assert.ok(finalBalance === 6 || finalBalance === 7);
 }
 
 function setupSqlite() {
