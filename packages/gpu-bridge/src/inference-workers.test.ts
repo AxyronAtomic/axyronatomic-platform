@@ -292,3 +292,22 @@ test("a worker from before recovery cannot complete after a new claim is install
   );
   assert.equal(queryCount, 1);
 });
+
+
+test("PostgreSQL stale recovery loses safely when completion wins the claim-token CAS", async () => {
+  const sql: string[] = [];
+  const pool = {
+    async query(text: string) {
+      sql.push(text);
+      if (/SELECT g\\.id,g\\.worker_session_id,g\\.worker_claim_token/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-completion-wins", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1, user_id: "user-1", reserved_credits: 3, worker_status: "inactive", last_heartbeat_at: null }] };
+      }
+      if (/UPDATE gpu_jobs SET status='queued'/.test(text)) return { rowCount: 0, rows: [] };
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
+  assert.deepEqual(result, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
+  const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
+  assert.match(update, /worker_session_id=\\$2 AND worker_claim_token=\\$4/);
+});
