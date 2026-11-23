@@ -319,8 +319,10 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           });
           if (!decision.allowed) continue;
           const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
-            SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token`).get() as Row;
+            SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token`).get() as Row | undefined;
+          if (!sequence) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
           const fencingToken = Number(sequence.fencing_token);
+          if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
           const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
             worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
             WHERE id=? AND status='queued'`).run(
@@ -373,8 +375,10 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         });
         if (!decision.allowed) return null;
         const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
-          SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token`).get() as Row;
-        const fencingToken = Number(sequence.fencing_token);
+            SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token`).get() as Row | undefined;
+          if (!sequence) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
+          const fencingToken = Number(sequence.fencing_token);
+          if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
           worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
           WHERE id=? AND status='queued'`).run(
