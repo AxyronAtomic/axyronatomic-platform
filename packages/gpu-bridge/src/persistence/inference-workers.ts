@@ -307,7 +307,6 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
 
       if (outcome === "requeued") summary.requeued += 1;
       else if (outcome === "skipped") summary.skipped += 1;
-      else if (outcome === "terminal") summary.skipped += 0;
     } catch (error) {
       summary.errors.push({ jobId: candidate.id, error: error instanceof Error ? error.message : String(error) });
     }
