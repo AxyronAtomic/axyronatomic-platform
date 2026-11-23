@@ -33,6 +33,21 @@ async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof 
   } finally { await pool.end(); }
 }
 
+test("PostgreSQL worker transition rejects malformed identifiers and states before querying", async () => {
+  let queries = 0;
+  const client = { async query() { queries += 1; return { rows: [], rowCount: 0 }; } };
+  await assert.rejects(transitionPostgresAeeWorkerStatusInTransaction(client as never, {
+    workerId: null as never, expected: "registered", next: "enabled", now,
+  }), /invalid_worker_status_transition/);
+  await assert.rejects(transitionPostgresAeeWorkerStatusInTransaction(client as never, {
+    workerId: worker.id, expected: "unknown" as never, next: "enabled", now,
+  }), /invalid_worker_status_transition/);
+  await assert.rejects(transitionPostgresAeeWorkerStatusInTransaction(client as never, {
+    workerId: worker.id, expected: "registered", next: "unknown" as never, now,
+  }), /invalid_worker_status_transition/);
+  assert.equal(queries, 0);
+});
+
 test("caller-owned worker transition does not control transaction boundaries", async () => {
   const statements: string[] = [];
   const client = {
