@@ -105,6 +105,30 @@ test("worker receipt complete and release reject malformed leases before databas
   assert.equal(connected, false);
 });
 
+test("worker receipt claim fails closed when its fencing sequence is exhausted or missing", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      if (sql.startsWith("SELECT o.team")) return { rows: [{
+        event_team: "security", event_topic: "task.completed",
+        payload_json: { taskId: "task-1" }, worker_team: "security", worker_status: "enabled",
+      }], rowCount: 1 };
+      if (sql.startsWith("SELECT * FROM aee_worker_event_receipts")) return { rows: [], rowCount: 0 };
+      if (sql.startsWith("UPDATE aee_worker_receipt_sequence")) return { rows: [], rowCount: 0 };
+      return { rows: [], rowCount: 0 };
+    },
+    release() {},
+  };
+  const receipts = createPostgresAeeWorkerReceipts({ async connect() { return client; } } as never);
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: worker.id, team: "security",
+    topic: "task.completed", payload: { taskId: "task-1" }, owner: "consumer-1", now,
+  }), /worker_receipt_fencing_sequence_exhausted_or_missing/);
+  assert.equal(statements.some((sql) => sql.startsWith("INSERT INTO aee_worker_event_receipts")), false);
+  assert.equal(statements.at(-1), "ROLLBACK");
+});
+
 test("worker receipt claim rejects malformed identities and out-of-range leases before database access", async () => {
   let connected = false;
   const receipts = createPostgresAeeWorkerReceipts({
