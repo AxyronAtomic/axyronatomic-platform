@@ -95,6 +95,30 @@ test("SQLite queue rejects invalid worker IDs before querying for claims", () =>
   } finally { f.close(); }
 });
 
+test("SQLite worker claims fail closed when the runtime fencing sequence is exhausted", () => {
+  const f = fixture();
+  try {
+    f.db.prepare("UPDATE aee_worker_runtime_sequence SET fencing_token=? WHERE id='global'")
+      .run(Number.MAX_SAFE_INTEGER);
+    f.queue.enqueue(task("sequence-exhaustion-claim"));
+    f.queue.enqueue(task("sequence-exhaustion-claim-task"));
+    assert.throws(
+      () => f.queue.claim(worker.id, now),
+      /worker_runtime_fencing_sequence_exhausted_or_missing/,
+    );
+    assert.throws(
+      () => f.queue.claimTask("sequence-exhaustion-claim-task", worker.id, now),
+      /worker_runtime_fencing_sequence_exhausted_or_missing/,
+    );
+    assert.equal(f.queue.getTask("sequence-exhaustion-claim")?.status, "queued");
+    assert.equal(f.queue.getTask("sequence-exhaustion-claim-task")?.status, "queued");
+    assert.equal(
+      (f.db.prepare("SELECT fencing_token FROM aee_worker_runtime_sequence WHERE id='global'").get() as { fencing_token: number }).fencing_token,
+      Number.MAX_SAFE_INTEGER,
+    );
+  } finally { f.close(); }
+});
+
 test("claims are atomic, fenced and stale claims cannot complete", () => {
   const f = fixture();
   try {
