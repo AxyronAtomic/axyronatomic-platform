@@ -235,7 +235,11 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         suspended: ["enabled", "retired"],
         retired: [],
       };
-      if (!allowed[expected]?.includes(next)) throw new Error("invalid_worker_status_transition");
+      if (typeof workerId !== "string" || !workerId.trim()
+        || !Object.prototype.hasOwnProperty.call(allowed, expected)
+        || !allowed[expected].includes(next)) {
+        throw new Error("invalid_worker_status_transition");
+      }
       const timestamp = validDate(now, "now");
       transaction(() => {
         const current = sqlite.prepare("SELECT status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
