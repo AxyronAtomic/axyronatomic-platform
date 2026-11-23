@@ -102,6 +102,30 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,created_at) VALUES($1,$2,'user',$3,$4)`, [msgId, convId, parsed.data.content, now]);
   else state.db.insert(messages).values({ id: msgId, conversationId: convId, role: "user", content: parsed.data.content, createdAt: now }).run();
 
+  // When an explicitly configured inference worker session exists, route the paid job
+  // directly to the durable worker queue instead of pretending an external provider
+  // submission occurred. The worker session is the authorization boundary.
+  const internalWorkerSessionId = process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim();
+  if (internalWorkerSessionId) {
+    const workerReady = isPg()
+      ? (await pg().query(`SELECT id FROM worker_sessions WHERE id=$1 AND status='active' AND token_revoked_at IS NULL AND (token_expires_at IS NULL OR token_expires_at > NOW())`, [internalWorkerSessionId])).rowCount === 1
+      : !!state.db.select({ id: workerSessions.id }).from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.status, "active"))).get();
+    if (!workerReady) {
+      await L.releaseInference(userId, jobId, estimated, "failed", "inference_worker_session_unavailable");
+      return c.json({ ok: false, error: "inference_worker_session_unavailable", jobId, inference: "blocked_or_pending", traceId: prepared.traceId, layers: layerMeta }, 503);
+    }
+    if (isPg()) {
+      await pg().query(`UPDATE gpu_jobs SET status='queued', provider='onlinegpu', worker_session_id=$1, queued_at=NOW(), last_provider_status='worker_queued', updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`, [internalWorkerSessionId, jobId, userId]);
+    } else {
+      state.db.update(gpuJobs).set({ status: "queued", provider: "onlinegpu", workerSessionId: internalWorkerSessionId, queuedAt: new Date(), lastProviderStatus: "worker_queued", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    }
+    const assistantId = randomUUID();
+    const content = "Inferencia privada AxyronAtomic-v1.0-APEX-AEE en cola para el worker GPU autorizado. Créditos reservados; liquidación pendiente del resultado real.";
+    if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
+    else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "queued", billing: "reserved_pending_confirmed_result", provider: "onlinegpu", workerSessionId: internalWorkerSessionId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
+  }
+
   let run: Awaited<ReturnType<typeof orchestrator.run>>;
   try {
     run = await orchestrator.run(req, estimated);
