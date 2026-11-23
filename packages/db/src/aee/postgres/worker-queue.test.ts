@@ -92,6 +92,17 @@ test("caller-owned task enqueue preserves the outer transaction boundary and exa
   assert.ok(statements.every((sql) => !/^(BEGIN|COMMIT|ROLLBACK|SAVEPOINT)/i.test(sql)));
 });
 
+test("PostgreSQL queue rejects invalid worker IDs before opening a claim transaction", async () => {
+  let connections = 0;
+  const pool = {
+    async connect() { connections += 1; throw new Error("database_must_not_be_touched"); },
+  };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.claim("" as never, now), /invalid_worker_id/);
+  await assert.rejects(queue.claim(null as never, now), /invalid_worker_id/);
+  assert.equal(connections, 0);
+});
+
 test("PostgreSQL worker queue migration is present and ordered after AEE governance", () => {
   const migrations = loadCorePgMigrations();
   const ids = migrations.map(m => m.id);
