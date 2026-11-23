@@ -85,3 +85,52 @@ test("terminal failed completion is idempotently deduped before fencing checks",
   const result = await failInferenceJobPg(pool, "old-worker", "job-3", "old-token", "late failure");
   assert.deepEqual(result, { deduped: true });
 });
+
+
+test("active PostgreSQL completion enforces the durable claim token", async () => {
+  const pool = {
+    async query(text: string) {
+      assert.match(text, /worker_claim_token/);
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-active",
+          user_id: "user-1",
+          status: "running",
+          worker_session_id: "worker-1",
+          worker_claim_token: "new-token",
+          reserved_credits: 3,
+          request_json: JSON.stringify({ req: { modelRef: "authorized" } }),
+        }],
+      };
+    },
+  };
+  await assert.rejects(
+    completeInferenceJobPg(pool, "worker-1", "job-active", "old-token", { text: "late" }),
+    /worker_claim_fence_mismatch/,
+  );
+});
+
+test("active PostgreSQL failure enforces the durable claim token", async () => {
+  const pool = {
+    async query(text: string) {
+      assert.match(text, /worker_claim_token/);
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-active-fail",
+          user_id: "user-1",
+          status: "running",
+          worker_session_id: "worker-1",
+          worker_claim_token: "new-token",
+          worker_attempts: 1,
+          reserved_credits: 3,
+        }],
+      };
+    },
+  };
+  await assert.rejects(
+    failInferenceJobPg(pool, "worker-1", "job-active-fail", "old-token", "late"),
+    /worker_claim_fence_mismatch/,
+  );
+});
