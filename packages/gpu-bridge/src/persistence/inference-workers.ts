@@ -215,6 +215,8 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
           row.id,
           row.worker_claim_token ?? "",
           "inference_worker_heartbeat_expired_max_retries",
+          false,
+          true,
         );
         if ((outcome as any)?.deduped) summary.skipped += 1;
       } else {
