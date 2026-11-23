@@ -33,6 +33,21 @@ async function withQueue(fn: (pool: import("pg").Pool, queue: ReturnType<typeof 
   } finally { await pool.end(); }
 }
 
+test("PostgreSQL lease mutations reject malformed task identifiers before lease lookup", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      return { rows: [], rowCount: 0 };
+    },
+    release() {},
+  };
+  const pool = { async connect() { return client; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.complete(null as never, {} as never, {}, now), /stale_or_invalid_worker_lease/);
+  assert.deepEqual(statements, ["BEGIN", "ROLLBACK"]);
+});
+
 test("PostgreSQL setWorkerStatus rejects malformed requests before querying", async () => {
   let queries = 0;
   const pool = { async query() { queries += 1; return { rows: [], rowCount: 0 }; } };
