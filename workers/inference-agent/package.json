@@ -2,6 +2,13 @@
   "name": "@axyron/inference-agent",
   "private": true,
   "type": "module",
-  "scripts": { "start": "tsx src/index.ts" },
-  "dependencies": { "@axyron/gpu-bridge": "workspace:*", "tsx": "^4.19.3" }
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "test": "node --test --import tsx src/*.test.ts",
+    "typecheck": "tsc --noEmit --target ES2022 --module NodeNext --moduleResolution NodeNext --strict src/index.ts src/model-identity.ts"
+  },
+  "dependencies": {
+    "@axyron/gpu-bridge": "workspace:*",
+    "tsx": "^4.19.3"
+  }
 }
