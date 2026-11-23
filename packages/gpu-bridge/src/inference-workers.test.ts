@@ -134,3 +134,42 @@ test("active PostgreSQL failure enforces the durable claim token", async () => {
     /worker_claim_fence_mismatch/,
   );
 });
+
+
+test("PostgreSQL failure at retry limit is terminal and does not requeue", async () => {
+  const queries: string[] = [];
+  const pool = {
+    async query(text: string) {
+      queries.push(text);
+      if (queries.length === 1) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: "job-dead-letter",
+            user_id: "user-1",
+            status: "running",
+            worker_session_id: "worker-1",
+            worker_claim_token: "token-3",
+            worker_attempts: 2,
+            reserved_credits: 3,
+          }],
+        };
+      }
+      return { rowCount: 0, rows: [] };
+    },
+  };
+
+  const result = await failInferenceJobPg(
+    pool,
+    "worker-1",
+    "job-dead-letter",
+    "token-3",
+    "heartbeat expired",
+    false,
+    true,
+  );
+
+  assert.ok(result);
+  assert.equal(queries.some(q => /worker_retry_queued/.test(q)), false);
+  assert.equal(queries.some(q => /credit_ledger|release:job-dead-letter|UPDATE gpu_jobs/.test(q)), true);
+});
