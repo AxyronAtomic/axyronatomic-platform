@@ -106,7 +106,7 @@ def health() -> dict[str, Any]:
 def ready() -> dict[str, Any]:
     if not _ready:
         return {"ok": False, "ready": False, "error": _load_error or "model_not_loaded"}
-    return {"ok": True, "ready": True, "model": {"ref": MODEL_REF, "revision": MODEL_REVISION}}
+    return {"ok": True, "ready": True, "model": {"ref": MODEL_REF, "revision": MODEL_REVISION, "sha256": EXPECTED_SHA256 or None}}
 
 @app.post("/load")
 def load() -> dict[str, Any]:
