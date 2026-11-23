@@ -516,11 +516,11 @@ test("PostgreSQL dead-letter requeue resets retry budget but never revives expir
     const expiredId = randomUUID();
     const expiredTask = { ...makeTask(expiredId), deadlineAt: new Date(now.getTime() + 10) };
     await queue.enqueue(expiredTask, 1);
-    const expiredLease = await queue.claim(worker.id, now, 5);
+    const expiredLease = await queue.claim(worker.id, now, 30_000);
     assert.ok(expiredLease);
-    await queue.fail(expiredId, expiredLease, "expired task", new Date(now.getTime() + 11));
+    await queue.reapExpired(new Date(now.getTime() + 10));
     assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
-    assert.equal(await queue.requeue(expiredId, new Date(now.getTime() + 11)), false);
+    assert.equal(await queue.requeue(expiredId, new Date(now.getTime() + 10)), false);
     assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
   });
 });
