@@ -1,4 +1,5 @@
 import test from "node:test";
+import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -129,5 +130,46 @@ test("ledger contract: PostgreSQL adapter matches the shared reservation semanti
     await runLedgerContract(ledgerApi(pool), { userId, createJob });
   } finally {
     await pool.end();
+  }
+});
+
+
+test("SQLite settlement and release reject a recovered worker claim before changing the ledger", async () => {
+  const ctx = setupSqlite();
+  try {
+    const L = ledgerApi(ctx.db);
+    const jobId = `stale-claim:${randomUUID()}`;
+    await L.addLedger({
+      userId: ctx.userId, type: "grant_purchase", source: "purchase",
+      amount: 10, idempotencyKey: `stale-grant:${jobId}`,
+    });
+    await ctx.createJob(jobId, 3, "queued");
+    await L.reserveCredits(ctx.userId, 3, jobId);
+    ctx.db.update(gpuJobs).set({
+      workerSessionId: "worker-new",
+      workerClaimToken: "claim-new",
+    }).where(eq(gpuJobs.id, jobId)).run();
+
+    await assert.rejects(
+      L.settleInference(ctx.userId, jobId, 2, 3, {
+        expectedWorkerClaim: { workerSessionId: "worker-old", claimToken: "claim-old" },
+      }),
+      /worker_claim_fence_mismatch/,
+    );
+    await assert.rejects(
+      L.releaseInference(ctx.userId, jobId, 3, "canceled", "stale cancellation", {
+        workerSessionId: "worker-old", claimToken: "claim-old",
+      }),
+      /worker_claim_fence_mismatch/,
+    );
+
+    assert.equal(await L.getBalance(ctx.userId), 7);
+    const job = ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(job?.status, "queued");
+    assert.equal(job?.workerSessionId, "worker-new");
+    assert.equal(job?.workerClaimToken, "claim-new");
+  } finally {
+    ctx.sqlite.close();
+    try { fs.unlinkSync(ctx.dbPath); } catch {}
   }
 });
