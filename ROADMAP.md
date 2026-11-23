@@ -6,6 +6,8 @@
 
 Este roadmap cubre la plataforma. El modelo nativo, corpus, tokenizer y entrenamiento están en el repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
+- PostgreSQL worker completion input validation hardened: malformed assignment/lease/event metadata is rejected before database access, with regression coverage for controlled failure paths.
+
 ## Estado verificado (local)
 
 **Avance global estimado de implementación: 54.7%** (promedio simple de los 13 dominios de plataforma de la tabla; el redondeo es a una decimal). Es una estimación por fase, no una certificación de producción.
