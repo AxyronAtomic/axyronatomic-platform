@@ -184,3 +184,33 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
   assert.equal(queries.some(q => /worker_retry_queued/.test(q)), false);
   assert.equal(queries.some(q => /UPDATE gpu_jobs/.test(q)), true);
 });
+
+
+test("PostgreSQL stale recovery fences requeue with the captured claim token", async () => {
+  const sql: string[] = [];
+  const pool = {
+    async query(text: string, params?: unknown[]) {
+      sql.push(text);
+      if (/SELECT g\.id,g\.worker_session_id,g\.worker_claim_token/.test(text)) {
+        return {
+          rowCount: 1,
+          rows: [{
+            id: "job-stale",
+            worker_session_id: "worker-old",
+            worker_claim_token: "claim-old",
+            worker_attempts: 1,
+            user_id: "user-1",
+            reserved_credits: 3,
+            worker_status: "inactive",
+            last_heartbeat_at: null,
+          }],
+        };
+      }
+      return { rowCount: 1, rows: [] };
+    },
+  };
+  const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
+  assert.equal(result.requeued, 1);
+  const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
+  assert.match(update, /worker_claim_token=\$4/);
+});
