@@ -16,13 +16,13 @@ function boundedInt(value: string | undefined, fallback: number, min: number, ma
 function envelope(type: string, jobId: string, payload: unknown) { return { protocol: "axyron.gpu-bridge.v1", type, requestId: randomUUID(), nonce: randomUUID(), ts: new Date().toISOString(), workerSessionId, jobId, payload }; }
 async function runtime(path: string, init: RequestInit = {}): Promise<any> { const response = await fetch(`${runtimeUrl.replace(/\\/$/, "")}${path}`, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(30000) }); const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(String(body?.detail ?? `runtime_http_${response.status}`)); return body; }
 function promptFromConfig(config: Record<string, unknown>): string { const candidate = config.prompt ?? config.input ?? config.text; if (typeof candidate !== "string" || candidate.trim().length === 0) throw new Error("inference_prompt_missing"); return candidate; }
-async function processJob(authorized: AuthorizedJob): Promise<void> {
+async function ensureRuntimeReady(expected?: Record<string, unknown>): Promise<any> {\n  const ready = await runtime("/ready");\n  if (!ready?.ready) throw new Error("inference_runtime_not_ready");\n  const model = ready.model ?? {};\n  if (expected?.modelRef && model.ref !== expected.modelRef) throw new Error("runtime_model_ref_mismatch");\n  if (expected?.modelRevision && model.revision !== expected.modelRevision) throw new Error("runtime_model_revision_mismatch");\n  if (expected?.modelSha256 && model.sha256 !== expected.modelSha256) throw new Error("runtime_model_sha256_mismatch");\n  return ready;\n}\n\nasync function processJob(authorized: AuthorizedJob): Promise<void> {
   const job = authorized.job;
   const accepted = await client.reportEnvelope(envelope("job.accept", job.id, { stage: "inference_runtime_starting" }), `accept:${job.id}`);
   if (!accepted.ok) throw new Error(String(accepted.error ?? "job_accept_failed"));
   try {
     const config = job.config ?? {};
-    const prompt = promptFromConfig(config);
+    const prompt = promptFromConfig(config);\n    await ensureRuntimeReady({\n      modelRef: config.modelRef ?? config.model_ref,\n      modelRevision: config.modelRevision ?? config.model_revision,\n      modelSha256: config.modelSha256 ?? config.model_sha256,\n    });
     const maxTokens = boundedInt(String(config.maxTokens ?? config.max_tokens ?? 256), 256, 1, 2048);
     const temperature = Number(config.temperature ?? 0.7);
     await client.reportEnvelope(envelope("job.report", job.id, { stage: "inference_runtime_running", startedAt: new Date().toISOString() }), `report-start:${job.id}`);
