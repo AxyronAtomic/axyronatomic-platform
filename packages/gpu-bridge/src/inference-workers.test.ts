@@ -235,7 +235,7 @@ test("PostgreSQL stale recovery fences requeue with the captured claim token", a
   const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
   assert.equal(result.requeued, 1);
   const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
-  assert.match(update, /worker_claim_token=\$4/);
+  assert.match(update, /worker_claim_token=\$3/);
 });
 
 
@@ -456,7 +456,7 @@ test("SQLite stale worker cannot complete or cancel after a replacement claim", 
 });
 
 
-test("SQLite stale recovery requeues with the captured worker claim and increments attempts", async () => {
+test("SQLite stale recovery requeues with the captured worker claim without consuming an attempt", async () => {
   const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
   try {
     const { eq } = await import("drizzle-orm");
@@ -482,7 +482,7 @@ test("SQLite stale recovery requeues with the captured worker claim and incremen
     assert.equal(recovered?.status, "queued");
     assert.equal(recovered?.workerSessionId, null);
     assert.equal(recovered?.workerClaimToken, null);
-    assert.equal(recovered?.workerAttempts, 2);
+    assert.equal(recovered?.workerAttempts, 1);
   } finally {
     sqlite.close();
     fs.rmSync(dir, { recursive: true, force: true });
