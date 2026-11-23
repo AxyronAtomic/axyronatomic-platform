@@ -23,6 +23,28 @@ function task(id: string): AeeWorkerTask {
     deadlineAt: new Date(now.getTime() + 60_000) };
 }
 
+test("worker completion serialization rejects executable properties before database access", async () => {
+  let connected = false;
+  const coordinator = createPostgresAeeWorkerEventCoordinator({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const assignment = {
+    taskId: "task-1", workerId: "worker-1", fencingToken: 1,
+    leaseExpiresAt: new Date(now.getTime() + 30_000),
+  };
+  let getterInvoked = false;
+  const result = Object.defineProperty({}, "value", {
+    enumerable: true, get() { getterInvoked = true; return "unsafe"; },
+  });
+  await assert.rejects(coordinator.completeAndPublish({
+    taskId: "task-1", assignment, result,
+    event: { id: "event-1", team: "security", topic: "worker.task.completed", payload: { ok: true } },
+    now,
+  }), /invalid_worker_completion_payload/);
+  assert.equal(getterInvoked, false);
+  assert.equal(connected, false);
+});
+
 test("task completion and outbox event commit atomically", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   const pool = await createIsolatedPgPool(url);
   try {
