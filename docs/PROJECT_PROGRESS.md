@@ -212,3 +212,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Ambos motores ahora bloquean el incremento cuando la secuencia alcanza `Number.MAX_SAFE_INTEGER`, verifican que la fila global exista y validan el token devuelto antes de asignarlo a una tarea.
 - Se añadieron pruebas para agotamiento en `claim()` y `claimTask()`. Los claims fallidos revierten y no dejan tareas en estado `leased`.
 - Las pruebas fueron añadidas, pero no ejecutadas en este entorno.
+
+
+### Recuperación manual de tareas AEE desde dead-letter — 2026-11-23
+
+- Se añadieron pruebas de paridad PostgreSQL/SQLite para la operación `requeue()`.
+- La recuperación de una tarea con plazo vigente restablece el estado a `queued` y reinicia el contador de intentos, conforme al comportamiento existente.
+- Una tarea cuyo plazo ya venció permanece en `dead_letter` después de la recuperación automática; `requeue()` no debe resucitarla.
+- Las pruebas de PostgreSQL requieren la base aislada configurada. Ninguna prueba fue ejecutada en esta sesión.
