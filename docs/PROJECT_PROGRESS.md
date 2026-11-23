@@ -151,3 +151,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Las colas PostgreSQL y SQLite rechazan motivos de fallo que no sean cadenas antes de iniciar una transacción o modificar una lease.
 - Se añadieron regresiones: PostgreSQL comprueba que no se abre conexión; SQLite comprueba que la tarea conserva su lease y no registra un error inválido.
 - Las pruebas están escritas y pendientes de ejecución. No se declara validación aprobada.
+
+
+### Validación de transiciones del ciclo de vida AEE — 2026-11-23
+
+- PostgreSQL y SQLite validan el identificador del trabajador y los estados `expected`/`next` antes de consultar o modificar la base de datos.
+- Se añadieron regresiones para identificadores nulos y estados desconocidos; PostgreSQL comprueba cero consultas y SQLite comprueba que el estado persistido no cambia.
+- Pruebas escritas, aún no ejecutadas. Las pruebas de integración PostgreSQL siguen requiriendo una base aislada.
