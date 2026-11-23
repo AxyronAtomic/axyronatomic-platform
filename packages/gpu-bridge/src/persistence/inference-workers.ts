@@ -189,7 +189,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
 
         const maxAttempts = 3;
         if ((job.workerAttempts ?? 0) >= maxAttempts) {
-          releaseInference(tx as unknown as AppDb,
+          releaseInference(db,
             job.userId, job.id, job.reservedCredits, "failed",
             "inference_worker_heartbeat_expired_max_retries",
             { workerSessionId: job.workerSessionId, claimToken: job.workerClaimToken },
