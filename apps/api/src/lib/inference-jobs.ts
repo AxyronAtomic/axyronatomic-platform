@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
-import type { AppDb } from "@axyron/db";
+import type { AppDb } from "@axyron/db";\nimport { validateInferenceResultIdentity } from "./inference-result-identity.ts";
 
 export type InferenceDb = AppDb;
 export type Ctx = { db: InferenceDb; orchestrator: GpuOrchestrator };
@@ -87,7 +87,7 @@ export async function syncInferenceJob(ctx: Ctx, jobId: string, userId: string) 
   if (normalized.lifecycle === "succeeded") {
     const text = extractAssistantText(normalized.output);
     if (!text) return { ok: true as const, status: 200, body: { ok: true, job: ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get(), sync: "succeeded_no_extractable_result", lifecycle: normalized.lifecycle } };
-    const result = { text, provider: job.provider, providerJobId: job.providerJobId, confirmed: true };
+    const result = { text, provider: job.provider, providerJobId: job.providerJobId, confirmed: true, modelRef: (normalized.output as any)?.modelRef ?? (normalized.output as any)?.model_ref, modelSha256: (normalized.output as any)?.modelSha256 ?? (normalized.output as any)?.model_sha256 };
     const s = settleInference(ctx.db, userId, jobId, job.reservedCredits, job.reservedCredits, { result, providerStatus: normalized.raw || "succeeded" });
     const settledJob = ctx.db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
     if (settledJob) ensureSettledArtifacts(ctx, settledJob, userId, text);
