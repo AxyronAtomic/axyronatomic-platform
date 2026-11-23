@@ -269,11 +269,13 @@ interface PgJobRow {
   consumed_credits: string | number | null;
   result_json: unknown;
   last_provider_status: string | null;
+  worker_session_id?: string | null;
+  worker_claim_token?: string | null;
 }
 
 async function lockJob(client: PoolClient, jobId: string, userId: string): Promise<PgJobRow> {
   const result = await client.query<PgJobRow>(
-    "SELECT id, user_id, status, reserved_credits, consumed_credits, result_json, last_provider_status FROM gpu_jobs WHERE id = $1 AND user_id = $2 FOR UPDATE",
+    "SELECT id, user_id, status, reserved_credits, consumed_credits, result_json, last_provider_status, worker_session_id, worker_claim_token FROM gpu_jobs WHERE id = $1 AND user_id = $2 FOR UPDATE",
     [jobId, userId],
   );
   const job = result.rows[0];
@@ -388,12 +390,14 @@ export async function releasePostgresInference(
   reserved: number,
   status: "failed" | "canceled",
   error?: string,
+  expectedWorkerClaim?: { workerSessionId: string; claimToken: string },
 ): Promise<{ released: number; balance: number; deduped: boolean; ignored?: string }> {
   if (status !== "failed" && status !== "canceled") throw new Error("invalid_terminal_status");
   if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const job = await lockJob(client, jobId, userId);
+    if (expectedWorkerClaim && (job.worker_session_id !== expectedWorkerClaim.workerSessionId || job.worker_claim_token !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     await assertJobReservation(client, job, userId, jobId, reserved);
     const reservedAmount = Number(job.reserved_credits ?? reserved);
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
