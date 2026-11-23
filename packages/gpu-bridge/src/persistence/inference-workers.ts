@@ -1,0 +1,109 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { gpuJobs, workerSessions } from "@axyron/db";
+import { ledgerApi } from "@axyron/db";
+import type { AppDb } from "@axyron/db";
+
+type PgPool = { query: (text: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
+
+function parseJson(value: unknown): any {
+  if (typeof value !== "string") return value;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+function assertResultIdentity(requestJson: unknown, result: any) {
+  const req = parseJson(requestJson)?.req ?? {};
+  if (result?.modelRef !== undefined && result.modelRef !== req.modelRef) throw new Error("result_model_ref_mismatch");
+  if (result?.modelSha256 !== undefined && result.modelSha256 !== req.modelSha256) throw new Error("result_model_sha256_mismatch");
+}
+
+function extractText(result: any): string | null {
+  const candidates = [result?.text, result?.output, result?.content, result?.response, result?.choices?.[0]?.message?.content, result?.choices?.[0]?.text];
+  for (const value of candidates) if (typeof value === "string" && value.trim()) return value.trim();
+  return null;
+}
+
+export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string) {
+  const worker = db.select({ id: workerSessions.id }).from(workerSessions)
+    .where(and(eq(workerSessions.id, workerSessionId), eq(workerSessions.status, "active"))).get();
+  if (!worker) throw new Error("worker_not_active");
+
+  const job = db.select().from(gpuJobs)
+    .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), eq(gpuJobs.workerSessionId, workerSessionId))).get();
+  if (!job) return null;
+
+  const changed = db.update(gpuJobs).set({ status: "running", runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
+    .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), eq(gpuJobs.workerSessionId, workerSessionId))).run();
+  const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
+  if (!count) return null;
+  return { id: job.id, userId: job.userId, request: parseJson(job.requestJson), modelRef: (parseJson(job.requestJson)?.req?.modelRef), modelRevision: (parseJson(job.requestJson)?.req?.modelRevision), modelSha256: (parseJson(job.requestJson)?.req?.modelSha256), prompt: (parseJson(job.requestJson)?.req?.prompt), maxTokens: (parseJson(job.requestJson)?.req?.maxTokens), temperature: (parseJson(job.requestJson)?.req?.temperature) };
+}
+
+export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, result: any) {
+  const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+  if (!job) throw new Error("job_not_found");
+  if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (job.status === "succeeded") return { deduped: true };
+  if (job.status !== "running") throw new Error(`invalid_inference_job_state:${job.status}`);
+  assertResultIdentity(job.requestJson, result);
+  const text = extractText(result);
+  if (!text) throw new Error("assistant_result_missing");
+  return ledgerApi(db).settleInference(job.userId, jobId, job.reservedCredits, job.reservedCredits, {
+    result: { ...result, text, confirmed: true, workerSessionId },
+    providerStatus: "worker_succeeded",
+  });
+}
+
+export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, error: string, canceled = false) {
+  const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+  if (!job) throw new Error("job_not_found");
+  if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (job.status === "failed" || job.status === "canceled") return { deduped: true };
+  if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
+  return ledgerApi(db).releaseInference(job.userId, jobId, job.reservedCredits, canceled ? "canceled" : "failed", error);
+}
+
+export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string) {
+  const result = await pool.query(
+    `WITH candidate AS (
+       SELECT g.id FROM gpu_jobs g
+       JOIN worker_sessions w ON w.id=$1
+       WHERE w.status='active' AND g.status='queued' AND g.provider='onlinegpu' AND g.worker_session_id=$1
+       ORDER BY g.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
+     )
+     UPDATE gpu_jobs g SET status='running', running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
+     FROM candidate c WHERE g.id=c.id
+     RETURNING g.id,g.user_id,g.request_json,g.reserved_credits`,
+    [workerSessionId],
+  );
+  if (!result.rowCount) return null;
+  const row = result.rows[0];
+  const request = row.request_json;
+  const req = parseJson(request)?.req ?? {};
+  return { id: row.id, userId: row.user_id, request: parseJson(request), modelRef: req.modelRef, modelRevision: req.modelRevision, modelSha256: req.modelSha256, prompt: req.prompt, maxTokens: req.maxTokens, temperature: req.temperature };
+}
+
+export async function completeInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, result: any) {
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
+  if (!job.rowCount) throw new Error("job_not_found");
+  const row = job.rows[0];
+  if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (row.status === "succeeded") return { deduped: true };
+  if (row.status !== "running") throw new Error(`invalid_inference_job_state:${row.status}`);
+  assertResultIdentity(row.request_json, result);
+  const text = extractText(result);
+  if (!text) throw new Error("assistant_result_missing");
+  return ledgerApi(pool).settleInference(row.user_id, jobId, row.reserved_credits, row.reserved_credits, {
+    result: { ...result, text, confirmed: true, workerSessionId },
+    providerStatus: "worker_succeeded",
+  });
+}
+
+export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, error: string, canceled = false) {
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
+  if (!job.rowCount) throw new Error("job_not_found");
+  const row = job.rows[0];
+  if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (row.status === "failed" || row.status === "canceled") return { deduped: true };
+  if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
+  return ledgerApi(pool).releaseInference(row.user_id, jobId, row.reserved_credits, canceled ? "canceled" : "failed", error);
+}
