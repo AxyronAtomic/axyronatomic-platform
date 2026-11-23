@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import { gpuJobs, workerSessions } from "@axyron/db";
 import { ledgerApi } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
@@ -31,17 +32,19 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
     .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
   if (!job) return null;
 
-  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
+  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, workerClaimToken: randomUUID(), runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
     .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
   const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
   if (!count) return null;
-  return { id: job.id, userId: job.userId, request: parseJson(job.requestJson), modelRef: (parseJson(job.requestJson)?.req?.modelRef), modelRevision: (parseJson(job.requestJson)?.req?.modelRevision), modelSha256: (parseJson(job.requestJson)?.req?.modelSha256), prompt: (parseJson(job.requestJson)?.req?.prompt), maxTokens: (parseJson(job.requestJson)?.req?.maxTokens), temperature: (parseJson(job.requestJson)?.req?.temperature) };
+  const claimed = db.select({ workerClaimToken: gpuJobs.workerClaimToken }).from(gpuJobs).where(eq(gpuJobs.id, job.id)).get();
+  return { id: job.id, userId: job.userId, claimToken: claimed?.workerClaimToken ?? "", request: parseJson(job.requestJson), modelRef: (parseJson(job.requestJson)?.req?.modelRef), modelRevision: (parseJson(job.requestJson)?.req?.modelRevision), modelSha256: (parseJson(job.requestJson)?.req?.modelSha256), prompt: (parseJson(job.requestJson)?.req?.prompt), maxTokens: (parseJson(job.requestJson)?.req?.maxTokens), temperature: (parseJson(job.requestJson)?.req?.temperature) };
 }
 
-export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, result: any) {
+export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (job.status === "succeeded") return { deduped: true };
   if (job.status !== "running") throw new Error(`invalid_inference_job_state:${job.status}`);
   assertResultIdentity(job.requestJson, result);
@@ -53,10 +56,11 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
   });
 }
 
-export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, error: string, canceled = false) {
+export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
   const maxAttempts = 3;
@@ -64,6 +68,7 @@ export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string,
     const changed = db.update(gpuJobs).set({
       status: "queued",
       workerSessionId: null,
+      workerClaimToken: null,
       runningAt: null,
       error: error.slice(0, 500),
       lastProviderStatus: "worker_retry_queued",
@@ -84,21 +89,22 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
      )
      UPDATE gpu_jobs g SET status='running', worker_session_id=$1, worker_attempts=g.worker_attempts+1, running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
      FROM candidate c WHERE g.id=c.id
-     RETURNING g.id,g.user_id,g.request_json,g.reserved_credits`,
+     RETURNING g.id,g.user_id,g.request_json,g.reserved_credits,g.worker_claim_token`,
     [workerSessionId],
   );
   if (!result.rowCount) return null;
   const row = result.rows[0];
   const request = row.request_json;
   const req = parseJson(request)?.req ?? {};
-  return { id: row.id, userId: row.user_id, request: parseJson(request), modelRef: req.modelRef, modelRevision: req.modelRevision, modelSha256: req.modelSha256, prompt: req.prompt, maxTokens: req.maxTokens, temperature: req.temperature };
+  return { id: row.id, userId: row.user_id, claimToken: row.worker_claim_token, request: parseJson(request), modelRef: req.modelRef, modelRevision: req.modelRevision, modelSha256: req.modelSha256, prompt: req.prompt, maxTokens: req.maxTokens, temperature: req.temperature };
 }
 
-export async function completeInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, result: any) {
-  const job = await pool.query("SELECT id,user_id,status,worker_session_id,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
+export async function completeInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, result: any) {
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (row.status === "succeeded") return { deduped: true };
   if (row.status !== "running") throw new Error(`invalid_inference_job_state:${row.status}`);
   assertResultIdentity(row.request_json, result);
@@ -110,18 +116,19 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   });
 }
 
-export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, error: string, canceled = false) {
+export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false) {
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
+  if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
   const maxAttempts = 3;
   const attempts = Number(row.worker_attempts ?? 0);
   if (!canceled && attempts < maxAttempts) {
     const changed = await pool.query(
-      `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,running_at=NULL,
+      `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
         error=$3,last_provider_status='worker_retry_queued',updated_at=NOW()
         WHERE id=$1 AND status=$2 AND worker_session_id=$4`,
       [jobId, row.status, error.slice(0, 500), workerSessionId],
@@ -158,6 +165,7 @@ export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTime
         const changed = db.update(gpuJobs).set({
           status: "failed",
           workerSessionId: null,
+          workerClaimToken: null,
           runningAt: null,
           error: "inference_worker_heartbeat_expired_max_retries",
           lastProviderStatus: "worker_dead_letter",
@@ -204,7 +212,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
       const nextAttempt = Number(row.worker_attempts ?? 0) + 1;
       if (nextAttempt >= maxAttempts) {
         const changed = await pool.query(
-          `UPDATE gpu_jobs SET status='failed',worker_session_id=NULL,running_at=NULL,
+          `UPDATE gpu_jobs SET status='failed',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
             last_provider_status='worker_dead_letter',error='inference_worker_heartbeat_expired_max_retries',updated_at=NOW()
             WHERE id=$1 AND status='running' AND worker_session_id=$2`,
           [row.id, row.worker_session_id],
@@ -213,7 +221,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
         else summary.skipped += 1;
       } else {
         const changed = await pool.query(
-          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,running_at=NULL,worker_attempts=$3,
+          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,worker_attempts=$3,
             last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
             WHERE id=$1 AND status='running' AND worker_session_id=$2`,
           [row.id, row.worker_session_id, nextAttempt],
