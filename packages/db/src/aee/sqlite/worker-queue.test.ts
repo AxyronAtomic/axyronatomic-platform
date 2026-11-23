@@ -319,10 +319,11 @@ test("SQLite dead-letter requeue resets retry budget but never revives expired t
       deadlineAt: new Date(now.getTime() + 10),
     };
     f.queue.enqueue(expired, 1);
-    const expiredLease = f.queue.claim(worker.id, now, 5)!;
-    f.queue.fail(expired.id, expiredLease, "expired task", new Date(now.getTime() + 11));
+    const expiredLease = f.queue.claim(worker.id, now, 30_000)!;
+    assert.ok(expiredLease);
+    f.queue.reapExpired(new Date(now.getTime() + 10));
     assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
-    assert.equal(f.queue.requeue(expired.id, new Date(now.getTime() + 11)), false);
+    assert.equal(f.queue.requeue(expired.id, new Date(now.getTime() + 10)), false);
     assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
   } finally { f.close(); }
 });
