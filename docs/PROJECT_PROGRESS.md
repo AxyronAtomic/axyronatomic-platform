@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 60.5%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 61.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -94,7 +94,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global anterior:** 57.2%; el pipeline de ejecución GPU mueve la estimación a 60.5%. Es una estimación de implementación, no una certificación de producción.
+- **Porcentaje global anterior:** 60.5%; el handshake de identidad del runtime y ejecución GPU mueve la estimación a 61.0%. Es una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
@@ -478,3 +478,11 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No ejecuta comandos arbitrarios enviados por el control plane; el job solo proporciona configuración de inferencia consumida por el runtime.
 - La arquitectura queda ahora: **API/control plane → GPU Bridge worker protocol → inference agent → private model runtime → report → durable job lifecycle**.
 - La integración externa con una sesión GPU.ai real y su API comercial sigue siendo un gate separado; no se simula esa evidencia.
+
+### Integración runtime/worker — 2026-11-23
+
+- El inference-agent ahora valida `/health` y `/ready` antes de ejecutar.
+- El runtime expone su identidad autorizada `ref/revision/sha256` en readiness.
+- El agente rechaza `model_ref`, revisión o SHA-256 incompatibles con la autorización del job.
+- Esto evita que el worker ejecute silenciosamente un modelo distinto al autorizado.
+- La ejecución sigue sin declararse como GPU.ai real: el proveedor externo continúa siendo un gate independiente.
