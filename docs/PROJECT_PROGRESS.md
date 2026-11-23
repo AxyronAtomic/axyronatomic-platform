@@ -158,3 +158,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL y SQLite validan el identificador del trabajador y los estados `expected`/`next` antes de consultar o modificar la base de datos.
 - Se añadieron regresiones para identificadores nulos y estados desconocidos; PostgreSQL comprueba cero consultas y SQLite comprueba que el estado persistido no cambia.
 - Pruebas escritas, aún no ejecutadas. Las pruebas de integración PostgreSQL siguen requiriendo una base aislada.
+
+
+### Validación de entrada al encolar tareas AEE — 2026-11-23
+
+- PostgreSQL y SQLite ahora verifican que la tarea sea un objeto y que `id` y `type` sean cadenas no vacías antes de leer fechas o acceder a la persistencia.
+- Se añadieron regresiones para tarea nula, ID nulo y tipo no textual; PostgreSQL comprueba cero consultas y SQLite comprueba que no se inserten filas.
+- Las pruebas están escritas, pero no ejecutadas. La validación de fechas, payloads y flujos completos sigue formando parte de la batería final.
