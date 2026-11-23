@@ -5,6 +5,7 @@ import { state } from "../lib/state.ts";
 import { getMetricsSnapshot } from "../lib/metrics.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
 import { checkObjectStorageReadiness } from "../lib/object-storage.ts";
+import { buildProductionReadinessReport } from "../lib/production-readiness.ts";
 
 export const system = new Hono();
 
@@ -42,6 +43,11 @@ system.get("/ready", async (c) => {
   }
 });
 
+
+system.get("/readiness", requireAuth, requireAdmin, async (c) => {
+  const report = await buildProductionReadinessReport(process.env);
+  return c.json({ ok: report.ready, ...report }, report.ready ? 200 : 503);
+});
 
 system.get("/status", requireAuth, requireAdmin, (c) => c.json({
   ok: true,
