@@ -1,18 +1,22 @@
-# CHANGELOG — estado vigente
+# Estado de cambios vigente
 
-Este archivo resume el estado operativo vigente; no es una cronología de ramas, proveedores o prototipos antiguos.
+Este archivo no mantiene una cronología de conversaciones, intentos o porcentajes. La historia completa y verificable de cambios está en Git.
 
-## 2026-11-18 — limpieza y reconciliación documental
+## Corte 2026-11-23
 
-- Se retiraron del índice operativo documentos de exploración de fuentes, revisiones de candidatos y planes de escala que ya no forman parte del primer entrenamiento.
-- Se consolidó la primera generación en el objetivo 30B, inicialización aleatoria y contexto de 128K.
-- Se confirmó GPU.ai como único proveedor; no existe un límite máximo de gasto preestablecido para el entrenamiento.
-- Se documentó que el tokenizer ByteBPE 32.768 está en el repositorio HF privado.
-- Se identificó que el paquete HF parte del commit GitHub 2d90834c4dbfad7f7b21d1fb71957d42325e033e y no está sincronizado con master.
-- Se identificó que el repositorio HF no contiene train.jsonl ni manifest.json del corpus. El corpus debe permanecer fuera de HF y llegar al worker mediante almacenamiento privado aprobado.
-- Se reforzó el bloqueo: la autorización de ingestión/tokenizer no autoriza entrenamiento, evaluación ni publicación.
-- No se provisionó GPU, no se incurrió en gasto y no se inició entrenamiento.
+- Documentación de proyecto consolidada alrededor de un único tablero vigente.
+- Eliminadas referencias de estado obsoletas y contradicciones entre README, roadmap y progreso.
+- El progreso por dominio se mantiene en `docs/PROJECT_PROGRESS.md`; el global queda pendiente de cálculo ponderado verificable.
+- La documentación de plataforma mantiene separado el repositorio privado del modelo nativo.
+- Se conserva la política vigente de GPU.ai y las autorizaciones independientes de entrenamiento, evaluación y publicación.
+- La documentación técnica de inferencia refleja el fencing de claim token en las transacciones de settlement/release; la matriz end-to-end sigue pendiente de ejecución.
 
-## Estado de validación
+## Fuente de verdad
 
-Las pruebas y ejecuciones deben consultarse en CI y en los registros actuales de cada subsistema. No se heredan resultados de ramas, proveedores ni ejecuciones anteriores como evidencia de master.
+- Código y migraciones para comportamiento implementado.
+- Tests y CI asociados al commit para resultados de validación.
+- ADRs para decisiones arquitectónicas.
+- `docs/PROJECT_PROGRESS.md` para estado actual.
+- `docs/PRODUCTION_GATES.md` para aceptación y producción.
+
+No interpretar esta nota como prueba de tests ejecutados ni de despliegue productivo.
