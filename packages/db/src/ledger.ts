@@ -122,12 +122,13 @@ function assertTransition(from: InferenceJobStatus, to: InferenceJobStatus) {
 }
 
 /** Settle only after a confirmed real result. Idempotent: terminal jobs do not double-settle. */
-export function settleInference(db: AppDb, userId: string, jobId: string, consumed: number, reserved: number, opts: { result?: unknown; providerStatus?: string } = {}) {
+export function settleInference(db: AppDb, userId: string, jobId: string, consumed: number, reserved: number, opts: { result?: unknown; providerStatus?: string; expectedWorkerClaim?: { workerSessionId: string; claimToken: string } } = {}) {
   if (!Number.isSafeInteger(consumed) || consumed < 0) throw new Error("consumed_must_be_non_negative_safe_integer");
   if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
+    if (opts.expectedWorkerClaim && (job.workerSessionId !== opts.expectedWorkerClaim.workerSessionId || job.workerClaimToken !== opts.expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
     if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
       || reservation.refType !== "gpu_job" || reservation.refId !== jobId
