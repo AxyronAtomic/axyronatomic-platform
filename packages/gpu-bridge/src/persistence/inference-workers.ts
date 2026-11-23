@@ -152,17 +152,30 @@ export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTime
       const heartbeatAt = worker?.lastHeartbeatAt?.getTime?.() ?? (worker?.lastHeartbeatAt ? Number(worker.lastHeartbeatAt) : 0);
       const stale = !worker || worker.status !== "active" || !heartbeatAt || heartbeatAt < cutoff.getTime();
       if (!stale) { summary.skipped += 1; continue; }
-      const changed = db.update(gpuJobs).set({
-        status: "queued",
-        workerSessionId: null,
-        runningAt: null,
-        lastProviderStatus: "worker_stale_requeued",
-        error: "inference_worker_heartbeat_expired",
-        updatedAt: new Date(),
-      }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
-      const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
-      if (count === 1) summary.requeued += 1;
-      else summary.skipped += 1;
+      const maxAttempts = 3;
+      const nextAttempt = (row.workerAttempts ?? 0) + 1;
+      if (nextAttempt >= maxAttempts) {
+        const changed = db.update(gpuJobs).set({
+          status: "failed",
+          workerSessionId: null,
+          runningAt: null,
+          error: "inference_worker_heartbeat_expired_max_retries",
+          lastProviderStatus: "worker_dead_letter",
+          updatedAt: new Date(),
+        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
+        if (Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0) === 1) {
+          await ledgerApi(db).releaseInference(row.userId, row.id, row.reservedCredits, "failed", "inference_worker_heartbeat_expired_max_retries");
+          summary.requeued += 0;
+        } else summary.skipped += 1;
+      } else {
+        const changed = db.update(gpuJobs).set({
+          status: "queued", workerSessionId: null, runningAt: null,
+          workerAttempts: nextAttempt, lastProviderStatus: "worker_stale_requeued",
+          error: "inference_worker_heartbeat_expired", updatedAt: new Date(),
+        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
+        const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
+        if (count === 1) summary.requeued += 1; else summary.skipped += 1;
+      }
     } catch (error) {
       summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
     }
@@ -174,7 +187,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const result = await pool.query(
-    `SELECT g.id,g.worker_session_id,w.status AS worker_status,w.last_heartbeat_at
+    `SELECT g.id,g.worker_session_id,g.worker_attempts,g.user_id,g.reserved_credits,w.status AS worker_status,w.last_heartbeat_at
        FROM gpu_jobs g LEFT JOIN worker_sessions w ON w.id=g.worker_session_id
       WHERE g.status='running' AND g.provider='onlinegpu' AND g.worker_session_id IS NOT NULL
         AND g.updated_at < NOW() - ($1::int * INTERVAL '1 minute')
@@ -187,14 +200,27 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
       const heartbeat = row.last_heartbeat_at ? new Date(row.last_heartbeat_at).getTime() : 0;
       const stale = row.worker_status !== "active" || !heartbeat || heartbeat < Date.now() - minutes * 60_000;
       if (!stale) { summary.skipped += 1; continue; }
-      const changed = await pool.query(
-        `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,running_at=NULL,
-          last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
-          WHERE id=$1 AND status='running' AND worker_session_id=$2`,
-        [row.id, row.worker_session_id],
-      );
-      if (changed.rowCount === 1) summary.requeued += 1;
-      else summary.skipped += 1;
+      const maxAttempts = 3;
+      const nextAttempt = Number(row.worker_attempts ?? 0) + 1;
+      if (nextAttempt >= maxAttempts) {
+        const changed = await pool.query(
+          `UPDATE gpu_jobs SET status='failed',worker_session_id=NULL,running_at=NULL,
+            last_provider_status='worker_dead_letter',error='inference_worker_heartbeat_expired_max_retries',updated_at=NOW()
+            WHERE id=$1 AND status='running' AND worker_session_id=$2`,
+          [row.id, row.worker_session_id],
+        );
+        if (changed.rowCount === 1) await ledgerApi(pool).releaseInference(row.user_id, row.id, row.reserved_credits, "failed", "inference_worker_heartbeat_expired_max_retries");
+        else summary.skipped += 1;
+      } else {
+        const changed = await pool.query(
+          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,running_at=NULL,worker_attempts=$3,
+            last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
+            WHERE id=$1 AND status='running' AND worker_session_id=$2`,
+          [row.id, row.worker_session_id, nextAttempt],
+        );
+        if (changed.rowCount === 1) summary.requeued += 1;
+        else summary.skipped += 1;
+      }
     } catch (error) {
       summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
     }
