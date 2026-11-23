@@ -36,6 +36,15 @@ function fixture() {
   };
 }
 
+test("SQLite setWorkerStatus rejects malformed requests without querying or changing state", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.queue.setWorkerStatus(null as never, "enabled"), /invalid_worker_status_request/);
+    assert.throws(() => f.queue.setWorkerStatus(worker.id, "unknown" as never), /invalid_worker_status_request/);
+    assert.equal(f.queue.getWorker(worker.id)?.status, "enabled");
+  } finally { f.close(); }
+});
+
 test("SQLite worker transition rejects malformed identifiers and states without changing worker status", () => {
   const f = fixture();
   try {
