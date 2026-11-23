@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { gpuJobs, workerSessions } from "@axyron/db";
 import { ledgerApi } from "@axyron/db";
@@ -25,7 +25,11 @@ function extractText(result: any): string | null {
 
 export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string) {
   const worker = db.select({ id: workerSessions.id }).from(workerSessions)
-    .where(and(eq(workerSessions.id, workerSessionId), eq(workerSessions.status, "active"))).get();
+    .where(and(
+      eq(workerSessions.id, workerSessionId), eq(workerSessions.status, "active"),
+      isNotNull(workerSessions.tokenHash), isNull(workerSessions.tokenRevokedAt),
+      or(isNull(workerSessions.tokenExpiresAt), gt(workerSessions.tokenExpiresAt, new Date())),
+    )).get();
   if (!worker) throw new Error("worker_not_active");
 
   const job = db.select().from(gpuJobs)
