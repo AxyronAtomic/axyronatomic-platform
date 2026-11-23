@@ -99,8 +99,10 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
         const claimed=[] as Array<{event:AeeOutboxEvent;lease:AeeOutboxLease}>;
         for(const raw of rows.rows as Row[]) {
           const expiresAt=new Date(expiresAtMs);
-          const seq=await c.query("UPDATE aee_worker_outbox_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
+          const seq=await c.query("UPDATE aee_worker_outbox_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
+          if (seq.rowCount !== 1) throw new Error("outbox_fencing_sequence_exhausted_or_missing");
           const token=Number((seq.rows[0] as Row).fencing_token);
+          if (!Number.isSafeInteger(token) || token < 1) throw new Error("invalid_outbox_fencing_token");
           const upd=await c.query("UPDATE aee_worker_outbox SET status='leased',attempts=attempts+1,lease_owner=$1,lease_expires_at_ms=$2,fencing_token=$3,updated_at_ms=$4 WHERE id=$5 AND status='pending' RETURNING *",[owner,expiresAt.getTime(),token,n,raw.id]);
           if(upd.rowCount===1) {const row=upd.rows[0] as Row;claimed.push({event:map(row),lease:{id:String(row.id),owner,expiresAt,fencingToken:token}});}
         }
