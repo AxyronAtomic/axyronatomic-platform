@@ -109,7 +109,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (internalWorkerSessionId) {
     const workerReady = isPg()
       ? (await pg().query(`SELECT id FROM worker_sessions WHERE id=$1 AND status='active' AND token_hash IS NOT NULL AND token_revoked_at IS NULL AND (token_expires_at IS NULL OR token_expires_at > NOW())`, [internalWorkerSessionId])).rowCount === 1
-      : !!state.db.select({ id: workerSessions.id }).from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.status, "active"), eq(workerSessions.tokenRevokedAt, null as any))).get();
+      : (() => { const w = state.db.select().from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.status, "active"))).get(); return !!w?.tokenHash && !w.tokenRevokedAt && (!w.tokenExpiresAt || new Date(w.tokenExpiresAt).getTime() > Date.now()); })();
     if (!workerReady) {
       await L.releaseInference(userId, jobId, estimated, "failed", "inference_worker_session_unavailable");
       return c.json({ ok: false, error: "inference_worker_session_unavailable", jobId, inference: "blocked_or_pending", traceId: prepared.traceId, layers: layerMeta }, 503);
