@@ -41,6 +41,9 @@ test("claimInferenceJobPg persists and returns the durable claim token", async (
   // Claim eligibility and ownership are enforced in the same atomic statement.
   assert.match(sql, /WITH candidate AS \(/);
   assert.match(sql, /w\.status='active'/);
+  assert.match(sql, /w\.token_hash IS NOT NULL/);
+  assert.match(sql, /w\.token_revoked_at IS NULL/);
+  assert.match(sql, /w\.token_expires_at IS NULL OR w\.token_expires_at > NOW\(\)/);
   assert.match(sql, /g\.status='queued'/);
   assert.match(sql, /g\.provider='onlinegpu'/);
   assert.match(sql, /g\.worker_session_id=\$1 OR g\.worker_session_id IS NULL/);
