@@ -124,3 +124,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Orden de locks del camino terminal: `worker_sessions` → `users` → `gpu_jobs` → `credit_ledger`; se conserva la revalidación del `worker_session_id` y `worker_claim_token` antes de escribir el ledger.
 - Se añadió una regresión que comprueba que el lock de worker, lock de usuario, lock de job, inserción de release y transición terminal ocurren dentro de una sola transacción.
 - Implementación y pruebas añadidas; no ejecutadas. No declarar PASS hasta correr suites locales y PostgreSQL real aislado.
+
+
+### Corrección de claims PostgreSQL AEE — 2026-11-23
+
+- Detectado y corregido un orden SQL inválido en dos selectores concurrentes: outbox (aee_worker_outbox) y cola durable (aee_worker_tasks).
+- La cláusula quedó como ORDER BY ... LIMIT ... FOR UPDATE SKIP LOCKED, respetando la gramática PostgreSQL. Antes estaba como ORDER BY ... FOR UPDATE SKIP LOCKED LIMIT, lo que impedía ejecutar esos claims en PostgreSQL real.
+- La validación de integración de ambas rutas sigue pendiente de ejecutar contra una base PostgreSQL aislada; no se declara PASS por la corrección estática.
