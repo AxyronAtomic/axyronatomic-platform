@@ -151,6 +151,14 @@ test("PostgreSQL queue recovery commits both reaper passes atomically", async ()
   assert.equal(statements.at(-1), "RELEASE");
 });
 
+test("PostgreSQL queue rejects non-string worker failure reasons before opening a transaction", async () => {
+  let connections = 0;
+  const pool = { async connect() { connections += 1; throw new Error("database_must_not_be_touched"); } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.fail("task", {} as never, null as never, now), /invalid_worker_error/);
+  assert.equal(connections, 0);
+});
+
 test("PostgreSQL queue recovery rolls back both reaper passes when the second update fails", async () => {
   const statements: string[] = [];
   const client = {
