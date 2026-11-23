@@ -236,6 +236,7 @@ test("PostgreSQL stale recovery fences requeue with the captured claim token", a
   assert.equal(result.requeued, 1);
   const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
   assert.match(update, /worker_claim_token=\$3/);
+  assert.doesNotMatch(update, /worker_attempts/);
 });
 
 
