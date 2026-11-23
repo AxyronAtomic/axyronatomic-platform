@@ -558,3 +558,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara la suite ejecutada en este entorno; el cambio queda preparado para validación local/CI cuando el runner esté disponible.
 
 **Avance global estimado: 67.5%.**
+
+### Inference worker fencing — terminal replay + dead-letter recovery correction (2026-11-23)
+
+- Corregido el orden de validación en `completeInferenceJob*` y `failInferenceJob*`: una ejecución ya terminal (`succeeded`, `failed` o `canceled`) se deduplica antes de exigir el claim token anterior, evitando que un replay legítimo después del settlement/release termine en `worker_claim_fence_mismatch`.
+- Corregido un fallo en la ruta de dead-letter por heartbeat: recovery ya no marca primero `failed` y luego intenta liberar créditos sobre un job terminal, porque el ledger exige que la transición terminal y el release sean una única operación lógica.
+- El dead-letter ahora reutiliza `failInferenceJobSqlite/Pg` con el `worker_session_id + worker_claim_token` observados durante el recovery. Si el job fue reasignado entre el snapshot y la operación, el fencing rechaza la operación antigua en lugar de liberar créditos de la nueva ejecución.
+- Añadidas regresiones PostgreSQL para persistencia/devolución del claim token y deduplicación de reportes terminales.
+- No se declara ejecución de la suite en este entorno; la cobertura queda preparada para `@axyron/gpu-bridge` y validación PostgreSQL real.
+
+**Avance global estimado: 68.0%.**
