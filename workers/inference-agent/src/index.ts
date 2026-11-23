@@ -53,20 +53,29 @@ async function processJob(job: AuthorizedJob): Promise<void> {
   try {
     const prompt = typeof job.prompt === "string" ? job.prompt : String((job.request as any)?.req?.prompt ?? "");
     if (!prompt.trim()) throw new Error("inference_prompt_missing");
-    await ensureRuntimeReady({ modelRef: job.modelRef, modelRevision: job.modelRevision, modelSha256: job.modelSha256 });
+    const ready = await ensureRuntimeReady({ modelRef: job.modelRef, modelRevision: job.modelRevision, modelSha256: job.modelSha256 });
+    const runtimeModel = ready.model ?? {};
     const maxTokens = boundedInt(String(job.maxTokens ?? 256), 256, 1, 2048);
-    const temperature = Number(job.temperature ?? 0.7);
+    const rawTemperature = Number(job.temperature ?? 0.7);
+    const temperature = Number.isFinite(rawTemperature) ? Math.min(2, Math.max(0, rawTemperature)) : 0.7;
     const result = await runtime("/generate", { method: "POST", body: JSON.stringify({ prompt, max_tokens: maxTokens, temperature }) });
     if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("inference_runtime_invalid_result");
+
+    // Never report a successful completion under a model identity that differs
+    // from the model whose readiness was verified before generation.
+    if (result.model_ref !== undefined && result.model_ref !== runtimeModel.ref) throw new Error("runtime_result_model_ref_mismatch");
+    if (result.model_sha256 !== undefined && result.model_sha256 !== runtimeModel.sha256) throw new Error("runtime_result_model_sha256_mismatch");
+    if (result.revision !== undefined && result.revision !== runtimeModel.revision) throw new Error("runtime_result_model_revision_mismatch");
+
     await inferenceApi("/api/gpu-bridge/worker/inference/report", {
       jobId: job.id,
       claimToken: job.claimToken,
       type: "complete",
       result: {
         text: result.text,
-        modelRef: result.model_ref,
-        modelSha256: result.model_sha256,
-        revision: result.revision,
+        modelRef: runtimeModel.ref,
+        modelSha256: runtimeModel.sha256,
+        revision: runtimeModel.revision,
       },
     });
   } catch (error) {
