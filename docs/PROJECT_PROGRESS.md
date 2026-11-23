@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 55.8%.** Es el promedio simple de los 13 dominios cuantificados abajo (726/13 = 55.8%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 57.2%.** Es el promedio simple de los 13 dominios cuantificados abajo (743/13 = 57.2%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -94,7 +94,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global anterior:** 54.7%; el nuevo control plane mueve la estimación a 55.8%. Es una estimación de implementación, no una certificación de producción.
+- **Porcentaje global anterior:** 55.8%; el runtime privado mueve la estimación a 57.2%. Es una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
