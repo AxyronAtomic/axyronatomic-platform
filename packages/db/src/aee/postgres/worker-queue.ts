@@ -507,6 +507,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
     },
     async fail(taskId, assignment, error, now = new Date()) {
+      if (typeof error !== "string") throw new Error("invalid_worker_error");
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
       try {
         await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
