@@ -601,7 +601,7 @@ CREATE TABLE IF NOT EXISTS aee_objective_decisions (
 CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objective_decisions(objective_id, created_at_ms DESC, id DESC);
 `) },
 
-  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },
+  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },\n  { id: "0022_gpu_job_worker_binding", up: sqlite => {\n    const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;\n    if (!cols.some(c => c.name === "worker_session_id")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_session_id TEXT REFERENCES worker_sessions(id)");\n    sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_jobs_worker_status_idx ON gpu_jobs(worker_session_id, status, updated_at)");\n  } },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
