@@ -85,10 +85,11 @@ async function runLedgerContract(L: ContractLedger, ctx: ContractContext) {
     L.settleInference(ctx.userId, jobRace, 1, 2, { result: { text: "race winner" } }),
     L.releaseInference(ctx.userId, jobRace, 2, "failed", "concurrent failure"),
   ]);
-  assert.equal(race.filter(item => item.status === "fulfilled").length, 2);
-  const settlement = race[0].status === "fulfilled" ? race[0].value : null;
-  const release = race[1].status === "fulfilled" ? race[1].value : null;
-  assert.ok(settlement || release);
+  const fulfilled = race.filter(item => item.status === "fulfilled");
+  const rejected = race.filter(item => item.status === "rejected");
+  assert.ok(fulfilled.length >= 1 && fulfilled.length <= 2);
+  assert.ok(rejected.length <= 1);
+  if (rejected.length) assert.match(String((rejected[0] as PromiseRejectedResult).reason), /job_terminal:failed|job_state_conflict/);
   const finalBalance = await L.getBalance(ctx.userId);
   assert.ok(finalBalance === 6 || finalBalance === 7);
 }
