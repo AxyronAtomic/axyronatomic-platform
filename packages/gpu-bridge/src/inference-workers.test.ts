@@ -8,7 +8,9 @@ import { createDb, migrateSchema, users, workerSessions, gpuJobs } from "@axyron
 import {
   claimInferenceJobPg,
   claimInferenceJobSqlite,
+  completeInferenceJobSqlite,
   completeInferenceJobPg,
+  failInferenceJobSqlite,
   failInferenceJobPg,
   recoverStaleInferenceJobsPg,
 } from "./persistence/inference-workers.ts";
@@ -416,6 +418,36 @@ test("SQLite claim fails closed for revoked and expired worker credentials", asy
     await assert.rejects(claimInferenceJobSqlite(db, workerId), /worker_not_active/);
     const stillQueued = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
     assert.equal(stillQueued?.status, "queued");
+  } finally {
+    sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("SQLite stale worker cannot complete or cancel after a replacement claim", async () => {
+  const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
+  try {
+    const { eq } = await import("drizzle-orm");
+    db.update(gpuJobs).set({
+      status: "running",
+      workerSessionId: workerId,
+      workerClaimToken: "replacement-claim-token",
+      workerAttempts: 2,
+    }).where(eq(gpuJobs.id, jobId)).run();
+
+    await assert.rejects(
+      completeInferenceJobSqlite(db, workerId, jobId, "stale-claim-token", { text: "late result" }),
+      /worker_claim_fence_mismatch/,
+    );
+    await assert.rejects(
+      failInferenceJobSqlite(db, workerId, jobId, "stale-claim-token", "late cancel", true),
+      /worker_claim_fence_mismatch/,
+    );
+
+    const unchanged = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(unchanged?.status, "running");
+    assert.equal(unchanged?.workerClaimToken, "replacement-claim-token");
   } finally {
     sqlite.close();
     fs.rmSync(dir, { recursive: true, force: true });
