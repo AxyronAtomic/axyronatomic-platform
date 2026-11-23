@@ -165,3 +165,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL y SQLite ahora verifican que la tarea sea un objeto y que `id` y `type` sean cadenas no vacías antes de leer fechas o acceder a la persistencia.
 - Se añadieron regresiones para tarea nula, ID nulo y tipo no textual; PostgreSQL comprueba cero consultas y SQLite comprueba que no se inserten filas.
 - Las pruebas están escritas, pero no ejecutadas. La validación de fechas, payloads y flujos completos sigue formando parte de la batería final.
+
+
+### Validación de la API compatible setWorkerStatus — 2026-11-23
+
+- PostgreSQL y SQLite rechazan identificadores de trabajador vacíos/no textuales y estados fuera del enum antes de consultar la persistencia.
+- Se añadieron pruebas de regresión para workerId nulo y estado desconocido; se verifica que no haya consultas ni cambios de estado.
+- Las pruebas están escritas, no ejecutadas. Se mantiene pendiente la validación integrada de concurrencia y ciclo de vida.
