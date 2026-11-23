@@ -128,6 +128,7 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
+    if (expectedWorkerClaim && (job.workerSessionId !== expectedWorkerClaim.workerSessionId || job.workerClaimToken !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
     if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
       || reservation.refType !== "gpu_job" || reservation.refId !== jobId
@@ -173,7 +174,7 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
 }
 
 /** Release reservation for failed/canceled jobs. Idempotent for the same terminal status; rejects nonexistent jobs. */
-export function releaseInference(db: AppDb, userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string) {
+export function releaseInference(db: AppDb, userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string, expectedWorkerClaim?: { workerSessionId: string; claimToken: string }) {
   if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
