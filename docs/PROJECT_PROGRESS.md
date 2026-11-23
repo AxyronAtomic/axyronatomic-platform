@@ -74,6 +74,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL.
 - El claim bloquea en modo compartido la sesión del worker y en modo exclusivo la fila del job. Así, la revocación administrativa, que bloquea la sesión para actualizarla, se serializa frente a una asignación concurrente.
 - PostgreSQL y SQLite verifican que el worker esté activo, tenga token registrado, no esté revocado y que el token no haya expirado antes de reclamar un trabajo.
+- En SQLite, la comprobación de elegibilidad del worker, la selección del job, el UPDATE condicional y la lectura del claim token se ejecutan ahora dentro de una única transacción; esto serializa el claim frente a la revocación transaccional local.
 - Los tests de contrato verifican el SQL de elegibilidad y el orden de los bloqueos; no sustituyen una ejecución real contra PostgreSQL.
 
 ### Cobertura de regresión añadida al código
