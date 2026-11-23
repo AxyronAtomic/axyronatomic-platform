@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { conversations, gpuJobs, messages } from "@axyron/db";
+import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
