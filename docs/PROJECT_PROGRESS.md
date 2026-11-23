@@ -459,3 +459,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - OpenAPI actualizado para exponer el contrato.
 - Añadidas regresiones para configuración productiva válida, object storage no disponible, entorno de desarrollo y revisión mutable del modelo.
 - Este cambio permite pasar de validaciones dispersas a una decisión de readiness agregada y auditable; no declara producción lista mientras los gates externos (staging real, proveedor GPU y pagos) sigan sin evidencia.
+
+## Actualización técnica (2026-11-23, salto de inferencia privada — runtime real)
+
+- Añadido `workers/inference-runtime/` como runtime GPU privado independiente del SaaS API.
+- Incluye imagen CUDA, dependencias Transformers/PyTorch, carga exclusiva del repositorio HF autorizado y revisión configurable.
+- Producción rechaza `main`, exige digest SHA-256 y no permite fallback, modelo aleatorio, respuesta demo ni simulación.
+- El runtime descarga el snapshot autorizado, verifica el `model.safetensors` configurado antes de cargarlo y después carga tokenizer/modelo desde archivos locales con `trust_remote_code=True`.
+- Implementados endpoints privados `/health`, `/ready`, `/load` y `/generate`; generación queda bloqueada hasta que el modelo esté realmente cargado.
+- El runtime usa `device_map=auto` y `torch_dtype=auto`, dejando la colocación de GPU a la infraestructura del worker.
+- Esto mueve **Private inference** de contratos puramente abstractos hacia un componente ejecutable real. La integración final con el proveedor GPU y una sesión GPU real siguen siendo gates externos y no se simulan.
