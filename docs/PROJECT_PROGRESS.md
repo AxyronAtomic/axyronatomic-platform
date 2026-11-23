@@ -172,3 +172,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - PostgreSQL y SQLite rechazan identificadores de trabajador vacíos/no textuales y estados fuera del enum antes de consultar la persistencia.
 - Se añadieron pruebas de regresión para workerId nulo y estado desconocido; se verifica que no haya consultas ni cambios de estado.
 - Las pruebas están escritas, no ejecutadas. Se mantiene pendiente la validación integrada de concurrencia y ciclo de vida.
+
+
+### Validación de identificadores en mutaciones de leases AEE — 2026-11-23
+
+- Los caminos compartidos de validación de lease PostgreSQL y SQLite ahora rechazan `taskId` no textual o vacío antes de buscar la asignación persistida.
+- Añadidas regresiones para `complete()` con identificador nulo: PostgreSQL no llega a ejecutar la consulta de lease y SQLite no altera tareas.
+- Revisión de esquema: ambos motores restringen los estados de tarea mediante CHECK; por ello los estados inesperados detectados al comparar `claimTask()` no son persistibles mediante el esquema normal.
+- Las pruebas nuevas y existentes siguen pendientes de ejecución.
