@@ -101,13 +101,13 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
     || !Number.isSafeInteger(assignment.fencingToken) || assignment.fencingToken < 1
     || !Number.isSafeInteger(leaseExpiresAtMs)
     || typeof event !== "object" || !event
-    || typeof event.id !== "string" || !event.id.trim()
-    || typeof event.team !== "string" || !event.team.trim()
-    || typeof event.topic !== "string" || !event.topic.trim()) {
+    || typeof event.id !== "string" || !event.id.trim() || event.id.length > 200
+    || typeof event.team !== "string" || !event.team.trim() || event.team.length > 120
+    || typeof event.topic !== "string" || !event.topic.trim() || event.topic.length > 200) {
     throw new Error("invalid_worker_completion_event");
   }
   const maxAttempts = event.maxAttempts ?? 8;
-  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
+  if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 1000) {
     throw new Error("invalid_outbox_max_attempts");
   }
   const resultJson = safeJson(input.result, "invalid_worker_completion_payload");
