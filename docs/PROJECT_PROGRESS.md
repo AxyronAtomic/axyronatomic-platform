@@ -101,7 +101,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Siguiente criterio de salida
 
-Ejecutar `packages/gpu-bridge/src/inference-workers.test.ts`, `packages/db/src/postgres-ledger.test.ts` y `packages/db/src/ledger-contract.test.ts`; después ejecutar el typecheck, suite completa y build. Para integración PostgreSQL, configurar `TEST_DATABASE_URL` apuntando a una base aislada y desechable.
+Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `npm run test:inference-agent`, `npm run typecheck:inference-agent`; después ejecutar `npm run typecheck`, `npm test` y `npm run build`. Para integración PostgreSQL, configurar `TEST_DATABASE_URL` apuntando a una base aislada y desechable.
 
 
 ### Actualización técnica — carrera de recovery y liquidación (2026-11-23)
