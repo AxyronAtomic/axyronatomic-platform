@@ -1161,7 +1161,7 @@ export class AeeOrchestrator {
     if (decisionKind) {
       await this.journal(objective.id, null, decisionKind, status === "completed" ? "info" : "error", actor, {
         reason,
-        progress,
+        progress: durableProgress,
       }, now);
     }
     return true;
