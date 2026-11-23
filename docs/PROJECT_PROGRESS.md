@@ -602,3 +602,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de tests en este entorno.
 
 **Avance estimado:** GPU Bridge 93% · Persistence 73% · Integration/acceptance 65% · Global 69.5%.
+
+### Inference completion report claim-token wiring — 2026-11-23
+
+- Detectada una regresión real en la ruta `POST /api/gpu-bridge/worker/inference/report`: el camino `complete` recibía el `result` en la posición donde el persistence layer exige el `workerClaimToken`.
+- Corregido el forwarding para PostgreSQL y SQLite: `jobId + claimToken + result` llegan ahora en el orden contractual.
+- Esto cierra el último salto entre el fencing durable del `gpu_jobs.worker_claim_token` y el reporte HTTP del inference-agent.
+- El inference-agent ya enviaba el `claimToken` correcto; el defecto estaba exclusivamente en el adaptador de ruta.
+- No se declara ejecución de la suite en este entorno.
+
+**Avance estimado por fases:** GPU Bridge 94% · Persistence 73% · Integration/acceptance 66% · Global 70.0%.
