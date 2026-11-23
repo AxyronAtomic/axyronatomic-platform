@@ -1,6 +1,6 @@
 # AXYRON ATOMIC — Arquitectura integral del proyecto
 
-**Documento vivo · Revisión de alineación: 2026-11-20**
+**Documento canónico · Corte de alineación: 2026-11-23**
 
 ## 1. Visión
 
