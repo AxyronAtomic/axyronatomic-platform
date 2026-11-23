@@ -1,5 +1,5 @@
 import { HttpWorkerClient } from "@axyron/gpu-bridge";
-import { assertGeneratedModelIdentity } from "./model-identity.ts";
+import { assertGeneratedModelIdentity, assertVerifiedRuntimeModel } from "./model-identity.ts";
 
 type AuthorizedJob = {
   id: string;
@@ -45,9 +45,7 @@ async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<an
   const ready = await runtime("/ready");
   if (!ready?.ready) throw new Error("inference_runtime_not_ready");
   const model = ready.model ?? {};
-  if (expected.modelRef && model.ref !== expected.modelRef) throw new Error("runtime_model_ref_mismatch");
-  if (expected.modelRevision && model.revision !== expected.modelRevision) throw new Error("runtime_model_revision_mismatch");
-  if (expected.modelSha256 && model.sha256 !== expected.modelSha256) throw new Error("runtime_model_sha256_mismatch");
+  assertVerifiedRuntimeModel(expected, model);
   return ready;
 }
 async function processJob(job: AuthorizedJob): Promise<void> {
