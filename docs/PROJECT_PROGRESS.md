@@ -180,3 +180,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Añadidas regresiones para `complete()` con identificador nulo: PostgreSQL no llega a ejecutar la consulta de lease y SQLite no altera tareas.
 - Revisión de esquema: ambos motores restringen los estados de tarea mediante CHECK; por ello los estados inesperados detectados al comparar `claimTask()` no son persistibles mediante el esquema normal.
 - Las pruebas nuevas y existentes siguen pendientes de ejecución.
+
+
+### Endurecimiento de entradas de recibos AEE PostgreSQL — 2026-11-23
+
+- `claim()` ahora rechaza contenedores de entrada nulos/no objeto y payloads que no sean objetos JSON simples (incluidos arrays) antes de conectar a PostgreSQL.
+- El validador común de tiempo exige una instancia `Date` válida y devuelve el error de dominio estable en vez de dejar escapar un `TypeError` al recibir tipos incorrectos.
+- Añadidas regresiones para entrada nula, payload array y timestamp textual; verifican que no se abra conexión.
+- Revisión de flujo: `completeAndAcknowledge()` conserva el orden de bloqueo outbox → receipt, coincidente con el camino de claim; recovery continúa siendo idempotente por etapas, no una transacción distribuida.
+- Pruebas añadidas pero no ejecutadas.
