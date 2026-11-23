@@ -40,6 +40,23 @@ test("PostgreSQL outbox claims, acknowledges and rejects stale leases",{skip:!en
  await outbox.acknowledge(claim.lease,new Date(now.getTime()+1));assert.equal((await outbox.list("delivered")).some(x=>x.id===id),true);
  }finally{await pool.end();}
 });
+test("outbox claim fails closed when its fencing sequence is exhausted or missing", async () => {
+ const statements: string[] = [];
+ const client = {
+  async query(sql: string) {
+   statements.push(sql);
+   if (sql.startsWith("SELECT * FROM aee_worker_outbox")) return { rows: [{ id: "event-1" }], rowCount: 1 };
+   if (sql.startsWith("UPDATE aee_worker_outbox_sequence")) return { rows: [], rowCount: 0 };
+   return { rows: [], rowCount: 0 };
+  },
+  release() {},
+ };
+ const outbox = createPostgresAeeOutbox({ async connect() { return client; } } as never);
+ await assert.rejects(outbox.claim("dispatcher", new Date("2030-01-01T00:00:00Z")), /outbox_fencing_sequence_exhausted_or_missing/);
+ assert.equal(statements.some((sql) => sql.startsWith("UPDATE aee_worker_outbox SET status='leased'")), false);
+ assert.equal(statements.at(-1), "ROLLBACK");
+});
+
 test("outbox retries and dead-letters after the configured attempts",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
  const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
  const id=randomUUID(),now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"reasoning",topic:"work.requested",payload:{},now,maxAttempts:1});
