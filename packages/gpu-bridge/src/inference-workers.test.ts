@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { createDb, migrateSchema, users, workerSessions, gpuJobs } from "@axyron/db";
 import {
   claimInferenceJobPg,
+  claimInferenceJobSqlite,
   completeInferenceJobPg,
   failInferenceJobPg,
   recoverStaleInferenceJobsPg,
@@ -323,4 +329,95 @@ test("PostgreSQL stale recovery loses safely when completion wins the claim-toke
   assert.deepEqual(result, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
   const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
   assert.match(update, /worker_session_id=\$2 AND worker_claim_token=\$4/);
+});
+
+
+function setupSqliteInferenceClaim() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-inference-claim-"));
+  const { db, sqlite } = createDb(path.join(dir, "test.sqlite"));
+  migrateSchema(sqlite);
+  const now = new Date();
+  const userId = randomUUID();
+  const workerId = randomUUID();
+  const jobId = randomUUID();
+  db.insert(users).values({
+    id: userId,
+    email: `worker-test-${userId}@example.invalid`,
+    passwordHash: "test-only",
+    role: "user",
+    termsAcceptedAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  db.insert(workerSessions).values({
+    id: workerId,
+    provider: "onlinegpu",
+    label: "sqlite-inference-test",
+    status: "active",
+    readiness: "connected",
+    tokenHash: "a".repeat(64),
+    tokenExpiresAt: new Date(now.getTime() + 60_000),
+    lastHeartbeatAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  db.insert(gpuJobs).values({
+    id: jobId,
+    userId,
+    status: "queued",
+    provider: "onlinegpu",
+    workerAttempts: 0,
+    estimatedCostCredits: 3,
+    reservedCredits: 3,
+    requestJson: JSON.stringify({ req: { prompt: "hello", modelRef: "authorized-model", maxTokens: 16 } }),
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  return { db, sqlite, dir, workerId, jobId };
+}
+
+test("SQLite claim validates the worker and atomically persists one durable claim", async () => {
+  const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
+  try {
+    const first = await claimInferenceJobSqlite(db, workerId);
+    assert.equal(first?.id, jobId);
+    assert.equal(first?.prompt, "hello");
+    assert.ok(first?.claimToken && first.claimToken.length > 20);
+
+    const persisted = db.select().from(gpuJobs).where((await import("drizzle-orm")).eq(gpuJobs.id, jobId)).get();
+    assert.equal(persisted?.status, "running");
+    assert.equal(persisted?.workerSessionId, workerId);
+    assert.equal(persisted?.workerClaimToken, first?.claimToken);
+    assert.equal(persisted?.workerAttempts, 1);
+
+    const second = await claimInferenceJobSqlite(db, workerId);
+    assert.equal(second, null);
+  } finally {
+    sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("SQLite claim fails closed for revoked and expired worker credentials", async () => {
+  const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
+  try {
+    const { eq } = await import("drizzle-orm");
+    db.update(workerSessions).set({ status: "revoked", tokenRevokedAt: new Date() }).where(eq(workerSessions.id, workerId)).run();
+    await assert.rejects(claimInferenceJobSqlite(db, workerId), /worker_not_active/);
+    const untouched = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(untouched?.status, "queued");
+    assert.equal(untouched?.workerClaimToken, null);
+
+    db.update(workerSessions).set({
+      status: "active",
+      tokenRevokedAt: null,
+      tokenExpiresAt: new Date(Date.now() - 1),
+    }).where(eq(workerSessions.id, workerId)).run();
+    await assert.rejects(claimInferenceJobSqlite(db, workerId), /worker_not_active/);
+    const stillQueued = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(stillQueued?.status, "queued");
+  } finally {
+    sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
