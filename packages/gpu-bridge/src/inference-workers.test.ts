@@ -44,7 +44,7 @@ test("claimInferenceJobPg persists and returns the durable claim token", async (
   assert.match(sql, /g\.status='queued'/);
   assert.match(sql, /g\.provider='onlinegpu'/);
   assert.match(sql, /g\.worker_session_id=\$1 OR g\.worker_session_id IS NULL/);
-  assert.match(sql, /FOR UPDATE OF g SKIP LOCKED/);
+  assert.match(sql, /FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED/);
   assert.match(sql, /UPDATE gpu_jobs g SET status='running'/);
   assert.match(sql, /RETURNING g\.id,g\.user_id,g\.request_json,g\.reserved_credits,g\.worker_claim_token/);
 
