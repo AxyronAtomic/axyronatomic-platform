@@ -5,6 +5,8 @@
 **Rama:** `master`  
 **Alcance:** solo plataforma. El modelo nativo/corpus/tokenizer/training vive en `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
+- PostgreSQL worker completion validation was hardened so malformed task assignments, lease timestamps, worker identities, and event metadata are rejected with controlled errors before database access; regression coverage verifies the database is not reached for these invalid inputs.
+
 ## Estado ejecutivo
 
 - **Validación local registrada:** `npm run typecheck` PASS, `npm run test` PASS, `npm run build` PASS; además se registraron suites PostgreSQL aisladas, backup/restore drill local y hardening API. Estas evidencias corresponden a las ejecuciones documentadas del 2026-11-21 y no se deben presentar como una nueva ejecución del 2026-11-22.
