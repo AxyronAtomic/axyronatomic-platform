@@ -138,26 +138,36 @@ test("active PostgreSQL failure enforces the durable claim token", async () => {
 
 test("PostgreSQL failure at retry limit is terminal and does not requeue", async () => {
   const queries: string[] = [];
-  const pool = {
+  const client = {
     async query(text: string) {
       queries.push(text);
-      if (queries.length === 1) {
-        return {
-          rowCount: 1,
-          rows: [{
-            id: "job-dead-letter",
-            user_id: "user-1",
-            status: "running",
-            worker_session_id: "worker-1",
-            worker_claim_token: "token-3",
-            worker_attempts: 2,
-            reserved_credits: 3,
-          }],
-        };
+      if (text === "BEGIN" || text === "COMMIT") return { rowCount: null, rows: [] };
+      if (/SELECT id FROM users/.test(text)) return { rowCount: 1, rows: [{ id: "user-1" }] };
+      if (/SELECT id, user_id, status, reserved_credits/.test(text)) {
+        return { rowCount: 1, rows: [{
+          id: "job-dead-letter",
+          user_id: "user-1",
+          status: "running",
+          reserved_credits: 3,
+          consumed_credits: 0,
+          result_json: null,
+          last_provider_status: "worker_running",
+        }] };
       }
-      return { rowCount: 0, rows: [] };
+      if (/SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key/.test(text)) {
+        if (queries.filter(q => /SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key/.test(q)).length === 1) {
+          return { rowCount: 1, rows: [{ user_id: "user-1", type: "reserve", source: "system", amount: 3, ref_type: "gpu_job", ref_id: "job-dead-letter" }] };
+        }
+        return { rowCount: 0, rows: [] };
+      }
+      if (/INSERT INTO credit_ledger/.test(text)) return { rowCount: 1, rows: [{ id: "release-ledger-1" }] };
+      if (/UPDATE gpu_jobs/.test(text)) return { rowCount: 1, rows: [] };
+      if (/SELECT COALESCE\(SUM/.test(text)) return { rowCount: 1, rows: [{ balance: 3 }] };
+      return { rowCount: 1, rows: [] };
     },
+    release() {},
   };
+  const pool = { async connect() { return client; } };
 
   const result = await failInferenceJobPg(
     pool,
@@ -169,7 +179,8 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
     true,
   );
 
-  assert.ok(result);
+  assert.equal(result.released, 3);
+  assert.equal(result.deduped, false);
   assert.equal(queries.some(q => /worker_retry_queued/.test(q)), false);
-  assert.equal(queries.some(q => /credit_ledger|release:job-dead-letter|UPDATE gpu_jobs/.test(q)), true);
+  assert.equal(queries.some(q => /UPDATE gpu_jobs/.test(q)), true);
 });
