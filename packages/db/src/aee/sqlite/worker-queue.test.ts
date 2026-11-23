@@ -303,6 +303,30 @@ test("SQLite persistence boundary rejects accessor-backed worker definitions wit
   } finally { f.close(); }
 });
 
+test("SQLite dead-letter requeue resets retry budget but never revives expired tasks", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("live-dead-letter-requeue"), 1);
+    const lease = f.queue.claim(worker.id, now, 100)!;
+    f.queue.fail("live-dead-letter-requeue", lease, "retry budget exhausted", new Date(now.getTime() + 1));
+    assert.equal(f.queue.getTask("live-dead-letter-requeue")?.status, "dead_letter");
+    assert.equal(f.queue.requeue("live-dead-letter-requeue", new Date(now.getTime() + 2)), true);
+    assert.equal(f.queue.getTask("live-dead-letter-requeue")?.status, "queued");
+    assert.equal(f.queue.getTask("live-dead-letter-requeue")?.attempts, 0);
+
+    const expired = {
+      ...task("expired-dead-letter-requeue"),
+      deadlineAt: new Date(now.getTime() + 10),
+    };
+    f.queue.enqueue(expired, 1);
+    const expiredLease = f.queue.claim(worker.id, now, 5)!;
+    f.queue.fail(expired.id, expiredLease, "expired task", new Date(now.getTime() + 11));
+    assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
+    assert.equal(f.queue.requeue(expired.id, new Date(now.getTime() + 11)), false);
+    assert.equal(f.queue.getTask(expired.id)?.status, "dead_letter");
+  } finally { f.close(); }
+});
+
 test("SQLite expired leased tasks are dead-lettered instead of being retried", () => {
   const f = fixture();
   try {
