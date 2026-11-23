@@ -24,24 +24,30 @@ function extractText(result: any): string | null {
 }
 
 export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string) {
-  const worker = db.select({ id: workerSessions.id }).from(workerSessions)
-    .where(and(
-      eq(workerSessions.id, workerSessionId), eq(workerSessions.status, "active"),
-      isNotNull(workerSessions.tokenHash), isNull(workerSessions.tokenRevokedAt),
-      or(isNull(workerSessions.tokenExpiresAt), gt(workerSessions.tokenExpiresAt, new Date())),
-    )).get();
-  if (!worker) throw new Error("worker_not_active");
+  // Keep worker eligibility and job claim in one SQLite transaction. A concurrent
+  // revocation must serialize before or after this claim, never between its checks.
+  return db.transaction((tx) => {
+    const worker = tx.select({ id: workerSessions.id }).from(workerSessions)
+      .where(and(
+        eq(workerSessions.id, workerSessionId), eq(workerSessions.status, "active"),
+        isNotNull(workerSessions.tokenHash), isNull(workerSessions.tokenRevokedAt),
+        or(isNull(workerSessions.tokenExpiresAt), gt(workerSessions.tokenExpiresAt, new Date())),
+      )).get();
+    if (!worker) throw new Error("worker_not_active");
 
-  const job = db.select().from(gpuJobs)
-    .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
-  if (!job) return null;
+    const job = tx.select().from(gpuJobs)
+      .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
+    if (!job) return null;
 
-  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, workerClaimToken: randomUUID(), runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
-    .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
-  const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
-  if (!count) return null;
-  const claimed = db.select({ workerClaimToken: gpuJobs.workerClaimToken }).from(gpuJobs).where(eq(gpuJobs.id, job.id)).get();
-  return { id: job.id, userId: job.userId, claimToken: claimed?.workerClaimToken ?? "", request: parseJson(job.requestJson), modelRef: (parseJson(job.requestJson)?.req?.modelRef), modelRevision: (parseJson(job.requestJson)?.req?.modelRevision), modelSha256: (parseJson(job.requestJson)?.req?.modelSha256), prompt: (parseJson(job.requestJson)?.req?.prompt), maxTokens: (parseJson(job.requestJson)?.req?.maxTokens), temperature: (parseJson(job.requestJson)?.req?.temperature) };
+    const changed = tx.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, workerClaimToken: randomUUID(), runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
+      .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
+    const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
+    if (!count) return null;
+    const claimed = tx.select({ workerClaimToken: gpuJobs.workerClaimToken }).from(gpuJobs).where(eq(gpuJobs.id, job.id)).get();
+    const request = parseJson(job.requestJson);
+    const req = request?.req ?? {};
+    return { id: job.id, userId: job.userId, claimToken: claimed?.workerClaimToken ?? "", request, modelRef: req.modelRef, modelRevision: req.modelRevision, modelSha256: req.modelSha256, prompt: req.prompt, maxTokens: req.maxTokens, temperature: req.temperature };
+  });
 }
 
 export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
