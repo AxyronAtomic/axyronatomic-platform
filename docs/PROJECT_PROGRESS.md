@@ -449,3 +449,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Esto protege la frontera de persistencia real, no solo el store en memoria. La prueba depende de PostgreSQL aislado y no se afirma como ejecutada en este entorno.
 
 **Avance global estimado por promedio de fases: 54.5%.**
+
+## Actualización técnica (2026-11-23, salto de producción — readiness control plane)
+
+- Se añadió un Production Readiness Control Plane real en `apps/api/src/lib/production-readiness.ts`, en lugar de seguir acumulando únicamente hardening aislado.
+- El reporte consolida gates de PostgreSQL, identidad inmutable del modelo HF, CORS, proxy confiable, delivery de email, object storage y autorización de ejecución GPU.
+- Cada gate devuelve `pass/fail/warn`, indica si es bloqueante y entrega un motivo seguro sin secretos.
+- Nueva ruta administrativa `GET /api/system/readiness`: responde `200` cuando no existen bloqueantes y `503` cuando falla un gate productivo bloqueante.
+- OpenAPI actualizado para exponer el contrato.
+- Añadidas regresiones para configuración productiva válida, object storage no disponible, entorno de desarrollo y revisión mutable del modelo.
+- Este cambio permite pasar de validaciones dispersas a una decisión de readiness agregada y auditable; no declara producción lista mientras los gates externos (staging real, proveedor GPU y pagos) sigan sin evidencia.
