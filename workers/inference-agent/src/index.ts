@@ -1,7 +1,16 @@
-import { randomUUID } from "node:crypto";
 import { HttpWorkerClient } from "@axyron/gpu-bridge";
 
-type AuthorizedJob = { authorizationId: string; job: { id: string; status: string; config: Record<string, unknown>; metrics?: Record<string, unknown>; experimentId?: string } };
+type AuthorizedJob = {
+  id: string;
+  status: string;
+  request?: Record<string, unknown>;
+  modelRef?: string;
+  modelRevision?: string;
+  modelSha256?: string;
+  prompt?: string;
+  maxTokens?: number;
+  temperature?: number;
+};
 
 const baseUrl = mustEnv("GPU_BRIDGE_BASE_URL");
 const workerSessionId = mustEnv("GPU_BRIDGE_WORKER_SESSION_ID");
@@ -13,33 +22,70 @@ let stopping = false;
 
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
-function envelope(type: string, jobId: string, payload: unknown) { return { protocol: "axyron.gpu-bridge.v1", type, requestId: randomUUID(), nonce: randomUUID(), ts: new Date().toISOString(), workerSessionId, jobId, payload }; }
-async function runtime(path: string, init: RequestInit = {}): Promise<any> { const response = await fetch(`${runtimeUrl.replace(/\\/$/, "")}${path}`, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(30000) }); const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(String(body?.detail ?? `runtime_http_${response.status}`)); return body; }
-function promptFromConfig(config: Record<string, unknown>): string { const candidate = config.prompt ?? config.input ?? config.text; if (typeof candidate !== "string" || candidate.trim().length === 0) throw new Error("inference_prompt_missing"); return candidate; }
-async function ensureRuntimeReady(expected?: Record<string, unknown>): Promise<any> {\n  const ready = await runtime("/ready");\n  if (!ready?.ready) throw new Error("inference_runtime_not_ready");\n  const model = ready.model ?? {};\n  if (expected?.modelRef && model.ref !== expected.modelRef) throw new Error("runtime_model_ref_mismatch");\n  if (expected?.modelRevision && model.revision !== expected.modelRevision) throw new Error("runtime_model_revision_mismatch");\n  if (expected?.modelSha256 && model.sha256 !== expected.modelSha256) throw new Error("runtime_model_sha256_mismatch");\n  return ready;\n}\n\nasync function processJob(authorized: AuthorizedJob): Promise<void> {
-  const job = authorized.job;
-  const accepted = await client.reportEnvelope(envelope("job.accept", job.id, { stage: "inference_runtime_starting" }), `accept:${job.id}`);
-  if (!accepted.ok) throw new Error(String(accepted.error ?? "job_accept_failed"));
+async function runtime(path: string, init: RequestInit = {}): Promise<any> {
+  const response = await fetch(`${runtimeUrl.replace(/\\/$/, "")}${path}`, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(30000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(String(body?.detail ?? `runtime_http_${response.status}`));
+  return body;
+}
+async function inferenceApi(path: string, body?: unknown): Promise<any> {
+  const response = await fetch(`${baseUrl.replace(/\\/$/, "")}${path}`, {
+    method: body === undefined ? "POST" : "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${workerToken}`, "x-worker-session-id": workerSessionId },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(String(result?.error ?? `inference_api_http_${response.status}`));
+  return result;
+}
+async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<any> {
+  const ready = await runtime("/ready");
+  if (!ready?.ready) throw new Error("inference_runtime_not_ready");
+  const model = ready.model ?? {};
+  if (expected.modelRef && model.ref !== expected.modelRef) throw new Error("runtime_model_ref_mismatch");
+  if (expected.modelRevision && model.revision !== expected.modelRevision) throw new Error("runtime_model_revision_mismatch");
+  if (expected.modelSha256 && model.sha256 !== expected.modelSha256) throw new Error("runtime_model_sha256_mismatch");
+  return ready;
+}
+async function processJob(job: AuthorizedJob): Promise<void> {
   try {
-    const config = job.config ?? {};
-    const prompt = promptFromConfig(config);\n    await ensureRuntimeReady({\n      modelRef: config.modelRef ?? config.model_ref,\n      modelRevision: config.modelRevision ?? config.model_revision,\n      modelSha256: config.modelSha256 ?? config.model_sha256,\n    });
-    const maxTokens = boundedInt(String(config.maxTokens ?? config.max_tokens ?? 256), 256, 1, 2048);
-    const temperature = Number(config.temperature ?? 0.7);
-    await client.reportEnvelope(envelope("job.report", job.id, { stage: "inference_runtime_running", startedAt: new Date().toISOString() }), `report-start:${job.id}`);
+    const prompt = typeof job.prompt === "string" ? job.prompt : String((job.request as any)?.req?.prompt ?? "");
+    if (!prompt.trim()) throw new Error("inference_prompt_missing");
+    await ensureRuntimeReady({ modelRef: job.modelRef, modelRevision: job.modelRevision, modelSha256: job.modelSha256 });
+    const maxTokens = boundedInt(String(job.maxTokens ?? 256), 256, 1, 2048);
+    const temperature = Number(job.temperature ?? 0.7);
     const result = await runtime("/generate", { method: "POST", body: JSON.stringify({ prompt, max_tokens: maxTokens, temperature }) });
-    if (typeof result?.text !== "string") throw new Error("inference_runtime_invalid_result");
-    const completed = await client.reportEnvelope(envelope("job.complete", job.id, { stage: "inference_completed", text: result.text, modelRef: result.model_ref, revision: result.revision, finishedAt: new Date().toISOString() }), `complete:${job.id}`);
-    if (!completed.ok) throw new Error(String(completed.error ?? "job_complete_report_failed"));
+    if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("inference_runtime_invalid_result");
+    await inferenceApi("/api/gpu-bridge/worker/inference/report", {
+      jobId: job.id,
+      type: "complete",
+      result: {
+        text: result.text,
+        modelRef: result.model_ref,
+        modelSha256: result.model_sha256,
+        revision: result.revision,
+      },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    await client.reportEnvelope(envelope("job.fail", job.id, { stage: "inference_failed", error: message.slice(0, 500), finishedAt: new Date().toISOString() }), `fail:${job.id}`);
+    try {
+      await inferenceApi("/api/gpu-bridge/worker/inference/report", { jobId: job.id, type: "fail", error: message.slice(0, 500) });
+    } catch (reportError) {
+      console.error(JSON.stringify({ level: "error", event: "inference_agent_report_failed", jobId: job.id, error: String(reportError).slice(0, 300) }));
+    }
   }
 }
 async function main() {
   console.log(JSON.stringify({ event: "inference_agent_started", workerSessionId, runtimeUrl }));
   while (!stopping) {
-    try { await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl }); const polled = await client.poll(); if (polled.ok && polled.authorizedJob) await processJob(polled.authorizedJob as AuthorizedJob); }
-    catch (error) { console.error(JSON.stringify({ level: "warn", event: "inference_agent_cycle_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) })); }
+    try {
+      await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl });
+      const polled = await inferenceApi("/api/gpu-bridge/worker/inference/poll");
+      if (polled.ok && polled.authorizedJob) await processJob(polled.authorizedJob as AuthorizedJob);
+    } catch (error) {
+      console.error(JSON.stringify({ level: "warn", event: "inference_agent_cycle_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+    }
     await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
   }
 }
