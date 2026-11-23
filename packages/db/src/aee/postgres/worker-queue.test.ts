@@ -499,6 +499,32 @@ test("PostgreSQL task enqueue is idempotent only for the exact immutable payload
   await assert.rejects(queue.enqueue(task, 4), /worker_task_idempotency_conflict/);
 });
 
+test("PostgreSQL dead-letter requeue resets retry budget but never revives expired tasks", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const liveId = randomUUID();
+    await queue.enqueue(makeTask(liveId), 1);
+    const lease = await queue.claim(worker.id, now, 100);
+    assert.ok(lease);
+    await queue.fail(liveId, lease, "retry budget exhausted", new Date(now.getTime() + 1));
+    const dead = await queue.getTask(liveId);
+    assert.equal(dead?.status, "dead_letter");
+    assert.equal(await queue.requeue(liveId, new Date(now.getTime() + 2)), true);
+    const queued = await queue.getTask(liveId);
+    assert.equal(queued?.status, "queued");
+    assert.equal(queued?.attempts, 0);
+
+    const expiredId = randomUUID();
+    const expiredTask = { ...makeTask(expiredId), deadlineAt: new Date(now.getTime() + 10) };
+    await queue.enqueue(expiredTask, 1);
+    const expiredLease = await queue.claim(worker.id, now, 5);
+    assert.ok(expiredLease);
+    await queue.fail(expiredId, expiredLease, "expired task", new Date(now.getTime() + 11));
+    assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
+    assert.equal(await queue.requeue(expiredId, new Date(now.getTime() + 11)), false);
+    assert.equal((await queue.getTask(expiredId))?.status, "dead_letter");
+  });
+});
+
 test("PostgreSQL expired leased tasks are dead-lettered instead of being retried", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
