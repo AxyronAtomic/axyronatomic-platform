@@ -39,14 +39,14 @@ test("claimInferenceJobPg persists and returns the durable claim token", async (
   assert.equal(job?.claimToken, "durable-token-1");
   assert.match(sql, /worker_claim_token=\$2/);
   // Claim eligibility and ownership are enforced in the same atomic statement.
-  assert.match(sql, /WITH candidate AS \\(/);
-  assert.match(sql, /w\\.status='active'/);
-  assert.match(sql, /g\\.status='queued'/);
-  assert.match(sql, /g\\.provider='onlinegpu'/);
-  assert.match(sql, /g\\.worker_session_id=\\$1 OR g\\.worker_session_id IS NULL/);
+  assert.match(sql, /WITH candidate AS \(/);
+  assert.match(sql, /w\.status='active'/);
+  assert.match(sql, /g\.status='queued'/);
+  assert.match(sql, /g\.provider='onlinegpu'/);
+  assert.match(sql, /g\.worker_session_id=\$1 OR g\.worker_session_id IS NULL/);
   assert.match(sql, /FOR UPDATE OF g SKIP LOCKED/);
   assert.match(sql, /UPDATE gpu_jobs g SET status='running'/);
-  assert.match(sql, /RETURNING g\\.id,g\\.user_id,g\\.request_json,g\\.reserved_credits,g\\.worker_claim_token/);
+  assert.match(sql, /RETURNING g\.id,g\.user_id,g\.request_json,g\.reserved_credits,g\.worker_claim_token/);
 
   assert.equal(values[0], "worker-1");
   assert.equal(typeof values[1], "string");
