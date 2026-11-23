@@ -422,6 +422,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       });
     },
     fail(taskId, assignment, error, now = new Date()) {
+      if (typeof error !== "string") throw new Error("invalid_worker_error");
       transaction(() => {
         const nowMs = requireLease(taskId, assignment, now);
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
