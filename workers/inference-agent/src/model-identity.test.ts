@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assertGeneratedModelIdentity } from "./model-identity.ts";
+import { assertGeneratedModelIdentity, assertVerifiedRuntimeModel } from "./model-identity.ts";
 
 const verified = {
   ref: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
@@ -30,4 +30,32 @@ test("rejects generation metadata for a different model digest", () => {
 
 test("rejects generation metadata for a different model revision", () => {
   assert.throws(() => assertGeneratedModelIdentity(verified, { revision: "revision-999" }), /runtime_result_model_revision_mismatch/);
+});
+
+test("accepts only a complete immutable runtime identity matching the authorized job", () => {
+  assert.doesNotThrow(() => assertVerifiedRuntimeModel({
+    modelRef: verified.ref,
+    modelRevision: verified.revision,
+    modelSha256: verified.sha256,
+  }, verified));
+});
+
+test("rejects a runtime without a complete immutable identity", () => {
+  assert.throws(() => assertVerifiedRuntimeModel({
+    modelRef: verified.ref,
+    modelRevision: verified.revision,
+    modelSha256: verified.sha256,
+  }, { ref: verified.ref, revision: verified.revision }), /runtime_model_identity_incomplete/);
+});
+
+test("rejects a job without a complete authorized model identity", () => {
+  assert.throws(() => assertVerifiedRuntimeModel({}, verified), /inference_job_model_identity_incomplete/);
+});
+
+test("rejects an otherwise complete runtime identity with the wrong digest", () => {
+  assert.throws(() => assertVerifiedRuntimeModel({
+    modelRef: verified.ref,
+    modelRevision: verified.revision,
+    modelSha256: verified.sha256,
+  }, { ...verified, sha256: "b".repeat(64) }), /runtime_model_sha256_mismatch/);
 });
