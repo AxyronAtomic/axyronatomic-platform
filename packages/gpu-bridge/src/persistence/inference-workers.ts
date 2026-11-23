@@ -43,9 +43,9 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
 export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
+  if (job.status === "succeeded") return { deduped: true };
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
-  if (job.status === "succeeded") return { deduped: true };
   if (job.status !== "running") throw new Error(`invalid_inference_job_state:${job.status}`);
   assertResultIdentity(job.requestJson, result);
   const text = extractText(result);
@@ -59,9 +59,9 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
 export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
+  if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
-  if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
   const maxAttempts = 3;
   if (!canceled && (job.workerAttempts ?? 0) < maxAttempts) {
@@ -163,19 +163,18 @@ export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTime
       const maxAttempts = 3;
       const nextAttempt = (row.workerAttempts ?? 0) + 1;
       if (nextAttempt >= maxAttempts) {
-        const changed = db.update(gpuJobs).set({
-          status: "failed",
-          workerSessionId: null,
-          workerClaimToken: null,
-          runningAt: null,
-          error: "inference_worker_heartbeat_expired_max_retries",
-          lastProviderStatus: "worker_dead_letter",
-          updatedAt: new Date(),
-        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
-        if (Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0) === 1) {
-          await ledgerApi(db).releaseInference(row.userId, row.id, row.reservedCredits, "failed", "inference_worker_heartbeat_expired_max_retries");
+        const outcome = await failInferenceJobSqlite(
+          db,
+          row.workerSessionId!,
+          row.id,
+          row.workerClaimToken ?? "",
+          "inference_worker_heartbeat_expired_max_retries",
+        );
+        if ((outcome as any)?.requeued === false || (outcome as any)?.deduped === false || (outcome as any)?.released !== undefined) {
           summary.requeued += 0;
-        } else summary.skipped += 1;
+        } else {
+          summary.skipped += 1;
+        }
       } else {
         const changed = db.update(gpuJobs).set({
           status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
@@ -196,7 +195,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const result = await pool.query(
-    `SELECT g.id,g.worker_session_id,g.worker_attempts,g.user_id,g.reserved_credits,w.status AS worker_status,w.last_heartbeat_at
+    `SELECT g.id,g.worker_session_id,g.worker_claim_token,g.worker_attempts,g.user_id,g.reserved_credits,w.status AS worker_status,w.last_heartbeat_at
        FROM gpu_jobs g LEFT JOIN worker_sessions w ON w.id=g.worker_session_id
       WHERE g.status='running' AND g.provider='onlinegpu' AND g.worker_session_id IS NOT NULL
         AND g.updated_at < NOW() - ($1::int * INTERVAL '1 minute')
@@ -212,14 +211,18 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
       const maxAttempts = 3;
       const nextAttempt = Number(row.worker_attempts ?? 0) + 1;
       if (nextAttempt >= maxAttempts) {
-        const changed = await pool.query(
-          `UPDATE gpu_jobs SET status='failed',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
-            last_provider_status='worker_dead_letter',error='inference_worker_heartbeat_expired_max_retries',updated_at=NOW()
-            WHERE id=$1 AND status='running' AND worker_session_id=$2`,
-          [row.id, row.worker_session_id],
+        const outcome = await failInferenceJobPg(
+          pool,
+          row.worker_session_id,
+          row.id,
+          row.worker_claim_token ?? "",
+          "inference_worker_heartbeat_expired_max_retries",
         );
-        if (changed.rowCount === 1) await ledgerApi(pool).releaseInference(row.user_id, row.id, row.reserved_credits, "failed", "inference_worker_heartbeat_expired_max_retries");
-        else summary.skipped += 1;
+        if ((outcome as any)?.requeued === false || (outcome as any)?.deduped === false || (outcome as any)?.released !== undefined) {
+          summary.requeued += 0;
+        } else {
+          summary.skipped += 1;
+        }
       } else {
         const changed = await pool.query(
           `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,worker_attempts=$3,
