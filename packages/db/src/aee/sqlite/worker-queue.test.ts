@@ -36,6 +36,16 @@ function fixture() {
   };
 }
 
+test("SQLite worker transition rejects malformed identifiers and states without changing worker status", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.queue.transitionWorkerStatus(null as never, "registered", "enabled", now), /invalid_worker_status_transition/);
+    assert.throws(() => f.queue.transitionWorkerStatus(worker.id, "unknown" as never, "enabled", now), /invalid_worker_status_transition/);
+    assert.throws(() => f.queue.transitionWorkerStatus(worker.id, "enabled", "unknown" as never, now), /invalid_worker_status_transition/);
+    assert.equal(f.queue.getWorker(worker.id)?.status, "enabled");
+  } finally { f.close(); }
+});
+
 test("durable queue persists tasks and worker state across database reopen", () => {
   const f = fixture();
   try {
