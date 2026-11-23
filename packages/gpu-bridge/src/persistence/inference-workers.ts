@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, lt } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { gpuJobs, workerSessions } from "@axyron/db";
 import { ledgerApi } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
@@ -28,11 +28,11 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
   if (!worker) throw new Error("worker_not_active");
 
   const job = db.select().from(gpuJobs)
-    .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), eq(gpuJobs.workerSessionId, workerSessionId))).get();
+    .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
   if (!job) return null;
 
   const changed = db.update(gpuJobs).set({ status: "running", runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
-    .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), eq(gpuJobs.workerSessionId, workerSessionId))).run();
+    .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
   const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
   if (!count) return null;
   return { id: job.id, userId: job.userId, request: parseJson(job.requestJson), modelRef: (parseJson(job.requestJson)?.req?.modelRef), modelRevision: (parseJson(job.requestJson)?.req?.modelRevision), modelSha256: (parseJson(job.requestJson)?.req?.modelSha256), prompt: (parseJson(job.requestJson)?.req?.prompt), maxTokens: (parseJson(job.requestJson)?.req?.maxTokens), temperature: (parseJson(job.requestJson)?.req?.temperature) };
