@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 66.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 67.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -537,3 +537,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Stale-heartbeat recovery increments the attempt count and requeues while the bounded retry budget remains.
 - After 3 worker attempts, the inference job transitions to terminal `failed` with `worker_dead_letter` semantics and the reserved credits are released exactly once through the existing ledger idempotency path.
 - This prevents infinite retry loops while preserving the existing settlement/release safeguards.
+
+
+### Inference execution fencing — 2026-11-23
+
+- Added a durable per-execution `worker_claim_token` to `gpu_jobs` for SQLite and PostgreSQL.
+- Every worker claim creates a fresh fencing token.
+- Completion and failure reports must present the current claim token in addition to the worker session ID.
+- Requeued or dead-lettered jobs clear the previous token.
+- A stale worker from a previous assignment can therefore not complete or fail a later execution of the same job after reassignment.
+- The inference agent now carries the claim token returned by the control plane through completion/failure reporting.
