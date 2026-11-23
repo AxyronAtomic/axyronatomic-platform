@@ -65,3 +65,32 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - No copiar bitácoras de commits, conversaciones o porcentajes antiguos a este tablero.
 - Mantener decisiones, ADRs y evidencia técnica duradera; retirar únicamente documentos que contradigan el estado vigente.
 - No reescribir el historial Git, no hacer force-push y no eliminar evidencia de pruebas que siga siendo relevante.
+
+
+## Actualización técnica — matriz de fencing de workers (2026-11-23)
+
+### Corrección de SQL detectada
+
+- Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR UPDATE SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL.
+- El test de regresión verifica el orden de la cláusula; es una prueba de contrato SQL y no sustituye una ejecución real contra PostgreSQL.
+
+### Cobertura de regresión añadida al código
+
+- Query de claim PostgreSQL: orden de `LIMIT` y `FOR UPDATE SKIP LOCKED`.
+- Worker antiguo intenta completar después de que otro worker haya reclamado el job.
+- Worker antiguo intenta cancelar después del reclaim.
+- PostgreSQL settlement y release: el claim esperado se valida después de bloquear la fila del job y antes de consultar/escribir el ledger.
+- SQLite settlement y release: un claim antiguo se rechaza y el saldo, estado y claim vigente permanecen intactos.
+- Se mantienen los casos existentes de retry limit/dead-letter, recovery con compare-and-swap, token durable y deduplicación de estados terminales.
+
+### Estado de ejecución
+
+- **Tests añadidos/modificados:** sí.
+- **Tests ejecutados en esta sesión:** no; el conector de GitHub permite modificar y consultar el repositorio, pero no ejecutar su runtime de pruebas.
+- **PostgreSQL real / SQLite real en esta sesión:** no verificados.
+- **Build/typecheck/CI del nuevo HEAD:** pendientes.
+- No declarar esta matriz como PASS hasta ejecutar los comandos en un entorno con dependencias y PostgreSQL aislado configurados.
+
+### Siguiente criterio de salida
+
+Ejecutar `packages/gpu-bridge/src/inference-workers.test.ts`, `packages/db/src/postgres-ledger.test.ts` y `packages/db/src/ledger-contract.test.ts`; después ejecutar el typecheck, suite completa y build. Para integración PostgreSQL, configurar `TEST_DATABASE_URL` apuntando a una base aislada y desechable.
