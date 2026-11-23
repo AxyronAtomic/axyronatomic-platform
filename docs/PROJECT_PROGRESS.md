@@ -71,8 +71,10 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Corrección de SQL detectada
 
-- Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR UPDATE OF g SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL. El lock queda limitado a la fila del job, no a la sesión del worker.
-- El test de regresión verifica el orden de la cláusula; es una prueba de contrato SQL y no sustituye una ejecución real contra PostgreSQL.
+- Corregido el orden de la cláusula PostgreSQL de claim concurrente: `ORDER BY ... LIMIT 1 FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED`. La forma previa colocaba `FOR UPDATE SKIP LOCKED` antes de `LIMIT`, orden no válido en PostgreSQL.
+- El claim bloquea en modo compartido la sesión del worker y en modo exclusivo la fila del job. Así, la revocación administrativa, que bloquea la sesión para actualizarla, se serializa frente a una asignación concurrente.
+- PostgreSQL y SQLite verifican que el worker esté activo, tenga token registrado, no esté revocado y que el token no haya expirado antes de reclamar un trabajo.
+- Los tests de contrato verifican el SQL de elegibilidad y el orden de los bloqueos; no sustituyen una ejecución real contra PostgreSQL.
 
 ### Cobertura de regresión añadida al código
 
