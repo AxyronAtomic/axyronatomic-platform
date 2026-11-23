@@ -590,3 +590,15 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite completa en este entorno; queda pendiente validación con SQLite y PostgreSQL reales.
 
 **Avance estimado por fases:** GPU Bridge 92% · Persistence 72% · Integration/acceptance 64% · Global 69.0%.
+
+
+### Recovery claim-token race fencing — 2026-11-23
+
+- Detectada y corregida una carrera adicional en recoverStaleInferenceJobs*: el recovery tomaba un snapshot de workerSessionId y podía intentar reencolar después de que ese mismo job hubiera sido reclamado nuevamente.
+- SQLite ahora exige simultáneamente status=running, workerSessionId y el workerClaimToken capturado por el recovery.
+- PostgreSQL aplica la misma valla en el UPDATE ... WHERE.
+- Corregido además un defecto en failInferenceJobPg: el SELECT de fallo no recuperaba worker_claim_token, por lo que la comprobación de fencing no podía validar correctamente el token activo.
+- Añadida regresión PostgreSQL para verificar que el recovery incluye el claim token en su condición de transición.
+- No se declara ejecución de tests en este entorno.
+
+**Avance estimado:** GPU Bridge 93% · Persistence 73% · Integration/acceptance 65% · Global 69.5%.
