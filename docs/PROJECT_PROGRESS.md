@@ -138,3 +138,9 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El claim PostgreSQL de la cola AEE ahora rechaza worker IDs vacíos o no-string antes de abrir una conexión o iniciar una transacción.
 - Se añadió una regresión que confirma que valores inválidos no alcanzan la base de datos.
 - Prueba escrita; pendiente de ejecución junto con la suite PostgreSQL aislada.
+
+
+### Paridad de validación del claim AEE SQLite — 2026-11-23
+
+- La cola SQLite ahora aplica la misma validación de `workerId` que PostgreSQL: rechaza valores vacíos o no-string antes de consultar la base de datos.
+- Se añadió una regresión para ambos casos inválidos. Prueba escrita; todavía no ejecutada.
