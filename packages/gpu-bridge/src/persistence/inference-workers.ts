@@ -24,7 +24,7 @@ function extractText(result: any): string | null {
 }
 
 export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string) {
-  // Keep worker eligibility and job claim in one SQLite transaction. A concurrent
+  // Acquire SQLite's write reservation before reading eligibility. A concurrent
   // revocation must serialize before or after this claim, never between its checks.
   return db.transaction((tx) => {
     const worker = tx.select({ id: workerSessions.id }).from(workerSessions)
@@ -47,7 +47,7 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
     const request = parseJson(job.requestJson);
     const req = request?.req ?? {};
     return { id: job.id, userId: job.userId, claimToken: claimed?.workerClaimToken ?? "", request, modelRef: req.modelRef, modelRevision: req.modelRevision, modelSha256: req.modelSha256, prompt: req.prompt, maxTokens: req.maxTokens, temperature: req.temperature };
-  });
+  }, { behavior: "immediate" });
 }
 
 export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
