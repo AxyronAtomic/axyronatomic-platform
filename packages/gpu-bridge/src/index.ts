@@ -30,3 +30,4 @@ export * from "./persistence/postgres-workers.ts";
 export * from "./persistence/postgres-idempotency.ts";
 export * from "./persistence/postgres-report.ts";
 export * from "./persistence/postgres-admin.ts";
+export * from "./persistence/inference-workers.ts";
