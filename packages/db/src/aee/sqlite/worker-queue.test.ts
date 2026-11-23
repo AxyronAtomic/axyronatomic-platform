@@ -75,6 +75,20 @@ test("claims are atomic, fenced and stale claims cannot complete", () => {
   } finally { f.close(); }
 });
 
+test("SQLite queue rejects non-string worker failure reasons without changing the lease", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("invalid-failure-reason"));
+    const assignment = f.queue.claim(worker.id, now, 10_000)!;
+    assert.throws(
+      () => f.queue.fail("invalid-failure-reason", assignment, null as never, now),
+      /invalid_worker_error/,
+    );
+    assert.equal(f.queue.getTask("invalid-failure-reason")?.status, "leased");
+    assert.equal(f.queue.getTask("invalid-failure-reason")?.lastError, null);
+  } finally { f.close(); }
+});
+
 test("disabled workers cannot claim and failed work is retried then dead-lettered", () => {
   const f = fixture();
   try {
