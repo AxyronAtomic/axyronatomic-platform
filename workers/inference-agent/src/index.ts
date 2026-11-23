@@ -3,6 +3,7 @@ import { HttpWorkerClient } from "@axyron/gpu-bridge";
 type AuthorizedJob = {
   id: string;
   status: string;
+  claimToken: string;
   request?: Record<string, unknown>;
   modelRef?: string;
   modelRevision?: string;
@@ -59,6 +60,7 @@ async function processJob(job: AuthorizedJob): Promise<void> {
     if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("inference_runtime_invalid_result");
     await inferenceApi("/api/gpu-bridge/worker/inference/report", {
       jobId: job.id,
+      claimToken: job.claimToken,
       type: "complete",
       result: {
         text: result.text,
@@ -70,7 +72,7 @@ async function processJob(job: AuthorizedJob): Promise<void> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     try {
-      await inferenceApi("/api/gpu-bridge/worker/inference/report", { jobId: job.id, type: "fail", error: message.slice(0, 500) });
+      await inferenceApi("/api/gpu-bridge/worker/inference/report", { jobId: job.id, claimToken: job.claimToken, type: "fail", error: message.slice(0, 500) });
     } catch (reportError) {
       console.error(JSON.stringify({ level: "error", event: "inference_agent_report_failed", jobId: job.id, error: String(reportError).slice(0, 300) }));
     }
