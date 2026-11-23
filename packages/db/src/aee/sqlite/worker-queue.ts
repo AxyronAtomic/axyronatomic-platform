@@ -261,6 +261,9 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       this.transitionWorkerStatus(workerId, String(current.status) as AeeWorkerStatus, status, now);
     },
     enqueue(task, maxAttempts = 3) {
+      if (!task || typeof task !== "object" || Array.isArray(task)
+        || typeof task.id !== "string" || !task.id.trim()
+        || typeof task.type !== "string" || !task.type.trim()) throw new Error("invalid_task");
       const createdAt = validDate(task.createdAt, "task_created_at");
       const deadlineAt = validDate(task.deadlineAt, "task_deadline_at");
       if (!task.id.trim() || !task.type.trim() || deadlineAt <= createdAt) throw new Error("invalid_task");
