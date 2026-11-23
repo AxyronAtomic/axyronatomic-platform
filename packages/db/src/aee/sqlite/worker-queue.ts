@@ -276,6 +276,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       return existing;
     },
     claim(workerId, now = new Date(), leaseMs = 30_000) {
+      if (typeof workerId !== "string" || !workerId.trim()) throw new Error("invalid_worker_id");
       const nowMs = validDate(now, "now");
       if (!Number.isSafeInteger(leaseMs) || leaseMs < 1
         || !Number.isSafeInteger(nowMs + leaseMs)
