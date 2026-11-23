@@ -278,6 +278,7 @@ test("PostgreSQL stale recovery releases dead-letter credits in the same locked 
           amount: 4, ref_type: "gpu_job", ref_id: "job-dead",
         }] };
       }
+      if (/SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key/.test(text)) return { rowCount: 0, rows: [] };
       if (/INSERT INTO credit_ledger/.test(text)) return { rowCount: 1, rows: [{ id: "release-entry" }] };
       if (/UPDATE credit_ledger SET balance_after/.test(text)) return { rowCount: 1, rows: [] };
       if (/UPDATE gpu_jobs/.test(text)) return { rowCount: 1, rows: [] };
