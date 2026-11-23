@@ -91,10 +91,19 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
   const now = input.now ?? new Date();
   const nowMs = now.getTime();
   const { taskId, assignment, event } = input;
-  if (!Number.isSafeInteger(nowMs) || !taskId.trim()
-    || assignment.taskId !== taskId || !assignment.workerId.trim()
+  const leaseExpiresAtMs = assignment?.leaseExpiresAt instanceof Date
+    ? assignment.leaseExpiresAt.getTime() : Number.NaN;
+  if (!Number.isSafeInteger(nowMs)
+    || typeof taskId !== "string" || !taskId.trim()
+    || !assignment || typeof assignment !== "object"
+    || typeof assignment.taskId !== "string" || assignment.taskId !== taskId
+    || typeof assignment.workerId !== "string" || !assignment.workerId.trim()
     || !Number.isSafeInteger(assignment.fencingToken) || assignment.fencingToken < 1
-    || !event.id.trim() || !event.team.trim() || !event.topic.trim()) {
+    || !Number.isSafeInteger(leaseExpiresAtMs)
+    || typeof event !== "object" || !event
+    || typeof event.id !== "string" || !event.id.trim()
+    || typeof event.team !== "string" || !event.team.trim()
+    || typeof event.topic !== "string" || !event.topic.trim()) {
     throw new Error("invalid_worker_completion_event");
   }
   const maxAttempts = event.maxAttempts ?? 8;
@@ -113,7 +122,7 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
     || Number(row.fencing_token) !== assignment.fencingToken
     || Number(row.lease_expires_at_ms) !== assignment.leaseExpiresAt.getTime()
     || Number(row.lease_expires_at_ms) <= nowMs
-    || assignment.leaseExpiresAt.getTime() <= nowMs) {
+    || leaseExpiresAtMs <= nowMs) {
     throw new Error("stale_or_invalid_worker_lease");
   }
 
