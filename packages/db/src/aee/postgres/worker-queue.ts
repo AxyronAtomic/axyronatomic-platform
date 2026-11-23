@@ -370,7 +370,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         if (!wr.rows[0]) throw new Error("worker_not_found");
         const worker = wr.rows[0] as Row;
         const definition = decode<AeeWorkerDefinition>(worker.definition_json);
-        const candidates = await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id FOR UPDATE SKIP LOCKED LIMIT 100");
+        const candidates = await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED");
         for (const raw of candidates.rows as Row[]) {
           const task = decode<AeeWorkerTask>(raw.task_json);
           task.createdAt = new Date(task.createdAt);
