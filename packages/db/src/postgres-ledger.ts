@@ -308,13 +308,14 @@ export async function settlePostgresInference(
   jobId: string,
   consumed: number,
   reserved: number,
-  opts: { result?: unknown; providerStatus?: string } = {},
+  opts: { result?: unknown; providerStatus?: string; expectedWorkerClaim?: { workerSessionId: string; claimToken: string } } = {},
 ): Promise<{ consumed: number; released: number; balance: number; deduped: boolean }> {
   assertAmount(consumed);
   if (!Number.isSafeInteger(reserved) || reserved < 0) throw new Error("reserved_must_be_non_negative_safe_integer");
   return inTransaction(pool, async client => {
     await lockUser(client, userId);
     const job = await lockJob(client, jobId, userId);
+    if (opts.expectedWorkerClaim && (job.worker_session_id !== opts.expectedWorkerClaim.workerSessionId || job.worker_claim_token !== opts.expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     await assertJobReservation(client, job, userId, jobId, reserved);
     const reservedAmount = Number(job.reserved_credits ?? reserved);
     if (!Number.isSafeInteger(reservedAmount) || reservedAmount < 0) throw new Error("ledger_reservation_invariant_failed");
