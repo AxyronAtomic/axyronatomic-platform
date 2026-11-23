@@ -31,7 +31,7 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
     .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
   if (!job) return null;
 
-  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
+  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
     .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
   const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
   if (!count) return null;
@@ -59,6 +59,18 @@ export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string,
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.status === "failed" || job.status === "canceled") return { deduped: true };
   if (job.status !== "running" && job.status !== "queued") throw new Error(`invalid_inference_job_state:${job.status}`);
+  const maxAttempts = 3;
+  if (!canceled && (job.workerAttempts ?? 0) < maxAttempts) {
+    const changed = db.update(gpuJobs).set({
+      status: "queued",
+      workerSessionId: null,
+      runningAt: null,
+      error: error.slice(0, 500),
+      lastProviderStatus: "worker_retry_queued",
+      updatedAt: new Date(),
+    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.status, job.status as any), eq(gpuJobs.workerSessionId, workerSessionId))).run();
+    if (Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0) === 1) return { requeued: true, attempt: job.workerAttempts, maxAttempts };
+  }
   return ledgerApi(db).releaseInference(job.userId, jobId, job.reservedCredits, canceled ? "canceled" : "failed", error);
 }
 
@@ -70,7 +82,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
        WHERE w.status='active' AND g.status='queued' AND g.provider='onlinegpu' AND (g.worker_session_id=$1 OR g.worker_session_id IS NULL)
        ORDER BY g.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
      )
-     UPDATE gpu_jobs g SET status='running', worker_session_id=$1, running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
+     UPDATE gpu_jobs g SET status='running', worker_session_id=$1, worker_attempts=g.worker_attempts+1, running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
      FROM candidate c WHERE g.id=c.id
      RETURNING g.id,g.user_id,g.request_json,g.reserved_credits`,
     [workerSessionId],
@@ -99,12 +111,23 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
 }
 
 export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, error: string, canceled = false) {
-  const job = await pool.query("SELECT id,user_id,status,worker_session_id,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_attempts,reserved_credits FROM gpu_jobs WHERE id=$1", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.status === "failed" || row.status === "canceled") return { deduped: true };
   if (row.status !== "running" && row.status !== "queued") throw new Error(`invalid_inference_job_state:${row.status}`);
+  const maxAttempts = 3;
+  const attempts = Number(row.worker_attempts ?? 0);
+  if (!canceled && attempts < maxAttempts) {
+    const changed = await pool.query(
+      `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,running_at=NULL,
+        error=$3,last_provider_status='worker_retry_queued',updated_at=NOW()
+        WHERE id=$1 AND status=$2 AND worker_session_id=$4`,
+      [jobId, row.status, error.slice(0, 500), workerSessionId],
+    );
+    if (changed.rowCount === 1) return { requeued: true, attempt: attempts, maxAttempts };
+  }
   return ledgerApi(pool).releaseInference(row.user_id, jobId, row.reserved_credits, canceled ? "canceled" : "failed", error);
 }
 
