@@ -360,6 +360,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       return existing;
     },
     async claim(workerId, now = new Date(), leaseMs = 30_000) {
+      if (typeof workerId !== "string" || !workerId.trim()) throw new Error("invalid_worker_id");
       const nowMs = dateMs(now, "now");
       if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || !Number.isSafeInteger(nowMs + leaseMs)
         || nowMs + leaseMs > MAX_DATE_MS) throw new Error("invalid_lease_ms");
