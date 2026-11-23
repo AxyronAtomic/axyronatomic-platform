@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  claimInferenceJobPg,
+  completeInferenceJobPg,
+  failInferenceJobPg,
+} from "./persistence/inference-workers.ts";
+
+test("claimInferenceJobPg persists and returns the durable claim token", async () => {
+  let sql = "";
+  let values: unknown[] = [];
+  const pool = {
+    async query(text: string, params?: unknown[]) {
+      sql = text;
+      values = params ?? [];
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-1",
+          user_id: "user-1",
+          request_json: JSON.stringify({ req: {
+            modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+            modelRevision: "abc123",
+            modelSha256: "a".repeat(64),
+            prompt: "hello",
+            maxTokens: 32,
+            temperature: 0.2,
+          }}),
+          reserved_credits: 3,
+          worker_claim_token: "durable-token-1",
+        }],
+      };
+    },
+  };
+
+  const job = await claimInferenceJobPg(pool, "worker-1");
+
+  assert.equal(job?.claimToken, "durable-token-1");
+  assert.match(sql, /worker_claim_token=\$2/);
+  assert.equal(values[0], "worker-1");
+  assert.equal(typeof values[1], "string");
+  assert.ok((values[1] as string).length > 20);
+});
+
+test("terminal successful completion is idempotently deduped before fencing checks", async () => {
+  const pool = {
+    async query() {
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-2",
+          user_id: "user-1",
+          status: "succeeded",
+          worker_session_id: null,
+          worker_claim_token: null,
+          reserved_credits: 3,
+          request_json: JSON.stringify({ req: { modelRef: "authorized" } }),
+        }],
+      };
+    },
+  };
+
+  const result = await completeInferenceJobPg(pool, "old-worker", "job-2", "old-token", { text: "replay" });
+  assert.deepEqual(result, { deduped: true });
+});
+
+test("terminal failed completion is idempotently deduped before fencing checks", async () => {
+  const pool = {
+    async query() {
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-3",
+          user_id: "user-1",
+          status: "failed",
+          worker_session_id: null,
+          worker_claim_token: null,
+          worker_attempts: 3,
+          reserved_credits: 3,
+        }],
+      };
+    },
+  };
+
+  const result = await failInferenceJobPg(pool, "old-worker", "job-3", "old-token", "late failure");
+  assert.deepEqual(result, { deduped: true });
+});
