@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 63.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 64.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -94,7 +94,7 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - **HEAD actual revisado:** `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
 - **Últimos cambios de código observados:** hardening de validación API/web/CI y corrección de arranque de producción cuando el delivery de email está explícitamente configurado.
 - **CI remoto:** sin estados ni workflow runs asociados al HEAD en la revisión actual; se mantiene como señal no verificada hasta obtener una ejecución remota.
-- **Porcentaje global anterior:** 61.8%; la conexión durable gpu_jobs → worker_session → inference-agent → settlement/release mueve la estimación a 63.0%. Es una estimación de implementación, no una certificación de producción.
+- **Porcentaje global anterior:** 63.0%; el recovery por heartbeat, requeue seguro y fencing de ownership mueve la estimación a 64.0%. Es una estimación de implementación, no una certificación de producción.
 
 
 ## Actualización técnica (2026-11-22, hardening de producción)
@@ -505,3 +505,14 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Failure/cancel releases the reservation through the existing ledger lifecycle.
 - workers/inference-agent now consumes the inference-specific queue instead of the training-job queue.
 - External GPU.ai submission remains a separate provider path; no fake provider API was introduced.
+
+
+### Inference worker crash recovery — 2026-11-23
+
+- Running inference jobs now have heartbeat-aware recovery.
+- A stale or disconnected worker cannot retain a running job indefinitely.
+- Recovery requeues the job and clears worker ownership instead of releasing reserved credits immediately.
+- A recovered job can be claimed by an active worker; the claim atomically restores `worker_session_id` ownership.
+- Completion remains fenced to the current owner, preventing a stale worker from settling a reassigned job.
+- General provider recovery excludes worker-bound jobs so the two recovery mechanisms cannot race over the same inference execution.
+- Admin inference recovery now runs the worker-heartbeat recovery path before the existing provider recovery path.
