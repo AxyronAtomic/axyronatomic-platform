@@ -133,7 +133,7 @@ def generate(req: GenerateRequest) -> GenerateResponse:
         )
     generated = output[0][inputs["input_ids"].shape[-1]:]
     text = _tokenizer.decode(generated, skip_special_tokens=True)
-    return GenerateResponse(text=text, model_ref=MODEL_REF, revision=MODEL_REVISION)
+    return GenerateResponse(text=text, model_ref=MODEL_REF, revision=MODEL_REVISION, model_sha256=EXPECTED_SHA256 or None)
 
 if __name__ == "__main__":
     import uvicorn
