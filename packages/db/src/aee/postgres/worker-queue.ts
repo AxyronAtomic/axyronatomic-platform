@@ -199,7 +199,9 @@ export async function transitionPostgresAeeWorkerStatusInTransaction(
     suspended: ["enabled", "retired"],
     retired: [],
   };
-  if (!workerId.trim() || !allowed[expected].includes(next)) {
+  if (typeof workerId !== "string" || !workerId.trim()
+    || !Object.prototype.hasOwnProperty.call(allowed, expected)
+    || !allowed[expected].includes(next)) {
     throw new Error("invalid_worker_status_transition");
   }
   const selected = await client.query(
