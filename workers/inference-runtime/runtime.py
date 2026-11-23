@@ -64,25 +64,33 @@ def load_model() -> None:
             return
         try:
             _validate_identity()
+            from huggingface_hub import snapshot_download
             from transformers import AutoModelForCausalLM, AutoTokenizer
             MODEL_CACHE.mkdir(parents=True, exist_ok=True)
-            _tokenizer = AutoTokenizer.from_pretrained(
-                MODEL_REF,
+            local_path = Path(snapshot_download(
+                repo_id=MODEL_REF,
                 revision=MODEL_REVISION,
                 cache_dir=str(MODEL_CACHE),
+                allow_patterns=["config.json", "*.safetensors", "*.json", "*.py", "*.txt", "*.model"],
+            ))
+            root_artifact = local_path / "model.safetensors"
+            if EXPECTED_SHA256:
+                if not root_artifact.is_file():
+                    raise RuntimeError("authorized_model_artifact_not_single_file")
+                _verify_local_artifact(root_artifact)
+            _tokenizer = AutoTokenizer.from_pretrained(
+                str(local_path),
                 trust_remote_code=True,
+                local_files_only=True,
             )
             _model = AutoModelForCausalLM.from_pretrained(
-                MODEL_REF,
-                revision=MODEL_REVISION,
-                cache_dir=str(MODEL_CACHE),
+                str(local_path),
                 trust_remote_code=True,
+                local_files_only=True,
                 device_map="auto",
                 torch_dtype="auto",
             )
             _model.eval()
-            root_artifact = MODEL_CACHE / "model.safetensors"
-            _verify_local_artifact(root_artifact)
             _ready = True
             _load_error = None
         except Exception as exc:
