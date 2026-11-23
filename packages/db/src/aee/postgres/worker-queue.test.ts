@@ -224,6 +224,16 @@ test("PostgreSQL concurrent claims never lease the same task twice", { skip: !en
   });
 });
 
+test("PostgreSQL enqueue rejects malformed task identifiers before database access", async () => {
+  let queries = 0;
+  const pool = { async query() { queries += 1; return { rows: [], rowCount: 0 }; } };
+  const queue = createPostgresAeeWorkerQueue(pool as never);
+  await assert.rejects(queue.enqueue(null as never), /invalid_task/);
+  await assert.rejects(queue.enqueue({ ...makeTask("x"), id: null } as never), /invalid_task/);
+  await assert.rejects(queue.enqueue({ ...makeTask("x"), type: 7 } as never), /invalid_task/);
+  assert.equal(queries, 0);
+});
+
 test("PostgreSQL worker registration rejects self-approval before database writes", async () => {
   const statements: string[] = [];
   const pool = {
