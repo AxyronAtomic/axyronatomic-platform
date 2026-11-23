@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { ledgerApi } from "@axyron/db";
 import { normalizeProviderStatus, type ProviderAdapter } from "@axyron/gpu-orchestrator";
-import { extractAssistantText } from "./inference-jobs.ts";
+import { extractAssistantText } from "./inference-jobs.ts";\nimport { validateInferenceResultIdentity } from "./inference-result-identity.ts";
 
 export interface InferenceOrchestrator {
   getAdapter(name?: string): ProviderAdapter | undefined;
@@ -117,7 +117,7 @@ export async function syncInferenceJobPg(pool: pg.Pool, orchestrator: InferenceO
     const reserved = Number(job.reserved_credits);
     try {
       const settled = await L.settleInference(userId, jobId, reserved, reserved, {
-        result: { text, provider: job.provider, providerJobId: job.provider_job_id, confirmed: true },
+        result: { text, provider: job.provider, providerJobId: job.provider_job_id, confirmed: true, modelRef: (normalized.output as any)?.modelRef ?? (normalized.output as any)?.model_ref, modelSha256: (normalized.output as any)?.modelSha256 ?? (normalized.output as any)?.model_sha256 },
         providerStatus,
       });
       const after = await getJob(pool, jobId, userId);
