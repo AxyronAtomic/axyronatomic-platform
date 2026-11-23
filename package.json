@@ -13,7 +13,9 @@
     "build": "npm run build --workspaces --if-present",
     "dev:api": "npm run dev -w @axyron/api",
     "dev:web": "npm run dev -w @axyron/web",
-    "seed:admin": "node --import tsx scripts/seed-dev-admin.mjs"
+    "seed:admin": "node --import tsx scripts/seed-dev-admin.mjs",
+    "test:inference-agent": "npm run test --prefix workers/inference-agent",
+    "typecheck:inference-agent": "npm run typecheck --prefix workers/inference-agent"
   },
   "engines": {
     "node": ">=20"
