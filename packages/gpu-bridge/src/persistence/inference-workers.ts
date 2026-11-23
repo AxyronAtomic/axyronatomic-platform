@@ -73,10 +73,11 @@ export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string,
       error: error.slice(0, 500),
       lastProviderStatus: "worker_retry_queued",
       updatedAt: new Date(),
-    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.status, job.status as any), eq(gpuJobs.workerSessionId, workerSessionId))).run();
+    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.status, job.status as any), eq(gpuJobs.workerSessionId, workerSessionId), eq(gpuJobs.workerClaimToken, claimToken))).run();
     if (Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0) === 1) return { requeued: true, attempt: job.workerAttempts, maxAttempts };
+    throw new Error("worker_claim_fence_mismatch");
   }
-  return ledgerApi(db).releaseInference(job.userId, jobId, job.reservedCredits, canceled ? "canceled" : "failed", error);
+  return ledgerApi(db).releaseInference(job.userId, jobId, job.reservedCredits, canceled ? "canceled" : "failed", error, { workerSessionId, claimToken });
 }
 
 export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string) {
@@ -131,12 +132,13 @@ export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, 
     const changed = await pool.query(
       `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
         error=$3,last_provider_status='worker_retry_queued',updated_at=NOW()
-        WHERE id=$1 AND status=$2 AND worker_session_id=$4`,
-      [jobId, row.status, error.slice(0, 500), workerSessionId],
+        WHERE id=$1 AND status=$2 AND worker_session_id=$4 AND worker_claim_token=$5`,
+      [jobId, row.status, error.slice(0, 500), workerSessionId, claimToken],
     );
     if (changed.rowCount === 1) return { requeued: true, attempt: attempts, maxAttempts };
+    throw new Error("worker_claim_fence_mismatch");
   }
-  return ledgerApi(pool).releaseInference(row.user_id, jobId, row.reserved_credits, canceled ? "canceled" : "failed", error);
+  return ledgerApi(pool).releaseInference(row.user_id, jobId, row.reserved_credits, canceled ? "canceled" : "failed", error, { workerSessionId, claimToken });
 }
 
 export interface InferenceWorkerRecoverySummary {
