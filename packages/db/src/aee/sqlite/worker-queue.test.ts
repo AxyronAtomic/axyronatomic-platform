@@ -50,6 +50,14 @@ test("durable queue persists tasks and worker state across database reopen", () 
   } finally { try { f.close(); } catch { /* already closed */ } }
 });
 
+test("SQLite queue rejects invalid worker IDs before querying for claims", () => {
+  const f = fixture();
+  try {
+    assert.throws(() => f.queue.claim("" as never, now), /invalid_worker_id/);
+    assert.throws(() => f.queue.claim(null as never, now), /invalid_worker_id/);
+  } finally { f.close(); }
+});
+
 test("claims are atomic, fenced and stale claims cannot complete", () => {
   const f = fixture();
   try {
