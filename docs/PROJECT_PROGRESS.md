@@ -204,3 +204,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El coordinador PostgreSQL que completa tareas e inserta eventos en outbox ahora aplica los mismos máximos de longitud para ID, equipo y tópico que el publicador directo.
 - `maxAttempts` queda limitado a 1–1000, igual que `createPostgresAeeOutbox.publish()`. Se evita que rutas internas acepten valores que la API pública rechaza o que la base de datos termine rechazando tardíamente.
 - Se añadieron casos de regresión para cada límite. Las pruebas están escritas, no ejecutadas.
+
+
+### Fencing tokens de la cola runtime AEE — 2026-11-23
+
+- Se detectó que los claims de tareas AEE (PostgreSQL y SQLite) incrementaban `aee_worker_runtime_sequence` sin límite de entero seguro, a diferencia de las secuencias de recibos y Outbox.
+- Ambos motores ahora bloquean el incremento cuando la secuencia alcanza `Number.MAX_SAFE_INTEGER`, verifican que la fila global exista y validan el token devuelto antes de asignarlo a una tarea.
+- Se añadieron pruebas para agotamiento en `claim()` y `claimTask()`. Los claims fallidos revierten y no dejan tareas en estado `leased`.
+- Las pruebas fueron añadidas, pero no ejecutadas en este entorno.
