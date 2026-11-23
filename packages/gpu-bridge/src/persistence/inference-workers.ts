@@ -31,7 +31,7 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
     .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
   if (!job) return null;
 
-  const changed = db.update(gpuJobs).set({ status: "running", runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
+  const changed = db.update(gpuJobs).set({ status: "running", workerSessionId, runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
     .where(and(eq(gpuJobs.id, job.id), eq(gpuJobs.status, "queued"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).run();
   const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
   if (!count) return null;
@@ -70,7 +70,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
        WHERE w.status='active' AND g.status='queued' AND g.provider='onlinegpu' AND (g.worker_session_id=$1 OR g.worker_session_id IS NULL)
        ORDER BY g.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
      )
-     UPDATE gpu_jobs g SET status='running', running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
+     UPDATE gpu_jobs g SET status='running', worker_session_id=$1, running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
      FROM candidate c WHERE g.id=c.id
      RETURNING g.id,g.user_id,g.request_json,g.reserved_credits`,
     [workerSessionId],
