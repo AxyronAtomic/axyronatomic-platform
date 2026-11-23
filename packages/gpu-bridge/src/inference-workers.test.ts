@@ -244,6 +244,73 @@ test("PostgreSQL stale recovery locks worker then job and rechecks heartbeat bef
   assert.doesNotMatch(update, /worker_attempts/);
 });
 
+test("PostgreSQL stale recovery releases dead-letter credits in the same locked transaction", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(text: string, values?: unknown[]) {
+      statements.push(text);
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(text)) return { rowCount: null, rows: [] };
+      if (/FROM worker_sessions WHERE id=\\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "worker-dead", status: "inactive", last_heartbeat_at: null, is_stale: true }] };
+      }
+      if (/FROM gpu_jobs WHERE id=\\$1$/.test(text)) {
+        return { rowCount: 1, rows: [{
+          id: "job-dead", user_id: "user-dead", status: "running",
+          worker_session_id: "worker-dead", worker_claim_token: "claim-dead",
+          worker_attempts: 3, reserved_credits: 4, consumed_credits: 0,
+          result_json: null, last_provider_status: "worker_running",
+        }] };
+      }
+      if (/SELECT id FROM users WHERE id = \\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "user-dead" }] };
+      }
+      if (/FROM gpu_jobs/.test(text) && /FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{
+          id: "job-dead", user_id: "user-dead", status: "running",
+          worker_session_id: "worker-dead", worker_claim_token: "claim-dead",
+          reserved_credits: 4, consumed_credits: 0, result_json: null,
+          last_provider_status: "worker_running",
+        }] };
+      }
+      if (/SELECT user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key/.test(text)) {
+        return { rowCount: 1, rows: [{
+          user_id: "user-dead", type: "reserve", source: "system",
+          amount: 4, ref_type: "gpu_job", ref_id: "job-dead",
+        }] };
+      }
+      if (/INSERT INTO credit_ledger/.test(text)) return { rowCount: 1, rows: [{ id: "release-entry" }] };
+      if (/UPDATE credit_ledger SET balance_after/.test(text)) return { rowCount: 1, rows: [] };
+      if (/UPDATE gpu_jobs/.test(text)) return { rowCount: 1, rows: [] };
+      if (/SELECT COALESCE\\(SUM/.test(text)) return { rowCount: 1, rows: [{ balance: 4 }] };
+      throw new Error("unexpected_query:" + text);
+    },
+    release() {},
+  };
+  let poolQueries = 0;
+  const pool = {
+    async query() {
+      poolQueries += 1;
+      return { rowCount: 1, rows: [{ id: "job-dead", worker_session_id: "worker-dead", worker_claim_token: "claim-dead" }] };
+    },
+    async connect() { return client; },
+  };
+
+  const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.requeued, 0);
+  assert.equal(result.skipped, 0);
+  assert.equal(poolQueries, 1);
+  const workerLock = statements.findIndex(q => /worker_sessions.*FOR UPDATE/.test(q));
+  const userLock = statements.findIndex(q => /FROM users.*FOR UPDATE/.test(q));
+  const jobLock = statements.findIndex(q => /FROM gpu_jobs.*FOR UPDATE/.test(q));
+  const releaseInsert = statements.findIndex(q => /INSERT INTO credit_ledger/.test(q));
+  const terminalUpdate = statements.findIndex(q => /UPDATE gpu_jobs/.test(q));
+  assert.ok(workerLock >= 0 && workerLock < userLock && userLock < jobLock);
+  assert.ok(jobLock < releaseInsert && releaseInsert < terminalUpdate);
+  assert.equal(statements.filter(q => q === "BEGIN").length, 1);
+  assert.equal(statements.filter(q => q === "COMMIT").length, 1);
+});
+
 test("PostgreSQL stale recovery skips a heartbeat refreshed before its locked recheck", async () => {
   const client = {
     async query(text: string) {
