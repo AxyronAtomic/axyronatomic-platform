@@ -345,6 +345,9 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       );
     },
     async enqueue(task, maxAttempts = 3) {
+      if (!task || typeof task !== "object" || Array.isArray(task)
+        || typeof task.id !== "string" || !task.id.trim()
+        || typeof task.type !== "string" || !task.type.trim()) throw new Error("invalid_task");
       const created = dateMs(task.createdAt, "task_created_at");
       const deadline = dateMs(task.deadlineAt, "task_deadline_at");
       if (!task.id.trim() || !task.type.trim() || deadline <= created) throw new Error("invalid_task");
