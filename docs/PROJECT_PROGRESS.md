@@ -82,7 +82,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - Query de claim PostgreSQL: orden de `LIMIT` y `FOR UPDATE SKIP LOCKED`.
 - SQLite real en test fixture: claim persiste un token durable, el segundo poll no duplica el claim, y workers revocados/expirados no pueden reclamar.
 - SQLite: un worker con claim antiguo no puede completar ni cancelar después de que el job recibe un claim nuevo.
-- SQLite: recovery reencola jobs stale con compare-and-swap, conserva el incremento de intentos y no toca jobs cuyo heartbeat sigue fresco.
+- SQLite y PostgreSQL: recovery reencola jobs stale con compare-and-swap sin incrementar el contador de intentos; los intentos solo cuentan cuando un worker reclama realmente el job. Al llegar al límite de claims, recovery termina y libera la reserva.
 - Inference agent: el resultado generado ya no puede atribuirse a una referencia, revisión o SHA distinto del modelo cuya identidad confirmó `/ready`; si el runtime omite metadatos de generación, el agente informa la identidad verificada de `/ready`. Se añadieron pruebas unitarias para coincidencia, metadatos omitidos y tres clases de discrepancia.
 - Inference agent: temperatura no finita vuelve al default y valores finitos se limitan al rango admitido `0..2` antes de llamar al runtime.
 - Worker antiguo intenta completar después de que otro worker haya reclamado el job.
