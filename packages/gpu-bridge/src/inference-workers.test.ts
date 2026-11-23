@@ -209,36 +209,62 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
 });
 
 
-test("PostgreSQL stale recovery fences requeue with the captured claim token", async () => {
-  const sql: string[] = [];
-  const pool = {
+test("PostgreSQL stale recovery locks worker then job and rechecks heartbeat before requeue", async () => {
+  const poolSql: string[] = [];
+  const txSql: string[] = [];
+  const client = {
     async query(text: string, params?: unknown[]) {
-      sql.push(text);
-      if (/SELECT g\.id,g\.worker_session_id,g\.worker_claim_token/.test(text)) {
-        return {
-          rowCount: 1,
-          rows: [{
-            id: "job-stale",
-            worker_session_id: "worker-old",
-            worker_claim_token: "claim-old",
-            worker_attempts: 1,
-            user_id: "user-1",
-            reserved_credits: 3,
-            worker_status: "inactive",
-            last_heartbeat_at: null,
-          }],
-        };
+      txSql.push(text);
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
+      if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "worker-old", status: "active", last_heartbeat_at: new Date(Date.now() - 10 * 60_000) }] };
       }
+      if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-stale", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1 }] };
+      }
+      if (/UPDATE gpu_jobs SET status='queued'/.test(text)) return { rowCount: 1, rows: [] };
       return { rowCount: 1, rows: [] };
     },
+    release() {},
+  };
+  const pool = {
+    async query(text: string) {
+      poolSql.push(text);
+      return { rowCount: 1, rows: [{ id: "job-stale", worker_session_id: "worker-old", worker_claim_token: "claim-old" }] };
+    },
+    async connect() { return client; },
   };
   const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
   assert.equal(result.requeued, 1);
-  const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
-  assert.match(update, /worker_claim_token=\$3/);
+  assert.match(txSql[1], /worker_sessions.*FOR UPDATE/);
+  assert.match(txSql[2], /gpu_jobs.*FOR UPDATE/);
+  assert.ok(txSql.findIndex(q => /worker_sessions.*FOR UPDATE/.test(q)) < txSql.findIndex(q => /gpu_jobs.*FOR UPDATE/.test(q)));
+  const update = txSql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
+  assert.match(update, /worker_session_id=\$2 AND worker_claim_token=\$3/);
   assert.doesNotMatch(update, /worker_attempts/);
 });
 
+test("PostgreSQL stale recovery skips a heartbeat refreshed before its locked recheck", async () => {
+  const client = {
+    async query(text: string) {
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
+      if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "worker-fresh", status: "active", last_heartbeat_at: new Date() }] };
+      }
+      if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-fresh", status: "running", worker_session_id: "worker-fresh", worker_claim_token: "claim-fresh", worker_attempts: 1 }] };
+      }
+      throw new Error("recovery_must_not_update_fresh_worker_job");
+    },
+    release() {},
+  };
+  const pool = {
+    async query() { return { rowCount: 1, rows: [{ id: "job-fresh", worker_session_id: "worker-fresh", worker_claim_token: "claim-fresh" }] }; },
+    async connect() { return client; },
+  };
+  const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
+  assert.deepEqual(result, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
+});
 
 test("PostgreSQL claim query places LIMIT before FOR UPDATE SKIP LOCKED", async () => {
   let sql = "";
