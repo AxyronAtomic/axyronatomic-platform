@@ -469,3 +469,12 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Implementados endpoints privados `/health`, `/ready`, `/load` y `/generate`; generación queda bloqueada hasta que el modelo esté realmente cargado.
 - El runtime usa `device_map=auto` y `torch_dtype=auto`, dejando la colocación de GPU a la infraestructura del worker.
 - Esto mueve **Private inference** de contratos puramente abstractos hacia un componente ejecutable real. La integración final con el proveedor GPU y una sesión GPU real siguen siendo gates externos y no se simulan.
+
+## Actualización técnica (2026-11-23, integración de ejecución GPU)
+
+- Añadido `workers/inference-agent/` como puente ejecutable entre el control plane GPU Bridge y el runtime privado de inferencia.
+- El agente autentica una sesión de worker, mantiene heartbeat, hace polling HTTPS, acepta jobs autorizados, ejecuta el prompt contra el runtime local y reporta `job.accept`, `job.report`, `job.complete` o `job.fail` mediante el protocolo existente.
+- Usa claves de idempotencia deterministas por etapa/job para que los reintentos no creen nuevas operaciones lógicas.
+- No ejecuta comandos arbitrarios enviados por el control plane; el job solo proporciona configuración de inferencia consumida por el runtime.
+- La arquitectura queda ahora: **API/control plane → GPU Bridge worker protocol → inference agent → private model runtime → report → durable job lifecycle**.
+- La integración externa con una sesión GPU.ai real y su API comercial sigue siendo un gate separado; no se simula esa evidencia.
