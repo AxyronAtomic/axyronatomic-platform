@@ -53,6 +53,7 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
   return ledgerApi(db).settleInference(job.userId, jobId, job.reservedCredits, job.reservedCredits, {
     result: { ...result, text, confirmed: true, workerSessionId },
     providerStatus: "worker_succeeded",
+    expectedWorkerClaim: { workerSessionId, claimToken },
   });
 }
 
@@ -115,6 +116,7 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   return ledgerApi(pool).settleInference(row.user_id, jobId, row.reserved_credits, row.reserved_credits, {
     result: { ...result, text, confirmed: true, workerSessionId },
     providerStatus: "worker_succeeded",
+    expectedWorkerClaim: { workerSessionId, claimToken },
   });
 }
 
@@ -180,7 +182,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
           status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
           workerAttempts: nextAttempt, lastProviderStatus: "worker_stale_requeued",
           error: "inference_worker_heartbeat_expired", updatedAt: new Date(),
-        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
+        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId), eq(gpuJobs.workerClaimToken, row.workerClaimToken))).run();
         const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
         if (count === 1) summary.requeued += 1; else summary.skipped += 1;
       }
