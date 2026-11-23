@@ -128,7 +128,6 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
-    if (expectedWorkerClaim && (job.workerSessionId !== expectedWorkerClaim.workerSessionId || job.workerClaimToken !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
     if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
       || reservation.refType !== "gpu_job" || reservation.refId !== jobId
@@ -179,6 +178,7 @@ export function releaseInference(db: AppDb, userId: string, jobId: string, reser
   return asTx(db, () => {
     const job = getInferenceJob(db, jobId, userId);
     if (!job) throw new Error("job_not_found");
+    if (expectedWorkerClaim && (job.workerSessionId !== expectedWorkerClaim.workerSessionId || job.workerClaimToken !== expectedWorkerClaim.claimToken)) throw new Error("worker_claim_fence_mismatch");
     const reservation = db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, `reserve:${jobId}`)).get();
     if (!reservation || reservation.userId !== userId || reservation.type !== "reserve" || reservation.source !== "system"
       || reservation.refType !== "gpu_job" || reservation.refId !== jobId
