@@ -13,7 +13,7 @@
 - **CI GitHub:** en la revisión del HEAD `3957dd6` no aparecen estados ni workflow runs asociados mediante la API disponible; por tanto CI remoto queda **no verificado**. La última evidencia documentada sigue siendo el bloqueo de billing/spending limit de GitHub Actions del 2026-11-21.
 - **Producción:** no declarada. Sin staging/prod certificados, sin pagos reales validados, sin inferencia privada real, sin restore/rollback drills certificados.
 
-**Avance global estimado: 64.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
+**Avance global estimado: 65.0%.** Es el promedio simple de los 13 dominios cuantificados abajo (787/13 = 60.5%). No es una métrica ponderada ni una certificación de producción.
 
 - `main` y `master` están **idénticos** en la revisión actual (`ahead_by=0`, `behind_by=0`).
 - HEAD revisado: `3957dd6fe42820f63db90bba8f35fd84bd6f958c`.
@@ -516,3 +516,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Completion remains fenced to the current owner, preventing a stale worker from settling a reassigned job.
 - General provider recovery excludes worker-bound jobs so the two recovery mechanisms cannot race over the same inference execution.
 - Admin inference recovery now runs the worker-heartbeat recovery path before the existing provider recovery path.
+
+
+### Automatic inference worker recovery supervisor — 2026-11-23
+
+- API startup can now run an explicit opt-in PostgreSQL recovery supervisor.
+- The supervisor periodically detects running inference jobs whose worker heartbeat has expired.
+- Recovery is serialized per API process to avoid overlapping reconciliation passes.
+- Stale worker-bound jobs are requeued with ownership cleared; credits remain reserved for the retry path.
+- Graceful shutdown stops the recovery timer and waits for an active pass before closing the database pool.
+- Production configuration exposes explicit interval, heartbeat timeout and batch-size controls; the feature remains disabled unless `AXYRON_INFERENCE_WORKER_RECOVERY_ENABLED=true`.
