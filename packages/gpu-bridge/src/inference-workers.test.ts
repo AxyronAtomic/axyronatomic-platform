@@ -12,6 +12,7 @@ import {
   completeInferenceJobPg,
   failInferenceJobSqlite,
   failInferenceJobPg,
+  recoverStaleInferenceJobsSqlite,
   recoverStaleInferenceJobsPg,
 } from "./persistence/inference-workers.ts";
 
@@ -448,6 +449,66 @@ test("SQLite stale worker cannot complete or cancel after a replacement claim", 
     const unchanged = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
     assert.equal(unchanged?.status, "running");
     assert.equal(unchanged?.workerClaimToken, "replacement-claim-token");
+  } finally {
+    sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test("SQLite stale recovery requeues with the captured worker claim and increments attempts", async () => {
+  const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
+  try {
+    const { eq } = await import("drizzle-orm");
+    const staleAt = new Date(Date.now() - 10 * 60_000);
+    db.update(workerSessions).set({
+      status: "stale",
+      lastHeartbeatAt: staleAt,
+      updatedAt: staleAt,
+    }).where(eq(workerSessions.id, workerId)).run();
+    db.update(gpuJobs).set({
+      status: "running",
+      workerSessionId: workerId,
+      workerClaimToken: "stale-claim-token",
+      workerAttempts: 1,
+      runningAt: staleAt,
+      updatedAt: staleAt,
+    }).where(eq(gpuJobs.id, jobId)).run();
+
+    const summary = await recoverStaleInferenceJobsSqlite(db, { heartbeatTimeoutMinutes: 5, limit: 10 });
+    assert.deepEqual(summary, { scanned: 1, requeued: 1, skipped: 0, errors: [] });
+
+    const recovered = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(recovered?.status, "queued");
+    assert.equal(recovered?.workerSessionId, null);
+    assert.equal(recovered?.workerClaimToken, null);
+    assert.equal(recovered?.workerAttempts, 2);
+  } finally {
+    sqlite.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("SQLite stale recovery leaves a job alone when its worker heartbeat is fresh", async () => {
+  const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
+  try {
+    const { eq } = await import("drizzle-orm");
+    const staleAt = new Date(Date.now() - 10 * 60_000);
+    db.update(gpuJobs).set({
+      status: "running",
+      workerSessionId: workerId,
+      workerClaimToken: "fresh-worker-claim",
+      workerAttempts: 1,
+      runningAt: staleAt,
+      updatedAt: staleAt,
+    }).where(eq(gpuJobs.id, jobId)).run();
+
+    const summary = await recoverStaleInferenceJobsSqlite(db, { heartbeatTimeoutMinutes: 5, limit: 10 });
+    assert.deepEqual(summary, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
+
+    const unchanged = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
+    assert.equal(unchanged?.status, "running");
+    assert.equal(unchanged?.workerClaimToken, "fresh-worker-claim");
   } finally {
     sqlite.close();
     fs.rmSync(dir, { recursive: true, force: true });
