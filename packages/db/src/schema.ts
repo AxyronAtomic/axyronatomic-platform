@@ -104,6 +104,7 @@ export const gpuJobs = sqliteTable("gpu_jobs", {
   providerJobId: text("provider_job_id"),
   workerSessionId: text("worker_session_id").references(() => workerSessions.id),
   workerAttempts: integer("worker_attempts").notNull().default(0),
+  workerClaimToken: text("worker_claim_token"),
   estimatedCostCredits: integer("estimated_cost_credits").notNull(),
   reservedCredits: integer("reserved_credits").notNull(),
   consumedCredits: integer("consumed_credits"),
