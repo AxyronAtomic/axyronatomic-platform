@@ -24,8 +24,8 @@ export function ledgerApi(db: any) {
     reserveCredits: (userId: string, amount: number, refId: string) => reservePostgresCredits(db, userId, amount, refId),
     settleInference: (userId: string, jobId: string, consumed: number, reserved: number, opts?: { result?: unknown; providerStatus?: string }) =>
       settlePostgresInference(db, userId, jobId, consumed, reserved, opts),
-    releaseInference: (userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string) =>
-      releasePostgresInference(db, userId, jobId, reserved, status, error),
+    releaseInference: (userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string, expectedWorkerClaim?: { workerSessionId: string; claimToken: string }) =>
+      releasePostgresInference(db, userId, jobId, reserved, status, error, expectedWorkerClaim),
   };
   return {
     getBalance: async (userId: string) => getBalance(db, userId),
@@ -33,7 +33,7 @@ export function ledgerApi(db: any) {
     reserveCredits: async (userId: string, amount: number, refId: string) => reserveCredits(db, userId, amount, refId),
     settleInference: async (userId: string, jobId: string, consumed: number, reserved: number, opts?: { result?: unknown; providerStatus?: string }) =>
       settleInference(db, userId, jobId, consumed, reserved, opts),
-    releaseInference: async (userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string) =>
-      releaseInference(db, userId, jobId, reserved, status, error),
+    releaseInference: async (userId: string, jobId: string, reserved: number, status: "failed" | "canceled", error?: string, expectedWorkerClaim?: { workerSessionId: string; claimToken: string }) =>
+      releaseInference(db, userId, jobId, reserved, status, error, expectedWorkerClaim),
   };
 }
