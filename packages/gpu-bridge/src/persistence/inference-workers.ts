@@ -177,7 +177,7 @@ export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTime
         } else summary.skipped += 1;
       } else {
         const changed = db.update(gpuJobs).set({
-          status: "queued", workerSessionId: null, runningAt: null,
+          status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
           workerAttempts: nextAttempt, lastProviderStatus: "worker_stale_requeued",
           error: "inference_worker_heartbeat_expired", updatedAt: new Date(),
         }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId))).run();
