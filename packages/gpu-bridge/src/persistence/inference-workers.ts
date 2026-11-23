@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { gpuJobs, workerSessions } from "@axyron/db";
-import { ledgerApi } from "@axyron/db";
+import { ledgerApi, releaseInference } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 
 type PgPool = { query: (text: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
@@ -175,7 +175,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
     try {
       // Re-read and act under one IMMEDIATE transaction. This serializes recovery
       // against heartbeat writes, claims, completion, and administrative revocation.
-      const outcome = await db.transaction(async (tx) => {
+      const outcome = db.transaction((tx) => {
         const job = tx.select().from(gpuJobs).where(and(
           eq(gpuJobs.id, candidate.id), eq(gpuJobs.status, "running"),
           eq(gpuJobs.provider, "onlinegpu"), isNotNull(gpuJobs.workerSessionId),
@@ -189,7 +189,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
 
         const maxAttempts = 3;
         if ((job.workerAttempts ?? 0) >= maxAttempts) {
-          await ledgerApi(tx as unknown as AppDb).releaseInference(
+          releaseInference(tx as unknown as AppDb,
             job.userId, job.id, job.reservedCredits, "failed",
             "inference_worker_heartbeat_expired_max_retries",
             { workerSessionId: job.workerSessionId, claimToken: job.workerClaimToken },
