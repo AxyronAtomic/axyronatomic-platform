@@ -150,6 +150,40 @@ test("PostgreSQL worker queue migration is present and ordered after AEE governa
   assert.match(migrations[ids.indexOf("0014_aee_workers_queue")].sql, /aee_worker_runtime_sequence/);
 });
 
+test("PostgreSQL worker claims fail closed when the runtime fencing sequence is missing or exhausted", async () => {
+  for (const claimTask of [false, true]) {
+    const statements: string[] = [];
+    const task = makeTask("sequence-exhaustion-task");
+    const client = {
+      async query(sql: string) {
+        statements.push(sql);
+        if (sql.startsWith("SELECT definition_json,status FROM aee_workers")) {
+          return { rows: [{ definition_json: JSON.stringify(worker), status: "enabled" }], rowCount: 1 };
+        }
+        if (sql.startsWith("SELECT * FROM aee_worker_tasks")) {
+          return { rows: [{
+            id: task.id, task_json: JSON.stringify(task), status: "queued",
+            attempts: 0, max_attempts: 3,
+          }], rowCount: 1 };
+        }
+        if (sql.startsWith("UPDATE aee_worker_runtime_sequence")) return { rows: [], rowCount: 0 };
+        return { rows: [], rowCount: 1 };
+      },
+      release() {},
+    };
+    const queue = createPostgresAeeWorkerQueue({ async connect() { return client; } } as never);
+    await assert.rejects(
+      claimTask
+        ? queue.claimTask(task.id, worker.id, now)
+        : queue.claim(worker.id, now),
+      /worker_runtime_fencing_sequence_exhausted_or_missing/,
+    );
+    assert.match(statements.find(sql => sql.startsWith("UPDATE aee_worker_runtime_sequence")) ?? "", /fencing_token < 9007199254740991/);
+    assert.equal(statements.some(sql => sql.startsWith("UPDATE aee_worker_tasks SET status='leased'")), false);
+    assert.equal(statements.at(-1), "ROLLBACK");
+  }
+});
+
 test("PostgreSQL queue persists tasks, fences expired claims and rejects stale completion", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
