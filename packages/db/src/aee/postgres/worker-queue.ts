@@ -332,6 +332,10 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       }
     },
     async setWorkerStatus(workerId, status, now = new Date()) {
+      if (typeof workerId !== "string" || !workerId.trim()
+        || !["registered", "enabled", "suspended", "retired"].includes(status)) {
+        throw new Error("invalid_worker_status_request");
+      }
       // Compatibility API: never write lifecycle state directly. Resolve the
       // current state, then use the same locked compare-and-set transition path.
       const current = await pool.query("SELECT status FROM aee_workers WHERE id=$1", [workerId]);
