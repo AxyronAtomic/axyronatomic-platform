@@ -144,3 +144,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 
 - La cola SQLite ahora aplica la misma validación de `workerId` que PostgreSQL: rechaza valores vacíos o no-string antes de consultar la base de datos.
 - Se añadió una regresión para ambos casos inválidos. Prueba escrita; todavía no ejecutada.
+
+
+### Validación de errores de ejecución de trabajadores AEE — 2026-11-23
+
+- Las colas PostgreSQL y SQLite rechazan motivos de fallo que no sean cadenas antes de iniciar una transacción o modificar una lease.
+- Se añadieron regresiones: PostgreSQL comprueba que no se abre conexión; SQLite comprueba que la tarea conserva su lease y no registra un error inválido.
+- Las pruebas están escritas y pendientes de ejecución. No se declara validación aprobada.
