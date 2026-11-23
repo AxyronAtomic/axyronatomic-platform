@@ -613,17 +613,23 @@ test("objective outcome recomputes progress from durable tasks after a stale sna
       constraints: ["traceable"],
     }));
     const originalListTasks = f.store.listTasks.bind(f.store);
+    let listTasksCalls = 0;
     let staleInjected = false;
     f.store.listTasks = async (objectiveId, limit) => {
+      listTasksCalls += 1;
       const rows = await originalListTasks(objectiveId, limit);
-      if (!staleInjected) {
+      // The fifth read is the durable snapshot inside updateObjectiveOutcome().
+      // Earlier reads belong to queue reconciliation/dispatch and must remain
+      // untouched so this regression actually targets the intended stale-snapshot
+      // race at the terminal objective decision boundary.
+      if (!staleInjected && listTasksCalls === 5) {
         staleInjected = true;
         const task = rows[0]!;
-        f.store.updateTask(task.id, task.version, {
+        assert.equal(f.store.updateTask(task.id, task.version, {
           status: "failed",
           error: "concurrent_failure",
           updatedAt: new Date("2030-01-01T00:00:01.000Z"),
-        });
+        }), true);
       }
       return rows;
     };
@@ -635,6 +641,7 @@ test("objective outcome recomputes progress from durable tasks after a stale sna
     });
 
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
+    assert.equal(listTasksCalls >= 5, true);
     assert.equal(staleInjected, true);
     assert.notEqual(final.objective.status, "completed");
     assert.equal(final.tasks[0]?.status, "failed");
