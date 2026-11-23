@@ -170,11 +170,7 @@ export function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTime
           row.workerClaimToken ?? "",
           "inference_worker_heartbeat_expired_max_retries",
         );
-        if ((outcome as any)?.requeued === false || (outcome as any)?.deduped === false || (outcome as any)?.released !== undefined) {
-          summary.requeued += 0;
-        } else {
-          summary.skipped += 1;
-        }
+        if ((outcome as any)?.deduped) summary.skipped += 1;
       } else {
         const changed = db.update(gpuJobs).set({
           status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
@@ -218,11 +214,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
           row.worker_claim_token ?? "",
           "inference_worker_heartbeat_expired_max_retries",
         );
-        if ((outcome as any)?.requeued === false || (outcome as any)?.deduped === false || (outcome as any)?.released !== undefined) {
-          summary.requeued += 0;
-        } else {
-          summary.skipped += 1;
-        }
+        if ((outcome as any)?.deduped) summary.skipped += 1;
       } else {
         const changed = await pool.query(
           `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,worker_attempts=$3,
