@@ -240,7 +240,7 @@ test("PostgreSQL claim query places LIMIT before FOR UPDATE SKIP LOCKED", async 
   };
   const result = await claimInferenceJobPg(pool, "worker-lock");
   assert.equal(result, null);
-  assert.match(sql, /ORDER BY g\.created_at ASC LIMIT 1 FOR UPDATE OF g SKIP LOCKED/);
+  assert.match(sql, /ORDER BY g\.created_at ASC LIMIT 1 FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED/);
   assert.doesNotMatch(sql, /ORDER BY g\.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1/);
 });
 
