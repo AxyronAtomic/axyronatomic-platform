@@ -1,6 +1,6 @@
 # PRODUCTION MASTER PLAN — AXYRON ATOMIC
 
-**Documento central del proyecto integral · Revisión de separación: 2026-11-20**
+**Documento central del proyecto integral · Corte: 2026-11-23**
 
 ## Propósito
 
