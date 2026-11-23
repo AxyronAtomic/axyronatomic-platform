@@ -215,3 +215,80 @@ test("PostgreSQL stale recovery fences requeue with the captured claim token", a
   const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
   assert.match(update, /worker_claim_token=\$4/);
 });
+
+
+test("PostgreSQL claim query places LIMIT before FOR UPDATE SKIP LOCKED", async () => {
+  let sql = "";
+  const pool = {
+    async query(text: string) {
+      sql = text;
+      return { rowCount: 0, rows: [] };
+    },
+  };
+  const result = await claimInferenceJobPg(pool, "worker-lock");
+  assert.equal(result, null);
+  assert.match(sql, /ORDER BY g\.created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED/);
+  assert.doesNotMatch(sql, /ORDER BY g\.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1/);
+});
+
+test("a worker from before recovery cannot cancel a job after another worker reclaimed it", async () => {
+  let queryCount = 0;
+  let connectCount = 0;
+  const pool = {
+    async query(text: string) {
+      queryCount += 1;
+      assert.match(text, /worker_claim_token/);
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-reclaimed",
+          user_id: "user-1",
+          status: "running",
+          worker_session_id: "worker-new",
+          worker_claim_token: "claim-new",
+          worker_attempts: 2,
+          reserved_credits: 3,
+        }],
+      };
+    },
+    async connect() {
+      connectCount += 1;
+      throw new Error("ledger_must_not_be_reached");
+    },
+  };
+
+  await assert.rejects(
+    failInferenceJobPg(pool, "worker-old", "job-reclaimed", "claim-old", "late cancel", true),
+    /worker_job_mismatch/,
+  );
+  assert.equal(queryCount, 1);
+  assert.equal(connectCount, 0);
+});
+
+test("a worker from before recovery cannot complete after a new claim is installed", async () => {
+  let queryCount = 0;
+  const pool = {
+    async query(text: string) {
+      queryCount += 1;
+      assert.match(text, /FOR UPDATE/);
+      return {
+        rowCount: 1,
+        rows: [{
+          id: "job-reclaimed-complete",
+          user_id: "user-1",
+          status: "running",
+          worker_session_id: "worker-new",
+          worker_claim_token: "claim-new",
+          reserved_credits: 3,
+          request_json: JSON.stringify({ req: { modelRef: "authorized" } }),
+        }],
+      };
+    },
+  };
+
+  await assert.rejects(
+    completeInferenceJobPg(pool, "worker-old", "job-reclaimed-complete", "claim-old", { text: "stale result" }),
+    /worker_job_mismatch/,
+  );
+  assert.equal(queryCount, 1);
+});
