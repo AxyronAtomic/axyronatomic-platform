@@ -5,7 +5,8 @@
   "description": "AXYRON ATOMIC commercial SaaS platform (development workspace)",
   "workspaces": [
     "apps/*",
-    "packages/*"
+    "packages/*",
+    "workers/*"
   ],
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",
