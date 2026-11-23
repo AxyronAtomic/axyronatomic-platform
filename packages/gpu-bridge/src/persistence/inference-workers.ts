@@ -67,7 +67,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
     `WITH candidate AS (
        SELECT g.id FROM gpu_jobs g
        JOIN worker_sessions w ON w.id=$1
-       WHERE w.status='active' AND g.status='queued' AND g.provider='onlinegpu' AND g.worker_session_id=$1
+       WHERE w.status='active' AND g.status='queued' AND g.provider='onlinegpu' AND (g.worker_session_id=$1 OR g.worker_session_id IS NULL)
        ORDER BY g.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
      )
      UPDATE gpu_jobs g SET status='running', running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
