@@ -162,44 +162,58 @@ export interface InferenceWorkerRecoverySummary {
   errors: Array<{ jobId: string; error: string }>;
 }
 
-export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTimeoutMinutes?: number; limit?: number } = {}): InferenceWorkerRecoverySummary {
+export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbeatTimeoutMinutes?: number; limit?: number } = {}): Promise<InferenceWorkerRecoverySummary> {
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
-  const rows = db.select().from(gpuJobs)
+  const rows = db.select({ id: gpuJobs.id }).from(gpuJobs)
     .where(and(eq(gpuJobs.status, "running"), eq(gpuJobs.provider, "onlinegpu"), isNotNull(gpuJobs.workerSessionId), lt(gpuJobs.updatedAt, cutoff)))
     .limit(limit).all();
   const summary: InferenceWorkerRecoverySummary = { scanned: rows.length, requeued: 0, skipped: 0, errors: [] };
-  for (const row of rows) {
+
+  for (const candidate of rows) {
     try {
-      const worker = row.workerSessionId ? db.select().from(workerSessions).where(eq(workerSessions.id, row.workerSessionId)).get() : null;
-      const heartbeatAt = worker?.lastHeartbeatAt?.getTime?.() ?? (worker?.lastHeartbeatAt ? Number(worker.lastHeartbeatAt) : 0);
-      const stale = !worker || worker.status !== "active" || !heartbeatAt || heartbeatAt < cutoff.getTime();
-      if (!stale) { summary.skipped += 1; continue; }
-      const maxAttempts = 3;
-      const attempts = row.workerAttempts ?? 0;
-      if (attempts >= maxAttempts) {
-        const outcome = await failInferenceJobSqlite(
-          db,
-          row.workerSessionId!,
-          row.id,
-          row.workerClaimToken ?? "",
-          "inference_worker_heartbeat_expired_max_retries",
-          false,
-          true,
-        );
-        if ((outcome as any)?.deduped) summary.skipped += 1;
-      } else {
-        const changed = db.update(gpuJobs).set({
+      // Re-read and act under one IMMEDIATE transaction. This serializes recovery
+      // against heartbeat writes, claims, completion, and administrative revocation.
+      const outcome = await db.transaction(async (tx) => {
+        const job = tx.select().from(gpuJobs).where(and(
+          eq(gpuJobs.id, candidate.id), eq(gpuJobs.status, "running"),
+          eq(gpuJobs.provider, "onlinegpu"), isNotNull(gpuJobs.workerSessionId),
+        )).get();
+        if (!job?.workerSessionId || !job.workerClaimToken) return "skipped" as const;
+
+        const worker = tx.select().from(workerSessions).where(eq(workerSessions.id, job.workerSessionId)).get();
+        const heartbeatAt = worker?.lastHeartbeatAt?.getTime?.() ?? (worker?.lastHeartbeatAt ? Number(worker.lastHeartbeatAt) : 0);
+        const stale = !worker || worker.status !== "active" || !heartbeatAt || heartbeatAt < cutoff.getTime();
+        if (!stale) return "skipped" as const;
+
+        const maxAttempts = 3;
+        if ((job.workerAttempts ?? 0) >= maxAttempts) {
+          await ledgerApi(tx as unknown as AppDb).releaseInference(
+            job.userId, job.id, job.reservedCredits, "failed",
+            "inference_worker_heartbeat_expired_max_retries",
+            { workerSessionId: job.workerSessionId, claimToken: job.workerClaimToken },
+          );
+          return "terminal" as const;
+        }
+
+        const changed = tx.update(gpuJobs).set({
           status: "queued", workerSessionId: null, workerClaimToken: null, runningAt: null,
           lastProviderStatus: "worker_stale_requeued",
           error: "inference_worker_heartbeat_expired", updatedAt: new Date(),
-        }).where(and(eq(gpuJobs.id, row.id), eq(gpuJobs.status, "running"), eq(gpuJobs.workerSessionId, row.workerSessionId), eq(gpuJobs.workerClaimToken, row.workerClaimToken))).run();
+        }).where(and(
+          eq(gpuJobs.id, job.id), eq(gpuJobs.status, "running"),
+          eq(gpuJobs.workerSessionId, job.workerSessionId),
+          eq(gpuJobs.workerClaimToken, job.workerClaimToken),
+        )).run();
         const count = Number((changed as any)?.changes ?? (changed as any)?.rowCount ?? 0);
-        if (count === 1) summary.requeued += 1; else summary.skipped += 1;
-      }
+        return count === 1 ? "requeued" as const : "skipped" as const;
+      }, { behavior: "immediate" });
+
+      if (outcome === "requeued") summary.requeued += 1;
+      else if (outcome === "skipped") summary.skipped += 1;
     } catch (error) {
-      summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
+      summary.errors.push({ jobId: candidate.id, error: error instanceof Error ? error.message : String(error) });
     }
   }
   return summary;
