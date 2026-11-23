@@ -156,7 +156,7 @@ export async function recoverInferenceJobs(
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 50), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
   const rows = ctx.db.select().from(gpuJobs)
-    .where(and(inArray(gpuJobs.status, ["reserved", "queued", "running"]), lt(gpuJobs.updatedAt, cutoff)))
+    .where(and(inArray(gpuJobs.status, ["reserved", "queued", "running"]), isNull(gpuJobs.workerSessionId), lt(gpuJobs.updatedAt, cutoff)))
     .orderBy(gpuJobs.updatedAt).limit(limit).all();
   const summary: SqliteRecoverySummary = { scanned: rows.length, settled: 0, released: 0, pending: 0, errors: [] };
   for (const row of rows) {
