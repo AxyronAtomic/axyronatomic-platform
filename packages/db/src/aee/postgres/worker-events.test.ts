@@ -43,6 +43,10 @@ test("worker completion input validation rejects malformed assignment and event 
     { ...base, assignment: { ...base.assignment, workerId: null as never } },
     { ...base, assignment: { ...base.assignment, leaseExpiresAt: "invalid" as never } },
     { ...base, event: { ...base.event, topic: null as never } },
+    { ...base, event: { ...base.event, id: "e".repeat(201) } },
+    { ...base, event: { ...base.event, team: "t".repeat(121) } },
+    { ...base, event: { ...base.event, topic: "t".repeat(201) } },
+    { ...base, event: { ...base.event, maxAttempts: 1001 } },
   ]) {
     await assert.rejects(coordinator.completeAndPublish(input), /invalid_worker_completion_event/);
   }
