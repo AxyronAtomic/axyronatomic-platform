@@ -1,4 +1,5 @@
 import { HttpWorkerClient } from "@axyron/gpu-bridge";
+import { assertGeneratedModelIdentity } from "./model-identity.ts";
 
 type AuthorizedJob = {
   id: string;
@@ -61,11 +62,7 @@ async function processJob(job: AuthorizedJob): Promise<void> {
     const result = await runtime("/generate", { method: "POST", body: JSON.stringify({ prompt, max_tokens: maxTokens, temperature }) });
     if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("inference_runtime_invalid_result");
 
-    // Never report a successful completion under a model identity that differs
-    // from the model whose readiness was verified before generation.
-    if (result.model_ref !== undefined && result.model_ref !== runtimeModel.ref) throw new Error("runtime_result_model_ref_mismatch");
-    if (result.model_sha256 !== undefined && result.model_sha256 !== runtimeModel.sha256) throw new Error("runtime_result_model_sha256_mismatch");
-    if (result.revision !== undefined && result.revision !== runtimeModel.revision) throw new Error("runtime_result_model_revision_mismatch");
+    assertGeneratedModelIdentity(runtimeModel, result);
 
     await inferenceApi("/api/gpu-bridge/worker/inference/report", {
       jobId: job.id,
