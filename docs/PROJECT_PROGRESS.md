@@ -568,3 +568,13 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de la suite en este entorno; la cobertura queda preparada para `@axyron/gpu-bridge` y validación PostgreSQL real.
 
 **Avance global estimado: 68.0%.**
+
+### Inference fencing — recovery async + PostgreSQL token enforcement (2026-11-23)
+
+- Corregido un error de compilación en `recoverStaleInferenceJobsSqlite`: la función usa el camino async de dead-letter y ahora es `async`.
+- Corregido `failInferenceJobPg`: la consulta ahora recupera `worker_claim_token`; antes el fencing activo podía comparar contra `undefined` y rechazar incorrectamente el flujo.
+- Corregido `completeInferenceJobPg` y `failInferenceJobPg` para deduplicar estados terminales antes de exigir el claim token anterior, manteniendo el fencing estricto para ejecuciones activas.
+- Añadidas regresiones para distinguir replay terminal válido de ejecución activa con claim token obsoleto.
+- No se declara ejecución de tests en este entorno.
+
+**Avance global estimado: 68.5%.**
