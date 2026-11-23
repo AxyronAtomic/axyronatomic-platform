@@ -223,44 +223,75 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const minutes = Math.min(Math.max(Math.trunc(opts.heartbeatTimeoutMinutes ?? 5), 1), 120);
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const result = await pool.query(
-    `SELECT g.id,g.worker_session_id,g.worker_claim_token,g.worker_attempts,g.user_id,g.reserved_credits,w.status AS worker_status,w.last_heartbeat_at
-       FROM gpu_jobs g LEFT JOIN worker_sessions w ON w.id=g.worker_session_id
-      WHERE g.status='running' AND g.provider='onlinegpu' AND g.worker_session_id IS NOT NULL
-        AND g.updated_at < NOW() - ($1::int * INTERVAL '1 minute')
-      ORDER BY g.updated_at ASC LIMIT $2`,
+    `SELECT id,worker_session_id,worker_claim_token
+       FROM gpu_jobs
+      WHERE status='running' AND provider='onlinegpu' AND worker_session_id IS NOT NULL
+        AND updated_at < NOW() - ($1::int * INTERVAL '1 minute')
+      ORDER BY updated_at ASC LIMIT $2`,
     [minutes, limit],
   );
   const summary: InferenceWorkerRecoverySummary = { scanned: result.rows.length, requeued: 0, skipped: 0, errors: [] };
-  for (const row of result.rows) {
+
+  for (const candidate of result.rows) {
+    let terminal: { workerSessionId: string; claimToken: string } | null = null;
     try {
-      const heartbeat = row.last_heartbeat_at ? new Date(row.last_heartbeat_at).getTime() : 0;
-      const stale = row.worker_status !== "active" || !heartbeat || heartbeat < Date.now() - minutes * 60_000;
-      if (!stale) { summary.skipped += 1; continue; }
-      const maxAttempts = 3;
-      const attempts = Number(row.worker_attempts ?? 0);
-      if (attempts >= maxAttempts) {
-        const outcome = await failInferenceJobPg(
-          pool,
-          row.worker_session_id,
-          row.id,
-          row.worker_claim_token ?? "",
-          "inference_worker_heartbeat_expired_max_retries",
-          false,
-          true,
+      // Follow the same lock order as claim: worker session first, then job.
+      // Heartbeat/revocation and recovery therefore serialize on the worker row.
+      const client = await (pool as any).connect();
+      let outcome: "requeued" | "skipped" | "terminal" = "skipped";
+      try {
+        await client.query("BEGIN");
+        const workerResult = await client.query(
+          "SELECT id,status,last_heartbeat_at FROM worker_sessions WHERE id=$1 FOR UPDATE",
+          [candidate.worker_session_id],
         );
-        if ((outcome as any)?.deduped) summary.skipped += 1;
-      } else {
-        const changed = await pool.query(
-          `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
-            last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
-            WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$3`,
-          [row.id, row.worker_session_id, row.worker_claim_token],
+        const worker = workerResult.rows[0];
+        const jobResult = await client.query(
+          `SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts
+             FROM gpu_jobs WHERE id=$1 FOR UPDATE`,
+          [candidate.id],
         );
-        if (changed.rowCount === 1) summary.requeued += 1;
-        else summary.skipped += 1;
+        const job = jobResult.rows[0];
+        if (!job || job.status !== "running"
+          || job.worker_session_id !== candidate.worker_session_id
+          || job.worker_claim_token !== candidate.worker_claim_token) {
+          outcome = "skipped";
+        } else {
+          const stale = !worker || worker.status !== "active"
+            || !worker.last_heartbeat_at
+            || new Date(worker.last_heartbeat_at).getTime() < Date.now() - minutes * 60_000;
+          if (!stale) {
+            outcome = "skipped";
+          } else if (Number(job.worker_attempts ?? 0) >= 3) {
+            terminal = { workerSessionId: job.worker_session_id, claimToken: job.worker_claim_token };
+            outcome = "terminal";
+          } else {
+            const changed = await client.query(
+              `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
+                last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
+                WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$3`,
+              [job.id, job.worker_session_id, job.worker_claim_token],
+            );
+            outcome = changed.rowCount === 1 ? "requeued" : "skipped";
+          }
+        }
+        await client.query("COMMIT");
+      } catch (error) {
+        try { await client.query("ROLLBACK"); } catch { /* preserve original failure */ }
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      if (outcome === "requeued") summary.requeued += 1;
+      else if (outcome === "skipped") summary.skipped += 1;
+      else if (outcome === "terminal" && terminal) {
+        // Settlement performs its own claim-token fence and ledger transaction.
+        await failInferenceJobPg(pool, terminal.workerSessionId, candidate.id, terminal.claimToken,
+          "inference_worker_heartbeat_expired_max_retries", false, true);
       }
     } catch (error) {
-      summary.errors.push({ jobId: row.id, error: error instanceof Error ? error.message : String(error) });
+      summary.errors.push({ jobId: candidate.id, error: error instanceof Error ? error.message : String(error) });
     }
   }
   return summary;
