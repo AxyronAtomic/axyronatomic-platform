@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { gpuJobs, workerSessions } from "@axyron/db";
-import { ledgerApi, releaseInference } from "@axyron/db";
+import { ledgerApi, releaseInference, releasePostgresInferenceInTransaction } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 
 type PgPool = { query: (text: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
@@ -233,7 +233,6 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const summary: InferenceWorkerRecoverySummary = { scanned: result.rows.length, requeued: 0, skipped: 0, errors: [] };
 
   for (const candidate of result.rows) {
-    let terminal: { workerSessionId: string; claimToken: string } | null = null;
     try {
       // Follow the same lock order as claim: worker session first, then job.
       // Heartbeat/revocation and recovery therefore serialize on the worker row.
@@ -249,31 +248,53 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
           [candidate.worker_session_id, minutes],
         );
         const worker = workerResult.rows[0];
-        const jobResult = await client.query(
-          `SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts
-             FROM gpu_jobs WHERE id=$1 FOR UPDATE`,
+        // Read without locking first so the terminal path can acquire locks in the
+        // ledger's canonical order: worker session -> user -> job.
+        const snapshotResult = await client.query(
+          `SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts,reserved_credits
+             FROM gpu_jobs WHERE id=$1`,
           [candidate.id],
         );
-        const job = jobResult.rows[0];
-        if (!job || job.status !== "running"
-          || job.worker_session_id !== candidate.worker_session_id
-          || job.worker_claim_token !== candidate.worker_claim_token) {
+        const snapshot = snapshotResult.rows[0];
+        if (!snapshot || snapshot.status !== "running"
+          || snapshot.worker_session_id !== candidate.worker_session_id
+          || snapshot.worker_claim_token !== candidate.worker_claim_token) {
           outcome = "skipped";
         } else {
           const stale = !worker || worker.is_stale === true;
           if (!stale) {
             outcome = "skipped";
-          } else if (Number(job.worker_attempts ?? 0) >= 3) {
-            terminal = { workerSessionId: job.worker_session_id, claimToken: job.worker_claim_token };
-            outcome = "terminal";
-          } else {
-            const changed = await client.query(
-              `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
-                last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
-                WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$3`,
-              [job.id, job.worker_session_id, job.worker_claim_token],
+          } else if (Number(snapshot.worker_attempts ?? 0) >= 3) {
+            const released = await releasePostgresInferenceInTransaction(
+              client,
+              snapshot.user_id,
+              snapshot.id,
+              Number(snapshot.reserved_credits ?? 0),
+              "failed",
+              "inference_worker_heartbeat_expired_max_retries",
+              { workerSessionId: snapshot.worker_session_id, claimToken: snapshot.worker_claim_token },
             );
-            outcome = changed.rowCount === 1 ? "requeued" : "skipped";
+            outcome = released.ignored === "already_succeeded" ? "skipped" : "terminal";
+          } else {
+            const jobResult = await client.query(
+              `SELECT id,status,worker_session_id,worker_claim_token
+                 FROM gpu_jobs WHERE id=$1 FOR UPDATE`,
+              [candidate.id],
+            );
+            const job = jobResult.rows[0];
+            if (!job || job.status !== "running"
+              || job.worker_session_id !== candidate.worker_session_id
+              || job.worker_claim_token !== candidate.worker_claim_token) {
+              outcome = "skipped";
+            } else {
+              const changed = await client.query(
+                `UPDATE gpu_jobs SET status='queued',worker_session_id=NULL,worker_claim_token=NULL,running_at=NULL,
+                  last_provider_status='worker_stale_requeued',error='inference_worker_heartbeat_expired',updated_at=NOW()
+                  WHERE id=$1 AND status='running' AND worker_session_id=$2 AND worker_claim_token=$3`,
+                [job.id, job.worker_session_id, job.worker_claim_token],
+              );
+              outcome = changed.rowCount === 1 ? "requeued" : "skipped";
+            }
           }
         }
         await client.query("COMMIT");
@@ -286,11 +307,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
 
       if (outcome === "requeued") summary.requeued += 1;
       else if (outcome === "skipped") summary.skipped += 1;
-      else if (outcome === "terminal" && terminal) {
-        // Settlement performs its own claim-token fence and ledger transaction.
-        await failInferenceJobPg(pool, terminal.workerSessionId, candidate.id, terminal.claimToken,
-          "inference_worker_heartbeat_expired_max_retries", false, true);
-      }
+      else if (outcome === "terminal") summary.skipped += 0;
     } catch (error) {
       summary.errors.push({ jobId: candidate.id, error: error instanceof Error ? error.message : String(error) });
     }
