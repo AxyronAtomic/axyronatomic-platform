@@ -1,30 +1,12 @@
-# Architecture — AXYRON ATOMIC (current project architecture)
+# Arquitectura — referencia canónica
 
-**Canonical architecture:** root ARCHITECTURE.md  
-**Current project plan:** docs/PRODUCTION_MASTER_PLAN.md  
-**Alignment:** 2026-11-20
+La arquitectura vigente de AXYRON ATOMIC está documentada en [../ARCHITECTURE.md](../ARCHITECTURE.md).
 
-This file is retained at its historical path for compatibility with existing links. Its previous Phase 5 architecture and provider assumptions are superseded.
+Este archivo se conserva únicamente por compatibilidad con enlaces existentes. No mantiene una segunda descripción del sistema. Para estado, límites de repositorio y decisiones vigentes, consultar:
 
-## Current system boundaries
+- [Estado y progreso](./PROJECT_PROGRESS.md)
+- [Plan maestro](./PRODUCTION_MASTER_PLAN.md)
+- [Gates de producción](./PRODUCTION_GATES.md)
+- [Roadmap](../ROADMAP.md)
 
-- Proprietary foundation model: AXYRONATOMIC-v1.0-APEX-AEE, trained from random initialization.
-- AEE: ten existing specialized engines plus a separate target layer of thirty governed autonomous workers.
-- SaaS platform: frontend, backend/API, authentication, chat, history, credits, billing and administration.
-- Data and persistence: corpus pipelines, manifests, PostgreSQL, transactional ledger, versioned memory and artifact storage.
-- Infrastructure: GPU.ai exclusively for the first model training, private inference and checkpoint recovery.
-- Security/governance: deny-by-default, least privilege, independent human approvals and auditable evidence.
-- Commercial/IP/operations: QvaPay subject to contract verification, subscriptions, commercial API, legal documents, CI/CD, monitoring, backup and rollback.
-
-## Binding decisions
-
-- Work only in AxyronAtomic/axyronatomic-platform on master.
-- GPU.ai is the sole provider for the first training.
-- No fixed cumulative GPU spending cap is established; verify funds actually available and all charges before provisioning.
-- Preserve generic provider adapters needed by unrelated platform workloads.
-- Do not use external or pretrained weights as a substitute for the proprietary foundation model.
-- Keep Hugging Face destination AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE private.
-- Training, evaluation and publication each require separate authorization.
-- No production status without service-level evidence and all applicable gates.
-
-The previous Phase 5 subsystem description is historical and must not be used as the current whole-project architecture.
+Los detalles de implementación deben verificarse en el código y en los ADRs vigentes.
