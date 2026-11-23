@@ -95,7 +95,7 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
       const expiresAtMs = n + leaseMs;
       if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= n || !Number.isFinite(new Date(expiresAtMs).getTime())) throw new Error("invalid_outbox_claim");
       const c=await pool.connect(); try { await c.query("BEGIN");
-        const rows=await c.query("SELECT * FROM aee_worker_outbox WHERE status='pending' AND available_at_ms<=$1 AND attempts<max_attempts ORDER BY available_at_ms,created_at_ms,id FOR UPDATE SKIP LOCKED LIMIT $2",[n,limit]);
+        const rows=await c.query("SELECT * FROM aee_worker_outbox WHERE status='pending' AND available_at_ms<=$1 AND attempts<max_attempts ORDER BY available_at_ms,created_at_ms,id LIMIT $2 FOR UPDATE SKIP LOCKED",[n,limit]);
         const claimed=[] as Array<{event:AeeOutboxEvent;lease:AeeOutboxLease}>;
         for(const raw of rows.rows as Row[]) {
           const expiresAt=new Date(expiresAtMs);
