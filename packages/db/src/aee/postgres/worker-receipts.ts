@@ -184,8 +184,11 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
           if(row.status==="completed") { await c.query("COMMIT"); return {status:"completed"} as const; }
           if(Number(row.lease_expires_at_ms)>now) { await c.query("COMMIT"); return {status:"busy"} as const; }
         }
-        const seq=await c.query("UPDATE aee_worker_receipt_sequence SET fencing_token=fencing_token+1 WHERE id='global' RETURNING fencing_token");
-        const token=Number((seq.rows[0] as Row).fencing_token), expiresAt=new Date(now+leaseMs);
+        const seq=await c.query("UPDATE aee_worker_receipt_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
+        if (seq.rowCount !== 1) throw new Error("worker_receipt_fencing_sequence_exhausted_or_missing");
+        const token=Number((seq.rows[0] as Row).fencing_token);
+        if (!Number.isSafeInteger(token) || token < 1) throw new Error("invalid_worker_receipt_fencing_token");
+        const expiresAt=new Date(now+leaseMs);
         if(row) await c.query(`UPDATE aee_worker_event_receipts SET status='processing',lease_owner=$1,lease_expires_at_ms=$2,
           fencing_token=$3,updated_at_ms=$4 WHERE event_id=$5 AND worker_id=$6`,
           [input.owner,expiresAt.getTime(),token,now,input.eventId,input.workerId]);
