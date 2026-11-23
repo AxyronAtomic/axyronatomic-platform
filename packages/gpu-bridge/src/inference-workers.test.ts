@@ -344,67 +344,33 @@ test("a worker from before recovery cannot complete after a new claim is install
 
 
 test("PostgreSQL stale recovery loses safely when completion wins the claim-token CAS", async () => {
-  const sql: string[] = [];
-  const pool = {
+  const txSql: string[] = [];
+  const client = {
     async query(text: string) {
-      sql.push(text);
-      if (/SELECT g\.id,g\.worker_session_id,g\.worker_claim_token/.test(text)) {
-        return { rowCount: 1, rows: [{ id: "job-completion-wins", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1, user_id: "user-1", reserved_credits: 3, worker_status: "inactive", last_heartbeat_at: null }] };
+      txSql.push(text);
+      if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
+      if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "worker-old", status: "inactive", last_heartbeat_at: null, is_stale: true }] };
+      }
+      if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-completion-wins", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1 }] };
       }
       if (/UPDATE gpu_jobs SET status='queued'/.test(text)) return { rowCount: 0, rows: [] };
       return { rowCount: 1, rows: [] };
     },
+    release() {},
+  };
+  const pool = {
+    async query() {
+      return { rowCount: 1, rows: [{ id: "job-completion-wins", worker_session_id: "worker-old", worker_claim_token: "claim-old" }] };
+    },
+    async connect() { return client; },
   };
   const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
   assert.deepEqual(result, { scanned: 1, requeued: 0, skipped: 1, errors: [] });
-  const update = sql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
-  assert.match(update, /worker_session_id=\$2 AND worker_claim_token=\$4/);
+  const update = txSql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
+  assert.match(update, /worker_session_id=\$2 AND worker_claim_token=\$3/);
 });
-
-
-function setupSqliteInferenceClaim() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-inference-claim-"));
-  const { db, sqlite } = createDb(path.join(dir, "test.sqlite"));
-  migrateSchema(sqlite);
-  const now = new Date();
-  const userId = randomUUID();
-  const workerId = randomUUID();
-  const jobId = randomUUID();
-  db.insert(users).values({
-    id: userId,
-    email: `worker-test-${userId}@example.invalid`,
-    passwordHash: "test-only",
-    role: "user",
-    termsAcceptedAt: now,
-    createdAt: now,
-    updatedAt: now,
-  }).run();
-  db.insert(workerSessions).values({
-    id: workerId,
-    provider: "onlinegpu",
-    label: "sqlite-inference-test",
-    status: "active",
-    readiness: "connected",
-    tokenHash: "a".repeat(64),
-    tokenExpiresAt: new Date(now.getTime() + 60_000),
-    lastHeartbeatAt: now,
-    createdAt: now,
-    updatedAt: now,
-  }).run();
-  db.insert(gpuJobs).values({
-    id: jobId,
-    userId,
-    status: "queued",
-    provider: "onlinegpu",
-    workerAttempts: 0,
-    estimatedCostCredits: 3,
-    reservedCredits: 3,
-    requestJson: JSON.stringify({ req: { prompt: "hello", modelRef: "authorized-model", maxTokens: 16 } }),
-    createdAt: now,
-    updatedAt: now,
-  }).run();
-  return { db, sqlite, dir, workerId, jobId };
-}
 
 test("SQLite claim validates the worker and atomically persists one durable claim", async () => {
   const { db, sqlite, dir, workerId, jobId } = setupSqliteInferenceClaim();
