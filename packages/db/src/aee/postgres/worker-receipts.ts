@@ -103,7 +103,7 @@ function encode(value: unknown): string {
 }
 /** Durable per-event/per-worker idempotency receipt. Handlers must still make external effects idempotent. */
 export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerReceipts {
-  const time=(d:Date)=>{const n=d.getTime();if(!Number.isSafeInteger(n))throw new Error("invalid_worker_receipt_time");return n;};
+  const time=(d:Date)=>{if(!(d instanceof Date))throw new Error("invalid_worker_receipt_time");const n=d.getTime();if(!Number.isSafeInteger(n))throw new Error("invalid_worker_receipt_time");return n;};
   function assertLease(lease: AeeWorkerReceiptLease): void {
     if (!lease || typeof lease !== "object"
       || typeof lease.eventId !== "string" || !lease.eventId.trim() || lease.eventId.length > 200
@@ -145,12 +145,17 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
   }
   return {
     async claim(input) {
+      if (!input || typeof input !== "object" || Array.isArray(input)) {
+        throw new Error("invalid_worker_receipt_claim");
+      }
       const now=time(input.now??new Date()), leaseMs=input.leaseMs??30_000;
       if(typeof input.eventId!=="string"||!input.eventId.trim()||input.eventId.length>200
         ||typeof input.workerId!=="string"||!input.workerId.trim()||input.workerId.length>120
         ||typeof input.team!=="string"||!input.team.trim()||input.team.length>120
         ||typeof input.topic!=="string"||!input.topic.trim()||input.topic.length>200
         ||typeof input.owner!=="string"||!input.owner.trim()||input.owner.length>200
+        ||!input.payload || typeof input.payload!=="object" || Array.isArray(input.payload)
+        || (Object.getPrototypeOf(input.payload)!==Object.prototype && Object.getPrototypeOf(input.payload)!==null)
         ||!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86_400_000
         ||!Number.isSafeInteger(now+leaseMs)||!Number.isFinite(new Date(now+leaseMs).getTime())) {
         throw new Error("invalid_worker_receipt_claim");
