@@ -46,10 +46,13 @@ test("worker completion input validation rejects malformed assignment and event 
     { ...base, event: { ...base.event, id: "e".repeat(201) } },
     { ...base, event: { ...base.event, team: "t".repeat(121) } },
     { ...base, event: { ...base.event, topic: "t".repeat(201) } },
-    { ...base, event: { ...base.event, maxAttempts: 1001 } },
   ]) {
     await assert.rejects(coordinator.completeAndPublish(input), /invalid_worker_completion_event/);
   }
+  await assert.rejects(
+    coordinator.completeAndPublish({ ...base, event: { ...base.event, maxAttempts: 1001 } }),
+    /invalid_outbox_max_attempts/,
+  );
   assert.equal(connected, false);
 });
 
