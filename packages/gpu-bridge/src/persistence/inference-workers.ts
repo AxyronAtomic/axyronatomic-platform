@@ -90,7 +90,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
      UPDATE gpu_jobs g SET status='running', worker_session_id=$1, worker_attempts=g.worker_attempts+1, running_at=COALESCE(g.running_at,NOW()), last_provider_status='worker_running', updated_at=NOW()
      FROM candidate c WHERE g.id=c.id
      RETURNING g.id,g.user_id,g.request_json,g.reserved_credits,g.worker_claim_token`,
-    [workerSessionId],
+    [workerSessionId, randomUUID()],
   );
   if (!result.rowCount) return null;
   const row = result.rows[0];
