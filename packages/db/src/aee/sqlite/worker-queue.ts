@@ -256,6 +256,10 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
       });
     },
     setWorkerStatus(workerId, status, now = new Date()) {
+      if (typeof workerId !== "string" || !workerId.trim()
+        || !["registered", "enabled", "suspended", "retired"].includes(status)) {
+        throw new Error("invalid_worker_status_request");
+      }
       const current = sqlite.prepare("SELECT status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
       if (!current) throw new Error("worker_not_found");
       this.transitionWorkerStatus(workerId, String(current.status) as AeeWorkerStatus, status, now);
