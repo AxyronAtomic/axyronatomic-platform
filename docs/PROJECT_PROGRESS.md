@@ -547,3 +547,14 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - Requeued or dead-lettered jobs clear the previous token.
 - A stale worker from a previous assignment can therefore not complete or fail a later execution of the same job after reassignment.
 - The inference agent now carries the claim token returned by the control plane through completion/failure reporting.
+
+
+### PostgreSQL inference claim-fence correction — 2026-11-23
+
+- Revisión de `claimInferenceJobPg` detectó una regresión crítica en la persistencia del `worker_claim_token`: el UUID se generaba pero no se escribía en `gpu_jobs`, dejando el resultado de la reclamación sin una valla durable real.
+- Corregido el `UPDATE ... SET` para persistir el token en `worker_claim_token=$2` y devolverlo desde PostgreSQL al inference-agent.
+- Añadida regresión unitaria que verifica que la sentencia usa el segundo parámetro y que el token devuelto coincide con el token durable de la fila.
+- Añadida regresión de camino sin trabajo para asegurar que no se ejecutan consultas adicionales.
+- No se declara la suite ejecutada en este entorno; el cambio queda preparado para validación local/CI cuando el runner esté disponible.
+
+**Avance global estimado: 67.5%.**
