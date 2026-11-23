@@ -18,6 +18,21 @@ const worker: AeeWorkerDefinition = {
 };
 const now = new Date("2032-01-01T00:00:00.000Z");
 
+test("worker receipt claim rejects malformed request containers and payload types before database access", async () => {
+  let connected = false;
+  const receipts = createPostgresAeeWorkerReceipts({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  await assert.rejects(receipts.claim(null as never), /invalid_worker_receipt_claim/);
+  await assert.rejects(receipts.claim({
+    eventId: "event-1", workerId: "worker-1", team: "security",
+    topic: "task.completed", payload: [], owner: "consumer-1", now,
+  } as never), /invalid_worker_receipt_claim/);
+  await assert.rejects(receipts.reapExpired("not-a-date" as never), /invalid_worker_receipt_time/);
+  assert.equal(connected, false);
+});
+
+
 test("worker receipt payload canonicalization rejects accessors and unsafe JSON before database access", async () => {
   let getterInvoked = false;
   let connected = false;
