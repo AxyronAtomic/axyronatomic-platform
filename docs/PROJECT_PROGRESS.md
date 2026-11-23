@@ -83,6 +83,8 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - SQLite real en test fixture: claim persiste un token durable, el segundo poll no duplica el claim, y workers revocados/expirados no pueden reclamar.
 - SQLite: un worker con claim antiguo no puede completar ni cancelar después de que el job recibe un claim nuevo.
 - SQLite: recovery reencola jobs stale con compare-and-swap, conserva el incremento de intentos y no toca jobs cuyo heartbeat sigue fresco.
+- Inference agent: el resultado generado ya no puede atribuirse a una referencia, revisión o SHA distinto del modelo cuya identidad confirmó `/ready`; si el runtime omite metadatos de generación, el agente informa la identidad verificada de `/ready`. Se añadieron pruebas unitarias para coincidencia, metadatos omitidos y tres clases de discrepancia.
+- Inference agent: temperatura no finita vuelve al default y valores finitos se limitan al rango admitido `0..2` antes de llamar al runtime.
 - Worker antiguo intenta completar después de que otro worker haya reclamado el job.
 - Worker antiguo intenta cancelar después del reclaim.
 - PostgreSQL settlement y release: el claim esperado se valida después de bloquear la fila del job y antes de consultar/escribir el ledger.
@@ -91,7 +93,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Estado de ejecución
 
-- **Tests añadidos/modificados:** sí; ahora incluye fixture SQLite real para claim, rechazo de credenciales revocadas/expiradas y fencing de worker obsoleto.
+- **Tests añadidos/modificados:** sí; incluye fixture SQLite real para claim/recovery/fencing y pruebas unitarias del contrato de identidad del inference agent.
 - **Tests ejecutados en esta sesión:** no; el conector de GitHub permite modificar y consultar el repositorio, pero no ejecutar su runtime de pruebas.
 - **PostgreSQL real / SQLite real en esta sesión:** no verificados.
 - **Build/typecheck/CI del nuevo HEAD:** pendientes.
