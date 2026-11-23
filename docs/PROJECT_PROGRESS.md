@@ -578,3 +578,15 @@ Actualizar solo con evidencia identificable (commit, CI run, test log, doc/contr
 - No se declara ejecución de tests en este entorno.
 
 **Avance global estimado: 68.5%.**
+
+
+### Inference worker retry-limit fencing — 2026-11-23
+
+- Cerrada una inconsistencia real del camino de recuperación: al llegar al tercer intento, recoverStaleInferenceJobs* podía llamar al camino normal de fallo con workerAttempts=2, que todavía reencolaba la ejecución y permitía una cuarta reclamación.
+- Añadido un modo terminal explícito y acotado al camino interno de fallo para que el recovery marque el job como terminal en el límite de 3 intentos y libere la reserva mediante el ledger idempotente.
+- Aplicado de forma equivalente en SQLite y PostgreSQL.
+- La valla worker_session_id + worker_claim_token se mantiene antes de la transición terminal; si el job fue reasignado entre snapshot y recuperación, el intento antiguo no puede liberar créditos de la ejecución nueva.
+- Añadida regresión PostgreSQL que verifica que el límite terminal no pasa por worker_retry_queued y ejecuta la liberación una sola vez.
+- No se declara ejecución de la suite completa en este entorno; queda pendiente validación con SQLite y PostgreSQL reales.
+
+**Avance estimado por fases:** GPU Bridge 92% · Persistence 72% · Integration/acceptance 64% · Global 69.0%.
