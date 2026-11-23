@@ -259,7 +259,8 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
     let leaseWorkerId = "";
     let fencingToken = 0;
     try {
-      if (!assignment || typeof assignment !== "object"
+      if (typeof taskId !== "string" || !taskId.trim()
+        || !assignment || typeof assignment !== "object"
         || typeof assignment.workerId !== "string" || !assignment.workerId.trim()
         || assignment.taskId !== taskId
         || !Number.isSafeInteger(assignment.fencingToken) || assignment.fencingToken <= 0) {
