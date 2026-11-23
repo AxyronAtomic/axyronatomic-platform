@@ -19,6 +19,66 @@ export interface PostgresAeeWorkerCompletionInput {
 
 type Queryable = Pick<PoolClient, "query">;
 
+function safeJson(value: unknown, errorCode: string): string {
+  const seen = new Set<object>();
+  let nodes = 0;
+  const normalize = (entry: unknown, depth: number): unknown => {
+    nodes += 1;
+    if (nodes > 10_000 || depth > 16) throw new Error(errorCode);
+    if (entry === null || typeof entry === "string" || typeof entry === "boolean") return entry;
+    if (typeof entry === "number") {
+      if (!Number.isFinite(entry)) throw new Error(errorCode);
+      return Object.is(entry, -0) ? 0 : entry;
+    }
+    if (typeof entry !== "object" || seen.has(entry)) throw new Error(errorCode);
+    seen.add(entry);
+    try {
+      if (Array.isArray(entry)) {
+        if (Object.getPrototypeOf(entry) !== Array.prototype || Object.getOwnPropertySymbols(entry).length) {
+          throw new Error(errorCode);
+        }
+        const descriptors = Object.getOwnPropertyDescriptors(entry);
+        const length = (descriptors.length as PropertyDescriptor | undefined)?.value;
+        if (!Number.isSafeInteger(length) || length < 0 || length > 10_000
+          || Object.keys(descriptors).length !== length + 1) throw new Error(errorCode);
+        const result: unknown[] = [];
+        for (let index = 0; index < length; index += 1) {
+          const descriptor = descriptors[String(index)];
+          if (!descriptor?.enumerable || !("value" in descriptor)) throw new Error(errorCode);
+          result.push(normalize(descriptor.value, depth + 1));
+        }
+        return result;
+      }
+      const prototype = Object.getPrototypeOf(entry);
+      if (prototype !== Object.prototype && prototype !== null) throw new Error(errorCode);
+      if (Object.getOwnPropertySymbols(entry).length) throw new Error(errorCode);
+      const result: Record<string, unknown> = {};
+      for (const key of Object.keys(Object.getOwnPropertyDescriptors(entry)).sort()) {
+        if (["__proto__", "prototype", "constructor"].includes(key)) throw new Error(errorCode);
+        const descriptor = Object.getOwnPropertyDescriptor(entry, key);
+        if (!descriptor?.enumerable || !("value" in descriptor)) throw new Error(errorCode);
+        Object.defineProperty(result, key, {
+          value: normalize(descriptor.value, depth + 1),
+          enumerable: true, configurable: true, writable: true,
+        });
+      }
+      return result;
+    } finally {
+      seen.delete(entry);
+    }
+  };
+  try {
+    const encoded = JSON.stringify(normalize(value, 0));
+    if (encoded === undefined || new TextEncoder().encode(encoded).byteLength > 256 * 1024) {
+      throw new Error(errorCode);
+    }
+    return encoded;
+  } catch (error) {
+    if (error instanceof Error && error.message === errorCode) throw error;
+    throw new Error(errorCode);
+  }
+}
+
 /**
  * Performs the task CAS and outbox insert on a caller-owned PostgreSQL
  * transaction. Callers may include durable governance consumption in that
@@ -41,11 +101,8 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1) {
     throw new Error("invalid_outbox_max_attempts");
   }
-  const resultJson = JSON.stringify(input.result);
-  const payloadJson = JSON.stringify(event.payload);
-  if (resultJson === undefined || payloadJson === undefined) {
-    throw new Error("invalid_worker_completion_payload");
-  }
+  const resultJson = safeJson(input.result, "invalid_worker_completion_payload");
+  const payloadJson = safeJson(event.payload, "invalid_worker_completion_payload");
 
   const locked = await client.query(
     "SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=$1 FOR UPDATE",
