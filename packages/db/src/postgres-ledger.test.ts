@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { Pool } from "pg";
-import { addPostgresLedger, reservePostgresCredits } from "./postgres-ledger.ts";
+import { addPostgresLedger, reservePostgresCredits, settlePostgresInference, releasePostgresInference } from "./postgres-ledger.ts";
 
 function fakePool(options: { balance?: number; userExists?: boolean; failInsert?: boolean } = {}) {
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
@@ -125,4 +125,81 @@ test("generic PostgreSQL ledger API cannot bypass reservation settlement", async
     /use_postgres_reservation_lifecycle/,
   );
   assert.equal(fake.calls.length, 0);
+});
+
+
+test("PostgreSQL settlement fences a stale claim under the locked job row before ledger writes", async () => {
+  const calls: string[] = [];
+  const state = { rolledBack: false, released: false };
+  const client = {
+    async query(sql: string) {
+      calls.push(sql);
+      if (sql === "BEGIN" || sql === "COMMIT") return { rows: [], rowCount: null };
+      if (sql === "ROLLBACK") { state.rolledBack = true; return { rows: [], rowCount: null }; }
+      if (sql.includes("SELECT id FROM users")) return { rows: [{ id: "user-1" }], rowCount: 1 };
+      if (sql.includes("FROM gpu_jobs") && sql.includes("FOR UPDATE")) {
+        return { rows: [{
+          id: "job-1", user_id: "user-1", status: "running",
+          reserved_credits: 3, consumed_credits: 0, result_json: null,
+          last_provider_status: "worker_running",
+          worker_session_id: "worker-new", worker_claim_token: "claim-new",
+        }], rowCount: 1 };
+      }
+      throw new Error("unexpected_query_after_claim_fence");
+    },
+    release() { state.released = true; },
+  };
+  const pool = { async connect() { return client; } } as unknown as Pool;
+
+  await assert.rejects(
+    settlePostgresInference(pool, "user-1", "job-1", 2, 3, {
+      expectedWorkerClaim: { workerSessionId: "worker-old", claimToken: "claim-old" },
+    }),
+    /worker_claim_fence_mismatch/,
+  );
+
+  const lockedJobQuery = calls.find(sql => sql.includes("FROM gpu_jobs")) ?? "";
+  assert.match(lockedJobQuery, /worker_session_id, worker_claim_token/);
+  assert.match(lockedJobQuery, /FOR UPDATE/);
+  assert.equal(calls.some(sql => sql.includes("credit_ledger")), false);
+  assert.equal(state.rolledBack, true);
+  assert.equal(state.released, true);
+});
+
+test("PostgreSQL release fences a stale claim under the locked job row before ledger writes", async () => {
+  const calls: string[] = [];
+  const state = { rolledBack: false, released: false };
+  const client = {
+    async query(sql: string) {
+      calls.push(sql);
+      if (sql === "BEGIN" || sql === "COMMIT") return { rows: [], rowCount: null };
+      if (sql === "ROLLBACK") { state.rolledBack = true; return { rows: [], rowCount: null }; }
+      if (sql.includes("SELECT id FROM users")) return { rows: [{ id: "user-1" }], rowCount: 1 };
+      if (sql.includes("FROM gpu_jobs") && sql.includes("FOR UPDATE")) {
+        return { rows: [{
+          id: "job-2", user_id: "user-1", status: "running",
+          reserved_credits: 3, consumed_credits: 0, result_json: null,
+          last_provider_status: "worker_running",
+          worker_session_id: "worker-new", worker_claim_token: "claim-new",
+        }], rowCount: 1 };
+      }
+      throw new Error("unexpected_query_after_claim_fence");
+    },
+    release() { state.released = true; },
+  };
+  const pool = { async connect() { return client; } } as unknown as Pool;
+
+  await assert.rejects(
+    releasePostgresInference(pool, "user-1", "job-2", 3, "canceled", "stale cancel", {
+      workerSessionId: "worker-old", claimToken: "claim-old",
+    }),
+    /worker_claim_fence_mismatch/,
+  );
+
+  const lockedJobQuery = calls.find(sql => sql.includes("FROM gpu_jobs")) ?? "";
+  assert.match(lockedJobQuery, /worker_session_id, worker_claim_token/);
+  assert.match(lockedJobQuery, /FOR UPDATE/);
+  assert.equal(calls.some(sql => sql.includes("credit_ledger")), false);
+  assert.equal(state.rolledBack, true);
+  assert.equal(state.released, true);
 });
