@@ -289,7 +289,15 @@ export class AeeWorkerEventDispatcher {
             summary.delivered += 1;
             continue;
           }
-          if (receipt.status === "busy") throw new Error("worker_event_receipt_busy");
+          if (receipt.status === "busy") {
+            const busyUntil = receipt.expiresAt.getTime();
+            const nowMs = this.currentTime().getTime();
+            if (!Number.isSafeInteger(busyUntil) || busyUntil <= nowMs) {
+              throw new Error("worker_event_receipt_busy");
+            }
+            const waitForBusyReceipt = busyUntil - nowMs;
+            throw new Error(`worker_event_receipt_busy:${waitForBusyReceipt}`);
+          }
           receiptLease = receipt.lease;
         }
         if (!receiptLease
@@ -349,11 +357,15 @@ export class AeeWorkerEventDispatcher {
         summary.delivered += 1;
       } catch (error) {
         const message = error instanceof Error ? error.message : "worker_event_handler_failed";
-        const delay = this.retryDelay(event);
+        let delay = this.retryDelay(event);
         try {
           // A failed handler releases only its own fenced receipt; the outbox
           // retry remains responsible for scheduling another delivery.
           const retryAt = this.currentTime();
+          if (message.startsWith("worker_event_receipt_busy:")) {
+            const busyDelay = Number(message.slice("worker_event_receipt_busy:"));
+            if (Number.isSafeInteger(busyDelay) && busyDelay > delay) delay = busyDelay;
+          }
           stopLeaseRenewal();
           await awaitLeaseRenewal();
           let receiptReleaseError: unknown;
