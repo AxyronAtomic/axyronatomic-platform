@@ -32,3 +32,8 @@ The adapter uses S3-compatible APIs (SigV4, ListParts, checksum headers, multipa
 - Run integration tests against an ephemeral local S3-compatible service (e.g. MinIO) with synthetic bytes only.
 - Verify abort/cleanup and process-restart recovery using the PostgreSQL repository wired into the transfer service.
 - Review URL expiry, method binding, worker/job authorization, and secret handling.
+
+## Application wiring
+The API now constructs one application-owned `ResumableObjectTransfers` service in `apps/api/src/lib/gpu-transfer.ts`. It selects the configured object-storage provider plus the durable SQLite/PostgreSQL transfer-session repository from the active DB runtime and authorizes every transfer action against the worker's job authorization scope. Worker endpoints are exposed at `/api/gpu-bridge/worker/transfers/start`, `/part`, `/complete`, and `/cleanup`.
+
+The `/part` endpoint accepts base64-encoded bytes and therefore remains subject to the global `API_MAX_BODY_BYTES` limit. Deployments using the minimum 5 MiB multipart part size must configure that limit above the encoded part size if workers upload parts through this API; no route bypasses the global body-size guard.
