@@ -320,3 +320,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - El dispatcher usa `defer()` exclusivamente para `worker_event_receipt_busy:*`; los fallos reales de handler/validación siguen usando `retry()` y, por tanto, consumen sus intentos normalmente.
 - Regresión actualizada para comprobar que la contención usa `defer`, no `retry`, y mantiene el delay hasta la expiración del receipt ocupado.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Dead-letter terminal scheduling — 2026-11-24
+
+- Último chequeo de transición terminal del outbox: `retry()` podía dejar `available_at_ms` en el futuro aunque la fila ya hubiera pasado a `dead_letter`. No impedía el claim (que filtra `pending`), pero dejaba metadata de scheduling engañosa.
+- Corregido: cuando el retry cruza `max_attempts`, `dead_letter` conserva `available_at_ms=now`; solo los retries que permanecen `pending` usan `now + delay`.
+- Añadida regresión con `delayMs > 0` para verificar que un evento terminal no conserva un horario futuro.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
