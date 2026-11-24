@@ -355,6 +355,9 @@ test("dispatcher delays retry until a busy receipt lease expires", async () => {
     retry: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
       retryDelay = delayMs;
     },
+    defer: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
+      retryDelay = delayMs;
+    },
     reapExpired: async () => 0,
     list: async () => [],
   } as unknown as PostgresAeeOutbox;
