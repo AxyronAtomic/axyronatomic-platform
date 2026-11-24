@@ -1,4 +1,4 @@
-import { ResumableObjectTransfers, PostgresTransferSessionRepository, SqliteTransferSessionRepository, type TransferAction, type TransferAuthorizer } from "@axyron/gpu-bridge";
+import { ResumableObjectTransfers, PostgresTransferSessionRepository, SqliteTransferSessionRepository, type TransferAction } from "@axyron/gpu-bridge";
 import { getDb, getPg, isPostgresRuntime } from "./state.ts";
 import { getObjectStorageProvider } from "./object-storage.ts";
 import { getSqlite } from "@axyron/db";
