@@ -105,6 +105,22 @@ test("worker receipt complete and release reject malformed leases before databas
   assert.equal(connected, false);
 });
 
+test("worker receipt recovery removes expired processing leases", async () => {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string) {
+      statements.push(sql);
+      return { rows: [], rowCount: sql.startsWith("DELETE FROM aee_worker_event_receipts") ? 2 : 0 };
+    },
+    release() {},
+  };
+  const receipts = createPostgresAeeWorkerReceipts({ async connect() { return client; } } as never);
+  const recovered = await receipts.reapExpired(new Date(1_000));
+  assert.equal(recovered, 2);
+  assert.equal(statements.at(0), "DELETE FROM aee_worker_event_receipts WHERE status='processing' AND lease_expires_at_ms<=$1");
+  assert.deepEqual(statements.at(1), [1_000]);
+});
+
 test("worker receipt claim requires the matching active outbox lease", async () => {
   const statements: string[] = [];
   const client = {
