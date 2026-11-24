@@ -112,6 +112,25 @@ test("PostgreSQL outbox reaper releases expired leases and dead-letters exhauste
   });
 });
 
+test("outbox reaper terminally dead-letters an expired max-attempt lease without future scheduling", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+ await withOutbox(async (outbox) => {
+  const now = new Date("2030-01-01T00:00:00Z");
+  const id = randomUUID();
+  await outbox.publish({ id, team: "security", topic: "task.completed", payload: {}, now, maxAttempts: 1 });
+  const [claim] = await outbox.claim("dispatcher-expired-terminal", now, 100);
+  assert.ok(claim);
+  const expiredAt = new Date(now.getTime() + 101);
+  assert.equal(await outbox.reapExpired(expiredAt), 1);
+  const deadLetter = (await outbox.list("dead_letter")).find(x => x.id === id);
+  assert.ok(deadLetter);
+  assert.equal(deadLetter.attempts, 1);
+  assert.equal(deadLetter.availableAt.getTime(), expiredAt.getTime());
+  assert.equal(deadLetter.leaseOwner, null);
+  assert.equal(deadLetter.leaseExpiresAt, null);
+  assert.equal(deadLetter.fencingToken, null);
+ });
+});
+
 test("outbox rejects stale acknowledge and renew after reclaim", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withOutbox(async (outbox) => {
     const now = new Date("2030-01-01T00:00:00Z");
