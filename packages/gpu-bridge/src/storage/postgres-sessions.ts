@@ -23,6 +23,7 @@ function decode(row: TransferRow): TransferSession {
     uploadId: row.upload_id, totalBytes: Number(row.total_bytes), expectedSha256: row.expected_sha256,
     partSizeBytes: Number(row.part_size_bytes), parts, status: row.status,
     createdAt: iso(row.created_at), updatedAt: iso(row.updated_at), expiresAt: iso(row.expires_at),
+    ...(row.operation ? { operation: row.operation, operationOwner: row.operation_owner ?? undefined, operationExpiresAt: row.operation_expires_at ? iso(row.operation_expires_at) : undefined } : {}),
   };
 }
 const COLUMNS = `id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256,
@@ -73,7 +74,7 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
          AND $3 IN ('completed', 'aborted')
          AND ($7::text IS NULL OR operation_owner = $7)`,
       [session.id, JSON.stringify(session.parts), session.status, session.updatedAt,
-        session.workerId, session.jobId],
+        session.workerId, session.jobId, session.operationOwner ?? null],
     );
     if (result.rowCount === 0) throw new Error("transfer_session_not_found");
   }
