@@ -45,3 +45,31 @@ test("SQLite transfer repository persists sessions and atomically replaces parts
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test("SQLite transfer repository fences completion and cleanup claims", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "axyron-transfer-fence-"));
+  const dbPath = join(dir, "test.sqlite");
+  const state = createDb(dbPath);
+  try {
+    migrateSchema(state.sqlite);
+    const repo = new SqliteTransferSessionRepository(getSqlite(state.db)!);
+    await repo.create(session());
+    const claimed = await repo.claimOperation!({
+      id: "transfer-1", workerId: "worker-1", jobId: "job-1",
+      operation: "complete", now: "2026-01-01T00:00:00.000Z", leaseMs: 60_000, owner: "owner-1",
+    });
+    assert.equal(claimed?.operation, "complete");
+    assert.equal(claimed?.operationOwner, "owner-1");
+    const blocked = await repo.claimOperation!({
+      id: "transfer-1", workerId: "worker-1", jobId: "job-1",
+      operation: "cleanup", now: "2026-01-01T00:00:10.000Z", leaseMs: 60_000, owner: "owner-2",
+    });
+    assert.equal(blocked, null);
+    await repo.update({ ...claimed!, status: "completed", operationOwner: "owner-1", updatedAt: "2026-01-01T00:01:00.000Z" });
+    assert.equal((await repo.get("transfer-1"))?.status, "completed");
+  } finally {
+    state.sqlite.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
