@@ -115,19 +115,38 @@ export class ResumableObjectTransfers {
     await this.sessions.update(session);
     return session;
   }
+  private async reconcileCompletedSession(session: TransferSession): Promise<ResumableTransferReceipt | null> {
+    const receiptKey = `${session.objectKey}.receipt.json`;
+    const existing = await this.storage.get(receiptKey).catch(() => null);
+    if (existing) {
+      try {
+        const receipt = JSON.parse(new TextDecoder().decode(existing)) as ResumableTransferReceipt;
+        if (receipt.transferId === session.id && receipt.workerId === session.workerId && receipt.jobId === session.jobId &&
+            receipt.objectKey === session.objectKey && receipt.sha256 === session.expectedSha256 && receipt.bytes === session.totalBytes) {
+          return receipt;
+        }
+      } catch {}
+    }
+    const object = await this.storage.get(session.objectKey).catch(() => null);
+    if (!object || object.byteLength !== session.totalBytes || sha256(object) !== session.expectedSha256) return null;
+    const receipt: ResumableTransferReceipt = {
+      transferId: session.id, workerId: session.workerId, jobId: session.jobId,
+      objectKey: session.objectKey, sha256: session.expectedSha256, bytes: session.totalBytes,
+      completedAt: this.now().toISOString(),
+    };
+    const receiptBytes = new TextEncoder().encode(JSON.stringify(receipt));
+    await this.storage.put({ key: receiptKey, bytes: receiptBytes, contentType: "application/json" });
+    const persisted = await this.storage.get(receiptKey);
+    if (!persisted || sha256(persisted) !== sha256(receiptBytes)) throw new Error("transfer_receipt_persistence_failed");
+    return receipt;
+  }
   async complete(input: { transferId: string; workerId: string; jobId: string }): Promise<ResumableTransferReceipt> {
     await this.assertAuthorized(input.workerId, input.jobId, "complete");
     let session = await this.sessions.get(input.transferId);
     if (!session) throw new Error("transfer_not_found");
     if (session.status === "completed") {
-      const existing = await this.storage.get(`${session.objectKey}.receipt.json`);
-      if (existing) {
-        try {
-          const receipt = JSON.parse(new TextDecoder().decode(existing)) as ResumableTransferReceipt;
-          if (receipt.transferId === session.id && receipt.workerId === session.workerId && receipt.jobId === session.jobId &&
-              receipt.objectKey === session.objectKey && receipt.sha256 === session.expectedSha256 && receipt.bytes === session.totalBytes) return receipt;
-        } catch {}
-      }
+      const reconciled = await this.reconcileCompletedSession(session);
+      if (reconciled) return reconciled;
       throw new Error("transfer_completed_receipt_missing");
     }
     if (session.status !== "uploading" || session.operation === "cleanup") throw new Error("transfer_completion_conflict");
@@ -197,6 +216,17 @@ export class ResumableObjectTransfers {
     for (let session of expired) {
       if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
           session.status !== "uploading" || session.operation === "complete" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+      // If the provider committed the object but the DB terminal write was lost,
+      // reconcile it before aborting the expired multipart session.
+      const reconciled = await this.reconcileCompletedSession(session);
+      if (reconciled) {
+        session.status = "completed";
+        session.updatedAt = reconciled.completedAt;
+        session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
+        await this.sessions.update(session);
+        cleaned++;
+        continue;
+      }
       if (!this.storage.abortMultipart) throw new Error("transfer_abort_unsupported");
       const owner = randomUUID();
       if (this.sessions.claimOperation) {
