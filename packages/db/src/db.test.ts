@@ -55,7 +55,8 @@ test("upgrades an existing 0001-0006 database with replay nonce migration withou
   migrateSchema(sqlite);
   const migrations = getAppliedSqliteMigrations(sqlite);
   assert.ok(migrations.includes("0006_object_storage_transfers"));
-  assert.ok(migrations.includes("0007_gpu_bridge_replay_nonces"));\n  assert.ok(migrations.includes("0025_gpu_transfer_lifecycle_fencing"));
+  assert.ok(migrations.includes("0007_gpu_bridge_replay_nonces"));
+  assert.ok(migrations.includes("0025_gpu_transfer_lifecycle_fencing"));
   const transfer = sqlite.prepare("SELECT count(*) AS n FROM gpu_transfer_sessions WHERE id = ?").get("transfer-existing") as {n:number};
   assert.equal(transfer.n, 1);
   assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='protocol_replay_nonces'").get());
@@ -188,7 +189,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance", "0013_aee_workers_queue", "0020_aee_orchestration", "0021_login_attempts_rate_limit_idx"]);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance", "0013_aee_workers_queue", "0020_aee_orchestration", "0021_login_attempts_rate_limit_idx", "0022_gpu_job_worker_binding", "0023_gpu_job_worker_attempts", "0024_gpu_job_worker_claim_token", "0025_gpu_transfer_lifecycle_fencing"]);
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();
