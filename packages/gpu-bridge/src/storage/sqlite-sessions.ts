@@ -76,6 +76,20 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
     return transaction();
   }
 
+  async reclaimExpiredOperation(input: { id: string; workerId: string; jobId: string; now: string; expectedOperation: "complete" | "cleanup" }): Promise<TransferSession | null> {
+    const transaction = this.db.transaction(() => {
+      const changed = this.db.prepare(
+        `UPDATE gpu_transfer_sessions
+         SET operation = NULL, operation_owner = NULL, operation_expires_at = NULL, updated_at = ?
+         WHERE id = ? AND worker_id = ? AND job_id = ? AND status = 'uploading'
+           AND operation = ? AND operation_expires_at <= ?`,
+      ).run(input.now, input.id, input.workerId, input.jobId, input.expectedOperation, input.now);
+      if (changed.changes === 0) return null;
+      return this.get(input.id);
+    });
+    return transaction();
+  }
+
   async update(session: TransferSession): Promise<void> {
     const result = this.db.prepare(
       `UPDATE gpu_transfer_sessions SET parts_json = ?, status = ?, operation = NULL, operation_owner = NULL, operation_expires_at = NULL, updated_at = ?
