@@ -298,3 +298,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corregido: el dispatcher serializa una renovación en vuelo, detiene nuevas renovaciones al salir de la ruta y espera la renovación en vuelo antes de hacer settlement o retry.
 - Añadida regresión que fuerza una renovación en vuelo y verifica que el settlement espere su finalización.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Dispatcher recovery cleanup — 2026-11-24
+
+- Detectado otro caso de resiliencia: si el handler fallaba y el cleanup del receipt fallaba primero, el dispatcher podía no llegar a ejecutar `outbox.retry()`, dejando el evento leased hasta expiración.
+- Corregido: release del receipt y retry del outbox son acciones de recuperación independientes; el retry del outbox se intenta aunque falle el cleanup del receipt. El error de cleanup sigue siendo propagado después del scheduling.
+- Añadida regresión para verificar que `outbox.retry()` ocurre incluso cuando `receipts.release()` lanza un error.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
