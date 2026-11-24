@@ -235,9 +235,16 @@ export class AeeWorkerEventDispatcher {
       let receiptLeaseTrusted = false;
       let leaseRenewalTimer: ReturnType<typeof setInterval> | undefined;
       let leaseRenewalError: unknown;
+      let leaseRenewalStopped = false;
+      let leaseRenewalInFlight: Promise<void> | undefined;
       const stopLeaseRenewal = () => {
+        leaseRenewalStopped = true;
         if (leaseRenewalTimer !== undefined) clearInterval(leaseRenewalTimer);
         leaseRenewalTimer = undefined;
+      };
+      const awaitLeaseRenewal = async () => {
+        const inFlight = leaseRenewalInFlight;
+        if (inFlight) await inFlight;
       };
       try {
         if (!registration || !team) throw new Error("worker_event_route_not_registered");
@@ -300,7 +307,8 @@ export class AeeWorkerEventDispatcher {
         this.assertOutboxLeaseActive(lease, event.id, owner, this.currentTime());
         const renewalIntervalMs = Math.max(1_000, Math.floor((this.options.leaseMs ?? 30_000) / 3));
         leaseRenewalTimer = setInterval(() => {
-          void (async () => {
+          if (leaseRenewalStopped || leaseRenewalInFlight) return;
+          const renewal = (async () => {
             try {
               activeOutboxLease = await this.outbox.renewLease(activeOutboxLease, this.currentTime(), this.options.leaseMs ?? 30_000);
               if (receiptLease) {
@@ -311,6 +319,9 @@ export class AeeWorkerEventDispatcher {
               stopLeaseRenewal();
             }
           })();
+          leaseRenewalInFlight = renewal.finally(() => {
+            if (leaseRenewalInFlight === renewal) leaseRenewalInFlight = undefined;
+          });
         }, renewalIntervalMs);
         await registration.handler(handlerPayload, {
           idempotencyKey: event.id,
@@ -321,6 +332,7 @@ export class AeeWorkerEventDispatcher {
           requiredCapability: registration.requiredCapability,
         });
         stopLeaseRenewal();
+        await awaitLeaseRenewal();
         if (leaseRenewalError) throw leaseRenewalError;
         if (!receiptLease) throw new Error("worker_receipt_lease_missing");
         const completedAt = this.currentTime();
@@ -343,6 +355,7 @@ export class AeeWorkerEventDispatcher {
           // retry remains responsible for scheduling another delivery.
           const retryAt = this.currentTime();
           stopLeaseRenewal();
+          await awaitLeaseRenewal();
           if (receiptLease && receiptLeaseTrusted) await this.receipts!.release(receiptLease, retryAt);
           await this.outbox.retry(activeOutboxLease, message, retryAt, delay);
           summary.retried += 1;
