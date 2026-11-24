@@ -524,7 +524,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       if (typeof error !== "string") throw new Error("invalid_worker_error");
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
       try {
-        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs, true);
+        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
         const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts
             OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($2 / 1000.0)
             THEN 'dead_letter' ELSE 'queued' END,
