@@ -6,7 +6,8 @@ export interface TransferPart { partNumber: number; sha256: string; bytes: numbe
 export interface TransferSession {
   id: string; workerId: string; jobId: string; objectKey: string; uploadId: string;
   totalBytes: number; expectedSha256: string; partSizeBytes: number; parts: TransferPart[];
-  status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;\n  operation?: "complete" | "cleanup"; operationOwner?: string; operationExpiresAt?: string;
+  status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;
+  operation?: "complete" | "cleanup"; operationOwner?: string; operationExpiresAt?: string;
 }
 export interface ResumableTransferReceipt {
   transferId: string; workerId: string; jobId: string; objectKey: string;
@@ -15,7 +16,8 @@ export interface ResumableTransferReceipt {
 export interface TransferSessionRepository {
   create(session: TransferSession): Promise<void>;
   get(id: string): Promise<TransferSession | null>;
-  update(session: TransferSession): Promise<void>;\n  claimOperation?(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null>;
+  update(session: TransferSession): Promise<void>;
+  claimOperation?(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null>;
   /** Atomically upsert one part to avoid lost updates when workers upload parts concurrently. */
   recordPart?(input: { id: string; workerId: string; jobId: string; part: TransferPart; updatedAt: string }): Promise<void>;
   listExpired(before: string, workerId: string, jobId: string, limit: number): Promise<TransferSession[]>;
@@ -182,6 +184,7 @@ export class ResumableObjectTransfers {
     const persisted = await this.storage.get(receiptKey);
     if (!persisted || sha256(persisted) !== sha256(receiptBytes)) throw new Error("transfer_receipt_persistence_failed");
     session.status = "completed"; session.updatedAt = receipt.completedAt;
+    session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
     await this.sessions.update(session);
     return receipt;
   }
