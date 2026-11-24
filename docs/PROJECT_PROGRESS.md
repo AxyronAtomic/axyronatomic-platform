@@ -263,3 +263,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Se añadieron regresiones para renovación y retry con overflow de fecha.
 - Esto deja alineado el control de rango temporal entre outbox y receipts.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### AEE receipts ↔ outbox: finalización frente a reclaim — 2026-11-24
+
+- Detectada una ventana de concurrencia en worker-receipts.complete(): podía completar un receipt válido mientras el outbox correspondiente ya había sido recuperado por el reaper, porque complete() solo bloqueaba el receipt.
+- La finalización ahora conserva el orden de recovery: bloquea primero el receipt y después el outbox, y exige que el evento siga leased, pertenezca al mismo owner y no haya expirado antes de marcar el receipt como completed.
+- Esto evita confirmar idempotencia de un evento que ya volvió a pending/dead_letter.
+- Se añadió una regresión PostgreSQL que recupera deliberadamente el outbox antes de completar el receipt y exige rechazo.
+- La protección se apoya en locks de fila PostgreSQL y en el orden receipt → outbox del recovery. PostgreSQL mantiene los locks FOR UPDATE hasta el final de la transacción.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
