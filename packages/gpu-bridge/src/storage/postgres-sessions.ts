@@ -66,6 +66,18 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
     return result.rows[0] ? decode(result.rows[0]) : null;
   }
 
+  async reclaimExpiredOperation(input: { id: string; workerId: string; jobId: string; now: string; expectedOperation: "complete" | "cleanup" }): Promise<TransferSession | null> {
+    const result = await this.db.query<TransferRow>(
+      `UPDATE gpu_transfer_sessions
+       SET operation = NULL, operation_owner = NULL, operation_expires_at = NULL, updated_at = $4::timestamptz
+       WHERE id = $1 AND worker_id = $2 AND job_id = $3 AND status = 'uploading'
+         AND operation = $5 AND operation_expires_at <= $4::timestamptz
+       RETURNING ${COLUMNS}`,
+      [input.id, input.workerId, input.jobId, input.now, input.expectedOperation],
+    );
+    return result.rows[0] ? decode(result.rows[0]) : null;
+  }
+
   async update(session: TransferSession): Promise<void> {
     const result = await this.db.query(
       `UPDATE gpu_transfer_sessions SET
