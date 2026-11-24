@@ -356,8 +356,19 @@ export class AeeWorkerEventDispatcher {
           const retryAt = this.currentTime();
           stopLeaseRenewal();
           await awaitLeaseRenewal();
-          if (receiptLease && receiptLeaseTrusted) await this.receipts!.release(receiptLease, retryAt);
+          let receiptReleaseError: unknown;
+          if (receiptLease && receiptLeaseTrusted) {
+            try {
+              await this.receipts!.release(receiptLease, retryAt);
+            } catch (releaseError) {
+              receiptReleaseError = releaseError;
+            }
+          }
+          // Receipt cleanup and outbox scheduling are independent recovery
+          // actions. A transient receipt-release failure must not strand the
+          // outbox lease until its expiry.
           await this.outbox.retry(activeOutboxLease, message, retryAt, delay);
+          if (receiptReleaseError) throw receiptReleaseError;
           summary.retried += 1;
         } catch (retryError) {
           // Preserve the original delivery failure while surfacing lease/state
