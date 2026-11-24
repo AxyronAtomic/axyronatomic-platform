@@ -345,6 +345,47 @@ test("dispatcher retries the outbox even when receipt cleanup fails", async () =
   assert.equal(retryCalls, 1);
 });
 
+test("dispatcher delays retry until a busy receipt lease expires", async () => {
+  const event = makeEvent({ team: "training_operations", topic: "training.monitor.completed" });
+  let retryDelay = -1;
+  const outbox = {
+    publish: async () => {},
+    claim: async (owner: string) => [{ event, lease: { ...lease, owner } }],
+    acknowledge: async () => {},
+    retry: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
+      retryDelay = delayMs;
+    },
+    reapExpired: async () => 0,
+    list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  const memoryStore = {
+    assertWorker: async () => {}, assertWorkerCapability: async () => {},
+    put: async () => ({} as never), get: async () => null, list: async () => [],
+  };
+  const busyUntil = new Date("2035-01-01T00:00:06.000Z");
+  const receipts = {
+    claim: async () => ({ status: "busy" as const, expiresAt: busyUntil }),
+    complete: async () => {}, release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox,
+    { retryBaseMs: 1_000, now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => {},
+  );
+
+  const summary = await dispatcher.dispatchOnce("busy-receipt-test");
+  assert.equal(summary.retried, 1);
+  assert.equal(retryDelay, 5_000);
+});
+
 test("dispatcher waits for an in-flight lease renewal before atomic settlement", async () => {
   const event = makeEvent({ team: "training_operations", topic: "training.monitor.completed" });
   let renewalStarted = false;
