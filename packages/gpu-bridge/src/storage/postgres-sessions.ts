@@ -40,7 +40,7 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
   async create(session: TransferSession): Promise<void> {
     await this.db.query(
       `INSERT INTO gpu_transfer_sessions (${COLUMNS}) VALUES
-       ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::timestamptz,$14::timestamptz,$15::timestamptz)`,
+       ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::timestamptz,$14::timestamptz,$15::timestamptz,$16::timestamptz)`,
       [session.id, session.workerId, session.jobId, session.objectKey, session.uploadId,
         session.totalBytes, session.expectedSha256, session.partSizeBytes, JSON.stringify(session.parts),
         session.status, session.operation ?? null, session.operationOwner ?? null, session.operationExpiresAt ?? null, session.createdAt, session.updatedAt, session.expiresAt],
