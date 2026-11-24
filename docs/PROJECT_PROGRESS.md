@@ -267,8 +267,8 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 ### AEE receipts ↔ outbox: finalización frente a reclaim — 2026-11-24
 
 - Detectada una ventana de concurrencia en worker-receipts.complete(): podía completar un receipt válido mientras el outbox correspondiente ya había sido recuperado por el reaper, porque complete() solo bloqueaba el receipt.
-- La finalización ahora conserva el orden de recovery: bloquea primero el receipt y después el outbox, y exige que el evento siga leased, pertenezca al mismo owner y no haya expirado antes de marcar el receipt como completed.
+- La finalización ahora conserva el orden de recovery: bloquea primero el outbox y después el receipt, y exige que el evento siga leased, pertenezca al mismo owner y no haya expirado antes de marcar el receipt como completed.
 - Esto evita confirmar idempotencia de un evento que ya volvió a pending/dead_letter.
 - Se añadió una regresión PostgreSQL que recupera deliberadamente el outbox antes de completar el receipt y exige rechazo.
-- La protección se apoya en locks de fila PostgreSQL y en el orden receipt → outbox del recovery. PostgreSQL mantiene los locks FOR UPDATE hasta el final de la transacción.
+- La protección se apoya en locks de fila PostgreSQL y mantiene el mismo orden outbox → receipt que claim() y completeAndAcknowledge(); así se evita una inversión de locks entre rutas concurrentes. PostgreSQL mantiene los locks FOR UPDATE hasta el final de la transacción.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
