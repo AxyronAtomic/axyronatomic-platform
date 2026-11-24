@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
@@ -54,6 +55,90 @@ async function requireWorker(c: any) {
   if (!verifyWorkerToken(token, row.tokenHash)) return { ok: false as const, error: "worker_unauthorized" as WorkerError };
   return { ok: true as const, worker: row };
 }
+
+gpuBridgeWorker.post("/transfers/start", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
+  if (typeof body.jobId !== "string" || typeof body.objectKey !== "string" ||
+      typeof body.totalBytes !== "number" || typeof body.expectedSha256 !== "string" ||
+      typeof body.partSizeBytes !== "number") {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  try {
+    const session = await getGpuTransferService().start({
+      workerId: r.worker.id, jobId: body.jobId, objectKey: body.objectKey,
+      totalBytes: body.totalBytes, expectedSha256: body.expectedSha256,
+      partSizeBytes: body.partSizeBytes, ttlMs: body.ttlMs,
+    });
+    return c.json({ ok: true, transfer: session }, 201);
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    const status = /forbidden|not_authorized|authorization/.test(msg) ? 403 : /invalid|ttl/.test(msg) ? 400 : 503;
+    return c.json({ ok: false, error: status === 503 ? "transfer_unavailable" : msg }, status);
+  }
+});
+
+gpuBridgeWorker.post("/transfers/part", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
+  if (typeof body.transferId !== "string" || typeof body.jobId !== "string" ||
+      !Number.isInteger(body.partNumber) || typeof body.bytesBase64 !== "string") {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  try {
+    const bytes = Uint8Array.from(Buffer.from(body.bytesBase64, "base64"));
+    if (!bytes.byteLength || createHash("sha256").update(bytes).digest("hex").length !== 64) {
+      return c.json({ ok: false, error: "invalid_part" }, 400);
+    }
+    const session = await getGpuTransferService().resumePart({
+      transferId: body.transferId, workerId: r.worker.id, jobId: body.jobId,
+      partNumber: body.partNumber, bytes,
+    });
+    return c.json({ ok: true, transfer: session });
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    const status = /forbidden/.test(msg) ? 403 : /not_found|expired/.test(msg) ? 404 : /invalid|incomplete|verification/.test(msg) ? 400 : 503;
+    return c.json({ ok: false, error: status === 503 ? "transfer_unavailable" : msg }, status);
+  }
+});
+
+gpuBridgeWorker.post("/transfers/complete", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
+  if (typeof body.transferId !== "string" || typeof body.jobId !== "string") {
+    return c.json({ ok: false, error: "invalid_request" }, 400);
+  }
+  try {
+    const receipt = await getGpuTransferService().complete({
+      transferId: body.transferId, workerId: r.worker.id, jobId: body.jobId,
+    });
+    return c.json({ ok: true, receipt });
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    const status = /forbidden/.test(msg) ? 403 : /not_found|expired/.test(msg) ? 404 : /incomplete|integrity|persistence/.test(msg) ? 409 : 503;
+    return c.json({ ok: false, error: status === 503 ? "transfer_unavailable" : msg }, status);
+  }
+});
+
+gpuBridgeWorker.post("/transfers/cleanup", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
+  if (typeof body.jobId !== "string") return c.json({ ok: false, error: "invalid_request" }, 400);
+  try {
+    const cleaned = await getGpuTransferService().cleanupExpired({
+      workerId: r.worker.id, jobId: body.jobId, limit: body.limit,
+    });
+    return c.json({ ok: true, cleaned });
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    const status = /forbidden|authorization/.test(msg) ? 403 : /invalid/.test(msg) ? 400 : 503;
+    return c.json({ ok: false, error: status === 503 ? "transfer_unavailable" : msg }, status);
+  }
+});
 
 gpuBridgeWorker.post("/inference/poll", async (c) => {\n  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));\n  try {\n    const bridge = await import("@axyron/gpu-bridge");\n    const job = isPostgresRuntime() ? await bridge.claimInferenceJobPg(getPg(), r.worker.id) : await bridge.claimInferenceJobSqlite(getDb(), r.worker.id);\n    return c.json({ ok: true, authorizedJob: job, protocol: "axyron.inference-worker.v1" });\n  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }\n});\n\ngpuBridgeWorker.post("/inference/report", async (c) => {\n  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));\n  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);\n  const body = (bodyRes.data ?? {}) as any;\n  if (typeof body.jobId !== "string" || !body.jobId || typeof body.type !== "string") return c.json({ ok: false, error: "invalid_request" }, 400);\n  try {\n    const bridge = await import("@axyron/gpu-bridge");\n    if (body.type === "complete") {\n      const result = isPostgresRuntime() ? await bridge.completeInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, body.result) : await bridge.completeInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, body.result);\n      return c.json({ ok: true, completed: true, result });\n    }\n    if (body.type === "fail" || body.type === "cancel") {\n      const result = isPostgresRuntime() ? await bridge.failInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel") : await bridge.failInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel");\n      return c.json({ ok: true, terminal: true, result });\n    }\n    return c.json({ ok: false, error: "unsupported_report_type" }, 400);\n  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }\n});\n\ngpuBridgeWorker.post("/poll", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
