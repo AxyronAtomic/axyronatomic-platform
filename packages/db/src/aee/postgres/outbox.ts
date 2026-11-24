@@ -59,6 +59,7 @@ export interface PostgresAeeOutbox {
   acknowledge(lease:AeeOutboxLease,now?:Date):Promise<void>;
   renewLease(lease:AeeOutboxLease,now?:Date,leaseMs?:number):Promise<AeeOutboxLease>;
   retry(lease:AeeOutboxLease,error:string,now?:Date,delayMs?:number):Promise<void>;
+  defer(lease:AeeOutboxLease,error:string,now?:Date,delayMs?:number):Promise<void>;
   reapExpired(now?:Date):Promise<number>;
   list(status?:AeeOutboxStatus,limit?:number):Promise<AeeOutboxEvent[]>;
 }
@@ -134,6 +135,26 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
         WHERE id=$4 AND status='leased' AND fencing_token=$5`,[n+delayMs,error.slice(0,2000),n,lease.id,lease.fencingToken]);
       if(r.rowCount!==1)throw new Error("stale_or_invalid_outbox_lease");await c.query("COMMIT");
       }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}},
+    async defer(lease,error,now=new Date(),delayMs=1000) {
+      assertLease(lease);
+      const n=timestamp(now);
+      if(typeof error!=="string"||error.length>10000||!Number.isSafeInteger(delayMs)||delayMs<0||delayMs>86400000
+        ||!Number.isSafeInteger(n+delayMs)||n+delayMs>8_640_000_000_000_000) throw new Error("invalid_retry_input");
+      const c=await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await lockLease(c,lease,n);
+        const r=await c.query(`UPDATE aee_worker_outbox SET status='pending',
+          attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END,
+          available_at_ms=$1,last_error=$2,lease_owner=NULL,lease_expires_at_ms=NULL,
+          fencing_token=NULL,updated_at_ms=$3
+          WHERE id=$4 AND status='leased' AND fencing_token=$5`,
+          [n+delayMs,error.slice(0,2000),n,lease.id,lease.fencingToken]);
+        if(r.rowCount!==1) throw new Error("stale_or_invalid_outbox_lease");
+        await c.query("COMMIT");
+      } catch(e) { await c.query("ROLLBACK").catch(()=>{}); throw e; }
+      finally { c.release(); }
+    },
     async reapExpired(now=new Date()) {const n=timestamp(now);const r=await pool.query(`UPDATE aee_worker_outbox SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'pending' END,
       available_at_ms=$1,last_error='lease_expired',lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1
       WHERE status='leased' AND lease_expires_at_ms<=$1`,[n]);return r.rowCount??0;},
