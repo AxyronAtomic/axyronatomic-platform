@@ -68,7 +68,7 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
   async update(session: TransferSession): Promise<void> {
     const result = await this.db.query(
       `UPDATE gpu_transfer_sessions SET
-        parts_json = $2::jsonb, status = $3, updated_at = $4::timestamptz
+        parts_json = $2::jsonb, status = $3, operation = NULL, operation_owner = NULL, operation_expires_at = NULL, updated_at = $4::timestamptz
        WHERE id = $1 AND worker_id = $5 AND job_id = $6 AND status = 'uploading'
          AND $3 IN ('completed', 'aborted')
          AND ($7::text IS NULL OR operation_owner = $7)`,
