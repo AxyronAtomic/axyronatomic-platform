@@ -44,8 +44,10 @@ class FakePg implements TransferSqlExecutor {
     if (sql.includes("UPDATE gpu_transfer_sessions")) {
       const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
       const row = this.rows.get(String(id));
+      const operationOwner = values[6] as string | null | undefined;
       if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
-          !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
+          !["completed", "aborted"].includes(String(status)) ||
+          (operationOwner != null && row.operation_owner !== operationOwner)) return { rows: [], rowCount: 0 };
       row.parts_json = JSON.parse(String(parts)); row.status = status; row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = updated_at;
       return { rows: [], rowCount: 1 };
     }
@@ -106,6 +108,21 @@ test("PostgreSQL repository atomically merges concurrently uploaded part records
   assert.deepEqual((await repo.get(session.id))?.parts.map(p => p.partNumber), [1, 2]);
 });
 
+test("PostgreSQL repository rejects terminal writes from a different operation owner", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, parts: [] });
+  const claimed = await repo.claimOperation({
+    id: session.id, workerId: session.workerId, jobId: session.jobId,
+    operation: "complete", now: session.updatedAt, leaseMs: 60000, owner: "owner-1",
+  });
+  await assert.rejects(
+    repo.update({ ...claimed!, status: "completed", operationOwner: "owner-2" }),
+    /transfer_session_not_found/,
+  );
+  assert.equal((await repo.get(session.id))?.status, "uploading");
+});
+ 
 test("PostgreSQL repository prevents terminal transfer sessions from being reopened", async () => {
   const db = new FakePg();
   const repo = new PostgresTransferSessionRepository(db);
