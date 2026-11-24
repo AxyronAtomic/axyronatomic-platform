@@ -26,6 +26,7 @@ export * from "./checkpoints/storage.ts";
 export * from "./storage/presigned.ts";
 export * from "./storage/transfers.ts";
 export * from "./storage/postgres-sessions.ts";
+export * from "./storage/sqlite-sessions.ts";
 export * from "./persistence/postgres-workers.ts";
 export * from "./persistence/postgres-idempotency.ts";
 export * from "./persistence/postgres-report.ts";
