@@ -214,7 +214,24 @@ export const sqliteMigrations: SqliteMigration[] = [
   { id: "0003_aee", up: migrateAee },
   { id: "0004_indexes", up: sqlite => sqlite.exec(INDEXES_DDL) },
   { id: "0005_integrity", up: sqlite => sqlite.exec(INTEGRITY_DDL) },
-  { id: "0006_object_storage_transfers", up: sqlite => sqlite.exec("CREATE TABLE IF NOT EXISTS gpu_transfer_sessions (\n  id TEXT PRIMARY KEY,\n  worker_id TEXT NOT NULL,\n  job_id TEXT NOT NULL,\n  object_key TEXT NOT NULL,\n  upload_id TEXT NOT NULL,\n  total_bytes INTEGER NOT NULL CHECK (total_bytes > 0),\n  expected_sha256 TEXT NOT NULL CHECK (length(expected_sha256) = 64),\n  part_size_bytes INTEGER NOT NULL CHECK (part_size_bytes >= 5242880),\n  parts_json TEXT NOT NULL DEFAULT '[]',\n  status TEXT NOT NULL CHECK (status IN ('uploading', 'completed', 'aborted')),\n  created_at TEXT NOT NULL,\n  updated_at TEXT NOT NULL,\n  expires_at TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS gpu_transfer_sessions_expiry_idx\n  ON gpu_transfer_sessions (worker_id, job_id, expires_at, id)\n  WHERE status = 'uploading';") },
+  { id: "0006_object_storage_transfers", up: sqlite => sqlite.exec("CREATE TABLE IF NOT EXISTS gpu_transfer_sessions (
+  id TEXT PRIMARY KEY,
+  worker_id TEXT NOT NULL,
+  job_id TEXT NOT NULL,
+  object_key TEXT NOT NULL,
+  upload_id TEXT NOT NULL,
+  total_bytes INTEGER NOT NULL CHECK (total_bytes > 0),
+  expected_sha256 TEXT NOT NULL CHECK (length(expected_sha256) = 64),
+  part_size_bytes INTEGER NOT NULL CHECK (part_size_bytes >= 5242880),
+  parts_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL CHECK (status IN ('uploading', 'completed', 'aborted')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS gpu_transfer_sessions_expiry_idx
+  ON gpu_transfer_sessions (worker_id, job_id, expires_at, id)
+  WHERE status = 'uploading';") },
   { id: "0007_gpu_bridge_replay_nonces", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS protocol_replay_nonces (
   id TEXT PRIMARY KEY,
@@ -601,12 +618,17 @@ CREATE TABLE IF NOT EXISTS aee_objective_decisions (
 CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objective_decisions(objective_id, created_at_ms DESC, id DESC);
 `) },
 
-  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },\n  { id: "0022_gpu_job_worker_binding", up: sqlite => {\n    const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;\n    if (!cols.some(c => c.name === "worker_session_id")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_session_id TEXT REFERENCES worker_sessions(id)");\n    sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_jobs_worker_status_idx ON gpu_jobs(worker_session_id, status, updated_at)");\n  } },
+  { id: "0021_login_attempts_rate_limit_idx", up: sqlite => sqlite.exec("CREATE INDEX IF NOT EXISTS login_attempts_email_ok_created_idx ON login_attempts(email, ok, created_at)") },
+  { id: "0022_gpu_job_worker_binding", up: sqlite => {
+    const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;
+    if (!cols.some(c => c.name === "worker_session_id")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_session_id TEXT REFERENCES worker_sessions(id)");
+    sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_jobs_worker_status_idx ON gpu_jobs(worker_session_id, status, updated_at)");
+  } },
   { id: "0023_gpu_job_worker_attempts", up: sqlite => {
     const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;
     if (!cols.some(c => c.name === "worker_attempts")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_attempts INTEGER NOT NULL DEFAULT 0 CHECK (worker_attempts >= 0)");
   } },
-  { id: "0025_gpu_transfer_lifecycle_fencing", up: sqlite => {
+  { id: "0024_gpu_job_worker_claim_token", up: sqlite => {
     addColumn(sqlite, "gpu_transfer_sessions", "operation", "operation TEXT");
     addColumn(sqlite, "gpu_transfer_sessions", "operation_owner", "operation_owner TEXT");
     addColumn(sqlite, "gpu_transfer_sessions", "operation_expires_at", "operation_expires_at TEXT");
