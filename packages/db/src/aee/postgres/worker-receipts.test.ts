@@ -290,6 +290,53 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
     }
   });
 
+test("completeAndAcknowledge rejects an outbox lease reclaimed before finalization", {
+  skip: !enabled && "isolated PostgreSQL is not configured",
+}, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const outbox = createPostgresAeeOutbox(pool);
+    const receipts = createPostgresAeeWorkerReceipts(pool);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+    const eventId = randomUUID();
+    const payload = { taskId: "reclaim-before-finalize" };
+    await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+    const [outboxClaim] = await outbox.claim("dispatcher-finalize-old", now, 100);
+    assert.ok(outboxClaim);
+    const receiptClaim = await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-finalize-old", now, leaseMs: 5_000,
+    });
+    assert.equal(receiptClaim.status, "claimed");
+    if (receiptClaim.status !== "claimed") throw new Error("expected_receipt_claim");
+
+    const reclaimedAt = new Date(now.getTime() + 101);
+    assert.equal(await outbox.reapExpired(reclaimedAt), 1);
+    await assert.rejects(
+      receipts.completeAndAcknowledge(
+        receiptClaim.lease,
+        outboxClaim.lease,
+        { accepted: true },
+        new Date(reclaimedAt.getTime() + 1),
+      ),
+      /stale_or_invalid_outbox_lease/,
+    );
+
+    assert.equal((await outbox.list("pending")).some(event => event.id === eventId), true);
+    const secondReceipt = await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-finalize-new", now: new Date(reclaimedAt.getTime() + 2),
+    });
+    assert.equal(secondReceipt.status, "busy");
+    assert.equal(await receipts.reapExpired(new Date(now.getTime() + 5_001)), 1);
+  } finally {
+    await pool.end();
+  }
+});
+
 test("worker receipt completion and outbox acknowledgement commit atomically", {
   skip: !enabled && "isolated PostgreSQL is not configured",
 }, async () => {
