@@ -29,11 +29,11 @@ The PostgreSQL repository does conditionally persist part metadata only while th
 
 The database repository's `update` is conditional on `status='uploading'`, but the external object-store effect is outside that conditional update. A SQL transaction cannot atomically commit an S3 multipart operation.
 
-**Decision:** Model completion and cleanup as recoverable state machines. Introduce a conditional claim/lease such as `completing` or `aborting` with an owner/fencing token, persist intent before remote calls, and make retries reconcile the provider's actual state. Do not represent this as exactly-once execution across the database and object store.
+**Decision:** Model completion and cleanup as recoverable fenced operations. The implementation now persists an operation (`complete` or `cleanup`), owner token, and lease before remote calls, with conditional terminal writes. This prevents a second operation from racing an active owner; expired operation leases can be reclaimed. Cross-store execution remains at-least-once/reconcilable rather than exactly-once.
 
 ## Required remediation
 
-- Add explicit transfer states and conditional compare-and-set transitions for `uploading -> completing -> completed` and `uploading -> aborting -> aborted`.
+- Add explicit durable operation fencing for `uploading -> complete|cleanup -> completed|aborted`, with owner and lease expiry. The underlying terminal status remains compatible with existing deployments.
 - Bind each claim to transfer ID, worker ID, job ID, operation, expiry, and a unique owner token; reject stale owners on every metadata write.
 - Revalidate current worker/job authorization before claiming and before final receipt issuance. Revocation must prevent new claims and finalization, while in-flight operations enter a recoverable state.
 - Make part upload intents and provider receipts reconcilable after process interruption. A remote part that succeeds while metadata persistence fails must be discoverable and safe to retry.
@@ -45,7 +45,7 @@ The database repository's `update` is conditional on `status='uploading'`, but t
 
 ## Operational boundary
 
-This ADR records static findings only. No object-store calls, database migrations, provider credentials, transfer creation, upload, completion, cleanup, or runtime tests were performed. No transfer lifecycle code was changed as part of this ADR.
+This ADR records static findings only. Static implementation review was followed by lifecycle-fencing changes and migration/test coverage. Runtime/provider conformance has not yet been executed, so production readiness is still unverified.
 
 ## Acceptance criteria
 
