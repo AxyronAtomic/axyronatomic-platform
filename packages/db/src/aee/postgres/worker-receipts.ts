@@ -202,7 +202,8 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
     },
     async renewLease(lease,now=new Date(),leaseMs=30000) {
       assertLease(lease); const n=time(now);
-      if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86_400_000||!Number.isSafeInteger(n+leaseMs)) throw new Error("invalid_worker_receipt_renewal");
+       if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86_400_000
+         ||!Number.isSafeInteger(n+leaseMs)||n+leaseMs>8_640_000_000_000_000) throw new Error("invalid_worker_receipt_renewal");
       const expiresAtMs=n+leaseMs, c=await pool.connect();
       try { await c.query("BEGIN"); await lock(c,lease,n);
         const r=await c.query(`UPDATE aee_worker_event_receipts SET lease_expires_at_ms=$1,updated_at_ms=$2
