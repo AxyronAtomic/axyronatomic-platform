@@ -278,7 +278,7 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
     async reapExpired(now=new Date()) {
       const n=time(now);
       const r=await pool.query(
-        "UPDATE aee_worker_event_receipts SET lease_expires_at_ms=$1,updated_at_ms=$1 WHERE status='processing' AND lease_expires_at_ms<=$1",
+        "DELETE FROM aee_worker_event_receipts WHERE status='processing' AND lease_expires_at_ms<=$1",
         [n],
       );
       return r.rowCount??0;
