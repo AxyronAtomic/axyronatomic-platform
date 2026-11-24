@@ -304,6 +304,64 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
 });
 
 
+test("dispatcher waits for an in-flight lease renewal before atomic settlement", async () => {
+  const event = makeEvent({ team: "training_operations", topic: "training.monitor.completed" });
+  let renewalStarted = false;
+  let releaseRenewal!: () => void;
+  const renewalGate = new Promise<void>((resolve) => { releaseRenewal = resolve; });
+  let completionCalled = false;
+  const outbox = {
+    publish: async () => {},
+    claim: async (owner: string) => [{ event, lease: { ...lease, owner } }],
+    acknowledge: async () => {},
+    renewLease: async (currentLease: AeeOutboxLease) => {
+      renewalStarted = true;
+      await renewalGate;
+      return { ...currentLease, expiresAt: new Date("2035-01-01T00:02:00.000Z") };
+    },
+    retry: async () => {},
+    reapExpired: async () => 0,
+    list: async () => [],
+  } as unknown as PostgresAeeOutbox;
+  const memoryStore = {
+    assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
+    put: async () => ({} as never),
+    get: async () => null,
+    list: async () => [],
+  };
+  const receipts = {
+    claim: async (input: { owner: string }) => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: input.owner,
+      expiresAt: new Date("2035-01-01T00:02:00.000Z"), fencingToken: 1,
+    } }),
+    renewLease: async (currentLease: { eventId: string; workerId: string; owner: string; expiresAt: Date; fencingToken: number }) => currentLease,
+    release: async () => {},
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => { completionCalled = true; },
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox,
+    { leaseMs: 3_000, now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => {
+      await new Promise(resolve => setTimeout(resolve, 1_100));
+      assert.equal(renewalStarted, true);
+      assert.equal(completionCalled, false);
+      releaseRenewal();
+    },
+  );
+
+  const summary = await dispatcher.dispatchOnce("renewal-race-test");
+  assert.equal(summary.delivered, 1);
+  assert.equal(completionCalled, true);
+});
+
 test("dispatcher refuses to acknowledge a handler result after its outbox lease expires", async () => {
   const { outbox, calls } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
   let currentTime = new Date("2035-01-01T00:00:01.000Z");
