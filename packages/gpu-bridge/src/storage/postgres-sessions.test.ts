@@ -118,3 +118,25 @@ test("PostgreSQL repository fences completion/cleanup operations", async () => {
   await repo.update({ ...claimed!, status: "completed", operationOwner: "owner-1" });
   assert.equal((await repo.get(session.id))?.status, "completed");
 });
+
+test("PostgreSQL repository reclaims only expired fenced operations", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, parts: [], expiresAt: "2026-11-11T10:00:00.000Z" });
+  const claimed = await repo.claimOperation({
+    id: session.id, workerId: session.workerId, jobId: session.jobId,
+    operation: "complete", now: "2026-11-10T10:00:00.000Z", leaseMs: 60000, owner: "owner-1",
+  });
+  assert.equal(claimed?.operation, "complete");
+  const blocked = await repo.reclaimExpiredOperation!({
+    id: session.id, workerId: session.workerId, jobId: session.jobId,
+    now: "2026-11-10T10:00:30.000Z", expectedOperation: "complete",
+  });
+  assert.equal(blocked, null);
+  const reclaimed = await repo.reclaimExpiredOperation!({
+    id: session.id, workerId: session.workerId, jobId: session.jobId,
+    now: "2026-11-10T10:01:00.000Z", expectedOperation: "complete",
+  });
+  assert.equal(reclaimed?.operation, undefined);
+  assert.equal(reclaimed?.operationOwner, undefined);
+});
