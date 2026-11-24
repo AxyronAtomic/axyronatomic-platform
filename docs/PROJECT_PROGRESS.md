@@ -254,3 +254,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La operación sigue siendo segura frente a un claim concurrente por el bloqueo de fila de PostgreSQL; el claim que gana la fila puede renovar/reclamar el receipt y el reaper no debe borrar una lease ya reemplazada.
 - Se añadió regresión para verificar que la recuperación elimina los receipts expirados.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+
+### AEE outbox: límite de Date en renovación/retry — 2026-11-24
+
+- La auditoría de concurrencia encontró otro borde de tiempo en `worker-outbox` PostgreSQL: `renewLease()` y `retry()` aceptaban sumas `Number.isSafeInteger()` que todavía podían quedar fuera del rango representable por `Date`.
+- Ahora ambas rutas rechazan resultados superiores a `8_640_000_000_000_000` ms antes de tocar PostgreSQL.
+- Se añadieron regresiones para renovación y retry con overflow de fecha.
+- Esto deja alineado el control de rango temporal entre outbox y receipts.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
