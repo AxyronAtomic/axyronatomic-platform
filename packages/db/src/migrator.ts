@@ -606,6 +606,12 @@ CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objectiv
     const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;
     if (!cols.some(c => c.name === "worker_attempts")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_attempts INTEGER NOT NULL DEFAULT 0 CHECK (worker_attempts >= 0)");
   } },
+  { id: "0025_gpu_transfer_lifecycle_fencing", up: sqlite => {
+    addColumn(sqlite, "gpu_transfer_sessions", "operation", "operation TEXT");
+    addColumn(sqlite, "gpu_transfer_sessions", "operation_owner", "operation_owner TEXT");
+    addColumn(sqlite, "gpu_transfer_sessions", "operation_expires_at", "operation_expires_at TEXT");
+    sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_transfer_sessions_operation_idx ON gpu_transfer_sessions(operation, operation_expires_at) WHERE operation IS NOT NULL");
+  } },
   { id: "0024_gpu_job_worker_claim_token", up: sqlite => {
     const cols = sqlite.prepare("PRAGMA table_info(gpu_jobs)").all() as Array<{ name: string }>;
     if (!cols.some(c => c.name === "worker_claim_token")) sqlite.exec("ALTER TABLE gpu_jobs ADD COLUMN worker_claim_token TEXT");
