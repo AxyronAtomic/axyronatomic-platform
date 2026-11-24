@@ -11,7 +11,7 @@ export interface TransferSqlExecutor {
 type TransferRow = {
   id: string; worker_id: string; job_id: string; object_key: string; upload_id: string;
   total_bytes: string | number; expected_sha256: string; part_size_bytes: string | number;
-  parts_json: TransferSession["parts"] | string; status: TransferSession["status"];
+  parts_json: TransferSession["parts"] | string; status: TransferSession["status"]; operation: "complete" | "cleanup" | null; operation_owner: string | null; operation_expires_at: Date | string | null;
   created_at: Date | string; updated_at: Date | string; expires_at: Date | string;
 };
 const iso = (value: Date | string) => new Date(value).toISOString();
@@ -26,7 +26,7 @@ function decode(row: TransferRow): TransferSession {
   };
 }
 const COLUMNS = `id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256,
-  part_size_bytes, parts_json, status, created_at, updated_at, expires_at`;
+  part_size_bytes, parts_json, status, operation, operation_owner, operation_expires_at, created_at, updated_at, expires_at`;
 
 /**
  * Durable PostgreSQL repository for resumable object transfers.
@@ -39,10 +39,10 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
   async create(session: TransferSession): Promise<void> {
     await this.db.query(
       `INSERT INTO gpu_transfer_sessions (${COLUMNS}) VALUES
-       ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::timestamptz,$12::timestamptz,$13::timestamptz)`,
+       ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::timestamptz,$14::timestamptz,$15::timestamptz)`,
       [session.id, session.workerId, session.jobId, session.objectKey, session.uploadId,
         session.totalBytes, session.expectedSha256, session.partSizeBytes, JSON.stringify(session.parts),
-        session.status, session.createdAt, session.updatedAt, session.expiresAt],
+        session.status, session.operation ?? null, session.operationOwner ?? null, session.operationExpiresAt ?? null, session.createdAt, session.updatedAt, session.expiresAt],
     );
   }
 
@@ -53,12 +53,25 @@ export class PostgresTransferSessionRepository implements TransferSessionReposit
     return result.rows[0] ? decode(result.rows[0]) : null;
   }
 
+  async claimOperation(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null> {
+    const result = await this.db.query<TransferRow>(
+      `UPDATE gpu_transfer_sessions SET operation = $4, operation_owner = $5, operation_expires_at = ($6::timestamptz + ($7 * interval '1 millisecond')), updated_at = $6::timestamptz
+       WHERE id = $1 AND worker_id = $2 AND job_id = $3 AND status = 'uploading'
+         AND (operation IS NULL OR operation_expires_at <= $6::timestamptz)
+         AND expires_at > $6::timestamptz
+       RETURNING ${COLUMNS}`,
+      [input.id, input.workerId, input.jobId, input.operation, input.owner, input.now, input.leaseMs],
+    );
+    return result.rows[0] ? decode(result.rows[0]) : null;
+  }
+
   async update(session: TransferSession): Promise<void> {
     const result = await this.db.query(
       `UPDATE gpu_transfer_sessions SET
         parts_json = $2::jsonb, status = $3, updated_at = $4::timestamptz
        WHERE id = $1 AND worker_id = $5 AND job_id = $6 AND status = 'uploading'
-         AND $3 IN ('completed', 'aborted')`,
+         AND $3 IN ('completed', 'aborted')
+         AND ($7::text IS NULL OR operation_owner = $7)`,
       [session.id, JSON.stringify(session.parts), session.status, session.updatedAt,
         session.workerId, session.jobId],
     );
