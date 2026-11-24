@@ -197,6 +197,43 @@ test("computes completed multipart size and checksum when HEAD metadata is absen
   }
 });
 
+test("rejects stale multipart SHA-256 metadata after reading the committed object", async () => {
+  const store = new S3CompatibleObjectStorage(config);
+  const originalFetch = globalThis.fetch;
+  const objectBytes = new TextEncoder().encode("actual-multipart-object");
+  const actualHash = createHash("sha256").update(objectBytes).digest("hex");
+  const partChecksum = createHash("sha256").update(objectBytes).digest("base64");
+  let calls = 0;
+  globalThis.fetch = async (_input, init) => {
+    calls += 1;
+    if (init?.method === "GET" && calls === 1) {
+      return new Response(
+        `<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>"etag-1"</ETag><ChecksumSHA256>${partChecksum}</ChecksumSHA256></Part></ListPartsResult>`,
+        { status: 200 },
+      );
+    }
+    if (init?.method === "POST") return new Response("<CompleteMultipartUploadResult/>", { status: 200 });
+    if (init?.method === "HEAD") {
+      return new Response(null, { status: 200, headers: { "content-length": String(objectBytes.byteLength), "x-amz-meta-sha256": "0".repeat(64) } });
+    }
+    if (init?.method === "GET") return new Response(objectBytes, { status: 200 });
+    throw new Error("unexpected_s3_request");
+  };
+  try {
+    await assert.rejects(
+      store.completeMultipart({
+        uploadId: "upload-stale-metadata",
+        key: "run-stale/model.bin",
+        parts: [{ partNumber: 1, sha256: actualHash }],
+      }),
+      /s3_completed_object_metadata_hash_mismatch/,
+    );
+    assert.equal(calls, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("rejects malformed remote multipart part numbers", async () => {
   const store = new S3CompatibleObjectStorage(config);
   const originalFetch = globalThis.fetch;
