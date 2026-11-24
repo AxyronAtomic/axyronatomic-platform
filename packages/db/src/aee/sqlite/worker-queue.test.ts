@@ -136,6 +136,29 @@ test("claims are atomic, fenced and stale claims cannot complete", () => {
   } finally { f.close(); }
 });
 
+test("SQLite reclaimed leases reject stale renew and fail operations", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("reclaim-stale-mutations"));
+    const first = f.queue.claim(worker.id, now, 100)!;
+    const reclaimedAt = new Date(now.getTime() + 101);
+    assert.equal(f.queue.reapExpired(reclaimedAt), 1);
+    const second = f.queue.claim(worker.id, reclaimedAt, 100)!;
+    assert.ok(second.fencingToken > first.fencingToken);
+
+    assert.throws(
+      () => f.queue.renewLease("reclaim-stale-mutations", first, new Date(reclaimedAt.getTime() + 1), 100),
+      /stale_or_invalid_worker_lease/,
+    );
+    assert.throws(
+      () => f.queue.fail("reclaim-stale-mutations", first, "stale failure", new Date(reclaimedAt.getTime() + 1)),
+      /stale_or_invalid_worker_lease/,
+    );
+    f.queue.complete("reclaim-stale-mutations", second, { ok: true }, new Date(reclaimedAt.getTime() + 2));
+    assert.equal(f.queue.getTask("reclaim-stale-mutations")?.status, "completed");
+  } finally { f.close(); }
+});
+
 test("SQLite queue rejects non-string worker failure reasons without changing the lease", () => {
   const f = fixture();
   try {
