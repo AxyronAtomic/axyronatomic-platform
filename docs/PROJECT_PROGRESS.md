@@ -227,3 +227,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La renovación de leases de receipts PostgreSQL ahora rechaza expiraciones fuera del rango válido de Date, alineándose con los límites de la cola AEE.
 - Se añadió cobertura para el borde superior del rango temporal.
 - Las pruebas no se ejecutaron en esta sesión.
+
+
+### Outbox AEE: recuperación de leases — 2026-11-24
+
+- Se amplió la cobertura PostgreSQL del reaper de outbox: un lease vencido y aún recuperable vuelve a estado pendiente y puede reclamarse con un fencing token posterior.
+- La recuperación es idempotente: una segunda ejecución sobre el mismo instante no vuelve a modificar la fila.
+- También queda cubierta la transición a `dead_letter` tras agotar los intentos.
+- Las pruebas reales no se ejecutaron en esta sesión; la cobertura PostgreSQL requiere una base aislada configurada.
