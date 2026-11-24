@@ -305,3 +305,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corregido: release del receipt y retry del outbox son acciones de recuperación independientes; el retry del outbox se intenta aunque falle el cleanup del receipt. El error de cleanup sigue siendo propagado después del scheduling.
 - Añadida regresión para verificar que `outbox.retry()` ocurre incluso cuando `receipts.release()` lanza un error.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Dispatcher receipt-busy retry storm — 2026-11-24
+
+- Detectado que `receipts.claim()` devolvía `busy` sin informar cuándo terminaba la lease. El dispatcher podía reintentar con el backoff normal (p. ej. 1 s) mientras otro worker seguía procesando el mismo evento, generando contención/reintentos innecesarios y pudiendo consumir `maxAttempts` antes de que la lease ocupada expirara.
+- Corregido: el receipt devuelve `expiresAt` en estado `busy`; el dispatcher usa ese vencimiento para retrasar el retry al menos hasta que la lease ocupada pueda expirar.
+- Añadida regresión que exige un retry de 5 s cuando la lease ocupada expira en 5 s, en lugar del backoff base de 1 s.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
