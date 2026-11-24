@@ -121,6 +121,43 @@ test("worker receipt recovery removes expired processing leases", async () => {
   assert.deepEqual(statements.at(1), [1_000]);
 });
 
+test("worker receipt completion rejects an outbox lease reclaimed before completion", {
+  skip: !enabled && "isolated PostgreSQL is not configured",
+}, async () => {
+  const pool = await createIsolatedPgPool(url);
+  try {
+    await migratePostgresPool(pool, loadCorePgMigrations());
+    const queue = createPostgresAeeWorkerQueue(pool);
+    const outbox = createPostgresAeeOutbox(pool);
+    const receipts = createPostgresAeeWorkerReceipts(pool);
+    await queue.registerWorker(worker, "registered", now);
+    await queue.transitionWorkerStatus(worker.id, "registered", "enabled", now);
+    const eventId = randomUUID();
+    const payload = { taskId: "reclaimed-before-complete" };
+    await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+    const [outboxClaim] = await outbox.claim("dispatcher-reaper", now, 1_000);
+    assert.ok(outboxClaim);
+    const receiptClaim = await receipts.claim({
+      eventId, workerId: worker.id, team: "security", topic: "task.completed",
+      payload, owner: "consumer-old", now, leaseMs: 5_000,
+    });
+    assert.equal(receiptClaim.status, "claimed");
+    if (receiptClaim.status !== "claimed") throw new Error("expected_receipt_claim");
+
+    // Deliberately reclaim the outbox without first releasing the receipt.
+    // complete() must fail closed rather than marking a receipt for a requeued event.
+    assert.equal(await outbox.reapExpired(new Date(now.getTime() + 1_001)), 1);
+    await assert.rejects(
+      receipts.complete(receiptClaim.lease, { accepted: true }, new Date(now.getTime() + 1_002)),
+      /stale_or_invalid_outbox_lease/,
+    );
+    assert.equal((await outbox.list("pending")).some(event => event.id === eventId), true);
+    assert.equal((await receipts.reapExpired(new Date(now.getTime() + 1_003))), 1);
+  } finally {
+    await pool.end();
+  }
+});
+
 test("worker receipt claim requires the matching active outbox lease", async () => {
   const statements: string[] = [];
   const client = {
