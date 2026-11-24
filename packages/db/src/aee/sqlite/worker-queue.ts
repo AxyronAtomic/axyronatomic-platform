@@ -440,10 +440,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     fail(taskId, assignment, error, now = new Date()) {
       if (typeof error !== "string") throw new Error("invalid_worker_error");
       transaction(() => {
-        // A worker that outlived its lease may still report a failure as long as
-        // it presents the current fencing token; the lease reaper remains the
-        // fallback if the worker never reports back.
-        const nowMs = requireLease(taskId, assignment, now, true);
+        const nowMs = requireLease(taskId, assignment, now);
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status=CASE WHEN attempts >= max_attempts
             OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,
