@@ -342,16 +342,15 @@ export class S3CompatibleObjectStorage implements ObjectStorageProvider {
     const head = await this.head(input.key);
     if (!head) throw new Error("s3_completed_object_missing");
     let bytes = head.bytes ?? 0;
-    let digest = head.sha256;
-    if (!digest) {
-      // Some S3-compatible providers omit user metadata on multipart completion.
-      // Verify by reading the completed object rather than trusting an ETag.
-      const objectBytes = await this.get(input.key);
-      if (!objectBytes) throw new Error("s3_completed_object_unreadable");
-      if (bytes && bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
-      bytes = objectBytes.byteLength;
-      digest = sha256(objectBytes);
-    }
+    // Never trust provider metadata as the integrity source of truth. Multipart
+    // completion can succeed while stale/corrupt user metadata is exposed by
+    // an S3-compatible implementation. Always hash the committed bytes.
+    const objectBytes = await this.get(input.key);
+    if (!objectBytes) throw new Error("s3_completed_object_unreadable");
+    if (bytes && bytes !== objectBytes.byteLength) throw new Error("s3_completed_object_size_mismatch");
+    bytes = objectBytes.byteLength;
+    const digest = sha256(objectBytes);
+    if (head.sha256 && head.sha256 !== digest) throw new Error("s3_completed_object_metadata_hash_mismatch");
     const manifestKey = `${input.key}.manifest.json`;
     const manifest = {
       key: input.key,
