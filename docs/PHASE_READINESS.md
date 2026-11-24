@@ -1,0 +1,51 @@
+# PHASE READINESS — AXYRON ATOMIC
+
+**Corte:** 2026-11-24  
+**Objetivo:** dejar las fases técnicamente preparadas para ejecutar pruebas, sin confundir preparación con PASS.
+
+## Estados
+- **LISTA PARA PRUEBAS:** implementación suficiente para ejecutar la batería; resultado aún no demostrado.
+- **FALTA DESARROLLO:** existe una carencia funcional/técnica antes de la batería final.
+- **BLOQUEADA EXTERNA:** código preparado; falta proveedor, entorno, credencial o autorización externa.
+- **NO APLICA EN ESTE REPO:** fase perteneciente al repositorio privado del modelo o a una decisión externa.
+
+## Matriz
+
+| Gate | Estado | Qué falta |
+|---|---|---|
+| G0 Repositorio / supply chain | LISTA PARA PRUEBAS | Ejecutar scans/CI y registrar evidencia. |
+| G1 Typecheck / tests / build | LISTA PARA PRUEBAS | Ejecutar typecheck, suite y build. |
+| G2 Web / API | LISTA PARA PRUEBAS | E2E, accesibilidad y staging. |
+| G3 Identidad / permisos | LISTA PARA PRUEBAS | Prueba integrada y adversarial. |
+| G4 PostgreSQL / persistencia | LISTA PARA PRUEBAS | Matriz real SQLite/PG y concurrencia. |
+| G5 Artefactos / object storage | BLOQUEADA EXTERNA | Proveedor real autorizado y prueba multipart/resume/hash/cleanup. |
+| G6 Seguridad / gobernanza | LISTA PARA PRUEBAS | Batería adversarial. |
+| G7 AEE 10 motores | LISTA PARA PRUEBAS | E2E del ciclo completo. |
+| G8 AEE 30 workers | LISTA PARA PRUEBAS | Carga, aislamiento y recovery real. |
+| G9 Corpus / tokenizer | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
+| G10 Arquitectura / pipeline modelo | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
+| G11 GPU.ai preflight | BLOQUEADA EXTERNA | Verificación real de GPU.ai, hardware, coste, persistencia y fondos. |
+| G12 Autorización entrenamiento | BLOQUEADA EXTERNA | Aprobaciones y evidencia de corpus/configuración. |
+| G13 Entrenamiento producción | BLOQUEADA EXTERNA | Ejecución real autorizada en GPU.ai. |
+| G14 Evaluación producción | BLOQUEADA EXTERNA | Artefactos reales y autorización independiente. |
+| G15 Inferencia privada | BLOQUEADA EXTERNA | Endpoint/modelo/GPU real y pruebas integradas. |
+| G16 Comercial / QvaPay | LISTA PARA PRUEBAS | Contrato/endpoint real autorizado y pruebas externas. |
+| G17 IP / compliance | FALTA DESARROLLO EXTERNO | Licencias, copyright, terceros, términos y model card. |
+| G18 Operaciones / despliegue | FALTA DESARROLLO | Staging, observabilidad completa, rollback y drills. |
+| G19 Hugging Face privado | BLOQUEADA EXTERNA | G13/G14 + revisión legal + autorización. |
+| G20 Integración global | BLOQUEADA POR DEPENDENCIAS | Gates anteriores + E2E global. |
+
+## Próxima batería
+
+1. `npm run typecheck`
+2. `npm test`
+3. `npm run build --workspaces --if-present`
+4. Tests específicos GPU Bridge, DB e inference-agent.
+5. Integración PostgreSQL con `TEST_DATABASE_URL` aislada.
+6. Corregir solo fallos reproducibles.
+7. Repetir sobre el mismo HEAD.
+8. Registrar evidencia y promover cada gate según resultado.
+
+## Regla de congelación
+
+Las correcciones AEE ya auditadas quedan congeladas salvo defecto reproducible durante las pruebas. No se declara producción ni PASS externo por inspección estática.
