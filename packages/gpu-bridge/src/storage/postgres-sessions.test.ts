@@ -8,17 +8,26 @@ class FakePg implements TransferSqlExecutor {
   rows = new Map<string, Row>();
   async query<T = Record<string, unknown>>(sql: string, values: unknown[] = []): Promise<{ rows: T[]; rowCount?: number }> {
     if (sql.includes("INSERT INTO gpu_transfer_sessions")) {
-      const [id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts, status, created_at, updated_at, expires_at] = values as unknown[];
+      const [id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts, status, operation, operation_owner, operation_expires_at, created_at, updated_at, expires_at] = values as unknown[];
       if (this.rows.has(String(id))) throw new Error("duplicate");
-      this.rows.set(String(id), { id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts_json: JSON.parse(String(parts)), status, created_at, updated_at, expires_at });
+      this.rows.set(String(id), { id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256, part_size_bytes, parts_json: JSON.parse(String(parts)), status, operation, operation_owner, operation_expires_at, created_at, updated_at, expires_at });
       return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE gpu_transfer_sessions SET operation")) {
+      const [id, worker, job, operation, owner, now, leaseMs] = values as [string,string,string,string,string,string,number];
+      const row = this.rows.get(id);
+      if (!row || row.worker_id !== worker || row.job_id !== job || row.status !== "uploading" ||
+          (row.operation && new Date(String(row.operation_expires_at)).getTime() > new Date(now).getTime()) ||
+          new Date(String(row.expires_at)).getTime() <= new Date(now).getTime()) return { rows: [], rowCount: 0 };
+      row.operation = operation; row.operation_owner = owner; row.operation_expires_at = new Date(new Date(now).getTime()+leaseMs).toISOString(); row.updated_at = now;
+      return { rows: [row as T], rowCount: 1 };
     }
     if (sql.includes("UPDATE gpu_transfer_sessions")) {
       const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
       const row = this.rows.get(String(id));
       if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
           !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
-      row.parts_json = JSON.parse(String(parts)); row.status = status; row.updated_at = updated_at;
+      row.parts_json = JSON.parse(String(parts)); row.status = status; row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = updated_at;
       return { rows: [], rowCount: 1 };
     }
     if (sql.includes("UPDATE gpu_transfer_sessions SET") && sql.includes("jsonb_array_elements")) {
@@ -93,5 +102,19 @@ test("PostgreSQL repository prevents terminal transfer sessions from being reope
   await repo.create({ ...session, status: "uploading" });
   await repo.update({ ...session, status: "completed" });
   await assert.rejects(repo.update({ ...session, status: "uploading" }), /transfer_session_not_found/);
+  assert.equal((await repo.get(session.id))?.status, "completed");
+});
+
+
+test("PostgreSQL repository fences completion/cleanup operations", async () => {
+  const db = new FakePg();
+  const repo = new PostgresTransferSessionRepository(db);
+  await repo.create({ ...session, parts: [] });
+  const claimed = await repo.claimOperation({ id: session.id, workerId: session.workerId, jobId: session.jobId, operation: "complete", now: session.updatedAt, leaseMs: 60000, owner: "owner-1" });
+  assert.equal(claimed?.operation, "complete");
+  assert.equal(claimed?.operationOwner, "owner-1");
+  const blocked = await repo.claimOperation({ id: session.id, workerId: session.workerId, jobId: session.jobId, operation: "cleanup", now: session.updatedAt, leaseMs: 60000, owner: "owner-2" });
+  assert.equal(blocked, null);
+  await repo.update({ ...claimed!, status: "completed", operationOwner: "owner-1" });
   assert.equal((await repo.get(session.id))?.status, "completed");
 });
