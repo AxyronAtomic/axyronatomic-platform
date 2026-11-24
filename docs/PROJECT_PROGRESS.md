@@ -281,3 +281,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - `completeAndAcknowledge()` también falla cerrado si el outbox fue recuperado antes de la finalización y la transacción hace rollback, preservando el estado del evento.
 - Se añadieron regresiones PostgreSQL para acknowledge/renew después de reclaim y para finalización atómica después de reclaim.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Fencing SQLite + dispatcher finalization — 2026-11-24
+
+- Revisada la implementación SQLite real (`packages/db/src/aee/sqlite/worker-queue.ts`): los claims usan transacción `BEGIN IMMEDIATE`, fencing monotónico con límite seguro, y `reapExpired()` limpia worker/lease/fencing antes de volver a poner la tarea en cola.
+- Se confirmó que la implementación SQLite actual es una cola durable de tareas; no existe un adapter SQLite paralelo de outbox/worker-receipts equivalente al PostgreSQL revisado.
+- Revisado el dispatcher: mantiene renovación de outbox y receipt, valida ambos leases antes de finalizar y deja fallar cerrado la ruta cuando una lease se vuelve inválida.
+- Revisado el coordinador PostgreSQL: `completeAndAcknowledge()` mantiene orden de locks `outbox → receipt`, valida ambos fencing tokens y hace rollback ante cualquier pérdida de lease.
+- Añadida regresión SQLite para impedir `renewLease()`/`fail()` con una lease antigua después de reclaim.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
