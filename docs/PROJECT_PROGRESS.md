@@ -235,3 +235,13 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La recuperación es idempotente: una segunda ejecución sobre el mismo instante no vuelve a modificar la fila.
 - También queda cubierta la transición a `dead_letter` tras agotar los intentos.
 - Las pruebas reales no se ejecutaron en esta sesión; la cobertura PostgreSQL requiere una base aislada configurada.
+
+
+### AEE receipts ↔ outbox: cierre de ventana de asociación — 2026-11-24
+
+- `worker-receipts.claim()` ahora exige que el evento origen esté en estado `leased`, que la lease pertenezca al mismo `owner` y que siga vigente antes de crear o reclamar un receipt.
+- Esto evita crear receipts huérfanos para eventos ya entregados, muertos o reclamados por otro consumidor, y reduce una condición TOCTOU entre el outbox y la idempotencia del worker.
+- La secuencia de fencing del receipt ya no se consume si el outbox no está activo para ese consumidor.
+- Se añadió una regresión que verifica que un evento `delivered` no puede crear un receipt y que la secuencia no se toca.
+- La operación mantiene el orden lógico outbox → worker/receipt usado por las rutas de entrega; no se declara concurrencia PostgreSQL real como PASS hasta ejecutar la suite con una base aislada.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
