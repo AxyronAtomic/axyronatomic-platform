@@ -26,7 +26,7 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 | Web / SaaS | 65% | E2E, accesibilidad y staging |
 | Backend / API | 72% | Contratos y pruebas integradas en entorno autorizado |
 | Persistencia | 75% | Matriz SQLite/PostgreSQL, concurrencia y restore |
-| GPU Bridge / orquestación | 95% | Ejecución real autorizada y aceptación del proveedor |
+| GPU Bridge / orquestación | 96% | Ejecución real autorizada y aceptación del proveedor |
 | Inferencia privada | 85% | Endpoint/modelo real y ejecución GPU verificada |
 | Seguridad / gobernanza | 65% | Pruebas adversariales y drills externos |
 | Comercial / pagos | 75% | Contrato QvaPay, webhook y conciliación reales |
