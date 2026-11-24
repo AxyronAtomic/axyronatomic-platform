@@ -26,7 +26,12 @@ function record(name, ok, detail) {
 
 async function probe(path) {
   const url = new URL(path, origin);
-  const res = await fetch(url, { method: "GET", redirect: "manual", headers: { "x-request-id": "staging-probe-0001" } });
+  const res = await fetch(url, {
+    method: "GET",
+    redirect: "manual",
+    headers: { "x-request-id": "staging-probe-0001" },
+    signal: AbortSignal.timeout(5000),
+  });
   return { res, url: url.toString() };
 }
 
@@ -43,7 +48,7 @@ async function probe(path) {
       const xfo = res.headers.get("x-frame-options");
       record(`${path} x-frame-options`, !!xfo, xfo || "missing");
       const rp = res.headers.get("referrer-policy");
-      record(`${path} referrer-policy`, !!rp || true, rp || "missing");
+      record(`${path} referrer-policy`, !!rp, rp || "missing");
       const pp = res.headers.get("permissions-policy");
       record(`${path} permissions-policy`, !!pp, pp || "missing");
       const cc = (res.headers.get("cache-control") || "").toLowerCase();
