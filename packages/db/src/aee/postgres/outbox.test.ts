@@ -141,7 +141,9 @@ test("outbox retries and dead-letters after the configured attempts",{skip:!enab
  const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
  const id=randomUUID(),now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"reasoning",topic:"work.requested",payload:{},now,maxAttempts:1});
  const [claim]=await outbox.claim("dispatcher-b",now,1000);assert.ok(claim);await outbox.retry(claim.lease,"delivery failed",new Date(now.getTime()+1),0);
- assert.equal((await outbox.list("dead_letter")).some(x=>x.id===id),true);
+ const deadLetter = (await outbox.list("dead_letter")).find(x=>x.id===id);
+ assert.ok(deadLetter);
+ assert.equal(deadLetter.availableAt.getTime(), new Date(now.getTime()+1).getTime());
  }finally{await pool.end();}
 });
 
