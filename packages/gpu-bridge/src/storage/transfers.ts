@@ -18,6 +18,7 @@ export interface TransferSessionRepository {
   get(id: string): Promise<TransferSession | null>;
   update(session: TransferSession): Promise<void>;
   claimOperation?(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null>;
+  reclaimExpiredOperation?(input: { id: string; workerId: string; jobId: string; now: string; expectedOperation: "complete" | "cleanup" }): Promise<TransferSession | null>;
   /** Atomically upsert one part to avoid lost updates when workers upload parts concurrently. */
   recordPart?(input: { id: string; workerId: string; jobId: string; part: TransferPart; updatedAt: string }): Promise<void>;
   listExpired(before: string, workerId: string, jobId: string, limit: number): Promise<TransferSession[]>;
@@ -215,7 +216,25 @@ export class ResumableObjectTransfers {
     let cleaned = 0;
     for (let session of expired) {
       if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
-          session.status !== "uploading" || session.operation === "complete" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+          session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+
+      // An expired operation lease is recoverable. Reclaim it atomically before
+      // touching the provider; an active owner remains fenced out.
+      if (session.operation) {
+        const operationExpiresAt = session.operationExpiresAt ? Date.parse(session.operationExpiresAt) : Number.NaN;
+        if (!Number.isFinite(operationExpiresAt) || operationExpiresAt > this.now().getTime()) continue;
+        if (this.sessions.reclaimExpiredOperation) {
+          const reclaimed = await this.sessions.reclaimExpiredOperation({
+            id: session.id, workerId: input.workerId, jobId: input.jobId,
+            now: this.now().toISOString(), expectedOperation: session.operation,
+          });
+          if (!reclaimed) continue;
+          session = reclaimed;
+        } else {
+          continue;
+        }
+      }
+
       // If the provider committed the object but the DB terminal write was lost,
       // reconcile it before aborting the expired multipart session.
       const reconciled = await this.reconcileCompletedSession(session);
