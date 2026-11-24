@@ -290,3 +290,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Revisado el coordinador PostgreSQL: `completeAndAcknowledge()` mantiene orden de locks `outbox → receipt`, valida ambos fencing tokens y hace rollback ante cualquier pérdida de lease.
 - Añadida regresión SQLite para impedir `renewLease()`/`fail()` con una lease antigua después de reclaim.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Dispatcher lease-renewal race — 2026-11-24
+
+- Detectado un race real en `packages/aee/src/workers/dispatcher.ts`: una renovación asíncrona podía seguir ejecutándose después de que el handler terminara y competir con `completeAndAcknowledge()`/`retry()`.
+- Eso podía dejar al dispatcher usando una lease anterior mientras la renovación ya había actualizado la lease persistente.
+- Corregido: el dispatcher serializa una renovación en vuelo, detiene nuevas renovaciones al salir de la ruta y espera la renovación en vuelo antes de hacer settlement o retry.
+- Añadida regresión que fuerza una renovación en vuelo y verifica que el settlement espere su finalización.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
