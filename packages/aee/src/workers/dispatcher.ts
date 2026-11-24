@@ -379,7 +379,11 @@ export class AeeWorkerEventDispatcher {
           // Receipt cleanup and outbox scheduling are independent recovery
           // actions. A transient receipt-release failure must not strand the
           // outbox lease until its expiry.
-          await this.outbox.retry(activeOutboxLease, message, retryAt, delay);
+          if (message.startsWith("worker_event_receipt_busy:")) {
+            await this.outbox.defer(activeOutboxLease, message, retryAt, delay);
+          } else {
+            await this.outbox.retry(activeOutboxLease, message, retryAt, delay);
+          }
           if (receiptReleaseError) throw receiptReleaseError;
           summary.retried += 1;
         } catch (retryError) {
