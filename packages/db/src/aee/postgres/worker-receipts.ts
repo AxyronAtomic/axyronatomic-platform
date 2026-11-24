@@ -9,7 +9,7 @@ export interface AeeWorkerReceiptLease {
 export type AeeWorkerReceiptClaim =
   | { status: "claimed"; lease: AeeWorkerReceiptLease }
   | { status: "completed" }
-  | { status: "busy" };
+  | { status: "busy"; expiresAt: Date };
 export interface PostgresAeeWorkerReceipts {
   claim(input: { eventId: string; workerId: string; team: string; topic: string;
     payload: Readonly<Record<string, unknown>>; owner: string; now?: Date; leaseMs?: number }): Promise<AeeWorkerReceiptClaim>;
@@ -188,7 +188,11 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
         if(row) {
           if(row.team!==input.team||row.topic!==input.topic||row.payload_hash!==hash) throw new Error("worker_receipt_payload_conflict");
           if(row.status==="completed") { await c.query("COMMIT"); return {status:"completed"} as const; }
-          if(Number(row.lease_expires_at_ms)>now) { await c.query("COMMIT"); return {status:"busy"} as const; }
+          if(Number(row.lease_expires_at_ms)>now) {
+            const expiresAt = new Date(Number(row.lease_expires_at_ms));
+            await c.query("COMMIT");
+            return {status:"busy", expiresAt} as const;
+          }
         }
         const seq=await c.query("UPDATE aee_worker_receipt_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
         if (seq.rowCount !== 1) throw new Error("worker_receipt_fencing_sequence_exhausted_or_missing");
