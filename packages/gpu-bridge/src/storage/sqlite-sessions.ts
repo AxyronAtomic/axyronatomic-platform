@@ -12,7 +12,7 @@ export interface SqliteTransferExecutor {
 type TransferRow = {
   id: string; worker_id: string; job_id: string; object_key: string; upload_id: string;
   total_bytes: number; expected_sha256: string; part_size_bytes: number;
-  parts_json: TransferSession["parts"] | string; status: TransferSession["status"];
+  parts_json: TransferSession["parts"] | string; status: TransferSession["status"]; operation: "complete" | "cleanup" | null; operation_owner: string | null; operation_expires_at: string | null;
   created_at: string; updated_at: string; expires_at: string;
 };
 
@@ -30,7 +30,7 @@ const decode = (row: TransferRow): TransferSession => {
 };
 
 const COLUMNS = `id, worker_id, job_id, object_key, upload_id, total_bytes, expected_sha256,
-  part_size_bytes, parts_json, status, created_at, updated_at, expires_at`;
+  part_size_bytes, parts_json, status, operation, operation_owner, operation_expires_at, created_at, updated_at, expires_at`;
 
 export class SqliteTransferSessionRepository implements TransferSessionRepository {
   constructor(private readonly db: SqliteTransferExecutor) {}
@@ -38,7 +38,7 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
   async create(session: TransferSession): Promise<void> {
     this.db.prepare(
       `INSERT INTO gpu_transfer_sessions (${COLUMNS}) VALUES
-       (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       session.id, session.workerId, session.jobId, session.objectKey, session.uploadId,
       session.totalBytes, session.expectedSha256, session.partSizeBytes, JSON.stringify(session.parts),
@@ -53,14 +53,36 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
     return row ? decode(row) : null;
   }
 
+  async claimOperation(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null> {
+    const transaction = this.db.transaction(() => {
+      const row = this.db.prepare(
+        `SELECT ${COLUMNS} FROM gpu_transfer_sessions
+         WHERE id = ? AND worker_id = ? AND job_id = ? AND status = 'uploading'
+           AND (operation IS NULL OR operation_expires_at <= ?)
+           AND expires_at > ?`,
+      ).get(input.id, input.workerId, input.jobId, input.now, input.now) as TransferRow | undefined;
+      if (!row) return null;
+      const expires = new Date(new Date(input.now).getTime() + input.leaseMs).toISOString();
+      const changed = this.db.prepare(
+        `UPDATE gpu_transfer_sessions SET operation = ?, operation_owner = ?, operation_expires_at = ?, updated_at = ?
+         WHERE id = ? AND worker_id = ? AND job_id = ? AND status = 'uploading'
+           AND (operation IS NULL OR operation_expires_at <= ?) AND expires_at > ?`,
+      ).run(input.operation, input.owner, expires, input.now, input.id, input.workerId, input.jobId, input.now, input.now);
+      if (changed.changes === 0) return null;
+      return this.get(input.id);
+    });
+    return transaction();
+  }
+
   async update(session: TransferSession): Promise<void> {
     const result = this.db.prepare(
       `UPDATE gpu_transfer_sessions SET parts_json = ?, status = ?, updated_at = ?
        WHERE id = ? AND worker_id = ? AND job_id = ? AND status = 'uploading'
-         AND ? IN ('completed', 'aborted')`,
+         AND ? IN ('completed', 'aborted')
+         AND (? IS NULL OR operation_owner = ?)`,
     ).run(
       JSON.stringify(session.parts), session.status, session.updatedAt,
-      session.id, session.workerId, session.jobId, session.status,
+      session.id, session.workerId, session.jobId, session.status, session.operationOwner ?? null, session.operationOwner ?? null,
     );
     if (result.changes === 0) throw new Error("transfer_session_not_found");
   }
