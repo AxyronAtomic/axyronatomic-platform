@@ -81,3 +81,40 @@ test("expired cleanup lease is reclaimed and provider abort is persisted", async
   assert.equal((await repo.get(session.id))?.status, "aborted");
   assert.deepEqual(storage.aborted, ["upload-1"]);
 });
+
+test("completed transfer does not trust a stale receipt over object integrity", async () => {
+  const storage = new MemoryStorage();
+  const objectBytes = new TextEncoder().encode("actual-object");
+  const staleReceipt = {
+    transferId: "transfer-1",
+    workerId: "worker-1",
+    jobId: "job-1",
+    objectKey: "jobs/job-1/model.bin",
+    sha256: "9f64a747e1b97f131fabb6b447296c9b6f020c7e7f8c4f6f9e3b2f7f2a7d2c1a",
+    bytes: 4,
+    completedAt: "2026-11-10T00:00:00.000Z",
+  };
+  const session: TransferSession = {
+    ...baseSession("complete"),
+    status: "completed",
+    operation: undefined,
+    operationOwner: undefined,
+    operationExpiresAt: undefined,
+    totalBytes: 4,
+    expectedSha256: staleReceipt.sha256,
+  };
+  storage.objects.set(session.objectKey, objectBytes);
+  storage.objects.set(`${session.objectKey}.receipt.json`, new TextEncoder().encode(JSON.stringify(staleReceipt)));
+  const repo = new MemoryRepo(session);
+  const service = new ResumableObjectTransfers(
+    storage,
+    repo,
+    async () => true,
+    () => new Date("2026-11-11T00:01:00.000Z"),
+  );
+
+  await assert.rejects(
+    service.complete({ transferId: session.id, workerId: session.workerId, jobId: session.jobId }),
+    /transfer_completed_receipt_missing/,
+  );
+});
