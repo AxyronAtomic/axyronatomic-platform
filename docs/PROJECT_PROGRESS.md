@@ -220,3 +220,10 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - La recuperación de una tarea con plazo vigente restablece el estado a `queued` y reinicia el contador de intentos, conforme al comportamiento existente.
 - Una tarea cuyo plazo ya venció permanece en `dead_letter` después de la recuperación automática; `requeue()` no debe resucitarla.
 - Las pruebas de PostgreSQL requieren la base aislada configurada. Ninguna prueba fue ejecutada en esta sesión.
+
+
+### Endurecimiento de renovación de receipts AEE — 2026-11-24
+
+- La renovación de leases de receipts PostgreSQL ahora rechaza expiraciones fuera del rango válido de Date, alineándose con los límites de la cola AEE.
+- Se añadió cobertura para el borde superior del rango temporal.
+- Las pruebas no se ejecutaron en esta sesión.
