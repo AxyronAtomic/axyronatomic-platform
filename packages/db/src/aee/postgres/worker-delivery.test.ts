@@ -182,7 +182,10 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
         eventId: rollbackEventId, workerId, team: "security", topic: "scan.completed",
         payload, owner: "other", now: new Date(now.getTime() + 12), leaseMs: 5_000,
       });
-      assert.deepEqual(stillProcessing, { status: "busy" });
+      assert.deepEqual(stillProcessing, {
+        status: "busy",
+        expiresAt: new Date(now.getTime() + 5_000),
+      });
       await outbox.retry(rollbackClaim.lease, "test_cleanup", new Date(now.getTime() + 13), 0);
       await receipts.release(rollbackReceipt.lease, new Date(now.getTime() + 13));
     } finally {
