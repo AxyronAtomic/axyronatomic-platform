@@ -275,6 +275,10 @@ test("worker receipt renews only the current live fenced lease", { skip: !enable
   assert.equal(renewed.fencingToken,claim.lease.fencingToken);
   assert.equal(renewed.expiresAt.getTime(),now.getTime()+2100);
   await assert.rejects(receipts.renewLease({...claim.lease,fencingToken:claim.lease.fencingToken+1},new Date(now.getTime()+101),2000),/stale_or_invalid_worker_receipt_lease/);
+   await assert.rejects(
+     receipts.renewLease(claim.lease,new Date(8_640_000_000_000_000),1_000),
+     /invalid_worker_receipt_renewal/,
+   );
   await receipts.release(renewed,new Date(now.getTime()+200));
  } finally { await pool.end(); }
 });
