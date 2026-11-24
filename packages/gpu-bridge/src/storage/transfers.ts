@@ -203,8 +203,10 @@ export class ResumableObjectTransfers {
     await this.storage.put({ key: receiptKey, bytes: receiptBytes, contentType: "application/json" });
     const persisted = await this.storage.get(receiptKey);
     if (!persisted || sha256(persisted) !== sha256(receiptBytes)) throw new Error("transfer_receipt_persistence_failed");
+    // Preserve the operation owner through the terminal CAS. The repository
+    // checks this owner against the durable fence before clearing it; erasing it
+    // here would silently turn a fenced completion into an unfenced write.
     session.status = "completed"; session.updatedAt = receipt.completedAt;
-    session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
     await this.sessions.update(session);
     return receipt;
   }
@@ -241,7 +243,9 @@ export class ResumableObjectTransfers {
       if (reconciled) {
         session.status = "completed";
         session.updatedAt = reconciled.completedAt;
-        session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
+        // A reclaimed operation has no owner, so the repository performs the
+        // terminal transition without an owner predicate. An active owner is
+        // never allowed to reach this branch because reclaim is conditional.
         await this.sessions.update(session);
         cleaned++;
         continue;
@@ -257,7 +261,9 @@ export class ResumableObjectTransfers {
         session = claimed;
       }
       await this.storage.abortMultipart({ uploadId: session.uploadId, key: session.objectKey });
-      session.status = "aborted"; session.updatedAt = this.now().toISOString(); session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
+      // Preserve the cleanup owner through the terminal CAS so a competing
+      // completion/recovery operation cannot overwrite this fenced session.
+      session.status = "aborted"; session.updatedAt = this.now().toISOString();
       await this.sessions.update(session);
       cleaned++;
     }
