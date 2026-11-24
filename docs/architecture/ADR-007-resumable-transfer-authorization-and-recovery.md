@@ -42,10 +42,12 @@ The database repository's `update` is conditional on `status='uploading'`, but t
 - Validate decoded persisted part manifests (part numbers, byte counts, SHA-256 format, uniqueness, ordering, and expected total size) before provider completion.
 - Add fault-injection and concurrency tests for revoke-vs-upload, part upload-vs-expiry, complete-vs-cleanup, duplicate completion, provider success followed by DB failure, and retry/reconciliation.
 - Add real S3-compatible provider conformance tests before production use.
+- Reclaim expired `complete`/`cleanup` operation leases atomically before recovery touches the provider. Active leases are left untouched; a reclaimed `complete` operation first checks for a valid committed object/receipt and only aborts when no committed object can be reconciled.
+- Cover expired-operation recovery in both SQLite and PostgreSQL repositories and ensure the package test command discovers nested storage test suites.
 
 ## Operational boundary
 
-This ADR records static findings only. Static implementation review was followed by lifecycle-fencing changes and migration/test coverage. Runtime/provider conformance has not yet been executed, so production readiness is still unverified.
+This ADR records static findings plus implemented lifecycle-fencing and expired-operation recovery. The recovery path now has repository-level SQLite/PostgreSQL coverage and orchestration tests for committed-object reconciliation versus provider abort. Runtime/provider conformance has not yet been executed, so production readiness is still unverified.
 
 ## Acceptance criteria
 
