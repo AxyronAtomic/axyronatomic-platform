@@ -3,10 +3,12 @@ name: security
 on:
   push:
     branches:
+      - main
       - master
       - "phase/**"
   pull_request:
     branches:
+      - main
       - master
 
 permissions:
