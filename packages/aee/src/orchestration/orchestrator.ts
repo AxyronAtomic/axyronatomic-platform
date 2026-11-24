@@ -580,6 +580,11 @@ export class AeeOrchestrator {
       if (!active && task.status !== "pending") continue;
       const queueTask = await resolve(this.queue.getTask(task.id)) as AeeQueueTaskView | null;
       if (!queueTask) {
+        // Pending is a planning state and may legitimately have no durable
+        // queue record yet. Only an active task with a missing queue record is
+        // stale/recoverable here; never turn ordinary pending planning state
+        // into a synthetic recovery event.
+        if (!active) continue;
         const updated = await resolve(this.store.updateTask(task.id, task.version, {
           status: "pending",
           workerId: null,
