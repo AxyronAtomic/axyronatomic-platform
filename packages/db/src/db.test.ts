@@ -55,7 +55,7 @@ test("upgrades an existing 0001-0006 database with replay nonce migration withou
   migrateSchema(sqlite);
   const migrations = getAppliedSqliteMigrations(sqlite);
   assert.ok(migrations.includes("0006_object_storage_transfers"));
-  assert.ok(migrations.includes("0007_gpu_bridge_replay_nonces"));
+  assert.ok(migrations.includes("0007_gpu_bridge_replay_nonces"));\n  assert.ok(migrations.includes("0025_gpu_transfer_lifecycle_fencing"));
   const transfer = sqlite.prepare("SELECT count(*) AS n FROM gpu_transfer_sessions WHERE id = ?").get("transfer-existing") as {n:number};
   assert.equal(transfer.n, 1);
   assert.ok(sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='protocol_replay_nonces'").get());
