@@ -16,6 +16,38 @@ import {
   recoverStaleInferenceJobsPg,
 } from "./persistence/inference-workers.ts";
 
+function setupSqliteInferenceClaim() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "axyron-inference-claim-"));
+  const dbPath = path.join(dir, "inference.sqlite");
+  const { db, sqlite } = createDb(dbPath);
+  migrateSchema(sqlite);
+  const now = new Date();
+  const userId = randomUUID();
+  const workerId = randomUUID();
+  const jobId = randomUUID();
+  db.insert(users).values({
+    id: userId, email: `${userId}@test.local`, passwordHash: "x", role: "user",
+    termsAcceptedAt: now, createdAt: now, updatedAt: now,
+  }).run();
+  db.insert(workerSessions).values({
+    id: workerId, provider: "onlinegpu", label: "inference-test", status: "active",
+    readiness: "validated_real_session", tokenHash: "test-token-hash",
+    createdAt: now, updatedAt: now, lastHeartbeatAt: now,
+  }).run();
+  db.insert(gpuJobs).values({
+    id: jobId, userId, status: "queued", provider: "onlinegpu",
+    estimatedCostCredits: 4, reservedCredits: 4,
+    requestJson: JSON.stringify({ req: {
+      modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+      modelRevision: "immutable-revision",
+      modelSha256: "a".repeat(64),
+      prompt: "hello", maxTokens: 32, temperature: 0.2,
+    } }),
+    createdAt: now, updatedAt: now,
+  }).run();
+  return { db, sqlite, dir, workerId, jobId };
+}
+
 test("claimInferenceJobPg persists and returns the durable claim token", async () => {
   let sql = "";
   let values: unknown[] = [];
@@ -190,7 +222,20 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
     },
     release() {},
   };
-  const pool = { async connect() { return client; } };
+  const pool = {
+    async query(text: string) {
+      queries.push(text);
+      if (/SELECT id,user_id,status,worker_session_id,worker_claim_token,worker_attempts,reserved_credits FROM gpu_jobs/.test(text)) {
+        return { rowCount: 1, rows: [{
+          id: "job-dead-letter", user_id: "user-1", status: "running",
+          worker_session_id: "worker-1", worker_claim_token: "token-3",
+          worker_attempts: 3, reserved_credits: 3,
+        }] };
+      }
+      return { rowCount: 0, rows: [] };
+    },
+    async connect() { return client; },
+  };
 
   const result = await failInferenceJobPg(
     pool,
@@ -202,6 +247,7 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
     true,
   );
 
+  assert.ok("released" in result);
   assert.equal(result.released, 3);
   assert.equal(result.deduped, false);
   assert.equal(queries.some(q => /worker_retry_queued/.test(q)), false);
@@ -282,7 +328,7 @@ test("PostgreSQL stale recovery releases dead-letter credits in the same locked 
       if (/INSERT INTO credit_ledger/.test(text)) return { rowCount: 1, rows: [{ id: "release-entry" }] };
       if (/UPDATE credit_ledger SET balance_after/.test(text)) return { rowCount: 1, rows: [] };
       if (/UPDATE gpu_jobs/.test(text)) return { rowCount: 1, rows: [] };
-      if (/SELECT COALESCE\\(SUM/.test(text)) return { rowCount: 1, rows: [{ balance: 4 }] };
+      if (/SELECT COALESCE\(SUM/.test(text)) return { rowCount: 1, rows: [{ balance: 4 }] };
       throw new Error("unexpected_query:" + text);
     },
     release() {},

@@ -19,7 +19,7 @@ function worker(
     specialty,
     capabilities: Object.freeze([...capabilities]),
     risk,
-    prohibited: Object.freeze([...NEVER]),
+    prohibited: Object.freeze(NEVER),
   });
 }
 

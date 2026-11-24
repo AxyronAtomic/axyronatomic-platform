@@ -305,7 +305,7 @@ test("concurrent supervisors recover a completed queue task exactly once", async
     const after = f.store.getTask(task.id) as any;
     assert.equal(after.status, "completed");
     assert.equal(after.resultHash, AeeResultVerifier.hashResult(result));
-    const events = f.store.listEvents(planned.objective.id, 200)
+    const events = (await f.store.listEvents(planned.objective.id, 200))
       .filter((event) => event.taskId === task.id && event.kind === "task.completed");
     assert.equal(events.length, 1);
   } finally { f.close(); }

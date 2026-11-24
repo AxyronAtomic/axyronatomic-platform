@@ -56,7 +56,9 @@ app.use("/api/*", cors({
   allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
   exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],
 }));
-app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000), {\n  "/api/gpu-bridge/worker/transfers/part": 8_000_000,\n}));
+app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000), {
+  "/api/gpu-bridge/worker/transfers/part": 8_000_000,
+}));
 app.use("/api/*", rateLimit({ bucket: "api", limit: process.env.APP_ENV === "test" ? 10000 : 300, windowMs: 60_000 }));
 app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));

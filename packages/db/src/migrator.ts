@@ -214,7 +214,7 @@ export const sqliteMigrations: SqliteMigration[] = [
   { id: "0003_aee", up: migrateAee },
   { id: "0004_indexes", up: sqlite => sqlite.exec(INDEXES_DDL) },
   { id: "0005_integrity", up: sqlite => sqlite.exec(INTEGRITY_DDL) },
-  { id: "0006_object_storage_transfers", up: sqlite => sqlite.exec("CREATE TABLE IF NOT EXISTS gpu_transfer_sessions (
+  { id: "0006_object_storage_transfers", up: sqlite => sqlite.exec(`CREATE TABLE IF NOT EXISTS gpu_transfer_sessions (
   id TEXT PRIMARY KEY,
   worker_id TEXT NOT NULL,
   job_id TEXT NOT NULL,
@@ -231,7 +231,7 @@ export const sqliteMigrations: SqliteMigration[] = [
 );
 CREATE INDEX IF NOT EXISTS gpu_transfer_sessions_expiry_idx
   ON gpu_transfer_sessions (worker_id, job_id, expires_at, id)
-  WHERE status = 'uploading';") },
+  WHERE status = 'uploading';`) },
   { id: "0007_gpu_bridge_replay_nonces", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS protocol_replay_nonces (
   id TEXT PRIMARY KEY,

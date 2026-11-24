@@ -3,6 +3,7 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
 import { getDb, getPg, isPostgresRuntime } from "../lib/state.ts";
+import { getGpuTransferService } from "../lib/gpu-transfer.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import {
   verifyWorkerToken, parseEnvelope, validateEnvelopeFreshness, assertAllowedWorkerAction, assertWorkerActive,

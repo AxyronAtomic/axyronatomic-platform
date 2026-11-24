@@ -6,6 +6,11 @@ import { createIsolatedPgPool,loadCorePgMigrations,migratePostgresPool } from ".
 const url=process.env.TEST_DATABASE_URL||process.env.AXYRON_TEST_DATABASE_URL||"";
 const enabled=!!url&&/^postgres(ql)?:\/\//i.test(url);
 if(process.env.CI==="true"&&!enabled)throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+async function withOutbox(fn:(outbox:ReturnType<typeof createPostgresAeeOutbox>)=>Promise<void>):Promise<void>{
+ const pool=await createIsolatedPgPool(url);
+ try{await migratePostgresPool(pool,loadCorePgMigrations());await fn(createPostgresAeeOutbox(pool));}
+ finally{await pool.end();}
+}
 test("outbox lease renewal rejects a Date-range overflow before database access", async () => {
   let connected = false;
   const outbox = createPostgresAeeOutbox({

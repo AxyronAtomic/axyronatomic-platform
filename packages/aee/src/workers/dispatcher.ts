@@ -363,7 +363,7 @@ export class AeeWorkerEventDispatcher {
           // retry remains responsible for scheduling another delivery.
           const retryAt = this.currentTime();
           if (message.startsWith("worker_event_receipt_busy:")) {
-            const busyDelay = Number(message.slice("worker_event_receipt_busy:"));
+            const busyDelay = Number(message.slice("worker_event_receipt_busy:".length));
             if (Number.isSafeInteger(busyDelay) && busyDelay > delay) delay = busyDelay;
           }
           stopLeaseRenewal();

@@ -1,7 +1,8 @@
 import type pg from "pg";
 import { ledgerApi } from "@axyron/db";
 import { normalizeProviderStatus, type ProviderAdapter } from "@axyron/gpu-orchestrator";
-import { extractAssistantText } from "./inference-jobs.ts";\nimport { validateInferenceResultIdentity } from "./inference-result-identity.ts";
+import { extractAssistantText } from "./inference-jobs.ts";
+import { validateInferenceResultIdentity } from "./inference-result-identity.ts";
 
 export interface InferenceOrchestrator {
   getAdapter(name?: string): ProviderAdapter | undefined;

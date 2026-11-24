@@ -116,8 +116,8 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
         ||!Number.isSafeInteger(n+leaseMs)||n+leaseMs>8_640_000_000_000_000) throw new Error("invalid_outbox_lease_renewal");
       const expiresAtMs=n+leaseMs, c=await pool.connect();
       try { await c.query("BEGIN"); await lockLease(c,lease,n);
-        const r=await c.query("UPDATE aee_worker_outbox SET lease_expires_at_ms=$1,updated_at_ms=$2
-          WHERE id=$3 AND status='leased' AND lease_owner=$4 AND fencing_token=$5 RETURNING lease_expires_at_ms",
+        const r=await c.query(`UPDATE aee_worker_outbox SET lease_expires_at_ms=$1,updated_at_ms=$2
+          WHERE id=$3 AND status='leased' AND lease_owner=$4 AND fencing_token=$5 RETURNING lease_expires_at_ms`,
           [expiresAtMs,n,lease.id,lease.owner,lease.fencingToken]);
         if(r.rowCount!==1) throw new Error("stale_or_invalid_outbox_lease");
         await c.query("COMMIT");

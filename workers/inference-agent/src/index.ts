@@ -19,19 +19,19 @@ const workerSessionId = mustEnv("GPU_BRIDGE_WORKER_SESSION_ID");
 const workerToken = mustEnv("GPU_BRIDGE_WORKER_TOKEN");
 const runtimeUrl = process.env.INFERENCE_RUNTIME_URL ?? "http://127.0.0.1:8090";
 const pollIntervalMs = boundedInt(process.env.POLL_INTERVAL_MS, 1500, 250, 30000);
-const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, timeoutMs: 15000, maxRetries: 2 });
+const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, timeoutMs: 15000, retries: 2 });
 let stopping = false;
 
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
 async function runtime(path: string, init: RequestInit = {}): Promise<any> {
-  const response = await fetch(`${runtimeUrl.replace(/\\/$/, "")}${path}`, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(30000) });
+  const response = await fetch(`${runtimeUrl.replace(/\/$/, "")}${path}`, { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) }, signal: AbortSignal.timeout(30000) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(String(body?.detail ?? `runtime_http_${response.status}`));
   return body;
 }
 async function inferenceApi(path: string, body?: unknown): Promise<any> {
-  const response = await fetch(`${baseUrl.replace(/\\/$/, "")}${path}`, {
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, {
     method: body === undefined ? "POST" : "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${workerToken}`, "x-worker-session-id": workerSessionId },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

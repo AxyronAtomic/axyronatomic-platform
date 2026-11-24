@@ -8,7 +8,7 @@ import { migrateSchema, createSqliteAeeWorkerQueue } from "@axyron/db";
 import { AeeRuleBasedPlanner } from "./planner.ts";
 import { InMemoryAeeOrchestrationStore } from "./memory-store.ts";
 import { AeeOrchestrator } from "./orchestrator.ts";
-import type { AeeObjectiveRecord } from "@axyron/aee-contracts";
+import type { AeeObjectiveRecord, AeeOrchestrationStore } from "@axyron/aee-contracts";
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aee-orch-"));
@@ -29,6 +29,7 @@ function fixture() {
   });
   return {
     orchestrator, queue, store, sqlite, dir,
+    now: () => new Date(tick),
     advance(ms = 1000) { tick += ms; },
     close() { sqlite.close(); fs.rmSync(dir, { recursive: true, force: true }); },
   };
@@ -262,7 +263,7 @@ test("autonomous scheduler revalidates stale runnable snapshots after pause", as
     }));
     const originalList = f.store.listObjectives.bind(f.store);
     let paused = false;
-    f.store.listObjectives = async (limit) => {
+    (f.store as AeeOrchestrationStore).listObjectives = async (limit) => {
       const rows = await originalList(limit);
       if (!paused) {
         paused = true;
@@ -615,7 +616,7 @@ test("objective outcome recomputes progress from durable tasks after a stale sna
     const originalListTasks = f.store.listTasks.bind(f.store);
     let listTasksCalls = 0;
     let staleInjected = false;
-    f.store.listTasks = async (objectiveId, limit) => {
+    (f.store as AeeOrchestrationStore).listTasks = async (objectiveId, limit) => {
       listTasksCalls += 1;
       const rows = await originalListTasks(objectiveId, limit);
       // The fifth read is the durable snapshot inside updateObjectiveOutcome().

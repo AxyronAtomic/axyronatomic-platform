@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { ObjectStorageProvider } from "./contracts.ts";
+import type { ObjectStorageProvider, PartUpload } from "./contracts.ts";
 import { ResumableObjectTransfers, type TransferSession, type TransferSessionRepository } from "./transfers.ts";
 
 class MemoryStorage implements ObjectStorageProvider {
@@ -12,8 +12,8 @@ class MemoryStorage implements ObjectStorageProvider {
   async head(key: string) { const b = this.objects.get(key); return b ? { key, bytes: b.byteLength, sha256: "" } : null; }
   async initMultipart(key: string) { const uploadId = `upload-${this.uploads.size + 1}`; this.uploads.set(uploadId, { key }); return { uploadId, key }; }
   async abortMultipart(input: { uploadId: string; key: string }) { this.aborted.push(input.uploadId); this.uploads.delete(input.uploadId); }
-  async putPart() { throw new Error("not_used"); }
-  async completeMultipart() { throw new Error("not_used"); }
+  async putPart(_input: { uploadId: string; key: string; part: PartUpload }): Promise<{ partNumber: number; sha256: string; bytes: number }> { throw new Error("not_used"); }
+  async completeMultipart(_input: { uploadId: string; key: string; parts: Array<{ partNumber: number; sha256: string }> }): Promise<{ key: string; sha256: string; bytes: number; manifestKey: string }> { throw new Error("not_used"); }
   async getManifest() { return null; }
 }
 
@@ -21,7 +21,7 @@ class MemoryRepo implements TransferSessionRepository {
   session: TransferSession;
   constructor(session: TransferSession) { this.session = session; }
   async create(session: TransferSession) { this.session = structuredClone(session); }
-  async get() { return structuredClone(this.session); }
+  async get(_id?: string) { return structuredClone(this.session); }
   async update(session: TransferSession) {
     if (this.session.status !== "uploading" || (this.session.operationOwner && this.session.operationOwner !== session.operationOwner)) {
       throw new Error("transfer_session_not_found");

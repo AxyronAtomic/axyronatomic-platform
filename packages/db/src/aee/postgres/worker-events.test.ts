@@ -32,7 +32,7 @@ test("worker completion input validation rejects malformed assignment and event 
     taskId: "task-1",
     assignment: {
       taskId: "task-1", workerId: "worker-1", fencingToken: 1,
-      leaseExpiresAt: new Date(now.getTime() + 30_000),
+      leaseExpiresAt: new Date(now.getTime() + 30_000), assignedAt: now,
     },
     result: { ok: true },
     event: { id: "event-1", team: "security", topic: "worker.task.completed", payload: { ok: true } },
@@ -63,7 +63,7 @@ test("worker completion serialization rejects executable properties before datab
   } as never);
   const assignment = {
     taskId: "task-1", workerId: "worker-1", fencingToken: 1,
-    leaseExpiresAt: new Date(now.getTime() + 30_000),
+    leaseExpiresAt: new Date(now.getTime() + 30_000), assignedAt: now,
   };
   let getterInvoked = false;
   const result = Object.defineProperty({}, "value", {

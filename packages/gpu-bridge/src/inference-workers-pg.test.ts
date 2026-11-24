@@ -38,7 +38,7 @@ test("PostgreSQL inference claim persists and returns a fresh execution fence", 
   assert.equal(calls[0].values.length, 2);
   assert.equal(calls[0].values[0], "worker-1");
   assert.equal(typeof calls[0].values[1], "string");
-  assert.ok(calls[0].values[1].length > 20);
+  assert.ok((calls[0].values[1] as string).length > 20);
 });
 
 test("PostgreSQL inference claim returns no job without issuing a second query", async () => {

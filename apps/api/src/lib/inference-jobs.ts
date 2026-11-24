@@ -1,7 +1,8 @@
 import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm";
 import { auditLog, conversations, getBalance, gpuJobs, messages, releaseInference, reserveCredits, settleInference } from "@axyron/db";
 import { normalizeProviderStatus, type GpuOrchestrator, type JobRequest } from "@axyron/gpu-orchestrator";
-import type { AppDb } from "@axyron/db";\nimport { validateInferenceResultIdentity } from "./inference-result-identity.ts";
+import type { AppDb } from "@axyron/db";
+import { validateInferenceResultIdentity } from "./inference-result-identity.ts";
 
 export type InferenceDb = AppDb;
 export type Ctx = { db: InferenceDb; orchestrator: GpuOrchestrator };

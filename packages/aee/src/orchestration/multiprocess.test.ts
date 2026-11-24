@@ -113,7 +113,7 @@ test("two independent processes coordinate one objective with fenced, non-duplic
       createdAt: new Date(),
     });
     await assert.rejects(
-      store.appendJournal(
+      async () => store.appendJournal(
         {
           id: "journal-rollback-event",
           objectiveId: planned.objective.id,

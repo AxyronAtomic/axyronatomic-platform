@@ -515,7 +515,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         const r = await client.query(`UPDATE aee_worker_tasks SET status='completed',result_json=$1::jsonb,
           worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
           WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
-        [encode(safeResult), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        [encode(result), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
         if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
