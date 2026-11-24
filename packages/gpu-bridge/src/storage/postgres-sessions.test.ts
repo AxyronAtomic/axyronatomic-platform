@@ -32,14 +32,6 @@ class FakePg implements TransferSqlExecutor {
       row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = now;
       return { rows: [row as T], rowCount: 1 };
     }
-    if (sql.includes("UPDATE gpu_transfer_sessions")) {
-      const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
-      const row = this.rows.get(String(id));
-      if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
-          !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
-      row.parts_json = JSON.parse(String(parts)); row.status = status; row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = updated_at;
-      return { rows: [], rowCount: 1 };
-    }
     if (sql.includes("UPDATE gpu_transfer_sessions SET") && sql.includes("jsonb_array_elements")) {
       const [id, worker, job, partNumber, updatedAt, partJson] = values as unknown[];
       const row = this.rows.get(String(id));
@@ -47,6 +39,14 @@ class FakePg implements TransferSqlExecutor {
       const parts = row.parts_json as Array<{partNumber:number}>;
       const next = [...parts.filter(p => p.partNumber !== Number(partNumber)), JSON.parse(String(partJson))];
       next.sort((a,b) => a.partNumber-b.partNumber); row.parts_json = next; row.updated_at = updatedAt;
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("UPDATE gpu_transfer_sessions")) {
+      const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
+      const row = this.rows.get(String(id));
+      if (!row || row.worker_id !== worker_id || row.job_id !== job_id || row.status !== "uploading" ||
+          !["completed", "aborted"].includes(String(status))) return { rows: [], rowCount: 0 };
+      row.parts_json = JSON.parse(String(parts)); row.status = status; row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = updated_at;
       return { rows: [], rowCount: 1 };
     }
     if (sql.includes("SELECT") && sql.includes("WHERE id = $1")) {
