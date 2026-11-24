@@ -26,6 +26,7 @@ const decode = (row: TransferRow): TransferSession => {
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
     expiresAt: new Date(row.expires_at).toISOString(),
+    ...(row.operation ? { operation: row.operation, operationOwner: row.operation_owner ?? undefined, operationExpiresAt: row.operation_expires_at ? new Date(row.operation_expires_at).toISOString() : undefined } : {}),
   };
 };
 
@@ -42,7 +43,8 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
     ).run(
       session.id, session.workerId, session.jobId, session.objectKey, session.uploadId,
       session.totalBytes, session.expectedSha256, session.partSizeBytes, JSON.stringify(session.parts),
-      session.status, session.createdAt, session.updatedAt, session.expiresAt,
+      session.status, session.operation ?? null, session.operationOwner ?? null, session.operationExpiresAt ?? null,
+      session.createdAt, session.updatedAt, session.expiresAt,
     );
   }
 
