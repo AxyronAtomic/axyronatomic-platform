@@ -111,7 +111,8 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
     },
     async renewLease(lease,now=new Date(),leaseMs=30000) {
       assertLease(lease); const n=timestamp(now);
-      if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000||!Number.isSafeInteger(n+leaseMs)) throw new Error("invalid_outbox_lease_renewal");
+      if(!Number.isSafeInteger(leaseMs)||leaseMs<1||leaseMs>86400000
+        ||!Number.isSafeInteger(n+leaseMs)||n+leaseMs>8_640_000_000_000_000) throw new Error("invalid_outbox_lease_renewal");
       const expiresAtMs=n+leaseMs, c=await pool.connect();
       try { await c.query("BEGIN"); await lockLease(c,lease,n);
         const r=await c.query("UPDATE aee_worker_outbox SET lease_expires_at_ms=$1,updated_at_ms=$2
@@ -126,7 +127,8 @@ export function createPostgresAeeOutbox(pool:Pool):PostgresAeeOutbox {
       const r=await c.query("UPDATE aee_worker_outbox SET status='delivered',lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$1 WHERE id=$2 AND status='leased' AND fencing_token=$3",[n,lease.id,lease.fencingToken]);
       if(r.rowCount!==1)throw new Error("stale_or_invalid_outbox_lease");await c.query("COMMIT");
       }catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}},
-    async retry(lease,error,now=new Date(),delayMs=1000) {assertLease(lease);const n=timestamp(now);if(typeof error!=="string"||error.length>10000||!Number.isSafeInteger(delayMs)||delayMs<0||delayMs>86400000||!Number.isSafeInteger(n+delayMs))throw new Error("invalid_retry_input");const c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
+    async retry(lease,error,now=new Date(),delayMs=1000) {assertLease(lease);const n=timestamp(now);if(typeof error!=="string"||error.length>10000||!Number.isSafeInteger(delayMs)||delayMs<0||delayMs>86400000
+        ||!Number.isSafeInteger(n+delayMs)||n+delayMs>8_640_000_000_000_000)throw new Error("invalid_retry_input");const c=await pool.connect();try{await c.query("BEGIN");await lockLease(c,lease,n);
       const r=await c.query(`UPDATE aee_worker_outbox SET status=CASE WHEN attempts>=max_attempts THEN 'dead_letter' ELSE 'pending' END,
         available_at_ms=$1,last_error=$2,lease_owner=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$3
         WHERE id=$4 AND status='leased' AND fencing_token=$5`,[n+delayMs,error.slice(0,2000),n,lease.id,lease.fencingToken]);
