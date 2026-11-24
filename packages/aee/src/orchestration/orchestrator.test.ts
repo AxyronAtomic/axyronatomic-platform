@@ -48,6 +48,24 @@ function baseObjective(overrides: Partial<AeeObjectiveRecord["metadata"]> = {}) 
   };
 }
 
+test("supervision preserves pending planning tasks without durable queue records", async () => {
+  const f = fixture();
+  try {
+    const snapshot = await f.orchestrator.submitObjective(baseObjective({ constraints: ["traceable"] }));
+    const before = f.store.listTasks(snapshot.objective.id, 500);
+    assert.ok(before.length > 0);
+    assert.ok(before.every((task) => task.status === "pending"));
+    assert.equal(f.queue.listTasks().length, 0);
+
+    const summary = await f.orchestrator.supervise({ actorId: "admin-1" });
+    assert.equal(summary.staleTasks, 0);
+    const after = f.store.listTasks(snapshot.objective.id, 500);
+    assert.equal(after.length, before.length);
+    assert.ok(after.every((task) => task.status === "pending"));
+    assert.ok(after.every((task) => task.error === null));
+  } finally { f.close(); }
+});
+
 test("submits, decomposes and runs a generic objective to completion", async () => {
   const f = fixture();
   try {
