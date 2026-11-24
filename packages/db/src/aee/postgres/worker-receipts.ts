@@ -165,11 +165,17 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       try {
         await c.query("BEGIN");
         const source=await c.query(`SELECT o.team AS event_team,o.topic AS event_topic,o.payload_json,
+          o.status AS event_status,o.lease_owner AS event_lease_owner,o.lease_expires_at_ms AS event_lease_expires_at_ms,
           w.team AS worker_team,w.status AS worker_status
           FROM aee_worker_outbox o CROSS JOIN aee_workers w
           WHERE o.id=$1 AND w.id=$2 FOR SHARE OF o,w`,[input.eventId,input.workerId]);
         const sourceRow=source.rows[0] as Row|undefined;
         if(!sourceRow) throw new Error("worker_receipt_source_or_worker_not_found");
+        if(sourceRow.event_status!=="leased"
+          ||sourceRow.event_lease_owner!==input.owner
+          ||Number(sourceRow.event_lease_expires_at_ms)<=now) {
+          throw new Error("worker_receipt_outbox_not_active");
+        }
         if(sourceRow.worker_status!=="enabled"||sourceRow.worker_team!==input.team)
           throw new Error("worker_receipt_worker_not_authorized");
         const sourcePayload=typeof sourceRow.payload_json==="string"
