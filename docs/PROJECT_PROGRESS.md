@@ -312,3 +312,11 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corregido: el receipt devuelve `expiresAt` en estado `busy`; el dispatcher usa ese vencimiento para retrasar el retry al menos hasta que la lease ocupada pueda expirar.
 - Añadida regresión que exige un retry de 5 s cuando la lease ocupada expira en 5 s, en lugar del backoff base de 1 s.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Receipt contention no longer consumes outbox attempts — 2026-11-24
+
+- Detectado un problema más profundo en `receipt busy`: `outbox.claim()` incrementa `attempts` al tomar la lease, por lo que usar `retry()` para una entrega que nunca llegó al handler podía consumir el presupuesto de reintentos y terminar en `dead_letter` por mera contención entre workers.
+- Corregido con `outbox.defer()`: libera la lease y reprograma el evento, pero devuelve el incremento de `attempts` asociado a ese claim (`attempts - 1`).
+- El dispatcher usa `defer()` exclusivamente para `worker_event_receipt_busy:*`; los fallos reales de handler/validación siguen usando `retry()` y, por tanto, consumen sus intentos normalmente.
+- Regresión actualizada para comprobar que la contención usa `defer`, no `retry`, y mantiene el delay hasta la expiración del receipt ocupado.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
