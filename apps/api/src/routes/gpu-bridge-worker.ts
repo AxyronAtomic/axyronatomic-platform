@@ -121,7 +121,7 @@ gpuBridgeWorker.post("/transfers/complete", async (c) => {
     return c.json({ ok: true, receipt });
   } catch (e) {
     const msg = String(e instanceof Error ? e.message : e);
-    const status = /forbidden/.test(msg) ? 403 : /expired/.test(msg) ? 410 : /not_found/.test(msg) ? 404 : /incomplete/.test(msg) ? 400 : /integrity|persistence/.test(msg) ? 409 : 503;
+    const status = /forbidden/.test(msg) ? 403 : /expired/.test(msg) ? 410 : /not_found/.test(msg) ? 404 : /incomplete/.test(msg) ? 400 : /completion_conflict|integrity|persistence/.test(msg) ? 409 : 503;
     return c.json({ ok: false, error: status === 503 ? "transfer_unavailable" : msg }, status);
   }
 });
