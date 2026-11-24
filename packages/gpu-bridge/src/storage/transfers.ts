@@ -6,7 +6,7 @@ export interface TransferPart { partNumber: number; sha256: string; bytes: numbe
 export interface TransferSession {
   id: string; workerId: string; jobId: string; objectKey: string; uploadId: string;
   totalBytes: number; expectedSha256: string; partSizeBytes: number; parts: TransferPart[];
-  status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;
+  status: TransferStatus; createdAt: string; updatedAt: string; expiresAt: string;\n  operation?: "complete" | "cleanup"; operationOwner?: string; operationExpiresAt?: string;
 }
 export interface ResumableTransferReceipt {
   transferId: string; workerId: string; jobId: string; objectKey: string;
@@ -15,7 +15,7 @@ export interface ResumableTransferReceipt {
 export interface TransferSessionRepository {
   create(session: TransferSession): Promise<void>;
   get(id: string): Promise<TransferSession | null>;
-  update(session: TransferSession): Promise<void>;
+  update(session: TransferSession): Promise<void>;\n  claimOperation?(input: { id: string; workerId: string; jobId: string; operation: "complete" | "cleanup"; now: string; leaseMs: number; owner: string }): Promise<TransferSession | null>;
   /** Atomically upsert one part to avoid lost updates when workers upload parts concurrently. */
   recordPart?(input: { id: string; workerId: string; jobId: string; part: TransferPart; updatedAt: string }): Promise<void>;
   listExpired(before: string, workerId: string, jobId: string, limit: number): Promise<TransferSession[]>;
@@ -115,9 +115,31 @@ export class ResumableObjectTransfers {
   }
   async complete(input: { transferId: string; workerId: string; jobId: string }): Promise<ResumableTransferReceipt> {
     await this.assertAuthorized(input.workerId, input.jobId, "complete");
-    const session = await this.sessions.get(input.transferId);
+    let session = await this.sessions.get(input.transferId);
     if (!session) throw new Error("transfer_not_found");
-    this.assertOwner(session, input.workerId, input.jobId);
+    if (session.status === "completed") {
+      const existing = await this.storage.get(`${session.objectKey}.receipt.json`);
+      if (existing) {
+        try {
+          const receipt = JSON.parse(new TextDecoder().decode(existing)) as ResumableTransferReceipt;
+          if (receipt.transferId === session.id && receipt.workerId === session.workerId && receipt.jobId === session.jobId &&
+              receipt.objectKey === session.objectKey && receipt.sha256 === session.expectedSha256 && receipt.bytes === session.totalBytes) return receipt;
+        } catch {}
+      }
+      throw new Error("transfer_completed_receipt_missing");
+    }
+    if (session.status !== "uploading" || session.operation === "cleanup") throw new Error("transfer_completion_conflict");
+    const owner = randomUUID();
+    if (this.sessions.claimOperation) {
+      const claimed = await this.sessions.claimOperation({
+        id: input.transferId, workerId: input.workerId, jobId: input.jobId, operation: "complete",
+        now: this.now().toISOString(), leaseMs: 10 * 60_000, owner,
+      });
+      if (!claimed) throw new Error("transfer_completion_conflict");
+      session = claimed;
+    } else {
+      this.assertOwner(session, input.workerId, input.jobId);
+    }
     const expectedParts = Math.ceil(session.totalBytes / session.partSizeBytes);
     if (session.parts.length !== expectedParts || session.parts.some((part, i) => part.partNumber !== i + 1)) {
       throw new Error("transfer_parts_incomplete");
@@ -169,12 +191,21 @@ export class ResumableObjectTransfers {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("transfer_cleanup_limit_invalid");
     const expired = await this.sessions.listExpired(this.now().toISOString(), input.workerId, input.jobId, limit);
     let cleaned = 0;
-    for (const session of expired) {
+    for (let session of expired) {
       if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
-          session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+          session.status !== "uploading" || session.operation === "complete" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
       if (!this.storage.abortMultipart) throw new Error("transfer_abort_unsupported");
+      const owner = randomUUID();
+      if (this.sessions.claimOperation) {
+        const claimed = await this.sessions.claimOperation({
+          id: session.id, workerId: input.workerId, jobId: input.jobId, operation: "cleanup",
+          now: this.now().toISOString(), leaseMs: 10 * 60_000, owner,
+        });
+        if (!claimed) continue;
+        session = claimed;
+      }
       await this.storage.abortMultipart({ uploadId: session.uploadId, key: session.objectKey });
-      session.status = "aborted"; session.updatedAt = this.now().toISOString();
+      session.status = "aborted"; session.updatedAt = this.now().toISOString(); session.operation = undefined; session.operationOwner = undefined; session.operationExpiresAt = undefined;
       await this.sessions.update(session);
       cleaned++;
     }
