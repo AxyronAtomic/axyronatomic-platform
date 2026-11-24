@@ -224,9 +224,8 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
       assertLease(lease);
       const n=time(now), json=encode(result), c=await pool.connect();
       try { await c.query("BEGIN");
-        // Keep recovery lock order: receipt first, then outbox. Recovery releases
-        // receipt leases before reclaiming the corresponding outbox event.
-        await lock(c,lease,n);
+        // Match claim()/completeAndAcknowledge(): outbox first, then receipt.
+        // This avoids a lock-order inversion with concurrent delivery paths.
         const outbox=await c.query(
           "SELECT status,lease_owner,lease_expires_at_ms FROM aee_worker_outbox WHERE id=$1 FOR UPDATE",
           [lease.eventId],
@@ -236,6 +235,7 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
           || Number(outboxRow.lease_expires_at_ms)<=n) {
           throw new Error("stale_or_invalid_outbox_lease");
         }
+        await lock(c,lease,n);
         const r=await c.query(`UPDATE aee_worker_event_receipts SET status='completed',result_json=$1::jsonb,
           lease_owner=NULL,lease_expires_at_ms=NULL,updated_at_ms=$2 WHERE event_id=$3 AND worker_id=$4 AND fencing_token=$5`,
           [json,n,lease.eventId,lease.workerId,lease.fencingToken]);
