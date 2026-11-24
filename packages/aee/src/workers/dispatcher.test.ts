@@ -348,11 +348,14 @@ test("dispatcher retries the outbox even when receipt cleanup fails", async () =
 test("dispatcher delays retry until a busy receipt lease expires", async () => {
   const event = makeEvent({ team: "training_operations", topic: "training.monitor.completed" });
   let retryDelay = -1;
+  let deferCalls = 0;
+  let retryCalls = 0;
   const outbox = {
     publish: async () => {},
     claim: async (owner: string) => [{ event, lease: { ...lease, owner } }],
     acknowledge: async () => {},
     retry: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
+      retryCalls += 1;
       retryDelay = delayMs;
     },
     defer: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
@@ -387,6 +390,8 @@ test("dispatcher delays retry until a busy receipt lease expires", async () => {
   const summary = await dispatcher.dispatchOnce("busy-receipt-test");
   assert.equal(summary.retried, 1);
   assert.equal(retryDelay, 5_000);
+  assert.equal(deferCalls, 1);
+  assert.equal(retryCalls, 0);
 });
 
 test("dispatcher waits for an in-flight lease renewal before atomic settlement", async () => {
