@@ -327,3 +327,9 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Corregido: cuando el retry cruza `max_attempts`, `dead_letter` conserva `available_at_ms=now`; solo los retries que permanecen `pending` usan `now + delay`.
 - Añadida regresión con `delayMs > 0` para verificar que un evento terminal no conserva un horario futuro.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### Cierre de recovery/reaper terminal — 2026-11-24
+- Revisado el camino `lease_expired → reapExpired() → dead_letter`: cuando el claim ya consumió el último intento, el reaper mantiene `attempts` en el límite, limpia owner/lease/fencing y deja `available_at_ms` en el instante de recuperación, sin scheduling futuro.
+- Añadida regresión PostgreSQL para ese estado terminal exacto.
+- No se cambió la semántica de los fallos pre-handler distintos de `receipt busy`: el contrato actual trata esos claims como intentos de entrega; `receipt busy` es la excepción porque no llegó a ejecutar el handler y usa `defer()`.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
