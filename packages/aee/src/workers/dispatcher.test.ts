@@ -304,6 +304,47 @@ test("worker-bound dispatcher uses durable receipt and skips completed redeliver
 });
 
 
+test("dispatcher retries the outbox even when receipt cleanup fails", async () => {
+  const { outbox: baseOutbox } = fakeOutbox(makeEvent({ team: "training_operations", topic: "training.monitor.completed" }));
+  let retryCalls = 0;
+  let releaseCalls = 0;
+  const outbox = {
+    ...baseOutbox,
+    retry: async () => { retryCalls += 1; },
+  } as unknown as PostgresAeeOutbox;
+  const memoryStore = {
+    assertWorker: async () => {},
+    assertWorkerCapability: async () => {},
+    put: async () => ({} as never),
+    get: async () => null,
+    list: async () => [],
+  };
+  const receipts = {
+    claim: async (input: { owner: string }) => ({ status: "claimed" as const, lease: {
+      eventId: "evt-1", workerId: "worker-30", owner: input.owner,
+      expiresAt: new Date("2035-01-01T00:01:00.000Z"), fencingToken: 1,
+    } }),
+    release: async () => { releaseCalls += 1; throw new Error("receipt_release_transient"); },
+    renewLease: async (currentLease: { eventId: string; workerId: string; owner: string; expiresAt: Date; fencingToken: number }) => currentLease,
+  };
+  const delivery = {
+    completeAndAcknowledge: async () => {},
+    acknowledgeCompletedAndAcknowledge: async () => {},
+  };
+  const dispatcher = new AeeWorkerEventDispatcher(
+    outbox,
+    { now: () => new Date("2035-01-01T00:00:01.000Z") },
+    memoryStore, receipts as never, delivery as never, async () => true,
+  );
+  dispatcher.registerForWorker(
+    "worker-30", "training_operations", "training.monitor.completed",
+    "aee:training:monitor", async () => { throw new Error("handler_failed"); },
+  );
+  await assert.rejects(dispatcher.dispatchOnce("cleanup-race-test"), /receipt_release_transient/);
+  assert.equal(releaseCalls, 1);
+  assert.equal(retryCalls, 1);
+});
+
 test("dispatcher waits for an in-flight lease renewal before atomic settlement", async () => {
   const event = makeEvent({ team: "training_operations", topic: "training.monitor.completed" });
   let renewalStarted = false;
