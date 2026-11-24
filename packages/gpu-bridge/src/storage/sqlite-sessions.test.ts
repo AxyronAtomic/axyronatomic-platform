@@ -73,3 +73,33 @@ test("SQLite transfer repository fences completion and cleanup claims", async ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("SQLite repository reclaims only expired fenced operations", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "axyron-transfer-reclaim-"));
+  const dbPath = join(dir, "test.sqlite");
+  const state = createDb(dbPath);
+  try {
+    migrateSchema(state.sqlite);
+    const repo = new SqliteTransferSessionRepository(getSqlite(state.db)!);
+    await repo.create(session());
+    const claimed = await repo.claimOperation!({
+      id: "transfer-1", workerId: "worker-1", jobId: "job-1",
+      operation: "cleanup", now: "2026-01-01T00:00:00.000Z", leaseMs: 60_000, owner: "owner-1",
+    });
+    assert.equal(claimed?.operation, "cleanup");
+    const blocked = await repo.reclaimExpiredOperation!({
+      id: "transfer-1", workerId: "worker-1", jobId: "job-1",
+      now: "2026-01-01T00:00:30.000Z", expectedOperation: "cleanup",
+    });
+    assert.equal(blocked, null);
+    const reclaimed = await repo.reclaimExpiredOperation!({
+      id: "transfer-1", workerId: "worker-1", jobId: "job-1",
+      now: "2026-01-01T00:01:00.000Z", expectedOperation: "cleanup",
+    });
+    assert.equal(reclaimed?.operation, undefined);
+    assert.equal(reclaimed?.operationOwner, undefined);
+  } finally {
+    state.sqlite.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
