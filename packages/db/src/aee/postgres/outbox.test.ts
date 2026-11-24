@@ -112,6 +112,31 @@ test("PostgreSQL outbox reaper releases expired leases and dead-letters exhauste
   });
 });
 
+test("outbox rejects stale acknowledge and renew after reclaim", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withOutbox(async (outbox) => {
+    const now = new Date("2030-01-01T00:00:00Z");
+    const id = randomUUID();
+    await outbox.publish({ id, team: "security", topic: "task.completed", payload: {}, now });
+    const [oldClaim] = await outbox.claim("dispatcher-old", now, 100);
+    assert.ok(oldClaim);
+    const reclaimedAt = new Date(now.getTime() + 101);
+    assert.equal(await outbox.reapExpired(reclaimedAt), 1);
+    const [newClaim] = await outbox.claim("dispatcher-new", reclaimedAt, 1_000);
+    assert.ok(newClaim);
+    assert.ok(newClaim.lease.fencingToken > oldClaim.lease.fencingToken);
+
+    await assert.rejects(
+      outbox.acknowledge(oldClaim.lease, new Date(reclaimedAt.getTime() + 1)),
+      /stale_or_invalid_outbox_lease/,
+    );
+    await assert.rejects(
+      outbox.renewLease(oldClaim.lease, new Date(reclaimedAt.getTime() + 2), 1_000),
+      /stale_or_invalid_outbox_lease/,
+    );
+    await outbox.acknowledge(newClaim.lease, new Date(reclaimedAt.getTime() + 3));
+  });
+});
+
 test("outbox retries and dead-letters after the configured attempts",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
  const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
  const id=randomUUID(),now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"reasoning",topic:"work.requested",payload:{},now,maxAttempts:1});
