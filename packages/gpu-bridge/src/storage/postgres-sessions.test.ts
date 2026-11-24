@@ -22,6 +22,16 @@ class FakePg implements TransferSqlExecutor {
       row.operation = operation; row.operation_owner = owner; row.operation_expires_at = new Date(new Date(now).getTime()+leaseMs).toISOString(); row.updated_at = now;
       return { rows: [row as T], rowCount: 1 };
     }
+    if (sql.includes("SET operation = NULL, operation_owner = NULL, operation_expires_at = NULL")) {
+      const [id, worker, job, now, expectedOperation] = values as [string,string,string,string,string];
+      const row = this.rows.get(id);
+      if (!row || row.worker_id !== worker || row.job_id !== job || row.status !== "uploading" ||
+          row.operation !== expectedOperation || new Date(String(row.operation_expires_at)).getTime() > new Date(now).getTime()) {
+        return { rows: [], rowCount: 0 };
+      }
+      row.operation = null; row.operation_owner = null; row.operation_expires_at = null; row.updated_at = now;
+      return { rows: [row as T], rowCount: 1 };
+    }
     if (sql.includes("UPDATE gpu_transfer_sessions")) {
       const [id, parts, status, updated_at, worker_id, job_id] = values as unknown[];
       const row = this.rows.get(String(id));
