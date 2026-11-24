@@ -39,7 +39,7 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
   async create(session: TransferSession): Promise<void> {
     this.db.prepare(
       `INSERT INTO gpu_transfer_sessions (${COLUMNS}) VALUES
-       (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       session.id, session.workerId, session.jobId, session.objectKey, session.uploadId,
       session.totalBytes, session.expectedSha256, session.partSizeBytes, JSON.stringify(session.parts),
