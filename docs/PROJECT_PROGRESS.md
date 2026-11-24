@@ -245,3 +245,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Se añadió una regresión que verifica que un evento `delivered` no puede crear un receipt y que la secuencia no se toca.
 - La operación mantiene el orden lógico outbox → worker/receipt usado por las rutas de entrega; no se declara concurrencia PostgreSQL real como PASS hasta ejecutar la suite con una base aislada.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+
+### AEE recovery: expiración de receipts PostgreSQL — 2026-11-24
+
+- Detectada una inconsistencia en `reapExpired()` de receipts: antes solo movía `lease_expires_at_ms` a `now`, dejando el receipt en `processing` y obligando a que el siguiente claim lo sobrescribiera.
+- El recovery ahora elimina los receipts `processing` cuyo lease ya expiró. Esto hace explícita la liberación antes de requeuear el outbox y evita conservar estado de procesamiento huérfano.
+- La operación sigue siendo segura frente a un claim concurrente por el bloqueo de fila de PostgreSQL; el claim que gana la fila puede renovar/reclamar el receipt y el reaper no debe borrar una lease ya reemplazada.
+- Se añadió regresión para verificar que la recuperación elimina los receipts expirados.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
