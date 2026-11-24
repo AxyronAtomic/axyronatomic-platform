@@ -3,9 +3,19 @@ on:
   push:
     branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*", "mission/*"]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -40,5 +50,3 @@ jobs:
         run: |
           if [ -z "${TEST_DATABASE_URL:-}" ]; then echo "TEST_DATABASE_URL missing"; exit 1; fi
           node --test --import tsx tests/integration/*.integration.test.ts
-
-
