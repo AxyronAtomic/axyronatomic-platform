@@ -272,3 +272,12 @@ Ejecutar `npm run test -w @axyron/gpu-bridge`, `npm run test -w @axyron/db`, `np
 - Se añadió una regresión PostgreSQL que recupera deliberadamente el outbox antes de completar el receipt y exige rechazo.
 - La protección se apoya en locks de fila PostgreSQL y mantiene el mismo orden outbox → receipt que claim() y completeAndAcknowledge(); así se evita una inversión de locks entre rutas concurrentes. PostgreSQL mantiene los locks FOR UPDATE hasta el final de la transacción.
 - **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
+
+### AEE fencing frente a reclaim — 2026-11-24
+
+- Revisada la cadena outbox fencing → receipt fencing → renew → reclaim → complete → completeAndAcknowledge.
+- El outbox invalida leases antiguas al recuperar el evento: limpia owner, expiración y fencing token; una nueva reclamación recibe un token superior.
+- `acknowledge()` y `renewLease()` ya bloquean y verifican owner, expiración y fencing token, por lo que una lease antigua falla después de reclaim.
+- `completeAndAcknowledge()` también falla cerrado si el outbox fue recuperado antes de la finalización y la transacción hace rollback, preservando el estado del evento.
+- Se añadieron regresiones PostgreSQL para acknowledge/renew después de reclaim y para finalización atómica después de reclaim.
+- **Pruebas añadidas:** sí. **Pruebas ejecutadas:** no.
