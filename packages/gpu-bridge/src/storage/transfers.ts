@@ -122,9 +122,18 @@ export class ResumableObjectTransfers {
     if (existing) {
       try {
         const receipt = JSON.parse(new TextDecoder().decode(existing)) as ResumableTransferReceipt;
-        if (receipt.transferId === session.id && receipt.workerId === session.workerId && receipt.jobId === session.jobId &&
-            receipt.objectKey === session.objectKey && receipt.sha256 === session.expectedSha256 && receipt.bytes === session.totalBytes) {
-          return receipt;
+        const receiptMatchesSession =
+          receipt.transferId === session.id && receipt.workerId === session.workerId && receipt.jobId === session.jobId &&
+          receipt.objectKey === session.objectKey && receipt.sha256 === session.expectedSha256 &&
+          receipt.bytes === session.totalBytes && Number.isFinite(Date.parse(receipt.completedAt));
+        if (receiptMatchesSession) {
+          // A durable receipt is only evidence when the referenced object still
+          // matches it. Do not turn a stale/tampered receipt into a completed
+          // transfer without re-validating the committed bytes.
+          const object = await this.storage.get(session.objectKey).catch(() => null);
+          if (object && object.byteLength === receipt.bytes && sha256(object) === receipt.sha256) {
+            return receipt;
+          }
         }
       } catch {}
     }
