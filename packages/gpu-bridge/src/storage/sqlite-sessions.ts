@@ -76,7 +76,7 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
 
   async update(session: TransferSession): Promise<void> {
     const result = this.db.prepare(
-      `UPDATE gpu_transfer_sessions SET parts_json = ?, status = ?, updated_at = ?
+      `UPDATE gpu_transfer_sessions SET parts_json = ?, status = ?, operation = NULL, operation_owner = NULL, operation_expires_at = NULL, updated_at = ?
        WHERE id = ? AND worker_id = ? AND job_id = ? AND status = 'uploading'
          AND ? IN ('completed', 'aborted')
          AND (? IS NULL OR operation_owner = ?)`,
