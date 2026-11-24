@@ -57,6 +57,29 @@ test("outbox claim fails closed when its fencing sequence is exhausted or missin
  assert.equal(statements.at(-1), "ROLLBACK");
 });
 
+test("PostgreSQL outbox reaper releases expired leases and dead-letters exhausted ones", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withOutbox(async (outbox) => {
+    const now = new Date("2030-01-01T00:00:00Z");
+    const retryableId = randomUUID();
+    await outbox.publish({ id: retryableId, team: "security", topic: "task.completed", payload: {}, now });
+    const [retryable] = await outbox.claim("dispatcher-reaper", now, 100);
+    assert.ok(retryable);
+    const reclaimedAt = new Date(now.getTime() + 101);
+    assert.equal(await outbox.reapExpired(reclaimedAt), 1);
+    assert.equal(await outbox.reapExpired(reclaimedAt), 0);
+    const [reclaimed] = await outbox.claim("dispatcher-reaper-2", reclaimedAt, 100);
+    assert.ok(reclaimed);
+    assert.ok(reclaimed.lease.fencingToken > retryable.lease.fencingToken);
+
+    const exhaustedId = randomUUID();
+    await outbox.publish({ id: exhaustedId, team: "security", topic: "task.completed", payload: {}, now });
+    const [exhausted] = await outbox.claim("dispatcher-reaper", now, 100);
+    assert.ok(exhausted);
+    await outbox.retry(exhausted.lease, "final failure", new Date(now.getTime() + 1), 0);
+    assert.equal((await outbox.list("dead_letter")).some(x => x.id === exhaustedId), true);
+  });
+});
+
 test("outbox retries and dead-letters after the configured attempts",{skip:!enabled&&"isolated PostgreSQL is not configured"},async()=>{
  const pool=await createIsolatedPgPool(url);try{await migratePostgresPool(pool,loadCorePgMigrations());const outbox=createPostgresAeeOutbox(pool);
  const id=randomUUID(),now=new Date("2030-01-01T00:00:00Z");await outbox.publish({id,team:"reasoning",topic:"work.requested",payload:{},now,maxAttempts:1});
