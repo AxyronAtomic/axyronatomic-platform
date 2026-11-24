@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { workerSessions } from "@axyron/db";
@@ -81,15 +80,19 @@ gpuBridgeWorker.post("/transfers/start", async (c) => {
 
 gpuBridgeWorker.post("/transfers/part", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
-  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const bodyRes = await readJsonBodySafe(c, 8_000_000); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
   const body = (bodyRes.data ?? {}) as any;
   if (typeof body.transferId !== "string" || typeof body.jobId !== "string" ||
       !Number.isInteger(body.partNumber) || typeof body.bytesBase64 !== "string") {
     return c.json({ ok: false, error: "invalid_request" }, 400);
   }
   try {
-    const bytes = Uint8Array.from(Buffer.from(body.bytesBase64, "base64"));
-    if (!bytes.byteLength || createHash("sha256").update(bytes).digest("hex").length !== 64) {
+    const encoded = body.bytesBase64.trim();
+    if (!encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
+      return c.json({ ok: false, error: "invalid_part" }, 400);
+    }
+    const bytes = Uint8Array.from(Buffer.from(encoded, "base64"));
+    if (!bytes.byteLength || Buffer.from(bytes).toString("base64") !== encoded) {
       return c.json({ ok: false, error: "invalid_part" }, 400);
     }
     const session = await getGpuTransferService().resumePart({
@@ -140,7 +143,35 @@ gpuBridgeWorker.post("/transfers/cleanup", async (c) => {
   }
 });
 
-gpuBridgeWorker.post("/inference/poll", async (c) => {\n  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));\n  try {\n    const bridge = await import("@axyron/gpu-bridge");\n    const job = isPostgresRuntime() ? await bridge.claimInferenceJobPg(getPg(), r.worker.id) : await bridge.claimInferenceJobSqlite(getDb(), r.worker.id);\n    return c.json({ ok: true, authorizedJob: job, protocol: "axyron.inference-worker.v1" });\n  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }\n});\n\ngpuBridgeWorker.post("/inference/report", async (c) => {\n  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));\n  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);\n  const body = (bodyRes.data ?? {}) as any;\n  if (typeof body.jobId !== "string" || !body.jobId || typeof body.type !== "string") return c.json({ ok: false, error: "invalid_request" }, 400);\n  try {\n    const bridge = await import("@axyron/gpu-bridge");\n    if (body.type === "complete") {\n      const result = isPostgresRuntime() ? await bridge.completeInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, body.result) : await bridge.completeInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, body.result);\n      return c.json({ ok: true, completed: true, result });\n    }\n    if (body.type === "fail" || body.type === "cancel") {\n      const result = isPostgresRuntime() ? await bridge.failInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel") : await bridge.failInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel");\n      return c.json({ ok: true, terminal: true, result });\n    }\n    return c.json({ ok: false, error: "unsupported_report_type" }, 400);\n  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }\n});\n\ngpuBridgeWorker.post("/poll", async (c) => {
+gpuBridgeWorker.post("/inference/poll", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  try {
+    const bridge = await import("@axyron/gpu-bridge");
+    const job = isPostgresRuntime() ? await bridge.claimInferenceJobPg(getPg(), r.worker.id) : await bridge.claimInferenceJobSqlite(getDb(), r.worker.id);
+    return c.json({ ok: true, authorizedJob: job, protocol: "axyron.inference-worker.v1" });
+  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }
+});
+
+gpuBridgeWorker.post("/inference/report", async (c) => {
+  const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = (bodyRes.data ?? {}) as any;
+  if (typeof body.jobId !== "string" || !body.jobId || typeof body.type !== "string") return c.json({ ok: false, error: "invalid_request" }, 400);
+  try {
+    const bridge = await import("@axyron/gpu-bridge");
+    if (body.type === "complete") {
+      const result = isPostgresRuntime() ? await bridge.completeInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, body.result) : await bridge.completeInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, body.result);
+      return c.json({ ok: true, completed: true, result });
+    }
+    if (body.type === "fail" || body.type === "cancel") {
+      const result = isPostgresRuntime() ? await bridge.failInferenceJobPg(getPg(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel") : await bridge.failInferenceJobSqlite(getDb(), r.worker.id, body.jobId, body.claimToken, String(body.error || body.type), body.type === "cancel");
+      return c.json({ ok: true, terminal: true, result });
+    }
+    return c.json({ ok: false, error: "unsupported_report_type" }, 400);
+  } catch (e) { const msg = String(e instanceof Error ? e.message : e); return c.json({ ok: false, error: msg }, bridgeErrorStatus(msg)); }
+});
+
+gpuBridgeWorker.post("/poll", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   if (isPostgresRuntime()) {
     try {
