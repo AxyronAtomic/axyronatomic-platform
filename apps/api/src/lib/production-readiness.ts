@@ -42,7 +42,7 @@ export async function buildProductionReadinessReport(env: Record<string, string 
     pgConfigured ? "Managed PostgreSQL configuration is present." : "Production requires a PostgreSQL DATABASE_URL and no SQLite driver.",
   ));
 
-  const model = getAuthorizedModelConfig();
+  const model = getAuthorizedModelConfig(env);
   const modelError = validateAuthorizedModelConfig(model, production);
   checks.push(check(
     "authorized_model",
@@ -100,11 +100,14 @@ export async function buildProductionReadinessReport(env: Record<string, string 
     const storage = await checkObjectStorageReadiness(env);
     storageOk = storage.ok;
   } catch {}
+  const storageDriver = String(env.OBJECT_STORAGE_DRIVER ?? "").trim().toLowerCase();
+  const durableStorage = storageDriver === "s3";
+  const storageReady = storageOk && durableStorage;
   checks.push(check(
     "object_storage",
-    storageOk ? "pass" : production ? "fail" : "warn",
+    storageReady ? "pass" : production ? "fail" : "warn",
     production,
-    storageOk ? "Durable object storage readiness probe succeeded." : "Durable object storage is not reachable/configured for this runtime.",
+    storageReady ? "Durable object storage readiness probe succeeded." : "Durable object storage is not reachable/configured for this runtime.",
   ));
 
   const failures = checks.filter(c => c.status === "fail" && c.blocking);

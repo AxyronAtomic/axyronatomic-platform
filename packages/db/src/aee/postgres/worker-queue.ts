@@ -254,7 +254,7 @@ export async function enqueuePostgresAeeWorkerTaskInTransaction(
 
 /** PostgreSQL durable queue. Claims use row locks with SKIP LOCKED and monotonic fencing tokens. */
 export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue {
-  async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number) {
+  async function requireLease(client: { query: Pool["query"] }, taskId: string, assignment: AeeWorkerAssignment, nowMs: number, allowExpired = false) {
     let leaseExpiresAtMs = Number.NaN;
     let leaseWorkerId = "";
     let fencingToken = 0;
@@ -277,7 +277,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
     if (!row || row.status !== "leased" || row.worker_id !== leaseWorkerId
       || Number(row.fencing_token) !== fencingToken
       || Number(row.lease_expires_at_ms) !== leaseExpiresAtMs
-      || Number(row.lease_expires_at_ms) <= nowMs) {
+      || (!allowExpired && Number(row.lease_expires_at_ms) <= nowMs)) {
       throw new Error("stale_or_invalid_worker_lease");
     }
   }
@@ -524,7 +524,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
       if (typeof error !== "string") throw new Error("invalid_worker_error");
       const nowMs = dateMs(now, "now"); const client = await pool.connect();
       try {
-        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs);
+        await client.query("BEGIN"); await requireLease(client, taskId, assignment, nowMs, true);
         const r = await client.query(`UPDATE aee_worker_tasks SET status=CASE WHEN attempts>=max_attempts
             OR (task_json->>'deadlineAt')::timestamptz <= to_timestamp($2 / 1000.0)
             THEN 'dead_letter' ELSE 'queued' END,

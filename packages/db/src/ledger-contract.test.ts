@@ -6,7 +6,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { createDb } from "./client.ts";
 import { migrateSchema } from "./migrator.ts";
-import { gpuJobs, users } from "./schema.ts";
+import { gpuJobs, users, workerSessions } from "./schema.ts";
 import { ledgerApi } from "./runtime-select.ts";
 import { createIsolatedPgPool, loadCorePgMigrations, migratePostgresPool } from "./migrate-postgres.ts";
 
@@ -161,6 +161,11 @@ test("SQLite settlement and release reject a recovered worker claim before chang
     });
     await ctx.createJob(jobId, 3, "queued");
     await L.reserveCredits(ctx.userId, 3, jobId);
+    const claimTime = new Date();
+    ctx.db.insert(workerSessions).values({
+      id: "worker-new", provider: "onlinegpu", label: "worker-new", status: "active",
+      createdAt: claimTime, updatedAt: claimTime,
+    }).run();
     ctx.db.update(gpuJobs).set({
       workerSessionId: "worker-new",
       workerClaimToken: "claim-new",

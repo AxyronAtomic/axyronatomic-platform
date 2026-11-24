@@ -359,6 +359,7 @@ test("dispatcher delays retry until a busy receipt lease expires", async () => {
       retryDelay = delayMs;
     },
     defer: async (_lease: AeeOutboxLease, _error: string, _now: Date, delayMs: number) => {
+      deferCalls += 1;
       retryDelay = delayMs;
     },
     reapExpired: async () => 0,

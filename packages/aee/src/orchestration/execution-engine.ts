@@ -149,7 +149,14 @@ export class AeeExecutionEngine {
     if (existing?.status === "leased") {
       return { kind: "busy", workerId: existing.assignment?.workerId ?? null, error: "task_leased" };
     }
-    if (!existing || existing.status === "dead_letter") {
+    if (existing?.status === "dead_letter") {
+      return {
+        kind: "dead_letter",
+        workerId: existing.assignment?.workerId ?? null,
+        error: existing.lastError ?? "task_dead_letter",
+      };
+    }
+    if (!existing) {
       const workerTask = this.buildWorkerTask(task, objective, dependencyResults, now);
       await resolve(this.queue.enqueue(
         workerTask,

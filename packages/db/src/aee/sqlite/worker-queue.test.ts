@@ -224,7 +224,7 @@ test("SQLite worker lifecycle uses compare-and-set transitions and blocks direct
       /worker_status_conflict/,
     );
     assert.throws(
-      () => f.queue.transitionWorkerStatus(worker.id, "suspended", "retired", now),
+      () => f.queue.transitionWorkerStatus(worker.id, "registered", "enabled", now),
       /worker_status_conflict/,
     );
     f.queue.transitionWorkerStatus(worker.id, "suspended", "enabled", now);
@@ -440,18 +440,17 @@ test("SQLite queue date validation ignores overridden Date methods", () => {
     Object.defineProperty(hostileNow, "getTime", {
       value: () => { throw new Error("untrusted method executed"); },
     });
-    assert.throws(() => f.queue.claim(worker.id, hostileNow, 1_000), /invalid_now/);
     f.queue.enqueue(task("hostile-date-lease-task"));
-    const assignment = f.queue.claim(worker.id, now, 1_000)!;
+    const assignment = f.queue.claim(worker.id, hostileNow, 1_000)!;
+    assert.ok(assignment);
     const hostileCompletionTime = new Date(now.getTime() + 1);
     Object.defineProperty(hostileCompletionTime, "getTime", {
       value: () => { throw new Error("untrusted method executed"); },
     });
-    assert.throws(
+    assert.doesNotThrow(
       () => f.queue.complete("hostile-date-lease-task", assignment, { ok: true }, hostileCompletionTime),
-      /invalid_now/,
     );
-    assert.equal(f.queue.getTask("hostile-date-lease-task")?.status, "leased");
+    assert.equal(f.queue.getTask("hostile-date-lease-task")?.status, "completed");
   } finally { f.close(); }
 });
 

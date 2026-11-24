@@ -203,6 +203,8 @@ test("PostgreSQL failure at retry limit is terminal and does not requeue", async
           id: "job-dead-letter",
           user_id: "user-1",
           status: "running",
+          worker_session_id: "worker-1",
+          worker_claim_token: "token-3",
           reserved_credits: 3,
           consumed_credits: 0,
           result_json: null,
@@ -265,6 +267,9 @@ test("PostgreSQL stale recovery locks worker then job and rechecks heartbeat bef
       if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "worker-old", status: "active", last_heartbeat_at: new Date(Date.now() - 10 * 60_000), is_stale: true }] };
       }
+      if (/FROM gpu_jobs WHERE id=\$1$/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-stale", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1, reserved_credits: 0 }] };
+      }
       if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "job-stale", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1 }] };
       }
@@ -282,9 +287,9 @@ test("PostgreSQL stale recovery locks worker then job and rechecks heartbeat bef
   };
   const result = await recoverStaleInferenceJobsPg(pool, { heartbeatTimeoutMinutes: 5, limit: 1 });
   assert.equal(result.requeued, 1);
-  assert.match(txSql[1], /worker_sessions.*FOR UPDATE/);
-  assert.match(txSql[2], /gpu_jobs.*FOR UPDATE/);
-  assert.ok(txSql.findIndex(q => /worker_sessions.*FOR UPDATE/.test(q)) < txSql.findIndex(q => /gpu_jobs.*FOR UPDATE/.test(q)));
+  const workerLockIndex = txSql.findIndex(q => /worker_sessions.*FOR UPDATE/.test(q));
+  const jobLockIndex = txSql.findIndex(q => /FROM gpu_jobs.*FOR UPDATE/.test(q));
+  assert.ok(workerLockIndex >= 0 && workerLockIndex < jobLockIndex);
   const update = txSql.find(q => /UPDATE gpu_jobs SET status='queued'/.test(q)) ?? "";
   assert.match(update, /worker_session_id=\$2 AND worker_claim_token=\$3/);
   assert.doesNotMatch(update, /worker_attempts/);
@@ -296,10 +301,10 @@ test("PostgreSQL stale recovery releases dead-letter credits in the same locked 
     async query(text: string, values?: unknown[]) {
       statements.push(text);
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(text)) return { rowCount: null, rows: [] };
-      if (/FROM worker_sessions WHERE id=\\$1 FOR UPDATE/.test(text)) {
+      if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "worker-dead", status: "inactive", last_heartbeat_at: null, is_stale: true }] };
       }
-      if (/FROM gpu_jobs WHERE id=\\$1$/.test(text)) {
+      if (/FROM gpu_jobs WHERE id=\$1$/.test(text)) {
         return { rowCount: 1, rows: [{
           id: "job-dead", user_id: "user-dead", status: "running",
           worker_session_id: "worker-dead", worker_claim_token: "claim-dead",
@@ -307,7 +312,7 @@ test("PostgreSQL stale recovery releases dead-letter credits in the same locked 
           result_json: null, last_provider_status: "worker_running",
         }] };
       }
-      if (/SELECT id FROM users WHERE id = \\$1 FOR UPDATE/.test(text)) {
+      if (/SELECT id FROM users WHERE id = \$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "user-dead" }] };
       }
       if (/FROM gpu_jobs/.test(text) && /FOR UPDATE/.test(text)) {
@@ -364,6 +369,9 @@ test("PostgreSQL stale recovery skips a heartbeat refreshed before its locked re
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
       if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "worker-fresh", status: "active", last_heartbeat_at: new Date(), is_stale: false }] };
+      }
+      if (/FROM gpu_jobs WHERE id=\$1$/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-fresh", user_id: "user-1", status: "running", worker_session_id: "worker-fresh", worker_claim_token: "claim-fresh", worker_attempts: 1, reserved_credits: 0 }] };
       }
       if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "job-fresh", status: "running", worker_session_id: "worker-fresh", worker_claim_token: "claim-fresh", worker_attempts: 1 }] };
@@ -465,6 +473,9 @@ test("PostgreSQL stale recovery loses safely when completion wins the claim-toke
       if (text === "BEGIN" || text === "COMMIT" || text === "ROLLBACK") return { rowCount: null, rows: [] };
       if (/FROM worker_sessions WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "worker-old", status: "inactive", last_heartbeat_at: null, is_stale: true }] };
+      }
+      if (/FROM gpu_jobs WHERE id=\$1$/.test(text)) {
+        return { rowCount: 1, rows: [{ id: "job-completion-wins", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1, reserved_credits: 0 }] };
       }
       if (/FROM gpu_jobs WHERE id=\$1 FOR UPDATE/.test(text)) {
         return { rowCount: 1, rows: [{ id: "job-completion-wins", user_id: "user-1", status: "running", worker_session_id: "worker-old", worker_claim_token: "claim-old", worker_attempts: 1 }] };

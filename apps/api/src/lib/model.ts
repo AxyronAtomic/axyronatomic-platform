@@ -15,22 +15,24 @@ export type AuthorizedModelConfig = {
   maxTokens: number;
 };
 
-function envInt(name: string, fallback: number): number {
-  const raw = process.env[name];
+function envInt(name: string, fallback: number, env: Record<string, string | undefined>): number {
+  const raw = env[name];
   if (!raw?.trim()) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) && value > 0 ? Math.trunc(value) : fallback;
 }
 
-export function getAuthorizedModelConfig(): AuthorizedModelConfig {
+export function getAuthorizedModelConfig(
+  env: Record<string, string | undefined> = process.env,
+): AuthorizedModelConfig {
   return {
-    ref: process.env.AXYRON_AUTHORIZED_MODEL_REF || CANONICAL_MODEL_REF,
-    revision: process.env.AXYRON_MODEL_REVISION || CANONICAL_MODEL_REVISION,
-    format: process.env.AXYRON_MODEL_FORMAT || CANONICAL_MODEL_FORMAT,
-    runtime: process.env.AXYRON_MODEL_RUNTIME || CANONICAL_MODEL_RUNTIME,
-    sha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || undefined,
-    contextLength: envInt("AXYRON_MODEL_CONTEXT_LENGTH", 131072),
-    maxTokens: envInt("MAX_TOKENS_HARD", 2048),
+    ref: env.AXYRON_AUTHORIZED_MODEL_REF || CANONICAL_MODEL_REF,
+    revision: env.AXYRON_MODEL_REVISION || CANONICAL_MODEL_REVISION,
+    format: env.AXYRON_MODEL_FORMAT || CANONICAL_MODEL_FORMAT,
+    runtime: env.AXYRON_MODEL_RUNTIME || CANONICAL_MODEL_RUNTIME,
+    sha256: env.AXYRON_AUTHORIZED_MODEL_SHA256 || undefined,
+    contextLength: envInt("AXYRON_MODEL_CONTEXT_LENGTH", 131072, env),
+    maxTokens: envInt("MAX_TOKENS_HARD", 2048, env),
   };
 }
 

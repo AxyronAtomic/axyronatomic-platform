@@ -71,7 +71,10 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
            AND (operation IS NULL OR operation_expires_at <= ?) AND expires_at > ?`,
       ).run(input.operation, input.owner, expires, input.now, input.id, input.workerId, input.jobId, input.now, input.now);
       if (changed.changes === 0) return null;
-      return this.get(input.id);
+      const updated = this.db.prepare(
+        `SELECT ${COLUMNS} FROM gpu_transfer_sessions WHERE id = ? LIMIT 1`,
+      ).get(input.id) as TransferRow | undefined;
+      return updated ? decode(updated) : null;
     });
     return transaction();
   }
@@ -85,7 +88,10 @@ export class SqliteTransferSessionRepository implements TransferSessionRepositor
            AND operation = ? AND operation_expires_at <= ?`,
       ).run(input.now, input.id, input.workerId, input.jobId, input.expectedOperation, input.now);
       if (changed.changes === 0) return null;
-      return this.get(input.id);
+      const updated = this.db.prepare(
+        `SELECT ${COLUMNS} FROM gpu_transfer_sessions WHERE id = ? LIMIT 1`,
+      ).get(input.id) as TransferRow | undefined;
+      return updated ? decode(updated) : null;
     });
     return transaction();
   }

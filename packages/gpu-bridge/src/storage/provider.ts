@@ -13,13 +13,14 @@ export function createObjectStorageProvider(
   env: ObjectStorageEnvironment = process.env,
 ): ObjectStorageProvider {
   const configuredDriver = env.OBJECT_STORAGE_DRIVER?.trim();
-  if (!configuredDriver && env.NODE_ENV === "production") {
+  const production = env.NODE_ENV === "production" || env.APP_ENV === "production";
+  if (!configuredDriver && production) {
     throw new Error("object_storage_driver_required_in_production");
   }
   const driver = String(configuredDriver || "memory").toLowerCase();
 
   if (driver === "memory") {
-    if (env.NODE_ENV === "production") throw new Error("object_storage_memory_forbidden_in_production");
+    if (production) throw new Error("object_storage_memory_forbidden_in_production");
     return new MockCloudObjectStorage();
   }
   if (driver !== "s3") throw new Error("object_storage_driver_unsupported");

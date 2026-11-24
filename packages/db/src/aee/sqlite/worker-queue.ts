@@ -190,7 +190,7 @@ function mapTask(row: Row): DurableWorkerTaskRecord {
 export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAeeWorkerQueue {
   if (!sqlite.open) throw new Error("sqlite_database_closed");
   const transaction = <T>(work: () => T): T => sqlite.transaction(work).immediate();
-  const requireLease = (taskId: string, assignment: AeeWorkerAssignment, now: Date): number => {
+  const requireLease = (taskId: string, assignment: AeeWorkerAssignment, now: Date, allowExpired = false): number => {
     const nowMs = validDate(now, "now");
     let expiresAtMs: number;
     try {
@@ -211,7 +211,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
       || Number(row.fencing_token) !== assignment.fencingToken
       || Number(row.lease_expires_at_ms) !== expiresAtMs
-      || Number(row.lease_expires_at_ms) <= nowMs) {
+      || (!allowExpired && Number(row.lease_expires_at_ms) <= nowMs)) {
       throw new Error("stale_or_invalid_worker_lease");
     }
     return nowMs;
@@ -440,7 +440,10 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
     fail(taskId, assignment, error, now = new Date()) {
       if (typeof error !== "string") throw new Error("invalid_worker_error");
       transaction(() => {
-        const nowMs = requireLease(taskId, assignment, now);
+        // A worker that outlived its lease may still report a failure as long as
+        // it presents the current fencing token; the lease reaper remains the
+        // fallback if the worker never reports back.
+        const nowMs = requireLease(taskId, assignment, now, true);
         const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET
           status=CASE WHEN attempts >= max_attempts
             OR json_extract(task_json,'$.deadlineAt') <= ? THEN 'dead_letter' ELSE 'queued' END,

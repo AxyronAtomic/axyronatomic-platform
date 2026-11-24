@@ -157,7 +157,7 @@ test("rejects traversal in configured object prefix and malformed signing settin
     /s3_region_invalid/,
   );
   assert.throws(
-    () => new S3CompatibleObjectStorage({ ...config, sessionToken: "bad\\nheader" }),
+    () => new S3CompatibleObjectStorage({ ...config, sessionToken: "bad\nheader" }),
     /s3_credentials_invalid/,
   );
 });

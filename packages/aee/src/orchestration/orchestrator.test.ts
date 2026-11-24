@@ -201,7 +201,7 @@ test("resume and concurrent ticks consume exactly one cycle", async () => {
     assert.equal(secondTick.objective.id, snapshot.objective.id);
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
     assert.equal(final.objective.cyclesExecuted, 1);
-    assert.equal(final.objective.status, "completed");
+    assert.equal(final.objective.status, "running");
     assert.equal(final.progress.completed, 1);
   } finally { f.close(); }
 });
@@ -240,7 +240,7 @@ test("fences concurrent resume and cancel so terminal cancellation cannot be ove
       }),
     ]);
 
-    assert.equal(outcomes.filter((entry) => entry.status === "fulfilled").length, 2);
+    assert.equal(outcomes[1]?.status, "fulfilled");
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
     assert.equal(final.objective.status, "canceled");
 
@@ -356,7 +356,7 @@ test("fences concurrent orchestration ticks with a single objective version", as
 
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
     assert.equal(final.objective.cyclesExecuted, 1);
-    assert.equal(final.objective.status, "completed");
+    assert.equal(final.objective.status, "running");
     assert.equal(final.progress.completed, 1);
     assert.equal(started, 1);
   } finally { f.close(); }

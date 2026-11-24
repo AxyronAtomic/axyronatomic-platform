@@ -100,12 +100,15 @@ export function evaluateAeeWorkerAssignment(input: {
       return { allowed: false, reason: "missing_capability" };
     }
   }
-  if (!(now instanceof Date) || !Number.isFinite(now.getTime())
-    || !(task.deadlineAt instanceof Date) || !Number.isFinite(task.deadlineAt.getTime())
-    || task.deadlineAt.getTime() <= now.getTime()
-    || !(leaseExpiresAt instanceof Date) || !Number.isFinite(leaseExpiresAt.getTime())
-    || leaseExpiresAt.getTime() <= now.getTime()
-    || leaseExpiresAt.getTime() > task.deadlineAt.getTime()) {
+  const timeOf = (value: unknown): number => {
+    if (!(value instanceof Date)) return Number.NaN;
+    try { return Date.prototype.getTime.call(value); } catch { return Number.NaN; }
+  };
+  const nowMs = timeOf(now);
+  const deadlineMs = timeOf(task.deadlineAt);
+  const leaseMs = timeOf(leaseExpiresAt);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(deadlineMs) || !Number.isFinite(leaseMs)
+    || deadlineMs <= nowMs || leaseMs <= nowMs || leaseMs > deadlineMs) {
     return { allowed: false, reason: "invalid_lease" };
   }
   return { allowed: true, reason: "capabilities_satisfied", workerId: worker.id };

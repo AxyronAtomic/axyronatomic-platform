@@ -84,10 +84,17 @@ function safeJson(value: unknown, errorCode: string): string {
  * transaction. Callers may include durable governance consumption in that
  * same transaction before invoking this function.
  */
-export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
-  client: Queryable,
-  input: PostgresAeeWorkerCompletionInput,
-): Promise<void> {
+interface PreparedWorkerCompletion {
+  nowMs: number;
+  taskId: string;
+  assignment: AeeWorkerAssignment;
+  event: AeeWorkerCompletionEvent;
+  maxAttempts: number;
+  resultJson: string;
+  payloadJson: string;
+}
+
+function prepareWorkerCompletionInput(input: PostgresAeeWorkerCompletionInput): PreparedWorkerCompletion {
   const now = input.now ?? new Date();
   const nowMs = now.getTime();
   const { taskId, assignment, event } = input;
@@ -110,9 +117,18 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
   if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 1000) {
     throw new Error("invalid_outbox_max_attempts");
   }
-  const resultJson = safeJson(input.result, "invalid_worker_completion_payload");
-  const payloadJson = safeJson(event.payload, "invalid_worker_completion_payload");
+  return {
+    nowMs, taskId, assignment, event, maxAttempts,
+    resultJson: safeJson(input.result, "invalid_worker_completion_payload"),
+    payloadJson: safeJson(event.payload, "invalid_worker_completion_payload"),
+  };
+}
 
+async function completePreparedWorkerTaskAndPublish(
+  client: Queryable,
+  prepared: PreparedWorkerCompletion,
+): Promise<void> {
+  const { nowMs, taskId, assignment, event, maxAttempts, resultJson, payloadJson } = prepared;
   const locked = await client.query(
     "SELECT status,worker_id,lease_expires_at_ms,fencing_token FROM aee_worker_tasks WHERE id=$1 FOR UPDATE",
     [taskId],
@@ -121,8 +137,7 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
   if (!row || row.status !== "leased" || row.worker_id !== assignment.workerId
     || Number(row.fencing_token) !== assignment.fencingToken
     || Number(row.lease_expires_at_ms) !== assignment.leaseExpiresAt.getTime()
-    || Number(row.lease_expires_at_ms) <= nowMs
-    || leaseExpiresAtMs <= nowMs) {
+    || Number(row.lease_expires_at_ms) <= nowMs) {
     throw new Error("stale_or_invalid_worker_lease");
   }
 
@@ -143,6 +158,18 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
 }
 
 /**
+ * Performs the task CAS and outbox insert on a caller-owned PostgreSQL
+ * transaction. Callers may include durable governance consumption in that
+ * same transaction before invoking this function.
+ */
+export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
+  client: Queryable,
+  input: PostgresAeeWorkerCompletionInput,
+): Promise<void> {
+  await completePreparedWorkerTaskAndPublish(client, prepareWorkerCompletionInput(input));
+}
+
+/**
  * Commits a worker task completion and its outbox event on the same PostgreSQL
  * connection and transaction. Delivery is intentionally left to the outbox
  * dispatcher, after this transaction commits.
@@ -150,10 +177,13 @@ export async function completePostgresAeeWorkerTaskAndPublishInTransaction(
 export function createPostgresAeeWorkerEventCoordinator(pool: Pool) {
   return {
     async completeAndPublish(input: PostgresAeeWorkerCompletionInput): Promise<void> {
+      // Validate and serialize before acquiring a connection so malformed
+      // inputs never open a transaction.
+      const prepared = prepareWorkerCompletionInput(input);
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await completePostgresAeeWorkerTaskAndPublishInTransaction(client, input);
+        await completePreparedWorkerTaskAndPublish(client, prepared);
         await client.query("COMMIT");
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});

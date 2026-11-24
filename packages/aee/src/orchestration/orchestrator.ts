@@ -576,7 +576,8 @@ export class AeeOrchestrator {
     let reconciled = 0;
     let tasks = await resolve(this.store.listTasks(objectiveId, 500));
     for (const task of tasks) {
-      if (task.status !== "queued" && task.status !== "running") continue;
+      const active = task.status === "queued" || task.status === "running";
+      if (!active && task.status !== "pending") continue;
       const queueTask = await resolve(this.queue.getTask(task.id)) as AeeQueueTaskView | null;
       if (!queueTask) {
         const updated = await resolve(this.store.updateTask(task.id, task.version, {
@@ -600,6 +601,33 @@ export class AeeOrchestrator {
         : new Date(queueTask.task.deadlineAt);
       const queueDeadlineExpired = Number.isFinite(queueDeadline.getTime())
         && queueDeadline.getTime() <= now.getTime();
+
+      // A pending orchestration task with a durable queue record is a recovery
+      // case: the queue may have completed or dead-lettered while the process
+      // died before acknowledging. Pending tasks without a queue record remain
+      // untouched so normal planning is never mistaken for stale state.
+      if (!active) {
+        if (queueTask.status === "completed") {
+          const applied = await this.applyCompletedQueueTask(task, queueTask, actor, now);
+          if (applied) recovered += 1;
+          progressed = progressed || applied;
+        } else if (queueTask.status === "dead_letter") {
+          const applied = await this.recoverDeadLetter(task, actor, now);
+          if (applied) deadLettered += 1;
+          progressed = progressed || applied;
+        } else if (queueDeadlineExpired) {
+          const updated = await this.markTaskFailed(task, "task_deadline_expired", actor, now);
+          if (updated) {
+            deadLettered += 1;
+            progressed = true;
+            await this.journal(objectiveId, task.id, "task.deadline_expired", "error", actor, {
+              queueStatus: queueTask.status,
+              deadlineAt: queueDeadline.toISOString(),
+            }, now);
+          }
+        }
+        continue;
+      }
 
       if (queueTask.status === "completed") {
         const applied = await this.applyCompletedQueueTask(task, queueTask, actor, now);
