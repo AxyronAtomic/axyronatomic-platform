@@ -6,6 +6,38 @@ import { createIsolatedPgPool,loadCorePgMigrations,migratePostgresPool } from ".
 const url=process.env.TEST_DATABASE_URL||process.env.AXYRON_TEST_DATABASE_URL||"";
 const enabled=!!url&&/^postgres(ql)?:\/\//i.test(url);
 if(process.env.CI==="true"&&!enabled)throw new Error("CI_requires_TEST_DATABASE_URL_isolated_postgres");
+test("outbox lease renewal rejects a Date-range overflow before database access", async () => {
+  let connected = false;
+  const outbox = createPostgresAeeOutbox({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const lease = {
+    id: "event-1", owner: "consumer-1",
+    expiresAt: new Date(8_640_000_000_000_000 - 1_000), fencingToken: 1,
+  };
+  await assert.rejects(
+    outbox.renewLease(lease, new Date(8_640_000_000_000_000 - 500), 1_000),
+    /invalid_outbox_lease_renewal/,
+  );
+  assert.equal(connected, false);
+});
+
+test("outbox retry rejects a Date-range overflow before database access", async () => {
+  let connected = false;
+  const outbox = createPostgresAeeOutbox({
+    async connect() { connected = true; throw new Error("database_must_not_be_reached"); },
+  } as never);
+  const lease = {
+    id: "event-1", owner: "consumer-1",
+    expiresAt: new Date(8_640_000_000_000_000 - 1_000), fencingToken: 1,
+  };
+  await assert.rejects(
+    outbox.retry(lease, "temporary", new Date(8_640_000_000_000_000 - 500), 1_000),
+    /invalid_retry_input/,
+  );
+  assert.equal(connected, false);
+});
+
 test("outbox migration is loaded exactly once",()=>{const ids=loadCorePgMigrations().map(x=>x.id);assert.equal(ids.filter(x=>x==="0015_aee_worker_outbox").length,1);});
 test("PostgreSQL outbox rejects malformed runtime inputs before database access",async()=>{
  const outbox=createPostgresAeeOutbox({} as any);const now=new Date("2030-01-01T00:00:00Z");
