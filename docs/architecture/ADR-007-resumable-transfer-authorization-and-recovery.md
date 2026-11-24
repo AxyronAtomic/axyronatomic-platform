@@ -6,7 +6,7 @@
 
 ## Context
 
-Static review of `ResumableObjectTransfers`, `PostgresTransferSessionRepository`, and the S3-compatible provider found that the transfer orchestration spans two independent systems: the session database and an object-storage provider. The current orchestration performs remote effects before persisting the corresponding terminal session state.
+Static review of `ResumableObjectTransfers`, `PostgresTransferSessionRepository`, and the S3-compatible provider found that the transfer orchestration spans two independent systems: the session database and an object-storage provider. The current orchestration performs remote effects before persisting the corresponding terminal session state. Recovery therefore treats the object provider as an independent durable participant and reconciles committed bytes/receipts before cleanup.
 
 ## Finding 1 — Authorization is checked before, not fenced with, remote transfer effects
 
