@@ -31,6 +31,7 @@ class GenerateResponse(BaseModel):
     text: str
     model_ref: str
     revision: str
+    model_sha256: str | None = None
 
 def _validate_identity() -> None:
     if MODEL_REF != "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE":
