@@ -109,7 +109,7 @@ test("PostgreSQL outbox reaper releases expired leases and dead-letters exhauste
     assert.ok(reclaimed.lease.fencingToken > retryable.lease.fencingToken);
 
     const exhaustedId = randomUUID();
-    await outbox.publish({ id: exhaustedId, team: "security", topic: "task.completed", payload: {}, now });
+    await outbox.publish({ id: exhaustedId, team: "security", topic: "task.completed", payload: {}, now, maxAttempts: 1 });
     const [exhausted] = await outbox.claim("dispatcher-reaper", now, 100);
     assert.ok(exhausted);
     await outbox.retry(exhausted.lease, "final failure", new Date(now.getTime() + 1), 1_000);

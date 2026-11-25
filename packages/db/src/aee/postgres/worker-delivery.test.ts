@@ -137,7 +137,7 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       if (firstReceipt.status !== "claimed") throw new Error("expected_first_expiring_receipt");
       const reclaimedReceipt = await receipts.claim({
         eventId: expiryEventId, workerId, team: "security", topic: "scan.completed",
-        payload, owner: "delivery-expiry-reclaimed", now: new Date(now.getTime() + 31), leaseMs: 5_000,
+        payload, owner: "delivery-expiry", now: new Date(now.getTime() + 31), leaseMs: 5_000,
       });
       assert.equal(reclaimedReceipt.status, "claimed");
       if (reclaimedReceipt.status !== "claimed") throw new Error("expected_reclaimed_receipt");
@@ -184,7 +184,7 @@ test("worker delivery commits receipt completion and outbox acknowledgement atom
       });
       assert.deepEqual(stillProcessing, {
         status: "busy",
-        expiresAt: new Date(now.getTime() + 5_000),
+        expiresAt: new Date(now.getTime() + 5_010),
       });
       await outbox.retry(rollbackClaim.lease, "test_cleanup", new Date(now.getTime() + 13), 0);
       await receipts.release(rollbackReceipt.lease, new Date(now.getTime() + 13));

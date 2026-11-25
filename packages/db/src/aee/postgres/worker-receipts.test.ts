@@ -138,7 +138,7 @@ test("worker receipt completion rejects an outbox lease reclaimed before complet
     assert.ok(outboxClaim);
     const receiptClaim = await receipts.claim({
       eventId, workerId: worker.id, team: "security", topic: "task.completed",
-      payload, owner: "consumer-old", now, leaseMs: 5_000,
+      payload, owner: "dispatcher-reaper", now, leaseMs: 5_000,
     });
     assert.equal(receiptClaim.status, "claimed");
     if (receiptClaim.status !== "claimed") throw new Error("expected_receipt_claim");
@@ -151,7 +151,7 @@ test("worker receipt completion rejects an outbox lease reclaimed before complet
       /stale_or_invalid_outbox_lease/,
     );
     assert.equal((await outbox.list("pending")).some(event => event.id === eventId), true);
-    assert.equal((await receipts.reapExpired(new Date(now.getTime() + 1_003))), 1);
+    assert.equal((await receipts.reapExpired(new Date(now.getTime() + 5_001))), 1);
   } finally {
     await pool.end();
   }
@@ -260,6 +260,8 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
       const eventId = randomUUID();
       const payload = { taskId: "task-1", value: 42 };
       await outbox.publish({ id: eventId, team: "security", topic: "task.completed", payload, now });
+      const [outboxClaim] = await outbox.claim("consumer-a", now, 30_000);
+      assert.ok(outboxClaim);
 
       await assert.rejects(receipts.claim({ eventId, workerId: worker.id, team: "security",
         topic: "forged.topic", payload, owner: "consumer-x", now }), /event_mismatch/);
@@ -275,7 +277,7 @@ test("worker receipts fence claims, reject conflicts and suppress completed rede
 
       assert.equal(await receipts.reapExpired(new Date(now.getTime() + 1_001)), 1);
       const reclaimed = await receipts.claim({ eventId, workerId: worker.id, team: "security",
-        topic: "task.completed", payload, owner: "consumer-b", now: new Date(now.getTime() + 1_001), leaseMs: 1_000 });
+        topic: "task.completed", payload, owner: "consumer-a", now: new Date(now.getTime() + 1_001), leaseMs: 1_000 });
       assert.equal(reclaimed.status, "claimed");
       if (reclaimed.status !== "claimed") throw new Error("expected_reclaimed_receipt");
       assert.ok(reclaimed.lease.fencingToken > first.lease.fencingToken);
@@ -307,7 +309,7 @@ test("completeAndAcknowledge rejects an outbox lease reclaimed before finalizati
     assert.ok(outboxClaim);
     const receiptClaim = await receipts.claim({
       eventId, workerId: worker.id, team: "security", topic: "task.completed",
-      payload, owner: "consumer-finalize-old", now, leaseMs: 5_000,
+      payload, owner: "dispatcher-finalize-old", now, leaseMs: 5_000,
     });
     assert.equal(receiptClaim.status, "claimed");
     if (receiptClaim.status !== "claimed") throw new Error("expected_receipt_claim");
@@ -354,7 +356,7 @@ test("worker receipt completion and outbox acknowledgement commit atomically", {
     assert.ok(outboxClaim);
     const receiptClaim = await receipts.claim({
       eventId, workerId: worker.id, team: "security", topic: "task.completed",
-      payload, owner: "consumer-atomic", now, leaseMs: 5_000,
+      payload, owner: "dispatcher-atomic", now, leaseMs: 5_000,
     });
     assert.equal(receiptClaim.status, "claimed");
     if (receiptClaim.status !== "claimed") throw new Error("expected_atomic_receipt_claim");
@@ -394,6 +396,7 @@ test("worker receipt renews only the current live fenced lease", { skip: !enable
   const outbox=createPostgresAeeOutbox(pool); const receipts=createPostgresAeeWorkerReceipts(pool);
   await queue.registerWorker(worker,"registered",now); await queue.transitionWorkerStatus(worker.id,"registered","enabled",now);
   const eventId=randomUUID(); const payload={taskId:"renew-receipt"}; await outbox.publish({id:eventId,team:"security",topic:"task.completed",payload,now});
+  const [outboxClaim]=await outbox.claim("renew-worker",now,5_000); assert.ok(outboxClaim);
   const claim=await receipts.claim({eventId,workerId:worker.id,team:"security",topic:"task.completed",payload,owner:"renew-worker",now,leaseMs:1000});
   assert.equal(claim.status,"claimed"); if(claim.status!=="claimed") throw new Error("expected_receipt_claim");
   const renewed=await receipts.renewLease(claim.lease,new Date(now.getTime()+100),2000);

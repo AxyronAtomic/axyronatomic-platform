@@ -1,6 +1,6 @@
 # Estado y progreso — AXYRON ATOMIC Platform
 
-**Corte documental:** 2026-11-23  
+**Corte documental:** 2026-11-25  
 **Repositorio:** `AxyronAtomic/axyronatomic-platform`  
 **Alcance:** plataforma únicamente. El modelo nativo y sus activos específicos pertenecen al repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
@@ -10,9 +10,9 @@
 
 - **Producción:** no certificada.
 - **CI remoto del HEAD:** no verificado en esta revisión.
-- **Pruebas de la última corrección documental/técnica:** no se declara una ejecución completa de suite en esta sesión.
+- **Validación local de esta sesión (2026-11-25):** `npm run typecheck`, `npm run test`, `npm run build` y `node scripts/check-edge-imports.mjs apps/api/src/worker.ts` en PASS; integración PostgreSQL aislada en PASS (`TOTAL tests=277 pass=277 fail=0`) con `scripts/run-postgres-integration-tests.mjs` contra PostgreSQL local efímero/aislado.
 - **Ramas:** `main` y `master` deben permanecer idénticas; verificar en cada consolidación.
-- **Prioridad activa:** matriz end-to-end de inferencia durable y ledger en SQLite/PostgreSQL, con concurrencia, cancelación, recovery, reintentos y dead-letter.
+- **Prioridad activa:** cerrar gates externos/autorizados (PostgreSQL staging/prod, object storage real, QvaPay real, observabilidad/restore/rollback, seguridad adversarial, aceptación legal/IP).
 
 ## Avance por dominio
 
@@ -67,7 +67,31 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 - No reescribir el historial Git, no hacer force-push y no eliminar evidencia de pruebas que siga siendo relevante.
 
 
-## Actualización técnica — matriz de fencing de workers (2026-11-23)
+## Actualización técnica — validación local e integración PostgreSQL aislada (2026-11-25)
+
+### Correcciones aplicadas
+
+- **AEE/Orchestrator:** corregida recuperación de dead-letter para reflejar `attempts` del queue durable y alineadas expectativas de tests de fencing/recovery con el contrato vigente.
+- **DB PostgreSQL outbox:** `retry` castea parámetros `available_at_ms` a `bigint` en `CASE`, evitando error `42804` en PostgreSQL real.
+- **DB PostgreSQL worker-queue:** `complete` rechaza resultados no-objeto antes de mutar estado (`invalid_worker_result`), manteniendo paridad con SQLite.
+- **DB PostgreSQL worker-receipts:** `claim` responde `completed`/`busy` para reentregas idempotentes antes de exigir un lease activo de outbox; nuevos claims siguen requiriendo outbox lease activo del mismo owner.
+- **Tests PG:** actualizados para contrato de binding outbox-receipt, y correcciones de aserciones inconsistentes (deadline/expiry) detectadas por ejecución real.
+
+### Evidencia ejecutada
+
+- `npm run typecheck` — PASS
+- `npm run test` — PASS (workspaces)
+- `npm run build` — PASS
+- `node scripts/check-edge-imports.mjs apps/api/src/worker.ts` — PASS
+- `POSTGRES_TEST_ADMIN_URL=postgresql://axyron:axyron_dev@127.0.0.1:54329/postgres node scripts/run-postgres-integration-tests.mjs --only=all` — PASS, `TOTAL tests=277 pass=277 fail=0`
+
+### Estado que sigue pendiente
+
+- CI remoto del HEAD vigente: no verificado (billing GitHub Actions bloqueante externo).
+- PostgreSQL/object storage/QvaPay/inferencia real en entornos autorizados: pendiente.
+- Seguridad adversarial, observabilidad/alertas, backup/restore drill, rollback y staging: pendientes de evidencia autorizada.
+- Producción: **NO CERTIFICADA**.
+
 
 ### Corrección de SQL detectada
 

@@ -566,7 +566,7 @@ test("PostgreSQL queue dead-letters queued tasks whose deadline has elapsed", { 
   });
 });
 
-test("failed tasks past their deadline are rejected as stale and reaped as dead letters", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+test("failed tasks past their deadline are dead-lettered immediately", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
     const task = makeTask(id);
@@ -574,14 +574,12 @@ test("failed tasks past their deadline are rejected as stale and reaped as dead 
     const assignment = await queue.claim(worker.id, now, 120_000);
     assert.ok(assignment);
     const afterDeadline = new Date(task.deadlineAt.getTime() + 1);
-    await assert.rejects(
-      queue.fail(id, assignment, "handler_timeout", afterDeadline),
-      /stale_or_invalid_worker_lease/,
-    );
-    assert.ok((await queue.reapExpired(afterDeadline)) >= 2);
+    await queue.fail(id, assignment, "handler_timeout", afterDeadline);
     const record = await queue.getTask(id);
     assert.equal(record?.status, "dead_letter");
-    assert.equal(record?.lastError, "task_deadline_expired");
+    assert.equal(record?.lastError, "handler_timeout");
+    assert.equal(record?.assignment, null);
+    assert.equal(await queue.reapExpired(afterDeadline), 0);
   });
 });
 

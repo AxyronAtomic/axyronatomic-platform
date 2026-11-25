@@ -374,7 +374,7 @@ test("fences concurrent orchestration ticks with a single objective version", as
 
     const final = await f.orchestrator.getSnapshot(snapshot.objective.id);
     assert.equal(final.objective.cyclesExecuted, 1);
-    assert.equal(final.objective.status, "running");
+    assert.equal(final.objective.status, "completed");
     assert.equal(final.progress.completed, 1);
     assert.equal(started, 1);
   } finally { f.close(); }

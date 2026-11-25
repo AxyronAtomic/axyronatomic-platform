@@ -617,7 +617,7 @@ export class AeeOrchestrator {
           if (applied) recovered += 1;
           progressed = progressed || applied;
         } else if (queueTask.status === "dead_letter") {
-          const applied = await this.recoverDeadLetter(task, actor, now);
+          const applied = await this.recoverDeadLetter(task, queueTask, actor, now);
           if (applied) deadLettered += 1;
           progressed = progressed || applied;
         } else if (queueDeadlineExpired) {
@@ -649,7 +649,7 @@ export class AeeOrchestrator {
           }, now);
         }
       } else if (queueTask.status === "dead_letter") {
-        const applied = await this.recoverDeadLetter(task, actor, now);
+        const applied = await this.recoverDeadLetter(task, queueTask, actor, now);
         if (applied) deadLettered += 1;
         progressed = progressed || applied;
       } else if (queueTask.status === "queued" && task.status === "running") {
@@ -1086,11 +1086,28 @@ export class AeeOrchestrator {
     return updated;
   }
 
-  private async recoverDeadLetter(task: AeePlanTaskRecord, actor: string, now: Date): Promise<boolean> {
+  private async recoverDeadLetter(
+    task: AeePlanTaskRecord,
+    queueTask: AeeQueueTaskView,
+    actor: string,
+    now: Date,
+  ): Promise<boolean> {
     // Dead-letter is a terminal queue decision. Automatic supervision must not
     // reset the durable attempt counter and silently turn it into unlimited
     // retries. Administrative requeue remains an explicit queue operation.
-    return this.markTaskFailed(task, task.error ?? "task_dead_letter", actor, now);
+    // Mirror the attempt consumed by the queue so orchestration accounting does
+    // not report a dead-letter task with zero attempts.
+    const error = queueTask.lastError ?? task.error ?? "task_dead_letter";
+    const updated = await resolve(this.store.updateTask(task.id, task.version, {
+      status: "failed",
+      attempts: queueTask.attempts,
+      error,
+      updatedAt: now,
+    }));
+    if (updated) {
+      await this.journal(task.objectiveId, task.id, "task.failed", "error", actor, { error }, now);
+    }
+    return updated;
   }
 
   private async markTaskFailed(

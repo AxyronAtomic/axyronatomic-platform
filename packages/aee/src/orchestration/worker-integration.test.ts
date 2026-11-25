@@ -213,6 +213,9 @@ test("supervisor reconciles queue completion after process death before orchestr
       workerId: "worker-08",
       objectiveId: planned.objective.id,
       summary: "durable completion before orchestration acknowledgement",
+      ok: true,
+      mode: "deterministic_local",
+      checks: { durableRecovery: true },
     };
     f.queue.complete(task.id, assignment, result, at);
     const before = f.store.getTask(task.id) as any;
@@ -293,6 +296,9 @@ test("concurrent supervisors recover a completed queue task exactly once", async
       workerId: "worker-08",
       objectiveId: planned.objective.id,
       summary: "concurrent supervisor recovery",
+      ok: true,
+      mode: "deterministic_local",
+      checks: { durableRecovery: true },
     };
     f.queue.complete(task.id, assignment, result, at);
 

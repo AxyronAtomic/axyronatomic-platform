@@ -171,11 +171,6 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
           WHERE o.id=$1 AND w.id=$2 FOR SHARE OF o,w`,[input.eventId,input.workerId]);
         const sourceRow=source.rows[0] as Row|undefined;
         if(!sourceRow) throw new Error("worker_receipt_source_or_worker_not_found");
-        if(sourceRow.event_status!=="leased"
-          ||sourceRow.event_lease_owner!==input.owner
-          ||Number(sourceRow.event_lease_expires_at_ms)<=now) {
-          throw new Error("worker_receipt_outbox_not_active");
-        }
         if(sourceRow.worker_status!=="enabled"||sourceRow.worker_team!==input.team)
           throw new Error("worker_receipt_worker_not_authorized");
         const sourcePayload=typeof sourceRow.payload_json==="string"
@@ -193,6 +188,14 @@ export function createPostgresAeeWorkerReceipts(pool: Pool): PostgresAeeWorkerRe
             await c.query("COMMIT");
             return {status:"busy", expiresAt} as const;
           }
+        }
+        // A new processing lease requires an active outbox lease held by this
+        // same owner. Terminal (completed) and busy redeliveries are answered
+        // above so idempotent retries do not depend on the outbox lease state.
+        if(sourceRow.event_status!=="leased"
+          ||sourceRow.event_lease_owner!==input.owner
+          ||Number(sourceRow.event_lease_expires_at_ms)<=now) {
+          throw new Error("worker_receipt_outbox_not_active");
         }
         const seq=await c.query("UPDATE aee_worker_receipt_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
         if (seq.rowCount !== 1) throw new Error("worker_receipt_fencing_sequence_exhausted_or_missing");
