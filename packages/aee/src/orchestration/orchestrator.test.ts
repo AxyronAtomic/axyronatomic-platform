@@ -793,7 +793,7 @@ test("supervision does not automatically reset dead-letter retry budget", async 
       prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
     }, "registered", new Date("2030-01-01T00:00:00.000Z"));
     f.queue.transitionWorkerStatus(worker, "registered", "enabled", new Date("2030-01-01T00:00:00.000Z"));
-    const assignment = f.queue.claimTask(task.id, worker, new Date("2030-01-01T00:00:00.000Z"), 1) as any;
+    const assignment = f.queue.claimTask(task.id, worker, new Date("2030-01-01T00:00:00.000Z"), 30_000) as any;
     assert.ok(assignment);
     f.queue.fail(task.id, assignment, "terminal_failure", new Date("2030-01-01T00:00:00.001Z"));
     assert.equal((f.queue.getTask(task.id) as any).status, "dead_letter");
@@ -827,7 +827,7 @@ test("dead-letter execution mirrors the consumed queue attempt exactly once", as
       prohibited: ["infra:mutate", "gpu:provision", "production:deploy", "model:publish"],
     }, "registered", task.createdAt);
     f.queue.transitionWorkerStatus(worker, "registered", "enabled", task.createdAt);
-    const assignment = f.queue.claimTask(task.id, worker, task.createdAt, 1) as any;
+    const assignment = f.queue.claimTask(task.id, worker, task.createdAt, 30_000) as any;
     assert.ok(assignment);
     f.queue.fail(task.id, assignment, "terminal_failure", new Date(task.createdAt.getTime() + 1));
     assert.equal((f.queue.getTask(task.id) as any).status, "dead_letter");

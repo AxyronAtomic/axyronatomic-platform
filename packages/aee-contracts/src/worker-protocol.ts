@@ -496,6 +496,24 @@ export function assertAeeWorkerPayloadSecurity(value: unknown): void {
   }
 }
 
+const SECRET_VALUE_REDACTORS = SECRET_VALUE_PATTERNS.map(
+  (pattern) => new RegExp(pattern.source, `${pattern.flags}g`),
+);
+
+/**
+ * Redact credential-shaped substrings before a worker-supplied failure reason
+ * is persisted or surfaced. Workers must not be able to launder secrets into
+ * durable error fields.
+ */
+export function sanitizeAeeWorkerErrorText(value: string): string {
+  if (typeof value !== "string") throw new Error("invalid_worker_error");
+  let text = value;
+  for (const redactor of SECRET_VALUE_REDACTORS) {
+    text = text.replace(redactor, "[REDACTED]");
+  }
+  return text.slice(0, 2_000);
+}
+
 function assertDate(value: unknown, path: string): Date {
   if (!(value instanceof Date)) throw new Error(`invalid_worker_envelope:${path}`);
   const time = Date.prototype.getTime.call(value);
@@ -571,9 +589,12 @@ export function assertAeeWorkerTaskEnvelope(
   if (contract) {
     if (contract.workerId !== targetWorkerId) throw new Error("worker_contract_target_mismatch");
     if (!contract.taskTypes.includes(taskType)) throw new Error("worker_contract_task_type_unknown");
-    if (!Object.is(contract.risk === "read_only", risk === "read_only")) {
-      const rank = { read_only: 0, proposal: 1, controlled_write: 2 } as const;
-      if (rank[risk] > rank[contract.risk]) throw new Error("worker_contract_risk_escalation");
+    // Compare the full risk ordering, not just read_only membership. A
+    // proposal contract must never accept a controlled_write task.
+    const rank = { read_only: 0, proposal: 1, controlled_write: 2 } as const;
+    if (!Object.hasOwn(rank, contract.risk) || !Object.hasOwn(rank, risk)
+      || rank[risk] > rank[contract.risk]) {
+      throw new Error("worker_contract_risk_escalation");
     }
     if (requestedEngine && !contract.engines.includes(requestedEngine)) {
       throw new Error("worker_contract_engine_not_allowed");

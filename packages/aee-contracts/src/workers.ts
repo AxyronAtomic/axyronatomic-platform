@@ -84,15 +84,17 @@ export function evaluateAeeWorkerAssignment(input: {
   const { worker, status, task, now, leaseExpiresAt } = input;
   if (status !== "enabled") return { allowed: false, reason: "worker_not_enabled" };
   // TypeScript types do not protect this policy boundary from persisted or
-  // externally supplied runtime data. Unknown risk labels must fail closed.
+  // externally supplied runtime data. Validate object identity before any
+  // property access so a null worker/task fails closed instead of throwing.
+  if (!worker || typeof worker !== "object" || typeof worker.id !== "string" || !worker.id.trim()
+    || !task || typeof task !== "object" || !Array.isArray(task.requiredCapabilities)
+    || !Array.isArray(worker.capabilities)) {
+    return { allowed: false, reason: "missing_capability" };
+  }
+  // Unknown risk labels must fail closed.
   if (!Object.hasOwn(RISK_RANK, task.risk) || !Object.hasOwn(RISK_RANK, worker.risk)
     || RISK_RANK[task.risk] > RISK_RANK[worker.risk]) {
     return { allowed: false, reason: "risk_escalation" };
-  }
-  if (!worker || typeof worker.id !== "string" || !worker.id.trim()
-    || !task || !Array.isArray(task.requiredCapabilities)
-    || !Array.isArray(worker.capabilities)) {
-    return { allowed: false, reason: "missing_capability" };
   }
   // Iterate rather than using Array#some: sparse arrays skip holes in callbacks.
   for (const capability of task.requiredCapabilities) {

@@ -4,6 +4,7 @@ import {
   AEE_WORKER_TEAMS,
   AEE_WORKER_LEGACY_TEAMS,
   evaluateAeeWorkerAssignment,
+  sanitizeAeeWorkerErrorText,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
   type AeeWorkerStatus,
@@ -447,7 +448,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           last_error=?, worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL,
           fencing_token=NULL, updated_at_ms=? WHERE id=? AND status='leased'
           AND worker_id=? AND fencing_token=?`)
-          .run(new Date(nowMs).toISOString(), error.slice(0, 2_000), nowMs, taskId, assignment.workerId, assignment.fencingToken);
+          .run(new Date(nowMs).toISOString(), sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken);
         if (changed.changes !== 1) throw new Error("stale_or_invalid_worker_lease");
       });
     },

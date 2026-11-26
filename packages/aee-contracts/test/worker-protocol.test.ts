@@ -9,6 +9,7 @@ import {
   buildAeeOpenRouterResponseFormat,
   buildAeeStructuredOutputRequest,
   parseAeeStructuredOutput,
+  sanitizeAeeWorkerErrorText,
   validateAeeJsonSchema,
   type AeeJsonSchema,
   type AeeWorkerContract,
@@ -96,6 +97,28 @@ test("rejects credential keys and accessor-backed payloads without invoking gett
   });
   assert.throws(() => assertAeeWorkerPayloadSecurity(hostile), /accessor/);
   assert.equal(invoked, false);
+});
+
+test("redacts credential-shaped material from worker failure text", () => {
+  assert.equal(
+    sanitizeAeeWorkerErrorText("failed with sk-abcdefghijklmnop123456"),
+    "failed with [REDACTED]",
+  );
+  assert.equal(
+    sanitizeAeeWorkerErrorText("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnop"),
+    "token [REDACTED]",
+  );
+  assert.equal(sanitizeAeeWorkerErrorText("plain failure").slice(0, 2_000), "plain failure");
+  assert.throws(() => sanitizeAeeWorkerErrorText(42 as unknown as string), /invalid_worker_error/);
+});
+
+test("rejects proposal-to-controlled-write escalation without relying on read_only equality", () => {
+  const proposalContract = { ...contract, risk: "proposal" as const };
+  assert.doesNotThrow(() => assertAeeWorkerTaskEnvelope({ ...task, risk: "proposal" }, proposalContract));
+  assert.throws(
+    () => assertAeeWorkerTaskEnvelope({ ...task, risk: "controlled_write" }, proposalContract),
+    /risk_escalation/,
+  );
 });
 
 test("task envelopes enforce contract task type, risk and engine boundaries", () => {

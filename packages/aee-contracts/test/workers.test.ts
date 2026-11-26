@@ -82,6 +82,16 @@ test("fails closed when a runtime worker has no identity", () => {
   }), { allowed: false, reason: "missing_capability" });
 });
 
+test("fails closed instead of throwing on missing runtime worker or task", () => {
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker: null as unknown as AeeWorkerDefinition,
+    status: "enabled", task, now, leaseExpiresAt,
+  }), { allowed: false, reason: "missing_capability" });
+  assert.deepEqual(evaluateAeeWorkerAssignment({
+    worker, status: "enabled", task: null as unknown as AeeWorkerTask, now, leaseExpiresAt,
+  }), { allowed: false, reason: "missing_capability" });
+});
+
 test("rejects expired or over-deadline leases", () => {
   assert.deepEqual(evaluateAeeWorkerAssignment({
     worker, status: "enabled", task, now, leaseExpiresAt: now,

@@ -387,17 +387,24 @@ test("expired queued SQLite tasks are dead-lettered instead of remaining permane
   } finally { f.close(); }
 });
 
-test("SQLite failed tasks past their deadline are dead-lettered immediately", () => {
+test("SQLite rejects failure reports after lease expiry and reaps the task", () => {
   const f = fixture();
   try {
     f.queue.enqueue(task("expired-after-handler-failure"), 3);
     const assignment = f.queue.claim(worker.id, now, 30_000)!;
     assert.ok(assignment);
-    f.queue.fail("expired-after-handler-failure", assignment, "handler_timeout",
-      new Date(now.getTime() + 60_001));
+    // An expired lease must not be able to mutate protected task state, even
+    // when the worker presents the fencing token it originally received.
+    assert.throws(
+      () => f.queue.fail("expired-after-handler-failure", assignment, "handler_timeout",
+        new Date(now.getTime() + 60_001)),
+      /stale_or_invalid_worker_lease/,
+    );
+    assert.equal(f.queue.getTask("expired-after-handler-failure")?.status, "leased");
+    assert.equal(f.queue.reapExpired(new Date(now.getTime() + 60_001)), 1);
     const record = f.queue.getTask("expired-after-handler-failure");
     assert.equal(record?.status, "dead_letter");
-    assert.equal(record?.lastError, "handler_timeout");
+    assert.equal(record?.lastError, "task_deadline_expired");
   } finally { f.close(); }
 });
 

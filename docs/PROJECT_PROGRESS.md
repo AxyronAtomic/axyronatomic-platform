@@ -1,6 +1,6 @@
 # Estado y progreso — AXYRON ATOMIC Platform
 
-**Corte documental:** 2026-11-25  
+**Corte documental:** 2026-11-26
 **Repositorio:** `AxyronAtomic/axyronatomic-platform`  
 **Alcance:** plataforma únicamente. El modelo nativo y sus activos específicos pertenecen al repositorio privado `AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE`.
 
@@ -10,7 +10,7 @@
 
 - **Producción:** no certificada.
 - **CI remoto del HEAD:** no verificado en esta revisión.
-- **Validación local de esta sesión (2026-11-25):** `npm run typecheck`, `npm run test`, `npm run build` y `node scripts/check-edge-imports.mjs apps/api/src/worker.ts` en PASS; integración PostgreSQL aislada en PASS (`TOTAL tests=277 pass=277 fail=0`) con `scripts/run-postgres-integration-tests.mjs` contra PostgreSQL local efímero/aislado.
+- **Validación local de esta sesión (2026-11-26):** `npm run typecheck`, `npm test`, `npm run build`, `node scripts/check-edge-imports.mjs apps/api/src/worker.ts` y `npm audit --audit-level=high` (0 vulnerabilidades) en PASS; integración PostgreSQL aislada en PASS (`TOTAL tests=277 pass=277 fail=0`) con `scripts/run-postgres-integration-tests.mjs` contra PostgreSQL local efímero/aislado.
 - **Ramas:** `main` y `master` deben permanecer idénticas; verificar en cada consolidación.
 - **Prioridad activa:** cerrar gates externos/autorizados (PostgreSQL staging/prod, object storage real, QvaPay real, observabilidad/restore/rollback, seguridad adversarial, aceptación legal/IP).
 
@@ -35,6 +35,29 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 | Integración / aceptación | 68% | Matriz end-to-end completa y firmada |
 
 **Avance global:** pendiente de recalcular con un inventario único de tareas, pesos, criterios de aceptación y evidencias. No se conserva un promedio histórico como si fuera una métrica vigente.
+
+## Actualización técnica — regresión cerrada y endurecimiento AEE (2026-11-26)
+
+### Correcciones aplicadas
+
+- **F1 (AEE contracts):** el escalado de riesgo solo se comprobaba cuando cambiaba la pertenencia a `read_only`; un contrato `proposal` aceptaba `controlled_write`. Ahora se compara el rango completo y se falla cerrado con riesgos desconocidos.
+- **F8 (AEE contracts):** `evaluateAeeWorkerAssignment` valida `worker`/`task` antes de leer `risk`, devolviendo `missing_capability` en vez de lanzar `TypeError`.
+- **F9 (AEE queues):** SQLite y PostgreSQL redactan credenciales embebidas en `last_error` mediante `sanitizeAeeWorkerErrorText` antes de persistir.
+- **Regresión de lease vencido:** los tests de SQLite, PostgreSQL y orquestación se alinearon con el contrato endurecido: `fail` tras expirar el lease no muta la tarea; `reapExpired` la dead-letteriza de forma determinista.
+
+### Evidencia ejecutada en este HEAD
+
+- `npm run typecheck` — PASS.
+- `npm test` — PASS (todos los workspaces; 0 fallos).
+- `npm run build` — PASS.
+- `node scripts/check-edge-imports.mjs apps/api/src/worker.ts` — PASS.
+- `npm audit --audit-level=high` — PASS, 0 vulnerabilidades.
+- Integración PostgreSQL aislada (`scripts/run-postgres-integration-tests.mjs --only=all`) — PASS `277/277`.
+
+### Pendiente tras esta actualización
+
+- F2 (inanición del claim), F3 (retryable/defer/backoff con `available_at_ms`), F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
+- Validación externa autorizada (staging, object storage real, QvaPay real, inferencia GPU real), CI remoto del HEAD, drills de restore/rollback y aceptación legal/IP continúan pendientes.
 
 ## Implementado en el código (sin presumir validación externa)
 

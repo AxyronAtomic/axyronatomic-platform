@@ -14,7 +14,8 @@ npm run build
 - **API**: rutas, auth, AEE, GPU Bridge, inferencia, webhooks, límites y configuración.
 - **Web**: smoke/build con Vite/TypeScript.
 - **Packages**: tests unitarios en `aee`, `aee-contracts`, `atomic-layers`, `db`, `gpu-bridge`, `gpu-orchestrator`, `payments`, `shared`.
-- **Integración PostgreSQL aislada**: `node scripts/run-postgres-integration-tests.mjs --only=all` ejecuta suites DB/API/GPU contra bases temporales por archivo. Validación local 2026-11-25: PASS `277/277`. Sigue pendiente ejecución en PostgreSQL staging/prod autorizado y evidencia de CI remota.
+- **Integración PostgreSQL aislada**: `POSTGRES_TEST_ADMIN_URL=postgresql://… node scripts/run-postgres-integration-tests.mjs --only=all` ejecuta suites DB/API/GPU contra bases temporales por archivo. Validación local 2026-11-26: PASS `277/277`. Sigue pendiente ejecución en PostgreSQL staging/prod autorizado y evidencia de CI remota.
+- **Seguridad de dependencias**: `npm audit --audit-level=high` — 0 vulnerabilidades en la validación local 2026-11-26.
 
 ## CI
 

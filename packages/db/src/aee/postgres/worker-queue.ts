@@ -4,6 +4,7 @@ import {
   AEE_WORKER_TEAMS,
   AEE_WORKER_LEGACY_TEAMS,
   evaluateAeeWorkerAssignment,
+  sanitizeAeeWorkerErrorText,
   type AeeWorkerAssignment,
   type AeeWorkerDefinition,
   type AeeWorkerStatus,
@@ -531,7 +532,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
             THEN 'dead_letter' ELSE 'queued' END,
           last_error=$1,worker_id=NULL,assigned_at_ms=NULL,lease_expires_at_ms=NULL,fencing_token=NULL,updated_at_ms=$2
           WHERE id=$3 AND status='leased' AND worker_id=$4 AND fencing_token=$5`,
-        [error.slice(0,2000), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
+        [sanitizeAeeWorkerErrorText(error), nowMs, taskId, assignment.workerId, assignment.fencingToken]);
         if (r.rowCount !== 1) throw new Error("stale_or_invalid_worker_lease");
         await client.query("COMMIT");
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
