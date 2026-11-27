@@ -217,7 +217,7 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         prompt_tokens = len(loaded.tokenizer.encode(req.prompt))
         context_limit = int(loaded.model.config.context_length)
         if prompt_tokens < 1 or prompt_tokens >= context_limit:
-            raise HTTPException(status_code=400, detail="prompt_exceeds_current_native_context_window")
+            raise ValueError("prompt_exceeds_current_native_context_window")
         effective_max_tokens = min(req.max_tokens, context_limit - prompt_tokens)
         result = loaded.generate({
             "request_id": req.request_id,
