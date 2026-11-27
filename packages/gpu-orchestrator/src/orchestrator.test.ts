@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DryRunAdapter, GpuOrchestrator, normalizeProviderStatus, type ProviderAdapter } from "./index.ts";
 
-const req = { userId: "u", modelRef: "axyron-atomic-2", modelSha256: "a".repeat(64), prompt: "hi", maxTokens: 64 };
-const modelPolicy = { authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "a".repeat(64) };
+const req = { userId: "u", modelRef: "axyron-atomic-2", modelRevision: "b".repeat(40), modelSha256: "a".repeat(64), prompt: "hi", maxTokens: 64 };
+const modelPolicy = { authorizedModelRef: "axyron-atomic-2", authorizedModelRevision: "b".repeat(40), authorizedModelSha256: "a".repeat(64) };
 
 function fakeAdapter(overrides: Partial<ProviderAdapter> = {}): ProviderAdapter {
   return {
@@ -87,7 +87,7 @@ test("rejects malformed inference controls before provider selection", async () 
 });
 
 test("rejects malformed configured model digest", () => {
-  const o = new GpuOrchestrator([], { operationalCreditBudget: 100, allowPaidExecution: true, authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "not-a-sha256" });
+  const o = new GpuOrchestrator([], { operationalCreditBudget: 100, allowPaidExecution: true, authorizedModelRef: "axyron-atomic-2", authorizedModelRevision: "b".repeat(40), authorizedModelSha256: "not-a-sha256" });
   assert.equal(o.validate(req), "authorized_model_digest_invalid");
 });
 
