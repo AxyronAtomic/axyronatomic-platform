@@ -59,9 +59,86 @@ export function Admin() {
   async function authorizeJob() { if (!jobId || !workerId) return; await api(`/api/admin/gpu-bridge/jobs/${jobId}/authorize`, { method: "POST", auth: true, body: JSON.stringify({ workerSessionId: workerId, ttlMinutes: 120 }) }); load(); }
 
   return (
-    <section className="panel">
-      <h2>Panel administrativo</h2>
-      <p className="muted">Acceso restringido backend (rol admin). Gestiona usuarios/planes/suscripciones/créditos/facturas/jobs/costes/auditoría. Inferencia comercial AXYRON ATOMIC 2 y GPU Bridge de entrenamiento permanecen separados.</p>
+    <section className="admin-dashboard">
+      <header className="admin-hero">
+        <div>
+          <p className="eyebrow"><span className="status-dot" /> CONTROL CENTER · PRODUCCIÓN</p>
+          <h1>Panel administrativo</h1>
+          <p>Centro de control para operación, facturación, GPU Bridge y evolución de AXYRON ATOMIC.</p>
+        </div>
+        <div className="admin-live"><span className="admin-live-dot" /> SISTEMA ONLINE</div>
+      </header>
+      <div className="admin-metrics">
+        <article><span>CUENTAS</span><strong>{data?.users?.length ?? data?.usersCount ?? "—"}</strong><small>usuarios registrados</small></article>
+        <article><span>FACTURAS</span><strong>{data?.invoices?.length ?? data?.invoicesCount ?? "—"}</strong><small>registros disponibles</small></article>
+        <article><span>WORKERS</span><strong>{bridge?.workers?.length ?? bridge?.workersCount ?? "—"}</strong><small>GPU Bridge</small></article>
+        <article><span>AEE</span><strong>{aeeData?.core?.status ? "READY" : "—"}</strong><small>estado del núcleo</small></article>
+      </div>
+      <div className="admin-grid">
+        <article className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">01 · COMERCIAL</span><h2>Planes y créditos</h2></div><span className="admin-icon">◈</span></div>
+          <p className="muted">Define la oferta comercial sin salir del centro de control.</p>
+          <div className="admin-form-grid">
+            <label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label>
+            <label>Precio (centavos)<input type="number" min={1} value={price} onChange={e => setPrice(Number(e.target.value))} /></label>
+            <label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label>
+          </div>
+          <button className="admin-primary" onClick={createPlan}>Crear plan <span>↗</span></button>
+        </article>
+
+        <article className="admin-card">
+          <div className="admin-card-head"><div><span className="admin-kicker">02 · PAGOS</span><h2>QvaPay</h2></div><span className="admin-icon">₿</span></div>
+          <p className="muted">Reconciliación idempotente de pagos pendientes.</p>
+          <button onClick={reconcilePageRun}>Reconciliar página #{reconcilePage}</button>
+          {(data?.invoices || []).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).slice(0, 3).map((invoice: any) => <div className="admin-item" key={invoice.id}>
+            <div><strong>{invoice.id}</strong><small>{invoice.provider_invoice_id || invoice.providerInvoiceId} · {(Number(invoice.amount_cents ?? invoice.amountCents) / 100).toFixed(2)} {invoice.currency}</small></div>
+            <button onClick={() => reconcileInvoice(invoice.id)}>Revisar</button>
+          </div>)}
+          {reconcileResult && <pre>{JSON.stringify(reconcileResult, null, 2)}</pre>}
+        </article>
+
+        <article className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">03 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
+          <p className="muted"><strong>FASE 1 · BASE LOCAL / NO VALIDADA EN SERVICIO REAL.</strong> Policy gates activos. Sin entrenamiento real, publicación real, créditos GPU reales ni cambios productivos.</p>
+          <div className="admin-status-row"><span>Core</span><strong>{aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"}</strong><span>{aeeData?.statusLabel || "cargando"}</span></div>
+          <div className="admin-form-grid">
+            <label>Motor<select value={aeeEngine} onChange={e => setAeeEngine(e.target.value)}>{(aeeData?.engines||[{id:"atomic_core"}]).map((en:any)=><option key={en.id} value={en.id}>{en.id} ({en.status})</option>)}</select></label>
+            <label>Acción<input value={aeeAction} onChange={e => setAeeAction(e.target.value)} placeholder="status_snapshot" /></label>
+            <label>Memory key<input value={memKey} onChange={e => setMemKey(e.target.value)} /></label>
+          </div>
+          <div className="admin-actions"><button onClick={runAeeAction}>Coordinar acción</button><button onClick={putAeeMemory}>Guardar memoria</button></div>
+          {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
+          <div className="admin-engine-list">{(aeeData?.engines||[]).map((en:any)=><div key={en.id}><strong>{en.name}</strong><span>{en.status}</span><small>{en.notes}</small></div>)}</div>
+          <details><summary>Boundary GPU Bridge · read-only</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
+          <details><summary>Memory local · SQLite dev</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
+          {phaseMsg?<pre>{phaseMsg}</pre>:null}
+        </article>
+
+        <article className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">04 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
+          <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a OnlineGPU autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
+          <div className="admin-form-grid">
+            <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
+            <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="onlinegpu">onlinegpu</option></select></label>
+            <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
+          </div>
+          <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId}>Revocar</button></div>
+          {lastToken ? <div className="admin-secret">Token mostrado una vez: <code>{lastToken}</code></div> : null}
+          <div className="admin-form-grid">
+            <label>Experimento<input value={expName} onChange={e => setExpName(e.target.value)} /></label>
+            <label>Corpus ID<input value={corpusId} onChange={e => setCorpusId(e.target.value)} /></label>
+            <label>Experiment ID<input value={expId} onChange={e => setExpId(e.target.value)} placeholder="id experimento" /></label>
+          </div>
+          <div className="admin-actions"><button onClick={createExperiment}>Crear experimento</button><button onClick={queueJob} disabled={!expId}>Encolar job</button></div>
+          <div className="admin-form-grid">
+            <label>Job ID<input value={jobId} onChange={e => setJobId(e.target.value)} placeholder="id job" /></label>
+          </div>
+          <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
+          <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || "n/d" : "n/d"}</small></div>)}</div>
+        </article>
+      </div>
+      <details className="admin-raw"><summary>Diagnóstico técnico completo</summary><pre>{JSON.stringify(data, null, 2)}</pre><pre>{JSON.stringify(bridge, null, 2)}</pre><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
+    </section>
       <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" min={1} value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
       <div className="form"><h3>Reconciliación QvaPay</h3>
         <p className="muted">Consulta el detalle oficial de una factura pendiente o recorre el listado paginado merchant. Solo procesa pagos cuando UUID, remote_id y monto coinciden; reutiliza el mismo handler idempotente del webhook.</p>\n        <button onClick={reconcilePageRun}>Reconciliar página QvaPay #{reconcilePage} (máx. 50)</button>
