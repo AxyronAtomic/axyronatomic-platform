@@ -30,12 +30,12 @@ function setupSqliteInferenceClaim() {
     termsAcceptedAt: now, createdAt: now, updatedAt: now,
   }).run();
   db.insert(workerSessions).values({
-    id: workerId, provider: "onlinegpu", label: "inference-test", status: "active",
+    id: workerId, provider: "gpu.ai", label: "inference-test", status: "active",
     readiness: "validated_real_session", tokenHash: "test-token-hash",
     createdAt: now, updatedAt: now, lastHeartbeatAt: now,
   }).run();
   db.insert(gpuJobs).values({
-    id: jobId, userId, status: "queued", provider: "onlinegpu",
+    id: jobId, userId, status: "queued", provider: "gpu.ai",
     estimatedCostCredits: 4, reservedCredits: 4,
     requestJson: JSON.stringify({ req: {
       modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
@@ -86,7 +86,7 @@ test("claimInferenceJobPg persists and returns the durable claim token", async (
   assert.match(sql, /w\.token_revoked_at IS NULL/);
   assert.match(sql, /w\.token_expires_at IS NULL OR w\.token_expires_at > NOW\(\)/);
   assert.match(sql, /g\.status='queued'/);
-  assert.match(sql, /g\.provider='onlinegpu'/);
+  assert.match(sql, /g\.provider='gpu.ai'/);
   assert.match(sql, /g\.worker_session_id=\$1 OR g\.worker_session_id IS NULL/);
   assert.match(sql, /FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED/);
   assert.match(sql, /UPDATE gpu_jobs g SET status='running'/);
