@@ -95,9 +95,18 @@ def _prepare_checkpoint(snapshot: Path) -> Path:
         os.link(source, generation_path, follow_symlinks=True)
     except OSError as exc:
         raise RuntimeError("checkpoint_cache_hardlink_failed") from exc
-    generation_manifest.write_bytes(manifest_source.read_bytes())
-
     relative_target = f".checkpoint-last.pt.generations/{generation_name}"
+    # The native reader treats files under a generation directory as published
+    # generations and requires this marker in the sidecar manifest. The HF
+    # artifact manifest records the same checkpoint digest and target path but
+    # intentionally omits the local-store publication marker.
+    manifest["publication_format"] = "atomic-checkpoint-generation-v1"
+    if manifest.get("checkpoint_file") != relative_target:
+        raise RuntimeError("checkpoint_manifest_generation_pointer_mismatch")
+    generation_manifest.write_text(
+        json.dumps(manifest, sort_keys=True, separators=(",", ":")),
+        encoding="utf-8",
+    )
     if pointer.is_symlink() or pointer.exists():
         pointer.unlink()
     pointer.symlink_to(relative_target)
