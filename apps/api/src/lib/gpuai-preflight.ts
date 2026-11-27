@@ -50,7 +50,6 @@ export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 export interface PreflightOptions {
   apiKey: string;
   fetchImpl?: FetchLike;
-  baseUrl?: string;
   timeoutMs?: number;
 }
 
@@ -158,7 +157,7 @@ async function providerGet<T extends z.ZodTypeAny>(
   auth: boolean,
 ): Promise<z.output<T>> {
   if (!ALLOWED_PATHS.includes(path)) throw new GpuAiPreflightError("provider_client_error");
-  const base = opts.baseUrl ?? GPUAI_BASE_URL;
+  const base = GPUAI_BASE_URL;
   const qs = new URLSearchParams(query).toString();
   const url = `${base}${path}${qs ? `?${qs}` : ""}`;
   const headers: Record<string, string> = { accept: "application/json" };
