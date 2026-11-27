@@ -53,11 +53,19 @@ async function inferenceApi(path: string, body?: unknown): Promise<any> {
   return result;
 }
 async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<any> {
-  const ready = await runtime("/ready");
-  if (!ready?.ready) throw new Error("inference_runtime_not_ready");
-  const model = ready.model ?? {};
-  assertVerifiedRuntimeModel(expected, model);
-  return ready;
+  for (let attempt = 0; attempt < 120; attempt++) {
+    const ready = await runtime("/ready");
+    if (ready?.ready) {
+      const model = ready.model ?? {};
+      assertVerifiedRuntimeModel(expected, model);
+      return ready;
+    }
+    if (ready?.error !== "model_loading") {
+      throw new Error(String(ready?.error ?? "inference_runtime_not_ready"));
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
+  throw new Error("inference_runtime_model_load_timeout");
 }
 async function processJob(job: AuthorizedJob): Promise<void> {
   inferenceInProgress = true;
