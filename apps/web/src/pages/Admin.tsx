@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
+function asArray<T = any>(value: unknown): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
 function badge(readiness?: string) {
   const map: Record<string, string> = { simulated: "SIMULADO", prepared: "PREPARADO", connected: "CONECTADO", validated_real_session: "VALIDADO SESIÓN REAL" };
   return map[readiness || ""] || "SIMULADO";
@@ -83,7 +87,7 @@ export function Admin() {
     }
   }
   async function registerWorker() {
-    const selectedWorker = (bridge?.workers || []).find((worker:any) => worker.id === workerId);
+    const selectedWorker = asArray(bridge?.workers).find((worker:any) => worker.id === workerId);
     if (!selectedWorker) {
       setLastToken("");
       setWorkerActionResult({ ok: false, error: "select_an_existing_worker_from_the_list" });
@@ -159,7 +163,7 @@ export function Admin() {
           <div className="admin-card-head"><div><span className="admin-kicker">02 · PAGOS</span><h2>QvaPay</h2></div><span className="admin-icon">₿</span></div>
           <p className="muted">Reconciliación idempotente de pagos pendientes.</p>
           <button onClick={reconcilePageRun}>Reconciliar página #{reconcilePage}</button>
-          {(data?.invoices || []).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).slice(0, 3).map((invoice: any) => <div className="admin-item" key={invoice.id}>
+          {asArray(data?.invoices).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).slice(0, 3).map((invoice: any) => <div className="admin-item" key={invoice.id}>
             <div><strong>{invoice.id}</strong><small>{invoice.provider_invoice_id || invoice.providerInvoiceId} · {(Number(invoice.amount_cents ?? invoice.amountCents) / 100).toFixed(2)} {invoice.currency}</small></div>
             <button onClick={() => reconcileInvoice(invoice.id)}>Revisar</button>
           </div>)}
@@ -171,13 +175,13 @@ export function Admin() {
           <p className="muted"><strong>FASE 1 · BASE LOCAL / NO VALIDADA EN SERVICIO REAL.</strong> Policy gates activos. Sin entrenamiento real, publicación real, créditos GPU reales ni cambios productivos.</p>
           <div className="admin-status-row"><span>Core</span><strong>{aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"}</strong><span>{aeeData?.statusLabel || "cargando"}</span></div>
           <div className="admin-form-grid">
-            <label>Motor<select value={aeeEngine} onChange={e => setAeeEngine(e.target.value)}>{(aeeData?.engines||[{id:"atomic_core"}]).map((en:any)=><option key={en.id} value={en.id}>{en.id} ({en.status})</option>)}</select></label>
+            <label>Motor<select value={aeeEngine} onChange={e => setAeeEngine(e.target.value)}>{(asArray(aeeData?.engines).length ? asArray(aeeData?.engines) : [{id:"atomic_core"}]).map((en:any)=><option key={en.id} value={en.id}>{en.id} ({en.status})</option>)}</select></label>
             <label>Acción<input value={aeeAction} onChange={e => setAeeAction(e.target.value)} placeholder="status_snapshot" /></label>
             <label>Memory key<input value={memKey} onChange={e => setMemKey(e.target.value)} /></label>
           </div>
           <div className="admin-actions"><button onClick={runAeeAction}>Coordinar acción</button><button onClick={putAeeMemory}>Guardar memoria</button></div>
           {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
-          <div className="admin-engine-list">{(aeeData?.engines||[]).map((en:any)=><div key={en.id}><strong>{en.name}</strong><span>{en.status}</span><small>{en.notes}</small></div>)}</div>
+          <div className="admin-engine-list">{asArray(aeeData?.engines).map((en:any)=><div key={en.id}><strong>{en.name}</strong><span>{en.status}</span><small>{en.notes}</small></div>)}</div>
           <details><summary>Boundary GPU Bridge · read-only</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
           <details><summary>Memory local · SQLite dev</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
@@ -189,9 +193,9 @@ export function Admin() {
           <div className="admin-form-grid">
             <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
             <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="gpu.ai">GPU.ai</option></select></label>
-            <label>Worker existente<select value={workerId} onChange={e => { setWorkerId(e.target.value); setLastToken(""); setWorkerActionResult(null); }}><option value="">Selecciona un worker creado</option>{(bridge?.workers || []).map((worker:any) => <option key={worker.id} value={worker.id}>{worker.label} · {worker.status} · {worker.id}</option>)}</select></label>
+            <label>Worker existente<select value={workerId} onChange={e => { setWorkerId(e.target.value); setLastToken(""); setWorkerActionResult(null); }}><option value="">Selecciona un worker creado</option>{asArray(bridge?.workers).map((worker:any) => <option key={worker.id} value={worker.id}>{worker.label} · {worker.status} · {worker.id}</option>)}</select></label>
           </div>
-          <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId || !(bridge?.workers || []).some((worker:any) => worker.id === workerId)}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId || !(bridge?.workers || []).some((worker:any) => worker.id === workerId)}>Revocar</button></div>
+          <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId || !asArray(bridge?.workers).some((worker:any) => worker.id === workerId)}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId || !(bridge?.workers || []).some((worker:any) => worker.id === workerId)}>Revocar</button></div>
           {lastToken ? <div className="admin-secret"><strong>Token generado — copiar ahora:</strong><br /><code>{lastToken}</code></div> : null}
           {workerActionResult && workerActionResult.ok === false ? <pre className="admin-error">{JSON.stringify({ error: workerActionResult.error, requestId: workerActionResult.requestId }, null, 2)}</pre> : null}
           <div className="admin-form-grid">
@@ -204,7 +208,7 @@ export function Admin() {
             <label>Job ID<input value={jobId} onChange={e => setJobId(e.target.value)} placeholder="id job" /></label>
           </div>
           <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
-          <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {gpuName(w.hardwareJson)}</small></div>)}</div>
+          <div className="admin-worker-list">{asArray(bridge?.workers).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {gpuName(w.hardwareJson)}</small></div>)}</div>
         </article>
       </div>
       <section id="diagnostics" className="admin-diagnostics">
