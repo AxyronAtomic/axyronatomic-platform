@@ -32,7 +32,7 @@ export function getAuthorizedModelConfig(
     format: env.AXYRON_MODEL_FORMAT || CANONICAL_MODEL_FORMAT,
     runtime: env.AXYRON_MODEL_RUNTIME || CANONICAL_MODEL_RUNTIME,
     sha256: env.AXYRON_AUTHORIZED_MODEL_SHA256 || CANONICAL_MODEL_SHA256,
-    contextLength: envInt("AXYRON_MODEL_CONTEXT_LENGTH", 131072, env),
+    contextLength: envInt("AXYRON_MODEL_CONTEXT_LENGTH", 2048, env),
     maxTokens: envInt("MAX_TOKENS_HARD", 256, env),
   };
 }
@@ -46,7 +46,7 @@ export function validateAuthorizedModelConfig(config = getAuthorizedModelConfig(
   if (!config.sha256 && production) return "authorized_model_sha256_required";
   if (config.sha256 && !/^[a-f0-9]{64}$/i.test(config.sha256)) return "invalid_model_sha256";
   if (config.sha256?.toLowerCase() !== CANONICAL_MODEL_SHA256) return "unauthorized_model_checkpoint_sha256";
-  if (config.contextLength > 131072) return "model_context_exceeds_verified_limit";
+  if (config.contextLength > 2048) return "model_context_exceeds_current_native_limit";
   if (config.maxTokens > 256) return "max_tokens_exceeds_native_runtime_limit";
   return null;
 }
