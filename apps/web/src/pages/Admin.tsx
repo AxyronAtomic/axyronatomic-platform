@@ -128,10 +128,10 @@ export function Admin() {
 
         <article id="gpu-bridge" className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">04 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
-          <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a OnlineGPU autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
+          <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a GPU.ai autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
           <div className="admin-form-grid">
             <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
-            <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="onlinegpu">OnlineGPU</option></select></label>
+            <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="gpu.ai">GPU.ai</option></select></label>
             <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
           </div>
           <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId}>Revocar</button></div>
@@ -169,7 +169,7 @@ export function Admin() {
             <div className="diagnostic-card-top"><span>GPU BRIDGE</span><strong className={statusClass(bridge)}><i />{statusLabel(bridge)}</strong></div>
             <div className="diagnostic-value">{countOf(bridge, ["workersCount","workers"]) ?? "—"}</div>
             <small>workers registrados</small>
-            <div className="diagnostic-meta"><span>Proveedor</span><b>OnlineGPU</b></div>
+            <div className="diagnostic-meta"><span>Proveedor</span><b>GPU.ai</b></div>
           </article>
           <article className="diagnostic-card">
             <div className="diagnostic-card-top"><span>AEE · CORE</span><strong className={statusClass(aeeData?.core)}><i />{aeeData?.core?.status ? String(aeeData.core.status).toUpperCase() : "REVISAR"}</strong></div>
