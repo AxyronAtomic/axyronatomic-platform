@@ -21,7 +21,7 @@
 | G5 Artefactos / object storage | BLOQUEADA EXTERNA | Proveedor real autorizado y prueba multipart/resume/hash/cleanup. |
 | G6 Seguridad / gobernanza | LISTA PARA PRUEBAS | Batería adversarial. |
 | G7 AEE 10 motores | LISTA PARA PRUEBAS | E2E del ciclo completo. |
-| G8 AEE 30 workers | LISTA PARA PRUEBAS | Carga, aislamiento y recovery real. |
+| G8 AEE 30 workers | LISTA PARA PRUEBAS | Carga, aislamiento y recovery real. F2/F3/F7 de cola (backoff, paginación claim, requeue total_attempts) aplicados localmente 2026-11-27. |
 | G9 Corpus / tokenizer | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
 | G10 Arquitectura / pipeline modelo | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
 | G11 GPU.ai preflight | BLOQUEADA EXTERNA | Verificación real de GPU.ai, hardware, coste, persistencia y fondos. |
@@ -29,7 +29,7 @@
 | G13 Entrenamiento producción | BLOQUEADA EXTERNA | Ejecución real autorizada en GPU.ai. |
 | G14 Evaluación producción | BLOQUEADA EXTERNA | Artefactos reales y autorización independiente. |
 | G15 Inferencia privada | BLOQUEADA EXTERNA | Endpoint/modelo/GPU real y pruebas integradas. |
-| G16 Comercial / QvaPay | LISTA PARA PRUEBAS | Contrato/endpoint real autorizado y pruebas externas. |
+| G16 Comercial / QvaPay | LISTA PARA PRUEBAS | Contrato/endpoint real autorizado y pruebas externas. B1/B2/B4/B5 parcheados localmente (2026-11-27); lookup real B3 y contrato/endpoint real siguen externos. |
 | G17 IP / compliance | FALTA DESARROLLO EXTERNO | Licencias, copyright, terceros, términos y model card. |
 | G18 Operaciones / despliegue | FALTA DESARROLLO | Staging, observabilidad completa, rollback y drills. |
 | G19 Hugging Face privado | BLOQUEADA EXTERNA | G13/G14 + revisión legal + autorización. |

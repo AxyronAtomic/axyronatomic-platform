@@ -6,6 +6,16 @@
 
 > Este documento es el tablero vigente. No es una bitácora cronológica. Los cambios históricos permanecen trazables en Git; aquí solo se mantiene el estado actual.
 
+### Auditoría estática + parches B1-B5 / AEE F2/F3/F7 — 2026-11-27
+
+- Rama `fix/audit-2026-11-27` desde `origin/main`. Parches de auditoría aplicados y verificados localmente.
+- **Billing B1/B2/B4/B5:** webhook QvaPay vincula factura pendiente por `remote_id` inmutable (PG+SQLite), rechaza pagos no cumplibles con 409 + `billing.paid_unfulfilled`, unifica semántica 409/200, limita intents pendientes (10/h, reuse <30 min), allow-lists en planes/facturas. B3 reconcile: `scripts/reconcile-qvapay.ts` + núcleo puro; consulta real a proveedor queda **BLOCKED_EXTERNAL** sin `QVAPAY_REMOTE_LOOKUP_PATH`.
+- **AEE F2/F3/F7:** migración `0026_aee_worker_retry_backoff` (`available_at_ms`, `total_attempts`, índice claim), `fail()` con `retryable/notBeforeMs`, claim paginado respetando `available_at_ms`, `requeue()` preserva `total_attempts`. Paridad SQLite/PG con tests.
+- **Auth/rate-limit:** comparación dummy para cuentas inexistentes, `shouldExposeDevAuthTokens()` por request, purge `login_attempts` (7d, hourly), CRLF en rate-limit key.
+- **CI:** `cancel-in-progress` no cancela en `main`, `timeout-minutes` en security/drive, checkout drive fijado por SHA, guard `scripts/check-test-discovery.mjs`.
+- **Pruebas ejecutadas (local, este HEAD):** `npm ci`, `npm run typecheck`, `npm test` (workspaces), `npm run build --workspaces --if-present`, `node scripts/check-edge-imports.mjs apps/api/src/worker.ts`, `node scripts/check-test-discovery.mjs`, PG integration `tests/integration/*.integration.test.ts` con `TEST_DATABASE_URL` aislada (14/14 pass). PG worker-queue tests 38/38 pass; SQLite 33/33.
+- **No verificado/BLOCKED_EXTERNAL:** QvaPay endpoint real, GPU provider real, S3 real, staging/prod, secrets reales, ejecución CI remota.
+
 ## Estado ejecutivo
 
 - **Producción:** no certificada.
