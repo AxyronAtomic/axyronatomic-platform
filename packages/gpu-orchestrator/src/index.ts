@@ -26,7 +26,7 @@ export class GpuOrchestrator {
   constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {
     // The first real GPU workload is OnlineGPU-only. Alternative adapters are
     // rejected at construction instead of being considered for selection.
-    this.adapters = adapters.filter(a => a.name === "onlinegpu");
+    this.adapters = adapters.filter(a => a.name === "gpu.ai");
   }
   getAdapters() { return this.adapters.map(a => a.name); }
   getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
@@ -47,7 +47,7 @@ export class GpuOrchestrator {
     const quotes = (await Promise.all(this.adapters.map(async a => {
       try { return await a.quote(req); }
       catch { return { provider: a.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "provider_quote_failed" } as ProviderQuote; }
-    }))).filter(q => q.compatible && q.provider === "onlinegpu");
+    }))).filter(q => q.compatible && q.provider === "gpu.ai");
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }
