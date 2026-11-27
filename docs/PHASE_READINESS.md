@@ -13,15 +13,15 @@
 
 | Gate | Estado | Qué falta |
 |---|---|---|
-| G0 Repositorio / supply chain | LISTA PARA PRUEBAS | Ejecutar scans/CI y registrar evidencia. |
-| G1 Typecheck / tests / build | LISTA PARA PRUEBAS | Ejecutar typecheck, suite y build. |
-| G2 Web / API | LISTA PARA PRUEBAS | E2E, accesibilidad y staging. |
-| G3 Identidad / permisos | LISTA PARA PRUEBAS | Prueba integrada y adversarial. |
-| G4 PostgreSQL / persistencia | LISTA PARA PRUEBAS | Matriz real SQLite/PG y concurrencia. |
+| G0 Repositorio / supply chain | VERIFICADA LOCALMENTE | CI-equivalente local PASS 2026-11-27 (audit/SBOM/gitleaks/guards); falta CI remota/artefactos en PR. |
+| G1 Typecheck / tests / build | VERIFICADA LOCALMENTE | typecheck/test/build/PG integration PASS 2026-11-27; falta CI remota. |
+| G2 Web / API | PARCIAL LOCAL | Build web/api y smoke local PASS; falta E2E, accesibilidad y staging. |
+| G3 Identidad / permisos | VERIFICADA LOCALMENTE | Tests adversariales base + fixes G6 PASS 2026-11-27; falta adversarial completo en staging. |
+| G4 PostgreSQL / persistencia | VERIFICADA LOCALMENTE | SQLite/PG integration + idempotencia migraciones + backup/restore drill local PASS 2026-11-27; falta carga/staging. |
 | G5 Artefactos / object storage | DIFERIDA / BLOQUEADA EXTERNA | Postergada por decisión 2026-11-27; retomar después con proveedor real autorizado y prueba multipart/resume/hash/cleanup. No bloquea avances locales. |
-| G6 Seguridad / gobernanza | LISTA PARA PRUEBAS | Batería adversarial. |
-| G7 AEE 10 motores | LISTA PARA PRUEBAS | E2E del ciclo completo. |
-| G8 AEE 30 workers | LISTA PARA PRUEBAS | Carga, aislamiento y recovery real. F2/F3/F7 de cola (backoff, paginación claim, requeue total_attempts) aplicados localmente 2026-11-27. |
+| G6 Seguridad / gobernanza | PARCIAL LOCAL | Hardening + adversarial base + gitleaks/audit local PASS 2026-11-27; falta batería completa y staging. |
+| G7 AEE 10 motores | VERIFICADA LOCALMENTE | AEE suites/PG orchestration integration PASS 2026-11-27; falta E2E completo en staging. |
+| G8 AEE 30 workers | VERIFICADA LOCALMENTE | F2/F3/F7 + worker-queue/db/aee suites PASS 2026-11-27; falta carga/isolation/recovery en entorno representativo. |
 | G9 Corpus / tokenizer | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
 | G10 Arquitectura / pipeline modelo | NO APLICA EN ESTE REPO | Pertenece al repo privado del modelo. |
 | G11 GPU.ai preflight | BLOQUEADA EXTERNA | Verificación real de GPU.ai, hardware, coste, persistencia y fondos. |
