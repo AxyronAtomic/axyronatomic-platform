@@ -7,7 +7,7 @@ import { hashPassword, makeToken } from "./lib/auth.ts";
 import { resetGpuAiPreflightCache } from "./routes/gpu-ai-preflight.ts";
 import { auditLog, sessions, users } from "@axyron/db";
 
-const KEY = "gpuai_live_ROUTEKEY0123456789ab";
+const KEY = "test-only-route-placeholder-key-123456789";
 function createUser(role: "admin" | "user") {
   const id = randomUUID(); const now = new Date(); const token = makeToken();
   state.db.insert(users).values({ id, email: `${role}-${id}@test.local`, passwordHash: hashPassword("12345678Aa!"), role, status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
