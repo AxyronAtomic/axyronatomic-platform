@@ -49,6 +49,7 @@ test("test-only adapter injection is ignored outside APP_ENV=test", async () => 
 
 test("test-only adapter injection allowed only in test and never enables real paid execution", async () => {
   process.env.APP_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
   process.env.ALLOW_PAID_GPU_EXECUTION = "false";
   process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
   process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
