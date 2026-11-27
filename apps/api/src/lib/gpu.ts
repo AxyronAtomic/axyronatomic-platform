@@ -7,6 +7,7 @@ function envInt(v: string | undefined, d: number) { if (v == null || v.trim() ==
 
 export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 256); }
 
+// Provider identity and private-runtime configuration are checked before the chat route can reserve credits.
 class GpuAiWorkerQueueAdapter implements ProviderAdapter {
   readonly name = "gpu.ai" as const;
 
