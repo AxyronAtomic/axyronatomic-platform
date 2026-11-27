@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hmac
-import inspect
+import hashlib
 import json
 import os
 import shutil
@@ -196,34 +196,28 @@ def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) 
     }
 
 
-try:
-    print(json.dumps({
-        "event": "gpuai_sdk_function_shape",
-        "decorator_signature": str(inspect.signature(function)),
-        "function_type": type(axyron_native_inference).__name__,
-        "function_attribute_names": sorted(vars(axyron_native_inference).keys()),
-    }))
-except Exception as exc:
-    print(json.dumps({"event": "gpuai_sdk_function_shape_failed", "errorType": type(exc).__name__}))
 
-try:
-    print(json.dumps({
-        "event": "gpuai_sdk_function_methods",
-        "method_names": [name for name in dir(type(axyron_native_inference)) if not name.startswith("__")],
-    }))
-    for method_name in ("spawn", "remote", "deploy", "_spec", "_bundle"):
-        method = getattr(type(axyron_native_inference), method_name, None)
-        if method is not None:
-            try:
-                print(json.dumps({
-                    "event": "gpuai_sdk_method_source",
-                    "method": method_name,
-                    "source": inspect.getsource(method)[:5000],
-                }))
-            except Exception as exc:
-                print(json.dumps({"event": "gpuai_sdk_method_source_failed", "method": method_name, "errorType": type(exc).__name__}))
-except Exception as exc:
-    print(json.dumps({"event": "gpuai_sdk_method_inspection_failed", "errorType": type(exc).__name__}))
+# gpuai-sdk 0.4.3 does not expose the documented secrets= decorator argument.
+# Its version-spec payload accepts the same field, so add it at the SDK boundary.
+_original_function_spec = axyron_native_inference._spec
+
+
+def _function_spec_with_secrets(bundle: bytes) -> dict[str, Any]:
+    spec = _original_function_spec(bundle)
+    spec["secrets"] = ["HF_TOKEN"]
+    unsigned_spec = {key: value for key, value in spec.items() if key != "content_hash"}
+    spec["content_hash"] = hashlib.sha256(
+        json.dumps(unsigned_spec, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    return spec
+
+
+axyron_native_inference._spec = _function_spec_with_secrets
+print(json.dumps({
+    "event": "gpuai_function_secrets_bound",
+    "secret_names": ["HF_TOKEN"],
+    "sdk_version": "0.4.3",
+}))
 
 
 app = FastAPI(title="AXYRON ATOMIC GPU.ai Gateway", version="1.0.0")
