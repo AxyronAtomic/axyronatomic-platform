@@ -16,6 +16,9 @@
 - **Pruebas ejecutadas (local, este HEAD):** `npm ci`, `npm run typecheck`, `npm test` (workspaces), `npm run build --workspaces --if-present`, `node scripts/check-edge-imports.mjs apps/api/src/worker.ts`, `node scripts/check-test-discovery.mjs`, PG integration `tests/integration/*.integration.test.ts` con `TEST_DATABASE_URL` aislada (14/14 pass). PG worker-queue tests 38/38 pass; SQLite 33/33.
 - **No verificado/BLOCKED_EXTERNAL:** QvaPay endpoint real, GPU provider real, S3 real, staging/prod, secrets reales, ejecución CI remota.
 
+### Decisión de alcance — 2026-11-27
+- **G5 (artefactos/object storage) diferido** por decisión del usuario. No se crea/provisiona proveedor real. Retomar luego con credenciales/proveedor autorizado y pruebas multipart/resume/hash/cleanup.
+
 ## Estado ejecutivo
 
 - **Producción:** no certificada.

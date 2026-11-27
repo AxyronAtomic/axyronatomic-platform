@@ -18,7 +18,7 @@
 | G2 Web / API | LISTA PARA PRUEBAS | E2E, accesibilidad y staging. |
 | G3 Identidad / permisos | LISTA PARA PRUEBAS | Prueba integrada y adversarial. |
 | G4 PostgreSQL / persistencia | LISTA PARA PRUEBAS | Matriz real SQLite/PG y concurrencia. |
-| G5 Artefactos / object storage | BLOQUEADA EXTERNA | Proveedor real autorizado y prueba multipart/resume/hash/cleanup. |
+| G5 Artefactos / object storage | DIFERIDA / BLOQUEADA EXTERNA | Postergada por decisión 2026-11-27; retomar después con proveedor real autorizado y prueba multipart/resume/hash/cleanup. No bloquea avances locales. |
 | G6 Seguridad / gobernanza | LISTA PARA PRUEBAS | Batería adversarial. |
 | G7 AEE 10 motores | LISTA PARA PRUEBAS | E2E del ciclo completo. |
 | G8 AEE 30 workers | LISTA PARA PRUEBAS | Carga, aislamiento y recovery real. F2/F3/F7 de cola (backoff, paginación claim, requeue total_attempts) aplicados localmente 2026-11-27. |
