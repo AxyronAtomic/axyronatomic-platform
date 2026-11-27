@@ -148,7 +148,7 @@ export const auditLog = sqliteTable("audit_log", {
 
 export const workerSessions = sqliteTable("worker_sessions", {
   id: text("id").primaryKey(),
-  provider: text("provider", { enum: ["onlinegpu", "colab", "kaggle", "runpod_training", "local", "other"] }).notNull(),
+  provider: text("provider", { enum: ["gpu.ai", "onlinegpu", "colab", "kaggle", "runpod_training", "local", "other"] }).notNull(),
   label: text("label").notNull(),
   status: text("status", { enum: ["pending", "registered", "active", "stale", "disconnected", "revoked"] }).notNull().default("pending"),
   readiness: text("readiness", { enum: ["simulated", "prepared", "connected", "validated_real_session"] }).notNull().default("simulated"),
