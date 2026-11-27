@@ -22,7 +22,7 @@ const MAX_PUBLIC_PAGES = 3;
 const MAX_PRICING_ROWS_RETURNED = 100;
 
 /** The only provider paths this module may call. All are GET. */
-const ALLOWED_PATHS = ["/billing/balance", "/instances", "/gpu-types", "/pricing"] as const;
+const ALLOWED_PATHS = ["/billing/spending-limit", "/usage", "/instances", "/gpu-types", "/pricing"] as const;
 type AllowedPath = (typeof ALLOWED_PATHS)[number];
 
 export type ProviderErrorCode =
@@ -66,12 +66,18 @@ const money = z.number().finite();
 const page = <T extends z.ZodTypeAny>(item: T) =>
   z.object({ data: z.array(item).max(1000), next_cursor: z.string().max(2048).nullable().optional() });
 
-const balanceSchema = z.object({
-  balance_cents: z.number().int(),
-  balance_dollars: money,
-  auto_pay_enabled: z.boolean(),
-  burn_cents_per_hour: z.number().int().nullable(),
-  runway_hours: z.number().finite().nullable().optional(),
+const spendingLimitSchema = z.object({
+  monthly_limit_dollars: money.nullable().optional(),
+  current_month_spend_dollars: money,
+  current_day_spend_cents: z.number().int(),
+  daily_limit_dollars: money.nullable().optional(),
+});
+const usageSchema = z.object({
+  bucket_start: z.string().max(64),
+  gpu_seconds: z.number().int().nonnegative(),
+  cost_cents: z.number().int().nonnegative(),
+  gpu_type: z.string().max(64).optional(),
+  instance_id: z.string().max(128).optional(),
 });
 
 const instanceSchema = z.object({
@@ -80,7 +86,7 @@ const instanceSchema = z.object({
   gpu_type: z.string().max(64),
   gpu_count: z.number().int().nonnegative(),
   region: z.string().max(64),
-  tier: z.enum(["spot", "on_demand"]),
+  tier: z.enum(["spot", "on_demand", "reserved"]),
   price_per_hour: money,
   created_at: z.string().max(64),
 });
@@ -98,8 +104,8 @@ const pricingSchema = z.object({
   tier: z.enum(["spot", "on_demand"]),
   price_per_hour: money.nonnegative(),
   available: z.number().int().nonnegative(),
-  community: z.boolean(),
-  instant_boot: z.boolean(),
+  community: z.boolean().optional(),
+  instant_boot: z.boolean().optional(),
 });
 
 // ---- Transport ----
@@ -215,7 +221,8 @@ export interface PreflightReport {
   provider: "gpu.ai";
   checkedAt: string;
   checks: {
-    balance: CheckResult<{ balanceCents: number; balanceDollars: number; burnCentsPerHour: number | null; runwayHours: number | null; autoPayEnabled: boolean }>;
+    spendingLimit: CheckResult<{ monthlyLimitDollars: number | null; monthSpendDollars: number; daySpendCents: number; dailyLimitDollars: number | null }>;
+    usage: CheckResult<{ totalGpuSeconds: number; totalCostCents: number; truncated: boolean; items: Array<{ bucketStart: string; gpuSeconds: number; costCents: number; gpuType?: string; instanceId?: string }> }>;
     instances: CheckResult<{ total: number; truncated: boolean; liveCount: number; liveBurnPerHour: number; items: Array<{ id: string; status: string; gpuType: string; gpuCount: number; region: string; tier: string; pricePerHour: number }> }>;
     gpuTypes: CheckResult<{ total: number; truncated: boolean; items: Array<{ gpuType: string; vramGb: number; architecture?: string }> }>;
     pricing: CheckResult<{ totalOffers: number; truncated: boolean; items: Array<{ gpuType: string; gpuCount: number; region: string; tier: string; pricePerHour: number; available: number; community: boolean }> }>;
@@ -238,16 +245,17 @@ const LIVE = new Set(["allocating", "starting", "running", "stopping", "unreacha
 /** Runs the four read-only checks. Never throws; each check reports its own outcome. */
 export async function runGpuAiPreflight(opts: PreflightOptions): Promise<PreflightReport> {
   if (!isPlausibleApiKey(opts.apiKey)) throw new GpuAiPreflightError("provider_unauthorized");
-  const [balance, instances, gpuTypes, pricing] = await Promise.all([
+  const [spendingLimit, usage, instances, gpuTypes, pricing] = await Promise.all([
     guard(async () => {
-      const b = await providerGet(opts, "/billing/balance", {}, balanceSchema, true);
-      return {
-        balanceCents: b.balance_cents, balanceDollars: b.balance_dollars,
-        burnCentsPerHour: b.burn_cents_per_hour, runwayHours: b.runway_hours ?? null, autoPayEnabled: b.auto_pay_enabled,
-      };
+      const b = await providerGet(opts, "/billing/spending-limit", {}, spendingLimitSchema, true);
+      return { monthlyLimitDollars: b.monthly_limit_dollars ?? null, monthSpendDollars: b.current_month_spend_dollars, daySpendCents: b.current_day_spend_cents, dailyLimitDollars: b.daily_limit_dollars ?? null };
     }),
     guard(async () => {
-      const { items, truncated } = await collectPages(opts, "/instances", instanceSchema, true, 1);
+      const { items, truncated } = await collectPages(opts, "/usage", usageSchema, true, 3, { bucket: "day" });
+      return { totalGpuSeconds: items.reduce((sum, item) => sum + item.gpu_seconds, 0), totalCostCents: items.reduce((sum, item) => sum + item.cost_cents, 0), truncated, items: items.slice(0, 100).map((item) => ({ bucketStart: item.bucket_start, gpuSeconds: item.gpu_seconds, costCents: item.cost_cents, ...(item.gpu_type ? { gpuType: item.gpu_type } : {}), ...(item.instance_id ? { instanceId: item.instance_id } : {}) })) };
+    }),
+    guard(async () => {
+      const { items, truncated } = await collectPages(opts, "/instances", instanceSchema, true, 3);
       const live = items.filter((i) => LIVE.has(i.status));
       return {
         total: items.length, truncated, liveCount: live.length,
@@ -264,11 +272,11 @@ export async function runGpuAiPreflight(opts: PreflightOptions): Promise<Preflig
       const sorted = items.filter((p) => p.available > 0).sort((a, b) => a.price_per_hour / a.gpu_count - b.price_per_hour / b.gpu_count);
       return {
         totalOffers: items.length, truncated,
-        items: sorted.slice(0, MAX_PRICING_ROWS_RETURNED).map((p) => ({ gpuType: p.gpu_type, gpuCount: p.gpu_count, region: p.region, tier: p.tier, pricePerHour: p.price_per_hour, available: p.available, community: p.community })),
+        items: sorted.slice(0, MAX_PRICING_ROWS_RETURNED).map((p) => ({ gpuType: p.gpu_type, gpuCount: p.gpu_count, region: p.region, tier: p.tier, pricePerHour: p.price_per_hour, available: p.available, ...(p.community !== undefined ? { community: p.community } : {}) })),
       };
     }),
   ]);
-  const checks = { balance, instances, gpuTypes, pricing };
+  const checks = { spendingLimit, usage, instances, gpuTypes, pricing };
   return {
     ok: Object.values(checks).every((c) => c.status === "ok"),
     readOnly: true, provider: "gpu.ai", checkedAt: new Date().toISOString(), checks,
