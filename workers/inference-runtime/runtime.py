@@ -95,7 +95,7 @@ def _prepare_checkpoint(snapshot: Path) -> Path:
         os.link(source, generation_path, follow_symlinks=True)
     except OSError as exc:
         raise RuntimeError("checkpoint_cache_hardlink_failed") from exc
-    shutil.copyfile(manifest_source, generation_manifest)
+    generation_manifest.write_bytes(manifest_source.read_bytes())
 
     relative_target = f".checkpoint-last.pt.generations/{generation_name}"
     if pointer.is_symlink() or pointer.exists():
