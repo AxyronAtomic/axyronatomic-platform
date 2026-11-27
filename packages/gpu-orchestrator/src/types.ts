@@ -1,4 +1,4 @@
-export type ProviderName = "onlinegpu";
+export type ProviderName = "gpu.ai";
 
 export interface JobRequest {
   userId: string;
