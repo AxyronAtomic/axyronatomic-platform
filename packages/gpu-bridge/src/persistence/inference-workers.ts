@@ -37,7 +37,7 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
     if (!worker) throw new Error("worker_not_active");
 
     const job = tx.select().from(gpuJobs)
-      .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "onlinegpu"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
+      .where(and(eq(gpuJobs.status, "queued"), eq(gpuJobs.provider, "gpu.ai"), or(eq(gpuJobs.workerSessionId, workerSessionId), isNull(gpuJobs.workerSessionId)))).get();
     if (!job) return null;
 
     const changed = tx.update(gpuJobs).set({ status: "running", workerSessionId, workerAttempts: (job.workerAttempts ?? 0) + 1, workerClaimToken: randomUUID(), runningAt: job.runningAt ?? new Date(), lastProviderStatus: "worker_running", updatedAt: new Date() })
@@ -168,7 +168,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
   const limit = Math.min(Math.max(Math.trunc(opts.limit ?? 100), 1), 500);
   const cutoff = new Date(Date.now() - minutes * 60_000);
   const rows = db.select({ id: gpuJobs.id }).from(gpuJobs)
-    .where(and(eq(gpuJobs.status, "running"), eq(gpuJobs.provider, "onlinegpu"), isNotNull(gpuJobs.workerSessionId), lt(gpuJobs.updatedAt, cutoff)))
+    .where(and(eq(gpuJobs.status, "running"), eq(gpuJobs.provider, "gpu.ai"), isNotNull(gpuJobs.workerSessionId), lt(gpuJobs.updatedAt, cutoff)))
     .limit(limit).all();
   const summary: InferenceWorkerRecoverySummary = { scanned: rows.length, requeued: 0, skipped: 0, errors: [] };
 
@@ -179,7 +179,7 @@ export async function recoverStaleInferenceJobsSqlite(db: AppDb, opts: { heartbe
       const outcome = db.transaction((tx) => {
         const job = tx.select().from(gpuJobs).where(and(
           eq(gpuJobs.id, candidate.id), eq(gpuJobs.status, "running"),
-          eq(gpuJobs.provider, "onlinegpu"), isNotNull(gpuJobs.workerSessionId),
+          eq(gpuJobs.provider, "gpu.ai"), isNotNull(gpuJobs.workerSessionId),
         )).get();
         if (!job?.workerSessionId || !job.workerClaimToken) return "skipped" as const;
 
