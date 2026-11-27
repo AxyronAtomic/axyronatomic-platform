@@ -45,7 +45,7 @@ export function Home() {
           <div className="orbit orbit-two" />
           <div className="orbit orbit-three" />
           <div className="core-halo" />
-          <div className="core"><span>A</span></div>
+          <div className="core"><img src="/logo.jpg" alt="Logo Axyron Atomic" className="core-logo" /></div>
           <span className="orbit-point point-one" />
           <span className="orbit-point point-two" />
           <span className="orbit-point point-three" />
