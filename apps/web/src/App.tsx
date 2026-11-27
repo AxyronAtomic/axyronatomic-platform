@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
 import { AuthPage } from "./pages/AuthPage";
@@ -11,38 +11,107 @@ import { Billing } from "./pages/Billing";
 import { Credits } from "./pages/Credits";
 import { Admin } from "./pages/Admin";
 import { SimplePage } from "./pages/SimplePage";
-const TITLES: Record<string, string> = { "/": "AXYRON ATOMIC — Acceso privado a AXYRON ATOMIC 2", "/pricing": "Planes y precios — AXYRON ATOMIC", "/login": "Acceso — AXYRON ATOMIC", "/register": "Crear cuenta — AXYRON ATOMIC", "/chat": "Chat — AXYRON ATOMIC", "/credits": "Créditos — AXYRON ATOMIC", "/account": "Cuenta — AXYRON ATOMIC", "/billing": "Facturación — AXYRON ATOMIC", "/admin": "Admin — AXYRON ATOMIC" };
+import { api } from "./lib/api";
+
+const TITLES: Record<string, string> = {
+  "/": "AXYRON ATOMIC — Acceso privado a AXYRON ATOMIC 2",
+  "/pricing": "Planes y precios — AXYRON ATOMIC",
+  "/login": "Acceso — AXYRON ATOMIC",
+  "/register": "Crear cuenta — AXYRON ATOMIC",
+  "/chat": "Chat — AXYRON ATOMIC",
+  "/credits": "Créditos — AXYRON ATOMIC",
+  "/account": "Cuenta — AXYRON ATOMIC",
+  "/billing": "Facturación — AXYRON ATOMIC",
+  "/admin": "Administración — AXYRON ATOMIC",
+};
 const PUBLIC_PATHS = ["/", "/pricing", "/login", "/register"];
+const ADMIN_HOST = "admin.axyronatomic.com";
+
 function PageMeta() {
   const { pathname } = useLocation();
+  const isAdminHost = window.location.hostname === ADMIN_HOST;
   useEffect(() => {
-    document.title = TITLES[pathname] ?? "Página no encontrada — AXYRON ATOMIC";
+    document.title = isAdminHost
+      ? (pathname === "/login" ? "Acceso administrativo — AXYRON ATOMIC" : "Administración — AXYRON ATOMIC")
+      : (TITLES[pathname] ?? "Página no encontrada — AXYRON ATOMIC");
     const set = (sel: string, make: () => HTMLElement, attr: string, val: string) => {
       let el = document.head.querySelector<HTMLElement>(sel);
       if (!el) { el = make(); document.head.appendChild(el); }
       el.setAttribute(attr, val);
     };
-    const canonicalPath = PUBLIC_PATHS.includes(pathname) ? pathname : "/";
-    set('link[rel="canonical"]', () => Object.assign(document.createElement("link"), { rel: "canonical" }), "href", `https://axyronatomic.com${canonicalPath}`);
-    set('meta[name="robots"]', () => Object.assign(document.createElement("meta"), { name: "robots" }), "content", PUBLIC_PATHS.includes(pathname) ? "index,follow" : "noindex,nofollow");
+    const canonicalOrigin = isAdminHost ? `https://${ADMIN_HOST}` : "https://axyronatomic.com";
+    const canonicalPath = isAdminHost ? pathname : (PUBLIC_PATHS.includes(pathname) ? pathname : "/");
+    set('link[rel="canonical"]', () => Object.assign(document.createElement("link"), { rel: "canonical" }), "href", `${canonicalOrigin}${canonicalPath}`);
+    set('meta[name="robots"]', () => Object.assign(document.createElement("meta"), { name: "robots" }), "content", !isAdminHost && PUBLIC_PATHS.includes(pathname) ? "index,follow" : "noindex,nofollow");
     window.scrollTo(0, 0);
-  }, [pathname]);
+  }, [pathname, isAdminHost]);
   return null;
 }
+
+function AdminRoute() {
+  const [state, setState] = useState<"loading" | "allowed" | "unauthenticated" | "forbidden">("loading");
+  useEffect(() => {
+    let active = true;
+    api("/api/auth/me", { auth: true }).then((result) => {
+      if (!active) return;
+      if (!result.ok) setState("unauthenticated");
+      else setState(result.user?.role === "admin" ? "allowed" : "forbidden");
+    }).catch(() => { if (active) setState("unauthenticated"); });
+    return () => { active = false; };
+  }, []);
+  if (state === "loading") return <section className="panel"><h2>Verificando acceso</h2><p className="muted">Comprobando permisos administrativos…</p></section>;
+  if (state === "unauthenticated") return <Navigate to="/login" replace />;
+  if (state === "forbidden") return <SimplePage title="Acceso denegado" text="Esta cuenta no tiene permisos administrativos." />;
+  return <Admin />;
+}
+
+function AdminHostApp() {
+  return (
+    <BrowserRouter>
+      <PageMeta />
+      <a className="skip" href="#main">Saltar al contenido</a>
+      <div className="shell admin-shell">
+        <nav className="nav admin-nav" aria-label="Administración">
+          <Link to="/admin" className="brand">
+            <img src="/logo.jpg" alt="" className="brand-logo" />
+            <span>{APP_NAME}</span>
+            <span className="admin-brand-label">ADMIN</span>
+          </Link>
+          <div className="links">
+            <Link to="/admin">Panel administrativo</Link>
+            <Link to="/login">Cambiar acceso</Link>
+          </div>
+        </nav>
+        <main id="main" tabIndex={-1}>
+          <Routes>
+            <Route path="/" element={<Navigate to="/admin" replace />} />
+            <Route path="/admin" element={<AdminRoute />} />
+            <Route path="/login" element={<AuthPage mode="login" />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
+  );
+}
+
 export function App() {
+  if (window.location.hostname === ADMIN_HOST) return <AdminHostApp />;
   return (
     <BrowserRouter>
       <PageMeta />
       <a className="skip" href="#main">Saltar al contenido</a>
       <div className="shell">
         <nav className="nav" aria-label="Principal">
-          <Link to="/" className="brand">{APP_NAME}</Link>
+          <Link to="/" className="brand">
+            <img src="/logo.jpg" alt="" className="brand-logo" />
+            <span>{APP_NAME}</span>
+          </Link>
           <div className="links">
             <Link to="/pricing">Planes</Link>
             <Link to="/chat">Chat</Link>
             <Link to="/credits">Créditos</Link>
             <Link to="/account">Cuenta</Link>
-            <Link to="/admin">Admin</Link>
             <Link to="/login">Acceso</Link>
           </div>
         </nav>
@@ -58,7 +127,6 @@ export function App() {
             <Route path="/account" element={<Account />} />
             <Route path="/billing" element={<Billing />} />
             <Route path="/credits" element={<Credits />} />
-            <Route path="/admin" element={<Admin />} />
             <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
             <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
           </Routes>

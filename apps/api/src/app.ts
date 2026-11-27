@@ -49,9 +49,13 @@ app.onError((err, c) => {
   }));
   return c.json({ ok: false, error: "internal_error", ...(requestId ? { requestId } : {}) }, 500);
 });
-const corsOrigin = process.env.CORS_ORIGIN || (isProductionEnvironment() ? "https://axyronatomic.com" : "*");
+const configuredCorsOrigins = (process.env.CORS_ORIGIN || (isProductionEnvironment() ? "https://axyronatomic.com" : "*"))
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
+const corsOrigins = configuredCorsOrigins.includes("*")
+  ? "*"
+  : Array.from(new Set([...configuredCorsOrigins, "https://admin.axyronatomic.com"]));
 app.use("/api/*", cors({
-  origin: corsOrigin,
+  origin: corsOrigins,
   allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
   allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
   exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],

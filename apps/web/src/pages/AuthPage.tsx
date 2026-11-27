@@ -14,7 +14,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         else setMsg("Cuenta creada. La verificación por correo puede requerir configuración del entorno.");
       } else {
         const r = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-        if (r.ok) { localStorage.setItem("axyron_token", r.token); setMsg("Sesión iniciada."); window.location.assign("/account"); } else setMsg(r.error === "invalid_credentials" ? "Credenciales inválidas." : r.error === "rate_limited" ? "Demasiados intentos. Intenta más tarde." : (r.error || "No se pudo iniciar sesión."));
+        if (r.ok) { localStorage.setItem("axyron_token", r.token); setMsg("Sesión iniciada."); window.location.assign(window.location.hostname === "admin.axyronatomic.com" ? "/admin" : "/account"); } else setMsg(r.error === "invalid_credentials" ? "Credenciales inválidas." : r.error === "rate_limited" ? "Demasiados intentos. Intenta más tarde." : (r.error || "No se pudo iniciar sesión."));
       }
     } catch (err: any) { setMsg(err.message || "error"); }
   }
