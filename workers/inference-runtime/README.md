@@ -27,7 +27,7 @@ The runtime downloads only the native inference package, tokenizer, selected che
 - `GET /health`: liveness, no credentials.
 - `GET /ready`: authenticated; returns the immutable model ref, revision and checkpoint SHA only after loading and verification.
 - `POST /load`: authenticated explicit load trigger.
-- `POST /generate`: authenticated native generation adapter. Supports 1–256 new tokens and temperature greater than zero and at most 2.
+- `POST /generate`: authenticated native generation adapter. Supports 1–256 new tokens and temperature greater than zero and at most 2. The currently verified generation path is conservatively capped at a 2,048-token total context because the native generation helper currently truncates to config.context_length; the runtime rejects overlong prompts and caps output to the remaining window.
 - The worker agent waits for readiness while continuing heartbeats and uses the job ID as the native request ID.
 
 Bind to the private worker network only. Do not expose this service directly to the public internet.
