@@ -83,3 +83,26 @@ test("G6: public endpoints stay minimal and do not require auth", async () => {
   const plans = await app.request("/api/billing/public-plans");
   assert.equal(plans.status, 200);
 });
+
+test("G3: IDOR - user cannot read another user's inference job", async () => {
+  const a = await regLogin("idor-a");
+  const b = await regLogin("idor-b");
+  // create a conversation+message to create a job? easier: directly insert a job row in sqlite
+  const { state } = await import("./lib/state.ts");
+  const { gpuJobs } = await import("@axyron/db");
+  const { randomUUID } = await import("node:crypto");
+  const id = randomUUID();
+  const now = new Date();
+  state.db.insert(gpuJobs).values({ id, userId: a.userId, status:"failed", provider:"onlinegpu", estimatedCostCredits:1, reservedCredits:1, requestJson:"{}", createdAt: now, updatedAt: now }).run();
+  const r = await app.request(`/api/inference/jobs/${id}`, { headers: b.h });
+  assert.equal(r.status, 404);
+});
+
+test("G6: error responses include requestId and do not leak internals", async () => {
+  const r = await app.request("/api/nope");
+  assert.equal(r.status, 404);
+  const b = await r.json();
+  assert.equal(b.error, "not_found");
+  assert.equal(typeof b.requestId, "string");
+  assert.equal(b.stack, undefined);
+});
