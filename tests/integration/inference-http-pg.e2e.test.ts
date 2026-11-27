@@ -22,15 +22,15 @@ process.env.ALLOW_PAID_GPU_EXECUTION = "false";
 process.env.DB_DRIVER = "postgres";
 process.env.DATABASE_URL = `postgresql://${user}:${password}@${host}:${port}/${dbName}`;
 process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
-process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "a".repeat(64);
-process.env.MAX_TOKENS_HARD = "2048";
-process.env.MAX_PROMPT_CHARS = "24000";
+process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+process.env.MAX_TOKENS_HARD = "256";
+process.env.MAX_PROMPT_CHARS = "16384";
 
 let providerState: Record<string, { status: string; output?: any; error?: string }> = {};
 function setTestAdapter() {
   (globalThis as any).__axyronTestGpuAdapter = {
-    name: "onlinegpu",
-    async quote() { return { provider: "onlinegpu", compatible: true, estimatedCredits: 2, estimatedSeconds: 1 }; },
+    name: "gpu.ai",
+    async quote() { return { provider: "gpu.ai", compatible: true, estimatedCredits: 2, estimatedSeconds: 1 }; },
     async start() { const id = `prov-${randomUUID()}`; providerState[id] = { status: "queued" }; return { providerJobId: id }; },
     async cancel(id: string) { if (providerState[id]) providerState[id] = { status: "canceled" }; },
     async getStatus(id: string) { return providerState[id] || { status: "unknown" }; },
