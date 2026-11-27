@@ -31,7 +31,7 @@ test("sqlite sync settles confirmed success once, records artifact, and never do
   const { db, sqlite, userId, convId, p } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10, idempotencyKey: `g:${userId}` });
   const jobId = randomUUID(); const now = new Date();
-  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "onlinegpu", providerJobId: "pj1", estimatedCostCredits: 4, reservedCredits: 4, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
+  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "gpu.ai", providerJobId: "pj1", estimatedCostCredits: 4, reservedCredits: 4, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
   reserveCredits(db, userId, 4, jobId);
   assert.equal(getBalance(db, userId), 6);
   const c = ctx(db, { getStatus: async () => ({ status: "COMPLETED", output: { text: "resultado real" } }) });
@@ -61,7 +61,7 @@ test("sqlite sync releases reservation on provider failure/cancel and is idempot
   const { db, sqlite, userId, convId, p } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10, idempotencyKey: `g2:${userId}` });
   const jobId = randomUUID(); const now = new Date();
-  db.insert(gpuJobs).values({ id: jobId, userId, status: "running", provider: "onlinegpu", providerJobId: "pj2", estimatedCostCredits: 5, reservedCredits: 5, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
+  db.insert(gpuJobs).values({ id: jobId, userId, status: "running", provider: "gpu.ai", providerJobId: "pj2", estimatedCostCredits: 5, reservedCredits: 5, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
   reserveCredits(db, userId, 5, jobId);
   assert.equal(getBalance(db, userId), 5);
   const c = ctx(db, { getStatus: async () => ({ status: "FAILED", error: "boom" }) });
@@ -80,7 +80,7 @@ test("sqlite cancel is idempotent and never charges", async () => {
   const { db, sqlite, userId, convId, p } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10, idempotencyKey: `g3:${userId}` });
   const jobId = randomUUID(); const now = new Date();
-  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "onlinegpu", providerJobId: "pj3", estimatedCostCredits: 3, reservedCredits: 3, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
+  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "gpu.ai", providerJobId: "pj3", estimatedCostCredits: 3, reservedCredits: 3, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
   reserveCredits(db, userId, 3, jobId);
   const c = ctx(db, { cancel: async () => {}, getStatus: async () => ({ status: "CANCELED" }) });
   const r1 = await cancelInferenceJob(c, jobId, userId);
@@ -96,7 +96,7 @@ test("sqlite sync does not settle when provider claims success without extractab
   const { db, sqlite, userId, convId, p } = setup();
   addLedger(db, { userId, type: "grant_purchase", source: "purchase", amount: 10, idempotencyKey: `g4:${userId}` });
   const jobId = randomUUID(); const now = new Date();
-  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "onlinegpu", providerJobId: "pj4", estimatedCostCredits: 4, reservedCredits: 4, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
+  db.insert(gpuJobs).values({ id: jobId, userId, status: "queued", provider: "gpu.ai", providerJobId: "pj4", estimatedCostCredits: 4, reservedCredits: 4, requestJson: JSON.stringify({ conversationId: convId }), createdAt: now, updatedAt: now }).run();
   reserveCredits(db, userId, 4, jobId);
   for (const output of [{ not_text: true }, {}, null, ""]) {
     const c = ctx(db, { getStatus: async () => ({ status: "COMPLETED", output }) });
