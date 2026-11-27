@@ -6,6 +6,7 @@ import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
+import { getAuthorizedModelConfig } from "../lib/model.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
@@ -58,7 +59,16 @@ chat.post("/conversations/:id/messages", async (c) => {
   const now = new Date(); const msgId = randomUUID();
 
   const orchestrator = makeOrchestrator();
-  const req = { userId, modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF || "", modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256 || "", prompt: prepared.prompt, maxTokens: parsed.data.maxTokens ?? Math.min(512, maxTokensHard()), temperature: parsed.data.temperature ?? 0.2 };
+  const authorizedModel = getAuthorizedModelConfig();
+  const req = {
+    userId,
+    modelRef: authorizedModel.ref,
+    modelRevision: authorizedModel.revision,
+    modelSha256: authorizedModel.sha256 || "",
+    prompt: prepared.prompt,
+    maxTokens: parsed.data.maxTokens ?? Math.min(256, maxTokensHard()),
+    temperature: parsed.data.temperature ?? 0.2,
+  };
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const quote = await orchestrator.select(req);
