@@ -225,7 +225,7 @@ export interface PreflightReport {
     usage: CheckResult<{ totalGpuSeconds: number; totalCostCents: number; truncated: boolean; items: Array<{ bucketStart: string; gpuSeconds: number; costCents: number; gpuType?: string; instanceId?: string }> }>;
     instances: CheckResult<{ total: number; truncated: boolean; liveCount: number; liveBurnPerHour: number; items: Array<{ id: string; status: string; gpuType: string; gpuCount: number; region: string; tier: string; pricePerHour: number }> }>;
     gpuTypes: CheckResult<{ total: number; truncated: boolean; items: Array<{ gpuType: string; vramGb: number; architecture?: string }> }>;
-    pricing: CheckResult<{ totalOffers: number; truncated: boolean; items: Array<{ gpuType: string; gpuCount: number; region: string; tier: string; pricePerHour: number; available: number; community: boolean }> }>;
+    pricing: CheckResult<{ totalOffers: number; truncated: boolean; items: Array<{ gpuType: string; gpuCount: number; region: string; tier: string; pricePerHour: number; available: number; community?: boolean }> }>;
   };
 }
 
@@ -242,7 +242,7 @@ async function guard<T>(fn: () => Promise<T>): Promise<CheckResult<T>> {
 
 const LIVE = new Set(["allocating", "starting", "running", "stopping", "unreachable"]);
 
-/** Runs the four read-only checks. Never throws; each check reports its own outcome. */
+/** Runs the five read-only checks. Never throws; each check reports its own outcome. */
 export async function runGpuAiPreflight(opts: PreflightOptions): Promise<PreflightReport> {
   if (!isPlausibleApiKey(opts.apiKey)) throw new GpuAiPreflightError("provider_unauthorized");
   const [spendingLimit, usage, instances, gpuTypes, pricing] = await Promise.all([
