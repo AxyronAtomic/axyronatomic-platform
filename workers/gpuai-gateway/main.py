@@ -22,12 +22,14 @@ CHECKPOINT_RELATIVE = "checkpoints/1.5b-1500/generations/checkpoint-last.pt.43c3
 MANIFEST_RELATIVE = CHECKPOINT_RELATIVE + ".manifest.json"
 TOKENIZER_RELATIVE = "data/domain/production_vocab/axyron_byte_bpe_32768.json"
 
-_GPU_CALLABLE = None
 _GPU_RUNTIME = None
 _WARMUP_HANDLE = None
 _READY_METADATA: dict[str, Any] | None = None
 _READY_AT: float | None = None
 _STATE_LOCK = threading.Lock()
+_GPUAI_AUTH_LOCK = threading.Lock()
+_GPUAI_AUTH_OK = False
+_GPUAI_AUTH_CHECKED_AT = 0.0
 
 
 class GenerateRequest(BaseModel):
@@ -91,113 +93,110 @@ def _prepare_checkpoint(snapshot: Path, cache_root: Path) -> Path:
     return pointer
 
 
-def _build_gpu_function():
-    torch_wheel = (
-        "torch @ https://download.pytorch.org/whl/cu128/"
-        "torch-2.11.0%2Bcu128-cp311-cp311-manylinux_2_28_x86_64.whl"
-    )
+torch_wheel = (
+    "torch @ https://download.pytorch.org/whl/cu128/"
+    "torch-2.11.0%2Bcu128-cp311-cp311-manylinux_2_28_x86_64.whl"
+)
 
-    @function(
-        min_vram_gb=24,
-        pip=["huggingface_hub==1.2.3", torch_wheel],
-        secrets=["HF_TOKEN"],
-        timeout=1800,
-        idle_timeout=60,
-        max_concurrency=1,
-        max_price_per_hour=1.0,
-    )
-    def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        global _GPU_RUNTIME
-        import torch
+@function(
+    min_vram_gb=24,
+    pip=["huggingface_hub==1.2.3", torch_wheel],
+    secrets=["HF_TOKEN"],
+    timeout=1800,
+    idle_timeout=60,
+    max_concurrency=1,
+    max_price_per_hour=1.0,
+)
+def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    global _GPU_RUNTIME
+    import torch
 
-        if not torch.cuda.is_available():
-            raise RuntimeError("cuda_device_unavailable")
-        device = torch.cuda.current_device()
-        gpu = torch.cuda.get_device_properties(device)
-        if int(gpu.total_memory) < 24 * 1024**3:
-            raise RuntimeError("gpu_vram_below_24_gib")
-        if _available_host_memory_bytes() < 40 * 1024**3:
-            raise RuntimeError("host_available_memory_below_40_gib_for_checkpoint_deserialization")
+    if not torch.cuda.is_available():
+        raise RuntimeError("cuda_device_unavailable")
+    device = torch.cuda.current_device()
+    gpu = torch.cuda.get_device_properties(device)
+    if int(gpu.total_memory) < 24 * 1024**3:
+        raise RuntimeError("gpu_vram_below_24_gib")
+    if _available_host_memory_bytes() < 40 * 1024**3:
+        raise RuntimeError("host_available_memory_below_40_gib_for_checkpoint_deserialization")
 
-        if _GPU_RUNTIME is None:
-            from huggingface_hub import snapshot_download
+    if _GPU_RUNTIME is None:
+        from huggingface_hub import snapshot_download
 
-            cache_root = Path("/tmp/axyron-model-cache")
-            cache_root.mkdir(parents=True, exist_ok=True)
-            if shutil.disk_usage(cache_root).free < 24 * 1024**3:
-                raise RuntimeError("local_disk_below_24_gib_for_native_checkpoint")
+        cache_root = Path("/tmp/axyron-model-cache")
+        cache_root.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(cache_root).free < 24 * 1024**3:
+            raise RuntimeError("local_disk_below_24_gib_for_native_checkpoint")
 
-            snapshot = Path(snapshot_download(
-                repo_id=MODEL_REF,
-                revision=MODEL_REVISION,
-                token=os.environ.get("HF_TOKEN") or None,
-                cache_dir=str(cache_root / "hf-cache"),
-                allow_patterns=[
-                    "training/native/atomic_native/*.py",
-                    CHECKPOINT_RELATIVE,
-                    MANIFEST_RELATIVE,
-                    TOKENIZER_RELATIVE,
-                ],
-            ))
-            checkpoint = _prepare_checkpoint(snapshot, cache_root)
-            native_root = snapshot / "training" / "native"
-            if not (native_root / "atomic_native" / "http_runtime.py").is_file():
-                raise RuntimeError("native_inference_package_missing_at_pinned_revision")
-            sys.path.insert(0, str(native_root))
-            from atomic_native.config import MODEL_NAME as NATIVE_MODEL_NAME
-            from atomic_native.http_runtime import InferenceRuntime
+        snapshot = Path(snapshot_download(
+            repo_id=MODEL_REF,
+            revision=MODEL_REVISION,
+            token=os.environ.get("HF_TOKEN") or None,
+            cache_dir=str(cache_root / "hf-cache"),
+            allow_patterns=[
+                "training/native/atomic_native/*.py",
+                CHECKPOINT_RELATIVE,
+                MANIFEST_RELATIVE,
+                TOKENIZER_RELATIVE,
+            ],
+        ))
+        checkpoint = _prepare_checkpoint(snapshot, cache_root)
+        native_root = snapshot / "training" / "native"
+        if not (native_root / "atomic_native" / "http_runtime.py").is_file():
+            raise RuntimeError("native_inference_package_missing_at_pinned_revision")
+        sys.path.insert(0, str(native_root))
+        from atomic_native.config import MODEL_NAME as NATIVE_MODEL_NAME
+        from atomic_native.http_runtime import InferenceRuntime
 
-            if NATIVE_MODEL_NAME != MODEL_NAME:
-                raise RuntimeError("native_model_name_mismatch")
-            loaded = InferenceRuntime(
-                checkpoint=str(checkpoint),
-                tokenizer_path=str(snapshot / TOKENIZER_RELATIVE),
-                device="cuda",
-                max_concurrency=1,
-                max_new_tokens=256,
-            )
-            metadata = loaded.metadata
-            if metadata.get("checkpoint_sha256") != CHECKPOINT_SHA256:
-                raise RuntimeError("loaded_checkpoint_identity_mismatch")
-            if int(metadata.get("step", -1)) != 1250:
-                raise RuntimeError("loaded_checkpoint_step_mismatch")
-            if not metadata.get("integrity_verified"):
-                raise RuntimeError("checkpoint_integrity_not_verified")
-            _GPU_RUNTIME = loaded
+        if NATIVE_MODEL_NAME != MODEL_NAME:
+            raise RuntimeError("native_model_name_mismatch")
+        loaded = InferenceRuntime(
+            checkpoint=str(checkpoint),
+            tokenizer_path=str(snapshot / TOKENIZER_RELATIVE),
+            device="cuda",
+            max_concurrency=1,
+            max_new_tokens=256,
+        )
+        metadata = loaded.metadata
+        if metadata.get("checkpoint_sha256") != CHECKPOINT_SHA256:
+            raise RuntimeError("loaded_checkpoint_identity_mismatch")
+        if int(metadata.get("step", -1)) != 1250:
+            raise RuntimeError("loaded_checkpoint_step_mismatch")
+        if not metadata.get("integrity_verified"):
+            raise RuntimeError("checkpoint_integrity_not_verified")
+        _GPU_RUNTIME = loaded
 
-        runtime_metadata = _GPU_RUNTIME.metadata
-        identity = {
-            "ref": MODEL_REF,
-            "revision": MODEL_REVISION,
-            "sha256": runtime_metadata["checkpoint_sha256"],
-        }
-        if action == "warmup":
-            return {
-                "model": identity,
-                "checkpoint": {
-                    "step": int(runtime_metadata["step"]),
-                    "integrity_verified": bool(runtime_metadata["integrity_verified"]),
-                    "authenticity_verified": bool(runtime_metadata["authenticity_verified"]),
-                },
-                "runtime": {
-                    "device": runtime_metadata["device"],
-                    "gpu": str(gpu.name),
-                    "vram_gib": round(int(gpu.total_memory) / (1024**3), 2),
-                },
-            }
-        if action != "generate":
-            raise ValueError("unsupported_gpu_function_action")
-        if not isinstance(payload, dict):
-            raise ValueError("generation_payload_required")
-        result = _GPU_RUNTIME.generate(payload)
+    runtime_metadata = _GPU_RUNTIME.metadata
+    identity = {
+        "ref": MODEL_REF,
+        "revision": MODEL_REVISION,
+        "sha256": runtime_metadata["checkpoint_sha256"],
+    }
+    if action == "warmup":
         return {
             "model": identity,
-            "text": result["text"],
-            "provenance": result.get("provenance", {}),
-            "runtime": result.get("runtime", {}),
+            "checkpoint": {
+                "step": int(runtime_metadata["step"]),
+                "integrity_verified": bool(runtime_metadata["integrity_verified"]),
+                "authenticity_verified": bool(runtime_metadata["authenticity_verified"]),
+            },
+            "runtime": {
+                "device": runtime_metadata["device"],
+                "gpu": str(gpu.name),
+                "vram_gib": round(int(gpu.total_memory) / (1024**3), 2),
+            },
         }
-
-    return axyron_native_inference
+    if action != "generate":
+        raise ValueError("unsupported_gpu_function_action")
+    if not isinstance(payload, dict):
+        raise ValueError("generation_payload_required")
+    result = _GPU_RUNTIME.generate(payload)
+    return {
+        "model": identity,
+        "text": result["text"],
+        "provenance": result.get("provenance", {}),
+        "runtime": result.get("runtime", {}),
+    }
 
 
 app = FastAPI(title="AXYRON ATOMIC GPU.ai Gateway", version="1.0.0")
@@ -213,11 +212,35 @@ def _authorize(authorization: str | None) -> None:
         raise HTTPException(status_code=401, detail="unauthorized")
 
 
+def _verify_gpuai_api_key() -> bool:
+    global _GPUAI_AUTH_OK, _GPUAI_AUTH_CHECKED_AT
+    with _GPUAI_AUTH_LOCK:
+        if time.time() - _GPUAI_AUTH_CHECKED_AT < 60:
+            return _GPUAI_AUTH_OK
+        key = os.getenv("GPUAI_API_KEY", "").strip()
+        if not key or key.startswith("${{"):
+            _GPUAI_AUTH_OK = False
+            _GPUAI_AUTH_CHECKED_AT = time.time()
+            return False
+        try:
+            import gpuai_sdk
+            config = gpuai_sdk.Configuration(host="https://api.gpu.ai/v1", access_token=key)
+            with gpuai_sdk.ApiClient(config) as client:
+                gpuai_sdk.SshKeysApi(client).list_ssh_keys(limit=1)
+            _GPUAI_AUTH_OK = True
+        except Exception as exc:
+            print(json.dumps({
+                "level": "error",
+                "event": "gpuai_api_key_auth_failed",
+                "errorType": type(exc).__name__,
+            }))
+            _GPUAI_AUTH_OK = False
+        _GPUAI_AUTH_CHECKED_AT = time.time()
+        return _GPUAI_AUTH_OK
+
+
 def _gpu_function():
-    global _GPU_CALLABLE
-    if _GPU_CALLABLE is None:
-        _GPU_CALLABLE = _build_gpu_function()
-    return _GPU_CALLABLE
+    return axyron_native_inference
 
 
 def _handle_status(handle: Any) -> str:
@@ -233,7 +256,15 @@ def _start_warmup() -> None:
         if _WARMUP_HANDLE is None:
             _READY_METADATA = None
             _READY_AT = None
-            _WARMUP_HANDLE = _gpu_function().spawn("warmup", {})
+            try:
+                _WARMUP_HANDLE = _gpu_function().spawn("warmup", {})
+            except Exception as exc:
+                print(json.dumps({
+                    "level": "error",
+                    "event": "gpu_function_spawn_failed",
+                    "errorType": type(exc).__name__,
+                }))
+                raise
 
 
 def _readiness() -> dict[str, Any]:
@@ -287,9 +318,12 @@ def health() -> dict[str, Any]:
 @app.get("/health/auth")
 def health_auth(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     _authorize(authorization)
-    if not os.getenv("GPUAI_API_KEY", "").strip():
+    key_configured = bool(os.getenv("GPUAI_API_KEY", "").strip())
+    if not key_configured:
         raise HTTPException(status_code=503, detail="gpuai_api_key_not_configured")
-    return {"ok": True, "gpu_api_key_configured": True}
+    if not _verify_gpuai_api_key():
+        raise HTTPException(status_code=503, detail="gpuai_api_key_auth_failed")
+    return {"ok": True, "gpu_api_key_configured": True, "gpu_api_key_authenticated": True}
 
 
 @app.get("/ready")

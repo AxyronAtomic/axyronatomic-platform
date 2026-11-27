@@ -36,7 +36,7 @@ class GpuAiWorkerQueueAdapter implements ProviderAdapter {
           signal: AbortSignal.timeout(2000),
         });
         const health = response.ok ? await response.json() as { gpu_api_key_configured?: boolean } : {};
-        runtimeReachable = response.ok && health.gpu_api_key_configured === true;
+        runtimeReachable = response.ok && health.gpu_api_key_authenticated === true;
       } catch {
         runtimeReachable = false;
       }
