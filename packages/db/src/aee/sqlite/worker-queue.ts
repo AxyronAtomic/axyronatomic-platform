@@ -412,7 +412,7 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         const task = decode<AeeWorkerTask>(row.task_json);
         task.deadlineAt = new Date(task.deadlineAt);
         if (task.deadlineAt.getTime() <= nowMs) return false;
-        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='queued', attempts=0,
+        const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='queued', attempts=0, total_attempts=total_attempts,
           available_at_ms=0, last_error='requeued_by_operator',
           worker_id=NULL, assigned_at_ms=NULL, lease_expires_at_ms=NULL, fencing_token=NULL,
           updated_at_ms=? WHERE id=? AND status='dead_letter'`).run(nowMs, taskId);
