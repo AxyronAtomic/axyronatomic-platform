@@ -382,8 +382,20 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
         if (!wr.rows[0]) throw new Error("worker_not_found");
         const worker = wr.rows[0] as Row;
         const definition = decode<AeeWorkerDefinition>(worker.definition_json);
-        const candidates = await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED");
-        for (const raw of candidates.rows as Row[]) {
+        // Use bounded keyset pages because capability/risk policy is evaluated
+        // after reading JSON task payloads. A single LIMIT 100 can starve all
+        // later eligible tasks behind an incompatible prefix.
+        let cursorCreatedAtMs: number | null = null;
+        let cursorId: string | null = null;
+        while (true) {
+          const candidates = cursorCreatedAtMs === null
+            ? await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED")
+            : await client.query("SELECT * FROM aee_worker_tasks WHERE status='queued' AND attempts<max_attempts AND (created_at_ms > $1 OR (created_at_ms = $1 AND id > $2)) ORDER BY created_at_ms,id LIMIT 100 FOR UPDATE SKIP LOCKED", [cursorCreatedAtMs, cursorId]);
+          if (candidates.rows.length === 0) break;
+          const lastCandidate = candidates.rows[candidates.rows.length - 1] as Row;
+          cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
+          cursorId = String(lastCandidate.id);
+          for (const raw of candidates.rows as Row[]) {
           const task = decode<AeeWorkerTask>(raw.task_json);
           task.createdAt = new Date(task.createdAt);
           task.deadlineAt = new Date(task.deadlineAt);
@@ -407,6 +419,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
             await client.query("COMMIT");
             return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
           }
+          if (candidates.rows.length < 100) break;
         }
         await client.query("COMMIT");
         return null;
