@@ -78,6 +78,13 @@ export function rateLimit(options: RateLimitOptions) {
     throw new Error("invalid_rate_limit_configuration");
   }
   return createMiddleware(async (c, next) => {
+    // Railway and other orchestrators probe liveness from an internal network
+    // without a forwarded client-IP header. Keep this endpoint reachable even
+    // when production rate limiting correctly fails closed for public traffic.
+    if (c.req.method === "GET" && c.req.path === "/api/system/live") {
+      await next();
+      return;
+    }
     const now = Date.now();
     let identity = options.key ? options.key(c) : trustedClientAddress(c);
     if (!identity) {
