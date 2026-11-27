@@ -396,14 +396,14 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
           cursorId = String(lastCandidate.id);
           for (const raw of candidates.rows as Row[]) {
-          const task = decode<AeeWorkerTask>(raw.task_json);
-          task.createdAt = new Date(task.createdAt);
-          task.deadlineAt = new Date(task.deadlineAt);
-          if (task.deadlineAt.getTime() <= nowMs) {
-            await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
-              last_error='task_deadline_expired',updated_at_ms=$1
-              WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
-            continue;
+            const task = decode<AeeWorkerTask>(raw.task_json);
+            task.createdAt = new Date(task.createdAt);
+            task.deadlineAt = new Date(task.deadlineAt);
+            if (task.deadlineAt.getTime() <= nowMs) {
+              await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+                last_error='task_deadline_expired',updated_at_ms=$1
+                WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+              continue;
           }
           const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
           const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
