@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /billing
+Disallow: /credits
+Disallow: /chat
+
+Sitemap: https://axyronatomic.com/sitemap.xml
