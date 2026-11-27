@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+# Restore gateway preflight after removing unsupported SDK client access.
 # Refresh SDK client introspection after failed-run diagnostics.
 # Restart gateway to inspect the previous GPU function run without launching another GPU.
 # Rebuild with the GPU.ai secrets version-spec shim.
