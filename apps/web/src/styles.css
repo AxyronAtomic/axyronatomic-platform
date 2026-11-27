@@ -537,7 +537,6 @@ main > section.panel a { text-underline-offset: 3px; }
 .admin-nav::-webkit-scrollbar { display:none; }
 .admin-nav a { flex:0 0 auto; padding:10px 14px; border:1px solid transparent; color:#7e90a6; text-decoration:none; font:600 .53rem var(--mono); letter-spacing:.1em; text-transform:uppercase; transition:.2s ease; }
 .admin-nav a:hover,.admin-nav a:focus-visible { color:#d9edf5; border-color:rgba(140,232,255,.2); background:rgba(140,232,255,.045); outline:none; }
-.admin-nav a:first-child { color:var(--accent); }
 .admin-dashboard [id] { scroll-margin-top:90px; }
 @media(max-width:640px){ .admin-nav { top:8px; margin-bottom:14px; } .admin-nav a { padding:9px 12px; } }
 
