@@ -24,8 +24,24 @@ class GpuAiWorkerQueueAdapter implements ProviderAdapter {
     } catch {
       runtimeUrl = false;
     }
-    const runtimeToken = (process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim().length ?? 0) >= 32;
-    const compatible = enabled && workerSession && runtimeUrl && runtimeToken;
+    const runtimeBearer = process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim() ?? "";
+    const runtimeToken = runtimeBearer.length >= 32;
+    let runtimeReachable = false;
+    if (enabled && runtimeUrl && runtimeToken) {
+      try {
+        const response = await fetch(new URL("/health/auth", runtimeAddress), {
+          method: "GET",
+          headers: { Authorization: `Bearer ${runtimeBearer}` },
+          redirect: "error",
+          signal: AbortSignal.timeout(2000),
+        });
+        const health = response.ok ? await response.json() as { gpu_api_key_configured?: boolean } : {};
+        runtimeReachable = response.ok && health.gpu_api_key_configured === true;
+      } catch {
+        runtimeReachable = false;
+      }
+    }
+    const compatible = enabled && workerSession && runtimeUrl && runtimeToken && runtimeReachable;
     return {
       provider: this.name,
       compatible,

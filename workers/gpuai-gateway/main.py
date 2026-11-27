@@ -284,6 +284,14 @@ def health() -> dict[str, Any]:
     return {"ok": True, "service": "axyron-atomic-gpuai-gateway"}
 
 
+@app.get("/health/auth")
+def health_auth(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _authorize(authorization)
+    if not os.getenv("GPUAI_API_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="gpuai_api_key_not_configured")
+    return {"ok": True, "gpu_api_key_configured": True}
+
+
 @app.get("/ready")
 def ready(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     _authorize(authorization)
