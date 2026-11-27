@@ -56,6 +56,36 @@ async function requireWorker(c: any) {
   return { ok: true as const, worker: row };
 }
 
+
+gpuBridgeWorker.post("/runtime/preflight", async (c) => {
+  const r = await requireWorker(c);
+  if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
+  const runtimeAddress = process.env.INFERENCE_RUNTIME_URL?.trim() ?? "";
+  const runtimeBearer = process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim() ?? "";
+  try {
+    const parsed = new URL(runtimeAddress);
+    const privateRailwayUrl = parsed.protocol === "http:" &&
+      parsed.hostname.endsWith(".railway.internal") && parsed.port === "8090" &&
+      !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+    if (!privateRailwayUrl || runtimeBearer.length < 32) {
+      return c.json({ ok: false, error: "runtime_preflight_not_configured" }, 503);
+    }
+    const response = await fetch(new URL("/health/auth", parsed), {
+      method: "GET",
+      headers: { authorization: `Bearer ${runtimeBearer}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(2000),
+    });
+    const health = response.ok ? await response.json() as { gpu_api_key_configured?: boolean } : {};
+    if (!response.ok || health.gpu_api_key_configured !== true) {
+      return c.json({ ok: false, error: "runtime_gateway_unavailable" }, 503);
+    }
+    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true } });
+  } catch {
+    return c.json({ ok: false, error: "runtime_preflight_failed" }, 503);
+  }
+});
+
 gpuBridgeWorker.post("/transfers/start", async (c) => {
   const r = await requireWorker(c); if (!r.ok) return c.json({ ok: false, error: r.error }, statusFor(r.error));
   const bodyRes = await readJsonBodySafe(c); if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);

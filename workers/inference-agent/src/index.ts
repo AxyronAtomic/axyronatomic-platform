@@ -127,6 +127,15 @@ async function heartbeatLoop() {
 }
 async function main() {
   console.log(JSON.stringify({ event: "inference_agent_started", workerSessionId, runtimeUrl, heartbeatIntervalMs }));
+  try {
+    const preflight = await inferenceApi("/api/gpu-bridge/worker/runtime/preflight", {});
+    if (preflight?.ok !== true || preflight?.runtime?.gpuApiKeyConfigured !== true) {
+      throw new Error("runtime_preflight_rejected");
+    }
+    console.log(JSON.stringify({ event: "inference_runtime_preflight_ok", privateGatewayReachable: true, gpuApiKeyConfigured: true }));
+  } catch (error) {
+    console.error(JSON.stringify({ level: "warn", event: "inference_runtime_preflight_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+  }
   // Keep the worker lease alive while a long GPU generation is running. Polling
   // remains serial so this process never claims a second job concurrently.
   void heartbeatLoop();
