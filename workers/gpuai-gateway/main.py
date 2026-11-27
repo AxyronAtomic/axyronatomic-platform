@@ -102,7 +102,6 @@ torch_wheel = (
 @function(
     min_vram_gb=24,
     pip=["huggingface_hub==1.2.3", torch_wheel],
-    secrets=["HF_TOKEN"],
     timeout=1800,
     idle_timeout=60,
     max_concurrency=1,
