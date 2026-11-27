@@ -514,6 +514,17 @@ export function sanitizeAeeWorkerErrorText(value: string): string {
   return text.slice(0, 2_000);
 }
 
+/**
+ * Exponential backoff with 50–100% jitter for retryable worker failures.
+ * Callers compute this from the task's attempt count and pass it to fail().
+ */
+export function aeeRetryNotBeforeMs(nowMs: number, attempts: number, baseMs = 1_000, capMs = 5 * 60_000): number {
+  if (!Number.isSafeInteger(nowMs) || nowMs < 0) throw new Error("invalid_retry_now_ms");
+  if (!Number.isSafeInteger(attempts) || attempts < 0) throw new Error("invalid_retry_attempts");
+  const exp = Math.min(capMs, baseMs * 2 ** Math.max(0, attempts - 1));
+  return nowMs + Math.floor(exp / 2 + Math.random() * (exp / 2));
+}
+
 function assertDate(value: unknown, path: string): Date {
   if (!(value instanceof Date)) throw new Error(`invalid_worker_envelope:${path}`);
   const time = Date.prototype.getTime.call(value);

@@ -639,6 +639,12 @@ CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objectiv
     addColumn(sqlite, "gpu_transfer_sessions", "operation_expires_at", "operation_expires_at TEXT");
     sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_transfer_sessions_operation_idx ON gpu_transfer_sessions(operation, operation_expires_at) WHERE operation IS NOT NULL");
   } },
+  { id: "0026_aee_worker_retry_backoff", up: sqlite => {
+    addColumn(sqlite, "aee_worker_tasks", "available_at_ms", "available_at_ms INTEGER NOT NULL DEFAULT 0");
+    addColumn(sqlite, "aee_worker_tasks", "total_attempts", "total_attempts INTEGER NOT NULL DEFAULT 0");
+    sqlite.exec("UPDATE aee_worker_tasks SET total_attempts = attempts WHERE total_attempts = 0 AND attempts > 0");
+    sqlite.exec("CREATE INDEX IF NOT EXISTS aee_worker_tasks_claim_idx ON aee_worker_tasks(available_at_ms, created_at_ms, id) WHERE status='queued'");
+  } },
 ];
 
 export function migrateAee(sqlite: Database.Database) {

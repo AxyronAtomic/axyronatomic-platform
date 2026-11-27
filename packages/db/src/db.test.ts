@@ -189,7 +189,7 @@ test("reserveCredits is idempotent, conflict-safe, and concurrent-safe on SQLite
 test("versioned migrations are recorded and idempotent", () => {
   const { sqlite } = setup();
   const first = getAppliedSqliteMigrations(sqlite);
-  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance", "0013_aee_workers_queue", "0020_aee_orchestration", "0021_login_attempts_rate_limit_idx", "0022_gpu_job_worker_binding", "0023_gpu_job_worker_attempts", "0024_gpu_job_worker_claim_token", "0025_gpu_transfer_lifecycle_fencing"]);
+  assert.deepEqual(first, ["0001_core", "0002_additive_columns", "0003_aee", "0004_indexes", "0005_integrity", "0006_object_storage_transfers", "0007_gpu_bridge_replay_nonces", "0008_invoice_provider_unique", "0009_aee_persistence_integrity", "0011_aee_governance", "0012_aee_evidence_provenance", "0013_aee_workers_queue", "0020_aee_orchestration", "0021_login_attempts_rate_limit_idx", "0022_gpu_job_worker_binding", "0023_gpu_job_worker_attempts", "0024_gpu_job_worker_claim_token", "0025_gpu_transfer_lifecycle_fencing","0026_aee_worker_retry_backoff"]);
   migrateSchema(sqlite);
   assert.deepEqual(getAppliedSqliteMigrations(sqlite), first);
   sqlite.close();

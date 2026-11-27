@@ -164,8 +164,8 @@ export class AeeWorkerScheduler {
     this.queue.complete(taskId, assignment, result, now);
   }
 
-  fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now = new Date()): void {
-    this.queue.fail(taskId, assignment, error, now);
+  fail(taskId: string, assignment: AeeWorkerAssignment, error: string, now = new Date(), options?: { retryable?: boolean; notBeforeMs?: number }): void {
+    this.queue.fail(taskId, assignment, error, now, options);
   }
 
   recoverExpiredLeases(now = new Date()): number {
