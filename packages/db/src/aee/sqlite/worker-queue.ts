@@ -318,33 +318,33 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
           cursorId = String(lastCandidate.id);
           for (const candidate of candidates) {
-              const task = decode<AeeWorkerTask>(candidate.task_json);
-              task.createdAt = new Date(task.createdAt);
-              task.deadlineAt = new Date(task.deadlineAt);
-              if (task.deadlineAt.getTime() <= nowMs) {
-                sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
-                  last_error='task_deadline_expired',updated_at_ms=?
-                  WHERE id=? AND status='queued'`).run(nowMs, task.id);
-                  continue;
-              }
-              const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
-              const decision = evaluateAeeWorkerAssignment({
-                worker: definition,
-                status: String(workerRow.status) as AeeWorkerStatus,
-                task, now, leaseExpiresAt,
-              });
-              if (!decision.allowed) continue;
-              const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
-                SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token`).get() as Row | undefined;
-              if (!sequence) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
-              const fencingToken = Number(sequence.fencing_token);
-              if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
-              const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
-                worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
-                WHERE id=? AND status='queued'`).run(
-                  workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, nowMs, task.id,
-                );
-              if (changed.changes !== 1) continue;
+            const task = decode<AeeWorkerTask>(candidate.task_json);
+            task.createdAt = new Date(task.createdAt);
+            task.deadlineAt = new Date(task.deadlineAt);
+            if (task.deadlineAt.getTime() <= nowMs) {
+              sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
+                last_error='task_deadline_expired',updated_at_ms=?
+                WHERE id=? AND status='queued'`).run(nowMs, task.id);
+              continue;
+            }
+            const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+            const decision = evaluateAeeWorkerAssignment({
+              worker: definition,
+              status: String(workerRow.status) as AeeWorkerStatus,
+              task, now, leaseExpiresAt,
+            });
+            if (!decision.allowed) continue;
+            const sequence = sqlite.prepare(`UPDATE aee_worker_runtime_sequence
+              SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token`).get() as Row | undefined;
+            if (!sequence) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
+            const fencingToken = Number(sequence.fencing_token);
+            if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
+            const changed = sqlite.prepare(`UPDATE aee_worker_tasks SET status='leased', attempts=attempts+1,
+              worker_id=?, assigned_at_ms=?, lease_expires_at_ms=?, fencing_token=?, last_error=NULL, updated_at_ms=?
+              WHERE id=? AND status='queued'`).run(
+                workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, nowMs, task.id,
+              );
+            if (changed.changes !== 1) continue;
             return { taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken };
           }
           if (candidates.length < 100) break;
