@@ -79,7 +79,7 @@ for (const [status, code] of [[401, "provider_unauthorized"], [403, "provider_fo
 
 test("schema violations are rejected as provider_invalid_response", async () => {
   const { fetchImpl } = router({
-    "/billing/balance": () => json({ balance_cents: "lots" }),
+    "/billing/spending-limit": () => json({ current_month_spend_dollars: "lots", current_day_spend_cents: 1 }),
     "/instances": () => json({ data: [{ ...instance, status: "weird" }] }),
     "/gpu-types": () => new Response("<html>not json</html>", { status: 200 }),
     "/pricing": () => json({ data: [{ ...offer, price_per_hour: -1 }] }),
@@ -105,7 +105,7 @@ test("network errors never leak their message (which may contain the key or URL)
   const report = await runGpuAiPreflight({ apiKey: KEY, fetchImpl });
   const out = JSON.stringify(report);
   assert.ok(!out.includes(KEY) && !out.includes("10.0.0.1"));
-  assert.equal(report.checks.balance.status === "error" && report.checks.spendingLimit.error, "provider_network_error");
+  assert.equal(report.checks.spendingLimit.status === "error" && report.checks.spendingLimit.error, "provider_network_error");
 });
 
 test("oversized responses are rejected", async () => {
