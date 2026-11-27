@@ -38,7 +38,7 @@ export class GpuOrchestrator {
     if (typeof req.prompt !== "string" || !req.prompt.trim()) return "prompt_required";
     if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";
     if (!Number.isSafeInteger(req.maxTokens) || req.maxTokens < 1) return "max_tokens_invalid";
-    if (req.maxTokens > (this.cfg.maxTokens ?? 2048)) return "max_tokens_too_large";
+    if (req.maxTokens > (this.cfg.maxTokens ?? 256)) return "max_tokens_too_large";
     if (req.temperature !== undefined && (!Number.isFinite(req.temperature) || req.temperature < 0 || req.temperature > 2)) return "temperature_invalid";
     if (req.contextTokens !== undefined && (!Number.isSafeInteger(req.contextTokens) || req.contextTokens < 1 || req.contextTokens > 131072)) return "context_request_unverified"; // tokenizer max declared; effective runtime context not benchmarked
     return null;
