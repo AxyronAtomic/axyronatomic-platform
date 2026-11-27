@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+# Start the private gateway with the currently pinned GPU.ai SDK compatibility layer.
 # Keep the authenticated Python runtime gateway and Node worker in one private service.
 /opt/axyron-gateway-venv/bin/python /app/workers/gpuai-gateway/main.py &
 gateway_pid=$!
