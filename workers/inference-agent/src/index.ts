@@ -57,7 +57,7 @@ async function inferenceApi(path: string, body?: unknown): Promise<any> {
 // Runtime readiness is retried without dropping the independent worker heartbeat.
 async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<any> {
   if (runtimeToken.length < 32) throw new Error("missing_or_weak_axyron_runtime_bearer_token");
-  for (let attempt = 0; attempt < 120; attempt++) {
+  for (let attempt = 0; attempt < 540; attempt++) {
     const ready = await runtime("/ready");
     if (ready?.ready) {
       const model = ready.model ?? {};
@@ -69,7 +69,7 @@ async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<an
     }
     await new Promise(resolve => setTimeout(resolve, 5000));
   }
-  throw new Error("inference_runtime_model_load_timeout");
+  throw new Error("inference_runtime_model_load_timeout_after_45m");
 }
 async function processJob(job: AuthorizedJob): Promise<void> {
   inferenceInProgress = true;
