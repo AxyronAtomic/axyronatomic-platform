@@ -1,4 +1,4 @@
-import { GpuOrchestrator, DryRunAdapter, type ProviderAdapter } from "@axyron/gpu-orchestrator";
+import { GpuOrchestrator, type JobRequest, type ProviderAdapter, type ProviderQuote, type ProviderStartResult } from "@axyron/gpu-orchestrator";
 import { isProductionEnvironment, isTestEnvironment } from "./env.ts";
 import { getAuthorizedModelConfig, validateAuthorizedModelConfig } from "./model.ts";
 
@@ -7,14 +7,40 @@ function envInt(v: string | undefined, d: number) { if (v == null || v.trim() ==
 
 export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 256); }
 
+class GpuAiWorkerQueueAdapter implements ProviderAdapter {
+  readonly name = "gpu.ai" as const;
+
+  async quote(_req: JobRequest): Promise<ProviderQuote> {
+    const enabled = envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false);
+    const workerSession = Boolean(process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim());
+    const runtimeUrl = Boolean(process.env.INFERENCE_RUNTIME_URL?.trim());
+    const runtimeToken = Boolean(process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim());
+    const compatible = enabled && workerSession && runtimeUrl && runtimeToken;
+    return {
+      provider: this.name,
+      compatible,
+      estimatedCredits: compatible ? envInt(process.env.GPU_AI_ESTIMATED_CREDITS, 1) : 0,
+      estimatedSeconds: compatible ? envInt(process.env.GPU_AI_ESTIMATED_SECONDS, 120) : 0,
+      reason: compatible ? undefined : "gpu_ai_runtime_or_paid_authorization_not_configured",
+    };
+  }
+
+  // Chat creates the durable GPU.ai worker-queue record after reserving credits.
+  // Direct provider submission is intentionally disabled to avoid a second path.
+  async start(_req: JobRequest): Promise<ProviderStartResult> {
+    throw new Error("gpu_ai_inference_requires_authorized_worker_queue");
+  }
+
+  async cancel(): Promise<void> {}
+}
+
 function getAdapters(): ProviderAdapter[] {
   if (isTestEnvironment() && !isProductionEnvironment()) {
     const injected = (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined;
     if (injected) return [injected];
   }
-  return [new DryRunAdapter("gpu.ai", "gpu_ai_native_runtime_not_connected")];
+  return [new GpuAiWorkerQueueAdapter()];
 }
-
 export function makeOrchestrator() {
   const injected = isTestEnvironment() && !isProductionEnvironment() ? (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined : undefined;
   const model = getAuthorizedModelConfig();
