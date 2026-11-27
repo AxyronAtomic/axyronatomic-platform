@@ -72,7 +72,10 @@ chat.post("/conversations/:id/messages", async (c) => {
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const quote = await orchestrator.select(req);
-  const paidGpuAuthorized = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "");
+  const testAdapterOverride = (process.env.APP_ENV === "test" || process.env.NODE_ENV === "test")
+    && !/^(prod|production)$/i.test(process.env.APP_ENV || process.env.NODE_ENV || "")
+    && Boolean((globalThis as any).__axyronTestGpuAdapter);
+  const paidGpuAuthorized = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "") || testAdapterOverride;
   if (quote && !paidGpuAuthorized) {
     return c.json({ ok: false, error: "paid_execution_not_authorized", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 403);
   }
