@@ -52,6 +52,7 @@ async function inferenceApi(path: string, body?: unknown): Promise<any> {
   if (!response.ok) throw new Error(String(result?.error ?? `inference_api_http_${response.status}`));
   return result;
 }
+// Runtime readiness is retried without dropping the independent worker heartbeat.
 async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<any> {
   if (runtimeToken.length < 32) throw new Error("missing_or_weak_axyron_runtime_bearer_token");
   for (let attempt = 0; attempt < 120; attempt++) {
