@@ -53,6 +53,7 @@ async function inferenceApi(path: string, body?: unknown): Promise<any> {
   return result;
 }
 async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<any> {
+  if (runtimeToken.length < 32) throw new Error("missing_or_weak_axyron_runtime_bearer_token");
   for (let attempt = 0; attempt < 120; attempt++) {
     const ready = await runtime("/ready");
     if (ready?.ready) {
