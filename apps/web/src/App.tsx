@@ -61,7 +61,7 @@ function AdminRoute() {
   }, []);
   if (state === "loading") return <section className="panel"><h2>Verificando acceso</h2><p className="muted">Comprobando permisos administrativos…</p></section>;
   if (state === "unauthenticated") return <Navigate to="/login" replace />;
-  if (state === "forbidden") return <SimplePage title="Acceso denegado" text="Esta cuenta no tiene permisos administrativos." />;
+  if (state === "forbidden") return <section className="panel"><h2>Acceso denegado</h2><p className="muted">Esta cuenta no tiene permisos administrativos.</p><Link to="/login">Iniciar sesión con otra cuenta</Link></section>;
   return <Admin />;
 }
 
