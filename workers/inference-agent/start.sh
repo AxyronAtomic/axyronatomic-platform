@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+# Rebuild with the GPU.ai secrets version-spec shim.
 # Refresh GPU.ai function deployment payload diagnostics.
 # Rebuild after SDK introspection and runtime preflight corrections.
 # Reload gateway after SDK decorator compatibility fix.
