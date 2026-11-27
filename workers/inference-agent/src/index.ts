@@ -22,6 +22,7 @@ const pollIntervalMs = boundedInt(process.env.POLL_INTERVAL_MS, 1500, 250, 30000
 const heartbeatIntervalMs = boundedInt(process.env.HEARTBEAT_INTERVAL_MS, 5000, 1000, 30000);
 const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, timeoutMs: 15000, retries: 2 });
 let stopping = false;
+let inferenceInProgress = false;
 
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
@@ -50,6 +51,7 @@ async function ensureRuntimeReady(expected: Record<string, unknown>): Promise<an
   return ready;
 }
 async function processJob(job: AuthorizedJob): Promise<void> {
+  inferenceInProgress = true;
   try {
     const prompt = typeof job.prompt === "string" ? job.prompt : String((job.request as any)?.req?.prompt ?? "");
     if (!prompt.trim()) throw new Error("inference_prompt_missing");
@@ -81,12 +83,14 @@ async function processJob(job: AuthorizedJob): Promise<void> {
     } catch (reportError) {
       console.error(JSON.stringify({ level: "error", event: "inference_agent_report_failed", jobId: job.id, error: String(reportError).slice(0, 300) }));
     }
+  } finally {
+    inferenceInProgress = false;
   }
 }
 async function heartbeatLoop() {
   while (!stopping) {
     try {
-      const result = await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl, inferenceInProgress: true });
+      const result = await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl, inferenceInProgress });
       if (result?.ok === false) throw new Error(String(result.error ?? "heartbeat_rejected"));
     } catch (error) {
       console.error(JSON.stringify({ level: "warn", event: "inference_agent_heartbeat_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
