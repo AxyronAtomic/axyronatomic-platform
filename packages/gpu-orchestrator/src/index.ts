@@ -31,9 +31,10 @@ export class GpuOrchestrator {
   getAdapters() { return this.adapters.map(a => a.name); }
   getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
   validate(req: JobRequest): string | null {
-    if (!this.cfg.authorizedModelRef?.trim() || !this.cfg.authorizedModelSha256) return "authorized_model_artifact_not_configured";
+    if (!this.cfg.authorizedModelRef?.trim() || !this.cfg.authorizedModelSha256 || !this.cfg.authorizedModelRevision?.trim()) return "authorized_model_artifact_not_configured";
     if (!/^[a-f0-9]{64}$/i.test(this.cfg.authorizedModelSha256)) return "authorized_model_digest_invalid";
     if (req.modelRef !== this.cfg.authorizedModelRef) return "model_ref_not_authorized";
+    if (req.modelRevision !== this.cfg.authorizedModelRevision) return "model_revision_not_authorized";
     if (!/^[a-f0-9]{64}$/i.test(req.modelSha256) || req.modelSha256 !== this.cfg.authorizedModelSha256) return "model_artifact_digest_mismatch";
     if (typeof req.prompt !== "string" || !req.prompt.trim()) return "prompt_required";
     if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";
