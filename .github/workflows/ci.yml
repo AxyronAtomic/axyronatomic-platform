@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -39,6 +39,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check test discovery coverage
+        run: node scripts/check-test-discovery.mjs
       - name: Edge import graph guard
         run: node scripts/check-edge-imports.mjs apps/api/src/worker.ts
       - run: npm run typecheck

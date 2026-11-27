@@ -513,3 +513,78 @@ test("SQLite lease renewal preserves fencing and rejects stale or malformed assi
     );
   } finally { f.close(); }
 });
+
+test("SQLite fail retryable:false dead-letters immediately with cleared lease", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("f3-perm"));
+    const a = f.queue.claim(worker.id, now, 30_000)!;
+    f.queue.fail("f3-perm", a, "permanent", new Date(now.getTime() + 1), { retryable: false });
+    const r = f.queue.getTask("f3-perm")!;
+    assert.equal(r.status, "dead_letter");
+    assert.equal(r.attempts, 1);
+    assert.equal(r.assignment, null);
+    assert.equal(r.lastError, "permanent");
+  } finally { f.close(); }
+});
+
+test("SQLite fail notBeforeMs defers claim until available", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("f3-defer"));
+    const a = f.queue.claim(worker.id, now, 30_000)!;
+    const notBefore = now.getTime() + 5_000;
+    f.queue.fail("f3-defer", a, "transient", new Date(now.getTime() + 1), { notBeforeMs: notBefore });
+    assert.equal(f.queue.getTask("f3-defer")!.status, "queued");
+    assert.equal(f.queue.claim(worker.id, new Date(notBefore - 1), 30_000), null);
+    const a2 = f.queue.claim(worker.id, new Date(notBefore), 30_000);
+    assert.equal(a2?.taskId, "f3-defer");
+  } finally { f.close(); }
+});
+
+test("SQLite claim paginates past ineligible queued tasks (F2)", () => {
+  const f = fixture();
+  try {
+    for (let i = 0; i < 150; i++) {
+      f.queue.enqueue({ ...task(`nope-${i}`), requiredCapabilities: ["aee:governance:approve"] as never });
+    }
+    f.queue.enqueue(task("yes-150"));
+    const a = f.queue.claim(worker.id, now, 30_000);
+    assert.equal(a?.taskId, "yes-150");
+  } finally { f.close(); }
+});
+
+test("SQLite requeue preserves total_attempts and clears lease state", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue({ ...task("f7"), maxAttempts: 1 } as never, 1);
+    const a = f.queue.claim(worker.id, now, 30_000)!;
+    f.queue.fail("f7", a, "boom", new Date(now.getTime() + 1));
+    assert.equal(f.queue.getTask("f7")!.status, "dead_letter");
+    // total_attempts should be >= attempts (1)
+    const before = (f.db.prepare("SELECT total_attempts, attempts FROM aee_worker_tasks WHERE id=?").get("f7") as any);
+    assert.equal(before.attempts, 1);
+    assert.equal(before.total_attempts, 1);
+    assert.equal(f.queue.requeue("f7", new Date(now.getTime() + 2)), true);
+    const after = (f.db.prepare("SELECT total_attempts, attempts, status, available_at_ms, last_error, worker_id, fencing_token FROM aee_worker_tasks WHERE id=?").get("f7") as any);
+    assert.equal(after.status, "queued");
+    assert.equal(after.attempts, 0);
+    assert.equal(after.total_attempts, 1);
+    assert.equal(after.available_at_ms, 0);
+    assert.equal(after.last_error, "requeued_by_operator");
+    assert.equal(after.worker_id, null);
+    assert.equal(after.fencing_token, null);
+  } finally { f.close(); }
+});
+
+test("SQLite duplicate fail with same assignment is stale and does not change state", () => {
+  const f = fixture();
+  try {
+    f.queue.enqueue(task("f3-dup"));
+    const a = f.queue.claim(worker.id, now, 30_000)!;
+    f.queue.fail("f3-dup", a, "first", new Date(now.getTime() + 1), { retryable: false });
+    assert.throws(() => f.queue.fail("f3-dup", a, "second", new Date(now.getTime() + 2)), /stale_or_invalid_worker_lease/);
+    assert.equal(f.queue.getTask("f3-dup")!.status, "dead_letter");
+    assert.equal(f.queue.getTask("f3-dup")!.lastError, "first");
+  } finally { f.close(); }
+});

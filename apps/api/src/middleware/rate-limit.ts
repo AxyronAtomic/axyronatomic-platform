@@ -20,9 +20,15 @@ export function trustedClientAddress(c: any): string | null {
   // Forwarded headers are attacker-controlled unless the edge proxy is
   // configured to strip incoming copies and set the canonical client address.
   if (!isTruthyFlag(process.env.TRUST_PROXY_HEADERS)) return null;
-  const forwarded = c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
+  // When EDGE_ORIGIN_SECRET is configured, app.ts rejects every request (except
+  // /api/health) that does not carry the matching x-edge-secret, so the header
+  // below can only have been set by our own edge gateway. Cloudflare may rewrite
+  // cf-connecting-ip on Worker subrequests, which is why the edge also sends this one.
+  const edgeAuthenticated = Boolean(process.env.EDGE_ORIGIN_SECRET);
+  const forwarded = (edgeAuthenticated ? c.req.header("x-edge-client-ip") : undefined) ||
+    c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  if (!forwarded || forwarded.length > 128 || /[\\r\\n]/.test(forwarded)) return null;
+  if (!forwarded || forwarded.length > 128 || /[\r\n]/.test(forwarded)) return null;
   return forwarded;
 }
 

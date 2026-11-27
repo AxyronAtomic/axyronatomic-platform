@@ -277,9 +277,10 @@ export class AeeExecutionEngine {
     taskId: string,
     assignment: AeeWorkerAssignment,
     message: string,
+    options?: { retryable?: boolean; notBeforeMs?: number },
   ): Promise<AeeExecutionOutcome> {
     try {
-      await resolve(this.queue.fail(taskId, assignment, message, this.now()));
+      await resolve(this.queue.fail(taskId, assignment, message, this.now(), options));
     } catch (error) {
       return {
         kind: "retryable_failure",

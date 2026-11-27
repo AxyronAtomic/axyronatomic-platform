@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
-import { fixedWindow, rateLimit, resetLocalRateLimitStateForTests } from "./rate-limit.ts";
+import { fixedWindow, rateLimit, resetLocalRateLimitStateForTests, trustedClientAddress } from "./rate-limit.ts";
 
 test("fixed window aligns timestamps to deterministic window boundaries", () => {
   assert.equal(fixedWindow(0, 60_000), 0);
@@ -89,5 +89,21 @@ test("production fails closed when a shared PostgreSQL limiter is unavailable", 
     else process.env.APP_ENV = previous;
     if (previousTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
     else process.env.TRUST_PROXY_HEADERS = previousTrust;
+  }
+});
+
+test("trusted client address rejects CR/LF and accepts a plain address", () => {
+  const prevTrust = process.env.TRUST_PROXY_HEADERS;
+  const prevSecret = process.env.EDGE_ORIGIN_SECRET;
+  process.env.TRUST_PROXY_HEADERS = "true";
+  delete process.env.EDGE_ORIGIN_SECRET;
+  const ctx = (value: string) => ({ req: { header: (name: string) => name === "cf-connecting-ip" ? value : undefined } });
+  try {
+    assert.equal(trustedClientAddress(ctx("203.0.113.7")), "203.0.113.7");
+    assert.equal(trustedClientAddress(ctx("203.0.113.7\r\nset-cookie: x")), null);
+    assert.equal(trustedClientAddress(ctx("203.0.113.7\nset-cookie: x")), null);
+  } finally {
+    if (prevTrust === undefined) delete process.env.TRUST_PROXY_HEADERS; else process.env.TRUST_PROXY_HEADERS = prevTrust;
+    if (prevSecret === undefined) delete process.env.EDGE_ORIGIN_SECRET; else process.env.EDGE_ORIGIN_SECRET = prevSecret;
   }
 });

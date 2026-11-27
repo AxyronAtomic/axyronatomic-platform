@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DryRunAdapter, GpuOrchestrator, normalizeProviderStatus, type ProviderAdapter } from "./index.ts";
 
-const req = { userId: "u", modelRef: "axyron-atomic-2", modelSha256: "a".repeat(64), prompt: "hi", maxTokens: 64 };
+const req = { userId: "u", modelRef: "axyron-atomic-2", modelSha256: "a".repeat(64), prompt: "hi", maxTokens: 64, idempotencyKey: "job-0001" };
 const modelPolicy = { authorizedModelRef: "axyron-atomic-2", authorizedModelSha256: "a".repeat(64) };
 
 function fakeAdapter(overrides: Partial<ProviderAdapter> = {}): ProviderAdapter {

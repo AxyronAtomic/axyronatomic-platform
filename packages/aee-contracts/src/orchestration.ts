@@ -185,7 +185,7 @@ export interface AeeTaskQueuePort {
   enqueue(task: AeeWorkerTask, maxAttempts?: number): unknown;
   claimTask(taskId: string, workerId: string, now?: Date, leaseMs?: number): unknown;
   complete(taskId: string, assignment: import("./workers.ts").AeeWorkerAssignment, result: Readonly<Record<string, unknown>>, now?: Date): unknown;
-  fail(taskId: string, assignment: import("./workers.ts").AeeWorkerAssignment, error: string, now?: Date): unknown;
+  fail(taskId: string, assignment: import("./workers.ts").AeeWorkerAssignment, error: string, now?: Date, options?: { retryable?: boolean; notBeforeMs?: number }): unknown;
   requeue(taskId: string, now?: Date): unknown;
   reapExpired(now?: Date): unknown;
   getTask(taskId: string): unknown;

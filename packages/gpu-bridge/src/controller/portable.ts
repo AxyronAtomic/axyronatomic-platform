@@ -23,11 +23,14 @@ export function validateIdentifier(id: string | undefined, name: string) {
   if (!id || typeof id !== "string" || id.length < 3 || id.length > 128 || /[\0\n\r]/.test(id)) throw new Error(`invalid_${name}`);
 }
 
-export function assertWorkerActive(worker: { status: string; tokenRevokedAt?: Date | null; tokenExpiresAt?: Date | null }) {
+export function assertWorkerActive(worker: { status: string; tokenRevokedAt?: Date | string | null; tokenExpiresAt?: Date | string | null }) {
   if (worker.status === "revoked") throw new Error("worker_revoked");
   if (!["registered", "active"].includes(worker.status)) throw new Error("worker_not_active");
   if (worker.tokenRevokedAt) throw new Error("worker_token_revoked");
-  if (worker.tokenExpiresAt && worker.tokenExpiresAt <= new Date()) throw new Error("worker_token_expired");
+  if (worker.tokenExpiresAt) {
+    const expiresAt = worker.tokenExpiresAt instanceof Date ? worker.tokenExpiresAt.getTime() : Date.parse(worker.tokenExpiresAt);
+    if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) throw new Error("worker_token_expired");
+  }
 }
 
 export function getActiveJobAuthorization(db: AppDb, workerSessionId: string, jobId: string) {

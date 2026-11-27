@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { auditLog, invoices, subscriptions, plans, creditLedger, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
-import { isPg, pg, tx } from "../lib/db.ts";
+import { isPg } from "../lib/db.ts";
+import { applyQvaPayInvoiceEventPg } from "../lib/qvapay-events.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
 
 export const webhooks = new Hono();
@@ -46,156 +47,59 @@ webhooks.post("/qvapay", async (c) => {
     return c.json({ ok: false, error: "invalid_merchant_invoice_payload", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
 
+  // Money received but the order cannot be fulfilled: leave a durable trail and
+  // answer 409 so the provider/monitoring sees it (no silent 200 or retryable 500).
+  const unfulfilledDetails = (reason: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ reason, providerInvoiceId, remoteId, amount: body.amount, ...extra });
+  const logUnfulfilled = (invoiceId: string, reason: string) => {
+    console.error(JSON.stringify({ level: "error", event: "billing.paid_unfulfilled", invoiceId, reason }));
+  };
+
   if (isPg()) {
-    return c.json(await tx(async (cx) => {
-      const r = await cx.query(`SELECT * FROM invoices WHERE provider_invoice_id=$1 FOR UPDATE`, [providerInvoiceId]);
-      const inv = r.rows[0];
-      if (!inv) {
-        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.ignored','provider_invoice',$2,$3::jsonb,$4)`, [randomUUID(), providerInvoiceId, JSON.stringify({ status, remoteId }), new Date()]);
-        return { ok: true, ignored: true, idempotent: false };
-      }
-      // remote_id is the merchant's external invoice identifier. Matching only the
-      // provider UUID is insufficient: a valid event for another local order must
-      // never credit this account.
-      if (String(inv.id) !== remoteId) {
-        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.correlation_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ providerInvoiceId, remoteId }), new Date()]);
-        return { ok: false, error: "invoice_correlation_mismatch" };
-      }
-      if (inv.status === "paid") {
-        const paidMeta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json
-          : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
-        const expectedCredits = Number(paidMeta.credits ?? paidMeta.expectedCredits ?? 0);
-        if (expectedCredits > 0) {
-          const grant = (await cx.query(
-            "SELECT user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1",
-            [`qvapay:${providerInvoiceId}`],
-          )).rows[0];
-          const expectedType = inv.kind === "subscription" ? "grant_subscription" : "grant_purchase";
-          const expectedSource = inv.kind === "subscription" ? "subscription" : "purchase";
-          const expectedRefType = inv.kind === "subscription" ? "subscription" : "invoice";
-          if (!grant || String(grant.user_id) !== String(inv.user_id) || grant.type !== expectedType
-            || grant.source !== expectedSource || Number(grant.amount) !== expectedCredits
-            || grant.ref_type !== expectedRefType || (inv.kind === "credits" && String(grant.ref_id) !== String(inv.id))
-            || (inv.kind === "subscription" && !grant.ref_id)) {
-            return { ok: false, error: "paid_invoice_ledger_invariant_failed" };
-          }
-        }
-        return { ok: true, idempotent: true };
-      }
-      if (status === "paid") {
-        if (inv.status !== "pending") return { ok: false, error: "invoice_not_payable" };
-        // Lock the account before subscription activation or credit grant. This
-        // serializes distinct paid invoices for the same user, not just retries
-        // of one provider invoice.
-        const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [inv.user_id]);
-        if (lockedUser.rowCount !== 1) return { ok: false, error: "invoice_user_missing" };
-        const paidAmount = Number(body.amount);
-        const expectedAmountCents = Number(inv.amount_cents);
-        const meta = inv.meta_json && typeof inv.meta_json === "object" ? inv.meta_json : inv.meta_json ? JSON.parse(String(inv.meta_json)) : {};
-        const credits = Number(meta.credits ?? meta.expectedCredits ?? 0);
-        if (!Number.isFinite(paidAmount) || Math.round(paidAmount * 100) !== expectedAmountCents) {
-          await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.amount_mismatch','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ expectedAmountCents, receivedAmount: body.amount }), new Date()]);
-          return { ok: false, error: "amount_mismatch" };
-        }
-        if (!Number.isSafeInteger(credits) || credits < 0 || (inv.kind === "credits" && credits === 0)) {
-          return { ok: false, error: "invalid_invoice_credit_metadata" };
-        }
-        let subscriptionId: string | null = null;
-        const periodDays = Number(meta.periodDays ?? 30);
-        if (inv.kind === "subscription") {
-          if (!["new", "renewal"].includes(String(meta.subscriptionAction)) || !meta.planId ||
-              !Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 366) {
-            return { ok: false, error: "invalid_subscription_invoice_metadata" };
-          }
-          if (meta.subscriptionAction === "renewal") {
-            const sub = (await cx.query(`SELECT id,status FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE`, [String(meta.subscriptionId || ""), inv.user_id])).rows[0];
-            if (!sub || !["active", "past_due"].includes(String(sub.status))) return { ok: false, error: "subscription_not_renewable" };
-            subscriptionId = String(sub.id);
-          } else {
-            const plan = (await cx.query(`SELECT id FROM plans WHERE id=$1 LIMIT 1`, [String(meta.planId)])).rows[0];
-            if (!plan) return { ok: false, error: "subscription_plan_missing" };
-            const active = await cx.query(
-              "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
-              [inv.user_id],
-            );
-            if (active.rowCount) return { ok: false, error: "active_subscription_exists" };
-            subscriptionId = randomUUID();
-          }
-        } else if (inv.kind !== "credits") {
-          return { ok: false, error: "unsupported_invoice_kind" };
-        }
-        const transitioned = await cx.query(`UPDATE invoices SET status='paid', paid_at=$1, meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id`, [new Date(), JSON.stringify({ ...meta, webhookStatus: status, txId: body.tx_id ?? null }), inv.id]);
-        if (transitioned.rowCount !== 1) throw new Error("invoice_payment_state_conflict");
-        if (inv.kind === "subscription" && subscriptionId) {
-          if (meta.subscriptionAction === "renewal") {
-            await cx.query(`UPDATE subscriptions SET status='active', current_period_end=GREATEST(current_period_end,$1) + ($2::int * interval '1 day') WHERE id=$3 AND user_id=$4`, [new Date(), periodDays, subscriptionId, inv.user_id]);
-          } else {
-            await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,'active',$4,$5)`, [subscriptionId, inv.user_id, String(meta.planId), new Date(Date.now() + periodDays * 86400_000), new Date()]);
-          }
-        }
-        if (credits > 0) {
-          // Serialize ledger writes for this account against the shared user-row lock.
-          const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [inv.user_id]);
-          if (lockedUser.rowCount !== 1) throw new Error("credit_grant_user_not_found");
-          const isSubscription = inv.kind === "subscription";
-          const ledgerType = isSubscription ? "grant_subscription" : "grant_purchase";
-          const ledgerSource = isSubscription ? "subscription" : "purchase";
-          const ledgerRefType = isSubscription ? "subscription" : "invoice";
-          const ledgerRefId = isSubscription ? subscriptionId : inv.id;
-          const idempotencyKey = `qvapay:${providerInvoiceId}`;
-          const grant = await cx.query(
-            `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-             ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-             RETURNING id`,
-            [randomUUID(), inv.user_id, ledgerType, ledgerSource, Math.trunc(credits), ledgerRefType, ledgerRefId, idempotencyKey, new Date()],
-          );
-          if (grant.rowCount === 1) {
-            const balance = await cx.query<{ balance: string | number }>(
-              `SELECT COALESCE(SUM(CASE
-                 WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
-                 WHEN type = 'reserve' THEN -amount
-                 ELSE 0
-               END), 0)::bigint AS balance
-               FROM credit_ledger WHERE user_id=$1`,
-              [inv.user_id],
-            );
-            const balanceAfter = Number(balance.rows[0]?.balance ?? 0);
-            if (!Number.isSafeInteger(balanceAfter) || balanceAfter < 0) throw new Error("ledger_balance_invariant_failed");
-            await cx.query("UPDATE credit_ledger SET balance_after=$2 WHERE id=$1", [grant.rows[0].id, balanceAfter]);
-          }
-          if (grant.rowCount !== 1) {
-            const existingGrant = (await cx.query(
-              `SELECT user_id,type,source,amount,ref_type,ref_id FROM credit_ledger WHERE idempotency_key=$1 LIMIT 1`,
-              [idempotencyKey],
-            )).rows[0];
-            if (!existingGrant ||
-                String(existingGrant.user_id) !== String(inv.user_id) ||
-                String(existingGrant.type) !== ledgerType ||
-                String(existingGrant.source) !== ledgerSource ||
-                Number(existingGrant.amount) !== Math.trunc(credits) ||
-                String(existingGrant.ref_type) !== ledgerRefType ||
-                String(existingGrant.ref_id) !== String(ledgerRefId)) {
-              throw new Error("qvapay_credit_ledger_idempotency_conflict");
-            }
-          }
-        }
-        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice',$3,$4::jsonb,$5)`, [randomUUID(), inv.kind === "subscription" ? (meta.subscriptionAction === "renewal" ? "subscription.renewed" : "subscription.activated") : "webhook.qvapay.paid", inv.id, JSON.stringify({ providerInvoiceId, credits, subscriptionId }), new Date()]);
-      } else if (status === "cancelled") {
-        await cx.query(`UPDATE invoices SET status='canceled' WHERE id=$1 AND status='pending'`, [inv.id]);
-        await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.status','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ status, providerInvoiceId }), new Date()]);
-      }
-      return { ok: true };
-    }));
+    const result = await applyQvaPayInvoiceEventPg({
+      providerInvoiceId, remoteId, status: status as "pending" | "paid" | "cancelled",
+      amount: body.amount, txId: body.tx_id,
+    });
+    return c.json(result.body, result.status as any);
   }
 
-  const inv = state.db.select().from(invoices).where(eq(invoices.providerInvoiceId, providerInvoiceId)).get();
+  let inv = state.db.select().from(invoices).where(eq(invoices.providerInvoiceId, providerInvoiceId)).get();
   if (!inv) {
-    state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.ignored", targetType: "provider_invoice", targetId: providerInvoiceId, metaJson: JSON.stringify({ status, remoteId }), createdAt: new Date() }).run();
-    return c.json({ ok: true, ignored: true, idempotent: false });
+    // Same remote_id recovery as PostgreSQL, atomically under the SQLite write lock.
+    const bound = state.sqlite.transaction(() => {
+      const candidate = state.db.select().from(invoices)
+        .where(and(eq(invoices.id, remoteId), eq(invoices.provider, "qvapay"), isNull(invoices.providerInvoiceId))).get();
+      if (!candidate) return null;
+      const updated = state.db.update(invoices).set({ providerInvoiceId })
+        .where(and(eq(invoices.id, remoteId), isNull(invoices.providerInvoiceId))).run();
+      if (Number((updated as any)?.changes ?? 0) !== 1) return null;
+      state.db.insert(auditLog).values({
+        id: randomUUID(), action: "webhook.qvapay.bound_by_remote_id", targetType: "invoice",
+        targetId: remoteId, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date(),
+      }).run();
+      return state.db.select().from(invoices).where(eq(invoices.id, remoteId)).get() ?? null;
+    }).immediate();
+    if (!bound) {
+      const existingLocal = state.db.select().from(invoices).where(eq(invoices.id, remoteId)).get();
+      if (existingLocal) {
+        state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: remoteId, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
+        if (status === "paid") {
+          state.db.insert(auditLog).values({ id: randomUUID(), action: "billing.paid_unfulfilled", targetType: "invoice", targetId: remoteId, metaJson: unfulfilledDetails("invoice_correlation_mismatch"), createdAt: new Date() }).run();
+          logUnfulfilled(remoteId, "invoice_correlation_mismatch");
+        }
+        return c.json({ ok: false, error: "invoice_correlation_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+      }
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.ignored", targetType: "provider_invoice", targetId: providerInvoiceId, metaJson: JSON.stringify({ status, remoteId }), createdAt: new Date() }).run();
+      return c.json({ ok: true, ignored: true, idempotent: false });
+    }
+    inv = bound;
   }
   if (inv.id !== remoteId) {
     state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.correlation_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ providerInvoiceId, remoteId }), createdAt: new Date() }).run();
+    if (status === "paid") {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "billing.paid_unfulfilled", targetType: "invoice", targetId: inv.id, metaJson: unfulfilledDetails("invoice_correlation_mismatch"), createdAt: new Date() }).run();
+      logUnfulfilled(inv.id, "invoice_correlation_mismatch");
+    }
     return c.json({ ok: false, error: "invoice_correlation_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
   }
   if (inv.status === "paid") {
@@ -211,6 +115,10 @@ webhooks.post("/qvapay", async (c) => {
         || grant.source !== expectedSource || grant.amount !== expectedCredits
         || grant.refType !== expectedRefType || (inv.kind === "credits" && grant.refId !== inv.id)
         || (inv.kind === "subscription" && !grant.refId)) {
+        if (status === "paid") {
+          state.db.insert(auditLog).values({ id: randomUUID(), action: "billing.paid_unfulfilled", targetType: "invoice", targetId: inv.id, metaJson: unfulfilledDetails("paid_invoice_ledger_invariant_failed"), createdAt: new Date() }).run();
+          logUnfulfilled(inv.id, "paid_invoice_ledger_invariant_failed");
+        }
         return c.json({ ok: false, error: "paid_invoice_ledger_invariant_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
       }
     }
@@ -221,46 +129,55 @@ webhooks.post("/qvapay", async (c) => {
     const expectedAmountCents = Number(inv.amountCents);
     const meta = inv.metaJson ? JSON.parse(inv.metaJson) : {};
     const credits = Number(meta.credits ?? meta.expectedCredits ?? 0);
+    const auditUnfulfilled = (reason: string, extra: Record<string, unknown> = {}) => {
+      state.db.insert(auditLog).values({ id: randomUUID(), action: "billing.paid_unfulfilled", targetType: "invoice", targetId: inv!.id, metaJson: unfulfilledDetails(reason, extra), createdAt: new Date() }).run();
+      logUnfulfilled(inv!.id, reason);
+    };
     if (!Number.isFinite(paidAmount) || Math.round(paidAmount * 100) !== expectedAmountCents) {
       state.db.insert(auditLog).values({ id: randomUUID(), action: "webhook.qvapay.amount_mismatch", targetType: "invoice", targetId: inv.id, metaJson: JSON.stringify({ expectedAmountCents, receivedAmount: body.amount }), createdAt: new Date() }).run();
-      return c.json({ ok: false, error: "amount_mismatch" });
+      auditUnfulfilled("amount_mismatch", { expectedAmountCents, receivedAmount: body.amount });
+      return c.json({ ok: false, error: "amount_mismatch", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     if (!Number.isSafeInteger(credits) || credits < 0 || (inv.kind === "credits" && credits === 0) ||
         (inv.kind !== "credits" && inv.kind !== "subscription")) {
-      return c.json({ ok: false, error: "invalid_invoice_credit_metadata" });
+      auditUnfulfilled("invalid_invoice_credit_metadata");
+      return c.json({ ok: false, error: "invalid_invoice_credit_metadata", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     // Keep invoice transition, credit grant, and audit record in one SQLite transaction.
     // A failure at any point rolls back the payment transition as well as the ledger grant.
     let idempotent = false;
+    let rejection: string | null = null;
     state.sqlite.transaction(() => {
       // Re-read after acquiring the write lock: the earlier lookup is not authoritative
       // when two provider callbacks arrive concurrently.
       const current = state.db.select().from(invoices).where(eq(invoices.id, inv.id)).get();
       if (!current) throw new Error("invoice_not_found");
       if (current.status === "paid") { idempotent = true; return; }
-      if (current.status !== "pending") throw new Error("invoice_not_payable");
+      if (current.status !== "pending") { rejection = "invoice_not_payable"; return; }
       const currentMeta = current.metaJson ? JSON.parse(current.metaJson) : {};
       const currentCredits = Number(currentMeta.credits ?? currentMeta.expectedCredits ?? 0);
       if (!Number.isSafeInteger(currentCredits) || currentCredits < 0 ||
           (current.kind === "credits" && currentCredits === 0) ||
           (current.kind !== "credits" && current.kind !== "subscription")) {
-        throw new Error("invalid_invoice_credit_metadata");
+        rejection = "invalid_invoice_credit_metadata"; return;
       }
       let currentSubscriptionId: string | null = null;
       const periodDays = Number(currentMeta.periodDays ?? 30);
       if (current.kind === "subscription") {
         if (!["new", "renewal"].includes(String(currentMeta.subscriptionAction)) || !currentMeta.planId ||
-            !Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 366) throw new Error("invalid_subscription_invoice_metadata");
+            !Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 366) {
+          rejection = "invalid_subscription_invoice_metadata"; return;
+        }
         if (currentMeta.subscriptionAction === "renewal") {
           const sub = state.db.select().from(subscriptions).where(and(eq(subscriptions.id, String(currentMeta.subscriptionId || "")), eq(subscriptions.userId, current.userId))).get();
-          if (!sub || !["active", "past_due"].includes(sub.status)) throw new Error("subscription_not_renewable");
+          if (!sub || !["active", "past_due"].includes(sub.status)) { rejection = "subscription_not_renewable"; return; }
           currentSubscriptionId = sub.id;
         } else {
           const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
-          if (!plan) throw new Error("subscription_plan_missing");
+          if (!plan) { rejection = "subscription_plan_missing"; return; }
           const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, current.userId)).all()
             .find((item: any) => item.status === "active" || item.status === "past_due");
-          if (active) throw new Error("active_subscription_exists");
+          if (active) { rejection = "active_subscription_exists"; return; }
           currentSubscriptionId = randomUUID();
         }
       }
@@ -301,6 +218,10 @@ webhooks.post("/qvapay", async (c) => {
       }).run();
     }).immediate();
     if (idempotent) return c.json({ ok: true, idempotent: true });
+    if (rejection) {
+      auditUnfulfilled(rejection);
+      return c.json({ ok: false, error: rejection, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
+    }
   } else if (status === "cancelled") {
     const cancellation = state.sqlite.transaction(() => {
       const current = state.db.select().from(invoices).where(eq(invoices.id, inv.id)).get();

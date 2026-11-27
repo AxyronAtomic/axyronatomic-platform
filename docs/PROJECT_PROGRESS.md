@@ -6,6 +6,20 @@
 
 > Este documento es el tablero vigente. No es una bitácora cronológica. Los cambios históricos permanecen trazables en Git; aquí solo se mantiene el estado actual.
 
+### Auditoría estática + parches B1-B5 / AEE F2/F3/F7 — 2026-11-27
+
+- Rama `fix/audit-2026-11-27` desde `origin/main`. Parches de auditoría aplicados y verificados localmente.
+- **Billing B1/B2/B4/B5:** webhook QvaPay vincula factura pendiente por `remote_id` inmutable (PG+SQLite), rechaza pagos no cumplibles con 409 + `billing.paid_unfulfilled`, unifica semántica 409/200, limita intents pendientes (10/h, reuse <30 min), allow-lists en planes/facturas. B3 reconcile: `scripts/reconcile-qvapay.ts` + núcleo puro; consulta real a proveedor queda **BLOCKED_EXTERNAL** sin `QVAPAY_REMOTE_LOOKUP_PATH`.
+- **AEE F2/F3/F7:** migración `0026_aee_worker_retry_backoff` (`available_at_ms`, `total_attempts`, índice claim), `fail()` con `retryable/notBeforeMs`, claim paginado respetando `available_at_ms`, `requeue()` preserva `total_attempts`. Paridad SQLite/PG con tests.
+- **Auth/rate-limit:** comparación dummy para cuentas inexistentes, `shouldExposeDevAuthTokens()` por request, purge `login_attempts` (7d, hourly), CRLF en rate-limit key.
+- **CI:** `cancel-in-progress` no cancela en `main`, `timeout-minutes` en security/drive, checkout drive fijado por SHA, guard `scripts/check-test-discovery.mjs`.
+- **G3/G6 cierre local:** sin `issues` Zod en 400 admin AEE; rotate-token sin leak de `e.message`; `apps/api/src/security-adversarial.test.ts`; gitleaks historial completo EXIT 0 tras revisar/ignorar 40 fingerprints históricos falsos positivos en `.gitleaksignore`.
+- **Batería local final (2026-11-27):** `npm ci`, `npm run typecheck`, `npm test`, `npm run build --workspaces --if-present`, edge-import, test-discovery, `npm audit --audit-level=high --omit=dev`, SBOM CycloneDX, wrangler dry-run, gitleaks detect, PG integration 14/14, `packages/db` tests con TEST_DATABASE_URL 0 fail, `packages/aee` tests 0 fail, migraciones SQLite/PG idempotentes, drill pg_dump/restore verificado, web build OK. Ver `docs/LOCAL_PRODUCTION_CLOSEOUT_2026-11-27.md`.
+- **No verificado/BLOCKED_EXTERNAL:** QvaPay endpoint real, GPU provider real, S3 real, staging/prod, secrets reales, CI remota, G5 diferida, G11-G15/G17/G19/G20.
+
+### Decisión de alcance — 2026-11-27
+- **G5 (artefactos/object storage) diferido** por decisión del usuario. No se crea/provisiona proveedor real. Retomar luego con credenciales/proveedor autorizado y pruebas multipart/resume/hash/cleanup.
+
 ## Estado ejecutivo
 
 - **Producción:** no certificada.

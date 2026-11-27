@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { APP_NAME } from "@axyron/shared";
@@ -21,6 +21,8 @@ import { bodyLimit } from "./middleware/body-limit.ts";
 import { isProductionEnvironment } from "./lib/env.ts";
 import { modelArtifactSummary } from "./lib/model.ts";
 
+const sha256Digest = (value: string) => createHash("sha256").update(value).digest();
+
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
   const incoming = c.req.header("x-request-id") || "";
@@ -36,6 +38,28 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 app.use("/api/*", requestLog);
+// Edge-origin authentication. When the API sits behind the Cloudflare edge gateway,
+// the gateway sends `x-edge-secret`; requests that skip the edge (WAF, header
+// hygiene, edge rate limits) are rejected here.
+//  - EDGE_ORIGIN_SECRET set            -> header required and compared in constant time.
+//  - REQUIRE_EDGE_ORIGIN_SECRET=true   -> fail closed (503) if the secret is not configured.
+//  - neither                           -> no-op (direct deployments, local development).
+// /api/health stays reachable for platform health checks.
+app.use("/api/*", async (c, next) => {
+  if (c.req.path === "/api/health") return next();
+  const requestId = c.res.headers.get("x-request-id") || undefined;
+  const expected = process.env.EDGE_ORIGIN_SECRET || "";
+  const required = /^(1|true|yes)$/i.test(process.env.REQUIRE_EDGE_ORIGIN_SECRET || "");
+  if (!expected) {
+    if (!required) return next();
+    return c.json({ ok: false, error: "edge_origin_secret_not_configured", ...(requestId ? { requestId } : {}) }, 503);
+  }
+  const provided = c.req.header("x-edge-secret") || "";
+  if (!timingSafeEqual(sha256Digest(provided), sha256Digest(expected))) {
+    return c.json({ ok: false, error: "forbidden_origin", ...(requestId ? { requestId } : {}) }, 403);
+  }
+  return next();
+});
 app.onError((err, c) => {
   const requestId = c.res.headers.get("x-request-id") || c.req.header("x-request-id") || undefined;
   const safe = err instanceof Error ? err.message : "unknown_error";

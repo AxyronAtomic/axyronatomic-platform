@@ -678,3 +678,83 @@ test("PostgreSQL lease renewal preserves fencing and rejects stale or malformed 
     );
   });
 });
+
+test("PostgreSQL fail retryable:false dead-letters immediately with cleared lease", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const a = await queue.claim(worker.id, now, 30_000);
+    assert.ok(a);
+    await queue.fail(id, a, "permanent", new Date(now.getTime() + 1), { retryable: false });
+    const r = await queue.getTask(id);
+    assert.equal(r?.status, "dead_letter");
+    assert.equal(r?.attempts, 1);
+    assert.equal(r?.assignment, null);
+    assert.equal(r?.lastError, "permanent");
+  });
+});
+
+test("PostgreSQL fail notBeforeMs defers claim until available", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const a = await queue.claim(worker.id, now, 30_000);
+    assert.ok(a);
+    const notBefore = now.getTime() + 5_000;
+    await queue.fail(id, a, "transient", new Date(now.getTime() + 1), { notBeforeMs: notBefore });
+    assert.equal((await queue.getTask(id))?.status, "queued");
+    assert.equal(await queue.claim(worker.id, new Date(notBefore - 1), 30_000), null);
+    const a2 = await queue.claim(worker.id, new Date(notBefore), 30_000);
+    assert.equal(a2?.taskId, id);
+  });
+});
+
+test("PostgreSQL claim paginates past ineligible queued tasks (F2)", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    for (let i = 0; i < 150; i++) {
+      await queue.enqueue({ ...makeTask(randomUUID()), requiredCapabilities: ["aee:governance:approve"] as never });
+    }
+    const target = randomUUID();
+    await queue.enqueue(makeTask(target));
+    const a = await queue.claim(worker.id, now, 30_000);
+    assert.equal(a?.taskId, target);
+  });
+});
+
+test("PostgreSQL requeue preserves total_attempts and clears lease state", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id), 1);
+    const a = await queue.claim(worker.id, now, 30_000);
+    assert.ok(a);
+    await queue.fail(id, a, "boom", new Date(now.getTime() + 1));
+    assert.equal((await queue.getTask(id))?.status, "dead_letter");
+    const before = await pool.query("SELECT total_attempts, attempts FROM aee_worker_tasks WHERE id=$1", [id]);
+    assert.equal(Number(before.rows[0].attempts), 1);
+    assert.equal(Number(before.rows[0].total_attempts), 1);
+    assert.equal(await queue.requeue(id, new Date(now.getTime() + 2)), true);
+    const after = await pool.query("SELECT total_attempts, attempts, status, available_at_ms, last_error, worker_id, fencing_token FROM aee_worker_tasks WHERE id=$1", [id]);
+    const row = after.rows[0];
+    assert.equal(row.status, "queued");
+    assert.equal(Number(row.attempts), 0);
+    assert.equal(Number(row.total_attempts), 1);
+    assert.equal(Number(row.available_at_ms), 0);
+    assert.equal(row.last_error, "requeued_by_operator");
+    assert.equal(row.worker_id, null);
+    assert.equal(row.fencing_token, null);
+  });
+});
+
+test("PostgreSQL duplicate fail with same assignment is stale and does not change state", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    const id = randomUUID();
+    await queue.enqueue(makeTask(id));
+    const a = await queue.claim(worker.id, now, 30_000);
+    assert.ok(a);
+    await queue.fail(id, a, "first", new Date(now.getTime() + 1), { retryable: false });
+    await assert.rejects(queue.fail(id, a, "second", new Date(now.getTime() + 2)), /stale_or_invalid_worker_lease/);
+    const r = await queue.getTask(id);
+    assert.equal(r?.status, "dead_letter");
+    assert.equal(r?.lastError, "first");
+  });
+});

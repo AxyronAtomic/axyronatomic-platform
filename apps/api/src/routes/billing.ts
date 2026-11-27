@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
@@ -16,7 +16,10 @@ billing.get("/public-plans", async (c) => {
     const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true ORDER BY created_at ASC, id ASC`);
     return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
   }
-  const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all();
+  const rows = state.db.select({
+    id: plans.id, name: plans.name, priceCents: plans.priceCents, currency: plans.currency,
+    interval: plans.interval, includedCredits: plans.includedCredits, active: plans.active, createdAt: plans.createdAt,
+  }).from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all();
   return c.json({ ok: true, plans: rows, note: "Prices/credits admin-configurable; no public free inference." });
 });
 
@@ -29,11 +32,18 @@ billing.use("/subscriptions", requireAuth);
 billing.use("/subscriptions/*", requireAuth);
 
 billing.get("/plans", async (c) => {
+  const isAdmin = c.get("user").role === "admin";
+  const columns = "id,name,price_cents,currency,interval,included_credits,active,created_at";
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM plans ORDER BY created_at ASC, id ASC`);
+    const r = await pg().query(`SELECT ${columns} FROM plans ${isAdmin ? "" : "WHERE active=true"} ORDER BY created_at ASC, id ASC`);
     return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
   }
-  return c.json({ ok: true, plans: state.db.select().from(plans).orderBy(asc(plans.createdAt), asc(plans.id)).all(), note: "Prices/credits admin-configurable; no public free inference." });
+  const base = state.db.select({
+    id: plans.id, name: plans.name, priceCents: plans.priceCents, currency: plans.currency,
+    interval: plans.interval, includedCredits: plans.includedCredits, active: plans.active, createdAt: plans.createdAt,
+  }).from(plans);
+  const rows = (isAdmin ? base : base.where(eq(plans.active, true))).orderBy(asc(plans.createdAt), asc(plans.id)).all();
+  return c.json({ ok: true, plans: rows, note: "Prices/credits admin-configurable; no public free inference." });
 });
 billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
 billing.get("/pricing", async (c) => {
@@ -43,13 +53,28 @@ billing.get("/pricing", async (c) => {
   }
   return c.json({ ok: true, currency: "USD", unitPriceCents });
 });
+function publicInvoice(row: any) {
+  const rawMeta = row.meta_json ?? row.metaJson;
+  let meta: any = {};
+  try { meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {}; } catch { meta = {}; }
+  return {
+    id: String(row.id), kind: String(row.kind), amountCents: Number(row.amount_cents ?? row.amountCents),
+    currency: String(row.currency), status: String(row.status),
+    providerStatus: meta.providerStatus ?? null, paymentUrl: meta.paymentUrl ?? null,
+    createdAt: row.created_at ?? row.createdAt, paidAt: row.paid_at ?? row.paidAt ?? null,
+  };
+}
 billing.get("/invoices", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
-    const r = await pg().query(`SELECT * FROM invoices WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 200`, [userId]);
-    return c.json({ ok: true, invoices: r.rows });
+    const r = await pg().query(`SELECT id,kind,amount_cents,currency,status,meta_json,created_at,paid_at FROM invoices WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 200`, [userId]);
+    return c.json({ ok: true, invoices: r.rows.map(publicInvoice) });
   }
-  return c.json({ ok: true, invoices: state.db.select().from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt), desc(invoices.id)).limit(200).all() });
+  const rows = state.db.select({
+    id: invoices.id, kind: invoices.kind, amountCents: invoices.amountCents, currency: invoices.currency,
+    status: invoices.status, metaJson: invoices.metaJson, createdAt: invoices.createdAt, paidAt: invoices.paidAt,
+  }).from(invoices).where(eq(invoices.userId, userId)).orderBy(desc(invoices.createdAt), desc(invoices.id)).limit(200).all();
+  return c.json({ ok: true, invoices: rows.map(publicInvoice) });
 });
 
 billing.post("/credits/purchase-intent", async (c) => {
@@ -91,6 +116,27 @@ billing.post("/credits/purchase-intent", async (c) => {
   };
 
   const now = new Date();
+  // Bound pending invoices per account and reuse an equivalent recent intent.
+  const pendingSince = new Date(now.getTime() - 60 * 60_000);
+  const pendingRows: any[] = isPg()
+    ? (await pg().query(
+        "SELECT id,amount_cents,currency,provider_invoice_id,meta_json,created_at FROM invoices WHERE user_id=$1 AND status='pending' AND created_at >= $2 ORDER BY created_at DESC",
+        [userId, pendingSince],
+      )).rows
+    : state.db.select().from(invoices)
+        .where(and(eq(invoices.userId, userId), eq(invoices.status, "pending"), gte(invoices.createdAt, pendingSince)))
+        .orderBy(desc(invoices.createdAt)).all();
+  if (pendingRows.length >= 10) {
+    return c.json({ ok: false, error: "too_many_pending_invoices", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 429);
+  }
+  const reusable = pendingRows.find((row) => {
+    const rawMeta = row.meta_json ?? row.metaJson;
+    let meta: any = {};
+    try { meta = typeof rawMeta === "string" ? JSON.parse(rawMeta) : rawMeta ?? {}; } catch { return false; }
+    const createdAt = new Date(row.created_at ?? row.createdAt).getTime();
+    return meta.fingerprint === fingerprint && now.getTime() - createdAt < 30 * 60_000;
+  });
+  if (reusable) return c.json(formatExisting(reusable), 202);
   const initialMeta = JSON.stringify({
     credits: parsed.data.credits, fingerprint, providerStatus: "provider_request_not_started",
     authMode: "not_checked", paymentUrl: null,
