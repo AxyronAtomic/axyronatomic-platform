@@ -119,6 +119,21 @@ test("SQLite worker claims fail closed when the runtime fencing sequence is exha
   } finally { f.close(); }
 });
 
+test("SQLite claim scans beyond 100 older tasks that are ineligible for the worker", () => {
+  const f = fixture();
+  try {
+    for (let index = 0; index < 105; index += 1) {
+      const id = `a-ineligible-${String(index).padStart(3, "0")}`;
+      f.queue.enqueue({ ...task(id), risk: "controlled_write" });
+    }
+    f.queue.enqueue(task("z-eligible-after-ineligible-prefix"));
+    const assignment = f.queue.claim(worker.id, now, 10_000);
+    assert.ok(assignment);
+    assert.equal(assignment.taskId, "z-eligible-after-ineligible-prefix");
+    assert.equal(f.queue.getTask("a-ineligible-000")?.status, "queued");
+  } finally { f.close(); }
+});
+
 test("claims are atomic, fenced and stale claims cannot complete", () => {
   const f = fixture();
   try {
