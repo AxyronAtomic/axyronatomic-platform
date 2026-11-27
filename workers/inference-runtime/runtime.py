@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import os
 import re
-import shutil
 import sys
 import threading
 from pathlib import Path
@@ -91,9 +90,11 @@ def _prepare_checkpoint(snapshot: Path) -> Path:
     if generation_manifest.exists():
         generation_manifest.unlink()
     try:
+        # The Hub cache and generation store share /models. Hard-link the
+        # verified blob instead of copying an 18 GB checkpoint a second time.
         os.link(source, generation_path, follow_symlinks=True)
-    except OSError:
-        shutil.copyfile(source, generation_path)
+    except OSError as exc:
+        raise RuntimeError("checkpoint_cache_hardlink_failed") from exc
     shutil.copyfile(manifest_source, generation_manifest)
 
     relative_target = f".checkpoint-last.pt.generations/{generation_name}"
@@ -119,7 +120,6 @@ def load_model() -> None:
             revision=revision,
             token=os.getenv("HF_TOKEN") or None,
             cache_dir=str(MODEL_CACHE / "hf-cache"),
-            local_dir=str(MODEL_CACHE / "snapshot"),
             allow_patterns=[
                 "training/native/atomic_native/*.py",
                 CHECKPOINT_RELATIVE,
