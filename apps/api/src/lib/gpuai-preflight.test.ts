@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GPUAI_BASE_URL, isPlausibleApiKey, runGpuAiPreflight, type FetchLike } from "./gpuai-preflight.ts";
 
-const KEY = "gpuai_live_TESTKEY0123456789abcd";
+const KEY = "test-only-placeholder-key-123456789";
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
