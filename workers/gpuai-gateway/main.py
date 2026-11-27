@@ -373,6 +373,8 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
             "errorType": type(exc).__name__,
         }))
         raise HTTPException(status_code=503, detail="gpu_function_deploy_failed") from exc
+    safe_runs = []
+    run_diagnostics_error = None
     try:
         function_id, deployed_version_id = axyron_native_inference._deployed
         recent_runs = axyron_native_inference._client.get(f"/functions/{function_id}/runs")
@@ -380,7 +382,6 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
             run_items = recent_runs.get("runs") or recent_runs.get("items") or recent_runs.get("data") or []
         else:
             run_items = recent_runs if isinstance(recent_runs, list) else []
-        safe_runs = []
         for run in run_items[-5:]:
             if isinstance(run, dict):
                 safe_runs.append({
@@ -388,13 +389,15 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
                     "status": run.get("status"),
                     "error": _redact_log_value(run.get("error")) if run.get("error") else None,
                 })
-        print(json.dumps({"event": "gpu_function_recent_runs", "runs": safe_runs}))
     except Exception as exc:
-        print(json.dumps({"event": "gpu_function_recent_runs_unavailable", "errorType": type(exc).__name__}))
+        run_diagnostics_error = type(exc).__name__
+        print(json.dumps({"event": "gpu_function_recent_runs_unavailable", "errorType": run_diagnostics_error}))
     return {
         "ok": True,
         "function_version_id": version_id,
         "secret_names": ["HF_TOKEN"],
+        "recent_runs": safe_runs,
+        "run_diagnostics_error": run_diagnostics_error,
     }
 
 

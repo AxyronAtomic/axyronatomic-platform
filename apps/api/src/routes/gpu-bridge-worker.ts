@@ -86,11 +86,11 @@ gpuBridgeWorker.post("/runtime/preflight", async (c) => {
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
-    const deployed = deployedResponse.ok ? await deployedResponse.json() as { ok?: boolean; function_version_id?: string; secret_names?: string[] } : {};
+    const deployed = deployedResponse.ok ? await deployedResponse.json() as { ok?: boolean; function_version_id?: string; secret_names?: string[]; recent_runs?: Array<{ id?: string; status?: string; error?: string | null }>; run_diagnostics_error?: string | null } : {};
     if (!deployedResponse.ok || deployed.ok !== true || !deployed.function_version_id || !deployed.secret_names?.includes("HF_TOKEN")) {
       return c.json({ ok: false, error: "gpu_function_registration_failed" }, 503);
     }
-    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true, functionDeployed: true, secretNames: deployed.secret_names } });
+    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true, functionDeployed: true, secretNames: deployed.secret_names, recentRuns: deployed.recent_runs ?? [], runDiagnosticsError: deployed.run_diagnostics_error ?? null } });
   } catch {
     return c.json({ ok: false, error: "runtime_preflight_failed" }, 503);
   }
