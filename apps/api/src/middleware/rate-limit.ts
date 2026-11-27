@@ -28,7 +28,7 @@ export function trustedClientAddress(c: any): string | null {
   const forwarded = (edgeAuthenticated ? c.req.header("x-edge-client-ip") : undefined) ||
     c.req.header("cf-connecting-ip") || c.req.header("x-real-ip") ||
     c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-  if (!forwarded || forwarded.length > 128 || /[\\r\\n]/.test(forwarded)) return null;
+  if (!forwarded || forwarded.length > 128 || /[\r\n]/.test(forwarded)) return null;
   return forwarded;
 }
 

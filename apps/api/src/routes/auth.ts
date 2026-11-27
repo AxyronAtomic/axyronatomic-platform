@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, lt } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
@@ -21,7 +21,21 @@ export function shouldExposeDevAuthTokens(env: Record<string, string | undefined
   if (isProductionEnvironment(env)) return false;
   return (env.APP_ENV === "development" || env.APP_ENV === "test") && env.EXPOSE_DEV_AUTH_TOKENS === "true";
 }
-const exposeDevTokens = shouldExposeDevAuthTokens();
+
+// Email delivery latency must not reveal whether an account exists. Callers on the
+// public request endpoints queue delivery instead of awaiting it.
+function queueAuthEmail(input: Parameters<typeof sendAuthEmail>[0]) {
+  void sendAuthEmail(input).catch((error) => {
+    console.error(JSON.stringify({ level: "error", event: "auth.email_send_failed", kind: input.kind, error: error instanceof Error ? error.name : "unknown" }));
+  });
+}
+
+const LOGIN_ATTEMPT_RETENTION_MS = 7 * 24 * 60 * 60_000;
+const LOGIN_ATTEMPT_PURGE_INTERVAL_MS = 60 * 60_000;
+// ponytail: opportunistic hourly purge from the login path; move to a scheduler if
+// login traffic ever stops or the table needs a hard retention SLA.
+let lastLoginAttemptPurgeMs = 0;
+export function resetLoginAttemptPurgeClockForTests() { lastLoginAttemptPurgeMs = 0; }
 
 function createAuthTokenSqlite(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
   const token = makeToken();
@@ -42,6 +56,7 @@ auth.post("/register", async (c) => {
   const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const email = parsed.data.email; const now = new Date(); const id = randomUUID();
+  const exposeDevTokens = shouldExposeDevAuthTokens();
   if (isPg()) {
     const ex = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [email]);
     if (ex.rowCount) return c.json({ ok: false, error: "email_exists", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
@@ -82,22 +97,24 @@ auth.post("/email-verification/request", async (c) => {
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const exposeDevTokens = shouldExposeDevAuthTokens(process.env as Record<string, string | undefined>);
+  const exposeDevTokens = shouldExposeDevAuthTokens();
   if (isPg()) {
     const user = (await pg().query(`SELECT id,email,email_verified_at FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email])).rows[0];
     if (user && !user.email_verified_at) {
       const token = await createAuthTokenPg(user.id, "email_verify", 24 * 60 * 60_000);
-      await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+      queueAuthEmail({ to: user.email, token, kind: "email_verify" });
       return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
     }
+    hashToken(makeToken()); // equalize token work for unknown/already-verified accounts
     return c.json({ ok: true });
   }
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
   if (user && !user.emailVerifiedAt) {
     const token = createAuthTokenSqlite(user.id, "email_verify", 24 * 60 * 60_000);
-    await sendAuthEmail({ to: user.email, token, kind: "email_verify" });
+    queueAuthEmail({ to: user.email, token, kind: "email_verify" });
     return c.json({ ok: true, ...(exposeDevTokens ? { devToken: token } : {}) });
   }
+  hashToken(makeToken());
   return c.json({ ok: true });
 });
 
@@ -140,9 +157,13 @@ auth.post("/password-reset/request", async (c) => {
   const parsed = z.object({ email: emailSchema }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const response = { ok: true };
+  const exposeDevTokens = shouldExposeDevAuthTokens();
   if (isPg()) {
     const u = await pg().query(`SELECT id FROM users WHERE email=$1 LIMIT 1`, [parsed.data.email]);
-    if (!u.rowCount) return c.json(response);
+    if (!u.rowCount) {
+      hashToken(makeToken()); // equalize token work for unknown accounts
+      return c.json(response);
+    }
     const token = makeToken();
     const now = new Date();
     await tx(async (cx) => {
@@ -165,11 +186,14 @@ auth.post("/password-reset/request", async (c) => {
         [randomUUID(), u.rows[0].id, now],
       );
     });
-    await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
+    queueAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
     return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
   }
   const user = state.db.select().from(users).where(eq(users.email, parsed.data.email)).get();
-  if (!user) return c.json(response);
+  if (!user) {
+    hashToken(makeToken());
+    return c.json(response);
+  }
   const token = makeToken();
   const now = new Date();
   state.sqlite.transaction(() => {
@@ -184,7 +208,7 @@ auth.post("/password-reset/request", async (c) => {
       targetType: "user", targetId: user.id, createdAt: now,
     }).run();
   }).immediate();
-  await sendAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
+  queueAuthEmail({ to: parsed.data.email, token, kind: "password_reset" });
   return c.json({ ...response, ...(exposeDevTokens ? { devToken: token } : {}) });
 });
 
@@ -245,9 +269,12 @@ auth.post("/login", async (c) => {
   // Serialize attempts per normalized account and client address. A
   // distributed attacker must not be able to lock a legitimate account out.
   // The endpoint's IP rate limit remains the primary brute-force control.
+  const shouldPurgeAttempts = now.getTime() - lastLoginAttemptPurgeMs >= LOGIN_ATTEMPT_PURGE_INTERVAL_MS;
+  const purgeBefore = new Date(now.getTime() - LOGIN_ATTEMPT_RETENTION_MS);
   const outcome = isPg()
     ? await tx(async (cx) => {
         await cx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`login:${email}:${ip}`]);
+        if (shouldPurgeAttempts) await cx.query("DELETE FROM login_attempts WHERE created_at < $1", [purgeBefore]);
         const fails = await cx.query(
           "SELECT id FROM login_attempts WHERE email=$1 AND ip=$2 AND ok=false AND created_at >= $3 LIMIT 10",
           [email, ip, since],
@@ -265,6 +292,7 @@ auth.post("/login", async (c) => {
         return { rateLimited: false };
       })
     : state.sqlite.transaction(() => {
+        if (shouldPurgeAttempts) state.db.delete(loginAttempts).where(lt(loginAttempts.createdAt, purgeBefore)).run();
         const fails = state.db.select({ id: loginAttempts.id }).from(loginAttempts)
           .where(and(eq(loginAttempts.email, email), eq(loginAttempts.ip, ip), eq(loginAttempts.ok, false), gte(loginAttempts.createdAt, since)))
           .limit(10).all();
@@ -280,6 +308,7 @@ auth.post("/login", async (c) => {
         return { rateLimited: false };
       }).immediate();
 
+  if (shouldPurgeAttempts) lastLoginAttemptPurgeMs = now.getTime();
   if (outcome.rateLimited) return c.json({ ok: false, error: "rate_limited", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 429);
   if (!authenticated || !token) return c.json({ ok: false, error: "invalid_credentials", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 401);
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });

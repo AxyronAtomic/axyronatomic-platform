@@ -17,11 +17,11 @@ process.env.CREDITS_PRICE_CENTS_PER_CREDIT = "10";
 try { fs.unlinkSync(process.env.DATABASE_PATH); } catch {}
 
 const { app } = await import("./app.ts");
-const { shouldExposeDevAuthTokens } = await import("./routes/auth.ts");
+const { shouldExposeDevAuthTokens, resetLoginAttemptPurgeClockForTests } = await import("./routes/auth.ts");
 const { hasPermission } = await import("./middleware/auth.ts");
 const { attachQvaPayProviderInvoice } = await import("./routes/admin.ts");
 const { state } = await import("./lib/state.ts");
-const { addLedger, getBalance, invoices, auditLog, plans, subscriptions, users } = await import("@axyron/db");
+const { addLedger, getBalance, invoices, auditLog, loginAttempts, plans, subscriptions, users } = await import("@axyron/db");
 const { eq } = await import("drizzle-orm");
 
 async function regLogin(suffix: string) {
@@ -648,4 +648,19 @@ test("concurrent duplicate QvaPay callbacks grant credits exactly once", async (
   assert.equal(getBalance(state.db, u.userId), 17);
   const invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
   assert.equal(invoice?.status, "paid");
+});
+
+test("login purges stale login_attempts rows", async () => {
+  resetLoginAttemptPurgeClockForTests();
+  const staleEmail = `stale${Date.now()}@test.local`;
+  state.db.insert(loginAttempts).values({
+    id: randomUUID(), email: staleEmail, ip: "203.0.113.99", ok: false,
+    createdAt: new Date(Date.now() - 8 * 24 * 60 * 60_000),
+  }).run();
+  await app.request("/api/auth/login", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: staleEmail, password: "wrong-password" }),
+  });
+  const remaining = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(eq(loginAttempts.email, staleEmail)).all();
+  assert.equal(remaining.length, 1, "stale row removed, fresh failed attempt kept");
 });
