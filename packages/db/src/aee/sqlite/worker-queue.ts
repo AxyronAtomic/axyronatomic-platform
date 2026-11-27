@@ -298,11 +298,26 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
         const workerRow = sqlite.prepare("SELECT definition_json,status FROM aee_workers WHERE id=?").get(workerId) as Row | undefined;
         if (!workerRow) throw new Error("worker_not_found");
         const definition = decode<AeeWorkerDefinition>(workerRow.definition_json);
-        const candidates = sqlite.prepare(`SELECT * FROM aee_worker_tasks
-          WHERE status='queued' AND attempts < max_attempts AND task_type IN (
-            SELECT DISTINCT task_type FROM aee_worker_tasks WHERE status='queued'
-          ) ORDER BY created_at_ms ASC, id ASC LIMIT 100`).all() as Row[];
-        for (const candidate of candidates) {
+        // Scan queued work in bounded keyset pages. Filtering capabilities/risk
+        // happens in application policy, so a fixed first-page LIMIT can starve
+        // eligible work forever when older tasks are incompatible with this worker.
+        let cursorCreatedAtMs: number | null = null;
+        let cursorId: string | null = null;
+        while (true) {
+          const candidates = (cursorCreatedAtMs === null
+            ? sqlite.prepare(`SELECT * FROM aee_worker_tasks
+                WHERE status='queued' AND attempts < max_attempts
+                ORDER BY created_at_ms ASC, id ASC LIMIT 100`).all()
+            : sqlite.prepare(`SELECT * FROM aee_worker_tasks
+                WHERE status='queued' AND attempts < max_attempts
+                  AND (created_at_ms > ? OR (created_at_ms = ? AND id > ?))
+                ORDER BY created_at_ms ASC, id ASC LIMIT 100`)
+                .all(cursorCreatedAtMs, cursorCreatedAtMs, cursorId)) as Row[];
+          if (candidates.length === 0) break;
+          const lastCandidate = candidates[candidates.length - 1]!;
+          cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
+          cursorId = String(lastCandidate.id);
+          for (const candidate of candidates) {
           const task = decode<AeeWorkerTask>(candidate.task_json);
           task.createdAt = new Date(task.createdAt);
           task.deadlineAt = new Date(task.deadlineAt);
@@ -331,6 +346,8 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
             );
           if (changed.changes !== 1) continue;
           return { taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken };
+          }
+          if (candidates.length < 100) break;
         }
         return null;
       });
