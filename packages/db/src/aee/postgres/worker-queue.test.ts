@@ -269,6 +269,20 @@ test("PostgreSQL queue respects worker suspension and retry dead-letter limits",
   });
 });
 
+test("PostgreSQL claim scans beyond 100 older tasks that are ineligible for the worker", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
+  await withQueue(async (_pool, queue) => {
+    for (let index = 0; index < 105; index += 1) {
+      const id = `a-ineligible-${String(index).padStart(3, "0")}`;
+      await queue.enqueue({ ...makeTask(id), risk: "controlled_write" });
+    }
+    await queue.enqueue(makeTask("z-eligible-after-ineligible-prefix"));
+    const assignment = await queue.claim(worker.id, now, 10_000);
+    assert.ok(assignment);
+    assert.equal(assignment.taskId, "z-eligible-after-ineligible-prefix");
+    assert.equal((await queue.getTask("a-ineligible-000"))?.status, "queued");
+  });
+});
+
 test("PostgreSQL concurrent claims never lease the same task twice", { skip: !enabled && "isolated PostgreSQL is not configured" }, async () => {
   await withQueue(async (_pool, queue) => {
     const id = randomUUID();
