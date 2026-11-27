@@ -4,6 +4,7 @@ import hmac
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -262,6 +263,38 @@ def _start_warmup() -> None:
                 raise
 
 
+
+def _redact_log_value(value: Any) -> str:
+    text_value = value if isinstance(value, str) else json.dumps(value, default=str)
+    for name in ("GPUAI_API_KEY", "AXYRON_RUNTIME_BEARER_TOKEN"):
+        secret = os.getenv(name, "").strip()
+        if secret:
+            text_value = text_value.replace(secret, "[REDACTED]")
+    text_value = re.sub(r"(gpuai_live_|hf_)[A-Za-z0-9_-]+", r"\1[REDACTED]", text_value)
+    return text_value[:800]
+
+
+def _log_failed_function_run(handle: Any, status: str) -> None:
+    info: Any = None
+    logs: Any = None
+    try:
+        info = handle.info()
+    except Exception as exc:
+        info = {"info_error_type": type(exc).__name__}
+    try:
+        logs = handle.logs()
+    except Exception as exc:
+        logs = [{"logs_error_type": type(exc).__name__}]
+    if isinstance(logs, list):
+        logs = [_redact_log_value(line) for line in logs[-20:]]
+    print(json.dumps({
+        "level": "error",
+        "event": "gpu_function_run_failed",
+        "status": status,
+        "info": _redact_log_value(info),
+        "log_tail": logs,
+    }))
+
 def _readiness() -> dict[str, Any]:
     global _WARMUP_HANDLE, _READY_METADATA, _READY_AT
     with _STATE_LOCK:
@@ -285,7 +318,14 @@ def _readiness() -> dict[str, Any]:
     if status in {"succeeded", "success", "completed"}:
         try:
             metadata = handle.result(timeout=5)
-        except Exception:
+        except Exception as exc:
+            print(json.dumps({
+                "level": "error",
+                "event": "gpu_function_result_failed",
+                "errorType": type(exc).__name__,
+                "error": _redact_log_value(str(exc)),
+            }))
+            _log_failed_function_run(handle, "result_error")
             with _STATE_LOCK:
                 _WARMUP_HANDLE = None
                 _READY_METADATA = None
@@ -297,6 +337,7 @@ def _readiness() -> dict[str, Any]:
             _WARMUP_HANDLE = None
         return {"ok": True, "ready": True, **metadata}
     if status in {"failed", "timed_out", "cancelled", "canceled"}:
+        _log_failed_function_run(handle, status)
         with _STATE_LOCK:
             _WARMUP_HANDLE = None
             _READY_METADATA = None
@@ -332,6 +373,24 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
             "errorType": type(exc).__name__,
         }))
         raise HTTPException(status_code=503, detail="gpu_function_deploy_failed") from exc
+    try:
+        function_id, deployed_version_id = axyron_native_inference._deployed
+        recent_runs = axyron_native_inference._client.get(f"/functions/{function_id}/runs")
+        if isinstance(recent_runs, dict):
+            run_items = recent_runs.get("runs") or recent_runs.get("items") or recent_runs.get("data") or []
+        else:
+            run_items = recent_runs if isinstance(recent_runs, list) else []
+        safe_runs = []
+        for run in run_items[-5:]:
+            if isinstance(run, dict):
+                safe_runs.append({
+                    "id": run.get("id"),
+                    "status": run.get("status"),
+                    "error": _redact_log_value(run.get("error")) if run.get("error") else None,
+                })
+        print(json.dumps({"event": "gpu_function_recent_runs", "runs": safe_runs}))
+    except Exception as exc:
+        print(json.dumps({"event": "gpu_function_recent_runs_unavailable", "errorType": type(exc).__name__}))
     return {
         "ok": True,
         "function_version_id": version_id,
