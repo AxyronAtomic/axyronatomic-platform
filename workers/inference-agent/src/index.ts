@@ -18,6 +18,7 @@ const baseUrl = mustEnv("GPU_BRIDGE_BASE_URL");
 const workerSessionId = mustEnv("GPU_BRIDGE_WORKER_SESSION_ID");
 const workerToken = mustEnv("GPU_BRIDGE_WORKER_TOKEN");
 const runtimeUrl = process.env.INFERENCE_RUNTIME_URL ?? "http://127.0.0.1:8090";
+const runtimeToken = process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim() ?? "";
 const pollIntervalMs = boundedInt(process.env.POLL_INTERVAL_MS, 1500, 250, 30000);
 const heartbeatIntervalMs = boundedInt(process.env.HEARTBEAT_INTERVAL_MS, 5000, 1000, 30000);
 const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, timeoutMs: 15000, retries: 2 });
@@ -57,10 +58,16 @@ async function processJob(job: AuthorizedJob): Promise<void> {
     if (!prompt.trim()) throw new Error("inference_prompt_missing");
     const ready = await ensureRuntimeReady({ modelRef: job.modelRef, modelRevision: job.modelRevision, modelSha256: job.modelSha256 });
     const runtimeModel = ready.model ?? {};
-    const maxTokens = boundedInt(String(job.maxTokens ?? 256), 256, 1, 2048);
+    const maxTokens = boundedInt(String(job.maxTokens ?? 128), 128, 1, 256);
     const rawTemperature = Number(job.temperature ?? 0.7);
-    const temperature = Number.isFinite(rawTemperature) ? Math.min(2, Math.max(0, rawTemperature)) : 0.7;
-    const result = await runtime("/generate", { method: "POST", body: JSON.stringify({ prompt, max_tokens: maxTokens, temperature }) });
+    if (!Number.isFinite(rawTemperature) || rawTemperature <= 0 || rawTemperature > 2) {
+      throw new Error("inference_temperature_must_be_greater_than_zero_and_at_most_two");
+    }
+    const temperature = rawTemperature;
+    const result = await runtime("/generate", {
+      method: "POST",
+      body: JSON.stringify({ request_id: job.id, prompt, max_tokens: maxTokens, temperature }),
+    }, 600000);
     if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("inference_runtime_invalid_result");
 
     assertGeneratedModelIdentity(runtimeModel, result);
