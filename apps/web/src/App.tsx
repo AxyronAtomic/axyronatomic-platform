@@ -78,8 +78,8 @@ function AdminHostApp() {
             <span className="admin-brand-label">ADMIN</span>
           </Link>
           <div className="links">
-            <Link to="/admin">Panel administrativo</Link>
-            <Link to="/login">Cambiar acceso</Link>
+            <NavLink to="/admin">Panel administrativo</NavLink>
+            <NavLink to="/login">Cambiar acceso</NavLink>
           </div>
         </nav>
         <main id="main" tabIndex={-1}>
@@ -108,12 +108,12 @@ export function App() {
             <span>{APP_NAME}</span>
           </Link>
           <div className="links">
-            <NavLink to="/pricing">Planes</NavLink>
-            <NavLink to="/chat">Chat</NavLink>
-            <NavLink to="/credits">Créditos</NavLink>
-            <NavLink to="/account">Cuenta</NavLink>
-            <NavLink to="/billing">Facturación</NavLink>
-            <NavLink to="/login">Acceso</NavLink>
+            <NavLink to="/pricing" className={({ isActive }) => isActive ? "active" : undefined}>Planes</NavLink>
+            <NavLink to="/chat" className={({ isActive }) => isActive ? "active" : undefined}>Chat</NavLink>
+            <NavLink to="/credits" className={({ isActive }) => isActive ? "active" : undefined}>Créditos</NavLink>
+            <NavLink to="/account" className={({ isActive }) => isActive ? "active" : undefined}>Cuenta</NavLink>
+            <NavLink to="/billing" className={({ isActive }) => isActive ? "active" : undefined}>Facturación</NavLink>
+            <NavLink to="/login" className={({ isActive }) => isActive ? "active" : undefined}>Acceso</NavLink>
           </div>
         </nav>
         <main id="main" tabIndex={-1}>
