@@ -170,7 +170,9 @@ gpuBridge.post("/workers/:id/rotate-token", async (c) => {
     const result = isPostgresRuntime() ? await rotatePgWorkerSessionToken(getPg(), user.id, c.req.param("id")) : rotateWorkerSessionToken(getDb(), user.id, c.req.param("id"));
     return c.json({ ok: true, workerId: c.req.param("id"), workerTokenOnce: result.token, expiresAt: result.expiresAt, note: "Previous token and job authorizations were invalidated. Store this token securely; it is shown once." });
   } catch (e) {
-    return c.json({ ok: false, error: String(e instanceof Error ? e.message : e), ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+    const msg = String(e instanceof Error ? e.message : e);
+    const safe = /^(worker_not_found|worker_token_expired|worker_revoked|invalid_worker_session)$/.test(msg) ? msg : "invalid_request";
+    return c.json({ ok: false, error: safe, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   }
 });
 
