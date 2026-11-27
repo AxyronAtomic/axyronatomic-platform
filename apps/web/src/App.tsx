@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
@@ -48,6 +48,27 @@ function PageMeta() {
   return null;
 }
 
+class AdminRenderBoundary extends React.Component<{ children: React.ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+  componentDidCatch(error: unknown) {
+    console.error("[admin-render-error]", error);
+  }
+  render() {
+    if (this.state.error) {
+      return <section className="panel admin-render-failure" role="alert">
+        <h2>El panel encontró un error al actualizarse</h2>
+        <p>La interfaz sigue activa; el error quedó aislado para evitar una pantalla negra.</p>
+        <pre>{this.state.error}</pre>
+        <button onClick={() => this.setState({ error: null })}>Reintentar panel</button>
+      </section>;
+    }
+    return this.props.children;
+  }
+}
+
 function AdminRoute() {
   const [state, setState] = useState<"loading" | "allowed" | "unauthenticated" | "forbidden">("loading");
   useEffect(() => {
@@ -85,7 +106,7 @@ function AdminHostApp() {
         <main id="main" tabIndex={-1}>
           <Routes>
             <Route path="/" element={<Navigate to="/admin" replace />} />
-            <Route path="/admin" element={<AdminRoute />} />
+            <Route path="/admin" element={<AdminRenderBoundary><AdminRoute /></AdminRenderBoundary>} />
             <Route path="/login" element={<AuthPage mode="login" />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
