@@ -47,7 +47,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (!conv) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(2048).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
+  const parsed = z.object({ content: z.string().min(1).max(24000), maxTokens: z.number().int().min(1).max(256).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
@@ -72,6 +72,10 @@ chat.post("/conversations/:id/messages", async (c) => {
   const v = orchestrator.validate(req);
   if (v) return c.json({ ok: false, error: v, inference: "not_started", traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const quote = await orchestrator.select(req);
+  const paidGpuAuthorized = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "");
+  if (quote && !paidGpuAuthorized) {
+    return c.json({ ok: false, error: "paid_execution_not_authorized", inference: "not_started", traceId: prepared.traceId, layers: layerMeta }, 403);
+  }
   const estimated = Math.max(1, quote?.estimatedCredits || 1);
   const L = ledger();
   const balance = await L.getBalance(userId);
