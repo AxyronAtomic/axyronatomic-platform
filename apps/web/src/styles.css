@@ -531,3 +531,12 @@ main > section.panel a { text-underline-offset: 3px; }
 .diagnostic-json pre { max-height:330px; overflow:auto; margin:0; padding:12px; border:1px solid rgba(255,255,255,.045); color:#8191a6; background:#05090f; font-size:.55rem; line-height:1.55; }
 @media(max-width:1050px){.diagnostic-grid{grid-template-columns:repeat(2,1fr)}.diagnostic-json{grid-template-columns:1fr}}
 @media(max-width:640px){.admin-diagnostics{padding:19px 16px}.admin-diagnostics-head{align-items:flex-start;flex-direction:column}.diagnostic-grid{grid-template-columns:1fr}.diagnostic-statusbar{display:grid;gap:10px}.diagnostic-details summary{align-items:flex-start;flex-direction:column}}
+
+/* Admin control-center navigation */
+.admin-nav { position:sticky; top:14px; z-index:20; display:flex; gap:6px; overflow-x:auto; margin:0 0 18px; padding:7px; border:1px solid var(--line); background:rgba(6,11,18,.88); backdrop-filter:blur(18px); box-shadow:0 12px 40px rgba(0,0,0,.18); scrollbar-width:none; }
+.admin-nav::-webkit-scrollbar { display:none; }
+.admin-nav a { flex:0 0 auto; padding:10px 14px; border:1px solid transparent; color:#7e90a6; text-decoration:none; font:600 .53rem var(--mono); letter-spacing:.1em; text-transform:uppercase; transition:.2s ease; }
+.admin-nav a:hover,.admin-nav a:focus-visible { color:#d9edf5; border-color:rgba(140,232,255,.2); background:rgba(140,232,255,.045); outline:none; }
+.admin-nav a:first-child { color:var(--accent); }
+.admin-dashboard [id] { scroll-margin-top:90px; }
+@media(max-width:640px){ .admin-nav { top:8px; margin-bottom:14px; } .admin-nav a { padding:9px 12px; } }
