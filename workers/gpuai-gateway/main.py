@@ -380,6 +380,19 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
     run_response_sample = None
     function_id = None
     deployed_version_id = None
+    client_type = type(axyron_native_inference._client).__name__
+    client_methods = [name for name in dir(axyron_native_inference._client) if not name.startswith("_")]
+    run_handle_type = None
+    run_handle_methods = []
+    try:
+        spawn_method = axyron_native_inference.spawn
+        spawn_globals = getattr(getattr(spawn_method, "__func__", spawn_method), "__globals__", {})
+        run_handle_class = next((value for name, value in spawn_globals.items() if "RunHandle" in name and isinstance(value, type)), None)
+        if run_handle_class is not None:
+            run_handle_type = run_handle_class.__name__
+            run_handle_methods = [name for name in dir(run_handle_class) if not name.startswith("_")]
+    except Exception:
+        pass
     try:
         function_id, deployed_version_id = axyron_native_inference._deployed
         recent_runs = axyron_native_inference._client.get(f"/functions/{function_id}/runs")
@@ -411,6 +424,10 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
         "run_response_type": run_response_type,
         "run_response_keys": run_response_keys,
         "run_response_sample": run_response_sample,
+        "client_type": client_type,
+        "client_methods": client_methods,
+        "run_handle_type": run_handle_type,
+        "run_handle_methods": run_handle_methods,
     }
 
 

@@ -134,7 +134,7 @@ async function main() {
       throw new Error("runtime_preflight_rejected");
     }
     runtimePreflightOk = true;
-    console.log(JSON.stringify({ event: "inference_runtime_preflight_ok", privateGatewayReachable: true, gpuApiKeyConfigured: true, gpuFunctionDeployed: true, hfTokenSecretBound: true, functionId: preflight.runtime.functionId ?? null, recentGpuRuns: preflight.runtime.recentRuns ?? [], runDiagnosticsError: preflight.runtime.runDiagnosticsError ?? null, runResponseType: preflight.runtime.runResponseType ?? null, runResponseKeys: preflight.runtime.runResponseKeys ?? [], runResponseSample: preflight.runtime.runResponseSample ?? null }));
+    console.log(JSON.stringify({ event: "inference_runtime_preflight_ok", privateGatewayReachable: true, gpuApiKeyConfigured: true, gpuFunctionDeployed: true, hfTokenSecretBound: true, functionId: preflight.runtime.functionId ?? null, recentGpuRuns: preflight.runtime.recentRuns ?? [], runDiagnosticsError: preflight.runtime.runDiagnosticsError ?? null, runResponseType: preflight.runtime.runResponseType ?? null, runResponseKeys: preflight.runtime.runResponseKeys ?? [], runResponseSample: preflight.runtime.runResponseSample ?? null, clientType: preflight.runtime.clientType ?? null, clientMethods: preflight.runtime.clientMethods ?? [], runHandleType: preflight.runtime.runHandleType ?? null, runHandleMethods: preflight.runtime.runHandleMethods ?? [] }));
   } catch (error) {
     console.error(JSON.stringify({ level: "warn", event: "inference_runtime_preflight_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
   }
