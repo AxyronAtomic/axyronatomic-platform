@@ -19,6 +19,7 @@ const workerSessionId = mustEnv("GPU_BRIDGE_WORKER_SESSION_ID");
 const workerToken = mustEnv("GPU_BRIDGE_WORKER_TOKEN");
 const runtimeUrl = process.env.INFERENCE_RUNTIME_URL ?? "http://127.0.0.1:8090";
 const pollIntervalMs = boundedInt(process.env.POLL_INTERVAL_MS, 1500, 250, 30000);
+const heartbeatIntervalMs = boundedInt(process.env.HEARTBEAT_INTERVAL_MS, 5000, 1000, 30000);
 const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, timeoutMs: 15000, retries: 2 });
 let stopping = false;
 
@@ -82,11 +83,24 @@ async function processJob(job: AuthorizedJob): Promise<void> {
     }
   }
 }
-async function main() {
-  console.log(JSON.stringify({ event: "inference_agent_started", workerSessionId, runtimeUrl }));
+async function heartbeatLoop() {
   while (!stopping) {
     try {
-      await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl });
+      const result = await client.heartbeat({ agent: "axyron-inference-agent", runtimeUrl, inferenceInProgress: true });
+      if (result?.ok === false) throw new Error(String(result.error ?? "heartbeat_rejected"));
+    } catch (error) {
+      console.error(JSON.stringify({ level: "warn", event: "inference_agent_heartbeat_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+    }
+    await new Promise(resolve => setTimeout(resolve, heartbeatIntervalMs));
+  }
+}
+async function main() {
+  console.log(JSON.stringify({ event: "inference_agent_started", workerSessionId, runtimeUrl, heartbeatIntervalMs }));
+  // Keep the worker lease alive while a long GPU generation is running. Polling
+  // remains serial so this process never claims a second job concurrently.
+  void heartbeatLoop();
+  while (!stopping) {
+    try {
       const polled = await inferenceApi("/api/gpu-bridge/worker/inference/poll");
       if (polled.ok && polled.authorizedJob) await processJob(polled.authorizedJob as AuthorizedJob);
     } catch (error) {
