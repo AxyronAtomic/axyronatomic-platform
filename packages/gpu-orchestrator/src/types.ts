@@ -4,6 +4,7 @@ export interface JobRequest {
   userId: string;
   modelRef: string;
   modelSha256: string;
+  modelRevision: string;
   prompt: string;
   maxTokens: number;
   contextTokens?: number;
@@ -49,6 +50,7 @@ export interface OrchestratorConfig {
   /** Exact immutable artifact identity approved for commercial inference. */
   authorizedModelRef?: string;
   authorizedModelSha256?: string;
+  authorizedModelRevision?: string;
   maxPromptChars?: number;
   maxTokens?: number;
 }
