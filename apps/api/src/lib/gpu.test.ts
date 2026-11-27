@@ -14,6 +14,7 @@ function restore() {
 test("gpu orchestrator proxy preserves method context and behavior", async () => {
   process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
   process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
   process.env.ALLOW_PAID_GPU_EXECUTION = "false";
   process.env.APP_ENV = "test";
   delete (globalThis as any).__axyronTestGpuAdapter;
@@ -41,7 +42,7 @@ test("test-only adapter injection is ignored outside APP_ENV=test", async () => 
   (globalThis as any).__axyronTestGpuAdapter = adapter;
   const o = makeOrchestrator();
   assert.deepEqual(o.getAdapters(), ["gpu.ai"]);
-  const r = await o.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
+  const r = await o.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelRevision: process.env.AXYRON_MODEL_REVISION, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
   assert.notEqual(r.status, "submitted");
   restore();
 });
@@ -58,7 +59,7 @@ test("test-only adapter injection allowed only in test and never enables real pa
     async cancel() {},
   };
   (globalThis as any).__axyronTestGpuAdapter = adapter;
-  const r = await gpuOrchestrator.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
+  const r = await gpuOrchestrator.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelRevision: process.env.AXYRON_MODEL_REVISION, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
   assert.equal(r.status, "submitted");
   assert.equal(r.providerJobId, "p-test");
   // real paid flag remains false in env
