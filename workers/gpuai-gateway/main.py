@@ -254,6 +254,15 @@ def _start_warmup() -> None:
             _READY_AT = None
             try:
                 _WARMUP_HANDLE = _gpu_function().spawn("warmup", {})
+                handle = _WARMUP_HANDLE
+                handle_attributes = list(vars(handle).keys()) if hasattr(handle, "__dict__") else []
+                print(json.dumps({
+                    "event": "gpu_function_run_started",
+                    "handleType": type(handle).__name__,
+                    "handleAttributeNames": handle_attributes,
+                    "runId": getattr(handle, "run_id", getattr(handle, "_run_id", None)),
+                    "functionId": getattr(handle, "function_id", getattr(handle, "_function_id", None)),
+                }))
             except Exception as exc:
                 print(json.dumps({
                     "level": "error",
@@ -373,64 +382,32 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
             "errorType": type(exc).__name__,
         }))
         raise HTTPException(status_code=503, detail="gpu_function_deploy_failed") from exc
-    safe_runs = []
-    run_diagnostics_error = None
-    run_response_type = None
-    run_response_keys = []
-    run_response_sample = None
-    function_id = None
-    deployed_version_id = None
-    client_type = type(axyron_native_inference._client).__name__
-    client_methods = [name for name in dir(axyron_native_inference._client) if not name.startswith("_")]
-    print(json.dumps({"event": "gpuai_sdk_client_methods", "clientType": client_type, "clientMethods": client_methods}))
-    run_handle_type = None
-    run_handle_methods = []
-    try:
-        spawn_method = axyron_native_inference.spawn
-        spawn_globals = getattr(getattr(spawn_method, "__func__", spawn_method), "__globals__", {})
-        run_handle_class = next((value for name, value in spawn_globals.items() if "RunHandle" in name and isinstance(value, type)), None)
-        if run_handle_class is not None:
-            run_handle_type = run_handle_class.__name__
-            run_handle_methods = [name for name in dir(run_handle_class) if not name.startswith("_")]
-    except Exception:
-        pass
-    try:
-        function_id, deployed_version_id = axyron_native_inference._deployed
-        recent_runs = axyron_native_inference._client.get(f"/functions/{function_id}/runs")
-        run_response_type = type(recent_runs).__name__
-        run_response_keys = list(recent_runs.keys())[:20] if isinstance(recent_runs, dict) else []
-        run_response_sample = _redact_log_value(recent_runs)[:800]
-        if isinstance(recent_runs, dict):
-            run_items = recent_runs.get("runs") or recent_runs.get("items") or recent_runs.get("data") or []
-        else:
-            run_items = recent_runs if isinstance(recent_runs, list) else []
-        for run in run_items[-5:]:
-            if isinstance(run, dict):
-                safe_runs.append({
-                    "id": run.get("id"),
-                    "status": run.get("status"),
-                    "error": _redact_log_value(run.get("error")) if run.get("error") else None,
-                })
-    except Exception as exc:
-        run_diagnostics_error = type(exc).__name__
-        print(json.dumps({"event": "gpu_function_recent_runs_unavailable", "errorType": run_diagnostics_error}))
+    deployed = getattr(axyron_native_inference, "_deployed", None)
+    function_id = deployed[0] if isinstance(deployed, tuple) and len(deployed) > 0 else None
+    deployed_version_id = deployed[1] if isinstance(deployed, tuple) and len(deployed) > 1 else None
+    version_id = version_id or deployed_version_id
+    print(json.dumps({
+        "event": "gpu_function_registered",
+        "functionId": function_id,
+        "functionVersionId": version_id,
+        "secretNames": ["HF_TOKEN"],
+    }))
     return {
         "ok": True,
         "function_id": function_id,
         "function_version_id": version_id,
         "deployed_version_id": deployed_version_id,
         "secret_names": ["HF_TOKEN"],
-        "recent_runs": safe_runs,
-        "run_diagnostics_error": run_diagnostics_error,
-        "run_response_type": run_response_type,
-        "run_response_keys": run_response_keys,
-        "run_response_sample": run_response_sample,
-        "client_type": client_type,
-        "client_methods": client_methods,
-        "run_handle_type": run_handle_type,
-        "run_handle_methods": run_handle_methods,
+        "recent_runs": [],
+        "run_diagnostics_error": "run_list_not_exposed_by_sdk",
+        "run_response_type": None,
+        "run_response_keys": [],
+        "run_response_sample": None,
+        "client_type": None,
+        "client_methods": [],
+        "run_handle_type": None,
+        "run_handle_methods": [],
     }
-
 
 @app.get("/ready")
 def ready(authorization: str | None = Header(default=None)) -> dict[str, Any]:
