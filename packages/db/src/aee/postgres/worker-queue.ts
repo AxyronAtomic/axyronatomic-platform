@@ -419,6 +419,7 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
             await client.query("COMMIT");
             return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
           }
+          }
           if (candidates.rows.length < 100) break;
         }
         await client.query("COMMIT");
