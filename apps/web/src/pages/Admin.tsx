@@ -72,14 +72,22 @@ export function Admin() {
         </div>
         <div className="admin-live"><span className="admin-live-dot" /> SISTEMA ONLINE</div>
       </header>
-      <div className="admin-metrics">
+      <nav className="admin-nav" aria-label="Navegación del centro de control">
+        <a href="#overview">Resumen</a>
+        <a href="#commercial">Comercial</a>
+        <a href="#payments">Pagos</a>
+        <a href="#aee">AEE</a>
+        <a href="#gpu-bridge">GPU Bridge</a>
+        <a href="#diagnostics">Diagnóstico</a>
+      </nav>
+      <div id="overview" className="admin-metrics">
         <article><span>CUENTAS</span><strong>{data?.users?.length ?? data?.usersCount ?? "—"}</strong><small>usuarios registrados</small></article>
         <article><span>FACTURAS</span><strong>{data?.invoices?.length ?? data?.invoicesCount ?? "—"}</strong><small>registros disponibles</small></article>
         <article><span>WORKERS</span><strong>{bridge?.workers?.length ?? bridge?.workersCount ?? "—"}</strong><small>GPU Bridge</small></article>
         <article><span>AEE</span><strong>{aeeData?.core?.status ? "READY" : "—"}</strong><small>estado del núcleo</small></article>
       </div>
       <div className="admin-grid">
-        <article className="admin-card admin-card-wide">
+        <article id="commercial" className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">01 · COMERCIAL</span><h2>Planes y créditos</h2></div><span className="admin-icon">◈</span></div>
           <p className="muted">Define la oferta comercial sin salir del centro de control.</p>
           <div className="admin-form-grid">
@@ -90,7 +98,7 @@ export function Admin() {
           <button className="admin-primary" onClick={createPlan}>Crear plan <span>↗</span></button>
         </article>
 
-        <article className="admin-card">
+        <article id="payments" className="admin-card">
           <div className="admin-card-head"><div><span className="admin-kicker">02 · PAGOS</span><h2>QvaPay</h2></div><span className="admin-icon">₿</span></div>
           <p className="muted">Reconciliación idempotente de pagos pendientes.</p>
           <button onClick={reconcilePageRun}>Reconciliar página #{reconcilePage}</button>
@@ -101,7 +109,7 @@ export function Admin() {
           {reconcileResult && <pre>{JSON.stringify(reconcileResult, null, 2)}</pre>}
         </article>
 
-        <article className="admin-card admin-card-wide">
+        <article id="aee" className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">03 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
           <p className="muted"><strong>FASE 1 · BASE LOCAL / NO VALIDADA EN SERVICIO REAL.</strong> Policy gates activos. Sin entrenamiento real, publicación real, créditos GPU reales ni cambios productivos.</p>
           <div className="admin-status-row"><span>Core</span><strong>{aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"}</strong><span>{aeeData?.statusLabel || "cargando"}</span></div>
@@ -118,7 +126,7 @@ export function Admin() {
           {phaseMsg?<pre>{phaseMsg}</pre>:null}
         </article>
 
-        <article className="admin-card admin-card-wide">
+        <article id="gpu-bridge" className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">04 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
           <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a OnlineGPU autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
           <div className="admin-form-grid">
@@ -141,7 +149,7 @@ export function Admin() {
           <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || "n/d" : "n/d"}</small></div>)}</div>
         </article>
       </div>
-      <section className="admin-diagnostics">
+      <section id="diagnostics" className="admin-diagnostics">
         <div className="admin-diagnostics-head">
           <div>
             <span className="admin-kicker">05 · OBSERVABILITY</span>
