@@ -22,7 +22,7 @@ Estado de verificación: **PARTIALLY VERIFIED — 2026-11-26**. El análisis ori
 
 ### Abierto (no implementado en esta sesión)
 
-- **F2 — inanición del claim:** SQLite/PostgreSQL siguen filtrando capacidades/riesgo en memoria tras `LIMIT 100`; puede haber inanición si las 100 tareas más antiguas no son elegibles.
+- **F2 — inanición del claim:** corregido en `main` con paginación keyset por `(created_at_ms,id)` en SQLite y PostgreSQL. El claim recorre páginas de 100 hasta encontrar una tarea elegible o agotar la cola, sin quedarse bloqueado en el primer grupo incompatible. Se añadieron regresiones con 105 tareas incompatibles antes de una elegible. **Pruebas añadidas, todavía no ejecutadas; no declarar PASS.**
 - **F3 — retry/defer:** la cola no distingue error permanente/transitorio ni aplica `available_at_ms`/backoff; requiere migración y propagación de `retryable`/`category`.
 - **F5 — reloj de aplicación:** `nowMs` sigue viniendo del llamador; no se usa `clock_timestamp()` en PostgreSQL.
 - **F6 — secuencia fencing global:** el `UPDATE … id='global'` serializa claims; correcto pero limita rendimiento.
