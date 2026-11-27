@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+# Refresh SDK client introspection after failed-run diagnostics.
 # Restart gateway to inspect the previous GPU function run without launching another GPU.
 # Rebuild with the GPU.ai secrets version-spec shim.
 # Refresh GPU.ai function deployment payload diagnostics.
