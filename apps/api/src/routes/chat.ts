@@ -115,15 +115,15 @@ chat.post("/conversations/:id/messages", async (c) => {
       return c.json({ ok: false, error: "inference_worker_session_unavailable", jobId, inference: "blocked_or_pending", traceId: prepared.traceId, layers: layerMeta }, 503);
     }
     if (isPg()) {
-      await pg().query(`UPDATE gpu_jobs SET status='queued', provider='onlinegpu', worker_session_id=$1, queued_at=NOW(), last_provider_status='worker_queued', updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`, [internalWorkerSessionId, jobId, userId]);
+      await pg().query(`UPDATE gpu_jobs SET status='queued', provider='gpu.ai', worker_session_id=$1, queued_at=NOW(), last_provider_status='worker_queued', updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`, [internalWorkerSessionId, jobId, userId]);
     } else {
-      state.db.update(gpuJobs).set({ status: "queued", provider: "onlinegpu", workerSessionId: internalWorkerSessionId, queuedAt: new Date(), lastProviderStatus: "worker_queued", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      state.db.update(gpuJobs).set({ status: "queued", provider: "gpu.ai", workerSessionId: internalWorkerSessionId, queuedAt: new Date(), lastProviderStatus: "worker_queued", updatedAt: new Date() }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
     }
     const assistantId = randomUUID();
     const content = "Inferencia privada AxyronAtomic-v1.0-APEX-AEE en cola para el worker GPU autorizado. Créditos reservados; liquidación pendiente del resultado real.";
     if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, content, jobId, new Date()]);
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
-    return c.json({ ok: true, messageId: assistantId, jobId, inference: "queued", billing: "reserved_pending_confirmed_result", provider: "onlinegpu", workerSessionId: internalWorkerSessionId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "queued", billing: "reserved_pending_confirmed_result", provider: "gpu.ai", workerSessionId: internalWorkerSessionId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 202);
   }
 
   let run: Awaited<ReturnType<typeof orchestrator.run>>;
