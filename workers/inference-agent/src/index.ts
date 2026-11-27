@@ -28,7 +28,7 @@ let inferenceInProgress = false;
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
 async function runtime(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<any> {
-  const response = await fetch(`${runtimeUrl.replace(/\\/$/, "")}${path}`, {
+  const response = await fetch(`${runtimeUrl.replace(/\/$/, "")}${path}`, {
     ...init,
     headers: {
       "content-type": "application/json",
