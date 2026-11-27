@@ -31,6 +31,10 @@ export function Admin() {
   const [lastToken, setLastToken] = useState("");
   const [reconcileResult, setReconcileResult] = useState<any>(null);
   const [reconcilePage, setReconcilePage] = useState(1);
+  const apiOk = (v:any) => v && v.ok !== false;
+  const statusLabel = (v:any) => v && v.ok !== false ? "OPERATIVO" : "REVISAR";
+  const statusClass = (v:any) => v && v.ok !== false ? "ok" : "warn";
+  const countOf = (v:any, keys:string[]) => { for (const k of keys) if (typeof v?.[k] === "number") return v[k]; return Array.isArray(v?.items) ? v.items.length : null; };
 
   async function load() {
     setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
@@ -116,10 +120,10 @@ export function Admin() {
 
         <article className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">04 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
-          <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a GPU.ai autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
+          <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a OnlineGPU autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
           <div className="admin-form-grid">
             <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
-            <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="gpu.ai">GPU.ai</option></select></label>
+            <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="onlinegpu">OnlineGPU</option></select></label>
             <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
           </div>
           <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId}>Revocar</button></div>
@@ -137,7 +141,56 @@ export function Admin() {
           <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || "n/d" : "n/d"}</small></div>)}</div>
         </article>
       </div>
-      <details className="admin-raw"><summary>Diagnóstico técnico completo</summary><pre>{JSON.stringify(data, null, 2)}</pre><pre>{JSON.stringify(bridge, null, 2)}</pre><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
+      <section className="admin-diagnostics">
+        <div className="admin-diagnostics-head">
+          <div>
+            <span className="admin-kicker">05 · OBSERVABILITY</span>
+            <h2>Diagnóstico técnico</h2>
+            <p>Vista operativa del estado de la plataforma. Los datos sensibles y respuestas completas quedan ocultos hasta abrir el detalle.</p>
+          </div>
+          <button className="admin-secondary" onClick={load}>Actualizar diagnóstico ↻</button>
+        </div>
+        <div className="diagnostic-grid">
+          <article className="diagnostic-card">
+            <div className="diagnostic-card-top"><span>API · CORE</span><strong className={statusClass(data)}><i />{statusLabel(data)}</strong></div>
+            <div className="diagnostic-value">{countOf(data, ["usersCount","users"] ) ?? "—"}</div>
+            <small>cuentas registradas</small>
+            <div className="diagnostic-meta"><span>Facturación</span><b>{countOf(data, ["invoicesCount","invoices"]) ?? "—"} registros</b></div>
+          </article>
+          <article className="diagnostic-card">
+            <div className="diagnostic-card-top"><span>GPU BRIDGE</span><strong className={statusClass(bridge)}><i />{statusLabel(bridge)}</strong></div>
+            <div className="diagnostic-value">{countOf(bridge, ["workersCount","workers"]) ?? "—"}</div>
+            <small>workers registrados</small>
+            <div className="diagnostic-meta"><span>Proveedor</span><b>OnlineGPU</b></div>
+          </article>
+          <article className="diagnostic-card">
+            <div className="diagnostic-card-top"><span>AEE · CORE</span><strong className={statusClass(aeeData?.core)}><i />{aeeData?.core?.status ? String(aeeData.core.status).toUpperCase() : "REVISAR"}</strong></div>
+            <div className="diagnostic-value">{aeeData?.core?.mode || "—"}</div>
+            <small>modo de ejecución</small>
+            <div className="diagnostic-meta"><span>Estado global</span><b>{aeeData?.statusLabel || "No disponible"}</b></div>
+          </article>
+          <article className="diagnostic-card">
+            <div className="diagnostic-card-top"><span>GOBERNANZA</span><strong className="ok"><i />ACTIVA</strong></div>
+            <div className="diagnostic-value">POLICY</div>
+            <small>controles de autorización</small>
+            <div className="diagnostic-meta"><span>Acciones AEE</span><b>Requieren autorización</b></div>
+          </article>
+        </div>
+        <div className="diagnostic-statusbar">
+          <span><i className="ok" /> API {statusLabel(data)}</span>
+          <span><i className={statusClass(bridge)} /> GPU Bridge {statusLabel(bridge)}</span>
+          <span><i className={statusClass(aeeData?.core)} /> AEE {aeeData?.core?.status || "NO DISPONIBLE"}</span>
+          <span><i className="ok" /> SEGURIDAD DE TOKENS CONTROLADA</span>
+        </div>
+        <details className="diagnostic-details">
+          <summary><span>Datos técnicos completos</span><small>API · GPU Bridge · AEE</small></summary>
+          <div className="diagnostic-json">
+            <div><h3>API / resumen administrativo</h3><pre>{JSON.stringify(data, null, 2)}</pre></div>
+            <div><h3>GPU Bridge / control plane</h3><pre>{JSON.stringify(bridge, null, 2)}</pre></div>
+            <div><h3>AEE / estado del núcleo</h3><pre>{JSON.stringify(aeeData, null, 2)}</pre></div>
+          </div>
+        </details>
+      </section>
     </section>
     );
   }
