@@ -6,6 +6,20 @@ function badge(readiness?: string) {
   return map[readiness || ""] || "SIMULADO";
 }
 
+function gpuName(hardwareJson: unknown): string {
+  if (!hardwareJson) return "n/d";
+  try {
+    const hardware = typeof hardwareJson === "string" ? JSON.parse(hardwareJson) : hardwareJson;
+    if (hardware && typeof hardware === "object" && "gpuName" in hardware) {
+      const name = (hardware as { gpuName?: unknown }).gpuName;
+      return typeof name === "string" && name.trim() ? name : "n/d";
+    }
+  } catch {
+    return "n/d";
+  }
+  return "n/d";
+}
+
 export function Admin() {
   const [data, setData] = useState<any>(null);
   const [bridge, setBridge] = useState<any>(null);
@@ -190,7 +204,7 @@ export function Admin() {
             <label>Job ID<input value={jobId} onChange={e => setJobId(e.target.value)} placeholder="id job" /></label>
           </div>
           <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
-          <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || "n/d" : "n/d"}</small></div>)}</div>
+          <div className="admin-worker-list">{(bridge?.workers||[]).map((w:any)=><div key={w.id}><strong>{w.label}</strong><span>{w.provider} · {w.status}</span><small>{badge(w.readiness)} · GPU {gpuName(w.hardwareJson)}</small></div>)}</div>
         </article>
       </div>
       <section id="diagnostics" className="admin-diagnostics">
