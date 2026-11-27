@@ -139,54 +139,5 @@ export function Admin() {
       </div>
       <details className="admin-raw"><summary>Diagnóstico técnico completo</summary><pre>{JSON.stringify(data, null, 2)}</pre><pre>{JSON.stringify(bridge, null, 2)}</pre><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
     </section>
-      <div className="form"><h3>Crear plan</h3><label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label><label>Precio centavos<input type="number" min={1} value={price} onChange={e => setPrice(Number(e.target.value))} /></label><label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label><button onClick={createPlan}>Crear</button></div>
-      <div className="form"><h3>Reconciliación QvaPay</h3>
-        <p className="muted">Consulta el detalle oficial de una factura pendiente o recorre el listado paginado merchant. Solo procesa pagos cuando UUID, remote_id y monto coinciden; reutiliza el mismo handler idempotente del webhook.</p>\n        <button onClick={reconcilePageRun}>Reconciliar página QvaPay #{reconcilePage} (máx. 50)</button>
-        {(data?.invoices || []).filter((invoice: any) => invoice.status === "pending" && invoice.provider === "qvapay" && (invoice.provider_invoice_id || invoice.providerInvoiceId)).map((invoice: any) => <article key={invoice.id}>
-          <strong>{invoice.id}</strong><p>{invoice.provider_invoice_id || invoice.providerInvoiceId} · {(Number(invoice.amount_cents ?? invoice.amountCents) / 100).toFixed(2)} {invoice.currency}</p>
-          <button onClick={() => reconcileInvoice(invoice.id)}>Consultar y reconciliar</button>
-        </article>)}
-        {reconcileResult && <pre>{JSON.stringify(reconcileResult, null, 2)}</pre>}
-      </div>
-      <div className="form"><h3>AXYRON AUTONOMOUS EVOLUTION ENGINE (AEE) — Atomic Core base</h3>
-        <p className="muted"><strong>FASE 1 base local / NO VALIDADA EN SERVICIO REAL.</strong> Coordinación y policy gates inmutables activos; <strong>sin entrenamiento real, sin deploy/publicación real, sin créditos GPU reales, sin cambios productivos</strong>. Motores no-core en estado planificado.</p>
-        <p className="muted">Core: {aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"} · {aeeData?.core?.policyProfile || "n/d"} · {aeeData?.statusLabel || "cargando/no disponible"}</p>
-        <label>Motor<select value={aeeEngine} onChange={e => setAeeEngine(e.target.value)}>{(aeeData?.engines||[{id:"atomic_core"}]).map((en:any)=><option key={en.id} value={en.id}>{en.id} ({en.status})</option>)}</select></label>
-        <label>Acción<input value={aeeAction} onChange={e => setAeeAction(e.target.value)} placeholder="status_snapshot" /></label>
-        <button onClick={runAeeAction}>Coordinar acción (local, con gates)</button>
-        {aeeResult ? <pre>{JSON.stringify(aeeResult, null, 2)}</pre> : null}
-        <label>Memory key<input value={memKey} onChange={e => setMemKey(e.target.value)} /></label>
-        <button onClick={putAeeMemory}>Guardar memoria local versionada</button>
-        <div><strong>Motores</strong>{(aeeData?.engines||[]).map((en:any)=><div key={en.id} className="muted">{en.name} · {en.status}{en.integratesGpuBridge ? " · integra GPU Bridge (read-only)" : ""} — {en.notes}</div>)}</div>
-        <details><summary>GPU Bridge boundary (read-only, sin ejecución)</summary><pre>{JSON.stringify(aeeBoundary, null, 2)}</pre></details>
-        <details><summary>Memory local (SQLite dev, versionada)</summary><pre>{JSON.stringify(aeeMemory, null, 2)}</pre></details>
-        <div><strong>Acciones AEE avanzadas</strong>
-          <p className="muted">Las acciones mutantes AEE requieren autorización gobernada (requestId/nonce/evidencia). Esta UI muestra estado y evita llamadas a endpoints no integrados.</p>
-          {phaseMsg?<pre>{phaseMsg}</pre>:null}
-        </div>
-                <details><summary>Resumen AEE (API real admin)</summary><pre>{JSON.stringify(aeeData, null, 2)}</pre></details>
-      </div>
-      <div className="form"><h3>AXYRON ATOMIC GPU BRIDGE (control plane portable)</h3>
-        <p className="muted"><strong>Simulado/Preparado local</strong>. <strong>Sin conexión real a OnlineGPU autorizada/validada.</strong> VPS actual es infraestructura temporal; arquitectura preparada para migración cloud. HTTPS saliente desde worker (polling), tokens hasheados/expirables/revocables, autorización explícita por job, sin ejecución arbitraria, sin puertos admin abiertos.</p>
-        <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
-        <label>Proveedor<select value={workerProvider} onChange={e => setWorkerProvider(e.target.value)}><option value="onlinegpu">onlinegpu</option></select></label>
-        <button onClick={createWorker}>Crear worker</button>
-        <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
-        <button onClick={registerWorker} disabled={!workerId}>Registrar/preparar + emitir token una vez</button>
-        <button onClick={revokeWorker} disabled={!workerId}>Revocar worker</button>
-        {lastToken ? <p className="muted"><strong>Token mostrado una vez (no se guarda en repo):</strong> <code>{lastToken}</code></p> : null}
-        <label>Experimento<input value={expName} onChange={e => setExpName(e.target.value)} /></label>
-        <label>Corpus ID<input value={corpusId} onChange={e => setCorpusId(e.target.value)} /></label>
-        <button onClick={createExperiment}>Crear experimento (init=random)</button>
-        <label>Experiment ID<input value={expId} onChange={e => setExpId(e.target.value)} placeholder="id experimento" /></label>
-        <button onClick={queueJob} disabled={!expId}>Encolar job</button>
-        <label>Job ID<input value={jobId} onChange={e => setJobId(e.target.value)} placeholder="id job" /></label>
-        <button onClick={authorizeJob} disabled={!jobId || !workerId}>Autorizar job para worker</button>
-        <p className="muted">Estados visuales: <strong>SIMULADO</strong> (mock/local), <strong>PREPARADO</strong> (registrado), <strong>CONECTADO</strong> (comunicación observada), <strong>VALIDADO SESIÓN REAL</strong> (solo tras prueba real autorizada; no usado aquí).</p>
-        <div><strong>Workers</strong>{(bridge?.workers||[]).map((w:any)=><div key={w.id} className="muted">{w.id} · {w.provider} · {w.label} · {w.status} · {badge(w.readiness)} · GPU {w.hardwareJson ? JSON.parse(w.hardwareJson).gpuName || 'n/d' : 'n/d'}</div>)}</div>
-        <pre>{JSON.stringify(bridge, null, 2)}</pre>
-      </div>
-      <h3>Resumen plataforma</h3><pre>{JSON.stringify(data, null, 2)}</pre>
-    </section>
-  );
-}
+    );
+  }
