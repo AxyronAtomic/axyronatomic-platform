@@ -246,3 +246,100 @@ main:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Shared product surfaces: keep existing API-backed screens visually consistent. */
+main > section.panel {
+  position: relative;
+  margin: 48px auto 0;
+  padding: clamp(22px, 4vw, 42px);
+  max-width: 900px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: linear-gradient(145deg, rgba(17, 25, 38, .94), rgba(9, 13, 21, .96));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .2);
+  animation: rise-in .45s both;
+}
+main > section.panel > h1,
+main > section.panel > h2 {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: clamp(1.65rem, 4vw, 2.45rem);
+  line-height: 1.12;
+  letter-spacing: -.055em;
+}
+main > section.panel h3 {
+  margin: 28px 0 12px;
+  color: #e5edf8;
+  font-size: 1rem;
+  letter-spacing: -.025em;
+}
+main > section.panel > p { color: var(--muted); line-height: 1.75; }
+.form { width: 100%; max-width: 620px; gap: 14px; }
+.form label { color: #b9c8da; font-size: .76rem; font-weight: 600; letter-spacing: .025em; }
+.form input, .form textarea, .form select,
+main > section.panel input, main > section.panel textarea, main > section.panel select {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid rgba(151, 178, 211, .2);
+  border-radius: 4px;
+  background: rgba(3, 8, 15, .72);
+  color: var(--text);
+  padding: 12px 14px;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.form textarea, main > section.panel textarea { min-height: 120px; resize: vertical; }
+.form input:focus, .form textarea:focus, .form select:focus,
+main > section.panel input:focus, main > section.panel textarea:focus, main > section.panel select:focus {
+  outline: none;
+  border-color: rgba(140, 232, 255, .75);
+  box-shadow: 0 0 0 3px rgba(140, 232, 255, .09);
+  background: rgba(7, 16, 26, .95);
+}
+.form button, main > section.panel button {
+  min-height: 44px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0 18px;
+  border: 1px solid rgba(140, 232, 255, .45);
+  border-radius: 4px;
+  background: rgba(53, 157, 190, .14);
+  color: #c8f5ff;
+  font-size: .78rem;
+  font-weight: 700;
+  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+}
+.form button:hover:not(:disabled), main > section.panel button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: rgba(53, 157, 190, .25);
+}
+.form button:disabled, main > section.panel button:disabled { opacity: .45; cursor: not-allowed; }
+.form article, .grid article, main > section.panel article {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255,255,255,.018);
+}
+.form article p, main > section.panel article p { color: var(--muted); line-height: 1.65; }
+main > section.panel pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(0,0,0,.24);
+  color: #b9c8da;
+  line-height: 1.65;
+}
+main > section.panel ul { padding-left: 20px; color: var(--muted); line-height: 1.9; }
+main > section.panel details { margin: 14px 0; padding: 14px; border: 1px solid var(--line); border-radius: 4px; }
+main > section.panel summary { color: #c6d7e9; cursor: pointer; font-size: .8rem; }
+main > section.panel .log { max-height: 360px; overflow: auto; }
+main > section.panel .log div { border: 1px solid var(--line); background: rgba(0,0,0,.22); color: #c4d1e1; line-height: 1.6; }
+main > section.panel a { text-underline-offset: 3px; }
+@media (max-width: 640px) {
+  main > section.panel { margin-top: 28px; padding: 22px 18px; }
+  .form button, main > section.panel button { width: 100%; }
+  main > section.panel pre { font-size: .72rem; }
+}
