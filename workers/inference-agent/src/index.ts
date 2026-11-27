@@ -1,5 +1,6 @@
 import { HttpWorkerClient } from "@axyron/gpu-bridge";
 import { assertGeneratedModelIdentity, assertVerifiedRuntimeModel } from "./model-identity.ts";
+import { normalizeRuntimeUrl } from "./runtime-url.ts";
 
 type AuthorizedJob = {
   id: string;
@@ -25,22 +26,6 @@ const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, tim
 let stopping = false;
 let inferenceInProgress = false;
 
-function normalizeRuntimeUrl(value: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error("inference_runtime_url_invalid");
-  }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
-  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new Error("inference_runtime_url_must_not_contain_credentials_query_or_fragment");
-  }
-  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) {
-    throw new Error("inference_runtime_url_requires_https_except_loopback");
-  }
-  return parsed.toString().replace(/\/$/, "");
-}
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
 async function runtime(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<any> {
