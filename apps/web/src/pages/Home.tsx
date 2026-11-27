@@ -98,7 +98,7 @@ export function Home() {
       </section>
 
       <footer className="home-footer">
-        <Link to="/" className="footer-brand">{APP_NAME}<span>®</span></Link>
+        <Link to="/" className="footer-brand"><img src="/logo.jpg" alt="" className="footer-brand-logo" />{APP_NAME}<span>®</span></Link>
         <span>PLATAFORMA OFICIAL</span>
         <Link to="/pricing">Planes</Link>
       </footer>
