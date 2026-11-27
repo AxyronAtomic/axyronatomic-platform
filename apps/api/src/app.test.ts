@@ -312,11 +312,14 @@ test("qvapay webhook rejects amount mismatch and never grants credits", async ()
   const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 99 });
   const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
   const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers: { "content-type": "application/json", "x-qvapay-signature": sig, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) }, body: raw });
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 409);
   const b = await res.json();
   assert.equal(b.ok, false);
+  assert.equal(b.error, "amount_mismatch");
   const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
   assert.equal(inv?.status, "pending");
+  const audit = state.db.select().from(auditLog).where(eq(auditLog.targetId, invId)).all();
+  assert.ok(audit.some((row: any) => row.action === "billing.paid_unfulfilled"));
 });
 
 test("session list and logout-all revoke sessions", async () => {
@@ -663,4 +666,119 @@ test("login purges stale login_attempts rows", async () => {
   });
   const remaining = state.db.select({ id: loginAttempts.id }).from(loginAttempts).where(eq(loginAttempts.email, staleEmail)).all();
   assert.equal(remaining.length, 1, "stale row removed, fresh failed attempt kept");
+});
+
+function signedWebhook(body: Record<string, unknown>) {
+  const raw = JSON.stringify(body);
+  const sig = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  return {
+    raw,
+    headers: {
+      "content-type": "application/json",
+      "x-qvapay-signature": sig,
+      "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)),
+    },
+  };
+}
+
+test("webhook binds a lost createInvoice response by remote_id exactly once", async () => {
+  const u = await regLogin("bindremote");
+  const invId = randomUUID();
+  const providerId = `tx-bind-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invId, userId: u.userId, kind: "credits", amountCents: 500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: null,
+    idempotencyKey: `bind:${invId}`,
+    metaJson: JSON.stringify({ credits: 7, providerStatus: "provider_error_ambiguous" }), createdAt: new Date(),
+  }).run();
+  const { raw, headers } = signedWebhook({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 5 });
+  const first = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(first.status, 200);
+  const bound = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
+  assert.equal(bound?.status, "paid");
+  assert.equal(bound?.providerInvoiceId, providerId);
+  assert.equal(getBalance(state.db, u.userId), 7);
+  const second = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).idempotent, true);
+  assert.equal(getBalance(state.db, u.userId), 7);
+  const audit = state.db.select().from(auditLog).where(eq(auditLog.targetId, invId)).all();
+  assert.ok(audit.some((row: any) => row.action === "webhook.qvapay.bound_by_remote_id"));
+});
+
+test("webhook refuses to rebind a remote_id that already has another provider invoice", async () => {
+  const u = await regLogin("bindmismatch");
+  const invId = randomUUID();
+  state.db.insert(invoices).values({
+    id: invId, userId: u.userId, kind: "credits", amountCents: 500, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: `tx-existing-${invId}`,
+    idempotencyKey: `mismatch:${invId}`, metaJson: JSON.stringify({ credits: 9 }), createdAt: new Date(),
+  }).run();
+  const { raw, headers } = signedWebhook({ transaction_uuid: `tx-other-${randomUUID()}`, remote_id: invId, status: "paid", amount: 5 });
+  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, "invoice_correlation_mismatch");
+  assert.equal(getBalance(state.db, u.userId), 0);
+  const inv = state.db.select().from(invoices).where(eq(invoices.id, invId)).get();
+  assert.equal(inv?.status, "pending");
+});
+
+test("paid webhook on a canceled invoice records an unfulfilled payment and returns 409", async () => {
+  const u = await regLogin("paidcanceled");
+  const invId = randomUUID();
+  const providerId = `tx-canceled-${randomUUID()}`;
+  state.db.insert(invoices).values({
+    id: invId, userId: u.userId, kind: "credits", amountCents: 500, currency: "USD",
+    status: "canceled", provider: "qvapay", providerInvoiceId: providerId,
+    idempotencyKey: `canceled:${invId}`, metaJson: JSON.stringify({ credits: 4 }), createdAt: new Date(),
+  }).run();
+  const { raw, headers } = signedWebhook({ transaction_uuid: providerId, remote_id: invId, status: "paid", amount: 5 });
+  const res = await app.request("/api/webhooks/qvapay", { method: "POST", headers, body: raw });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, "invoice_not_payable");
+  assert.equal(getBalance(state.db, u.userId), 0);
+  const audit = state.db.select().from(auditLog).where(eq(auditLog.targetId, invId)).all();
+  assert.ok(audit.some((row: any) => row.action === "billing.paid_unfulfilled"));
+});
+
+test("purchase intent caps pending invoices per account", async () => {
+  const u = await regLogin("pendingcap");
+  for (let i = 0; i < 10; i += 1) {
+    state.db.insert(invoices).values({
+      id: randomUUID(), userId: u.userId, kind: "credits", amountCents: 100 + i, currency: "USD",
+      status: "pending", provider: "qvapay", idempotencyKey: `cap:${u.userId}:${i}`,
+      metaJson: JSON.stringify({ credits: 1, fingerprint: `other-${i}` }), createdAt: new Date(),
+    }).run();
+  }
+  const res = await app.request("/api/billing/credits/purchase-intent", {
+    method: "POST", headers: u.h, body: JSON.stringify({ credits: 3 }),
+  });
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).error, "too_many_pending_invoices");
+});
+
+test("billing list endpoints expose only allow-listed fields and active plans", async () => {
+  const u = await regLogin("billingallow");
+  const planId = randomUUID();
+  state.db.insert(plans).values({
+    id: planId, name: "hidden-plan", priceCents: 999, currency: "USD", interval: "month",
+    includedCredits: 1, active: false, createdAt: new Date(),
+  }).run();
+  const plansRes = await (await app.request("/api/billing/plans", { headers: u.h })).json();
+  assert.ok(!plansRes.plans.some((p: any) => p.id === planId), "non-admin must not see inactive plans");
+  const invId = randomUUID();
+  state.db.insert(invoices).values({
+    id: invId, userId: u.userId, kind: "credits", amountCents: 100, currency: "USD",
+    status: "pending", provider: "qvapay", idempotencyKey: `allow:${invId}`,
+    metaJson: JSON.stringify({ credits: 1, providerStatus: "pending_payment", paymentUrl: "https://pay.example/x", secret: "nope" }),
+    createdAt: new Date(),
+  }).run();
+  const list = await (await app.request("/api/billing/invoices", { headers: u.h })).json();
+  const row = list.invoices.find((i: any) => i.id === invId);
+  assert.ok(row);
+  assert.equal(row.providerStatus, "pending_payment");
+  assert.equal(row.paymentUrl, "https://pay.example/x");
+  assert.equal(row.metaJson, undefined);
+  assert.equal(row.idempotencyKey, undefined);
+  assert.equal(row.secret, undefined);
 });
