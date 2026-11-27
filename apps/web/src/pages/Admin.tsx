@@ -29,6 +29,7 @@ export function Admin() {
   const [jobId, setJobId] = useState("");
   const [workerId, setWorkerId] = useState("");
   const [lastToken, setLastToken] = useState("");
+  const [workerActionResult, setWorkerActionResult] = useState<any>(null);
   const [reconcileResult, setReconcileResult] = useState<any>(null);
   const [reconcilePage, setReconcilePage] = useState(1);
   const apiOk = (v:any) => v && v.ok !== false;
@@ -51,8 +52,8 @@ export function Admin() {
   async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
-  async function createWorker() { await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); load(); }
-  async function registerWorker() { if (!workerId) return; const r = await api(`/api/admin/gpu-bridge/workers/${workerId}/register`, { method: "POST", auth: true, body: JSON.stringify({ hardware: {}, capabilities: ["training"] }) }); if (r?.workerTokenOnce) setLastToken(r.workerTokenOnce); load(); }
+  async function createWorker() { const r = await api("/api/admin/gpu-bridge/workers", { method: "POST", auth: true, body: JSON.stringify({ provider: workerProvider, label: workerLabel, capabilities: ["training", "checkpoint", "polling"] }) }); setWorkerActionResult(r); if (r?.id) setWorkerId(r.id); await load(); }
+  async function registerWorker() { if (!workerId) return; setLastToken(""); const r = await api(`/api/admin/gpu-bridge/workers/${workerId}/register`, { method: "POST", auth: true, body: JSON.stringify({ hardware: {}, capabilities: ["training"] }) }); setWorkerActionResult(r); if (r?.workerTokenOnce) setLastToken(r.workerTokenOnce); await load(); }
   async function revokeWorker() { if (!workerId) return; await api(`/api/admin/gpu-bridge/workers/${workerId}/revoke`, { method: "POST", auth: true }); load(); }
   async function createExperiment() {
     const modelConfig = { architecture: "transformer-decoder", init: "random", parameterCountTarget: "small-dev", tokenizer: { strategy: "train_new" }, corpus: { id: corpusId }, training: { objective: "causal_lm", maxSteps: 10, batchSize: 1, gradientAccumulation: 8, gradientCheckpointing: true, optimizer: "adamw", learningRate: 0.0002, scheduler: "cosine", checkpointEverySteps: 5, evaluationEverySteps: 5, precision: "bf16-or-fp16-validated-on-real-gpu" } };
@@ -135,7 +136,8 @@ export function Admin() {
             <label>Worker ID<input value={workerId} onChange={e => setWorkerId(e.target.value)} placeholder="id worker" /></label>
           </div>
           <div className="admin-actions"><button onClick={createWorker}>Crear worker</button><button onClick={registerWorker} disabled={!workerId}>Registrar + token</button><button onClick={revokeWorker} disabled={!workerId}>Revocar</button></div>
-          {lastToken ? <div className="admin-secret">Token mostrado una vez: <code>{lastToken}</code></div> : null}
+          {lastToken ? <div className="admin-secret"><strong>Token generado — copiar ahora:</strong><br /><code>{lastToken}</code></div> : null}
+          {workerActionResult && workerActionResult.ok === false ? <pre className="admin-error">{JSON.stringify({ error: workerActionResult.error, requestId: workerActionResult.requestId }, null, 2)}</pre> : null}
           <div className="admin-form-grid">
             <label>Experimento<input value={expName} onChange={e => setExpName(e.target.value)} /></label>
             <label>Corpus ID<input value={corpusId} onChange={e => setCorpusId(e.target.value)} /></label>
