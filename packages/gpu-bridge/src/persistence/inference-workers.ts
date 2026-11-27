@@ -15,6 +15,7 @@ function assertResultIdentity(requestJson: unknown, result: any) {
   const req = parseJson(requestJson)?.req ?? {};
   if (result?.modelRef !== undefined && result.modelRef !== req.modelRef) throw new Error("result_model_ref_mismatch");
   if (result?.modelSha256 !== undefined && result.modelSha256 !== req.modelSha256) throw new Error("result_model_sha256_mismatch");
+  if (result?.revision !== undefined && result.revision !== req.modelRevision) throw new Error("result_model_revision_mismatch");
 }
 
 function extractText(result: any): string | null {
