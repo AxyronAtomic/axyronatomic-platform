@@ -9,7 +9,7 @@ const base = {
   format: "pytorch-native-checkpoint",
   runtime: "atomic-native-checkpoint",
   sha256: digest,
-  contextLength: 131072,
+  contextLength: 2048,
   maxTokens: 256,
 };
 
