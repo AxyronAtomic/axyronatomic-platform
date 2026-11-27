@@ -35,22 +35,34 @@ export function App() {
       <PageMeta />
       <a className="skip" href="#main">Saltar al contenido</a>
       <div className="shell">
-        <nav className="nav" aria-label="Principal"><Link to="/" className="brand">{APP_NAME}</Link><div className="links"><Link to="/pricing">Pricing</Link><Link to="/chat">Chat</Link><Link to="/credits">Créditos</Link><Link to="/account">Cuenta</Link><Link to="/admin">Admin</Link><Link to="/login">Acceso</Link></div></nav>
-        <main id="main" tabIndex={-1}><Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/register" element={<AuthPage mode="register" />} />
-          <Route path="/login" element={<AuthPage mode="login" />} />
-          <Route path="/verify-email" element={<AuthActionPage mode="verify" />} />
-          <Route path="/reset-password" element={<AuthActionPage mode="reset" />} />
-          <Route path="/chat" element={<ChatPage />} />
-          <Route path="/pricing" element={<Pricing />} />
-          <Route path="/account" element={<Account />} />
-          <Route path="/billing" element={<Billing />} />
-          <Route path="/credits" element={<Credits />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
-          <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
-        </Routes></main>
+        <nav className="nav" aria-label="Principal">
+          <Link to="/" className="brand">{APP_NAME}</Link>
+          <div className="links">
+            <Link to="/pricing">Planes</Link>
+            <Link to="/chat">Chat</Link>
+            <Link to="/credits">Créditos</Link>
+            <Link to="/account">Cuenta</Link>
+            <Link to="/admin">Admin</Link>
+            <Link to="/login">Acceso</Link>
+          </div>
+        </nav>
+        <main id="main" tabIndex={-1}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/register" element={<AuthPage mode="register" />} />
+            <Route path="/login" element={<AuthPage mode="login" />} />
+            <Route path="/verify-email" element={<AuthActionPage mode="verify" />} />
+            <Route path="/reset-password" element={<AuthActionPage mode="reset" />} />
+            <Route path="/chat" element={<ChatPage />} />
+            <Route path="/pricing" element={<Pricing />} />
+            <Route path="/account" element={<Account />} />
+            <Route path="/billing" element={<Billing />} />
+            <Route path="/credits" element={<Credits />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
+            <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
+          </Routes>
+        </main>
       </div>
     </BrowserRouter>
   );
