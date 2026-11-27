@@ -127,11 +127,13 @@ async function heartbeatLoop() {
 }
 async function main() {
   console.log(JSON.stringify({ event: "inference_agent_started", workerSessionId, runtimeUrl, heartbeatIntervalMs }));
+  let runtimePreflightOk = false;
   try {
     const preflight = await inferenceApi("/api/gpu-bridge/worker/runtime/preflight", {});
     if (preflight?.ok !== true || preflight?.runtime?.gpuApiKeyConfigured !== true) {
       throw new Error("runtime_preflight_rejected");
     }
+    runtimePreflightOk = true;
     console.log(JSON.stringify({ event: "inference_runtime_preflight_ok", privateGatewayReachable: true, gpuApiKeyConfigured: true }));
   } catch (error) {
     console.error(JSON.stringify({ level: "warn", event: "inference_runtime_preflight_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
@@ -139,6 +141,45 @@ async function main() {
   // Keep the worker lease alive while a long GPU generation is running. Polling
   // remains serial so this process never claims a second job concurrently.
   void heartbeatLoop();
+  if (process.env.GPUAI_SMOKE_TEST?.trim().toLowerCase() === "true") {
+    if (!runtimePreflightOk) {
+      console.error(JSON.stringify({ level: "error", event: "gpu_smoke_test_skipped_preflight_failed" }));
+    } else {
+      inferenceInProgress = true;
+      try {
+        const expected = {
+          modelRef: "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE",
+          modelRevision: "30c4f931aebfecce1f567d19be4ef1aa69c2044c",
+          modelSha256: "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578",
+        };
+        const ready = await ensureRuntimeReady(expected);
+        const generated = await runtime("/generate", {
+          method: "POST",
+          body: JSON.stringify({
+            request_id: `axyron-startup-smoke-${Date.now()}`,
+            prompt: "Say OK.",
+            max_tokens: 4,
+            temperature: 0.2,
+          }),
+        }, 600000);
+        assertGeneratedModelIdentity(ready.model ?? {}, generated);
+        if (typeof generated.text !== "string" || !generated.text.trim()) {
+          throw new Error("gpu_smoke_test_empty_generation");
+        }
+        console.log(JSON.stringify({
+          event: "gpu_smoke_test_succeeded",
+          modelRevision: expected.modelRevision,
+          modelSha256: expected.modelSha256,
+          checkpointStep: ready.checkpoint?.step ?? null,
+          outputChars: generated.text.length,
+        }));
+      } catch (error) {
+        console.error(JSON.stringify({ level: "error", event: "gpu_smoke_test_failed", error: (error instanceof Error ? error.message : String(error)).slice(0, 300) }));
+      } finally {
+        inferenceInProgress = false;
+      }
+    }
+  }
   while (!stopping) {
     try {
       const polled = await inferenceApi("/api/gpu-bridge/worker/inference/poll");
