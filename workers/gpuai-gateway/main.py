@@ -318,6 +318,27 @@ def health_auth(authorization: str | None = Header(default=None)) -> dict[str, A
     return {"ok": True, "gpu_api_key_configured": True}
 
 
+@app.post("/health/function-deploy")
+def function_deploy(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _authorize(authorization)
+    if not os.getenv("GPUAI_API_KEY", "").strip():
+        raise HTTPException(status_code=503, detail="gpuai_api_key_not_configured")
+    try:
+        version_id = axyron_native_inference.deploy()
+    except Exception as exc:
+        print(json.dumps({
+            "level": "error",
+            "event": "gpu_function_deploy_failed",
+            "errorType": type(exc).__name__,
+        }))
+        raise HTTPException(status_code=503, detail="gpu_function_deploy_failed") from exc
+    return {
+        "ok": True,
+        "function_version_id": version_id,
+        "secret_names": ["HF_TOKEN"],
+    }
+
+
 @app.get("/ready")
 def ready(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     _authorize(authorization)
