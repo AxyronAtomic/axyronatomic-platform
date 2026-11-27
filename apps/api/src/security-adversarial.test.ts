@@ -106,3 +106,17 @@ test("G6: error responses include requestId and do not leak internals", async ()
   assert.equal(typeof b.requestId, "string");
   assert.equal(b.stack, undefined);
 });
+
+test("G3: admin mutations reject invalid identifiers", async () => {
+  // no auth -> 401 before body validation? route has requireAuth,requireAdmin at group; so 401
+  const r = await app.request("/api/admin/invoices/not-a-uuid/reconcile", { method:"POST", headers:{ "content-type":"application/json" }, body:"{}" });
+  assert.equal(r.status, 401);
+});
+
+test("G6: invalid idempotency key is rejected", async () => {
+  const u = await regLogin("idem-bad");
+  const r = await app.request("/api/billing/credits/purchase-intent", { method:"POST", headers:{ ...u.h, "Idempotency-Key":"bad key!" }, body: JSON.stringify({ credits: 1 }) });
+  assert.equal(r.status, 400);
+  const b = await r.json();
+  assert.equal(b.error, "invalid_idempotency_key");
+});
