@@ -7,7 +7,7 @@ import { hashPassword, makeToken } from "./lib/auth.ts";
 import { resetGpuAiPreflightCache } from "./routes/gpu-ai-preflight.ts";
 import { auditLog, sessions, users } from "@axyron/db";
 
-const KEY = "gpuai_live_ROUTEKEY0123456789ab";
+const KEY = "test-only-route-placeholder-key-123456789";
 function createUser(role: "admin" | "user") {
   const id = randomUUID(); const now = new Date(); const token = makeToken();
   state.db.insert(users).values({ id, email: `${role}-${id}@test.local`, passwordHash: hashPassword("12345678Aa!"), role, status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
@@ -21,7 +21,7 @@ function mock(status = 200) {
     calls.push(`${init.method} ${url}`);
     if (status !== 200) return j({ detail: `secret ${KEY}` }, status);
     const p = new URL(url).pathname;
-    if (p.endsWith("/billing/balance")) return j({ balance_cents: 100, balance_dollars: 1, auto_pay_enabled: false, burn_cents_per_hour: 0 });
+    if (p.endsWith("/billing/spending-limit")) return j({ monthly_limit_dollars: 100, current_month_spend_dollars: 1, current_day_spend_cents: 100, daily_limit_dollars: 20 });
     return j({ data: [], next_cursor: null });
   };
   return calls;
@@ -69,7 +69,7 @@ test("preflight route: admin gets report, GET-only provider calls, key absent, a
     assert.ok(!text.includes(KEY));
     const body = JSON.parse(text);
     assert.equal(body.ok, true); assert.equal(body.readOnly, true);
-    assert.ok(calls.length === 4 && calls.every((c) => c.startsWith("GET https://api.gpu.ai/v1/")));
+    assert.ok(calls.length === 5 && calls.every((c) => c.startsWith("GET https://api.gpu.ai/v1/")));
     const rows = state.db.select().from(auditLog).all().slice(before) as Array<{ action: string; targetId: string | null }>;
     assert.ok(rows.some((r) => r.action === "admin.request_started" && r.targetId === "/api/admin/gpu-ai/preflight"));
   } finally { cleanup(); }
@@ -82,6 +82,6 @@ test("preflight route: provider 401 becomes 502 with redacted coarse code", asyn
     assert.equal(res.status, 502);
     const text = await res.text();
     assert.ok(!text.includes(KEY) && !text.includes("secret"));
-    assert.equal(JSON.parse(text).checks.balance.error, "provider_unauthorized");
+    assert.equal(JSON.parse(text).checks.spendingLimit.error, "provider_unauthorized");
   } finally { cleanup(); }
 });
