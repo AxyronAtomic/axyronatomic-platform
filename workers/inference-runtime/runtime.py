@@ -1,141 +1,244 @@
+from __future__ import annotations
+
 import hashlib
+import hmac
 import os
+import re
+import shutil
+import sys
+import threading
 from pathlib import Path
-from threading import Lock
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="AXYRON ATOMIC Private Inference Runtime", version="1.0.0")
-_model_lock = Lock()
-_model = None
-_tokenizer = None
-_ready = False
-_load_error = None
+app = FastAPI(title="AXYRON ATOMIC Native Checkpoint Runtime", version="2.0.0")
 
-MODEL_REF = os.getenv("AXYRON_MODEL_REF", "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE")
-MODEL_REVISION = os.getenv("AXYRON_MODEL_REVISION", "main")
+MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE"
+MODEL_REVISION = os.getenv("AXYRON_MODEL_REVISION", "").strip()
+CHECKPOINT_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578"
+CHECKPOINT_RELATIVE = "checkpoints/1.5b-1500/generations/checkpoint-last.pt.43c30b0505114850970d22e311ff71dc.pt"
+MANIFEST_RELATIVE = CHECKPOINT_RELATIVE + ".manifest.json"
+TOKENIZER_RELATIVE = "data/domain/production_vocab/axyron_byte_bpe_32768.json"
 MODEL_CACHE = Path(os.getenv("AXYRON_MODEL_CACHE", "/models"))
-MAX_TOKENS = int(os.getenv("MAX_TOKENS_HARD", "2048"))
-CONTEXT_LENGTH = int(os.getenv("AXYRON_MODEL_CONTEXT_LENGTH", "131072"))
-EXPECTED_SHA256 = os.getenv("AXYRON_MODEL_SHA256", "").strip().lower()
-PRODUCTION = os.getenv("APP_ENV", os.getenv("NODE_ENV", "")).lower() in {"prod", "production"}
+RUNTIME_TOKEN = os.getenv("AXYRON_RUNTIME_BEARER_TOKEN", "").strip()
+DEVICE = os.getenv("AXYRON_INFERENCE_DEVICE", "cuda").strip()
+MAX_TOKENS = int(os.getenv("MAX_TOKENS_HARD", "256"))
+
+_runtime = None
+_load_error: str | None = None
+_loading = False
+_lock = threading.Lock()
+
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(min_length=1, max_length=24000)
-    max_tokens: int = Field(default=256, ge=1, le=MAX_TOKENS)
-    temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    request_id: str = Field(min_length=1, max_length=128)
+    prompt: str = Field(min_length=1, max_length=16_384)
+    max_tokens: int = Field(default=128, ge=1, le=256)
+    temperature: float = Field(default=0.7, gt=0.0, le=2.0)
 
-class GenerateResponse(BaseModel):
-    text: str
-    model_ref: str
-    revision: str
-    model_sha256: str | None = None
 
-def _validate_identity() -> None:
-    if MODEL_REF != "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE":
-        raise RuntimeError("unauthorized_model_ref")
-    if PRODUCTION and (MODEL_REVISION == "main" or not MODEL_REVISION):
-        raise RuntimeError("immutable_model_revision_required")
-    if PRODUCTION and len(EXPECTED_SHA256) != 64:
-        raise RuntimeError("authorized_model_sha256_required")
-    if CONTEXT_LENGTH > 131072:
-        raise RuntimeError("model_context_exceeds_verified_limit")
-    if MAX_TOKENS > 2048:
-        raise RuntimeError("max_tokens_exceeds_platform_limit")
+def _authorize(authorization: str | None) -> None:
+    if not RUNTIME_TOKEN or len(RUNTIME_TOKEN) < 32:
+        raise HTTPException(status_code=503, detail="runtime_auth_not_configured")
+    expected = "Bearer " + RUNTIME_TOKEN
+    supplied = authorization or ""
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="unauthorized")
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(8 * 1024 * 1024), b""):
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
-def _verify_local_artifact(path: Path) -> None:
-    if not path.is_file():
-        return
-    if EXPECTED_SHA256 and _sha256(path) != EXPECTED_SHA256:
-        raise RuntimeError("authorized_model_sha256_mismatch")
+
+def _require_immutable_revision() -> str:
+    if not re.fullmatch(r"[0-9a-f]{40}", MODEL_REVISION):
+        raise RuntimeError("AXYRON_MODEL_REVISION_must_be_a_40_character_HF_commit_SHA")
+    if len(RUNTIME_TOKEN) < 32:
+        raise RuntimeError("AXYRON_RUNTIME_BEARER_TOKEN_must_be_at_least_32_characters")
+    if DEVICE != "cuda":
+        raise RuntimeError("production_native_checkpoint_runtime_requires_cuda")
+    return MODEL_REVISION
+
+
+def _prepare_checkpoint(snapshot: Path) -> Path:
+    source = snapshot / CHECKPOINT_RELATIVE
+    manifest_source = snapshot / MANIFEST_RELATIVE
+    if not source.is_file() or not manifest_source.is_file():
+        raise RuntimeError("authorized_checkpoint_or_manifest_missing")
+    actual = _sha256(source)
+    if actual != CHECKPOINT_SHA256:
+        raise RuntimeError("authorized_checkpoint_sha256_mismatch")
+
+    import json
+    manifest = json.loads(manifest_source.read_text(encoding="utf-8"))
+    if manifest.get("checkpoint_sha256") != CHECKPOINT_SHA256:
+        raise RuntimeError("checkpoint_manifest_digest_mismatch")
+    if manifest.get("global_step") != 1250:
+        raise RuntimeError("authorized_checkpoint_step_mismatch")
+
+    store = MODEL_CACHE / "checkpoint-store"
+    generations = store / ".checkpoint-last.pt.generations"
+    generations.mkdir(parents=True, exist_ok=True)
+    generation_name = Path(CHECKPOINT_RELATIVE).name
+    generation_path = generations / generation_name
+    generation_manifest = Path(str(generation_path) + ".manifest.json")
+    pointer = store / "checkpoint-last.pt"
+
+    if generation_path.exists():
+        generation_path.unlink()
+    if generation_manifest.exists():
+        generation_manifest.unlink()
+    try:
+        os.link(source, generation_path, follow_symlinks=True)
+    except OSError:
+        shutil.copyfile(source, generation_path)
+    shutil.copyfile(manifest_source, generation_manifest)
+
+    relative_target = f".checkpoint-last.pt.generations/{generation_name}"
+    if pointer.is_symlink() or pointer.exists():
+        pointer.unlink()
+    pointer.symlink_to(relative_target)
+    return pointer
+
 
 def load_model() -> None:
-    global _model, _tokenizer, _ready, _load_error
-    with _model_lock:
-        if _ready:
+    global _runtime, _load_error, _loading
+    with _lock:
+        if _runtime is not None:
             return
-        try:
-            _validate_identity()
-            from huggingface_hub import snapshot_download
-            from transformers import AutoModelForCausalLM, AutoTokenizer
-            MODEL_CACHE.mkdir(parents=True, exist_ok=True)
-            local_path = Path(snapshot_download(
-                repo_id=MODEL_REF,
-                revision=MODEL_REVISION,
-                cache_dir=str(MODEL_CACHE),
-                allow_patterns=["config.json", "*.safetensors", "*.json", "*.py", "*.txt", "*.model"],
-            ))
-            root_artifact = local_path / "model.safetensors"
-            if EXPECTED_SHA256:
-                if not root_artifact.is_file():
-                    raise RuntimeError("authorized_model_artifact_not_single_file")
-                _verify_local_artifact(root_artifact)
-            _tokenizer = AutoTokenizer.from_pretrained(
-                str(local_path),
-                trust_remote_code=True,
-                local_files_only=True,
-            )
-            _model = AutoModelForCausalLM.from_pretrained(
-                str(local_path),
-                trust_remote_code=True,
-                local_files_only=True,
-                device_map="auto",
-                torch_dtype="auto",
-            )
-            _model.eval()
-            _ready = True
+        if _loading:
+            return
+        _loading = True
+    try:
+        revision = _require_immutable_revision()
+        from huggingface_hub import snapshot_download
+        snapshot = Path(snapshot_download(
+            repo_id=MODEL_REF,
+            revision=revision,
+            token=os.getenv("HF_TOKEN") or None,
+            cache_dir=str(MODEL_CACHE / "hf-cache"),
+            local_dir=str(MODEL_CACHE / "snapshot"),
+            allow_patterns=[
+                "training/native/atomic_native/*.py",
+                CHECKPOINT_RELATIVE,
+                MANIFEST_RELATIVE,
+                TOKENIZER_RELATIVE,
+            ],
+        ))
+        checkpoint = _prepare_checkpoint(snapshot)
+        native_root = snapshot / "training" / "native"
+        if not (native_root / "atomic_native" / "http_runtime.py").is_file():
+            raise RuntimeError("native_inference_package_missing_at_pinned_revision")
+        sys.path.insert(0, str(native_root))
+        from atomic_native.http_runtime import InferenceRuntime
+        tokenizer_path = snapshot / TOKENIZER_RELATIVE
+        loaded = InferenceRuntime(
+            checkpoint=str(checkpoint),
+            tokenizer_path=str(tokenizer_path),
+            device=DEVICE,
+            max_concurrency=1,
+            max_new_tokens=256,
+        )
+        metadata = loaded.metadata
+        if metadata.get("checkpoint_sha256") != CHECKPOINT_SHA256:
+            raise RuntimeError("loaded_checkpoint_identity_mismatch")
+        if int(metadata.get("step", -1)) != 1250:
+            raise RuntimeError("loaded_checkpoint_step_mismatch")
+        if not metadata.get("integrity_verified"):
+            raise RuntimeError("checkpoint_integrity_not_verified")
+        with _lock:
+            _runtime = loaded
             _load_error = None
-        except Exception as exc:
-            _ready = False
-            _load_error = str(exc)[:300]
-            raise
+    except Exception as exc:
+        with _lock:
+            _runtime = None
+            _load_error = f"{type(exc).__name__}:{exc}"[:300]
+        raise
+    finally:
+        with _lock:
+            _loading = False
+
+
+def _load_background() -> None:
+    try:
+        load_model()
+    except Exception:
+        # The detailed error is kept private; /ready exposes a stable code only.
+        return
+
+
+@app.on_event("startup")
+def startup() -> None:
+    threading.Thread(target=_load_background, name="axyron-model-loader", daemon=True).start()
+
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "service": "axyron-atomic-inference-runtime"}
+    return {"ok": True, "service": "axyron-atomic-native-inference-runtime"}
+
 
 @app.get("/ready")
-def ready() -> dict[str, Any]:
-    if not _ready:
-        return {"ok": False, "ready": False, "error": _load_error or "model_not_loaded"}
-    return {"ok": True, "ready": True, "model": {"ref": MODEL_REF, "revision": MODEL_REVISION, "sha256": EXPECTED_SHA256 or None}}
+def ready(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _authorize(authorization)
+    with _lock:
+        loaded = _runtime
+        error = _load_error
+        loading = _loading
+    if loaded is None:
+        return {"ok": False, "ready": False, "error": "model_loading" if loading else (error or "model_not_loaded")}
+    return {
+        "ok": True,
+        "ready": True,
+        "model": {"ref": MODEL_REF, "revision": MODEL_REVISION, "sha256": CHECKPOINT_SHA256},
+        "checkpoint": {"step": 1250, "integrity_verified": True, "authenticity_verified": False},
+    }
+
 
 @app.post("/load")
-def load() -> dict[str, Any]:
+def load(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _authorize(authorization)
     try:
         load_model()
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="model_load_failed") from exc
-    return {"ok": True, "ready": True, "model": {"ref": MODEL_REF, "revision": MODEL_REVISION}}
+        raise HTTPException(status_code=503, detail="native_checkpoint_load_failed") from exc
+    return {"ok": True, "ready": _runtime is not None}
 
-@app.post("/generate", response_model=GenerateResponse)
-def generate(req: GenerateRequest) -> GenerateResponse:
-    if not _ready or _model is None or _tokenizer is None:
+
+@app.post("/generate")
+def generate(req: GenerateRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _authorize(authorization)
+    with _lock:
+        loaded = _runtime
+    if loaded is None:
         raise HTTPException(status_code=503, detail="model_not_ready")
-    import torch
-    inputs = _tokenizer(req.prompt, return_tensors="pt", truncation=True, max_length=CONTEXT_LENGTH)
-    inputs = {k: v.to(_model.device) for k, v in inputs.items()}
-    with torch.inference_mode():
-        output = _model.generate(
-            **inputs,
-            max_new_tokens=req.max_tokens,
-            do_sample=req.temperature > 0,
-            temperature=req.temperature if req.temperature > 0 else 1.0,
-            pad_token_id=_tokenizer.eos_token_id,
-        )
-    generated = output[0][inputs["input_ids"].shape[-1]:]
-    text = _tokenizer.decode(generated, skip_special_tokens=True)
-    return GenerateResponse(text=text, model_ref=MODEL_REF, revision=MODEL_REVISION, model_sha256=EXPECTED_SHA256 or None)
+    try:
+        result = loaded.generate({
+            "request_id": req.request_id,
+            "model": "AxyronAtomic-v1.0-APEX-AEE",
+            "prompt": req.prompt,
+            "max_new_tokens": req.max_tokens,
+            "temperature": req.temperature,
+        })
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="inference_failed") from exc
+    return {
+        "text": result["text"],
+        "model_ref": MODEL_REF,
+        "revision": MODEL_REVISION,
+        "model_sha256": CHECKPOINT_SHA256,
+        "provenance": result.get("provenance", {}),
+        "runtime": result.get("runtime", {}),
+    }
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host=os.getenv("RUNTIME_HOST", "127.0.0.1"), port=int(os.getenv("RUNTIME_PORT", "8090")))
+    uvicorn.run(app, host=os.getenv("RUNTIME_HOST", "0.0.0.0"), port=int(os.getenv("RUNTIME_PORT", "8090")))
