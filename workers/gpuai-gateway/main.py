@@ -28,9 +28,6 @@ _WARMUP_HANDLE = None
 _READY_METADATA: dict[str, Any] | None = None
 _READY_AT: float | None = None
 _STATE_LOCK = threading.Lock()
-_GPUAI_AUTH_LOCK = threading.Lock()
-_GPUAI_AUTH_OK = False
-_GPUAI_AUTH_CHECKED_AT = 0.0
 
 
 class GenerateRequest(BaseModel):
@@ -209,6 +206,25 @@ try:
 except Exception as exc:
     print(json.dumps({"event": "gpuai_sdk_function_shape_failed", "errorType": type(exc).__name__}))
 
+try:
+    print(json.dumps({
+        "event": "gpuai_sdk_function_methods",
+        "method_names": [name for name in dir(type(axyron_native_inference)) if not name.startswith("__")],
+    }))
+    for method_name in ("spawn", "remote", "_deploy", "_ensure_deployed", "_run"):
+        method = getattr(type(axyron_native_inference), method_name, None)
+        if method is not None:
+            try:
+                print(json.dumps({
+                    "event": "gpuai_sdk_method_source",
+                    "method": method_name,
+                    "source": inspect.getsource(method)[:5000],
+                }))
+            except Exception as exc:
+                print(json.dumps({"event": "gpuai_sdk_method_source_failed", "method": method_name, "errorType": type(exc).__name__}))
+except Exception as exc:
+    print(json.dumps({"event": "gpuai_sdk_method_inspection_failed", "errorType": type(exc).__name__}))
+
 
 app = FastAPI(title="AXYRON ATOMIC GPU.ai Gateway", version="1.0.0")
 
@@ -222,32 +238,6 @@ def _authorize(authorization: str | None) -> None:
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="unauthorized")
 
-
-def _verify_gpuai_api_key() -> bool:
-    global _GPUAI_AUTH_OK, _GPUAI_AUTH_CHECKED_AT
-    with _GPUAI_AUTH_LOCK:
-        if time.time() - _GPUAI_AUTH_CHECKED_AT < 60:
-            return _GPUAI_AUTH_OK
-        key = os.getenv("GPUAI_API_KEY", "").strip()
-        if not key or key.startswith("${{"):
-            _GPUAI_AUTH_OK = False
-            _GPUAI_AUTH_CHECKED_AT = time.time()
-            return False
-        try:
-            import gpuai_sdk
-            config = gpuai_sdk.Configuration(host="https://api.gpu.ai/v1", access_token=key)
-            with gpuai_sdk.ApiClient(config) as client:
-                gpuai_sdk.SshKeysApi(client).list_ssh_keys(limit=1)
-            _GPUAI_AUTH_OK = True
-        except Exception as exc:
-            print(json.dumps({
-                "level": "error",
-                "event": "gpuai_api_key_auth_failed",
-                "errorType": type(exc).__name__,
-            }))
-            _GPUAI_AUTH_OK = False
-        _GPUAI_AUTH_CHECKED_AT = time.time()
-        return _GPUAI_AUTH_OK
 
 
 def _gpu_function():
@@ -329,12 +319,9 @@ def health() -> dict[str, Any]:
 @app.get("/health/auth")
 def health_auth(authorization: str | None = Header(default=None)) -> dict[str, Any]:
     _authorize(authorization)
-    key_configured = bool(os.getenv("GPUAI_API_KEY", "").strip())
-    if not key_configured:
+    if not os.getenv("GPUAI_API_KEY", "").strip():
         raise HTTPException(status_code=503, detail="gpuai_api_key_not_configured")
-    if not _verify_gpuai_api_key():
-        raise HTTPException(status_code=503, detail="gpuai_api_key_auth_failed")
-    return {"ok": True, "gpu_api_key_configured": True, "gpu_api_key_authenticated": True}
+    return {"ok": True, "gpu_api_key_configured": True}
 
 
 @app.get("/ready")

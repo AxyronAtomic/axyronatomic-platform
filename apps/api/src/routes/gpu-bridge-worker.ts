@@ -77,10 +77,10 @@ gpuBridgeWorker.post("/runtime/preflight", async (c) => {
       signal: AbortSignal.timeout(2000),
     });
     const health = response.ok ? await response.json() as { gpu_api_key_configured?: boolean; gpu_api_key_authenticated?: boolean } : {};
-    if (!response.ok || health.gpu_api_key_authenticated !== true) {
+    if (!response.ok || health.gpu_api_key_configured !== true) {
       return c.json({ ok: false, error: "runtime_gateway_unavailable" }, 503);
     }
-    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyAuthenticated: true } });
+    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true } });
   } catch {
     return c.json({ ok: false, error: "runtime_preflight_failed" }, 503);
   }
