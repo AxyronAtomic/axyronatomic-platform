@@ -25,7 +25,7 @@ export function makeOrchestrator() {
     authorizedModelSha256: modelValidation ? undefined : model.sha256,
     authorizedModelRevision: modelValidation ? undefined : model.revision,
     allowPaidExecution: injected ? true : envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false),
-    maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 24000),
+    maxPromptChars: envInt(process.env.MAX_PROMPT_CHARS, 16384),
     maxTokens: model.maxTokens,
   });
 }
