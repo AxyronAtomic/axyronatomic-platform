@@ -214,11 +214,16 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
     if loaded is None:
         raise HTTPException(status_code=503, detail="model_not_ready")
     try:
+        prompt_tokens = len(loaded.tokenizer.encode(req.prompt))
+        context_limit = int(loaded.model.config.context_length)
+        if prompt_tokens < 1 or prompt_tokens >= context_limit:
+            raise HTTPException(status_code=400, detail="prompt_exceeds_current_native_context_window")
+        effective_max_tokens = min(req.max_tokens, context_limit - prompt_tokens)
         result = loaded.generate({
             "request_id": req.request_id,
             "model": "AxyronAtomic-v1.0-APEX-AEE",
             "prompt": req.prompt,
-            "max_new_tokens": req.max_tokens,
+            "max_new_tokens": effective_max_tokens,
             "temperature": req.temperature,
         })
     except ValueError as exc:
