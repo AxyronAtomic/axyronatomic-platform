@@ -17,7 +17,7 @@ export async function createPgWorker(
   actorUserId: string,
   input: { provider: string; label: string; capabilities?: string[] },
 ) {
-  const allowed = ["onlinegpu", "colab", "kaggle", "runpod_training", "local", "other"];
+  const allowed = ["gpu.ai", "onlinegpu", "colab", "kaggle", "runpod_training", "local", "other"];
   if (typeof input.provider !== "string" || !allowed.includes(input.provider)) throw new Error("worker_provider_invalid");
   if (typeof input.label !== "string" || !input.label.trim() || input.label.length > 160) throw new Error("worker_label_invalid");
   if (input.capabilities !== undefined && (!Array.isArray(input.capabilities) || input.capabilities.length > 64 || input.capabilities.some((v) => typeof v !== "string" || v.length > 96))) {
