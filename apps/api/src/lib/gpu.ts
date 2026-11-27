@@ -18,7 +18,9 @@ class GpuAiWorkerQueueAdapter implements ProviderAdapter {
     let runtimeUrl = false;
     try {
       const parsed = new URL(runtimeAddress);
-      runtimeUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password;
+      const securePublicUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+      const privateRailwayUrl = parsed.protocol === "http:" && parsed.hostname.endsWith(".railway.internal") && parsed.port === "8090" && !parsed.username && !parsed.password && !parsed.search && !parsed.hash;
+      runtimeUrl = securePublicUrl || privateRailwayUrl;
     } catch {
       runtimeUrl = false;
     }

@@ -94,7 +94,7 @@ def _prepare_checkpoint(snapshot: Path, cache_root: Path) -> Path:
 def _build_gpu_function():
     torch_wheel = (
         "torch @ https://download.pytorch.org/whl/cu128/"
-        "torch-2.11.0%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl"
+        "torch-2.11.0%2Bcu128-cp311-cp311-manylinux_2_28_x86_64.whl"
     )
 
     @function(

@@ -1,6 +1,6 @@
 # AXYRON ATOMIC GPU.ai Gateway
 
-Private bearer-authenticated HTTP adapter between the AXYRON inference agent and GPU.ai Functions. It is a CPU-only Railway service; it does not provision a GPU during build or startup.
+Private bearer-authenticated HTTP adapter between the AXYRON inference agent and GPU.ai Functions. It runs as a local sidecar process inside the existing inference-agent Railway service; no additional Railway service is required.
 
 ## Execution model
 
@@ -50,4 +50,4 @@ The API and agent also need INFERENCE_RUNTIME_URL=https://inference.axyronatomic
 - POST /load: authenticated warm-up/status endpoint.
 - POST /generate: authenticated native generation; accepts request_id, prompt, max_tokens and temperature.
 
-Do not expose the gateway without HTTPS and the shared bearer token. Never log prompts, bearer tokens, API keys, or Hugging Face credentials.
+The gateway has no public domain; keep it on the Railway private network and require the shared bearer token. Never log prompts, bearer tokens, API keys, or Hugging Face credentials.
