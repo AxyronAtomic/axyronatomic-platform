@@ -211,7 +211,7 @@ try:
         "event": "gpuai_sdk_function_methods",
         "method_names": [name for name in dir(type(axyron_native_inference)) if not name.startswith("__")],
     }))
-    for method_name in ("spawn", "remote", "_deploy", "_ensure_deployed", "_run"):
+    for method_name in ("spawn", "remote", "deploy", "_spec", "_bundle"):
         method = getattr(type(axyron_native_inference), method_name, None)
         if method is not None:
             try:
