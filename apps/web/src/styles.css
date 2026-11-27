@@ -615,3 +615,13 @@ pre { max-width:100%; overflow:auto; padding:14px; border:1px solid var(--line);
   .home-footer { padding:24px 0; }
   .panel { width:calc(100% - 32px); margin:40px auto; padding:26px 20px; }
 }
+
+
+/* Navigation refinement */
+.admin-topbar { position:relative; z-index:30; }
+.nav .links a.active { color:#dff8ff; background:rgba(140,232,255,.055); border-color:rgba(140,232,255,.18); }
+.nav .links a { border:1px solid transparent; border-radius:3px; transition:color .18s ease,background .18s ease,border-color .18s ease; }
+@media(max-width:760px){
+  .nav .links { overflow-x:auto; max-width:100%; scrollbar-width:none; }
+  .nav .links::-webkit-scrollbar { display:none; }
+}
