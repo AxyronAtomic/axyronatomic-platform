@@ -76,7 +76,7 @@ aeeContracts.post("/core/state", requirePermission("admin:write"), async (c) => 
     authorizationRequestId: z.string().min(1).max(200),
     authorizationNonce: z.string().min(8).max(200),
   }).strict().safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   try {
     const authorizationPayload = {
@@ -110,7 +110,7 @@ aeeContracts.post("/core/actions", requirePermission("admin:write"), async (c) =
     authorizationRequestId: z.string().min(1).max(200),
     authorizationNonce: z.string().min(8).max(200),
   }).strict().safeParse(body);
-  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
   try {
     const { authorizationRequestId, authorizationNonce, ...actionData } = parsed.data;
