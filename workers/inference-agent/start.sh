@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd /app
+# Rebuild after SDK introspection and runtime preflight corrections.
 # Reload gateway after SDK decorator compatibility fix.
 # Start the private gateway with the currently pinned GPU.ai SDK compatibility layer.
 # Keep the authenticated Python runtime gateway and Node worker in one private service.
