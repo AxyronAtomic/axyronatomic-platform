@@ -86,11 +86,11 @@ gpuBridgeWorker.post("/runtime/preflight", async (c) => {
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
-    const deployed = deployedResponse.ok ? await deployedResponse.json() as { ok?: boolean; function_version_id?: string; secret_names?: string[]; recent_runs?: Array<{ id?: string; status?: string; error?: string | null }>; run_diagnostics_error?: string | null } : {};
+    const deployed = deployedResponse.ok ? await deployedResponse.json() as { ok?: boolean; function_id?: string | null; function_version_id?: string; deployed_version_id?: string | null; secret_names?: string[]; recent_runs?: Array<{ id?: string; status?: string; error?: string | null }>; run_diagnostics_error?: string | null; run_response_type?: string | null; run_response_keys?: string[]; run_response_sample?: string | null } : {};
     if (!deployedResponse.ok || deployed.ok !== true || !deployed.function_version_id || !deployed.secret_names?.includes("HF_TOKEN")) {
       return c.json({ ok: false, error: "gpu_function_registration_failed" }, 503);
     }
-    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true, functionDeployed: true, secretNames: deployed.secret_names, recentRuns: deployed.recent_runs ?? [], runDiagnosticsError: deployed.run_diagnostics_error ?? null } });
+    return c.json({ ok: true, runtime: { reachable: true, gpuApiKeyConfigured: true, functionDeployed: true, secretNames: deployed.secret_names, functionId: deployed.function_id ?? null, recentRuns: deployed.recent_runs ?? [], runDiagnosticsError: deployed.run_diagnostics_error ?? null, runResponseType: deployed.run_response_type ?? null, runResponseKeys: deployed.run_response_keys ?? [], runResponseSample: deployed.run_response_sample ?? null } });
   } catch {
     return c.json({ ok: false, error: "runtime_preflight_failed" }, 503);
   }
