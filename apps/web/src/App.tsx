@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
 import { AuthPage } from "./pages/AuthPage";
@@ -71,7 +71,7 @@ function AdminHostApp() {
       <PageMeta />
       <a className="skip" href="#main">Saltar al contenido</a>
       <div className="shell admin-shell">
-        <nav className="nav admin-nav" aria-label="Administración">
+        <nav className="nav admin-topbar" aria-label="Administración">
           <Link to="/admin" className="brand">
             <img src="/logo.jpg" alt="" className="brand-logo" />
             <span>{APP_NAME}</span>
@@ -108,11 +108,12 @@ export function App() {
             <span>{APP_NAME}</span>
           </Link>
           <div className="links">
-            <Link to="/pricing">Planes</Link>
-            <Link to="/chat">Chat</Link>
-            <Link to="/credits">Créditos</Link>
-            <Link to="/account">Cuenta</Link>
-            <Link to="/login">Acceso</Link>
+            <NavLink to="/pricing">Planes</NavLink>
+            <NavLink to="/chat">Chat</NavLink>
+            <NavLink to="/credits">Créditos</NavLink>
+            <NavLink to="/account">Cuenta</NavLink>
+            <NavLink to="/billing">Facturación</NavLink>
+            <NavLink to="/login">Acceso</NavLink>
           </div>
         </nav>
         <main id="main" tabIndex={-1}>
