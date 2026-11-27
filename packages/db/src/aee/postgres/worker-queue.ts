@@ -396,29 +396,29 @@ export function createPostgresAeeWorkerQueue(pool: Pool): PostgresAeeWorkerQueue
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
           cursorId = String(lastCandidate.id);
           for (const raw of candidates.rows as Row[]) {
-            const task = decode<AeeWorkerTask>(raw.task_json);
-            task.createdAt = new Date(task.createdAt);
-            task.deadlineAt = new Date(task.deadlineAt);
-            if (task.deadlineAt.getTime() <= nowMs) {
-              await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
-                last_error='task_deadline_expired',updated_at_ms=$1
-                WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
-              continue;
-          }
-          const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
-          const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
-          if (!decision.allowed) continue;
-          const seq = await client.query("UPDATE aee_worker_runtime_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
-          if (seq.rowCount !== 1) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
-          const fencingToken = Number((seq.rows[0] as Row).fencing_token);
-          if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
-          const changed = await client.query(`UPDATE aee_worker_tasks SET status='leased',attempts=attempts+1,
-            worker_id=$1,assigned_at_ms=$2,lease_expires_at_ms=$3,fencing_token=$4,last_error=NULL,updated_at_ms=$2
-            WHERE id=$5 AND status='queued'`, [workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, task.id]);
-          if (changed.rowCount === 1) {
-            await client.query("COMMIT");
-            return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
-          }
+              const task = decode<AeeWorkerTask>(raw.task_json);
+              task.createdAt = new Date(task.createdAt);
+              task.deadlineAt = new Date(task.deadlineAt);
+              if (task.deadlineAt.getTime() <= nowMs) {
+                await client.query(`UPDATE aee_worker_tasks SET status='dead_letter',
+                  last_error='task_deadline_expired',updated_at_ms=$1
+                  WHERE id=$2 AND status='queued'`, [nowMs, task.id]);
+                continue;
+            }
+            const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
+            const decision = evaluateAeeWorkerAssignment({worker: definition, status: String(worker.status) as AeeWorkerStatus, task, now, leaseExpiresAt});
+            if (!decision.allowed) continue;
+            const seq = await client.query("UPDATE aee_worker_runtime_sequence SET fencing_token=fencing_token+1 WHERE id='global' AND fencing_token < 9007199254740991 RETURNING fencing_token");
+            if (seq.rowCount !== 1) throw new Error("worker_runtime_fencing_sequence_exhausted_or_missing");
+            const fencingToken = Number((seq.rows[0] as Row).fencing_token);
+            if (!Number.isSafeInteger(fencingToken) || fencingToken < 1) throw new Error("invalid_worker_runtime_fencing_token");
+            const changed = await client.query(`UPDATE aee_worker_tasks SET status='leased',attempts=attempts+1,
+              worker_id=$1,assigned_at_ms=$2,lease_expires_at_ms=$3,fencing_token=$4,last_error=NULL,updated_at_ms=$2
+              WHERE id=$5 AND status='queued'`, [workerId, nowMs, leaseExpiresAt.getTime(), fencingToken, task.id]);
+            if (changed.rowCount === 1) {
+              await client.query("COMMIT");
+              return {taskId: task.id, workerId, assignedAt: new Date(nowMs), leaseExpiresAt, fencingToken};
+            }
           }
           if (candidates.rows.length < 100) break;
         }
