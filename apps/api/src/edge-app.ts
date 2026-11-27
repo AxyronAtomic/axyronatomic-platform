@@ -3,6 +3,17 @@ import { Hono } from "hono";
 export interface EdgeBindings {
   /** Public HTTPS origin of the separately deployed Node API. */
   NODE_API_ORIGIN?: string;
+  /**
+   * Shared secret sent to the origin as `x-edge-secret`. The Node API must reject
+   * requests that do not carry it (see EDGE_ORIGIN_SECRET in apps/api/src/app.ts),
+   * otherwise the edge (WAF, rate limits, header hygiene) can be bypassed by
+   * calling the origin directly.
+   */
+  EDGE_ORIGIN_SECRET?: string;
+  /** Origin timeout in milliseconds (default 25000, clamped to 1000..120000). */
+  ORIGIN_TIMEOUT_MS?: string;
+  /** Set to "true" ONLY for local development to allow http://localhost origins. */
+  ALLOW_INSECURE_LOCAL_ORIGIN?: string;
 }
 
 const edge = new Hono<{ Bindings: EdgeBindings }>();
@@ -22,6 +33,20 @@ function applyEdgeSecurityHeaders(headers: Headers, requestId: string) {
   headers.set("content-security-policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
   headers.set("x-permitted-cross-domain-policies", "none");
 }
+
+function originTimeoutMs(raw: string | undefined): number {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 25_000;
+  return Math.min(120_000, Math.max(1_000, Math.trunc(parsed)));
+}
+
+// Client-controlled forwarding headers must never reach the origin: the Node API
+// may key rate limiting or audit logs on them.
+const STRIPPED_REQUEST_HEADERS = [
+  "host", "connection", "content-length",
+  "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-port", "forwarded", "x-real-ip",
+  "x-edge-secret", "x-edge-client-ip",
+];
 
 edge.use("*", async (c, next) => {
   const requestId = edgeRequestId(c.req.header("x-request-id"));
@@ -57,7 +82,9 @@ edge.all("*", async (c) => {
   let upstream: URL;
   try {
     upstream = new URL(origin);
-    if (upstream.protocol !== "https:" && upstream.hostname !== "localhost" && upstream.hostname !== "127.0.0.1") {
+    const localDev = c.env.ALLOW_INSECURE_LOCAL_ORIGIN === "true" &&
+      (upstream.hostname === "localhost" || upstream.hostname === "127.0.0.1");
+    if (upstream.protocol !== "https:" && !localDev) {
       throw new Error("https_required");
     }
     if (upstream.username || upstream.password || upstream.search || upstream.hash) {
@@ -71,17 +98,32 @@ edge.all("*", async (c) => {
   upstream.pathname = `${upstream.pathname.replace(/\/$/, "")}${incoming.pathname}`;
   upstream.search = incoming.search;
   const headers = new Headers(c.req.raw.headers);
-  headers.delete("host");
-  headers.delete("connection");
-  headers.delete("content-length");
+  const clientIp = c.req.header("cf-connecting-ip");
+  for (const name of STRIPPED_REQUEST_HEADERS) headers.delete(name);
+  // Rebuild the forwarding chain from the value Cloudflare itself guarantees.
+  // `x-edge-client-ip` is a custom header Cloudflare never rewrites on subrequests;
+  // the Node API trusts it only for requests that carry a valid x-edge-secret.
+  if (clientIp) {
+    headers.set("x-forwarded-for", clientIp);
+    headers.set("x-edge-client-ip", clientIp);
+  }
+  if (c.env.EDGE_ORIGIN_SECRET) headers.set("x-edge-secret", c.env.EDGE_ORIGIN_SECRET);
   headers.set("x-request-id", requestId);
   const request = new Request(upstream, {
     method: c.req.method,
     headers,
     body: ["GET", "HEAD"].includes(c.req.method) ? undefined : c.req.raw.body,
     redirect: "manual",
+    signal: AbortSignal.timeout(originTimeoutMs(c.env.ORIGIN_TIMEOUT_MS)),
   });
-  const response = await fetch(request);
+  let response: Response;
+  try {
+    response = await fetch(request);
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    console.error(JSON.stringify({ level: "error", event: "edge.origin_fetch_failed", requestId, timedOut, errorName: error instanceof Error ? error.name : "unknown" }));
+    return c.json({ ok: false, error: timedOut ? "origin_timeout" : "origin_unreachable", requestId }, timedOut ? 504 : 502);
+  }
   const outHeaders = new Headers(response.headers);
   // Preserve upstream body/status but enforce edge correlation/security headers.
   applyEdgeSecurityHeaders(outHeaders, requestId);

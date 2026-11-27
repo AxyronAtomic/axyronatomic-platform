@@ -58,7 +58,7 @@ test("test-only adapter injection allowed only in test and never enables real pa
     async cancel() {},
   };
   (globalThis as any).__axyronTestGpuAdapter = adapter;
-  const r = await gpuOrchestrator.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10 } as any, 10);
+  const r = await gpuOrchestrator.run({ userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF, modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256, prompt: "hi", maxTokens: 10, idempotencyKey: "job-0001" } as any, 10);
   assert.equal(r.status, "submitted");
   assert.equal(r.providerJobId, "p-test");
   // real paid flag remains false in env

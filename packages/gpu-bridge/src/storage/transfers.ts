@@ -25,17 +25,33 @@ export interface TransferSessionRepository {
 }
 export type TransferAction = "upload" | "resume" | "complete" | "cleanup";
 export type TransferAuthorizer = (input: { workerId: string; jobId: string; action: TransferAction }) => Promise<boolean>;
+export interface ResumableTransfersOptions {
+  /**
+   * Server-side namespace every worker-supplied objectKey must live under.
+   * Default: `jobs/<jobId>/`. A worker can therefore never write, overwrite or
+   * forge receipts/manifests for objects that belong to another job.
+   */
+  objectKeyPrefix?: (jobId: string) => string;
+}
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const validHash = (value: string) => /^[a-f0-9]{64}$/.test(value);
+const SAFE_JOB_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+// Keys the service writes itself. A worker must never be able to target them.
+const RESERVED_KEY_SUFFIXES = [".receipt.json", ".manifest.json"];
+const MAX_OBJECT_KEY_LENGTH = 1024;
 
 /** Portable orchestration; durable repository implementations must be transactional. */
 export class ResumableObjectTransfers {
+  private readonly keyPrefix: (jobId: string) => string;
   constructor(
     private readonly storage: ObjectStorageProvider,
     private readonly sessions: TransferSessionRepository,
     private readonly authorize: TransferAuthorizer,
     private readonly now: () => Date = () => new Date(),
-  ) {}
+    options: ResumableTransfersOptions = {},
+  ) {
+    this.keyPrefix = options.objectKeyPrefix ?? ((jobId: string) => `jobs/${jobId}/`);
+  }
   private async assertAuthorized(workerId: string, jobId: string, action: TransferAction) {
     if (!workerId || !jobId || !(await this.authorize({ workerId, jobId, action }))) throw new Error("transfer_forbidden");
   }
@@ -44,20 +60,33 @@ export class ResumableObjectTransfers {
     if (session.status !== "uploading") throw new Error("transfer_not_uploading");
     if (Date.parse(session.expiresAt) <= this.now().getTime()) throw new Error("transfer_expired");
   }
+  private assertObjectKeyAllowed(jobId: string, objectKey: string) {
+    if (!SAFE_JOB_ID.test(jobId)) throw new Error("transfer_object_key_invalid");
+    const prefix = this.keyPrefix(jobId);
+    if (objectKey.length > MAX_OBJECT_KEY_LENGTH || !objectKey.startsWith(prefix) || objectKey.length === prefix.length ||
+      RESERVED_KEY_SUFFIXES.some(suffix => objectKey.toLowerCase().endsWith(suffix))) {
+      throw new Error("transfer_object_key_invalid");
+    }
+  }
+  private partsComplete(session: TransferSession) {
+    const expectedParts = Math.ceil(session.totalBytes / session.partSizeBytes);
+    return session.parts.length === expectedParts && session.parts.every((part, i) => part.partNumber === i + 1);
+  }
   async start(input: {
     workerId: string; jobId: string; objectKey: string; totalBytes: number;
     expectedSha256: string; partSizeBytes: number; ttlMs?: number;
   }): Promise<TransferSession> {
     await this.assertAuthorized(input.workerId, input.jobId, "upload");
     if (!input.objectKey || input.objectKey.startsWith("/") || input.objectKey.includes("\\") ||
-        /[\x00-\x1f\x7f]/.test(input.objectKey) ||
-        input.objectKey.split("/").some(part => !part || part === "." || part === "..") ||
-        !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
-        !validHash(input.expectedSha256) || !Number.isSafeInteger(input.partSizeBytes) ||
-        input.partSizeBytes < 5 * 1024 * 1024 || input.partSizeBytes > 5 * 1024 * 1024 * 1024 ||
-        Math.ceil(input.totalBytes / input.partSizeBytes) > 10_000) {
+      /[\x00-\x1f\x7f]/.test(input.objectKey) ||
+      input.objectKey.split("/").some(part => !part || part === "." || part === "..") ||
+      !Number.isSafeInteger(input.totalBytes) || input.totalBytes < 1 ||
+      !validHash(input.expectedSha256) || !Number.isSafeInteger(input.partSizeBytes) ||
+      input.partSizeBytes < 5 * 1024 * 1024 || input.partSizeBytes > 5 * 1024 * 1024 * 1024 ||
+      Math.ceil(input.totalBytes / input.partSizeBytes) > 10_000) {
       throw new Error("transfer_input_invalid");
     }
+    this.assertObjectKeyAllowed(input.jobId, input.objectKey);
     const ttl = input.ttlMs ?? 24 * 60 * 60 * 1000;
     if (!Number.isSafeInteger(ttl) || ttl < 60_000 || ttl > 7 * 24 * 60 * 60 * 1000) throw new Error("transfer_ttl_invalid");
     const createdAt = this.now();
@@ -87,6 +116,11 @@ export class ResumableObjectTransfers {
     const session = await this.sessions.get(input.transferId);
     if (!session) throw new Error("transfer_not_found");
     this.assertOwner(session, input.workerId, input.jobId);
+    // A complete/cleanup operation owns the part list. Accepting a part now could
+    // replace bytes after the part list was frozen and force a failed completion.
+    if (session.operation && session.operationExpiresAt && Date.parse(session.operationExpiresAt) > this.now().getTime()) {
+      throw new Error("transfer_operation_in_progress");
+    }
     const count = Math.ceil(session.totalBytes / session.partSizeBytes);
     if (!Number.isInteger(input.partNumber) || input.partNumber < 1 || input.partNumber > count || input.partNumber > 10_000) {
       throw new Error("transfer_part_number_invalid");
@@ -154,12 +188,17 @@ export class ResumableObjectTransfers {
     await this.assertAuthorized(input.workerId, input.jobId, "complete");
     let session = await this.sessions.get(input.transferId);
     if (!session) throw new Error("transfer_not_found");
+    // Ownership first: never reveal state or return receipts of another worker/job.
+    if (session.workerId !== input.workerId || session.jobId !== input.jobId) throw new Error("transfer_forbidden");
     if (session.status === "completed") {
       const reconciled = await this.reconcileCompletedSession(session);
       if (reconciled) return reconciled;
       throw new Error("transfer_completed_receipt_missing");
     }
     if (session.status !== "uploading" || session.operation === "cleanup") throw new Error("transfer_completion_conflict");
+    // Check completeness BEFORE claiming the operation lease. Claiming first would
+    // lock the session for the whole lease even though nothing can be completed yet.
+    if (!this.partsComplete(session)) throw new Error("transfer_parts_incomplete");
     const owner = randomUUID();
     if (this.sessions.claimOperation) {
       const claimed = await this.sessions.claimOperation({
@@ -171,10 +210,7 @@ export class ResumableObjectTransfers {
     } else {
       this.assertOwner(session, input.workerId, input.jobId);
     }
-    const expectedParts = Math.ceil(session.totalBytes / session.partSizeBytes);
-    if (session.parts.length !== expectedParts || session.parts.some((part, i) => part.partNumber !== i + 1)) {
-      throw new Error("transfer_parts_incomplete");
-    }
+    if (!this.partsComplete(session)) throw new Error("transfer_parts_incomplete");
     let completed: { key: string; sha256: string; bytes: number; manifestKey: string };
     try {
       completed = await this.storage.completeMultipart({
@@ -186,7 +222,7 @@ export class ResumableObjectTransfers {
       // Recover idempotently from the committed bytes instead of treating that as a permanent failure.
       const alreadyCommitted = await this.storage.get(session.objectKey).catch(() => null);
       if (!alreadyCommitted || alreadyCommitted.byteLength !== session.totalBytes ||
-          sha256(alreadyCommitted) !== session.expectedSha256) throw completionError;
+        sha256(alreadyCommitted) !== session.expectedSha256) throw completionError;
       completed = {
         key: session.objectKey, sha256: session.expectedSha256, bytes: alreadyCommitted.byteLength,
         manifestKey: `${session.objectKey}.manifest.json`,
@@ -199,7 +235,7 @@ export class ResumableObjectTransfers {
     }
     const committedObject = await this.storage.get(session.objectKey);
     if (!committedObject || committedObject.byteLength !== session.totalBytes ||
-        sha256(committedObject) !== session.expectedSha256) {
+      sha256(committedObject) !== session.expectedSha256) {
       throw new Error("transfer_committed_object_integrity_mismatch");
     }
     const receipt: ResumableTransferReceipt = {
@@ -227,7 +263,7 @@ export class ResumableObjectTransfers {
     let cleaned = 0;
     for (let session of expired) {
       if (session.workerId !== input.workerId || session.jobId !== input.jobId ||
-          session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
+        session.status !== "uploading" || Date.parse(session.expiresAt) > this.now().getTime()) continue;
 
       // An expired operation lease is recoverable. Reclaim it atomically before
       // touching the provider; an active owner remains fenced out.
@@ -288,8 +324,11 @@ export async function verifyTransferReceipt(
   try { receipt = JSON.parse(new TextDecoder().decode(raw)) as ResumableTransferReceipt; }
   catch { return { ok: false, reason: "receipt_invalid_json" }; }
   if (!receipt || typeof receipt !== "object" || !receipt.transferId || !receipt.workerId || !receipt.jobId ||
-      !receipt.objectKey || !validHash(receipt.sha256) || !Number.isSafeInteger(receipt.bytes) ||
-      receipt.bytes < 1 || !Number.isFinite(Date.parse(receipt.completedAt))) return { ok: false, reason: "receipt_invalid" };
+    !receipt.objectKey || !validHash(receipt.sha256) || !Number.isSafeInteger(receipt.bytes) ||
+    receipt.bytes < 1 || !Number.isFinite(Date.parse(receipt.completedAt))) return { ok: false, reason: "receipt_invalid" };
+  // The receipt must live exactly next to the object it vouches for. Without this a
+  // receipt written anywhere else could "prove" an arbitrary object.
+  if (receiptKey !== `${receipt.objectKey}.receipt.json`) return { ok: false, reason: "receipt_key_mismatch" };
   const object = await storage.get(receipt.objectKey);
   if (!object) return { ok: false, reason: "object_missing" };
   if (object.byteLength !== receipt.bytes) return { ok: false, reason: "size_mismatch" };
