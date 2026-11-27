@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "chatgpt/*", "opencode/*", "mission/*"]
+    branches: [main, master, "phase/*", "fix/*", "audit-fixes/*", "feat/*", "feature/*", "chatgpt/*", "opencode/*", "mission/*"]
   pull_request:
   workflow_dispatch:
 
