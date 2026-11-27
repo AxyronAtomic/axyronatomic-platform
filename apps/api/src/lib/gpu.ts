@@ -12,7 +12,7 @@ function getAdapters(): ProviderAdapter[] {
     const injected = (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined;
     if (injected) return [injected];
   }
-  return [new DryRunAdapter("onlinegpu", "onlinegpu_api_adapter_not_configured_manual_ssh_only")];
+  return [new DryRunAdapter("gpu.ai", "gpu.ai_api_adapter_not_configured_manual_ssh_only")];
 }
 
 export function makeOrchestrator() {
