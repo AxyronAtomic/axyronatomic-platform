@@ -17,7 +17,7 @@ type AuthorizedJob = {
 const baseUrl = mustEnv("GPU_BRIDGE_BASE_URL");
 const workerSessionId = mustEnv("GPU_BRIDGE_WORKER_SESSION_ID");
 const workerToken = mustEnv("GPU_BRIDGE_WORKER_TOKEN");
-const runtimeUrl = process.env.INFERENCE_RUNTIME_URL ?? "http://127.0.0.1:8090";
+const runtimeUrl = normalizeRuntimeUrl(process.env.INFERENCE_RUNTIME_URL ?? "http://127.0.0.1:8090");
 const runtimeToken = process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim() ?? "";
 const pollIntervalMs = boundedInt(process.env.POLL_INTERVAL_MS, 1500, 250, 30000);
 const heartbeatIntervalMs = boundedInt(process.env.HEARTBEAT_INTERVAL_MS, 5000, 1000, 30000);
@@ -25,6 +25,22 @@ const client = new HttpWorkerClient({ baseUrl, workerSessionId, workerToken, tim
 let stopping = false;
 let inferenceInProgress = false;
 
+function normalizeRuntimeUrl(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error("inference_runtime_url_invalid");
+  }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("inference_runtime_url_must_not_contain_credentials_query_or_fragment");
+  }
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) {
+    throw new Error("inference_runtime_url_requires_https_except_loopback");
+  }
+  return parsed.toString().replace(/\/$/, "");
+}
 function mustEnv(name: string): string { const value = process.env[name]?.trim(); if (!value) throw new Error(`missing_${name.toLowerCase()}`); return value; }
 function boundedInt(value: string | undefined, fallback: number, min: number, max: number): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) return fallback; return Math.min(max, Math.max(min, parsed)); }
 async function runtime(path: string, init: RequestInit = {}, timeoutMs = 30000): Promise<any> {
@@ -35,6 +51,7 @@ async function runtime(path: string, init: RequestInit = {}, timeoutMs = 30000):
       ...(runtimeToken ? { authorization: `Bearer ${runtimeToken}` } : {}),
       ...(init.headers ?? {}),
     },
+    redirect: "error",
     signal: AbortSignal.timeout(timeoutMs),
   });
   const body = await response.json().catch(() => ({}));
