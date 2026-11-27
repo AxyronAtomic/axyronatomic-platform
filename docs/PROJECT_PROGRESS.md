@@ -56,7 +56,8 @@ Las cifras son estimaciones de implementación y deben recalcularse desde tareas
 
 ### Pendiente tras esta actualización
 
-- F2 (inanición del claim), F3 (retryable/defer/backoff con `available_at_ms`), F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
+- F2 (inanición del claim): implementación añadida en `main` con paginación keyset en SQLite/PostgreSQL y regresiones para más de 100 tareas incompatibles antes de una elegible; pruebas añadidas, pendientes de ejecución. No se marca PASS.
+- F3 (retryable/defer/backoff con `available_at_ms`), F5 (reloj de base de datos), F6 (secuencia fencing global) y F7 (auditoría de `requeue`) siguen abiertos.
 - Validación externa autorizada (staging, object storage real, QvaPay real, inferencia GPU real), CI remoto del HEAD, drills de restore/rollback y aceptación legal/IP continúan pendientes.
 
 ## Implementado en el código (sin presumir validación externa)
