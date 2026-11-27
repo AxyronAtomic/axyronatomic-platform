@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hmac
+import inspect
 import json
 import os
 import shutil
@@ -197,6 +198,17 @@ def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) 
         "provenance": result.get("provenance", {}),
         "runtime": result.get("runtime", {}),
     }
+
+
+try:
+    print(json.dumps({
+        "event": "gpuai_sdk_function_shape",
+        "decorator_signature": str(inspect.signature(function)),
+        "function_type": type(axyron_native_inference).__name__,
+        "function_attribute_names": sorted(vars(axyron_native_inference).keys()),
+    }))
+except Exception as exc:
+    print(json.dumps({"event": "gpuai_sdk_function_shape_failed", "errorType": type(exc).__name__}))
 
 
 app = FastAPI(title="AXYRON ATOMIC GPU.ai Gateway", version="1.0.0")
