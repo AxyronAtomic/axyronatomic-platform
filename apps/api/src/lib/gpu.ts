@@ -13,8 +13,15 @@ class GpuAiWorkerQueueAdapter implements ProviderAdapter {
   async quote(_req: JobRequest): Promise<ProviderQuote> {
     const enabled = envBool(process.env.ALLOW_PAID_GPU_EXECUTION, false);
     const workerSession = Boolean(process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim());
-    const runtimeUrl = Boolean(process.env.INFERENCE_RUNTIME_URL?.trim());
-    const runtimeToken = Boolean(process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim());
+    const runtimeAddress = process.env.INFERENCE_RUNTIME_URL?.trim() ?? "";
+    let runtimeUrl = false;
+    try {
+      const parsed = new URL(runtimeAddress);
+      runtimeUrl = parsed.protocol === "https:" && !parsed.username && !parsed.password;
+    } catch {
+      runtimeUrl = false;
+    }
+    const runtimeToken = (process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim().length ?? 0) >= 32;
     const compatible = enabled && workerSession && runtimeUrl && runtimeToken;
     return {
       provider: this.name,
