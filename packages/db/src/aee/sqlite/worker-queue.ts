@@ -318,14 +318,14 @@ export function createSqliteAeeWorkerQueue(sqlite: Database.Database): SqliteAee
           cursorCreatedAtMs = Number(lastCandidate.created_at_ms);
           cursorId = String(lastCandidate.id);
           for (const candidate of candidates) {
-          const task = decode<AeeWorkerTask>(candidate.task_json);
-          task.createdAt = new Date(task.createdAt);
-          task.deadlineAt = new Date(task.deadlineAt);
-          if (task.deadlineAt.getTime() <= nowMs) {
-            sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
-              last_error='task_deadline_expired',updated_at_ms=?
-              WHERE id=? AND status='queued'`).run(nowMs, task.id);
-            continue;
+            const task = decode<AeeWorkerTask>(candidate.task_json);
+            task.createdAt = new Date(task.createdAt);
+            task.deadlineAt = new Date(task.deadlineAt);
+            if (task.deadlineAt.getTime() <= nowMs) {
+              sqlite.prepare(`UPDATE aee_worker_tasks SET status='dead_letter',
+                last_error='task_deadline_expired',updated_at_ms=?
+                WHERE id=? AND status='queued'`).run(nowMs, task.id);
+              continue;
           }
           const leaseExpiresAt = new Date(Math.min(nowMs + leaseMs, task.deadlineAt.getTime()));
           const decision = evaluateAeeWorkerAssignment({
