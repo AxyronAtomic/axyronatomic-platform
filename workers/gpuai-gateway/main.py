@@ -357,7 +357,7 @@ def _readiness() -> dict[str, Any]:
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"ok": True, "service": "axyron-atomic-gpuai-gateway"}
+    return {"ok": True, "service": "axyron-atomic-gpuai-gateway", "buildRevision": "4f9ba9d2a4ac45de80fedba7e1aa483d0499b0ad"}
 
 
 @app.get("/health/auth")
