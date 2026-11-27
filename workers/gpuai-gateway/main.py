@@ -382,6 +382,7 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
     deployed_version_id = None
     client_type = type(axyron_native_inference._client).__name__
     client_methods = [name for name in dir(axyron_native_inference._client) if not name.startswith("_")]
+    print(json.dumps({"event": "gpuai_sdk_client_methods", "clientType": client_type, "clientMethods": client_methods}))
     run_handle_type = None
     run_handle_methods = []
     try:
