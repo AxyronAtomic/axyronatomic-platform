@@ -5,7 +5,7 @@ import { getAuthorizedModelConfig, validateAuthorizedModelConfig } from "./model
 function envBool(v: string | undefined, d = false) { if (v == null) return d; return /^(1|true|yes)$/i.test(v); }
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
 
-export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 2048); }
+export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 256); }
 
 function getAdapters(): ProviderAdapter[] {
   if (isTestEnvironment() && !isProductionEnvironment()) {
