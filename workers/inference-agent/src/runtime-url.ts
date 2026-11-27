@@ -12,5 +12,6 @@ export function normalizeRuntimeUrl(value: string): string {
   if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && loopback)) {
     throw new Error("inference_runtime_url_requires_https_except_loopback");
   }
-  return parsed.toString().replace(/\\/$/, "");
+  const normalized = parsed.toString();
+  return normalized.endsWith("/") ? normalized.slice(0, -1) : normalized;
 }
