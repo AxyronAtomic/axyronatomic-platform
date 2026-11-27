@@ -98,7 +98,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
        JOIN worker_sessions w ON w.id=$1
        WHERE w.status='active' AND w.token_hash IS NOT NULL AND w.token_revoked_at IS NULL
          AND (w.token_expires_at IS NULL OR w.token_expires_at > NOW())
-         AND g.status='queued' AND g.provider='onlinegpu' AND (g.worker_session_id=$1 OR g.worker_session_id IS NULL)
+         AND g.status='queued' AND g.provider='gpu.ai' AND (g.worker_session_id=$1 OR g.worker_session_id IS NULL)
        ORDER BY g.created_at ASC LIMIT 1 FOR SHARE OF w FOR UPDATE OF g SKIP LOCKED
      )
      UPDATE gpu_jobs g SET status='running', worker_session_id=$1, worker_attempts=g.worker_attempts+1,
@@ -225,7 +225,7 @@ export async function recoverStaleInferenceJobsPg(pool: PgPool, opts: { heartbea
   const result = await pool.query(
     `SELECT id,worker_session_id,worker_claim_token
        FROM gpu_jobs
-      WHERE status='running' AND provider='onlinegpu' AND worker_session_id IS NOT NULL
+      WHERE status='running' AND provider='gpu.ai' AND worker_session_id IS NOT NULL
         AND updated_at < NOW() - ($1::int * INTERVAL '1 minute')
       ORDER BY updated_at ASC LIMIT $2`,
     [minutes, limit],
