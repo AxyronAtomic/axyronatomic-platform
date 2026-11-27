@@ -391,6 +391,7 @@ def function_deploy(authorization: str | None = Header(default=None)) -> dict[st
         "functionId": function_id,
         "functionVersionId": version_id,
         "secretNames": ["HF_TOKEN"],
+        "sdkFunctionType": type(axyron_native_inference).__name__,
     }))
     return {
         "ok": True,
