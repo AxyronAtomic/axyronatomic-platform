@@ -37,11 +37,11 @@ export class GpuOrchestrator {
     if (req.modelRevision !== this.cfg.authorizedModelRevision) return "model_revision_not_authorized";
     if (!/^[a-f0-9]{64}$/i.test(req.modelSha256) || req.modelSha256 !== this.cfg.authorizedModelSha256) return "model_artifact_digest_mismatch";
     if (typeof req.prompt !== "string" || !req.prompt.trim()) return "prompt_required";
-    if (req.prompt.length > (this.cfg.maxPromptChars ?? 24000)) return "prompt_too_large";
+    if (req.prompt.length > (this.cfg.maxPromptChars ?? 16384)) return "prompt_too_large";
     if (!Number.isSafeInteger(req.maxTokens) || req.maxTokens < 1) return "max_tokens_invalid";
     if (req.maxTokens > (this.cfg.maxTokens ?? 256)) return "max_tokens_too_large";
     if (req.temperature !== undefined && (!Number.isFinite(req.temperature) || req.temperature <= 0 || req.temperature > 2)) return "temperature_invalid";
-    if (req.contextTokens !== undefined && (!Number.isSafeInteger(req.contextTokens) || req.contextTokens < 1 || req.contextTokens > 131072)) return "context_request_unverified"; // tokenizer max declared; effective runtime context not benchmarked
+    if (req.contextTokens !== undefined && (!Number.isSafeInteger(req.contextTokens) || req.contextTokens < 1 || req.contextTokens > 2048)) return "context_request_unverified"; // tokenizer max declared; effective runtime context not benchmarked
     return null;
   }
   async select(req: JobRequest): Promise<ProviderQuote | null> {
