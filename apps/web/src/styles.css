@@ -1215,6 +1215,8 @@ button:disabled,.button[aria-disabled="true"] {
   color:#b9eefa;background:rgba(10,22,35,.72);cursor:pointer;
   font-size:1.25rem;transition:border-color .2s ease,background .2s ease,transform .2s ease;
 }
+.notification-bell{display:block;font-size:1.35rem;line-height:1;color:#a9f2ff;transform:rotate(-18deg);text-shadow:0 0 14px rgba(98,230,255,.28)}
+.notification-trigger:hover .notification-bell,.notification-trigger.active .notification-bell{color:#d8fbff}
 .notification-trigger:hover,.notification-trigger.active {
   border-color:rgba(140,232,255,.5);background:rgba(55,139,173,.13);transform:translateY(-1px);
 }
