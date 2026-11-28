@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import "./Pricing.css";
 
 export function Pricing() {
   const [plans, setPlans] = useState<any[]>([]);
