@@ -24,6 +24,48 @@ function extractText(result: any): string | null {
   return null;
 }
 
+function materializeConfirmedResultSqlite(db: AppDb, job: any): void {
+  const result = parseJson(job.resultJson);
+  const text = extractText(result);
+  if (!text) return;
+  const request = parseJson(job.requestJson);
+  const conversationId = request?.conversationId;
+  if (typeof conversationId !== "string") return;
+  const conversation = db.select({ id: conversations.id }).from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, job.userId))).get();
+  if (!conversation) return;
+  const existing = db.select({ id: messages.id }).from(messages).where(eq(messages.gpuJobId, job.id)).get();
+  if (existing) db.update(messages).set({ content: text, role: "assistant" as any }).where(eq(messages.id, existing.id)).run();
+  else db.insert(messages).values({
+    id: `assistant:${job.id}`, conversationId, role: "assistant", content: text,
+    gpuJobId: job.id, createdAt: new Date(),
+  }).onConflictDoNothing().run();
+}
+
+async function materializeConfirmedResultPg(pool: PgPool, job: any): Promise<void> {
+  const result = parseJson(job.result_json);
+  const text = extractText(result);
+  if (!text) return;
+  const request = parseJson(job.request_json);
+  const conversationId = request?.conversationId;
+  if (typeof conversationId !== "string") return;
+  const conversation = await pool.query(
+    "SELECT id FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1",
+    [conversationId, job.user_id],
+  );
+  if (conversation.rowCount !== 1) return;
+  const existing = await pool.query("SELECT id FROM messages WHERE gpu_job_id=$1 LIMIT 1", [job.id]);
+  if (existing.rowCount === 1) {
+    await pool.query("UPDATE messages SET content=$1, role='assistant' WHERE id=$2", [text, existing.rows[0].id]);
+  } else {
+    await pool.query(
+      `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at)
+       VALUES($1,$2,'assistant',$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+      [`assistant:${job.id}`, conversationId, text, job.id, new Date()],
+    );
+  }
+}
+
 export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string) {
   // Acquire SQLite's write reservation before reading eligibility. A concurrent
   // revocation must serialize before or after this claim, never between its checks.
@@ -54,7 +96,8 @@ export async function claimInferenceJobSqlite(db: AppDb, workerSessionId: string
 export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, result: any) {
   const job = db.select().from(gpuJobs).where(eq(gpuJobs.id, jobId)).get();
   if (!job) throw new Error("job_not_found");
-  if (job.status === "succeeded") return { deduped: true };
+  if (job.status === "succeeded") { materializeConfirmedResultSqlite(db, job); return { deduped: true }; }
+
   if (job.workerSessionId !== workerSessionId) throw new Error("worker_job_mismatch");
   if (job.workerClaimToken !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (job.status !== "running") throw new Error(`invalid_inference_job_state:${job.status}`);
@@ -66,31 +109,10 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
     providerStatus: "worker_succeeded",
     expectedWorkerClaim: { workerSessionId, claimToken },
   });
-  // Materialize the confirmed result immediately so the chat UI does not depend
-  // on a later /jobs/:id/sync call. If chat already created a placeholder
-  // message for this gpu job, replace its content atomically; otherwise create
-  // the assistant message idempotently.
-  const request = parseJson(job.requestJson);
-  const conversationId = request?.conversationId;
-  if (typeof conversationId === "string") {
-    const conversation = db.select({ id: conversations.id }).from(conversations)
-      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, job.userId))).get();
-    if (conversation) {
-      const existing = db.select({ id: messages.id }).from(messages).where(eq(messages.gpuJobId, jobId)).get();
-      if (existing) {
-        db.update(messages).set({ content: text, role: "assistant" as any }).where(eq(messages.id, existing.id)).run();
-      } else {
-        db.insert(messages).values({
-          id: `assistant:${jobId}`,
-          conversationId,
-          role: "assistant",
-          content: text,
-          gpuJobId: jobId,
-          createdAt: new Date(),
-        }).onConflictDoNothing().run();
-      }
-    }
-  }
+  materializeConfirmedResultSqlite(db, {
+    ...job,
+    resultJson: JSON.stringify({ ...result, text, confirmed: true, workerSessionId }),
+  });
   return settled;
 }
 
@@ -145,7 +167,8 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
-  if (row.status === "succeeded") return { deduped: true };
+  if (row.status === "succeeded") { await materializeConfirmedResultPg(pool, row); return { deduped: true }; }
+
   if (row.worker_session_id !== workerSessionId) throw new Error("worker_job_mismatch");
   if (row.worker_claim_token !== claimToken) throw new Error("worker_claim_fence_mismatch");
   if (row.status !== "running") throw new Error(`invalid_inference_job_state:${row.status}`);
@@ -157,36 +180,10 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
     providerStatus: "worker_succeeded",
     expectedWorkerClaim: { workerSessionId, claimToken },
   });
-  // Materialize the confirmed result immediately so the chat UI does not depend
-  // on a later /jobs/:id/sync call. Replace the placeholder message created by
-  // chat.ts when one exists; otherwise create the assistant message idempotently.
-  const request = parseJson(row.request_json);
-  const conversationId = request?.conversationId;
-  if (typeof conversationId === "string") {
-    const conversation = await pool.query(
-      "SELECT id FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1",
-      [conversationId, row.user_id],
-    );
-    if (conversation.rowCount === 1) {
-      const existing = await pool.query(
-        "SELECT id FROM messages WHERE gpu_job_id=$1 LIMIT 1",
-        [jobId],
-      );
-      if (existing.rowCount === 1) {
-        await pool.query(
-          "UPDATE messages SET content=$1, role='assistant' WHERE id=$2",
-          [text, existing.rows[0].id],
-        );
-      } else {
-        await pool.query(
-          `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at)
-           VALUES($1,$2,'assistant',$3,$4,$5)
-           ON CONFLICT (id) DO NOTHING`,
-          [`assistant:${jobId}`, conversationId, text, jobId, new Date()],
-        );
-      }
-    }
-  }
+  await materializeConfirmedResultPg(pool, {
+    ...row,
+    result_json: JSON.stringify({ ...result, text, confirmed: true, workerSessionId }),
+  });
   return settled;
 }
 
