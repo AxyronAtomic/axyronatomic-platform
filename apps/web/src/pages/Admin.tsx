@@ -36,6 +36,7 @@ export function Admin() {
   const [memKey, setMemKey] = useState("core-note");
   const [phaseData, setPhaseData] = useState<any>({});
   const [phaseMsg, setPhaseMsg] = useState("");
+  const [planMsg, setPlanMsg] = useState("");
   const [planName, setPlanName] = useState("Starter");
   const [planInterval, setPlanInterval] = useState("month");
   const [price, setPrice] = useState(0);
@@ -85,6 +86,54 @@ export function Admin() {
   async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", interval: planInterval, includedCredits: inc, active: false }) }); load(); }
+  async function createCatalogDrafts() {
+    setPlanMsg("Preparando los 12 borradores del catálogo…");
+    const catalog = [
+      { name: "Starter", monthly: 1900, annual: 19000 },
+      { name: "Professional", monthly: 4900, annual: 49000 },
+      { name: "Advanced", monthly: 9900, annual: 99000 },
+      { name: "Business", monthly: 29900, annual: 299000 },
+      { name: "Business Plus", monthly: 69900, annual: 699000 },
+      { name: "Enterprise", monthly: 0, annual: 0 },
+    ];
+    const snapshot = await api("/api/admin/summary", { auth: true }).catch(() => null);
+    if (!snapshot || snapshot.ok === false) {
+      setPlanMsg("No se pudo consultar el catálogo actual. No se creó ningún borrador.");
+      return;
+    }
+    const existing = asArray<any>(snapshot.plans);
+    let created = 0;
+    let skipped = 0;
+    for (const item of catalog) {
+      for (const interval of ["month", "year"] as const) {
+        if (item.name === "Enterprise") { skipped++; continue; }
+        if (existing.some((plan: any) =>
+          String(plan.name).trim().toLowerCase() === item.name.toLowerCase() &&
+          String(plan.interval).toLowerCase() === interval
+        )) { skipped++; continue; }
+        const result = await api("/api/admin/plans", {
+          method: "POST",
+          auth: true,
+          body: JSON.stringify({
+            name: item.name,
+            priceCents: interval === "month" ? item.monthly : item.annual,
+            currency: "USD",
+            interval,
+            includedCredits: 0,
+            active: false,
+          }),
+        }).catch((error: unknown) => ({ ok: false, error: String(error) }));
+        if (result?.ok) created++;
+        else {
+          setPlanMsg(`Se crearon ${created} borradores; el proceso se detuvo por un error. Revisa permisos y vuelve a consultar antes de reintentar.`);
+          await load();
+          return;
+        }
+      }
+    }
+    setPlanMsg(`Catálogo preparado: ${created} borradores nuevos, ${skipped} omitidos. Todos inactivos y con 0 créditos; Enterprise queda pendiente de cotización.`);
+    await load();
+  }
   async function createWorker() {
     setLastToken("");
     setWorkerActionResult(null);
@@ -174,7 +223,9 @@ export function Admin() {
       <div className="admin-grid">
         <article id="commercial" className="admin-card admin-card-wide">
           <div className="admin-card-head"><div><span className="admin-kicker">01 · COMERCIAL</span><h2>Planes y créditos</h2></div><span className="admin-icon">◈</span></div>
-          <p className="muted">Prepara planes en borrador. Se crean inactivos hasta validar costes, créditos y cobros.</p>
+          <p className="muted">Prepara planes en borrador. Se crean inactivos hasta validar costes, créditos y cobros. La referencia comercial es Claude Pro ($20/mes); Starter se posiciona en $19/mes y $190/año.</p>
+          <button className="admin-primary" type="button" onClick={() => void createCatalogDrafts()}>Preparar catálogo completo (12 borradores) <span>↗</span></button>
+          {planMsg && <p className="muted" role="status">{planMsg}</p>}
           <div className="admin-form-grid">
             <label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label>
             <label>Precio (centavos)<input type="number" min={1} value={price} onChange={e => setPrice(Number(e.target.value))} /></label>
