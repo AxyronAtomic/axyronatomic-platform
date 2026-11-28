@@ -143,7 +143,8 @@ function ClientShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="client-platform">
-      <aside className={menuOpen ? "client-sidebar open" : "client-sidebar"}>
+      {menuOpen && <button className="client-menu-backdrop" type="button" aria-label="Cerrar navegación" onClick={() => setMenuOpen(false)} />}
+      <aside id="client-navigation" className={menuOpen ? "client-sidebar open" : "client-sidebar"}>
         <Link to="/" className="client-brand"><img src="/logo.jpg" alt="" /><span>AXYRON <b>ATOMIC</b><small>USER PLATFORM</small></span></Link>
         <div className="client-nav-label">WORKSPACE</div>
         <nav className="client-nav" aria-label="Navegación de la plataforma">
@@ -159,9 +160,9 @@ function ClientShell() {
       </aside>
       <div className="client-main">
         <header className="client-topbar">
-          <button className="client-menu-toggle" type="button" aria-label="Abrir navegación" onClick={() => setMenuOpen(v => !v)}>☰</button>
+          <button className="client-menu-toggle" type="button" aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-controls="client-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}>{menuOpen ? "×" : "☰"}</button>
           <div><span>AXYRON ATOMIC</span><b> / USER PLATFORM</b></div>
-          <Link to="/auth/login" className="client-top-link">CENTRO DE ACCESO ↗</Link>
+          <Link to="/app/account" className="client-top-link">MI CUENTA ↗</Link>
         </header>
         <main className="client-content"><Outlet /></main>
         <footer className="client-footer"><span>AXYRON ATOMIC · USER ENVIRONMENT</span><span>PRIVATE SESSION · ENCRYPTED ACCESS</span></footer>
