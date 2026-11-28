@@ -6,28 +6,71 @@ export function Pricing() {
   const [plans, setPlans] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setMsg("");
+
     api("/api/billing/public-plans")
       .then((r) => {
-        if (r.ok) setPlans(r.plans || []);
-        else setMsg(r.error || "No se pudieron cargar planes.");
+        if (!active) return;
+        if (r.ok) setPlans(Array.isArray(r.plans) ? r.plans : []);
+        else setMsg(r.error || "No se pudieron cargar los planes.");
       })
-      .catch(() => setMsg("No se pudieron cargar planes."))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (active) setMsg("No se pudo conectar con el catálogo de planes.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
 
   return (
     <section className="pricing-screen" aria-labelledby="pricing-title">
       <header className="pricing-hero">
         <span className="eyebrow">AXYRON ATOMIC / PLANES</span>
         <h1 id="pricing-title">Potencia bajo demanda.</h1>
-        <p>Planes de créditos para utilizar las capacidades privadas de AXYRON ATOMIC. El saldo se acredita únicamente tras confirmar el pago.</p>
+        <p>Consulta los planes disponibles para utilizar las capacidades de AXYRON ATOMIC. Los precios y créditos se muestran únicamente cuando un plan está publicado y activo.</p>
       </header>
 
-      {loading && <div className="pricing-state" role="status">Cargando planes…</div>}
-      {msg && <div className="pricing-state" role="alert">{msg}</div>}
-      {!loading && !msg && !plans.length && <div className="pricing-state">Aún no hay planes publicados.</div>}
+      {loading && (
+        <div className="pricing-state" role="status" aria-live="polite">
+          <span className="pricing-index">CATÁLOGO / CONSULTA</span>
+          <h2>Consultando planes disponibles</h2>
+          <p>Estamos comprobando el catálogo publicado. Esta consulta no activa compras ni modifica tu cuenta.</p>
+        </div>
+      )}
+
+      {!loading && msg && (
+        <div className="pricing-state" role="alert">
+          <span className="pricing-index">CATÁLOGO / TEMPORALMENTE NO DISPONIBLE</span>
+          <h2>No pudimos consultar los planes.</h2>
+          <p>{msg} Puedes volver a intentarlo en unos momentos o continuar explorando la plataforma.</p>
+          <button type="button" onClick={() => setAttempt((value) => value + 1)}>
+            Volver a intentar
+          </button>
+          <Link className="pricing-cta" to="/">Volver al inicio →</Link>
+        </div>
+      )}
+
+      {!loading && !msg && !plans.length && (
+        <div className="pricing-state pricing-empty" aria-live="polite">
+          <span className="pricing-index">AXYRON ATOMIC / CATÁLOGO PÚBLICO</span>
+          <h2>Los planes están en preparación.</h2>
+          <p>En este momento no hay planes activos publicados. Cuando el catálogo esté habilitado, aquí aparecerán sus precios, créditos incluidos y condiciones, directamente desde la información oficial de la plataforma.</p>
+          <p className="pricing-empty-note">No necesitas realizar ningún pago ni introducir datos para consultar esta página.</p>
+          <div className="pricing-empty-actions">
+            <Link className="pricing-cta" to="/auth/register">Crear una cuenta →</Link>
+            <Link className="pricing-cta" to="/">Explorar AXYRON ATOMIC ↗</Link>
+          </div>
+        </div>
+      )}
 
       {!loading && !msg && plans.length > 0 && (
         <div className="pricing-grid" aria-label="Planes publicados">
