@@ -5,6 +5,8 @@ import {
   isValidTransactionHash,
   parseEvmStablecoinTransfer,
   parseStablecoinAmount,
+  parseTronStablecoinTransfer,
+  verifyTronStablecoinPayment,
   supportedTrustWalletMethods,
   trustWalletConfigFromEnv,
   type TrustWalletToken,
@@ -106,5 +108,58 @@ test("verifies EVM chain ID, token transfer and confirmation depth through JSON-
     fetchImpl: rpcFetch("0xc"),
   });
   assert.equal(wrongChain.ok, false);
+});
+
+test("verifies TRON TRC20 contract, recipient, exact amount and receipt result", () => {
+  const token: TrustWalletToken = {
+    network: "tron", asset: "USDT", standard: "TRC20",
+    contract: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    decimals: 6, walletAddress: "TWkDzYifD4qUWvxStVm3gfNCGYEA11MNXx",
+    rpcUrl: "https://tron-rpc.example", confirmations: 20,
+  };
+  const info = { receipt: { result: "SUCCESS" }, log: [{
+    address: "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+    topics: [
+      "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "000000000000000000000000e3e60fb4f5a61584ca4276b776e90112ca1b3c11",
+    ],
+    data: "000000000000000000000000000000000000000000000000000000000121eac0",
+  }] };
+  assert.equal(parseTronStablecoinTransfer(info, token, "19.00").ok, true);
+  assert.equal(parseTronStablecoinTransfer(info, token, "20.00").ok, false);
+  assert.equal(parseTronStablecoinTransfer({ ...info, receipt: { result: "FAILED" } }, token, "19.00").ok, false);
+});
+
+test("checks TRON transaction identity and confirmation depth against full-node RPC", async () => {
+  const token: TrustWalletToken = {
+    network: "tron", asset: "USDT", standard: "TRC20",
+    contract: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    decimals: 6, walletAddress: "TWkDzYifD4qUWvxStVm3gfNCGYEA11MNXx",
+    rpcUrl: "https://tron-rpc.example", confirmations: 3,
+  };
+  const txHash = "a".repeat(64);
+  const info = { id: txHash, blockNumber: 100, receipt: { result: "SUCCESS" }, log: [{
+    address: "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+    topics: [
+      "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0000000000000000000000000000000000000000000000000000000000000001",
+      "000000000000000000000000e3e60fb4f5a61584ca4276b776e90112ca1b3c11",
+    ],
+    data: "000000000000000000000000000000000000000000000000000000000121eac0",
+  }] };
+  const mockFetch = (head: number) => (async (url: any) => new Response(JSON.stringify(
+    String(url).endsWith("/wallet/gettransactioninfobyid") ? info
+      : { block_header: { raw_data: { number: head } } },
+  ), { status: 200 })) as any;
+  const pending = await verifyTronStablecoinPayment({
+    rpcUrl: token.rpcUrl, txHash, token, expectedAmount: "19.00", fetchImpl: mockFetch(101),
+  });
+  assert.equal(pending.ok, false);
+  assert.equal(pending.reason, "insufficient_confirmations");
+  const confirmed = await verifyTronStablecoinPayment({
+    rpcUrl: token.rpcUrl, txHash, token, expectedAmount: "19.00", fetchImpl: mockFetch(102),
+  });
+  assert.equal(confirmed.ok, true);
 });
 
