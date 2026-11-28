@@ -222,6 +222,7 @@ webhooks.post("/qvapay", async (c) => {
       const row = owner.rows[0];
       if (row && row.status === "canceled") await notifyInvoiceEvent({ invoiceId: String(row.id), userId: String(row.user_id), providerInvoiceId, kind: String(row.kind), status: "cancelled" });
     }
+    if (result?.error === "annual_credit_allocation_not_implemented") return c.json(result, 409);
     return c.json(result);
   }
 
@@ -268,6 +269,7 @@ webhooks.post("/qvapay", async (c) => {
     // Keep invoice transition, credit grant, and audit record in one SQLite transaction.
     // A failure at any point rolls back the payment transition as well as the ledger grant.
     let idempotent = false;
+    let settlementError: string | null = null;
     state.sqlite.transaction(() => {
       // Re-read after acquiring the write lock: the earlier lookup is not authoritative
       // when two provider callbacks arrive concurrently.
@@ -286,7 +288,8 @@ webhooks.post("/qvapay", async (c) => {
         const plan = state.db.select().from(plans).where(eq(plans.id, String(currentMeta.planId))).get();
         if (!plan) throw new Error("subscription_plan_missing");
         if (annualCreditGrantBlocked(String(plan.interval ?? "month"), currentCredits)) {
-          throw new Error("annual_credit_allocation_not_implemented");
+          settlementError = "annual_credit_allocation_not_implemented";
+          return;
         }
       }
       let currentSubscriptionId: string | null = null;
@@ -343,6 +346,7 @@ webhooks.post("/qvapay", async (c) => {
         targetId: current.id, metaJson: JSON.stringify({ providerInvoiceId, credits: currentCredits }), createdAt: new Date(),
       }).run();
     }).immediate();
+    if (settlementError) return c.json({ ok: false, error: settlementError }, 409);
     if (idempotent) return c.json({ ok: true, idempotent: true });
     await notifyInvoiceEvent({ invoiceId: inv.id, userId: inv.userId, providerInvoiceId, kind: inv.kind, status: "paid", credits });
   } else if (status === "cancelled") {
