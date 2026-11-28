@@ -8,6 +8,7 @@ import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
+import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 
 export const billing = new Hono<Authed>();
 
@@ -210,6 +211,8 @@ async function createSubscriptionInvoice(
   if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
   }
+  // Annual credits are currently settled as one lump sum. Fail closed until monthly grants exist.
+  if (annualCreditGrantBlocked(interval, includedCredits)) throw new Error("annual_credit_allocation_not_implemented");
   const meta = {
     credits: includedCredits,
     planId: String(plan.id),
@@ -409,6 +412,9 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD" || periodDays === 0) {
     return c.json({ ok: false, error: "plan_not_billable_in_usd" }, 409);
+  }
+  if (annualCreditGrantBlocked(interval, Number(plan.included_credits ?? plan.includedCredits ?? 0))) {
+    return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
   }
   const amount = String(Math.floor(amountCents / 100)) + "." + String(amountCents % 100).padStart(2, "0");
   let amountRaw: string;
@@ -751,6 +757,7 @@ billing.post("/subscriptions/checkout", async (c) => {
     if (reason === "active_subscription_exists") {
       return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
+    if (reason === "annual_credit_allocation_not_implemented") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
 });
