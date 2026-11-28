@@ -499,7 +499,7 @@ auth.get("/sessions", requireAuth, async (c) => {
       `SELECT id, created_at, expires_at, revoked_at FROM sessions WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`,
       [user.id],
     );
-    return c.json({ ok: true, sessions: result.rows });
+    return c.json({ ok: true, sessions: result.rows.map((row: any) => ({ ...row, current: row.id === c.get("sessionId") })) });
   }
   const rows = state.db.select({
     id: sessions.id,
