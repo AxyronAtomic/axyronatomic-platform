@@ -4229,3 +4229,51 @@ button:disabled,.button[aria-disabled="true"] {
 @media(prefers-reduced-motion:reduce){
  .home-redesign .ring-a,.home-redesign .ring-b,.home-redesign .ring-c,.home-redesign .visual-core,.home-redesign .feature-orbit-core,.home-redesign .visual-node,.home-redesign .feature-orbit-line{animation:none!important}
 }
+
+
+/* Compact every oversized visual/presentation on phone screens */
+@media(max-width:640px){
+  .home-redesign .atomic-hero{padding:30px 16px 24px}
+  .home-redesign .atomic-hero h1{font-size:clamp(2.8rem,12.5vw,3.65rem);line-height:.9}
+  .home-redesign .atomic-lede{max-width:340px;font-size:.76rem;line-height:1.55}
+  .home-redesign .atomic-hero-visual{height:174px;min-height:174px;max-height:174px;overflow:hidden}
+  .home-redesign .atomic-hero-visual:before{width:220px;height:220px}
+  .home-redesign .ring-a{width:166px;height:166px}
+  .home-redesign .ring-b{width:128px;height:128px}
+  .home-redesign .ring-c{width:92px;height:92px}
+  .home-redesign .visual-core{width:66px;height:66px;border-radius:50%}
+  .home-redesign .visual-core img{width:72%;height:72%}
+  .home-redesign .visual-label{padding:4px 6px;font-size:.34rem}
+  .home-redesign .visual-node{width:4px;height:4px}
+  .home-redesign .atomic-signalbar{padding:10px 8px;gap:5px}
+  .home-redesign .atomic-signalbar span{min-height:34px;padding:0 8px;font-size:.39rem}
+  .home-redesign .editorial-section,.home-redesign .workflow-redesign,.home-redesign .architecture-redesign,.home-redesign .faq-redesign{padding-top:44px;padding-bottom:44px}
+  .home-redesign .editorial-title h2,.home-redesign .workflow-intro h2,.home-redesign .architecture-heading h2,.home-redesign .faq-heading h2,.home-redesign .trust-copy h2,.home-redesign .final-cta h2{font-size:clamp(2.15rem,9.8vw,2.9rem)}
+  .home-redesign .signal-grid{margin-top:20px}
+  .home-redesign .signal-card{padding:15px 16px;min-height:0}
+  .home-redesign .signal-card h3{margin-top:24px}
+  .home-redesign .feature-stage{min-height:0;padding:25px 16px 18px;margin:0 12px;border-radius:12px}
+  .home-redesign .feature-stage-copy h2{font-size:clamp(2rem,9.4vw,2.75rem)}
+  .home-redesign .feature-orbit{height:174px;min-height:174px;margin:0}
+  .home-redesign .feature-orbit-line{width:148px;height:148px}
+  .home-redesign .feature-orbit-core{width:62px;height:62px}
+  .home-redesign .orbit-tag{font-size:.34rem;padding:4px 5px}
+  .home-redesign .platform-preview{padding:42px 12px}
+  .home-redesign .platform-preview-head h2{font-size:clamp(2.15rem,9.8vw,2.9rem)}
+  .home-redesign .platform-window{max-width:100%;transform:none}
+  .home-redesign .platform-window-bar{min-height:42px;padding:8px 10px}
+  .home-redesign .platform-dashboard{padding:10px}
+  .home-redesign .dashboard-heading h3{font-size:.95rem}
+  .home-redesign .dashboard-metrics article{padding:10px}
+  .home-redesign .dashboard-chart{min-height:130px;padding:10px}
+  .home-redesign .infrastructure-section{padding-top:44px;padding-bottom:44px}
+  .home-redesign .infrastructure-heading h2{font-size:clamp(2.2rem,10vw,3rem)}
+  .home-redesign .infrastructure-card{padding:16px}
+  .home-redesign .infrastructure-icon{width:32px;height:32px;margin:12px 0 10px}
+  .home-redesign .workflow-rail{margin-top:20px}
+  .home-redesign .workflow-node{padding:14px 12px}
+  .home-redesign .trust-section{padding:28px 16px;margin:0 12px}
+  .home-redesign .faq-redesign-list{margin-top:22px}
+  .home-redesign .final-cta{padding:30px 16px;margin:0 12px 24px;min-height:0}
+  .home-redesign .redesign-footer{padding:20px 14px}
+}
