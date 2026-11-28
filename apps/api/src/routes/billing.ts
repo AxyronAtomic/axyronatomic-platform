@@ -3,7 +3,7 @@ import { z } from "zod/v3";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
-import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices, parseStablecoinAmount, trustWalletConfigFromEnv } from "@axyron/payments";
+import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices, parseStablecoinAmount, trustWalletConfigFromEnv, verifyEvmStablecoinPayment, verifyTronStablecoinPayment, isValidTransactionHash } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
@@ -499,6 +499,178 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     confirmationsRequired: method.confirmations, expiresAt,
     status: "pending", message: "Send the exact amount on the selected network. Subscription activation occurs only after server-side chain verification.",
   }, 202);
+});
+
+
+billing.post("/subscriptions/crypto-verify", async (c) => {
+  if (!isPg()) return c.json({ ok: false, error: "crypto_settlement_requires_postgres" }, 503);
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large"
+    ? jsonErrorResponse(c, bodyRes.error)
+    : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    invoiceId: z.string().uuid(),
+    txHash: z.string().min(64).max(66),
+  }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+
+  const userId = c.get("user").id;
+  const invoiceResult = await pg().query(
+    "SELECT * FROM invoices WHERE id=$1 AND user_id=$2 AND provider='trust_wallet' LIMIT 1",
+    [parsed.data.invoiceId, userId],
+  );
+  const invoice = invoiceResult.rows[0];
+  if (!invoice) return c.json({ ok: false, error: "crypto_invoice_not_found" }, 404);
+  if (invoice.status !== "pending") return c.json({ ok: false, error: "crypto_invoice_not_payable" }, 409);
+  const meta = invoice.meta_json && typeof invoice.meta_json === "object"
+    ? invoice.meta_json : invoice.meta_json ? JSON.parse(String(invoice.meta_json)) : {};
+  const crypto = meta.crypto ?? {};
+  const network = String(crypto.network ?? "");
+  const asset = String(crypto.asset ?? "");
+  const methods = trustWalletConfigFromEnv(process.env as Record<string, string | undefined>);
+  const token = methods.find((item) => item.network === network && item.asset === asset);
+  if (!token || token.contract.toLowerCase() !== String(crypto.contract ?? "").toLowerCase()
+    || token.walletAddress !== String(crypto.walletAddress ?? "")) {
+    return c.json({ ok: false, error: "crypto_payment_configuration_changed" }, 503);
+  }
+  if (!crypto.expiresAt || Date.parse(String(crypto.expiresAt)) <= Date.now()) {
+    return c.json({ ok: false, error: "crypto_invoice_expired" }, 410);
+  }
+  if (!isValidTransactionHash(token.network, parsed.data.txHash)) {
+    return c.json({ ok: false, error: "invalid_transaction_hash" }, 400);
+  }
+
+  const verification = token.network === "tron"
+    ? await verifyTronStablecoinPayment({
+      rpcUrl: token.rpcUrl, txHash: parsed.data.txHash, token,
+      expectedAmount: String(crypto.amount), minConfirmations: Number(crypto.confirmationsRequired),
+    })
+    : await verifyEvmStablecoinPayment({
+      rpcUrl: token.rpcUrl, network: token.network, txHash: parsed.data.txHash, token,
+      expectedAmount: String(crypto.amount), minConfirmations: Number(crypto.confirmationsRequired),
+    });
+  if (!verification.ok && verification.reason !== "insufficient_confirmations") {
+    return c.json({ ok: false, error: "crypto_transaction_not_accepted", reason: verification.reason }, 422);
+  }
+
+  const now = new Date();
+  try {
+    const settled = await tx(async (cx) => {
+      const locked = await cx.query(
+        "SELECT * FROM invoices WHERE id=$1 AND user_id=$2 FOR UPDATE",
+        [invoice.id, userId],
+      );
+      const current = locked.rows[0];
+      if (!current || current.provider !== "trust_wallet") throw new Error("crypto_invoice_not_found");
+      if (current.status === "paid") {
+        const receipt = (await cx.query(
+          "SELECT status,network,asset,tx_hash,confirmations FROM crypto_payment_receipts WHERE invoice_id=$1",
+          [invoice.id],
+        )).rows[0];
+        if (receipt && String(receipt.tx_hash).toLowerCase() === parsed.data.txHash.toLowerCase()) {
+          return { alreadyPaid: true, receipt };
+        }
+        throw new Error("crypto_invoice_already_settled");
+      }
+      if (current.status !== "pending") throw new Error("crypto_invoice_not_payable");
+      const lockedMeta = current.meta_json && typeof current.meta_json === "object"
+        ? current.meta_json : current.meta_json ? JSON.parse(String(current.meta_json)) : {};
+      const lockedCrypto = lockedMeta.crypto ?? {};
+      if (!lockedCrypto.expiresAt || Date.parse(String(lockedCrypto.expiresAt)) <= Date.now()) {
+        throw new Error("crypto_invoice_expired");
+      }
+      const receiptId = randomUUID();
+      const receiptStatus = verification.ok ? "confirmed" : "pending";
+      const upsert = await cx.query(
+        `INSERT INTO crypto_payment_receipts
+          (id,invoice_id,user_id,network,asset,tx_hash,token_contract,recipient,amount_raw,amount_usd_cents,status,confirmations,block_number,verified_at,created_at,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15)
+         ON CONFLICT(network,tx_hash) DO UPDATE SET
+           confirmations=EXCLUDED.confirmations, block_number=EXCLUDED.block_number,
+           status=EXCLUDED.status, verified_at=EXCLUDED.verified_at, updated_at=EXCLUDED.updated_at
+         WHERE crypto_payment_receipts.invoice_id=EXCLUDED.invoice_id
+         RETURNING id,status`,
+        [receiptId, invoice.id, userId, token.network, token.asset, parsed.data.txHash.toLowerCase(),
+          token.contract, token.walletAddress, verification.amountRaw ?? String(crypto.amountRaw),
+          Number(current.amount_cents), receiptStatus, verification.confirmations ?? 0,
+          verification.blockNumber ?? null, verification.ok ? now : null, now],
+      );
+      if (upsert.rowCount !== 1) throw new Error("crypto_transaction_already_claimed");
+      if (!verification.ok) return { pending: true, confirmations: verification.confirmations ?? 0 };
+
+      const planId = String(lockedMeta.planId ?? "");
+      const plan = (await cx.query("SELECT id,active FROM plans WHERE id=$1 LIMIT 1", [planId])).rows[0];
+      if (!plan || !plan.active) throw new Error("crypto_subscription_plan_unavailable");
+      const userLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+      if (userLock.rowCount !== 1) throw new Error("crypto_payment_user_missing");
+      const active = await cx.query(
+        "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
+        [userId],
+      );
+      if (active.rowCount) throw new Error("active_subscription_exists");
+      const subscriptionId = randomUUID();
+      const periodDays = Number(lockedMeta.periodDays ?? 30);
+      if (!Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 366) {
+        throw new Error("invalid_crypto_subscription_period");
+      }
+      await cx.query(
+        `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+         VALUES($1,$2,$3,'active',$4,$5)`,
+        [subscriptionId, userId, planId, new Date(Date.now() + periodDays * 86400_000), now],
+      );
+      const paidMeta = JSON.stringify({ ...lockedMeta, providerStatus: "confirmed", subscriptionId,
+        crypto: { ...lockedCrypto, txHash: parsed.data.txHash.toLowerCase(), confirmations: verification.confirmations } });
+      const paid = await cx.query(
+        "UPDATE invoices SET status='paid',paid_at=$1,meta_json=$2::jsonb WHERE id=$3 AND status='pending' RETURNING id",
+        [now, paidMeta, invoice.id],
+      );
+      if (paid.rowCount !== 1) throw new Error("crypto_invoice_payment_state_conflict");
+
+      const credits = Number(lockedMeta.credits ?? 0);
+      if (!Number.isSafeInteger(credits) || credits < 0) throw new Error("invalid_crypto_credit_metadata");
+      if (credits > 0) {
+        const ledgerKey = "trust_wallet:" + token.network + ":" + parsed.data.txHash.toLowerCase();
+        const grant = await cx.query(
+          `INSERT INTO credit_ledger(id,user_id,type,source,amount,ref_type,ref_id,idempotency_key,created_at)
+           VALUES($1,$2,'grant_subscription','subscription',$3,'subscription',$4,$5,$6)
+           ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+           RETURNING id`,
+          [randomUUID(), userId, Math.trunc(credits), subscriptionId, ledgerKey, now],
+        );
+        if (grant.rowCount !== 1) throw new Error("crypto_credit_grant_idempotency_conflict");
+        const balance = await cx.query(
+          `SELECT COALESCE(SUM(CASE
+             WHEN type IN ('grant_subscription','grant_purchase','release','refund','adjust_admin') THEN amount
+             WHEN type='reserve' THEN -amount ELSE 0 END),0)::bigint AS balance
+           FROM credit_ledger WHERE user_id=$1`, [userId],
+        );
+        const balanceAfter = Number(balance.rows[0]?.balance ?? 0);
+        if (!Number.isSafeInteger(balanceAfter) || balanceAfter < 0) throw new Error("ledger_balance_invariant_failed");
+        await cx.query("UPDATE credit_ledger SET balance_after=$2 WHERE id=$1", [grant.rows[0].id, balanceAfter]);
+      }
+      await cx.query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'subscription.crypto_payment_confirmed','invoice',$3,$4::jsonb,$5)`,
+        [randomUUID(), userId, invoice.id, JSON.stringify({
+          subscriptionId, network: token.network, asset: token.asset,
+          txHash: parsed.data.txHash.toLowerCase(), confirmations: verification.confirmations,
+        }), now],
+      );
+      return { confirmed: true, subscriptionId, confirmations: verification.confirmations };
+    });
+    if ("pending" in settled && settled.pending) {
+      return c.json({ ok: true, status: "pending_confirmations", confirmations: settled.confirmations,
+        required: token.confirmations, invoiceId: invoice.id }, 202);
+    }
+    return c.json({ ok: true, status: "confirmed", ...settled, invoiceId: invoice.id }, 200);
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    const status = reason === "crypto_transaction_already_claimed" ? 409
+      : reason === "active_subscription_exists" ? 409
+      : reason === "crypto_invoice_expired" ? 410
+      : reason === "crypto_invoice_not_found" ? 404 : 409;
+    return c.json({ ok: false, error: reason || "crypto_payment_settlement_failed" }, status);
+  }
 });
 
 billing.post("/subscriptions/checkout", async (c) => {
