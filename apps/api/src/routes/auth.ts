@@ -13,6 +13,25 @@ import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { isProductionEnvironment } from "../lib/env.ts";
 
 export const auth = new Hono<Authed>();
+
+async function ensureNotificationsSchema() {
+  if (isPg()) {
+    await pg().query("CREATE TABLE IF NOT EXISTS user_notifications (id text PRIMARY KEY,user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind text NOT NULL,title text NOT NULL,message text NOT NULL,href text,read_at timestamptz,created_at timestamptz NOT NULL)");
+    await pg().query("CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC)");
+    await pg().query("CREATE INDEX IF NOT EXISTS user_notifications_unread_idx ON user_notifications(user_id,read_at) WHERE read_at IS NULL");
+  } else {
+    state.sqlite.exec("CREATE TABLE IF NOT EXISTS user_notifications (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,href TEXT,read_at INTEGER,created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC); CREATE INDEX IF NOT EXISTS user_notifications_unread_idx ON user_notifications(user_id,read_at);");
+  }
+}
+async function createUserNotification(userId: string, input: { kind: string; title: string; message: string; href?: string | null }) {
+  await ensureNotificationsSchema();
+  const now = new Date();
+  if (isPg()) {
+    await pg().query("INSERT INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)", [randomUUID(),userId,input.kind,input.title,input.message,input.href ?? null,now]);
+  } else {
+    state.sqlite.prepare("INSERT INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)").run(randomUUID(),userId,input.kind,input.title,input.message,input.href ?? null,now.getTime());
+  }
+}
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
 // Equalize password-hash work for unknown accounts to reduce login enumeration timing.
@@ -216,7 +235,9 @@ auth.post("/register", async (c) => {
       }
       throw error;
     }
-    const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
+    await createUserNotification(id, { kind: "welcome", title: "Bienvenido a AXYRON ATOMIC", message: "Tu espacio privado está listo. Completa la verificación de correo para proteger tu cuenta.", href: "/app/account" });
+    await createUserNotification(id, { kind: "welcome", title: "Bienvenido a AXYRON ATOMIC", message: "Tu espacio privado está listo. Completa la verificación de correo para proteger tu cuenta.", href: "/app/account" });
+  const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
     return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
   }
   if (state.db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()) return c.json({ ok: false, error: "email_exists", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
@@ -482,6 +503,41 @@ auth.get("/me", requireAuth, async (c) => {
 });
 
 
+auth.get("/notifications", requireAuth, async (c) => {
+  await ensureNotificationsSchema();
+  const user = c.get("user") as any;
+  if (isPg()) {
+    const result = await pg().query("SELECT id,kind,title,message,href,read_at,created_at FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50", [user.id]);
+    const unread = await pg().query("SELECT COUNT(*)::int AS count FROM user_notifications WHERE user_id=$1 AND read_at IS NULL", [user.id]);
+    return c.json({ ok: true, notifications: result.rows, unreadCount: unread.rows[0]?.count ?? 0 });
+  }
+  const rows = state.sqlite.prepare("SELECT id,kind,title,message,href,read_at AS readAt,created_at AS createdAt FROM user_notifications WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 50").all(user.id);
+  const unread = state.sqlite.prepare("SELECT COUNT(*) AS count FROM user_notifications WHERE user_id=? AND read_at IS NULL").get(user.id) as any;
+  return c.json({ ok: true, notifications: rows, unreadCount: Number(unread?.count ?? 0) });
+});
+
+auth.post("/notifications/:id/read", requireAuth, async (c) => {
+  await ensureNotificationsSchema();
+  const user = c.get("user") as any;
+  const now = new Date();
+  if (isPg()) {
+    const result = await pg().query("UPDATE user_notifications SET read_at=COALESCE(read_at,$1) WHERE id=$2 AND user_id=$3 RETURNING id", [now,c.req.param("id"),user.id]);
+    if (!result.rowCount) return c.json({ ok: false, error: "notification_not_found" }, 404);
+  } else {
+    const result = state.sqlite.prepare("UPDATE user_notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?").run(now.getTime(),c.req.param("id"),user.id);
+    if (Number(result.changes ?? 0) !== 1) return c.json({ ok: false, error: "notification_not_found" }, 404);
+  }
+  return c.json({ ok: true });
+});
+
+auth.post("/notifications/read-all", requireAuth, async (c) => {
+  await ensureNotificationsSchema();
+  const user = c.get("user") as any;
+  const now = new Date();
+  if (isPg()) await pg().query("UPDATE user_notifications SET read_at=$1 WHERE user_id=$2 AND read_at IS NULL", [now,user.id]);
+  else state.sqlite.prepare("UPDATE user_notifications SET read_at=? WHERE user_id=? AND read_at IS NULL").run(now.getTime(),user.id);
+  return c.json({ ok: true });
+});
 auth.get("/activity", requireAuth, async (c) => {
   const user = c.get("user") as any;
   if (isPg()) {
@@ -524,6 +580,7 @@ auth.patch("/profile", requireAuth, async (c) => {
       `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.profile_updated','user',$2,$3::jsonb,$4)`,
       [randomUUID(), user.id, JSON.stringify({ fields: ["displayName"] }), now],
     );
+    await createUserNotification(user.id, { kind: "account", title: "Perfil actualizado", message: "Los cambios de tu nombre visible se guardaron correctamente.", href: "/app/account" });
     return c.json({ ok: true, user: result.rows[0] });
   }
   state.db.update(users).set({ displayName: parsed.data.displayName, updatedAt: now }).where(eq(users.id, user.id)).run();
@@ -531,5 +588,6 @@ auth.patch("/profile", requireAuth, async (c) => {
     id: randomUUID(), actorUserId: user.id, action: "user.profile_updated", targetType: "user",
     targetId: user.id, metaJson: JSON.stringify({ fields: ["displayName"] }), createdAt: now,
   }).run();
+  await createUserNotification(user.id, { kind: "account", title: "Perfil actualizado", message: "Los cambios de tu nombre visible se guardaron correctamente.", href: "/app/account" });
   return c.json({ ok: true, user: { id: user.id, email: user.email, displayName: parsed.data.displayName } });
 });
