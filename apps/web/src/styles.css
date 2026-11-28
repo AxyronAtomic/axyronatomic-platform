@@ -3889,3 +3889,28 @@ button:disabled,.button[aria-disabled="true"] {
   .home-redesign .redesign-footer{align-items:flex-start}
   .home-redesign .footer-links{width:100%;order:4;flex-wrap:wrap;gap:14px}
 }
+
+
+/* AXYRON ATOMIC — infrastructure ecosystem section */
+.home-redesign .infrastructure-section{position:relative;width:min(1320px,calc(100% - 14vw));margin:0 auto;padding:148px 0 132px}
+.home-redesign .infrastructure-section:before{content:"";position:absolute;z-index:0;top:8%;right:-12vw;width:38vw;height:38vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,rgba(51,151,232,.10),rgba(112,79,224,.045) 42%,transparent 70%);pointer-events:none}
+.home-redesign .infrastructure-heading{position:relative;z-index:1;display:grid;grid-template-columns:1fr .65fr;gap:8vw;align-items:end;margin-bottom:58px}
+.home-redesign .infrastructure-heading h2{margin:18px 0 0;font-size:clamp(3.5rem,6.6vw,7rem);line-height:.87;letter-spacing:-.085em;font-weight:650}
+.home-redesign .infrastructure-heading h2 span{color:transparent;background:linear-gradient(100deg,#b8eaff,#61c9f2 48%,#a18aff);-webkit-background-clip:text;background-clip:text}
+.home-redesign .infrastructure-heading>div .eyebrow{margin:0;color:#8cecff;font:600 .6rem var(--mono);letter-spacing:.17em}
+.home-redesign .infrastructure-heading>p{max-width:510px;margin:0 0 5px;color:#929fb0;font-size:.88rem;line-height:1.9}
+.home-redesign .infrastructure-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.home-redesign .infrastructure-card{position:relative;isolation:isolate;min-height:270px;overflow:hidden;padding:27px 28px 25px;border:1px solid rgba(162,199,230,.13);background:linear-gradient(145deg,rgba(17,27,42,.88),rgba(7,11,19,.96) 72%);box-shadow:inset 0 1px rgba(255,255,255,.035);transition:transform .3s ease,border-color .3s ease,background .3s ease}
+.home-redesign .infrastructure-card:after{content:"";position:absolute;z-index:-1;width:210px;height:210px;right:-105px;bottom:-135px;border-radius:50%;border:1px solid rgba(102,207,245,.18);box-shadow:0 0 0 22px rgba(102,207,245,.025),0 0 0 48px rgba(102,207,245,.018);transition:transform .4s ease,border-color .3s ease}
+.home-redesign .infrastructure-card:hover{transform:translateY(-5px);border-color:rgba(112,218,255,.42);background:linear-gradient(145deg,rgba(19,42,61,.95),rgba(7,12,22,.98) 72%)}
+.home-redesign .infrastructure-card:hover:after{transform:scale(1.12);border-color:rgba(112,218,255,.34)}
+.home-redesign .infrastructure-card-featured{border-color:rgba(112,218,255,.3);background:radial-gradient(ellipse at 90% 5%,rgba(48,156,219,.17),transparent 52%),linear-gradient(145deg,#102338,#080d16 75%)}
+.home-redesign .infrastructure-index{display:block;color:#7c91a8;font:600 .57rem var(--mono);letter-spacing:.14em}
+.home-redesign .infrastructure-icon{display:grid;place-items:center;width:48px;height:48px;margin:28px 0 22px;border:1px solid rgba(116,218,255,.28);border-radius:13px;background:linear-gradient(145deg,rgba(76,184,232,.15),rgba(91,80,176,.08));color:#a4edff;font-size:1.45rem;box-shadow:0 0 32px rgba(54,160,215,.08)}
+.home-redesign .infrastructure-card h3{margin:0 0 10px;color:#eef5fb;font-size:1.28rem;letter-spacing:-.035em}
+.home-redesign .infrastructure-card p{max-width:340px;margin:0;color:#8b9aad;font-size:.78rem;line-height:1.8}
+.home-redesign .infrastructure-tag{display:inline-block;margin-top:20px;padding:6px 8px;border:1px solid rgba(151,183,212,.13);color:#71879d;font:600 .5rem var(--mono);letter-spacing:.13em}
+.home-redesign .infrastructure-footnote{display:flex;justify-content:space-between;gap:20px;margin-top:22px;padding-top:17px;border-top:1px solid rgba(162,199,230,.12);color:#60748a;font:600 .52rem var(--mono);letter-spacing:.13em}
+@media(max-width:900px){.home-redesign .infrastructure-section{width:calc(100% - 64px);padding:110px 0}.home-redesign .infrastructure-heading{grid-template-columns:1fr;gap:25px}.home-redesign .infrastructure-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.home-redesign .infrastructure-section{width:calc(100% - 32px);padding:88px 0}.home-redesign .infrastructure-heading{margin-bottom:36px}.home-redesign .infrastructure-heading h2{font-size:clamp(3rem,16vw,5.2rem)}.home-redesign .infrastructure-grid{grid-template-columns:1fr;gap:10px}.home-redesign .infrastructure-card{min-height:235px;padding:24px}.home-redesign .infrastructure-icon{margin:23px 0 18px}.home-redesign .infrastructure-footnote{flex-direction:column;gap:9px;font-size:.48rem}}
+@media(prefers-reduced-motion:reduce){.home-redesign .infrastructure-card,.home-redesign .infrastructure-card:after{transition:none}.home-redesign .infrastructure-card:hover{transform:none}}
