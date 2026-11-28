@@ -3,6 +3,16 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import "./Pricing.css";
 
+function formatUsd(cents: unknown): string {
+  const value = Number(cents);
+  if (!Number.isSafeInteger(value) || value < 0) return "Precio no disponible";
+  return new Intl.NumberFormat("es-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value / 100);
+}
+
+function planInterval(interval: unknown): "month" | "year" {
+  return String(interval || "month").toLowerCase() === "year" ? "year" : "month";
+}
+
 export function Pricing() {
   const [plans, setPlans] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
@@ -37,7 +47,7 @@ export function Pricing() {
       <header className="pricing-hero">
         <span className="eyebrow">AXYRON ATOMIC / PLANES</span>
         <h1 id="pricing-title">Potencia bajo demanda.</h1>
-        <p>Consulta los planes disponibles para utilizar las capacidades de AXYRON ATOMIC. Los precios y créditos se muestran únicamente cuando un plan está publicado y activo.</p>
+        <p>Consulta los planes disponibles para utilizar las capacidades de AXYRON ATOMIC. Los precios y condiciones se muestran únicamente cuando un plan está publicado y activo.</p>
       </header>
 
       {loading && (
@@ -80,9 +90,18 @@ export function Pricing() {
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
-                {((p.priceCents ?? p.price_cents) / 100).toFixed(2)} <small>{p.currency}/{String(p.interval || "month").toLowerCase() === "year" ? "año" : "mes"}</small>
+                {formatUsd(p.priceCents ?? p.price_cents)} <small>{p.currency}/{planInterval(p.interval) === "year" ? "año" : "mes"}</small>
               </div>
-              <p className="pricing-credits">{p.includedCredits ?? p.included_credits} créditos incluidos</p>
+              {planInterval(p.interval) === "year" && (
+                <p className="pricing-credits">
+                  Facturación anual por adelantado · equivalente a {formatUsd(Math.round(Number(p.priceCents ?? p.price_cents) / 12))}/mes
+                </p>
+              )}
+              <p className="pricing-credits">
+                {Number(p.includedCredits ?? p.included_credits ?? 0) > 0
+                  ? `${Number(p.includedCredits ?? p.included_credits).toLocaleString("es-US")} créditos incluidos`
+                  : "Sin créditos incluidos"}
+              </p>
               <Link className="pricing-cta" to="/billing">Elegir plan →</Link>
             </article>
           ))}
