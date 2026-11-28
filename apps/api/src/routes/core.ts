@@ -5,6 +5,7 @@ import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { readJsonBodySafe } from "../lib/safe-json.ts";
+import { hashToken, makeToken } from "../lib/auth.ts";
 
 export const core = new Hono<Authed>();
 core.use("*", requireAuth);
