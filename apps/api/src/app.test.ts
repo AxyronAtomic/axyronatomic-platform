@@ -580,6 +580,34 @@ test("verified subscription invoice activates once and renewal advances one peri
 });
 
 
+test("QvaPay settlement rejects pending annual subscription invoices with upfront credits", async () => {
+  const u = await regLogin("annual-webhook-guard");
+  const planId = randomUUID();
+  state.db.insert(plans).values({
+    id: planId, name: "Annual plan", priceCents: 19000, currency: "USD",
+    interval: "year", includedCredits: 500, active: true, createdAt: new Date(),
+  }).run();
+  const invoiceId = randomUUID();
+  const providerId = "annual-tx-" + randomUUID();
+  state.db.insert(invoices).values({
+    id: invoiceId, userId: u.userId, kind: "subscription", amountCents: 19000, currency: "USD",
+    status: "pending", provider: "qvapay", providerInvoiceId: providerId, idempotencyKey: "annual:" + invoiceId,
+    metaJson: JSON.stringify({ planId, credits: 500, periodDays: 365, subscriptionAction: "new" }), createdAt: new Date(),
+  }).run();
+  const raw = JSON.stringify({ transaction_uuid: providerId, remote_id: invoiceId, status: "paid", amount: 190 });
+  const signature = "sha256=" + createHmac("sha256", "test-webhook-secret").update(raw).digest("hex");
+  const response = await app.request("/api/webhooks/qvapay", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-qvapay-signature": signature, "x-qvapay-timestamp": String(Math.floor(Date.now() / 1000)) },
+    body: raw,
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "annual_credit_allocation_not_implemented");
+  assert.equal(state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get()?.status, "pending");
+  assert.equal(state.db.select().from(subscriptions).where(eq(subscriptions.userId, u.userId)).all().length, 0);
+  assert.equal(getBalance(state.db, u.userId), 0);
+});
+
 test("subscription checkout and renewal intents are idempotent before payment", async () => {
   const u = await regLogin("subintent");
   const planId = randomUUID();
