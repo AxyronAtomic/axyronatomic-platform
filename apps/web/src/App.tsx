@@ -321,7 +321,7 @@ export function App() {
                 <NavLink to="/" end>Inicio</NavLink>
                 <a href="/#capacidades">Planes</a>
                 <NavLink to="/pricing">Precios</NavLink>
-                <a href="/docs">Documentación</a>
+                <a href="/#flujo">Cómo funciona</a>
                 <a href="/#preguntas">Soporte</a>
               </div>
               <div className="public-nav-actions">
