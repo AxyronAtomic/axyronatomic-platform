@@ -87,7 +87,7 @@ At the 2026-11-28 production check, `/api/system/live` returned HTTP 200 and `/a
 
 ## Billing and annual-plan safety gates
 
-The current subscription invoice path grants `included_credits` when a subscription payment is settled. Confirm the intended semantics before setting annual plan credits: if the value is granted once at annual purchase, it must represent the entire annual allowance, not a monthly allowance. Prefer monthly credit grants across an annual subscription term, with idempotent period keys, expiry/rollover policy, and cancellation/refund handling, before selling annual plans with recurring monthly allowances.
+The current subscription invoice path grants `included_credits` when a subscription payment is settled. A fail-closed API guard now rejects creation of annual subscription invoices/intents when `included_credits > 0` (`annual_credit_allocation_not_implemented`); annual plans with zero included credits remain allowed. This prevents a future admin credit value from being accidentally granted as a full-year lump sum. Monthly grant scheduling is still not implemented. Confirm the intended semantics before setting annual plan credits: if the value is granted once at annual purchase, it must represent the entire annual allowance, not a monthly allowance. Prefer monthly credit grants across an annual subscription term, with idempotent period keys, expiry/rollover policy, and cancellation/refund handling, before selling annual plans with recurring monthly allowances.
 
 Trust Wallet payments are customer-initiated transfers, not automatic recurring debits. Do not describe them as automatic renewal. QvaPay recurring collection must also not be advertised until an actual recurring mandate/charge integration is verified.
 
