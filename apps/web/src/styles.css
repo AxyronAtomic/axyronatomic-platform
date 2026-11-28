@@ -1194,3 +1194,13 @@ button:disabled,.button[aria-disabled="true"] {
   .credit-actions { display:grid; grid-template-columns:1fr; gap:9px; }
   .credit-actions a { justify-content:space-between; }
 }
+
+
+/* Billing safety and loading feedback */
+.billing-load-warning { display:flex; justify-content:space-between; align-items:center; gap:18px; margin-top:26px; padding:15px 18px; border:1px solid rgba(238,181,111,.22); border-radius:6px; background:rgba(238,181,111,.045); color:#c6ad8d; font-size:.68rem; line-height:1.65; }
+.billing-load-warning button { flex:0 0 auto; border:1px solid rgba(238,181,111,.28); border-radius:4px; padding:9px 12px; color:#f0c99d; background:rgba(238,181,111,.06); cursor:pointer; font-size:.64rem; }
+.billing-hint { margin:9px 0 0; color:#70839a; font-size:.62rem; line-height:1.6; }
+.billing-field input { width:100%; min-height:48px; padding:12px 14px; border:1px solid rgba(163,190,222,.2); border-radius:5px; color:var(--text); background:rgba(4,9,16,.72); outline:none; transition:border-color .2s ease,box-shadow .2s ease; }
+.billing-field input:focus { border-color:rgba(140,232,255,.6); box-shadow:0 0 0 3px rgba(140,232,255,.08); }
+.billing-message { line-height:1.7; }
+@media(max-width:640px) { .billing-load-warning { align-items:flex-start; flex-direction:column; } .billing-load-warning button { width:100%; } }
