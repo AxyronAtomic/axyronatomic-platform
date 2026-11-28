@@ -57,7 +57,7 @@ export async function sendNotificationEmail(input: NotificationEmailInput): Prom
   if ((env.EMAIL_PROVIDER || "").toLowerCase() !== "resend" || !env.EMAIL_API_KEY || !env.EMAIL_FROM || !env.APP_BASE_URL) {
     return "not_configured";
   }
-  const base = env.APP_BASE_URL.replace(/\\/+$/, "");
+  const base = env.APP_BASE_URL.replace(/\/+$/, "");
   const safeHref = input.href && input.href.startsWith("/") && !input.href.startsWith("//")
     ? base + input.href
     : base + "/app/account";
