@@ -127,6 +127,7 @@ test("verifies TRON TRC20 contract, recipient, exact amount and receipt result",
     data: "000000000000000000000000000000000000000000000000000000000121eac0",
   }] };
   assert.equal(parseTronStablecoinTransfer(info, token, "19.00").ok, true);
+  assert.equal(parseTronStablecoinTransfer({ ...info, log: [{ ...info.log[0], address: "41" + info.log[0].address }] }, token, "19.00").ok, true);
   assert.equal(parseTronStablecoinTransfer(info, token, "20.00").ok, false);
   assert.equal(parseTronStablecoinTransfer({ ...info, receipt: { result: "FAILED" } }, token, "19.00").ok, false);
 });
