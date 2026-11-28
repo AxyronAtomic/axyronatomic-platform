@@ -2,11 +2,11 @@ import { APP_NAME } from "@axyron/shared";
 import { Link } from "react-router-dom";
 
 const features = [
-  { icon: "▦", title: "IA Avanzada", text: "Herramientas de IA para llevar tus proyectos más lejos." },
-  { icon: "ϟ", title: "Alto Rendimiento", text: "Una experiencia pensada para trabajar con agilidad." },
-  { icon: "▥", title: "Escalable", text: "Empieza con lo que necesitas y crece a tu ritmo." },
-  { icon: "♙", title: "Seguro", text: "Tu cuenta y tu información, protegidas." },
-  { icon: "⬡", title: "Flexible", text: "Opciones claras según tus necesidades." },
+  { icon: "▦", title: "IA Avanzada", text: "Modelos y herramientas de IA para tus proyectos." },
+  { icon: "ϟ", title: "Alto Rendimiento", text: "Una experiencia fluida para trabajar con tus proyectos." },
+  { icon: "▥", title: "Escalable", text: "Adapta tu espacio a medida que evolucionan tus necesidades." },
+  { icon: "♙", title: "Seguro", text: "Tu información y tu cuenta, protegidas." },
+  { icon: "⬡", title: "Flexible", text: "Una experiencia flexible para diferentes proyectos." },
 ];
 
 const steps = [
@@ -53,13 +53,13 @@ export function Home() {
         </div>
       </section>
 
-      <section className="ref-features" aria-label="Ventajas de la plataforma">
+      <section id="capacidades" className="ref-features" aria-label="Ventajas de la plataforma">
         {features.map((item) => <article className="ref-feature" key={item.title}>
           <span className="ref-feature-icon">{item.icon}</span><h2>{item.title}</h2><p>{item.text}</p>
         </article>)}
       </section>
 
-      <section className="ref-workflow">
+      <section id="flujo" className="ref-workflow">
         <div className="ref-workflow-intro"><p className="ref-kicker">TU FLUJO DE TRABAJO</p><h2>En solo 3 pasos<br />empieza a crear</h2><p>Desde el registro hasta tus proyectos, sin complicaciones.</p><Link className="ref-outline-link" to="/auth/register">Ver cómo funciona →</Link></div>
         <div className="ref-steps">{steps.map((step, i) => <article className="ref-step" key={step.n}>
           <span className="ref-step-number">{step.n}</span><span className="ref-step-icon">{step.icon}</span><h3>{step.title}</h3><p>{step.text}</p>{i < 2 && <span className="ref-step-arrow">→</span>}
@@ -67,7 +67,7 @@ export function Home() {
       </section>
 
       <section className="ref-infrastructure">
-        <div className="ref-infra-copy"><p className="ref-kicker">POTENCIA PARA TUS PROYECTOS</p><h2>Potencia<br />sin límites</h2><p>Una experiencia preparada para acompañar tus proyectos de IA, desde la exploración hasta el crecimiento.</p>
+        <div className="ref-infra-copy"><p className="ref-kicker">INFRAESTRUCTURA PARA IA</p><h2>Potencia<br />sin límites</h2><p>Una base tecnológica diseñada para acompañar tus proyectos de IA y crecer con tus necesidades.</p>
           <ul><li>Experiencia unificada</li><li>Herramientas en evolución</li><li>Diseño adaptable</li><li>Información transparente</li></ul>
           <Link className="ref-outline-link" to="/pricing">Conocer más →</Link>
         </div>
@@ -75,7 +75,7 @@ export function Home() {
         <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
       </section>
 
-      <section className="ref-faq">
+      <section id="preguntas" className="ref-faq">
         <div className="ref-faq-heading"><p className="ref-kicker">PREGUNTAS FRECUENTES</p><h2>Resuelve tus dudas</h2><p>Encuentra respuestas sobre AXYRON ATOMIC.</p></div>
         <div className="ref-faq-list">{faqs.map(([q,a]) => <details key={q}><summary>{q}<b>＋</b></summary><p>{a}</p></details>)}</div>
       </section>
