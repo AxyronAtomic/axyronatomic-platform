@@ -859,3 +859,67 @@ body {
   .environment-section .capability-grid { grid-template-columns:1fr; }
   .environment-card { min-height:220px; }
 }
+
+
+/* Final interaction, accessibility and mobile-navigation pass */
+:where(a,button,input,select,textarea,summary,[tabindex]):focus-visible {
+  outline:2px solid #8fe7fa;
+  outline-offset:3px;
+}
+button:disabled,.button[aria-disabled="true"] {
+  opacity:.48;
+  cursor:not-allowed;
+  transform:none;
+  box-shadow:none;
+}
+.core-logo { width:64px;height:64px;object-fit:contain;border-radius:12px; }
+.client-menu-backdrop {
+  display:none;
+}
+.client-menu-toggle {
+  border:1px solid rgba(163,190,222,.2);
+  border-radius:6px;
+  color:#d9e9f5;
+  background:rgba(255,255,255,.035);
+  cursor:pointer;
+  font-size:1.1rem;
+}
+.client-menu-toggle:hover { border-color:rgba(131,227,250,.42); color:#8fe7fa; }
+.client-sidebar a:focus-visible,.admin-nav a:focus-visible,.public-nav a:focus-visible {
+  outline-offset:2px;
+}
+.admin-nav { display:flex; flex-wrap:wrap; gap:6px; }
+.admin-nav a { white-space:nowrap; }
+@media(max-width:850px) {
+  .client-menu-backdrop {
+    display:block;
+    position:fixed;
+    z-index:49;
+    inset:0;
+    width:100%;
+    height:100%;
+    border:0;
+    border-radius:0;
+    background:rgba(2,6,12,.68);
+    backdrop-filter:blur(3px);
+  }
+  .client-sidebar { z-index:50; }
+  .client-menu-toggle { position:relative; z-index:51; }
+}
+@media(max-width:640px) {
+  .intro-strip { flex-wrap:wrap; justify-content:flex-start; gap:10px 22px; }
+  .intro-strip p { font-size:.52rem; }
+  .section-heading { align-items:flex-start; flex-direction:column; }
+  .admin-nav { overflow-x:auto; flex-wrap:nowrap; padding-bottom:7px; }
+  .admin-nav a { flex:0 0 auto; }
+  .admin-live { align-self:flex-start; }
+  .client-top-link { max-width:110px; text-align:right; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
