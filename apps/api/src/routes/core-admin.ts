@@ -41,9 +41,9 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
       [planId,parsed.data.enabled,parsed.data.maxDevices,parsed.data.offlineGraceHours,now],
     );
     await pg().query(
-      `INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at)
-       VALUES($1,'core.entitlement.updated','plan',$2,$3::jsonb,$4)`,
-      [randomUUID(),planId,JSON.stringify(parsed.data),now],
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES($1,$2,'core.entitlement.updated','plan',$3,$4::jsonb,$5)`,
+      [randomUUID(),c.get("user").id,planId,JSON.stringify(parsed.data),now],
     );
     return c.json({ ok: true, entitlement: result.rows[0] });
   }
@@ -57,8 +57,8 @@ coreAdmin.put("/plan-entitlements/:planId", async (c) => {
          offline_grace_hours=excluded.offline_grace_hours,updated_at=excluded.updated_at`,
     ).run(planId,parsed.data.enabled ? 1 : 0,parsed.data.maxDevices,parsed.data.offlineGraceHours,Date.now());
     state.sqlite.prepare(
-      "INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?)",
-    ).run(randomUUID(),"core.entitlement.updated","plan",planId,JSON.stringify(parsed.data),Date.now());
+      "INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(randomUUID(),c.get("user").id,"core.entitlement.updated","plan",planId,JSON.stringify(parsed.data),Date.now());
     return state.sqlite.prepare("SELECT plan_id,enabled,max_devices,offline_grace_hours,updated_at FROM core_plan_entitlements WHERE plan_id=?").get(planId);
   }).immediate();
   return c.json({ ok: true, entitlement: result });
