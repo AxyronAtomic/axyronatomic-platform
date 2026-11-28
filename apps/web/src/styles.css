@@ -1132,3 +1132,35 @@ button:disabled,.button[aria-disabled="true"] {
   }
   .home-page *, .home-page *::before,.home-page *::after { scroll-behavior:auto!important; }
 }
+
+
+/* Live service health controls in the admin header */
+.admin-hero-tools {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  gap:9px;
+  min-width:220px;
+}
+.admin-live-warn {
+  border-color:rgba(239,174,105,.28)!important;
+  background:rgba(239,174,105,.055)!important;
+  color:#f0c28f!important;
+}
+.admin-live-warn .admin-live-dot {
+  background:#e9ae68;
+  box-shadow:0 0 12px rgba(233,174,104,.6);
+}
+.admin-updated {
+  color:#74879c;
+  font:500 .55rem var(--mono);
+  letter-spacing:.04em;
+}
+.admin-refresh { min-width:174px; }
+@media(max-width:900px) {
+  .admin-hero-tools { align-items:flex-start; min-width:0; }
+}
+@media(max-width:640px) {
+  .admin-hero-tools { width:100%; }
+  .admin-live { max-width:100%; white-space:normal; line-height:1.5; }
+}
