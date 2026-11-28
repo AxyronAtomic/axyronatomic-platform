@@ -507,7 +507,28 @@ auth.get("/sessions", requireAuth, async (c) => {
     expiresAt: sessions.expiresAt,
     revokedAt: sessions.revokedAt,
   }).from(sessions).where(eq(sessions.userId, user.id)).orderBy(desc(sessions.createdAt), desc(sessions.id)).limit(100).all();
-  return c.json({ ok: true, sessions: rows });
+  return c.json({ ok: true, sessions: rows.map((row) => ({ ...row, current: row.id === c.get("sessionId") })) });
+});
+
+auth.delete("/sessions/:id", requireAuth, async (c) => {
+  const user = c.get("user") as any;
+  const sessionId = c.req.param("id");
+  const currentSessionId = c.get("sessionId");
+  if (!sessionId || sessionId.length > 128) return c.json({ ok: false, error: "invalid_session" }, 400);
+  let revoked = false;
+  if (isPg()) {
+    const result = await pg().query(
+      "UPDATE sessions SET revoked_at=$1 WHERE id=$2 AND user_id=$3 AND revoked_at IS NULL RETURNING id",
+      [new Date(), sessionId, user.id],
+    );
+    revoked = result.rowCount === 1;
+  } else {
+    const result = state.db.update(sessions).set({ revokedAt: new Date() })
+      .where(and(eq(sessions.id, sessionId), eq(sessions.userId, user.id), isNull(sessions.revokedAt))).run();
+    revoked = Number((result as any)?.changes ?? 0) === 1;
+  }
+  if (!revoked) return c.json({ ok: false, error: "session_not_found_or_revoked" }, 404);
+  return c.json({ ok: true, current: sessionId === currentSessionId });
 });
 
 auth.post("/logout-all", requireAuth, async (c) => {
