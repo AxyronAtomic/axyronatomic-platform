@@ -14,8 +14,8 @@ type NotificationInput = {
 };
 
 /**
- * Persist a notification once per stable event ID. Callers may safely retry
- * after polling or recovery without generating duplicate user-visible items.
+ * Persist once, then send one idempotent transactional email to the verified
+ * account address. Email failures never block the business operation.
  */
 export async function createNotificationOnce(input: NotificationInput): Promise<void> {
   let inserted = false;
@@ -31,14 +31,37 @@ export async function createNotificationOnce(input: NotificationInput): Promise<
       [input.id, input.userId, input.kind, input.title, input.message, input.href ?? null, new Date()],
     );
     inserted = result.rowCount === 1;
+  } else {
+    state.sqlite.exec(
+      "CREATE TABLE IF NOT EXISTS user_notifications (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,href TEXT,read_at INTEGER,created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC);",
+    );
+    const result = state.sqlite.prepare(
+      "INSERT OR IGNORE INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)",
+    ).run(input.id, input.userId, input.kind, input.title, input.message, input.href ?? null, Date.now());
+    inserted = Number(result.changes) === 1;
   }
 
-  state.sqlite.exec(
-    "CREATE TABLE IF NOT EXISTS user_notifications (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,href TEXT,read_at INTEGER,created_at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS user_notifications_user_created_idx ON user_notifications(user_id,created_at DESC);",
-  );
-  const result = state.sqlite.prepare(
-    "INSERT OR IGNORE INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)",
-  ).run(input.id, input.userId, input.kind, input.title, input.message, input.href ?? null, Date.now());
-  inserted = Number(result.changes) === 1;
+  if (!inserted) return;
+  try {
+    const account = isPg()
+      ? (await pg().query("SELECT email, email_verified_at FROM users WHERE id=$1 LIMIT 1", [input.userId])).rows[0]
+      : state.db.select({ email: users.email, emailVerifiedAt: users.emailVerifiedAt }).from(users).where(eq(users.id, input.userId)).get();
+    const verifiedAt = account?.email_verified_at ?? account?.emailVerifiedAt;
+    if (!account?.email || !verifiedAt) return;
+    const delivery = await sendNotificationEmail({
+      id: input.id,
+      to: account.email,
+      title: input.title,
+      message: input.message,
+      href: input.href,
+    });
+    if (delivery !== "sent") {
+      console.warn("[notifications] email delivery not completed", { kind: input.kind, delivery });
+    }
+  } catch (error) {
+    console.error("[notifications] unable to send email notification", {
+      kind: input.kind,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
-
