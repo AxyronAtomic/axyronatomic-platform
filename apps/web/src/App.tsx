@@ -141,6 +141,14 @@ function ClientRoute() {
 
 function ClientShell() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [menuOpen]);
   return (
     <div className="client-platform">
       {menuOpen && <button className="client-menu-backdrop" type="button" aria-label="Cerrar navegación" onClick={() => setMenuOpen(false)} />}
@@ -155,6 +163,7 @@ function ClientShell() {
         <div className="client-nav-label client-account-label">ACCOUNT</div>
         <nav className="client-nav">
           <NavLink to="/app/account" onClick={() => setMenuOpen(false)}><span>◎</span> Mi cuenta</NavLink>
+          <NavLink to="/app/account#activity" onClick={() => setMenuOpen(false)}><span>◷</span> Actividad</NavLink>
         </nav>
         <div className="client-sidebar-foot"><span className="client-online-dot" /> SESIÓN PROTEGIDA <small>AXYRON IDENTITY</small></div>
       </aside>
