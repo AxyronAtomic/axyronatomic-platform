@@ -8,7 +8,7 @@ export interface TrustWalletToken {
   asset: CryptoAsset;
   standard: "TRC20" | "ERC20" | "BEP20";
   contract: string;
-  decimals: 6;
+  decimals: 6 | 18;
   walletAddress: string;
   rpcUrl: string;
   confirmations: number;
@@ -85,7 +85,7 @@ export function parseEvmStablecoinTransfer(
   if (token.network === "tron") return { ok: false, reason: "wrong_network_verifier" };
   if (!receipt || String(receipt.status).toLowerCase() !== "0x1") return { ok: false, reason: "transaction_failed_or_missing" };
   const expectedRecipient = normalizeHexAddress(token.walletAddress);
-  const expectedRaw = parseStablecoinAmount(expectedAmount).toString();
+  const expectedRaw = parseStablecoinAmount(expectedAmount, token.decimals).toString();
   const matching = (Array.isArray(receipt.logs) ? receipt.logs : []).find((log: any) => {
     const topics = Array.isArray(log.topics) ? log.topics : [];
     if (normalizeHexAddress(String(log.address ?? "")) !== normalizeHexAddress(token.contract)) return false;
