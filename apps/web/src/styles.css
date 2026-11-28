@@ -3349,3 +3349,107 @@ button:disabled,.button[aria-disabled="true"] {
   .ring-a,.ring-b{animation:none;}
   .signal-card,.architecture-row{transition:none;}
 }
+
+
+/* AXYRON ATOMIC — pricing visual refinement */
+.pricing-screen{
+  position:relative;
+  width:min(1240px,calc(100% - 48px));
+  padding:88px 0 72px;
+}
+.pricing-screen::after{
+  content:"";
+  position:absolute;
+  width:620px;height:420px;
+  right:-180px;top:20px;
+  background:radial-gradient(circle,rgba(58,176,255,.12),transparent 68%);
+  pointer-events:none;
+  z-index:-1;
+}
+.pricing-hero{
+  max-width:900px;
+  margin-bottom:54px;
+}
+.pricing-hero .eyebrow{
+  display:inline-flex;
+  padding:8px 11px;
+  border:1px solid rgba(112,205,255,.18);
+  background:rgba(7,15,27,.55);
+  color:#72ddff;
+  letter-spacing:.16em;
+}
+.pricing-hero h1{
+  max-width:820px;
+  font-size:clamp(3.8rem,8vw,8rem);
+  line-height:.86;
+  letter-spacing:-.09em;
+  margin:20px 0 24px;
+}
+.pricing-hero p{
+  max-width:680px;
+  font-size:.92rem;
+  line-height:1.9;
+}
+.pricing-grid{
+  position:relative;
+  z-index:1;
+  grid-template-columns:repeat(auto-fit,minmax(270px,1fr));
+  gap:16px;
+  margin-top:0;
+}
+.pricing-card{
+  min-height:360px;
+  display:flex;
+  flex-direction:column;
+  padding:30px;
+  border:1px solid rgba(148,191,255,.14);
+  background:
+    radial-gradient(500px 220px at 10% 0%,rgba(58,176,255,.07),transparent 65%),
+    linear-gradient(150deg,rgba(14,25,42,.92),rgba(5,9,17,.98));
+  box-shadow:0 24px 80px rgba(0,0,0,.16);
+  overflow:hidden;
+}
+.pricing-card::after{
+  background:linear-gradient(90deg,transparent,rgba(98,221,255,.7),transparent);
+}
+.pricing-card:hover{
+  transform:translateY(-6px);
+  border-color:rgba(98,221,255,.34);
+  box-shadow:0 32px 90px rgba(0,0,0,.28);
+}
+.pricing-index{
+  color:#62ddff;
+  font-size:.55rem;
+}
+.pricing-card h2{
+  margin:58px 0 20px;
+  font-size:1.35rem;
+}
+.pricing-price{
+  font-size:clamp(2.5rem,5vw,4.2rem);
+  line-height:.9;
+}
+.pricing-credits{
+  margin-top:16px;
+  color:#91a7c0;
+}
+.pricing-cta{
+  margin-top:auto;
+  padding-top:34px;
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  color:#72ddff;
+  letter-spacing:.08em;
+}
+.pricing-footer{
+  margin-top:34px;
+  padding-top:24px;
+  border-top:1px solid rgba(148,191,255,.1);
+}
+@media(max-width:640px){
+  .pricing-screen{width:calc(100% - 32px);padding:58px 0 48px;}
+  .pricing-hero h1{font-size:clamp(3.3rem,17vw,5rem);}
+  .pricing-card{min-height:320px;padding:24px;}
+  .pricing-card h2{margin-top:44px;}
+}
