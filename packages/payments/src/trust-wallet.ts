@@ -166,3 +166,119 @@ export async function verifyEvmStablecoinPayment(input: {
   }
 }
 
+export interface TronVerificationResult {
+  ok: boolean;
+  reason?: string;
+  transactionHash: string;
+  confirmations?: number;
+  blockNumber?: number;
+  amountRaw?: string;
+}
+
+const TRON_BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function tronBase58CheckToHex(address: string): string {
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) throw new Error("invalid_tron_address");
+  let value = 0n;
+  for (const char of address) {
+    const digit = TRON_BASE58.indexOf(char);
+    if (digit < 0) throw new Error("invalid_tron_address");
+    value = value * 58n + BigInt(digit);
+  }
+  let hex = value.toString(16).padStart(50, "0");
+  let bytes = Buffer.from(hex, "hex");
+  let leadingZeroes = 0;
+  while (leadingZeroes < address.length && address[leadingZeroes] === "1") leadingZeroes++;
+  if (leadingZeroes) bytes = Buffer.concat([Buffer.alloc(leadingZeroes), bytes]);
+  if (bytes.length !== 25) throw new Error("invalid_tron_address");
+  const payload = bytes.subarray(0, 21);
+  const checksum = bytes.subarray(21);
+  const expected = createHash("sha256").update(createHash("sha256").update(payload).digest()).digest().subarray(0, 4);
+  if (!expected.equals(checksum) || payload[0] !== 0x41) throw new Error("invalid_tron_address_checksum");
+  return payload.toString("hex");
+}
+
+export function parseTronStablecoinTransfer(
+  transactionInfo: any,
+  token: TrustWalletToken,
+  expectedAmount: string,
+): { ok: true; amountRaw: string; recipient: string } | { ok: false; reason: string } {
+  if (token.network !== "tron" || token.standard !== "TRC20") return { ok: false, reason: "wrong_network_verifier" };
+  if (!transactionInfo || String(transactionInfo.receipt?.result ?? "").toUpperCase() !== "SUCCESS") {
+    return { ok: false, reason: "transaction_failed_or_missing" };
+  }
+  let contractHex: string;
+  let recipientHex: string;
+  let expectedRaw: string;
+  try {
+    contractHex = tronBase58CheckToHex(token.contract);
+    recipientHex = tronBase58CheckToHex(token.walletAddress).slice(2).toLowerCase();
+    expectedRaw = parseStablecoinAmount(expectedAmount, token.decimals).toString();
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : "invalid_payment_configuration" };
+  }
+  const logs = Array.isArray(transactionInfo.log) ? transactionInfo.log : [];
+  const matching = logs.find((log: any) => {
+    const logAddress = String(log.address ?? "").replace(/^0x/i, "").toLowerCase();
+    const topics = Array.isArray(log.topics) ? log.topics.map((v: unknown) => String(v).replace(/^0x/i, "").toLowerCase()) : [];
+    if (logAddress !== contractHex.toLowerCase().slice(2)) return false;
+    if (topics[0] !== TRANSFER_TOPIC.slice(2) || !topics[2]) return false;
+    const recipient = topics[2].slice(-40);
+    if (recipient !== recipientHex) return false;
+    try { return BigInt("0x" + String(log.data ?? "")) === BigInt(expectedRaw); }
+    catch { return false; }
+  });
+  if (!matching) return { ok: false, reason: "matching_token_transfer_not_found" };
+  return { ok: true, amountRaw: expectedRaw, recipient: token.walletAddress };
+}
+
+export async function verifyTronStablecoinPayment(input: {
+  rpcUrl: string;
+  txHash: string;
+  token: TrustWalletToken;
+  expectedAmount: string;
+  minConfirmations?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<TronVerificationResult> {
+  if (input.token.network !== "tron" || !isValidTransactionHash("tron", input.txHash)) {
+    return { ok: false, reason: "network_or_transaction_hash_mismatch", transactionHash: input.txHash };
+  }
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const post = async (path: string, body: unknown) => {
+    const response = await fetchImpl(input.rpcUrl.replace(/\/$/, "") + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error("tron_rpc_http_error");
+    return await response.json() as any;
+  };
+  try {
+    const [info, head] = await Promise.all([
+      post("/wallet/gettransactioninfobyid", { value: input.txHash }),
+      post("/wallet/getnowblock", {}),
+    ]);
+    if (String(info.id ?? "").toLowerCase() !== input.txHash.toLowerCase()) {
+      return { ok: false, reason: "rpc_transaction_hash_mismatch", transactionHash: input.txHash };
+    }
+    const matched = parseTronStablecoinTransfer(info, input.token, input.expectedAmount);
+    if (!matched.ok) return { ok: false, reason: matched.reason, transactionHash: input.txHash };
+    const block = Number(info.blockNumber);
+    const headNumber = Number(head.block_header?.raw_data?.number);
+    if (!Number.isSafeInteger(block) || !Number.isSafeInteger(headNumber) || block < 0 || headNumber < block) {
+      return { ok: false, reason: "invalid_block_height", transactionHash: input.txHash };
+    }
+    const confirmations = headNumber - block + 1;
+    const minConfirmations = input.minConfirmations ?? input.token.confirmations;
+    if (!Number.isSafeInteger(minConfirmations) || minConfirmations < 1) {
+      return { ok: false, reason: "invalid_confirmation_policy", transactionHash: input.txHash };
+    }
+    if (confirmations < minConfirmations) {
+      return { ok: false, reason: "insufficient_confirmations", transactionHash: input.txHash, confirmations, blockNumber: block, amountRaw: matched.amountRaw };
+    }
+    return { ok: true, transactionHash: input.txHash, confirmations, blockNumber: block, amountRaw: matched.amountRaw };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : "tron_rpc_verification_failed", transactionHash: input.txHash };
+  }
+}
+
