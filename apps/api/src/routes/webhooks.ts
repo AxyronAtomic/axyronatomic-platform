@@ -207,7 +207,8 @@ webhooks.post("/qvapay", async (c) => {
       }
       return { ok: true };
     });
-    if (status === "paid" && result?.ok && notificationTarget) await notifyInvoiceEvent({ ...notificationTarget, providerInvoiceId, status: "paid" });
+    const settledNotification = notificationTarget as { userId: string; invoiceId: string; kind: string; credits: number } | null;
+    if (status === "paid" && result?.ok && settledNotification) await notifyInvoiceEvent({ userId: settledNotification.userId, invoiceId: settledNotification.invoiceId, kind: settledNotification.kind, credits: settledNotification.credits, providerInvoiceId, status: "paid" });
     if (status === "cancelled" && result?.ok) {
       const owner = await pg().query("SELECT id,user_id,kind,status FROM invoices WHERE provider_invoice_id=$1 LIMIT 1", [providerInvoiceId]);
       const row = owner.rows[0];
