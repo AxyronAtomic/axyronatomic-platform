@@ -4327,3 +4327,100 @@ button:disabled,.button[aria-disabled="true"] {
   .home-redesign .trust-section{padding:22px 14px!important;margin:0 10px!important}
   .home-redesign .final-cta{padding:24px 14px!important;margin:0 10px 18px!important}
 }
+
+
+/* Mobile composition redesign: remove duplicate artwork, compact the product story */
+@media(max-width:760px){
+  /* The hero should sell the product, not spend half the screen on decoration. */
+  .home-redesign .atomic-hero{
+    display:grid!important;grid-template-columns:1fr!important;
+    min-height:0!important;padding:24px 18px 22px!important;gap:0!important;
+  }
+  .home-redesign .atomic-hero-copy{max-width:100%!important}
+  .home-redesign .atomic-hero h1{font-size:clamp(2.55rem,10.5vw,3.25rem)!important;line-height:.9!important}
+  .home-redesign .atomic-lede{max-width:36rem!important;font-size:.78rem!important;line-height:1.55!important;margin:13px 0 0!important}
+  .home-redesign .hero-actions{margin-top:17px!important;gap:8px!important}
+  .home-redesign .button{min-height:40px!important;padding:0 12px!important;font-size:.65rem!important}
+  .home-redesign .atomic-hero-visual{display:none!important}
+  .home-redesign .hero-meta{display:none!important}
+  .home-redesign .atomic-signalbar{padding:8px 10px!important;gap:5px!important}
+  .home-redesign .atomic-signalbar span{font-size:.34rem!important;letter-spacing:.04em!important;min-height:26px!important}
+  /* Three product pillars become a compact three-column set, not tall stacked cards. */
+  .home-redesign .editorial-section,.home-redesign .workflow-redesign,.home-redesign .architecture-redesign,.home-redesign .faq-redesign,.home-redesign .infrastructure-section{
+    padding-top:30px!important;padding-bottom:30px!important;
+  }
+  .home-redesign .editorial-title{display:block!important;margin-bottom:16px!important}
+  .home-redesign .editorial-title h2,.home-redesign .workflow-intro h2,.home-redesign .architecture-heading h2,.home-redesign .faq-heading h2,.home-redesign .trust-copy h2,.home-redesign .final-cta h2,.home-redesign .infrastructure-heading h2{
+    font-size:clamp(1.85rem,8vw,2.45rem)!important;line-height:.98!important;
+  }
+  .home-redesign .editorial-title>p,.home-redesign .workflow-intro>p,.home-redesign .architecture-heading>p,.home-redesign .faq-heading>p,.home-redesign .trust-copy>p,.home-redesign .infrastructure-heading>p{
+    font-size:.73rem!important;line-height:1.55!important;margin-top:10px!important;
+  }
+  .home-redesign .signal-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;border:0!important;background:transparent!important}
+  .home-redesign .signal-card{display:flex!important;flex-direction:column!important;align-items:flex-start!important;min-height:0!important;padding:12px 10px!important;border:1px solid var(--aa-line)!important;gap:8px!important}
+  .home-redesign .signal-number{font-size:.55rem!important}
+  .home-redesign .signal-card h3{font-size:.82rem!important;margin:0!important}
+  .home-redesign .signal-card p{font-size:.62rem!important;line-height:1.4!important}
+  .home-redesign .signal-arrow{display:none!important}
+  /* The next orbital section repeats the hero artwork and is removed on phones. */
+  .home-redesign .feature-stage{display:none!important}
+  /* Keep the workspace preview, but make it a small supporting thumbnail. */
+  .home-redesign .platform-preview{padding:30px 14px!important}
+  .home-redesign .platform-preview-head{display:block!important;margin-bottom:14px!important}
+  .home-redesign .platform-preview-head h2{font-size:clamp(1.9rem,8vw,2.5rem)!important;line-height:.96!important}
+  .home-redesign .platform-preview-head>p{font-size:.72rem!important;line-height:1.5!important;margin-top:9px!important}
+  .home-redesign .platform-window{max-width:100%!important;width:100%!important;margin:0!important;transform:none!important}
+  .home-redesign .platform-window-bar{min-height:30px!important;padding:5px 8px!important}
+  .home-redesign .window-brand{font-size:.52rem!important}
+  .home-redesign .window-brand img{width:16px!important;height:16px!important}
+  .home-redesign .window-status{font-size:.28rem!important}
+  .home-redesign .platform-window-body{display:block!important}
+  .home-redesign .platform-window-body>aside{display:none!important}
+  .home-redesign .platform-dashboard{padding:8px!important}
+  .home-redesign .dashboard-heading{margin-bottom:7px!important}
+  .home-redesign .dashboard-heading h3{font-size:.75rem!important}
+  .home-redesign .dashboard-heading>div>span,.home-redesign .dashboard-date{font-size:.34rem!important}
+  .home-redesign .dashboard-metrics{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:5px!important}
+  .home-redesign .dashboard-metrics article{min-width:0!important;min-height:52px!important;padding:6px!important}
+  .home-redesign .dashboard-metrics article>span{font-size:.34rem!important}
+  .home-redesign .dashboard-metrics strong{font-size:.56rem!important}
+  .home-redesign .dashboard-metrics small{font-size:.4rem!important;line-height:1.2!important}
+  .home-redesign .dashboard-chart{display:none!important}
+  /* Infrastructure is a true compact 2-column grid. */
+  .home-redesign .infrastructure-heading{display:block!important;margin-bottom:14px!important}
+  .home-redesign .infrastructure-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+  .home-redesign .infrastructure-card{min-height:0!important;padding:11px!important}
+  .home-redesign .infrastructure-index{font-size:.42rem!important}
+  .home-redesign .infrastructure-icon{width:24px!important;height:24px!important;margin:8px 0 6px!important;font-size:.85rem!important}
+  .home-redesign .infrastructure-card h3{font-size:.78rem!important}
+  .home-redesign .infrastructure-card p{font-size:.62rem!important;line-height:1.4!important;margin-top:4px!important}
+  .home-redesign .infrastructure-tag{font-size:.38rem!important;margin-top:8px!important}
+  .home-redesign .infrastructure-footnote{font-size:.38rem!important;gap:8px!important}
+  /* Shorter workflow and architecture rows. */
+  .home-redesign .workflow-intro{display:block!important;margin-bottom:12px!important}
+  .home-redesign .workflow-rail{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;border:0!important;margin-top:12px!important}
+  .home-redesign .workflow-node{min-height:0!important;padding:11px!important;border:1px solid var(--aa-line)!important}
+  .home-redesign .workflow-node-line{display:none!important}
+  .home-redesign .workflow-node h3{font-size:.75rem!important;margin:8px 0 4px!important}
+  .home-redesign .workflow-node p{font-size:.62rem!important;line-height:1.4!important}
+  .home-redesign .architecture-heading{display:block!important;margin-bottom:12px!important}
+  .home-redesign .architecture-row{min-height:0!important;padding:10px 0!important;grid-template-columns:24px 1fr auto!important;gap:7px!important}
+  .home-redesign .architecture-row h3{font-size:.73rem!important}
+  .home-redesign .architecture-row p{grid-column:2/-1!important;font-size:.62rem!important;margin:0!important}
+  .home-redesign .architecture-meta{font-size:.36rem!important}
+  .home-redesign .trust-section{padding:22px 16px!important;margin:0 12px!important}
+  .home-redesign .trust-stats{gap:6px!important;margin-top:14px!important}
+  .home-redesign .trust-stats>div{padding:9px!important}
+  .home-redesign .trust-stats strong{font-size:1rem!important}
+  .home-redesign .trust-stats span{font-size:.58rem!important}
+  .home-redesign .faq-heading{display:block!important;margin-bottom:12px!important}
+  .home-redesign .faq-redesign-list summary{min-height:48px!important;padding:8px 0!important}
+  .home-redesign .faq-redesign-list summary b{font-size:.72rem!important}
+  .home-redesign .faq-redesign-list details p{font-size:.68rem!important;line-height:1.5!important}
+  .home-redesign .final-cta{padding:22px 16px!important;margin:0 12px 16px!important;min-height:0!important}
+  .home-redesign .final-cta>div:first-of-type>p:last-child{font-size:.7rem!important;line-height:1.5!important}
+  .home-redesign .redesign-footer{padding:18px 14px!important;gap:10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .home-redesign .atomic-hero-visual,.home-redesign .feature-stage{animation:none!important}
+}
