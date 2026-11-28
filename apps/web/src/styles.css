@@ -3453,3 +3453,78 @@ button:disabled,.button[aria-disabled="true"] {
   .pricing-card{min-height:320px;padding:24px;}
   .pricing-card h2{margin-top:44px;}
 }
+
+
+/* AXYRON ATOMIC — public fallback page */
+.public-fallback{
+  position:relative;
+  min-height:calc(100vh - 150px);
+  width:min(1240px,calc(100% - 48px));
+  margin:0 auto;
+  padding:110px 0 100px;
+  display:grid;
+  grid-template-columns:minmax(180px,.55fr) minmax(0,1.45fr);
+  align-items:center;
+  gap:70px;
+  overflow:hidden;
+}
+.public-fallback::before{
+  content:"";
+  position:absolute;
+  width:680px;height:520px;
+  right:-260px;top:20px;
+  background:radial-gradient(circle,rgba(74,190,255,.12),transparent 68%);
+  pointer-events:none;
+}
+.public-fallback-code{
+  color:#63dcff;
+  font:600 .68rem var(--mono);
+  letter-spacing:.16em;
+  writing-mode:vertical-rl;
+  transform:rotate(180deg);
+  opacity:.82;
+}
+.public-fallback-copy{
+  position:relative;
+  max-width:760px;
+}
+.public-fallback-copy .eyebrow{
+  display:inline-flex;
+  padding:8px 11px;
+  border:1px solid rgba(112,205,255,.18);
+  background:rgba(7,15,27,.55);
+  color:#72ddff;
+  letter-spacing:.15em;
+}
+.public-fallback-copy h1{
+  margin:22px 0 20px;
+  font-size:clamp(3.6rem,8vw,7.8rem);
+  line-height:.88;
+  letter-spacing:-.09em;
+}
+.public-fallback-copy p{
+  max-width:650px;
+  color:#91a3ba;
+  line-height:1.9;
+}
+.public-fallback-actions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:24px;
+  margin-top:34px;
+}
+@media(max-width:700px){
+  .public-fallback{
+    width:calc(100% - 32px);
+    min-height:calc(100vh - 120px);
+    padding:70px 0;
+    grid-template-columns:1fr;
+    gap:24px;
+  }
+  .public-fallback-code{
+    writing-mode:initial;
+    transform:none;
+  }
+  .public-fallback-copy h1{font-size:clamp(3rem,16vw,5rem);}
+}
