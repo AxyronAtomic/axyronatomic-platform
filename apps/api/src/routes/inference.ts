@@ -7,9 +7,36 @@ import { isPg, pg } from "../lib/db.ts";
 import { gpuOrchestrator } from "../lib/gpu.ts";
 import { syncInferenceJob, cancelInferenceJob } from "../lib/inference-jobs.ts";
 import { syncInferenceJobPg, cancelInferenceJobPg } from "../lib/inference-jobs-pg.ts";
+import { createNotificationOnce } from "../lib/notifications.ts";
 
 export const inference = new Hono<Authed>();
 inference.use("*", requireAuth);
+
+async function notifyTerminalJob(userId: string, jobId: string, result: { body: any }) {
+  const job = result.body?.job;
+  const status = job?.status;
+  if (!job || !["succeeded", "failed", "canceled"].includes(status)) return;
+  const copy = status === "succeeded"
+    ? { kind: "inference_completed", title: "Inferencia completada", message: "Tu trabajo de inferencia terminó correctamente. Ya puedes consultar el resultado.", }
+    : status === "failed"
+      ? { kind: "inference_failed", title: "Inferencia no completada", message: "Tu trabajo de inferencia terminó con un error. La reserva de créditos se ha gestionado según el estado confirmado.", }
+      : { kind: "inference_canceled", title: "Inferencia cancelada", message: "Tu trabajo de inferencia fue cancelado y su estado final quedó confirmado.", };
+  try {
+    await createNotificationOnce({
+      id: "inference:" + jobId + ":" + status,
+      userId,
+      ...copy,
+      href: "/app/chat",
+    });
+  } catch (error) {
+    // A notification failure must never turn a successfully settled job into an API error.
+    console.error("[notifications] unable to persist inference event", {
+      jobId,
+      status,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
 
 inference.get("/jobs", async (c) => {
   const userId = c.get("user").id;
@@ -50,21 +77,19 @@ inference.get("/jobs/:id", async (c) => {
 inference.post("/jobs/:id/sync", async (c) => {
   const userId = c.get("user").id; const id = parseJobId(c);
   if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (isPg()) {
-    const r = await syncInferenceJobPg(pg(), gpuOrchestrator, id, userId);
-    return c.json(r.body, r.status as any);
-  }
-  const r = await syncInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  const r = isPg()
+    ? await syncInferenceJobPg(pg(), gpuOrchestrator, id, userId)
+    : await syncInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  await notifyTerminalJob(userId, id, r as any);
   return c.json(r.body, r.status as any);
 });
 
 inference.post("/jobs/:id/cancel", async (c) => {
   const userId = c.get("user").id; const id = parseJobId(c);
   if (!id) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  if (isPg()) {
-    const r = await cancelInferenceJobPg(pg(), gpuOrchestrator, id, userId);
-    return c.json(r.body, r.status as any);
-  }
-  const r = await cancelInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  const r = isPg()
+    ? await cancelInferenceJobPg(pg(), gpuOrchestrator, id, userId)
+    : await cancelInferenceJob({ db: state.db as any, orchestrator: gpuOrchestrator }, id, userId);
+  await notifyTerminalJob(userId, id, r as any);
   return c.json(r.body, r.status as any);
 });
