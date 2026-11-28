@@ -4508,3 +4508,37 @@ button:disabled,.button[aria-disabled="true"] {
   }
   .home-redesign .infrastructure-card { min-width: 0 !important; }
 }
+
+
+/* Authoritative mobile overrides: keep the first screen compact and the capability grid scannable. */
+@media (max-width: 760px) {
+  html body .home-redesign .atomic-hero-visual { display: none !important; }
+  html body .home-redesign .feature-stage { display: none !important; }
+  html body .home-redesign .atomic-hero {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 28px 18px 22px !important;
+    background:
+      radial-gradient(420px 260px at 88% 0%, rgba(67, 190, 225, .10), transparent 72%),
+      linear-gradient(130deg, #050914 0%, #080e1a 58%, #090b17 100%) !important;
+  }
+  html body .home-redesign .atomic-hero-copy { max-width: 100% !important; padding-left: 0 !important; }
+  html body .home-redesign .atomic-hero h1 {
+    font-size: clamp(2.7rem, 11vw, 3.4rem) !important;
+    line-height: .9 !important;
+    margin: 14px 0 !important;
+  }
+  html body .home-redesign .atomic-hero .hero-meta { display: none !important; }
+  html body .home-redesign .infrastructure-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    align-items: stretch !important;
+  }
+  html body .home-redesign .infrastructure-card {
+    min-width: 0 !important;
+    min-height: 0 !important;
+    padding: 12px !important;
+  }
+}
