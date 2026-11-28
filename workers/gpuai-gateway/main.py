@@ -104,7 +104,7 @@ torch_wheel = (
     timeout=1800,
     idle_timeout=60,
     max_concurrency=1,
-    max_price_per_hour=1.0,
+    max_price_per_hour=2.0,
 )
 def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     global _GPU_RUNTIME
