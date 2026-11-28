@@ -89,6 +89,61 @@ export function Home() {
         </div>
       </section>
 
+      <section className="infrastructure-section" aria-labelledby="infrastructure-title">
+        <div className="infrastructure-heading">
+          <div>
+            <p className="eyebrow">05 · ECOSISTEMA DE COMPUTACIÓN</p>
+            <h2 id="infrastructure-title">De los modelos<br /><span>a la operación.</span></h2>
+          </div>
+          <p>Una visión unificada de las piezas que forman un flujo moderno de IA: recursos de cómputo, preparación, ejecución y observabilidad. La disponibilidad de cada función se comunica desde el producto, sin prometer capacidades que no estén publicadas.</p>
+        </div>
+        <div className="infrastructure-grid">
+          <article className="infrastructure-card infrastructure-card-featured">
+            <span className="infrastructure-index">01 / COMPUTE</span>
+            <div className="infrastructure-icon">⌁</div>
+            <h3>Compute</h3>
+            <p>Una capa para organizar el acceso a recursos de cómputo y cargas de trabajo.</p>
+            <span className="infrastructure-tag">RECURSOS</span>
+          </article>
+          <article className="infrastructure-card">
+            <span className="infrastructure-index">02 / TRAINING</span>
+            <div className="infrastructure-icon">◈</div>
+            <h3>Training</h3>
+            <p>El ciclo de preparación y entrenamiento como parte del flujo de trabajo de IA.</p>
+            <span className="infrastructure-tag">PROCESAMIENTO</span>
+          </article>
+          <article className="infrastructure-card">
+            <span className="infrastructure-index">03 / MODELS</span>
+            <div className="infrastructure-icon">◎</div>
+            <h3>Modelos</h3>
+            <p>Organización de modelos y puntos de acceso dentro del ecosistema.</p>
+            <span className="infrastructure-tag">CATÁLOGO</span>
+          </article>
+          <article className="infrastructure-card">
+            <span className="infrastructure-index">04 / DATA</span>
+            <div className="infrastructure-icon">▤</div>
+            <h3>Datasets</h3>
+            <p>Una superficie clara para estructurar y localizar conjuntos de datos.</p>
+            <span className="infrastructure-tag">DATOS</span>
+          </article>
+          <article className="infrastructure-card">
+            <span className="infrastructure-index">05 / CHECKPOINTS</span>
+            <div className="infrastructure-icon">⟲</div>
+            <h3>Checkpoints</h3>
+            <p>Referencias de estado para dar continuidad y trazabilidad a los procesos.</p>
+            <span className="infrastructure-tag">ESTADO</span>
+          </article>
+          <article className="infrastructure-card">
+            <span className="infrastructure-index">06 / MONITORING</span>
+            <div className="infrastructure-icon">⌗</div>
+            <h3>Monitoring</h3>
+            <p>Visibilidad operativa para entender actividad, consumo y evolución.</p>
+            <span className="infrastructure-tag">OBSERVABILIDAD</span>
+          </article>
+        </div>
+        <div className="infrastructure-footnote"><span>AXYRON ATOMIC / PLATFORM LAYERS</span><span>CAPACIDADES SEGÚN DISPONIBILIDAD PUBLICADA</span></div>
+      </section>
+
       <section id="como-funciona" className="workflow-redesign">
         <div className="editorial-kicker">02 · CÓMO FUNCIONA</div>
         <div className="workflow-intro">
