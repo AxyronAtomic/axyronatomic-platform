@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  cryptoPaymentReference,
+  isValidTransactionHash,
+  parseEvmStablecoinTransfer,
+  parseStablecoinAmount,
+  supportedTrustWalletMethods,
+  trustWalletConfigFromEnv,
+  type TrustWalletToken,
+} from "./trust-wallet.ts";
+
+test("registers only the five approved Trust Wallet network/token combinations", () => {
+  const methods = supportedTrustWalletMethods();
+  assert.equal(methods.length, 5);
+  assert.deepEqual(methods.map((m) => `${m.network}:${m.asset}`), [
+    "tron:USDT", "ethereum:USDT", "ethereum:USDC", "bsc:USDT", "bsc:USDC",
+  ]);
+  assert.equal(methods.find((m) => m.network === "bsc" && m.asset === "USDT")?.decimals, 18);
+  assert.equal(methods.find((m) => m.network === "bsc" && m.asset === "USDC")?.decimals, 18);
+  assert.equal(methods.find((m) => m.network === "tron")?.decimals, 6);
+});
+
+test("loads only networks with a valid public wallet address and HTTPS RPC", () => {
+  const config = trustWalletConfigFromEnv({
+    TRUST_WALLET_ETHEREUM_ADDRESS: "0x87420ca0E29126912023576Fd07e4092f17ACc5F",
+    TRUST_WALLET_BSC_ADDRESS: "0x87420ca0E29126912023576Fd07e4092f17ACc5F",
+    ETHEREUM_RPC_URL: "https://ethereum-rpc.example",
+    BSC_RPC_URL: "http://insecure.example",
+  });
+  assert.equal(config.length, 2);
+  assert.ok(config.every((item) => item.network === "ethereum"));
+});
+
+test("parses six and eighteen decimal stablecoin values without floating point", () => {
+  assert.equal(parseStablecoinAmount("19.00", 6), 19000000n);
+  assert.equal(parseStablecoinAmount("19.00", 18), 19000000000000000000n);
+  assert.throws(() => parseStablecoinAmount("1.0000001", 6), /invalid_crypto_amount/);
+});
+
+test("accepts only a matching EVM token contract, recipient and exact amount", () => {
+  const token: TrustWalletToken = {
+    network: "ethereum", asset: "USDT", standard: "ERC20",
+    contract: "0xdac17f958d2ee523a2206206994597c13d831ec7",
+    decimals: 6, walletAddress: "0x87420ca0E29126912023576Fd07e4092f17ACc5F",
+    rpcUrl: "https://rpc.example", confirmations: 12,
+  };
+  const receipt = { status: "0x1", logs: [{
+    address: token.contract,
+    topics: [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "0x00000000000000000000000087420ca0e29126912023576fd07e4092f17acc5f",
+    ],
+    data: "0x000000000000000000000000000000000000000000000000000000000121eac0",
+  }] };
+  assert.equal(parseEvmStablecoinTransfer(receipt, token, "19.00").ok, true);
+  assert.equal(parseEvmStablecoinTransfer(receipt, token, "20.00").ok, false);
+  assert.equal(parseEvmStablecoinTransfer({ ...receipt, status: "0x0" }, token, "19.00").ok, false);
+});
+
+test("validates transaction hash format and deterministic invoice reference", () => {
+  assert.equal(isValidTransactionHash("ethereum", "0x" + "a".repeat(64)), true);
+  assert.equal(isValidTransactionHash("tron", "a".repeat(64)), true);
+  assert.equal(isValidTransactionHash("bsc", "a".repeat(64)), false);
+  assert.equal(cryptoPaymentReference("invoice-1", "bsc", "USDT"), cryptoPaymentReference("invoice-1", "bsc", "USDT"));
+});
