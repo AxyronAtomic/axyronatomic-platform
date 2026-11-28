@@ -20,7 +20,7 @@ export function Pricing() {
   return (
     <section className="pricing-screen" aria-labelledby="pricing-title">
       <header className="pricing-hero">
-        <span className="eyebrow">AXYRON ATOMIC / PRICING</span>
+        <span className="eyebrow">AXYRON ATOMIC / PLANES</span>
         <h1 id="pricing-title">Potencia bajo demanda.</h1>
         <p>Planes de créditos para utilizar las capacidades privadas de AXYRON ATOMIC. El saldo se acredita únicamente tras confirmar el pago.</p>
       </header>
@@ -47,7 +47,7 @@ export function Pricing() {
 
       <footer className="pricing-footer">
         <Link to="/">← Volver al sitio</Link>
-        <span>AXYRON ATOMIC · PRICING</span>
+        <span>AXYRON ATOMIC · PLANES</span>
         <Link to="/auth/register">Crear cuenta ↗</Link>
       </footer>
     </section>
