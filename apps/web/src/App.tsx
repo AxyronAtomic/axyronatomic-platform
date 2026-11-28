@@ -18,7 +18,15 @@ const TITLES: Record<string, string> = {
   "/pricing": "Planes y precios — AXYRON ATOMIC",
   "/login": "Acceso — AXYRON ATOMIC",
   "/register": "Crear cuenta — AXYRON ATOMIC",
+  "/auth/login": "Acceso seguro — AXYRON ATOMIC",
+  "/auth/register": "Crear cuenta — AXYRON ATOMIC",
   "/oauth/callback": "Autenticación — AXYRON ATOMIC",
+  "/auth/verify-email": "Verificación de correo — AXYRON ATOMIC",
+  "/auth/reset-password": "Restablecer contraseña — AXYRON ATOMIC",
+  "/app/chat": "Inferencia — AXYRON ATOMIC",
+  "/app/credits": "Créditos — AXYRON ATOMIC",
+  "/app/billing": "Facturación — AXYRON ATOMIC",
+  "/app/account": "Mi cuenta — AXYRON ATOMIC",
   "/chat": "Chat — AXYRON ATOMIC",
   "/credits": "Créditos — AXYRON ATOMIC",
   "/account": "Cuenta — AXYRON ATOMIC",
@@ -194,7 +202,9 @@ export function App() {
         <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
         <Route path="/oauth/callback" element={<AuthLayout><OAuthCallbackPage /></AuthLayout>} />
         <Route path="/auth/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
+        <Route path="/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
         <Route path="/auth/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
+        <Route path="/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
         <Route path="*" element={
           <div className="shell public-shell">
             <nav className="nav public-nav" aria-label="Principal">
