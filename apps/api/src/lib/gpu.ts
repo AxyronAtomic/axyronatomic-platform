@@ -71,6 +71,9 @@ class NanoGptAdapter implements ProviderAdapter {
         messages: [{ role: "user", content: req.prompt }],
         max_tokens: req.maxTokens,
         temperature: req.temperature,
+        // NanoGPT documents exact usage.cost when include_usage is requested.
+        // Without it, some routes return only usage.estimated_cost, which must not be settled as actual spend.
+        include_usage: true,
       }),
       redirect: "error",
       signal: AbortSignal.timeout(envInt(process.env.NANOGPT_TIMEOUT_SECONDS, 90) * 1000),
