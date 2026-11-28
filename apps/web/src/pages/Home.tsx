@@ -57,7 +57,7 @@ export function Home() {
         <span>DISEÑADA PARA EL CONTROL</span><span>PREPARADA PARA ESCALAR</span><span>CREADA PARA OPERAR</span>
       </div>
 
-      <section className="editorial-section challenge-section">
+      <section id="producto" className="editorial-section challenge-section">
         <div className="editorial-kicker">EL PRODUCTO</div>
         <div className="editorial-title">
           <h2>Menos piezas.<br /><span>Más continuidad.</span></h2>
@@ -89,7 +89,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="workflow-redesign">
+      <section id="como-funciona" className="workflow-redesign">
         <div className="editorial-kicker">02 · CÓMO FUNCIONA</div>
         <div className="workflow-intro">
           <h2>De acceso a<br /><span>control.</span></h2>
@@ -107,7 +107,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="architecture-redesign">
+      <section id="arquitectura" className="architecture-redesign">
         <div className="architecture-heading">
           <div><p className="eyebrow">03 · ARQUITECTURA DEL SISTEMA</p><h2>Cuatro áreas.<br /><span>Una plataforma.</span></h2></div>
           <p>La separación de entornos evita mezclar funciones públicas, identidad, usuario y administración.</p>
@@ -139,7 +139,7 @@ export function Home() {
         </div>
       </section>
 
-      <section className="faq-redesign">
+      <section id="preguntas" className="faq-redesign">
         <div className="editorial-kicker">04 · PREGUNTAS / SOPORTE</div>
         <div className="faq-heading"><h2>Preguntas<br /><span>frecuentes.</span></h2><p>Respuestas directas sobre cuenta, acceso, créditos y operación.</p></div>
         <div className="faq-redesign-list">
@@ -165,7 +165,7 @@ export function Home() {
         </div>
       </section>
 
-      <footer className="redesign-footer">
+      <footer className="redesign-footer"><div className="footer-links"><a href="#producto">Producto</a><a href="#como-funciona">Cómo funciona</a><a href="#arquitectura">Arquitectura</a><Link to="/pricing">Planes</Link></div>
         <Link to="/" className="footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}<span>®</span></Link>
         <span>PLATAFORMA DE IA Y CÓMPUTO</span>
         <Link to="/pricing">Planes</Link>
