@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" fill="none">
+<defs>
+ <linearGradient id="metal" x1="210" y1="120" x2="650" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#1c568e"/><stop offset=".32" stop-color="#10264d"/><stop offset=".7" stop-color="#080f28"/><stop offset="1" stop-color="#35105d"/></linearGradient>
+ <linearGradient id="edge" x1="210" y1="100" x2="680" y2="540" gradientUnits="userSpaceOnUse"><stop stop-color="#7df4ff"/><stop offset=".42" stop-color="#087dff"/><stop offset=".78" stop-color="#713dff"/><stop offset="1" stop-color="#f044ff"/></linearGradient>
+ <radialGradient id="glass" cx="0" cy="0" r="1" gradientTransform="matrix(220 190 -190 220 370 220)" gradientUnits="userSpaceOnUse"><stop stop-color="#1c8fd1" stop-opacity=".46"/><stop offset="1" stop-color="#080e24" stop-opacity=".15"/></radialGradient>
+ <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="soft" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="28"/></filter>
+ <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#54dfff" stroke-opacity=".13"/></pattern>
+</defs>
+<ellipse cx="452" cy="330" rx="355" ry="210" fill="#075dff" opacity=".15" filter="url(#soft)"/>
+<g stroke-linecap="round" filter="url(#glow)" opacity=".9">
+ <ellipse cx="450" cy="325" rx="390" ry="118" stroke="#00dfff" stroke-width="5" transform="rotate(-18 450 325)"/>
+ <ellipse cx="450" cy="325" rx="390" ry="118" stroke="#bd39ff" stroke-width="4" transform="rotate(24 450 325)"/>
+ <ellipse cx="450" cy="325" rx="290" ry="190" stroke="#168dff" stroke-width="3" transform="rotate(68 450 325)"/>
+</g>
+<g transform="rotate(-12 450 320)">
+ <rect x="258" y="135" width="390" height="365" rx="46" fill="#020817" stroke="#00cfff" stroke-width="10" opacity=".8" filter="url(#glow)"/>
+ <rect x="275" y="150" width="360" height="340" rx="35" fill="url(#metal)" stroke="url(#edge)" stroke-width="7"/>
+ <rect x="296" y="171" width="318" height="298" rx="24" fill="url(#glass)" stroke="#8deaff" stroke-opacity=".42" stroke-width="2"/>
+ <rect x="296" y="171" width="318" height="298" rx="24" fill="url(#grid)"/>
+ <path d="M310 188H600M310 452H600" stroke="#75eaff" stroke-opacity=".4" stroke-width="2"/>
+ <g stroke="url(#edge)" stroke-width="8" stroke-linecap="round">
+  <path d="M325 135V111M365 135V111M405 135V111M445 135V111M485 135V111M525 135V111M565 135V111M605 135V111"/>
+  <path d="M325 500V524M365 500V524M405 500V524M445 500V524M485 500V524M525 500V524M565 500V524M605 500V524"/>
+  <path d="M258 195H235M258 235H235M258 275H235M258 315H235M258 355H235M258 395H235M258 435H235"/>
+  <path d="M648 195H671M648 235H671M648 275H671M648 315H671M648 355H671M648 395H671M648 435H671"/>
+ </g>
+ <g transform="translate(455 280)" stroke="#00e4ff" stroke-width="8" filter="url(#glow)">
+  <ellipse rx="62" ry="25"/><ellipse rx="62" ry="25" transform="rotate(60)"/><ellipse rx="62" ry="25" transform="rotate(120)"/><circle r="10" fill="#00dfff" stroke="none"/>
+ </g>
+ <text x="455" y="385" text-anchor="middle" fill="#f3fbff" font-family="Arial,sans-serif" font-size="27" font-weight="700" letter-spacing="5">AXYRON</text>
+ <text x="455" y="418" text-anchor="middle" fill="#bceeff" font-family="Arial,sans-serif" font-size="21" font-weight="600" letter-spacing="7">ATOMIC</text>
+ <path d="M320 440H585" stroke="#00dfff" stroke-width="2" opacity=".6"/>
+</g>
+<circle cx="115" cy="160" r="18" fill="#c6f8ff" opacity=".8" filter="url(#glow)"/><circle cx="770" cy="465" r="28" fill="#9a72ff" opacity=".7" filter="url(#glow)"/>
+<path d="M0 565C210 480 340 620 540 545S760 515 900 565" stroke="#087dff" stroke-opacity=".5" stroke-width="2"/>
+</svg>
