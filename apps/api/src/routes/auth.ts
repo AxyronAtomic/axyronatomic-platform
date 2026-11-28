@@ -11,6 +11,16 @@ import { sendAuthEmail } from "../lib/email.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { isProductionEnvironment } from "../lib/env.ts";
+import { createNotificationOnce } from "../lib/notifications.ts";
+
+async function notifySecurityEvent(input: { id: string; userId: string; kind: string; title: string; message: string; href?: string }) {
+  try {
+    await createNotificationOnce(input);
+  } catch (error) {
+    // Security notifications must never block authentication or account recovery.
+    console.error("[notifications] unable to persist security event", { kind: input.kind, error: error instanceof Error ? error.message : String(error) });
+  }
+}
 
 export const auth = new Hono<Authed>();
 
@@ -286,7 +296,7 @@ auth.post("/verify-email", async (c) => {
     const verified = await tx(async (cx) => {
       const now = new Date();
       const rec = (await cx.query(`UPDATE auth_tokens SET used_at=$1 WHERE token_hash=$2 AND kind='email_verify' AND expires_at>$1 AND used_at IS NULL RETURNING user_id`, [now, hashToken(parsed.data.token)])).rows[0];
-      if (!rec) return false;
+      if (!rec) return null;
       const updated = await cx.query(`UPDATE users SET email_verified_at=$1, updated_at=$1 WHERE id=$2 RETURNING id`, [now, rec.user_id]);
       if (updated.rowCount !== 1) throw new Error("auth_token_user_missing");
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,created_at) VALUES($1,$2,'user.email_verified','user',$2,$3)`, [randomUUID(), rec.user_id, now]);
@@ -300,7 +310,7 @@ auth.post("/verify-email", async (c) => {
     const rec = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(parsed.data.token)), eq(authTokens.kind, "email_verify"), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
     if (!rec) return false;
     const consumed = state.db.update(authTokens).set({ usedAt: now }).where(and(eq(authTokens.id, rec.id), isNull(authTokens.usedAt))).run();
-    if (Number((consumed as any)?.changes ?? 0) !== 1) return false;
+    if (Number((consumed as any)?.changes ?? 0) !== 1) return null;
     const updated = state.db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, rec.userId)).run();
     if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.email_verified", targetType: "user", targetId: rec.userId, createdAt: now }).run();
@@ -382,9 +392,10 @@ auth.post("/password-reset/confirm", async (c) => {
       return rec;
     });
     if (!ok) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+    await notifySecurityEvent({ id: "security:password-reset:" + ok.user_id, userId: String(ok.user_id), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
     return c.json({ ok: true });
   }
-  const reset = state.sqlite.transaction(() => {
+  const resetUserId = state.sqlite.transaction(() => {
     const now = new Date();
     const rec = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(parsed.data.token)), eq(authTokens.kind, "password_reset"), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
     if (!rec) return false;
@@ -394,9 +405,10 @@ auth.post("/password-reset/confirm", async (c) => {
     if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
     state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
-    return true;
+    return rec.userId;
   }).immediate();
-  if (!reset) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  if (!resetUserId) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  await notifySecurityEvent({ id: "security:password-reset:" + resetUserId, userId: String(resetUserId), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
   return c.json({ ok: true });
 });
 
@@ -456,8 +468,16 @@ auth.post("/login", async (c) => {
         return { rateLimited: false };
       }).immediate();
 
-  if (outcome.rateLimited) return c.json({ ok: false, error: "rate_limited", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 429);
+  if (outcome.rateLimited) {
+    if (user?.id && (user.email_verified_at ?? user.emailVerifiedAt)) {
+      const window = Math.floor(now.getTime() / 900_000);
+      const fingerprint = createHash("sha256").update(email + "|" + ip + "|" + window).digest("hex");
+      await notifySecurityEvent({ id: "security:login-suspicious:" + fingerprint, userId: String(user.id), kind: "suspicious_login_attempts", title: "Intentos de acceso sospechosos", message: "Se detectaron múltiples intentos de inicio de sesión fallidos para tu cuenta. Si no fuiste tú, cambia tu contraseña.", href: "/app/account" });
+    }
+    return c.json({ ok: false, error: "rate_limited", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 429);
+  }
   if (!authenticated || !token) return c.json({ ok: false, error: "invalid_credentials", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 401);
+  await notifySecurityEvent({ id: "security:login:" + sessionId, userId: String(user.id), kind: "login_success", title: "Nuevo inicio de sesión", message: "Se inició sesión correctamente en tu cuenta. Si no reconoces esta actividad, cambia tu contraseña.", href: "/app/account" });
   return c.json({ ok: true, token, user: { id: user.id, email: user.email, role: user.role } });
 });
 
