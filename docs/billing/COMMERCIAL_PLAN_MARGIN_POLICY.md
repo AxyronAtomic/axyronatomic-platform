@@ -47,7 +47,13 @@ For a target gross margin `M` and payment fee rate `F`, the maximum safe credit 
 
 This is an upper bound before fixed operating costs, refunds, chargebacks, support, taxes not included in C, and risk reserve. Subtract those costs before approving an allowance. Calculate separate caps for each workload class if their cost differs. Use a conservative percentile or worst-case budget, not only the average.
 
-No credit quantity is approved until C and F are evidenced with real invoices/settlement data. If no verified workload cost exists, keep paid inference disabled and do not sell credits.
+No credit quantity is approved until C and F are evidenced with real invoices/settlement data. Do not expose a credit allowance for sale until this evidence exists. If internal paid execution is enabled before that point, treat it as an explicitly budgeted operational risk; do not mistake the provider's estimated credits for a measured cost.
+
+## GPU.ai cost evidence and current runtime findings
+
+GPU.ai publishes live per-GPU prices and bills GPU instances by the second. Its usage API exposes per-bucket `gpu_seconds` and `cost_cents`; use the actual account usage records and invoice/balance history, not a copied public price snapshot, as the cost source. Join each worker instance/session to the inference jobs it served, include startup/idle/termination time that is actually billed, and reconcile the sum against provider usage before calibrating credits. The GPU.ai serverless model-token catalog is a different billing product and must not be substituted for this native-model GPU-worker path.
+
+At the 2026-11-28 production check, `/api/system/live` returned HTTP 200 and `/api/inference/status` reported `paidExecutionAuthorized=true`, a real GPU worker adapter wired, and no simulated responses; streaming remained `not_validated`. The API adapter currently falls back to `GPU_AI_ESTIMATED_CREDITS=1` and `GPU_AI_ESTIMATED_SECONDS=120` when those variables are absent. Those are defaults, not measured provider costs, and must not be treated as a commercial cost model. The API service variable-name inventory did not contain explicit overrides for either estimate. Before publishing plans, replace that placeholder with reconciled provider usage/metering or keep new commercial credit allowances unpublished. The production runtime's paid-execution flag is already true; do not describe it as disabled.
 
 ## Billing and annual-plan safety gates
 
