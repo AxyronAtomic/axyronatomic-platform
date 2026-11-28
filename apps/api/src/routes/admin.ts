@@ -14,6 +14,7 @@ import { recoverStaleInferenceJobsPg, recoverStaleInferenceJobsSqlite } from "@a
 import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
+import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 
 export const admin = new Hono<Authed>();
 admin.use("*", requireAuth, requireAdmin, auditAdminAccess);
@@ -330,6 +331,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   if (isPg()) {
     const plan = (await pg().query(`SELECT * FROM plans WHERE id=$1 LIMIT 1`, [parsed.data.planId])).rows[0];
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.included_credits ?? 0))) {
+      return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
+    }
     await tx(async (cx) => {
       await cx.query(`INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at) VALUES($1,$2,$3,$4,$5,$6)`, [id, parsed.data.userId, plan.id, parsed.data.status, new Date(now.getTime() + parsed.data.periodDays * 86400_000), now]);
       await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'subscription.assigned','subscription',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify({ planId: plan.id, userId: parsed.data.userId, status: parsed.data.status }), now]);
@@ -341,6 +345,9 @@ admin.post("/subscriptions/assign", requirePermission("billing:manage"), async (
   } else {
     const plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
     if (!plan) return c.json({ ok: false, error: "plan_not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
+    if (annualCreditGrantBlocked(String(plan.interval ?? "month"), Number(plan.includedCredits ?? 0))) {
+      return c.json({ ok: false, error: "annual_credit_allocation_not_implemented" }, 409);
+    }
     state.sqlite.transaction(() => {
       state.db.insert(subscriptions).values({ id, userId: parsed.data.userId, planId: plan.id, status: parsed.data.status, currentPeriodEnd: new Date(now.getTime() + parsed.data.periodDays * 86400_000), createdAt: now }).run();
       if (parsed.data.status === "active" && plan.includedCredits > 0) {
