@@ -523,19 +523,40 @@ auth.delete("/sessions/:id", requireAuth, async (c) => {
     revoked = Number((result as any)?.changes ?? 0) === 1;
   }
   if (!revoked) return c.json({ ok: false, error: "session_not_found_or_revoked" }, 404);
+  await notifySecurityEvent({
+    id: "security:session-revoked:" + sessionId,
+    userId: user.id,
+    kind: "session_revoked",
+    title: "Sesión cerrada",
+    message: "Se cerró una sesión de tu cuenta desde el centro de seguridad. Si no reconoces esta acción, cambia tu contraseña.",
+    href: "/app/account#sessions",
+  });
   return c.json({ ok: true, current: sessionId === currentSessionId });
 });
 
 auth.post("/logout-all", requireAuth, async (c) => {
   const user = c.get("user") as any;
   const now = new Date();
+  let revokedCount = 0;
   if (isPg()) {
-    await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL`, [now, user.id]);
+    const result = await pg().query(`UPDATE sessions SET revoked_at=$1 WHERE user_id=$2 AND revoked_at IS NULL RETURNING id`, [now, user.id]);
+    revokedCount = result.rowCount ?? 0;
   } else {
-    state.db.update(sessions).set({ revokedAt: now })
+    const result = state.db.update(sessions).set({ revokedAt: now })
       .where(and(eq(sessions.userId, user.id), isNull(sessions.revokedAt))).run();
+    revokedCount = Number((result as any)?.changes ?? 0);
   }
-  return c.json({ ok: true });
+  if (revokedCount > 0) {
+    await notifySecurityEvent({
+      id: "security:logout-all:" + randomUUID(),
+      userId: user.id,
+      kind: "sessions_revoked",
+      title: "Todas las sesiones fueron cerradas",
+      message: "Se cerraron todas las sesiones activas de tu cuenta. Si no reconoces esta acción, restablece tu contraseña.",
+      href: "/auth/login",
+    });
+  }
+  return c.json({ ok: true, revokedCount });
 });
 
 auth.get("/me", requireAuth, async (c) => {
