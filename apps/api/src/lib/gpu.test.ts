@@ -67,3 +67,18 @@ test("test-only adapter injection allowed only in test and never enables real pa
   assert.equal(process.env.ALLOW_PAID_GPU_EXECUTION, "false");
   restore();
 });
+
+test("NanoGPT billing parser reads non-stream pricing receipt and rejects non-USD currency", async () => {
+  const { extractNanoGptCost } = await import("./gpu.ts");
+  assert.equal(extractNanoGptCost(new Headers(), {
+    x_nanogpt_pricing: { cost: 0.00125, paymentSource: "USD" },
+  }), 0.00125);
+  assert.equal(extractNanoGptCost(new Headers(), {
+    x_nanogpt_pricing: { amount: 0.5, currency: "XNO" },
+  }), null);
+  assert.equal(extractNanoGptCost(new Headers(), {
+    usage: { cost: 0.001 },
+  }), null);
+  const headers = new Headers({ "x_nanogpt_pricing": JSON.stringify({ cost: 0.002, currency: "USD" }) });
+  assert.equal(extractNanoGptCost(headers, {}), 0.002);
+});
