@@ -321,7 +321,7 @@ export function App() {
                 <NavLink to="/" end>Inicio</NavLink>
                 <a href="/#capacidades">Planes</a>
                 <NavLink to="/pricing">Precios</NavLink>
-                <a href="/#flujo">Cómo funciona</a>
+                <a href="/docs">Documentación</a>
                 <a href="/#preguntas">Soporte</a>
               </div>
               <div className="public-nav-actions">
@@ -333,6 +333,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/pricing" element={<Pricing />} />
+                <Route path="/docs" element={<SimplePage title="Documentación" text="Consulta la información disponible para comenzar a utilizar AXYRON ATOMIC. Para asistencia adicional, visita Soporte." />} />
                 <Route path="/login" element={<Navigate to="/auth/login" replace />} />
                 <Route path="/register" element={<Navigate to="/auth/register" replace />} />
                 <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
