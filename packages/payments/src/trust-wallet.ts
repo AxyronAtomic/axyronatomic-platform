@@ -97,3 +97,69 @@ export function isValidTransactionHash(network: CryptoNetwork, txHash: string): 
 export function cryptoPaymentReference(invoiceId: string, network: CryptoNetwork, asset: CryptoAsset): string {
   return createHash("sha256").update([invoiceId, network, asset].join(":")).digest("hex");
 }
+
+export interface EvmVerificationResult {
+  ok: boolean;
+  reason?: string;
+  transactionHash: string;
+  confirmations?: number;
+  blockNumber?: number;
+  amountRaw?: string;
+}
+
+export async function verifyEvmStablecoinPayment(input: {
+  rpcUrl: string;
+  network: "ethereum" | "bsc";
+  txHash: string;
+  token: TrustWalletToken;
+  expectedAmount: string;
+  minConfirmations?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<EvmVerificationResult> {
+  if (input.token.network !== input.network || !isValidTransactionHash(input.network, input.txHash)) {
+    return { ok: false, reason: "network_or_transaction_hash_mismatch", transactionHash: input.txHash };
+  }
+  const fetchImpl = input.fetchImpl ?? fetch;
+  let requestId = 0;
+  const rpc = async (method: string, params: unknown[]) => {
+    const response = await fetchImpl(input.rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++requestId, method, params }),
+    });
+    if (!response.ok) throw new Error("rpc_http_error");
+    const payload = await response.json() as { result?: unknown; error?: { message?: string } };
+    if (payload.error || payload.result === undefined) throw new Error("rpc_response_error");
+    return payload.result;
+  };
+  try {
+    const chainId = String(await rpc("eth_chainId", [] )).toLowerCase();
+    const expectedChainId = input.network === "ethereum" ? "0x1" : "0x38";
+    if (chainId !== expectedChainId) return { ok: false, reason: "rpc_chain_id_mismatch", transactionHash: input.txHash };
+    const receipt = await rpc("eth_getTransactionReceipt", [input.txHash]) as any;
+    if (!receipt) return { ok: false, reason: "transaction_not_found", transactionHash: input.txHash };
+    const matched = parseEvmStablecoinTransfer(receipt, input.token, input.expectedAmount);
+    if (!matched.ok) return { ok: false, reason: matched.reason, transactionHash: input.txHash };
+    const [headRaw, receiptBlockRaw] = await Promise.all([
+      rpc("eth_blockNumber", []),
+      Promise.resolve(receipt.blockNumber),
+    ]);
+    const head = Number(BigInt(String(headRaw)));
+    const block = Number(BigInt(String(receiptBlockRaw)));
+    if (!Number.isSafeInteger(head) || !Number.isSafeInteger(block) || block < 0 || head < block) {
+      return { ok: false, reason: "invalid_block_height", transactionHash: input.txHash };
+    }
+    const confirmations = head - block + 1;
+    const minConfirmations = input.minConfirmations ?? input.token.confirmations;
+    if (!Number.isSafeInteger(minConfirmations) || minConfirmations < 1) {
+      return { ok: false, reason: "invalid_confirmation_policy", transactionHash: input.txHash };
+    }
+    if (confirmations < minConfirmations) {
+      return { ok: false, reason: "insufficient_confirmations", transactionHash: input.txHash, confirmations, blockNumber: block, amountRaw: matched.amountRaw };
+    }
+    return { ok: true, transactionHash: input.txHash, confirmations, blockNumber: block, amountRaw: matched.amountRaw };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : "rpc_verification_failed", transactionHash: input.txHash };
+  }
+}
+
