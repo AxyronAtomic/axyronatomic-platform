@@ -158,6 +158,58 @@ test("chat with credits but no paid provider returns honest state and no double 
   assert.ok(body.balance >= 4, JSON.stringify(body));
 });
 
+test("CORE license entitlement gates device registration and enforces device limits", async () => {
+  const u = await regLogin("core-license");
+  const planId = randomUUID();
+  const now = new Date();
+  state.db.insert(plans).values({
+    id: planId, name: "CORE test plan", priceCents: 2500, currency: "USD",
+    interval: "month", includedCredits: 0, active: true, createdAt: now,
+  }).run();
+  state.db.insert(subscriptions).values({
+    id: randomUUID(), userId: u.userId, planId, status: "active",
+    currentPeriodEnd: new Date(Date.now() + 30 * 86400_000), createdAt: now,
+  }).run();
+
+  const inactive = await app.request("/api/core/license", { headers: u.h });
+  assert.equal(inactive.status, 200);
+  assert.equal((await inactive.json()).status, "inactive");
+
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const grant = await app.request(`/api/admin/core/plan-entitlements/${planId}`, {
+    method: "PUT", headers: u.h,
+    body: JSON.stringify({ enabled: true, maxDevices: 1, offlineGraceHours: 72 }),
+  });
+  assert.equal(grant.status, 200);
+
+  const register = (deviceId: string) => app.request("/api/core/installations", {
+    method: "POST", headers: u.h,
+    body: JSON.stringify({ deviceId, deviceName: "Test workstation", platform: "linux", coreVersion: "1.2.3" }),
+  });
+  const first = await register(randomUUID());
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.ok, true);
+  assert.equal(firstBody.installation.status, "active");
+
+  const blocked = await register(randomUUID());
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).error, "device_limit_reached");
+
+  const revoked = await app.request(`/api/core/installations/${firstBody.installation.id}`, {
+    method: "DELETE", headers: u.h,
+  });
+  assert.equal(revoked.status, 200);
+  const second = await register(randomUUID());
+  assert.equal(second.status, 201);
+
+  const license = await app.request("/api/core/license", { headers: u.h });
+  const licenseBody = await license.json();
+  assert.equal(licenseBody.status, "active");
+  assert.equal(licenseBody.maxDevices, 1);
+  assert.equal(licenseBody.installations.filter((item: any) => item.status === "active").length, 1);
+});
+
 test("admin endpoint forbidden for normal user", async () => {
   const u = await regLogin("a");
   const res = await app.request("/api/admin/summary", { headers: { authorization: `Bearer ${u.token}` } });
