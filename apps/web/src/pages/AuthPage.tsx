@@ -2,6 +2,17 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
+function consumeCoreAuthReturn(): string | null {
+  const value = localStorage.getItem("axyron_core_auth_return");
+  if (!value) return null;
+  localStorage.removeItem("axyron_core_auth_return");
+  try {
+    const url = new URL(value);
+    if (url.origin === window.location.origin && url.pathname === "/core/authorize") return value;
+  } catch {}
+  return null;
+}
+
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +41,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         if (r.ok) {
           localStorage.setItem("axyron_token", r.token);
           setMsg("Sesión iniciada.");
-          window.location.assign(window.location.hostname === "admin.axyronatomic.com" ? "/admin" : "/app/account");
+          window.location.assign(consumeCoreAuthReturn() || (window.location.hostname === "admin.axyronatomic.com" ? "/admin" : "/app/account"));
         } else setMsg(r.error === "invalid_credentials" ? "Credenciales inválidas." : r.error === "rate_limited" ? "Demasiados intentos. Intenta más tarde." : (r.error || "No se pudo iniciar sesión."));
       }
     } catch (err: any) { setMsg(err.message || "No se pudo completar la operación."); }
@@ -117,4 +128,48 @@ export function OAuthCallbackPage() {
     setMessage(error ? (messages[error] || "No se pudo completar el acceso externo.") : "No se recibió una sesión válida.");
   }, []);
   return <section className="auth-screen"><div className="auth-card"><h2>Autenticación externa</h2><p className="auth-message" role="status">{message}</p><Link to="/auth/login">Volver al acceso</Link></div></section>;
+}
+
+
+export function CoreAuthorizePage() {
+  const [message, setMessage] = useState("Preparando autorización segura…");
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const redirectUri = params.get("redirect_uri") || "";
+    const state = params.get("state") || "";
+    const codeChallenge = params.get("code_challenge") || "";
+    if (!redirectUri || !state || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge)) {
+      setMessage("Solicitud de autorización inválida.");
+      return;
+    }
+    const token = localStorage.getItem("axyron_token");
+    if (!token) {
+      localStorage.setItem("axyron_core_auth_return", window.location.href);
+      setMessage("Necesitas iniciar sesión en AXYRON ATOMIC para autorizar AXYRON-CORE.");
+      return;
+    }
+    api("/api/core/oauth/authorize", {
+      method: "POST",
+      auth: true,
+      body: JSON.stringify({ redirectUri, codeChallenge }),
+    }).then((result) => {
+      if (cancelled) return;
+      if (!result.ok || typeof result.code !== "string") {
+        setMessage(result.error === "unauthorized" ? "La sesión expiró. Inicia sesión de nuevo." : "No se pudo autorizar AXYRON-CORE.");
+        return;
+      }
+      const target = new URL(redirectUri);
+      target.searchParams.set("code", result.code);
+      target.searchParams.set("state", state);
+      window.location.replace(target.toString());
+    }).catch(() => { if (!cancelled) setMessage("No se pudo completar la autorización."); });
+    return () => { cancelled = true; };
+  }, []);
+  return <section className="auth-screen"><div className="auth-card">
+    <span className="admin-kicker">AXYRON CORE / AUTHORIZATION</span>
+    <h2>Autorizar AXYRON-CORE</h2>
+    <p className="auth-message" role="status">{message}</p>
+    {!localStorage.getItem("axyron_token") && <Link to="/auth/login">Iniciar sesión</Link>}
+  </div></section>;
 }
