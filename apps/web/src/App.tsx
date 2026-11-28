@@ -135,6 +135,7 @@ export function App() {
             <NavLink to="/account" className={({ isActive }) => isActive ? "active" : undefined}>Cuenta</NavLink>
             <NavLink to="/billing" className={({ isActive }) => isActive ? "active" : undefined}>Facturación</NavLink>
             <NavLink to="/login" className={({ isActive }) => isActive ? "active" : undefined}>Acceso</NavLink>
+            <NavLink to="/register" className={({ isActive }) => isActive ? "active" : undefined}>Crear cuenta</NavLink>
           </div>
         </nav>
         <main id="main" tabIndex={-1}>
