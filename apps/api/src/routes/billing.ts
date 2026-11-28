@@ -62,7 +62,6 @@ billing.post("/credits/purchase-intent", async (c) => {
   const amountCents = parsed.data.credits * unitPriceCents;
   if (!Number.isSafeInteger(amountCents) || amountCents > 10000000) return c.json({ ok: false, error: "purchase_amount_out_of_range", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
-  const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
   if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
     return c.json({ ok: false, error: "invalid_idempotency_key", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
@@ -370,6 +369,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     planId: z.string().min(1).max(128),
     network: z.enum(["tron", "ethereum", "bsc"]),
     asset: z.enum(["USDT", "USDC"]),
+    subscriptionId: z.string().uuid().optional(),
   }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
 
@@ -385,6 +385,24 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
     if (plan && !plan.active) plan = null;
   }
   if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  const userId = c.get("user").id;
+  let renewalSubscription: any = null;
+  if (parsed.data.subscriptionId) {
+    if (isPg()) {
+      renewalSubscription = (await pg().query(
+        "SELECT id,user_id,plan_id,status,current_period_end FROM subscriptions WHERE id=$1 AND user_id=$2 LIMIT 1",
+        [parsed.data.subscriptionId, userId],
+      )).rows[0];
+    } else {
+      renewalSubscription = state.db.select().from(subscriptions)
+        .where(and(eq(subscriptions.id, parsed.data.subscriptionId), eq(subscriptions.userId, userId))).get();
+    }
+    if (!renewalSubscription
+      || !["active", "past_due"].includes(String(renewalSubscription.status))
+      || String(renewalSubscription.plan_id ?? renewalSubscription.planId) !== String(plan.id)) {
+      return c.json({ ok: false, error: "renewable_subscription_not_found" }, 404);
+    }
+  }
   const amountCents = Number(plan.price_cents ?? plan.priceCents);
   const interval = String(plan.interval ?? "month").toLowerCase();
   const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
@@ -403,7 +421,8 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   }
   const idempotencyKey = "crypto-sub-intent:" + userId + ":" + (suppliedKey || randomUUID());
   const fingerprint = createHash("sha256").update(JSON.stringify({
-    planId: String(plan.id), amountCents, network: method.network, asset: method.asset,
+    planId: String(plan.id), subscriptionId: parsed.data.subscriptionId ?? null,
+    amountCents, network: method.network, asset: method.asset,
     contract: method.contract, recipient: method.walletAddress,
   })).digest("hex");
   const findExisting = async () => isPg()
@@ -430,7 +449,9 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const meta = JSON.stringify({
     fingerprint, planId: String(plan.id), credits: Number(plan.included_credits ?? plan.includedCredits ?? 0),
-    periodDays, interval, subscriptionAction: "new", providerStatus: "awaiting_crypto_transfer",
+    periodDays, interval, subscriptionAction: renewalSubscription ? "renewal" : "new",
+    ...(renewalSubscription ? { subscriptionId: String(renewalSubscription.id) } : {}),
+    providerStatus: "awaiting_crypto_transfer",
     crypto: {
       network: method.network, asset: method.asset, standard: method.standard,
       contract: method.contract, decimals: method.decimals, walletAddress: method.walletAddress,
@@ -442,10 +463,12 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       await tx(async (cx) => {
         const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
         if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
-        const active = await cx.query(
-          "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [userId],
-        );
-        if (active.rowCount) throw new Error("active_subscription_exists");
+        if (!renewalSubscription) {
+          const active = await cx.query(
+            "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [userId],
+          );
+          if (active.rowCount) throw new Error("active_subscription_exists");
+        }
         await cx.query(
           `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
            VALUES($1,$2,'subscription',$3,'USD','pending','trust_wallet',$4,$5::jsonb,$6)`,
@@ -459,9 +482,11 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
       });
     } else {
       state.sqlite.transaction(() => {
-        const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
-          .find((item: any) => item.status === "active" || item.status === "past_due");
-        if (active) throw new Error("active_subscription_exists");
+        if (!renewalSubscription) {
+          const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
+            .find((item: any) => item.status === "active" || item.status === "past_due");
+          if (active) throw new Error("active_subscription_exists");
+        }
         state.db.insert(invoices).values({
           id: invoiceId, userId, kind: "subscription", amountCents, currency: "USD",
           status: "pending", provider: "trust_wallet", idempotencyKey, metaJson: meta, createdAt: now,
@@ -608,21 +633,43 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
       if (!plan || !plan.active) throw new Error("crypto_subscription_plan_unavailable");
       const userLock = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
       if (userLock.rowCount !== 1) throw new Error("crypto_payment_user_missing");
-      const active = await cx.query(
-        "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
-        [userId],
-      );
-      if (active.rowCount) throw new Error("active_subscription_exists");
-      const subscriptionId = randomUUID();
       const periodDays = Number(lockedMeta.periodDays ?? 30);
       if (!Number.isSafeInteger(periodDays) || periodDays < 1 || periodDays > 366) {
         throw new Error("invalid_crypto_subscription_period");
       }
-      await cx.query(
-        `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
-         VALUES($1,$2,$3,'active',$4,$5)`,
-        [subscriptionId, userId, planId, new Date(Date.now() + periodDays * 86400_000), now],
-      );
+      let subscriptionId: string;
+      if (lockedMeta.subscriptionAction === "renewal" && lockedMeta.subscriptionId) {
+        const existingSubscription = (await cx.query(
+          "SELECT id,user_id,plan_id,status,current_period_end FROM subscriptions WHERE id=$1 AND user_id=$2 FOR UPDATE",
+          [String(lockedMeta.subscriptionId), userId],
+        )).rows[0];
+        if (!existingSubscription
+          || !["active", "past_due"].includes(String(existingSubscription.status))
+          || String(existingSubscription.plan_id) !== planId) {
+          throw new Error("renewable_subscription_not_found");
+        }
+        subscriptionId = String(existingSubscription.id);
+        const currentEnd = existingSubscription.current_period_end
+          ? new Date(existingSubscription.current_period_end) : now;
+        const base = Number.isFinite(currentEnd.getTime()) && currentEnd > now ? currentEnd : now;
+        const nextEnd = new Date(base.getTime() + periodDays * 86400_000);
+        await cx.query(
+          "UPDATE subscriptions SET status='active',current_period_end=$1 WHERE id=$2 AND user_id=$3",
+          [nextEnd, subscriptionId, userId],
+        );
+      } else {
+        const active = await cx.query(
+          "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1",
+          [userId],
+        );
+        if (active.rowCount) throw new Error("active_subscription_exists");
+        subscriptionId = randomUUID();
+        await cx.query(
+          `INSERT INTO subscriptions(id,user_id,plan_id,status,current_period_end,created_at)
+           VALUES($1,$2,$3,'active',$4,$5)`,
+          [subscriptionId, userId, planId, new Date(Date.now() + periodDays * 86400_000), now],
+        );
+      }
       const paidMeta = JSON.stringify({ ...lockedMeta, providerStatus: "confirmed", subscriptionId,
         crypto: { ...lockedCrypto, txHash: parsed.data.txHash.toLowerCase(), confirmations: verification.confirmations } });
       const paid = await cx.query(
