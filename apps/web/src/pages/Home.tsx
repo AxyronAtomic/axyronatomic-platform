@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 const signals = [
   { value: "01", title: "Identidad", text: "Una cuenta para entrar, recuperar acceso y mantener tu espacio protegido." },
   { value: "02", title: "Consumo", text: "Créditos y facturación reunidos en el mismo recorrido de producto." },
-  { value: "03", title: "Operación", text: "El área de usuario y la administración permanecen separadas por permisos." },
+  { value: "03", title: "Acceso", text: "Entra a tus herramientas y consulta la información de tu cuenta desde un mismo lugar." },
 ];
 
 const workflow = [
@@ -14,19 +14,11 @@ const workflow = [
   { step: "04", title: "Controla el consumo", detail: "Saldo y facturación desde tu cuenta." },
 ];
 
-const environments = [
-  { number: "01", title: "Web pública", text: "Información del producto, capacidades y planes publicados.", meta: "ACCESO PÚBLICO" },
-  { number: "02", title: "Identidad y acceso", text: "Registro, inicio de sesión y recuperación de cuenta.", meta: "PROTEGIDO" },
-  { number: "03", title: "Espacio de usuario", text: "Servicios, créditos, facturación y configuración.", meta: "AUTENTICADO" },
-  { number: "04", title: "Control administrativo", text: "Operaciones administrativas con acceso restringido.", meta: "ACCESO RESTRINGIDO" },
-];
-
 const faqs = [
   ["¿Qué es AXYRON ATOMIC?", "Una plataforma de software orientada al acceso a herramientas de IA y cómputo. La web pública presenta el producto y el espacio privado reúne las funciones de cuenta disponibles."],
   ["¿Cómo puedo crear una cuenta?", "Puedes registrarte con correo electrónico o utilizar Google o GitHub desde la pantalla de registro."],
   ["¿Cómo funcionan los créditos?", "Los planes publicados muestran los créditos incluidos. El saldo se acredita después de que el sistema confirme el pago."],
   ["¿Dónde consulto mis créditos y facturación?", "Después de iniciar sesión, utiliza las secciones correspondientes dentro del espacio de usuario."],
-  ["¿La consola de administración es pública?", "No. Está separada y requiere una cuenta con permisos administrativos."],
   ["¿Puedo acceder desde el móvil?", "La interfaz está preparada para pantallas pequeñas, aunque algunas tareas pueden resultar más cómodas en ordenador."],
 ];
 
@@ -204,21 +196,33 @@ export function Home() {
         </div>
       </section>
 
-      <section id="arquitectura" className="architecture-redesign">
+      <section id="experiencia" className="architecture-redesign">
         <div className="architecture-heading">
-          <div><p className="eyebrow">03 · ARQUITECTURA DEL SISTEMA</p><h2>Cuatro áreas.<br /><span>Una plataforma.</span></h2></div>
-          <p>La separación de entornos evita mezclar funciones públicas, identidad, usuario y administración.</p>
+          <div><p className="eyebrow">UNA EXPERIENCIA CONECTADA</p><h2>Todo más claro.<br /><span>Desde el inicio.</span></h2></div>
+          <p>Accede a los servicios, consulta tu consumo y encuentra la información de tu cuenta sin pasos innecesarios.</p>
         </div>
         <div className="architecture-list">
-          {environments.map((item) => (
-            <article key={item.number} className="architecture-row">
-              <span className="architecture-number">{item.number}</span>
-              <h3>{item.title}</h3>
-              <p>{item.text}</p>
-              <span className="architecture-meta">{item.meta}</span>
-              <span className="architecture-arrow">↗</span>
-            </article>
-          ))}
+          <article className="architecture-row">
+            <span className="architecture-number">01</span>
+            <h3>Acceso sencillo</h3>
+            <p>Inicia sesión y continúa desde tu espacio personal.</p>
+            <span className="architecture-meta">TU CUENTA</span>
+            <span className="architecture-arrow">↗</span>
+          </article>
+          <article className="architecture-row">
+            <span className="architecture-number">02</span>
+            <h3>Servicios de IA</h3>
+            <p>Encuentra las herramientas disponibles en la plataforma.</p>
+            <span className="architecture-meta">HERRAMIENTAS</span>
+            <span className="architecture-arrow">↗</span>
+          </article>
+          <article className="architecture-row">
+            <span className="architecture-number">03</span>
+            <h3>Consumo y cuenta</h3>
+            <p>Consulta tus créditos y la información de facturación.</p>
+            <span className="architecture-meta">SEGUIMIENTO</span>
+            <span className="architecture-arrow">↗</span>
+          </article>
         </div>
       </section>
 
@@ -226,13 +230,13 @@ export function Home() {
         <div className="trust-copy">
           <p className="eyebrow">TRANSPARENCIA POR DEFECTO</p>
           <h2>Información real.<br /><span>Sin humo.</span></h2>
-          <p>Los precios se obtienen de los planes publicados. El acceso administrativo permanece restringido. Las funciones que todavía no estén publicadas no se presentan como disponibles.</p>
+          <p>Los precios y las funciones se muestran según la información publicada. Si una capacidad todavía no está disponible, no se presenta como si ya lo estuviera.</p>
           <Link className="text-link" to="/pricing">Consultar planes y precios →</Link>
         </div>
         <div className="trust-stats">
           <div><strong>01</strong><span>Cuenta protegida</span></div>
           <div><strong>02</strong><span>Consumo trazable</span></div>
-          <div><strong>03</strong><span>Roles separados</span></div>
+          <div><strong>03</strong><span>Información clara</span></div>
         </div>
       </section>
 
@@ -262,7 +266,7 @@ export function Home() {
         </div>
       </section>
 
-      <footer className="redesign-footer"><div className="footer-links"><a href="#producto">Producto</a><a href="#como-funciona">Cómo funciona</a><a href="#arquitectura">Arquitectura</a><Link to="/pricing">Planes</Link></div>
+      <footer className="redesign-footer"><div className="footer-links"><a href="#producto">Producto</a><a href="#como-funciona">Cómo funciona</a><a href="#experiencia">Experiencia</a><Link to="/pricing">Planes</Link></div>
         <Link to="/" className="footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}<span>®</span></Link>
         <span>PLATAFORMA DE IA Y CÓMPUTO</span>
         <Link to="/pricing">Planes</Link>
