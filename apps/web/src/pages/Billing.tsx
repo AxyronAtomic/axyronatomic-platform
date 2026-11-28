@@ -153,7 +153,7 @@ export function Billing() {
         <article className="billing-card">
           <span className="admin-kicker">PLANES</span>
           <h2>Suscripciones</h2>
-          <p className="billing-hint">Selecciona una red y una moneda para pagar con Trust Wallet. El pago solo se acredita después de verificarlo directamente en la blockchain.</p>
+          <p className="billing-hint">Elige QvaPay o Trust Wallet. QvaPay abre el pago seguro; Trust Wallet requiere verificación directa en la blockchain. La suscripción solo se activa después de confirmar el pago en el servidor.</p>
           <div className="billing-crypto-selectors">
             <label className="billing-field">Red
               <select value={cryptoNetwork} onChange={event => { setCryptoNetwork(event.target.value); if (event.target.value === "tron" && cryptoAsset === "USDC") setCryptoAsset("USDT"); setCryptoIntent(null); }}>
@@ -172,7 +172,7 @@ export function Billing() {
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
-              <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
+              <div className="billing-plan-actions">\n                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>\n                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>\n              </div>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
           {cryptoIntent && <div className="billing-crypto-invoice" aria-live="polite">
