@@ -3708,3 +3708,74 @@ button:disabled,.button[aria-disabled="true"] {
   .home-redesign .final-cta{padding:75px 25px;margin-bottom:50px}
   .home-redesign .redesign-footer{padding:28px 0;flex-wrap:wrap}
 }
+
+
+/* AXYRON ATOMIC — public shell navigation */
+.public-shell{
+  min-height:100vh;
+  background:#05070b;
+}
+.public-shell .public-nav{
+  position:sticky;
+  top:0;
+  z-index:50;
+  width:100%;
+  min-height:78px;
+  padding:0 clamp(20px,4vw,58px);
+  border-bottom:1px solid rgba(255,255,255,.08);
+  background:rgba(5,7,11,.76);
+  backdrop-filter:blur(24px) saturate(140%);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.public-shell .public-nav .brand{
+  display:inline-flex;
+  align-items:center;
+  gap:11px;
+  color:#eef3f8;
+  text-decoration:none;
+  font-size:.78rem;
+  font-weight:650;
+  letter-spacing:.12em;
+}
+.public-shell .public-nav .brand-logo{
+  width:29px;height:29px;border-radius:50%;object-fit:cover;
+  box-shadow:0 0 25px rgba(75,187,255,.16);
+}
+.public-shell .public-nav .links{
+  display:flex;
+  align-items:center;
+  gap:28px;
+}
+.public-shell .public-nav .links a{
+  color:#8995a5;
+  text-decoration:none;
+  font-size:.72rem;
+  font-weight:600;
+  letter-spacing:.08em;
+  transition:color .2s ease,transform .2s ease;
+}
+.public-shell .public-nav .links a:hover,
+.public-shell .public-nav .links a.active{
+  color:#f1f5f9;
+}
+.public-shell .public-nav .links .public-nav-cta{
+  color:#061018;
+  padding:11px 17px;
+  border:1px solid rgba(125,220,255,.5);
+  background:linear-gradient(135deg,#b9f0ff,#62d8ff);
+  box-shadow:0 0 30px rgba(70,184,255,.14);
+}
+.public-shell .public-nav .links .public-nav-cta:hover{
+  color:#061018;
+  transform:translateY(-1px);
+}
+@media(max-width:640px){
+  .public-shell .public-nav{min-height:68px;padding:0 16px}
+  .public-shell .public-nav .links{gap:13px}
+  .public-shell .public-nav .links a{font-size:.62rem}
+  .public-shell .public-nav .brand{font-size:.68rem;letter-spacing:.08em}
+  .public-shell .public-nav .brand-logo{width:25px;height:25px}
+  .public-shell .public-nav .links .public-nav-cta{padding:9px 12px}
+}
