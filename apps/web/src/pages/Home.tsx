@@ -15,10 +15,10 @@ const workflow = [
 ];
 
 const environments = [
-  { number: "01", title: "Public website", text: "Información del producto, capacidades y planes publicados.", meta: "OPEN ACCESS" },
-  { number: "02", title: "Identity & access", text: "Registro, inicio de sesión y recuperación de cuenta.", meta: "PROTECTED" },
-  { number: "03", title: "User workspace", text: "Servicios, créditos, facturación y configuración.", meta: "AUTHENTICATED" },
-  { number: "04", title: "Admin control", text: "Operaciones administrativas con acceso restringido.", meta: "ROLE RESTRICTED" },
+  { number: "01", title: "Web pública", text: "Información del producto, capacidades y planes publicados.", meta: "ACCESO PÚBLICO" },
+  { number: "02", title: "Identidad y acceso", text: "Registro, inicio de sesión y recuperación de cuenta.", meta: "PROTEGIDO" },
+  { number: "03", title: "Espacio de usuario", text: "Servicios, créditos, facturación y configuración.", meta: "AUTENTICADO" },
+  { number: "04", title: "Control administrativo", text: "Operaciones administrativas con acceso restringido.", meta: "ACCESO RESTRINGIDO" },
 ];
 
 const faqs = [
@@ -35,14 +35,14 @@ export function Home() {
     <div className="home-redesign">
       <section className="atomic-hero" aria-labelledby="hero-title">
         <div className="atomic-hero-copy">
-          <p className="eyebrow"><span className="status-dot" /> AXYRON ATOMIC · AI COMPUTE PLATFORM</p>
-          <h1 id="hero-title">Compute.<br /><em>Create.</em><br />Scale.</h1>
+          <p className="eyebrow"><span className="status-dot" /> AXYRON ATOMIC · PLATAFORMA DE IA Y CÓMPUTO</p>
+          <h1 id="hero-title">Calcula.<br /><em>Crea.</em><br />Escala.</h1>
           <p className="atomic-lede">Una plataforma para acceder a herramientas de IA, gestionar consumo y mantener cada operación en su lugar.</p>
           <div className="hero-actions">
             <Link className="button button-primary" to="/auth/register">Crear cuenta <span>↗</span></Link>
             <Link className="button button-quiet" to="/pricing">Ver planes <span>→</span></Link>
           </div>
-          <div className="hero-meta"><span>01 / PLATFORM</span><span>IDENTITY · WORKSPACE · CONTROL</span></div>
+          <div className="hero-meta"><span>01 / PLATAFORMA</span><span>IDENTIDAD · ESPACIO · CONTROL</span></div>
         </div>
         <div className="atomic-hero-visual" aria-hidden="true">
           <div className="visual-noise" />
@@ -54,11 +54,11 @@ export function Home() {
       </section>
 
       <div className="atomic-signalbar">
-        <span>ENGINEERED FOR CONTROL</span><span>BUILT TO SCALE</span><span>DESIGNED FOR OPERATIONS</span>
+        <span>DISEÑADA PARA EL CONTROL</span><span>PREPARADA PARA ESCALAR</span><span>CREADA PARA OPERAR</span>
       </div>
 
       <section className="editorial-section challenge-section">
-        <div className="editorial-kicker">THE PRODUCT</div>
+        <div className="editorial-kicker">EL PRODUCTO</div>
         <div className="editorial-title">
           <h2>Menos piezas.<br /><span>Más continuidad.</span></h2>
           <p>La experiencia no debería obligarte a saltar entre herramientas, credenciales y paneles para saber qué ocurre con tu cuenta.</p>
@@ -76,21 +76,21 @@ export function Home() {
 
       <section className="feature-stage">
         <div className="feature-stage-copy">
-          <p className="eyebrow">01 · PRODUCT EXPERIENCE</p>
+          <p className="eyebrow">01 · EXPERIENCIA DEL PRODUCTO</p>
           <h2>Todo lo que importa.<br /><span>En un solo recorrido.</span></h2>
           <p>Identidad, consumo y operación se presentan como partes de un mismo producto, no como herramientas aisladas.</p>
         </div>
         <div className="feature-orbit" aria-hidden="true">
           <div className="feature-orbit-line" />
           <div className="feature-orbit-core"><img src="/logo.jpg" alt="" /></div>
-          <span className="orbit-tag tag-1">IDENTITY</span>
-          <span className="orbit-tag tag-2">BILLING</span>
-          <span className="orbit-tag tag-3">INFERENCE</span>
+          <span className="orbit-tag tag-1">IDENTIDAD</span>
+          <span className="orbit-tag tag-2">FACTURACIÓN</span>
+          <span className="orbit-tag tag-3">INFERENCIA</span>
         </div>
       </section>
 
       <section className="workflow-redesign">
-        <div className="editorial-kicker">02 · HOW IT WORKS</div>
+        <div className="editorial-kicker">02 · CÓMO FUNCIONA</div>
         <div className="workflow-intro">
           <h2>De acceso a<br /><span>control.</span></h2>
           <p>Un recorrido corto y reconocible para empezar, utilizar los servicios y mantener el seguimiento del consumo.</p>
@@ -109,7 +109,7 @@ export function Home() {
 
       <section className="architecture-redesign">
         <div className="architecture-heading">
-          <div><p className="eyebrow">03 · SYSTEM ARCHITECTURE</p><h2>Cuatro áreas.<br /><span>Una plataforma.</span></h2></div>
+          <div><p className="eyebrow">03 · ARQUITECTURA DEL SISTEMA</p><h2>Cuatro áreas.<br /><span>Una plataforma.</span></h2></div>
           <p>La separación de entornos evita mezclar funciones públicas, identidad, usuario y administración.</p>
         </div>
         <div className="architecture-list">
@@ -127,7 +127,7 @@ export function Home() {
 
       <section className="trust-section">
         <div className="trust-copy">
-          <p className="eyebrow">TRANSPARENT BY DEFAULT</p>
+          <p className="eyebrow">TRANSPARENCIA POR DEFECTO</p>
           <h2>Información real.<br /><span>Sin humo.</span></h2>
           <p>Los precios se obtienen de los planes publicados. El acceso administrativo permanece restringido. Las funciones que todavía no estén publicadas no se presentan como disponibles.</p>
           <Link className="text-link" to="/pricing">Consultar planes y precios →</Link>
@@ -140,7 +140,7 @@ export function Home() {
       </section>
 
       <section className="faq-redesign">
-        <div className="editorial-kicker">04 · FAQ / SUPPORT</div>
+        <div className="editorial-kicker">04 · PREGUNTAS / SOPORTE</div>
         <div className="faq-heading"><h2>Preguntas<br /><span>frecuentes.</span></h2><p>Respuestas directas sobre cuenta, acceso, créditos y operación.</p></div>
         <div className="faq-redesign-list">
           {faqs.map(([q, a], i) => (
@@ -155,7 +155,7 @@ export function Home() {
       <section className="final-cta">
         <div className="final-cta-glow" aria-hidden="true" />
         <div>
-          <p className="eyebrow">GET STARTED</p>
+          <p className="eyebrow">EMPIEZA AHORA</p>
           <h2>Tu próximo paso<br /><span>empieza aquí.</span></h2>
           <p>Empieza con una cuenta o revisa primero los planes publicados.</p>
         </div>
@@ -167,7 +167,7 @@ export function Home() {
 
       <footer className="redesign-footer">
         <Link to="/" className="footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}<span>®</span></Link>
-        <span>AI COMPUTE PLATFORM</span>
+        <span>PLATAFORMA DE IA Y CÓMPUTO</span>
         <Link to="/pricing">Planes</Link>
       </footer>
     </div>
