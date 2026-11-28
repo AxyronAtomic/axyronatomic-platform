@@ -4732,3 +4732,26 @@ button:disabled,.button[aria-disabled="true"] {
  .ref-step-arrow{display:block;top:7px;right:-13px;z-index:3;padding:0 5px;background:#070d20;color:#00eaff;font-size:1.65rem;font-weight:800;text-shadow:0 0 12px #00cfff}
  .ref-features{grid-template-columns:repeat(5,minmax(0,1fr));}
 }
+
+
+/* Force the desktop FAQ composition: heading at left, two accordion columns at right. */
+@media screen and (min-width: 701px) {
+  html body .ref-home section.ref-faq {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 34px !important;
+  }
+  html body .ref-home .ref-faq-heading {
+    flex: 0 0 31% !important;
+    width: 31% !important;
+  }
+  html body .ref-home .ref-faq-list {
+    flex: 1 1 69% !important;
+    width: 69% !important;
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-flow: row !important;
+    align-content: center !important;
+  }
+}
