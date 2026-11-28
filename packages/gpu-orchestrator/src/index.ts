@@ -24,9 +24,8 @@ export async function normalizeProviderStatus(adapter: ProviderAdapter | undefin
 
 export class GpuOrchestrator {
   constructor(private adapters: ProviderAdapter[], private cfg: OrchestratorConfig) {
-    // The first real GPU workload is OnlineGPU-only. Alternative adapters are
-    // rejected at construction instead of being considered for selection.
-    this.adapters = adapters.filter(a => a.name === "gpu.ai");
+    // Only explicitly supported production providers participate in selection.
+    this.adapters = adapters.filter(a => a.name === "gpu.ai" || a.name === "nanogpt");
   }
   getAdapters() { return this.adapters.map(a => a.name); }
   getAdapter(name?: string) { return this.adapters.find(a => a.name === name); }
@@ -48,11 +47,11 @@ export class GpuOrchestrator {
     const quotes = (await Promise.all(this.adapters.map(async a => {
       try { return await a.quote(req); }
       catch { return { provider: a.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "provider_quote_failed" } as ProviderQuote; }
-    }))).filter(q => q.compatible && q.provider === "gpu.ai");
+    }))).filter(q => q.compatible && (q.provider === "gpu.ai" || q.provider === "nanogpt"));
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }
-  async run(req: JobRequest, reservedCredits: number): Promise<{ status: "blocked" | "submitted" | "not_configured"; provider?: ProviderName; reason: string; providerJobId?: string; endpoint?: string }> {
+  async run(req: JobRequest, reservedCredits: number): Promise<{ status: "blocked" | "submitted" | "not_configured"; provider?: ProviderName; reason: string; providerJobId?: string; endpoint?: string; completed?: boolean; output?: unknown; consumedCredits?: number }> {
     const validation = this.validate(req);
     if (validation) return { status: "blocked", reason: validation };
     const quote = await this.select(req);
@@ -66,7 +65,7 @@ export class GpuOrchestrator {
       if (!started.providerJobId?.trim()) {
         return { status: "blocked", provider: quote.provider, reason: "provider_submission_missing_reference" };
       }
-      return { status: "submitted", provider: quote.provider, providerJobId: started.providerJobId, endpoint: started.endpoint, reason: "submitted" };
+      return { status: "submitted", provider: quote.provider, providerJobId: started.providerJobId, endpoint: started.endpoint, reason: "submitted", completed: started.completed, output: started.output, consumedCredits: started.consumedCredits };
     } catch {
       // Never claim a submission occurred when the provider call failed before a
       // durable provider job reference was returned.
