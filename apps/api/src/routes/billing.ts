@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { auditLog, getBalance, invoices, plans, subscriptions } from "@axyron/db";
 import { QvaPayClient, qvapayAuthFromEnv, canCreateMerchantInvoices } from "@axyron/payments";
+import { parseStablecoinAmount, trustWalletConfigFromEnv, type CryptoNetwork, type CryptoAsset } from "@axyron/payments";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
@@ -357,6 +358,149 @@ async function createSubscriptionInvoice(
     amountCents: priceCents, currency: "USD", planId: String(plan.id),
   };
 }
+
+
+billing.post("/subscriptions/crypto-intent", async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large"
+    ? jsonErrorResponse(c, bodyRes.error)
+    : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    planId: z.string().min(1).max(128),
+    network: z.enum(["tron", "ethereum", "bsc"]),
+    asset: z.enum(["USDT", "USDC"]),
+  }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+
+  const methods = trustWalletConfigFromEnv(process.env as Record<string, string | undefined>);
+  const method = methods.find((item) => item.network === parsed.data.network && item.asset === parsed.data.asset);
+  if (!method) return c.json({ ok: false, error: "crypto_payment_method_unavailable" }, 503);
+  let plan: any;
+  if (isPg()) plan = (await pg().query(
+    "SELECT * FROM plans WHERE id=$1 AND active=true LIMIT 1", [parsed.data.planId],
+  )).rows[0];
+  else {
+    plan = state.db.select().from(plans).where(eq(plans.id, parsed.data.planId)).get();
+    if (plan && !plan.active) plan = null;
+  }
+  if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
+  const amountCents = Number(plan.price_cents ?? plan.priceCents);
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD") {
+    return c.json({ ok: false, error: "plan_not_billable_in_usd" }, 409);
+  }
+  const amount = String(Math.floor(amountCents / 100)) + "." + String(amountCents % 100).padStart(2, "0");
+  let amountRaw: string;
+  try { amountRaw = parseStablecoinAmount(amount, method.decimals).toString(); }
+  catch { return c.json({ ok: false, error: "invalid_crypto_quote" }, 500); }
+
+  const userId = c.get("user").id;
+  const suppliedKey = c.req.header("Idempotency-Key")?.trim();
+  if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
+    return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
+  }
+  const idempotencyKey = "crypto-sub-intent:" + userId + ":" + (suppliedKey || randomUUID());
+  const fingerprint = createHash("sha256").update(JSON.stringify({
+    planId: String(plan.id), amountCents, network: method.network, asset: method.asset,
+    contract: method.contract, recipient: method.walletAddress,
+  })).digest("hex");
+  const findExisting = async () => isPg()
+    ? (await pg().query("SELECT * FROM invoices WHERE user_id=$1 AND idempotency_key=$2 LIMIT 1", [userId, idempotencyKey])).rows[0]
+    : state.db.select().from(invoices).where(eq(invoices.idempotencyKey, idempotencyKey)).get();
+  const existing = await findExisting();
+  if (existing) {
+    const raw = existing.meta_json ?? existing.metaJson;
+    const meta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
+    if (meta.fingerprint !== fingerprint) return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+    const crypto = meta.crypto ?? {};
+    return c.json({
+      ok: true, idempotent: true, invoiceId: String(existing.id),
+      amount: crypto.amount, amountCents: Number(existing.amount_cents ?? existing.amountCents),
+      currency: "USD", network: crypto.network, asset: crypto.asset, standard: crypto.standard,
+      contract: crypto.contract, walletAddress: crypto.walletAddress,
+      confirmationsRequired: crypto.confirmationsRequired, expiresAt: crypto.expiresAt,
+      status: String(existing.status),
+    }, 202);
+  }
+
+  const invoiceId = randomUUID();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+  const meta = JSON.stringify({
+    fingerprint, planId: String(plan.id), credits: Number(plan.included_credits ?? plan.includedCredits ?? 0),
+    periodDays: 30, subscriptionAction: "new", providerStatus: "awaiting_crypto_transfer",
+    crypto: {
+      network: method.network, asset: method.asset, standard: method.standard,
+      contract: method.contract, decimals: method.decimals, walletAddress: method.walletAddress,
+      amount, amountRaw, confirmationsRequired: method.confirmations, expiresAt,
+    },
+  });
+  try {
+    if (isPg()) {
+      await tx(async (cx) => {
+        const lockedUser = await cx.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [userId]);
+        if (lockedUser.rowCount !== 1) throw new Error("subscription_user_not_found");
+        const active = await cx.query(
+          "SELECT id FROM subscriptions WHERE user_id=$1 AND status IN ('active','past_due') LIMIT 1", [userId],
+        );
+        if (active.rowCount) throw new Error("active_subscription_exists");
+        await cx.query(
+          `INSERT INTO invoices(id,user_id,kind,amount_cents,currency,status,provider,idempotency_key,meta_json,created_at)
+           VALUES($1,$2,'subscription',$3,'USD','pending','trust_wallet',$4,$5::jsonb,$6)`,
+          [invoiceId, userId, amountCents, idempotencyKey, meta, now],
+        );
+        await cx.query(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+           VALUES($1,$2,'subscription.crypto_intent_created','invoice',$3,$4::jsonb,$5)`,
+          [randomUUID(), userId, invoiceId, JSON.stringify({ planId: plan.id, network: method.network, asset: method.asset }), now],
+        );
+      });
+    } else {
+      state.sqlite.transaction(() => {
+        const active = state.db.select().from(subscriptions).where(eq(subscriptions.userId, userId)).all()
+          .find((item: any) => item.status === "active" || item.status === "past_due");
+        if (active) throw new Error("active_subscription_exists");
+        state.db.insert(invoices).values({
+          id: invoiceId, userId, kind: "subscription", amountCents, currency: "USD",
+          status: "pending", provider: "trust_wallet", idempotencyKey, metaJson: meta, createdAt: now,
+        }).run();
+        state.db.insert(auditLog).values({
+          id: randomUUID(), actorUserId: userId, action: "subscription.crypto_intent_created",
+          targetType: "invoice", targetId: invoiceId,
+          metaJson: JSON.stringify({ planId: plan.id, network: method.network, asset: method.asset }), createdAt: now,
+        }).run();
+      }).immediate();
+    }
+  } catch (error) {
+    const reason = String((error as Error)?.message ?? "");
+    if (reason === "active_subscription_exists") return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support" }, 409);
+    const code = String((error as any)?.code ?? (error as any)?.cause?.code ?? "");
+    if (code === "23505" || code === "SQLITE_CONSTRAINT_UNIQUE") {
+      const raced = await findExisting();
+      if (raced) {
+        const raw = raced.meta_json ?? raced.metaJson;
+        const racedMeta = typeof raw === "string" ? JSON.parse(raw) : raw ?? {};
+        if (racedMeta.fingerprint !== fingerprint) return c.json({ ok: false, error: "idempotency_key_payload_mismatch" }, 409);
+        const crypto = racedMeta.crypto ?? {};
+        return c.json({
+          ok: true, idempotent: true, invoiceId: String(raced.id), amount: crypto.amount,
+          amountCents: Number(raced.amount_cents ?? raced.amountCents), currency: "USD",
+          network: crypto.network, asset: crypto.asset, standard: crypto.standard,
+          contract: crypto.contract, walletAddress: crypto.walletAddress,
+          confirmationsRequired: crypto.confirmationsRequired, expiresAt: crypto.expiresAt,
+          status: String(raced.status),
+        }, 202);
+      }
+    }
+    return c.json({ ok: false, error: "crypto_invoice_creation_failed" }, 500);
+  }
+  return c.json({
+    ok: true, idempotent: false, invoiceId, amount, amountCents, currency: "USD",
+    network: method.network, asset: method.asset, standard: method.standard,
+    contract: method.contract, walletAddress: method.walletAddress,
+    confirmationsRequired: method.confirmations, expiresAt,
+    status: "pending", message: "Send the exact amount on the selected network. Subscription activation occurs only after server-side chain verification.",
+  }, 202);
+});
 
 billing.post("/subscriptions/checkout", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
