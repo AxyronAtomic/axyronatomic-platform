@@ -219,7 +219,8 @@ export function parseTronStablecoinTransfer(
   }
   const logs = Array.isArray(transactionInfo.log) ? transactionInfo.log : [];
   const matching = logs.find((log: any) => {
-    const logAddress = String(log.address ?? "").replace(/^0x/i, "").toLowerCase();
+    const rawLogAddress = String(log.address ?? "").replace(/^0x/i, "").toLowerCase();
+    const logAddress = rawLogAddress.length === 42 && rawLogAddress.startsWith("41") ? rawLogAddress.slice(2) : rawLogAddress;
     const topics = Array.isArray(log.topics) ? log.topics.map((v: unknown) => String(v).replace(/^0x/i, "").toLowerCase()) : [];
     if (logAddress !== contractHex.toLowerCase().slice(2)) return false;
     if (topics[0] !== TRANSFER_TOPIC.slice(2) || !topics[2]) return false;
