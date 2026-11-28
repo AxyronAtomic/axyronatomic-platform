@@ -91,6 +91,8 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
   const now = new Date();
   const token = makeToken();
   const userId = randomUUID();
+  const sessionId = randomUUID();
+  let authenticatedUserId = "";
   const passwordHash = await hashPasswordAsync(randomBytes(48).toString("hex"));
   if (isPg()) {
     await tx(async (cx) => {
@@ -111,7 +113,8 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
         if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
       }
       if (linked.status !== "active") throw new Error("oauth_account_unavailable");
-      await cx.query("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [randomUUID(), linked.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now]);
+      authenticatedUserId = String(linked.id);
+      await cx.query("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [sessionId, linked.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now]);
       await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.oauth_login','user',$2,$3::jsonb,$4)", [randomUUID(), linked.id, JSON.stringify({ provider }), now]);
     });
   } else {
@@ -134,11 +137,12 @@ async function completeOAuthLogin(provider: OAuthProvider, providerUserId: strin
         if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
       }
       if (linked.status !== "active") throw new Error("oauth_account_unavailable");
-      state.sqlite.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)").run(randomUUID(), linked.id, hashToken(token), now.getTime() + 7 * 86400_000, now.getTime());
+      authenticatedUserId = String(linked.id);
+      state.sqlite.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)").run(sessionId, linked.id, hashToken(token), now.getTime() + 7 * 86400_000, now.getTime());
       state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'user.oauth_login','user',?,?,?)").run(randomUUID(), linked.id, linked.id, JSON.stringify({ provider }), now.getTime());
     }).immediate();
   }
-  return token;
+  return { token, userId: authenticatedUserId, sessionId };
 }
 auth.get("/oauth/:provider", async (c) => {
   const provider = c.req.param("provider") as OAuthProvider;
@@ -197,9 +201,10 @@ auth.get("/oauth/:provider/callback", async (c) => {
       displayName = typeof profile.name === "string" ? profile.name.slice(0, 80) : (typeof profile.login === "string" ? profile.login.slice(0, 80) : null);
     }
     if (!email || email.length > 320) return oauthFailure(c, provider, "provider_email_invalid");
-    const sessionToken = await completeOAuthLogin(provider, providerUserId, email, displayName, flow.mode);
+    const oauthSession = await completeOAuthLogin(provider, providerUserId, email, displayName, flow.mode);
+    await notifySecurityEvent({ id: "security:oauth-login:" + oauthSession.sessionId, userId: oauthSession.userId, kind: "login_success", title: "Nuevo inicio de sesión", message: "Se inició sesión correctamente con " + (provider === "google" ? "Google" : "GitHub") + ". Si no reconoces esta actividad, cambia tu contraseña.", href: "/app/account" });
     c.header("Set-Cookie", clearOAuthCookie(provider));
-    return c.redirect(OAUTH_WEB_URL + "/oauth/callback#token=" + encodeURIComponent(sessionToken), 302);
+    return c.redirect(OAUTH_WEB_URL + "/oauth/callback#token=" + encodeURIComponent(oauthSession.token), 302);
   } catch (error) {
     const code = error instanceof Error && ["oauth_account_not_found", "oauth_account_unavailable", "oauth_identity_conflict"].includes(error.message) ? error.message : "oauth_authentication_failed";
     return oauthFailure(c, provider, code);
