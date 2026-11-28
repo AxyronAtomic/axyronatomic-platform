@@ -110,7 +110,7 @@ export function Account() {
         </form>
         {message && <p className="account-message" role="status">{message}</p>}
       </article>
-      <article className="account-card account-wide">
+      <article id="activity" className="account-card account-wide">
         <div className="account-card-head"><div><span className="admin-kicker">ACTIVIDAD</span><h2>Actividad reciente</h2></div><span className="account-count">{activity.length} eventos</span></div>
         {activity.length ? <div className="activity-list">{activity.map((item, index) => {
           const rawDate = item.created_at || item.createdAt;
