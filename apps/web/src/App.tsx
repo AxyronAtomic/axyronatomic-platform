@@ -139,6 +139,102 @@ function ClientRoute() {
   return <ClientShell />;
 }
 
+type UserNotification = {
+  id: string; kind: string; title: string; message: string;
+  href?: string | null; read_at?: string | null; readAt?: number | string | null;
+  created_at?: string | null; createdAt?: number | string | null;
+};
+
+function NotificationCenter() {
+  const [items, setItems] = useState<UserNotification[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function refresh(quiet = false) {
+    if (!quiet) setLoading(true);
+    const result = await api("/api/auth/notifications", { auth: true });
+    if (result.ok && Array.isArray(result.notifications)) {
+      setItems(result.notifications);
+      setUnread(Number(result.unreadCount || 0));
+      setError("");
+    } else if (result.status !== 401) {
+      setError("No se pudieron cargar las notificaciones.");
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(true); }, 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+
+  async function markRead(item: UserNotification) {
+    if (item.read_at || item.readAt) return;
+    const result = await api("/api/auth/notifications/" + encodeURIComponent(item.id) + "/read", { method: "POST", auth: true });
+    if (result.ok) {
+      setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+      setUnread(value => Math.max(0, value - 1));
+    }
+  }
+
+  async function markAllRead() {
+    const result = await api("/api/auth/notifications/read-all", { method: "POST", auth: true });
+    if (result.ok) {
+      const now = new Date().toISOString();
+      setItems(current => current.map(item => ({ ...item, readAt: item.read_at || item.readAt || now })));
+      setUnread(0);
+    } else setError("No se pudieron marcar como leídas.");
+  }
+
+  const dateLabel = (item: UserNotification) => {
+    const raw = item.created_at || item.createdAt;
+    const date = raw ? new Date(raw) : null;
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Fecha no disponible";
+  };
+
+  return (
+    <div className="notification-center">
+      <button type="button" className={open ? "notification-trigger active" : "notification-trigger"}
+        aria-label={unread ? "Notificaciones, " + unread + " sin leer" : "Notificaciones"}
+        aria-expanded={open} aria-haspopup="dialog" onClick={() => { setOpen(value => !value); if (!open) void refresh(true); }}>
+        <span aria-hidden="true">♧</span>
+        {unread > 0 && <i>{unread > 99 ? "99+" : unread}</i>}
+      </button>
+      {open && <section className="notification-panel" role="dialog" aria-label="Centro de notificaciones">
+        <header className="notification-panel-head">
+          <div><span className="admin-kicker">AXYRON IDENTITY</span><h2>Notificaciones</h2><p>{unread} sin leer</p></div>
+          <button type="button" aria-label="Cerrar notificaciones" onClick={() => setOpen(false)}>×</button>
+        </header>
+        {unread > 0 && <button type="button" className="notification-read-all" onClick={() => void markAllRead()}>Marcar todas como leídas</button>}
+        {error && <p className="notification-error" role="alert">{error}</p>}
+        <div className="notification-list" aria-live="polite">
+          {loading && !items.length ? <p className="notification-empty">Cargando notificaciones…</p> :
+            items.length ? items.map(item => {
+              const isRead = Boolean(item.read_at || item.readAt);
+              const href = item.href && item.href.startsWith("/") && !item.href.startsWith("//") ? item.href : null;
+              const content = <><span className="notification-item-top"><b>{item.title}</b>{!isRead && <i aria-label="Sin leer" />}</span><span className="notification-message">{item.message}</span><time>{dateLabel(item)}</time></>;
+              return <article className={isRead ? "notification-item read" : "notification-item"} key={item.id}>
+                {href ? <Link to={href} onClick={() => { void markRead(item); setOpen(false); }}>{content}</Link> :
+                  <button type="button" onClick={() => void markRead(item)}>{content}</button>}
+              </article>;
+            }) : <p className="notification-empty">Todavía no tienes notificaciones.</p>}
+        </div>
+        <footer className="notification-panel-foot"><span>Actualización automática cada minuto</span><button type="button" onClick={() => void refresh()}>↻ Actualizar</button></footer>
+      </section>}
+    </div>
+  );
+}
+
 function ClientShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
@@ -171,7 +267,7 @@ function ClientShell() {
         <header className="client-topbar">
           <button className="client-menu-toggle" type="button" aria-label={menuOpen ? "Cerrar navegación" : "Abrir navegación"} aria-controls="client-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(v => !v)}>{menuOpen ? "×" : "☰"}</button>
           <div><span>AXYRON ATOMIC</span><b> / USER PLATFORM</b></div>
-          <Link to="/app/account" className="client-top-link">MI CUENTA ↗</Link>
+          <div className="client-top-actions"><NotificationCenter /><Link to="/app/account" className="client-top-link">MI CUENTA ↗</Link></div>
         </header>
         <main className="client-content"><Outlet /></main>
         <footer className="client-footer"><span>AXYRON ATOMIC · USER ENVIRONMENT</span><span>PRIVATE SESSION · ENCRYPTED ACCESS</span></footer>
