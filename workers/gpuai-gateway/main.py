@@ -69,12 +69,18 @@ def _prepare_checkpoint(snapshot: Path, cache_root: Path) -> Path:
     generation_manifest = Path(str(generation_path) + ".manifest.json")
     pointer = store / "checkpoint-last.pt"
 
-    if generation_path.exists():
+    if generation_path.exists() or generation_path.is_symlink():
         generation_path.unlink()
-    if generation_manifest.exists():
+    if generation_manifest.exists() or generation_manifest.is_symlink():
         generation_manifest.unlink()
     try:
-        os.link(source, generation_path, follow_symlinks=True)
+        # snapshot_download may expose cached files as symlinks. os.link(...,
+        # follow_symlinks=True) is not reliable across Linux/filesystem
+        # combinations for that case, so resolve the immutable file first.
+        source_file = source.resolve(strict=True)
+        if not source_file.is_file():
+            raise OSError("checkpoint_source_not_regular")
+        os.link(source_file, generation_path)
     except OSError as exc:
         raise RuntimeError("checkpoint_cache_hardlink_failed") from exc
 
@@ -198,7 +204,6 @@ def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) 
     }
 
 
-
 # gpuai-sdk 0.4.3 does not expose the documented secrets= decorator argument.
 # Its version-spec payload accepts the same field, so add it at the SDK boundary.
 _original_function_spec = axyron_native_inference._spec
@@ -233,7 +238,6 @@ def _authorize(authorization: str | None) -> None:
     supplied = authorization or ""
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="unauthorized")
-
 
 
 def _gpu_function():
@@ -271,7 +275,6 @@ def _start_warmup() -> None:
                     "errorType": type(exc).__name__,
                 }))
                 raise
-
 
 
 def _redact_log_value(value: Any) -> str:
