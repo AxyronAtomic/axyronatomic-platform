@@ -637,3 +637,78 @@ pre { max-width:100%; overflow:auto; padding:14px; border:1px solid var(--line);
 .auth-terms { display:flex; align-items:flex-start; gap:9px; color:#9baabd; font-size:.68rem; line-height:1.5; }
 .auth-terms input { width:15px; min-width:15px; height:15px; margin:1px 0 0; accent-color:var(--accent); }
 .auth-form button:disabled { opacity:.45; cursor:not-allowed; }
+
+
+/* AXYRON ATOMIC — separated public, identity and user platform surfaces */
+.public-nav .links a:last-child { color:var(--accent); border-color:rgba(140,232,255,.3); }
+.public-nav .public-nav-cta { padding-inline:16px; background:linear-gradient(135deg,rgba(71,200,238,.13),rgba(112,91,220,.12)); }
+.auth-route-shell { min-height:100vh; display:flex; flex-direction:column; background:radial-gradient(ellipse at 18% 30%,rgba(30,91,130,.19),transparent 38rem),radial-gradient(ellipse at 85% 70%,rgba(82,56,148,.12),transparent 35rem),#060910; }
+.auth-route-header { width:min(1320px,calc(100% - 64px)); min-height:82px; margin:0 auto; display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:20px; border-bottom:1px solid var(--line); color:#72849a; font:500 .55rem var(--mono); letter-spacing:.14em; }
+.auth-route-brand { display:flex; align-items:center; gap:12px; color:#e9f2fb; text-decoration:none; font:800 .76rem var(--mono); letter-spacing:.13em; }
+.auth-route-brand img { width:34px;height:34px;object-fit:contain;border:1px solid rgba(140,232,255,.25);border-radius:6px; }
+.auth-back-link { justify-self:end; color:#9aacc0; text-decoration:none; }
+.auth-back-link:hover,.auth-switch a:hover { color:var(--accent); }
+.auth-route-shell .auth-screen { flex:1; width:min(1180px,calc(100% - 64px)); padding:70px 0 76px; grid-template-columns:minmax(0,1fr) minmax(390px,480px); gap:clamp(44px,8vw,120px); }
+.auth-route-shell .auth-aside h1 { max-width:600px; font-size:clamp(3.5rem,6.5vw,6.1rem); line-height:.94; }
+.auth-route-shell .auth-aside h1:after { content:""; display:block; width:82px; height:2px; margin-top:30px; background:linear-gradient(90deg,var(--accent),#7d69dc); }
+.auth-route-shell .auth-aside p { max-width:490px; font-size:.9rem; }
+.auth-route-shell .auth-specs { grid-template-columns:1fr; max-width:480px; }
+.auth-route-shell .auth-card { padding:clamp(26px,3vw,38px); border-color:rgba(140,232,255,.18); border-radius:8px; background:linear-gradient(150deg,rgba(16,26,41,.98),rgba(7,11,19,.98)); box-shadow:0 32px 100px rgba(0,0,0,.38),0 0 50px rgba(52,140,183,.06); }
+.auth-route-shell .auth-card-head { align-items:center; padding-bottom:23px; border-bottom:1px solid var(--line); }
+.auth-route-shell .auth-card-head h2 { font-size:1.75rem; }
+.auth-route-shell .auth-social-button { min-height:50px; border-radius:5px; background:rgba(255,255,255,.045); font-family:"Manrope",sans-serif; }
+.auth-route-shell .auth-form input { min-height:49px; border-radius:5px; }
+.auth-route-shell .auth-form .admin-primary { min-height:50px; border-radius:5px; background:linear-gradient(100deg,#3ab8dc,#557ee7); color:#041018; font-weight:800; }
+.auth-route-shell .auth-terms { display:flex!important; align-items:flex-start; }
+.auth-switch { margin-top:22px; padding-top:19px; border-top:1px solid var(--line); color:#8596aa; text-align:center; font-size:.7rem; }
+.auth-switch a { margin-left:5px; color:#bceeff; font-weight:800; text-decoration:none; }
+.auth-route-footer { width:min(1320px,calc(100% - 64px)); margin:0 auto; padding:20px 0 26px; display:flex; justify-content:space-between; gap:18px; border-top:1px solid var(--line); color:#53657b; font:500 .5rem var(--mono); letter-spacing:.13em; }
+.client-platform { min-height:100vh; display:grid; grid-template-columns:250px minmax(0,1fr); background:#070b12; }
+.client-sidebar { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; padding:26px 17px 18px; border-right:1px solid rgba(174,194,224,.12); background:linear-gradient(180deg,#0b121d,#080d15); }
+.client-brand { display:flex; align-items:center; gap:11px; padding:0 8px 28px; color:#eef6ff; text-decoration:none; font:800 .72rem var(--mono); letter-spacing:.1em; }
+.client-brand img { width:38px;height:38px;object-fit:contain;border:1px solid rgba(140,232,255,.23);border-radius:7px; }
+.client-brand span { display:grid; gap:4px; }
+.client-brand b { color:#b9eafa; }
+.client-brand small { color:#65788f; font:500 .48rem var(--mono); letter-spacing:.16em; }
+.client-nav-label { padding:19px 10px 9px; color:#52647b; font:600 .49rem var(--mono); letter-spacing:.17em; }
+.client-nav { display:grid; gap:5px; }
+.client-nav a { display:flex; align-items:center; gap:12px; min-height:44px; padding:0 12px; border:1px solid transparent; border-radius:5px; color:#8d9db1; text-decoration:none; font-size:.75rem; transition:.18s ease; }
+.client-nav a span { width:18px; color:#70cce7; text-align:center; font-size:1rem; }
+.client-nav a:hover,.client-nav a.active { color:#e8f6ff; border-color:rgba(140,232,255,.16); background:linear-gradient(90deg,rgba(70,178,218,.12),rgba(93,83,174,.06)); }
+.client-account-label { margin-top:13px; }
+.client-sidebar-foot { display:grid; grid-template-columns:9px 1fr; align-items:center; gap:8px; margin-top:auto; padding:15px 10px 4px; border-top:1px solid var(--line); color:#91a6b8; font:600 .48rem var(--mono); letter-spacing:.1em; }
+.client-sidebar-foot small { grid-column:2; color:#53677c; font-size:.44rem; }
+.client-online-dot,.client-pulse { width:7px;height:7px;border-radius:50%;background:#55d7b1;box-shadow:0 0 12px rgba(85,215,177,.55); }
+.client-main { min-width:0; display:flex; flex-direction:column; }
+.client-topbar { min-height:68px; display:flex; align-items:center; gap:16px; padding:0 clamp(20px,4vw,54px); border-bottom:1px solid var(--line); background:rgba(8,14,23,.8); }
+.client-topbar div { color:#dbe8f5; font:600 .56rem var(--mono); letter-spacing:.12em; }
+.client-topbar div span { color:#6f8298; }
+.client-topbar div b { color:#b5c6d8; font-weight:500; }
+.client-top-link { margin-left:auto; color:#7f9ab0; text-decoration:none; font:500 .49rem var(--mono); letter-spacing:.1em; }
+.client-top-link:hover { color:var(--accent); }
+.client-menu-toggle { display:none; min-height:34px; padding:0 10px; }
+.client-content { flex:1; min-width:0; padding:0 0 35px; }
+.client-content > section { width:min(1180px,calc(100% - 72px)); margin:0 auto; padding-top:48px; }
+.client-content .account-screen,.client-content .chat-screen,.client-content .credits-screen,.client-content .billing-screen { width:min(1180px,calc(100% - 72px)); }
+.client-footer { display:flex; justify-content:space-between; gap:16px; padding:18px clamp(20px,4vw,54px); border-top:1px solid var(--line); color:#52647a; font:500 .46rem var(--mono); letter-spacing:.12em; }
+.client-loading { min-height:100vh; display:flex; align-items:center; justify-content:center; gap:12px; background:#070b12; color:#91a4b8; font:500 .65rem var(--mono); letter-spacing:.1em; }
+.client-pulse { display:inline-block; }
+@media(max-width:850px) {
+ .client-platform { grid-template-columns:1fr; }
+ .client-sidebar { position:fixed; z-index:50; left:0; top:0; width:260px; transform:translateX(-105%); transition:transform .22s ease; box-shadow:25px 0 80px rgba(0,0,0,.4); }
+ .client-sidebar.open { transform:translateX(0); }
+ .client-menu-toggle { display:inline-block; }
+ .client-content > section,.client-content .account-screen,.client-content .chat-screen,.client-content .credits-screen,.client-content .billing-screen { width:calc(100% - 36px); }
+}
+@media(max-width:640px) {
+ .auth-route-header { width:calc(100% - 32px); min-height:68px; grid-template-columns:1fr auto; }
+ .auth-route-header > span { display:none; }
+ .auth-route-brand { font-size:.65rem; }
+ .auth-route-shell .auth-screen { width:calc(100% - 32px); grid-template-columns:1fr; gap:26px; padding:38px 0 46px; }
+ .auth-route-shell .auth-aside h1 { font-size:clamp(2.8rem,13vw,4.1rem); }
+ .auth-route-shell .auth-card { padding:22px 18px; }
+ .auth-route-footer { width:calc(100% - 32px); flex-direction:column; }
+ .client-topbar { min-height:60px; padding:0 16px; }
+ .client-top-link { font-size:.43rem; }
+ .client-footer { flex-direction:column; padding:16px; }
+}

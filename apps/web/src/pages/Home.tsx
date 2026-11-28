@@ -16,8 +16,8 @@ const capabilities = [
   },
   {
     number: "03",
-    title: "Cuenta y facturación",
-    description: "Gestiona la información de tu cuenta y consulta las opciones de planes disponibles.",
+    title: "Plataforma privada",
+    description: "Accede a tu entorno privado para gestionar servicios, uso y facturación.",
     tag: "GESTIÓN",
   },
 ];
@@ -34,7 +34,7 @@ export function Home() {
             gestionar tu cuenta y mantener el control de tu consumo.
           </p>
           <div className="hero-actions">
-            <Link className="button button-primary" to="/register">Crear cuenta <span aria-hidden="true">↗</span></Link>
+            <Link className="button button-primary" to="/auth/register">Crear cuenta <span aria-hidden="true">↗</span></Link>
             <Link className="button button-quiet" to="/pricing">Explorar planes <span aria-hidden="true">→</span></Link>
           </div>
           <div className="hero-footnote"><span className="footnote-line" /> Acceso mediante cuenta · Créditos visibles · Gestión centralizada</div>
@@ -64,11 +64,10 @@ export function Home() {
         <div className="section-heading">
           <div>
             <p className="eyebrow">EL ENTORNO AXYRON</p>
-            <h2 id="capabilities-title">Todo bajo<br /><span>un mismo control.</span></h2>
+            <h2 id="capabilities-title">Cada entorno<br /><span>en su espacio.</span></h2>
           </div>
           <p className="section-description">
-            Las herramientas de cuenta y gestión están organizadas para que sepas
-            dónde entrar y qué puedes administrar.
+            La plataforma de usuario y el centro de identidad funcionan en espacios separados de este sitio público.
           </p>
         </div>
         <div className="capability-grid">
@@ -91,7 +90,7 @@ export function Home() {
           <p>Accede a tu cuenta o revisa los planes antes de comenzar.</p>
         </div>
         <div className="access-actions">
-          <Link className="button button-primary" to="/login">Iniciar sesión <span aria-hidden="true">↗</span></Link>
+          <Link className="button button-primary" to="/auth/login">Iniciar sesión <span aria-hidden="true">↗</span></Link>
           <Link className="text-link" to="/pricing">Ver planes y precios <span aria-hidden="true">→</span></Link>
         </div>
         <div className="access-watermark" aria-hidden="true">AX</div>

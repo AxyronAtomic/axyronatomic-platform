@@ -28,11 +28,11 @@ export function Account() {
   async function logout() {
     await api("/api/auth/logout", { method: "POST", auth: true }).catch(() => null);
     localStorage.removeItem("axyron_token");
-    location.href = "/login";
+    location.href = "/auth/login";
   }
 
   if (loading) return <section className="account-screen"><div className="account-loading">Cargando espacio privado…</div></section>;
-  if (!me?.ok) return <section className="account-screen"><div className="account-empty"><span className="admin-kicker">ACCESS REQUIRED</span><h1>Tu espacio privado</h1><p>{me?.status === 401 ? "Inicia sesión para continuar." : "No se pudo cargar la cuenta."}</p><a className="account-link" href="/login">Ir al inicio de sesión →</a></div></section>;
+  if (!me?.ok) return <section className="account-screen"><div className="account-empty"><span className="admin-kicker">ACCESS REQUIRED</span><h1>Tu espacio privado</h1><p>{me?.status === 401 ? "Inicia sesión para continuar." : "No se pudo cargar la cuenta."}</p><a className="account-link" href="/auth/login">Ir al inicio de sesión →</a></div></section>;
 
   const user = me.user || {};
   return <section className="account-screen">

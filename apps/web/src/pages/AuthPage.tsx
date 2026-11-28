@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
@@ -29,7 +30,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         if (r.ok) {
           localStorage.setItem("axyron_token", r.token);
           setMsg("Sesión iniciada.");
-          window.location.assign(window.location.hostname === "admin.axyronatomic.com" ? "/admin" : "/account");
+          window.location.assign(window.location.hostname === "admin.axyronatomic.com" ? "/admin" : "/app/account");
         } else setMsg(r.error === "invalid_credentials" ? "Credenciales inválidas." : r.error === "rate_limited" ? "Demasiados intentos. Intenta más tarde." : (r.error || "No se pudo iniciar sesión."));
       }
     } catch (err: any) { setMsg(err.message || "No se pudo completar la operación."); }
@@ -86,6 +87,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <details><summary>Recuperar contraseña</summary><div className="form"><button onClick={resetReq} type="button">Solicitar reset</button><label>Token<input value={token} onChange={e=>setToken(e.target.value)} /></label><label>Nueva contraseña<input value={password} onChange={e=>setPassword(e.target.value)} type="password" minLength={8} /></label><button onClick={resetConfirm} type="button">Confirmar reset</button></div></details>
       </div>}
       {msg && <div className="auth-message" role="status">{msg}</div>}
+      <div className="auth-switch">{isLogin ? <>¿Aún no tienes una cuenta? <Link to="/auth/register">Crear cuenta</Link></> : <>¿Ya tienes una cuenta? <Link to="/auth/login">Iniciar sesión</Link></>}</div>
     </div>
   </section>;
 }
@@ -100,7 +102,7 @@ export function OAuthCallbackPage() {
     if (token) {
       localStorage.setItem("axyron_token", token);
       window.history.replaceState(null, "", window.location.pathname);
-      window.location.replace("/account");
+      window.location.replace("/app/account");
       return;
     }
     const messages: Record<string, string> = {
@@ -114,5 +116,5 @@ export function OAuthCallbackPage() {
     };
     setMessage(error ? (messages[error] || "No se pudo completar el acceso externo.") : "No se recibió una sesión válida.");
   }, []);
-  return <section className="auth-screen"><div className="auth-card"><h2>Autenticación externa</h2><p className="auth-message" role="status">{message}</p><a href="/login">Volver al acceso</a></div></section>;
+  return <section className="auth-screen"><div className="auth-card"><h2>Autenticación externa</h2><p className="auth-message" role="status">{message}</p><Link to="/auth/login">Volver al acceso</Link></div></section>;
 }

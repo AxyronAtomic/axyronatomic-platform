@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
 import { AuthPage, OAuthCallbackPage } from "./pages/AuthPage";
@@ -117,46 +117,111 @@ function AdminHostApp() {
   );
 }
 
+function ClientRoute() {
+  const [status, setStatus] = useState<"loading" | "allowed" | "unauthenticated">("loading");
+  useEffect(() => {
+    let active = true;
+    api("/api/auth/me", { auth: true }).then((result) => {
+      if (active) setStatus(result?.ok ? "allowed" : "unauthenticated");
+    }).catch(() => { if (active) setStatus("unauthenticated"); });
+    return () => { active = false; };
+  }, []);
+  if (status === "loading") return <section className="client-loading"><span className="client-pulse" /> Verificando sesión segura…</section>;
+  if (status === "unauthenticated") return <Navigate to="/auth/login" replace />;
+  return <ClientShell />;
+}
+
+function ClientShell() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  return (
+    <div className="client-platform">
+      <aside className={menuOpen ? "client-sidebar open" : "client-sidebar"}>
+        <Link to="/" className="client-brand"><img src="/logo.jpg" alt="" /><span>AXYRON <b>ATOMIC</b><small>USER PLATFORM</small></span></Link>
+        <div className="client-nav-label">WORKSPACE</div>
+        <nav className="client-nav" aria-label="Navegación de la plataforma">
+          <NavLink to="/app/chat" onClick={() => setMenuOpen(false)}><span>◈</span> Inferencia</NavLink>
+          <NavLink to="/app/credits" onClick={() => setMenuOpen(false)}><span>◇</span> Créditos</NavLink>
+          <NavLink to="/app/billing" onClick={() => setMenuOpen(false)}><span>▤</span> Facturación</NavLink>
+        </nav>
+        <div className="client-nav-label client-account-label">ACCOUNT</div>
+        <nav className="client-nav">
+          <NavLink to="/app/account" onClick={() => setMenuOpen(false)}><span>◎</span> Mi cuenta</NavLink>
+        </nav>
+        <div className="client-sidebar-foot"><span className="client-online-dot" /> SESIÓN PROTEGIDA <small>AXYRON IDENTITY</small></div>
+      </aside>
+      <div className="client-main">
+        <header className="client-topbar">
+          <button className="client-menu-toggle" type="button" aria-label="Abrir navegación" onClick={() => setMenuOpen(v => !v)}>☰</button>
+          <div><span>AXYRON ATOMIC</span><b> / USER PLATFORM</b></div>
+          <Link to="/auth/login" className="client-top-link">CENTRO DE ACCESO ↗</Link>
+        </header>
+        <main className="client-content"><Outlet /></main>
+        <footer className="client-footer"><span>AXYRON ATOMIC · USER ENVIRONMENT</span><span>PRIVATE SESSION · ENCRYPTED ACCESS</span></footer>
+      </div>
+    </div>
+  );
+}
+
+function AuthLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="auth-route-shell">
+      <header className="auth-route-header">
+        <Link to="/" className="auth-route-brand"><img src="/logo.jpg" alt="" /> AXYRON ATOMIC</Link>
+        <span>IDENTITY & ACCESS MANAGEMENT</span>
+        <Link to="/" className="auth-back-link">VOLVER AL SITIO ↗</Link>
+      </header>
+      {children}
+      <footer className="auth-route-footer"><span>AXYRON IDENTITY</span><span>SECURE AUTHENTICATION · OAUTH 2.0</span></footer>
+    </div>
+  );
+}
+
 export function App() {
   if (window.location.hostname === ADMIN_HOST) return <AdminHostApp />;
   return (
     <BrowserRouter>
       <PageMeta />
       <a className="skip" href="#main">Saltar al contenido</a>
-      <div className="shell">
-        <nav className="nav" aria-label="Principal">
-          <Link to="/" className="brand">
-            <img src="/logo.jpg" alt="" className="brand-logo" />
-            <span>{APP_NAME}</span>
-          </Link>
-          <div className="links">
-            <NavLink to="/pricing" className={({ isActive }) => isActive ? "active" : undefined}>Planes</NavLink>
-            <NavLink to="/chat" className={({ isActive }) => isActive ? "active" : undefined}>Chat</NavLink>
-            <NavLink to="/credits" className={({ isActive }) => isActive ? "active" : undefined}>Créditos</NavLink>
-            <NavLink to="/account" className={({ isActive }) => isActive ? "active" : undefined}>Cuenta</NavLink>
-            <NavLink to="/billing" className={({ isActive }) => isActive ? "active" : undefined}>Facturación</NavLink>
-            <NavLink to="/login" className={({ isActive }) => isActive ? "active" : undefined}>Acceso</NavLink>
-            <NavLink to="/register" className={({ isActive }) => isActive ? "active" : undefined}>Crear cuenta</NavLink>
+      <Routes>
+        <Route path="/app" element={<ClientRoute />}>
+          <Route index element={<Navigate to="/app/chat" replace />} />
+          <Route path="chat" element={<ChatPage />} />
+          <Route path="credits" element={<Credits />} />
+          <Route path="billing" element={<Billing />} />
+          <Route path="account" element={<Account />} />
+        </Route>
+        <Route path="/auth/login" element={<AuthLayout><AuthPage mode="login" /></AuthLayout>} />
+        <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
+        <Route path="/oauth/callback" element={<AuthLayout><OAuthCallbackPage /></AuthLayout>} />
+        <Route path="/auth/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
+        <Route path="/auth/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
+        <Route path="*" element={
+          <div className="shell public-shell">
+            <nav className="nav public-nav" aria-label="Principal">
+              <Link to="/" className="brand"><img src="/logo.jpg" alt="" className="brand-logo" /><span>{APP_NAME}</span></Link>
+              <div className="links">
+                <NavLink to="/pricing">Planes</NavLink>
+                <Link to="/auth/login">Acceso</Link>
+                <Link to="/auth/register" className="public-nav-cta">Crear cuenta</Link>
+              </div>
+            </nav>
+            <main id="main" tabIndex={-1}>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/pricing" element={<Pricing />} />
+                <Route path="/login" element={<Navigate to="/auth/login" replace />} />
+                <Route path="/register" element={<Navigate to="/auth/register" replace />} />
+                <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
+                <Route path="/credits" element={<Navigate to="/app/credits" replace />} />
+                <Route path="/account" element={<Navigate to="/app/account" replace />} />
+                <Route path="/billing" element={<Navigate to="/app/billing" replace />} />
+                <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
+                <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
+              </Routes>
+            </main>
           </div>
-        </nav>
-        <main id="main" tabIndex={-1}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/register" element={<AuthPage mode="register" />} />
-            <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
-            <Route path="/login" element={<AuthPage mode="login" />} />
-            <Route path="/verify-email" element={<AuthActionPage mode="verify" />} />
-            <Route path="/reset-password" element={<AuthActionPage mode="reset" />} />
-            <Route path="/chat" element={<ChatPage />} />
-            <Route path="/pricing" element={<Pricing />} />
-            <Route path="/account" element={<Account />} />
-            <Route path="/billing" element={<Billing />} />
-            <Route path="/credits" element={<Credits />} />
-            <Route path="/api" element={<SimplePage title="API" text="API bajo /api. Requiere autenticación para endpoints protegidos. Ver API.md." />} />
-            <Route path="*" element={<SimplePage title="404 — Página no encontrada" text="La página que buscas no existe." />} />
-          </Routes>
-        </main>
-      </div>
+        } />
+      </Routes>
     </BrowserRouter>
   );
 }
