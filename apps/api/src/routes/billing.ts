@@ -540,13 +540,14 @@ billing.post("/subscriptions/crypto-verify", async (c) => {
     return c.json({ ok: false, error: "invalid_transaction_hash" }, 400);
   }
 
+  const normalizedTxHash = parsed.data.txHash.toLowerCase();
   const verification = token.network === "tron"
     ? await verifyTronStablecoinPayment({
-      rpcUrl: token.rpcUrl, txHash: parsed.data.txHash, token,
+      rpcUrl: token.rpcUrl, txHash: normalizedTxHash, token,
       expectedAmount: String(crypto.amount), minConfirmations: Number(crypto.confirmationsRequired),
     })
     : await verifyEvmStablecoinPayment({
-      rpcUrl: token.rpcUrl, network: token.network, txHash: parsed.data.txHash, token,
+      rpcUrl: token.rpcUrl, network: token.network, txHash: normalizedTxHash, token,
       expectedAmount: String(crypto.amount), minConfirmations: Number(crypto.confirmationsRequired),
     });
   if (!verification.ok && verification.reason !== "insufficient_confirmations") {
