@@ -608,6 +608,21 @@ test("QvaPay settlement rejects pending annual subscription invoices with upfron
   assert.equal(getBalance(state.db, u.userId), 0);
 });
 
+test("subscription checkout refuses plans with zero included credits", async () => {
+  const u = await regLogin("zero-credit-plan-guard");
+  const planId = randomUUID();
+  state.db.insert(plans).values({
+    id: planId, name: "Uncalibrated plan", priceCents: 1900, currency: "USD",
+    interval: "month", includedCredits: 0, active: true, createdAt: new Date(),
+  }).run();
+  const response = await app.request("/api/billing/subscriptions/checkout", {
+    method: "POST", headers: u.h, body: JSON.stringify({ planId }),
+  });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error, "plan_credit_allowance_not_configured");
+  assert.equal(state.db.select().from(invoices).where(eq(invoices.userId, u.userId)).all().length, 0);
+});
+
 test("subscription checkout and renewal intents are idempotent before payment", async () => {
   const u = await regLogin("subintent");
   const planId = randomUUID();
