@@ -4755,3 +4755,26 @@ button:disabled,.button[aria-disabled="true"] {
     align-content: center !important;
   }
 }
+
+
+/* Desktop reference layout lock: five equal cards and two FAQ columns. */
+@media(min-width:1024px){
+ html body .public-shell main .ref-home .ref-features{
+  display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  width:100%!important;align-items:stretch!important;gap:14px!important;
+  padding-left:clamp(24px,5.4vw,78px)!important;padding-right:clamp(24px,5.4vw,78px)!important;
+ }
+ html body .public-shell main .ref-home .ref-feature{
+  display:block!important;min-width:0!important;width:auto!important;min-height:118px!important;
+ }
+ html body .public-shell main .ref-home .ref-faq{
+  display:grid!important;grid-template-columns:.8fr 1.35fr!important;align-items:center!important;
+ }
+ html body .public-shell main .ref-home .ref-faq-list{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+@media(min-width:701px) and (max-width:1023px){
+ html body .public-shell main .ref-home .ref-features{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ html body .public-shell main .ref-home .ref-faq-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
