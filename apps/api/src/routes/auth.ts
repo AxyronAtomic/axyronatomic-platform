@@ -35,12 +35,7 @@ async function ensureNotificationsSchema() {
 }
 async function createUserNotification(userId: string, input: { kind: string; title: string; message: string; href?: string | null }) {
   await ensureNotificationsSchema();
-  const now = new Date();
-  if (isPg()) {
-    await pg().query("INSERT INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)", [randomUUID(),userId,input.kind,input.title,input.message,input.href ?? null,now]);
-  } else {
-    state.sqlite.prepare("INSERT INTO user_notifications(id,user_id,kind,title,message,href,created_at) VALUES(?,?,?,?,?,?,?)").run(randomUUID(),userId,input.kind,input.title,input.message,input.href ?? null,now.getTime());
-  }
+  await createNotificationOnce({ id: "account:" + randomUUID(), userId, ...input });
 }
 const emailSchema = z.string().trim().toLowerCase().email().max(320);
 const passwordSchema = z.string().min(8).max(200);
