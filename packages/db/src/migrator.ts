@@ -676,7 +676,7 @@ CREATE TABLE IF NOT EXISTS core_auth_codes (
 );
 CREATE INDEX IF NOT EXISTS core_auth_codes_expiry_idx ON core_auth_codes(expires_at);
 CREATE INDEX IF NOT EXISTS core_auth_codes_user_idx ON core_auth_codes(user_id, created_at DESC);
-`) },,
+`) },
   { id: "0028_crypto_payment_receipts", up: sqlite => sqlite.exec(`
 CREATE TABLE IF NOT EXISTS crypto_payment_receipts (
   id TEXT PRIMARY KEY,
