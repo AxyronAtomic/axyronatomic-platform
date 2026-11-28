@@ -39,3 +39,4 @@ export function buildQvaPayIntent(input: QvaPayInvoiceIntent) {
   return { mode: "documented_v2_invoice_intent", ...input, warning: "Intent metadata only; not a provider invoice and not proof of payment." };
 }
 export * from "./qvapay.ts";
+export * from "./trust-wallet.ts";
