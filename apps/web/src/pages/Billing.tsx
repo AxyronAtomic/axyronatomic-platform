@@ -80,13 +80,13 @@ export function Billing() {
   }
 
 
-  async function createCryptoIntent(planId: string) {
+  async function createCryptoIntent(planId: string, subscriptionId?: string) {
     if (cryptoBusy || busy) return;
     setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
     try {
       const result = await api("/api/billing/subscriptions/crypto-intent", {
         method: "POST", auth: true,
-        body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset }),
+        body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset, ...(subscriptionId ? { subscriptionId } : {}) }),
       });
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
       setCryptoIntent(result);
@@ -197,7 +197,8 @@ export function Billing() {
               <div><strong>{subscription.planName || subscription.plan_name || subscription.planId || subscription.plan_id}</strong>
                 <span>{subscription.status} · {new Date(subscription.currentPeriodEnd || subscription.current_period_end).toLocaleDateString()}</span></div>
               <div>{["active", "past_due"].includes(subscription.status) && <>
-                <button disabled={busy} onClick={() => action("/api/billing/subscriptions/" + subscription.id + "/renew-intent")}>Renovar</button>
+                <button disabled={busy} onClick={() => action("/api/billing/subscriptions/" + subscription.id + "/renew-intent")}>Renovar con QvaPay</button>
+                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(String(subscription.planId || subscription.plan_id), String(subscription.id))}>Renovar con Trust Wallet</button>
                 <button disabled={busy} onClick={async () => { if (window.confirm("¿Cancelar esta suscripción?")) await action("/api/billing/subscriptions/" + subscription.id + "/cancel"); }}>Cancelar</button>
               </>}</div>
             </div>
