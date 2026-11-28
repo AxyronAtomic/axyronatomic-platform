@@ -639,6 +639,31 @@ CREATE INDEX IF NOT EXISTS aee_objective_decisions_objective_idx ON aee_objectiv
     addColumn(sqlite, "gpu_transfer_sessions", "operation_expires_at", "operation_expires_at TEXT");
     sqlite.exec("CREATE INDEX IF NOT EXISTS gpu_transfer_sessions_operation_idx ON gpu_transfer_sessions(operation, operation_expires_at) WHERE operation IS NOT NULL");
   } },
+  { id: "0026_core_licensing", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_plan_entitlements (
+  plan_id TEXT PRIMARY KEY REFERENCES plans(id) ON DELETE CASCADE,
+  enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0,1)),
+  max_devices INTEGER NOT NULL DEFAULT 1 CHECK (max_devices BETWEEN 1 AND 100),
+  offline_grace_hours INTEGER NOT NULL DEFAULT 72 CHECK (offline_grace_hours BETWEEN 0 AND 720),
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS core_installations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subscription_id TEXT NOT NULL REFERENCES subscriptions(id),
+  device_id TEXT NOT NULL,
+  device_name TEXT NOT NULL,
+  platform TEXT NOT NULL CHECK (platform IN ('windows','linux','macos')),
+  core_version TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked')),
+  created_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  revoked_at INTEGER,
+  UNIQUE(user_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS core_installations_user_status_idx ON core_installations(user_id,status);
+CREATE INDEX IF NOT EXISTS core_installations_subscription_idx ON core_installations(subscription_id,status);
+`) },
 ];
 
 export function migrateAee(sqlite: Database.Database) {
