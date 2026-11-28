@@ -1204,3 +1204,53 @@ button:disabled,.button[aria-disabled="true"] {
 .billing-field input:focus { border-color:rgba(140,232,255,.6); box-shadow:0 0 0 3px rgba(140,232,255,.08); }
 .billing-message { line-height:1.7; }
 @media(max-width:640px) { .billing-load-warning { align-items:flex-start; flex-direction:column; } .billing-load-warning button { width:100%; } }
+
+
+/* User notification center */
+.client-top-actions { display:flex;align-items:center;gap:18px; }
+.notification-center { position:relative;z-index:30; }
+.notification-trigger {
+  position:relative;display:grid;place-items:center;width:40px;height:40px;
+  border:1px solid rgba(140,232,255,.18);border-radius:6px;
+  color:#b9eefa;background:rgba(10,22,35,.72);cursor:pointer;
+  font-size:1.25rem;transition:border-color .2s ease,background .2s ease,transform .2s ease;
+}
+.notification-trigger:hover,.notification-trigger.active {
+  border-color:rgba(140,232,255,.5);background:rgba(55,139,173,.13);transform:translateY(-1px);
+}
+.notification-trigger > i {
+  position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;padding:0 4px;
+  display:grid;place-items:center;border:2px solid #09131f;border-radius:99px;
+  background:#66d5ec;color:#07121c;font:700 .52rem var(--mono);font-style:normal;
+}
+.notification-panel {
+  position:absolute;top:calc(100% + 13px);right:0;width:min(390px,calc(100vw - 28px));
+  max-height:min(590px,calc(100vh - 105px));display:flex;flex-direction:column;overflow:hidden;
+  border:1px solid rgba(133,208,235,.2);border-radius:9px;
+  background:linear-gradient(155deg,#111e2c 0%,#09121e 100%);
+  box-shadow:0 24px 80px rgba(0,0,0,.58),0 0 35px rgba(56,161,201,.08);
+  animation:axyron-reveal .2s ease both;
+}
+.notification-panel-head { display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:19px 20px 15px;border-bottom:1px solid rgba(163,190,222,.12); }
+.notification-panel-head h2 { margin:6px 0 3px;color:#edf7ff;font-size:1.08rem;letter-spacing:-.035em; }
+.notification-panel-head p { margin:0;color:#8297ad;font-size:.65rem; }
+.notification-panel-head > button { width:30px;height:30px;border:1px solid rgba(163,190,222,.16);border-radius:5px;background:transparent;color:#9db2c6;font-size:1.2rem;cursor:pointer; }
+.notification-read-all { align-self:flex-end;margin:11px 16px 5px;padding:7px 9px;border:1px solid rgba(130,220,244,.18);border-radius:4px;background:rgba(100,195,225,.05);color:#9ce4f5;font-size:.61rem;cursor:pointer; }
+.notification-list { overflow:auto;overscroll-behavior:contain; }
+.notification-item { border-bottom:1px solid rgba(163,190,222,.09); }
+.notification-item > a,.notification-item > button { display:grid;width:100%;gap:7px;padding:15px 19px;text-align:left;text-decoration:none;background:transparent;border:0;color:inherit;cursor:pointer;transition:background .2s ease; }
+.notification-item > a:hover,.notification-item > button:hover { background:rgba(113,202,230,.07); }
+.notification-item.read { opacity:.68; }
+.notification-item-top { display:flex;align-items:center;justify-content:space-between;gap:12px;color:#e8f4fc;font-size:.73rem; }
+.notification-item-top i { flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:#68d6ec;box-shadow:0 0 10px rgba(104,214,236,.65); }
+.notification-message { color:#9aadc0;font-size:.66rem;line-height:1.65; }
+.notification-item time { color:#657d94;font:500 .52rem var(--mono); }
+.notification-empty,.notification-error { margin:0;padding:26px 20px;color:#8297ad;font-size:.68rem;line-height:1.7; }
+.notification-error { color:#e4a6a6; }
+.notification-panel-foot { display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 16px;border-top:1px solid rgba(163,190,222,.1);color:#667e95;font:500 .5rem var(--mono); }
+.notification-panel-foot button { border:0;background:transparent;color:#8ddff0;font-size:.62rem;cursor:pointer; }
+@media(max-width:640px) {
+  .client-top-actions { gap:9px; }
+  .notification-trigger { width:36px;height:36px; }
+  .notification-panel { position:fixed;top:72px;right:12px;max-height:calc(100dvh - 90px); }
+}
