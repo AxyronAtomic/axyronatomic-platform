@@ -13,20 +13,22 @@ function creditsForUsd(usd: number) {
 }
 
 function extractNanoGptCost(headers: Headers, body: any): number | null {
+  // NanoGPT documents x_nanogpt_pricing as a top-level JSON object for
+  // non-streaming responses and as a response header in some integrations.
+  const receipts: any[] = [body?.x_nanogpt_pricing];
   const raw = headers.get("x_nanogpt_pricing");
   if (raw) {
-    try {
-      const receipt = JSON.parse(raw);
-      const cost = Number(receipt?.cost ?? receipt?.amount);
-      const currency = String(receipt?.currency || "USD").toUpperCase();
-      if (currency === "USD" && Number.isFinite(cost) && cost >= 0) return cost;
-    } catch {}
+    try { receipts.push(JSON.parse(raw)); } catch {}
   }
-  const candidates = [body?.usage?.cost, body?.usage?.cost_usd, body?.cost, body?.cost_usd];
-  for (const value of candidates) {
-    const cost = Number(value);
-    if (Number.isFinite(cost) && cost >= 0) return cost;
+  for (const receipt of receipts) {
+    if (!receipt || typeof receipt !== "object") continue;
+    const cost = Number(receipt.cost ?? receipt.amount);
+    const currency = String(receipt.currency ?? receipt.paymentSource ?? "").toUpperCase();
+    if (currency === "USD" && Number.isFinite(cost) && cost >= 0) return cost;
   }
+  // Generic usage.cost is accepted only when the response explicitly identifies USD.
+  const usageCost = Number(body?.usage?.cost_usd ?? body?.cost_usd);
+  if (Number.isFinite(usageCost) && usageCost >= 0) return usageCost;
   return null;
 }
 
@@ -71,9 +73,6 @@ class NanoGptAdapter implements ProviderAdapter {
         messages: [{ role: "user", content: req.prompt }],
         max_tokens: req.maxTokens,
         temperature: req.temperature,
-        // NanoGPT documents exact usage.cost when include_usage is requested.
-        // Without it, some routes return only usage.estimated_cost, which must not be settled as actual spend.
-        include_usage: true,
       }),
       redirect: "error",
       signal: AbortSignal.timeout(envInt(process.env.NANOGPT_TIMEOUT_SECONDS, 90) * 1000),
@@ -98,6 +97,7 @@ class NanoGptAdapter implements ProviderAdapter {
         model: body?.model || model,
         usage: body?.usage,
         costUsd,
+        requestId: response.headers.get("x-request-id") || body?.x_nanogpt_pricing?.requestId || undefined,
       },
       consumedCredits: creditsForUsd(costUsd),
     };
