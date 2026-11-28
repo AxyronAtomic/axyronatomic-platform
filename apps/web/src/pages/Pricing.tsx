@@ -80,7 +80,7 @@ export function Pricing() {
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
-                {((p.priceCents ?? p.price_cents) / 100).toFixed(2)} <small>{p.currency}/mes</small>
+                {((p.priceCents ?? p.price_cents) / 100).toFixed(2)} <small>{p.currency}/{String(p.interval || "month").toLowerCase() === "year" ? "año" : "mes"}</small>
               </div>
               <p className="pricing-credits">{p.includedCredits ?? p.included_credits} créditos incluidos</p>
               <Link className="pricing-cta" to="/billing">Elegir plan →</Link>
