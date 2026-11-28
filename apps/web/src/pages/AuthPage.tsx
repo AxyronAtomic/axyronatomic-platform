@@ -193,7 +193,13 @@ export function CoreAuthorizePage() {
     }).then((result) => {
       if (cancelled) return;
       if (!result.ok || typeof result.code !== "string") {
-        setMessage(result.error === "unauthorized" ? "La sesión expiró. Inicia sesión de nuevo." : "No se pudo autorizar AXYRON-CORE.");
+        if (result.error === "unauthorized") {
+          localStorage.removeItem("axyron_token");
+          localStorage.setItem("axyron_core_auth_return", window.location.href);
+          setMessage("La sesión expiró. Inicia sesión de nuevo para continuar.");
+        } else {
+          setMessage("No se pudo autorizar AXYRON-CORE.");
+        }
         return;
       }
       const target = new URL(redirectUri);
