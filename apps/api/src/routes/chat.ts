@@ -165,6 +165,24 @@ chat.post("/conversations/:id/messages", async (c) => {
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
     return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
+  if (run.status === "submitted" && run.completed && run.output) {
+    const output = run.output as any;
+    const text = typeof output?.text === "string" ? output.text.trim() : "";
+    const consumed = Math.max(1, Math.min(estimated, Number(run.consumedCredits ?? estimated)));
+    if (!text) {
+      await L.releaseInference(userId, jobId, estimated, "failed", "provider_empty_result");
+      return c.json({ ok: false, error: "provider_empty_result", inference: "failed", jobId, traceId: prepared.traceId, layers: layerMeta }, 502);
+    }
+    const settled = await L.settleInference(userId, jobId, consumed, estimated, {
+      result: { text, provider: run.provider, providerJobId: run.providerJobId, confirmed: true, modelRef: output?.model || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
+      providerStatus: "succeeded",
+    });
+    const assistantId = randomUUID();
+    if (isPg()) await pg().query(`INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at) VALUES($1,$2,'assistant',$3,$4,$5)`, [assistantId, convId, text, jobId, new Date()]);
+    else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content: text, gpuJobId: jobId, createdAt: new Date() }).run();
+    return c.json({ ok: true, messageId: assistantId, jobId, inference: "completed", billing: "settled_confirmed_result", provider: run.provider, providerJobId: run.providerJobId, consumedCredits: settled.consumed, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 200);
+  }
+
   if (run.status !== "submitted") {
     await L.releaseInference(userId, jobId, estimated, "failed", run.reason);
     const assistantId = randomUUID();
