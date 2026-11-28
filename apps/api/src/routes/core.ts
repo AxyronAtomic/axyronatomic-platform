@@ -64,7 +64,7 @@ core.post("/installations", async (c) => {
     deviceId: z.string().uuid(),
     deviceName: z.string().trim().min(1).max(120),
     platform: z.enum(["windows","linux","macos"]),
-    coreVersion: z.string().regex(/^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:[-+][0-9A-Za-z.-]+)?$/).max(64),
+    coreVersion: z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:[-+][0-9A-Za-z.-]+)?$/).max(64),
   }).strict().safeParse(body.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
 
