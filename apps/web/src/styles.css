@@ -1164,3 +1164,33 @@ button:disabled,.button[aria-disabled="true"] {
   .admin-hero-tools { width:100%; }
   .admin-live { max-width:100%; white-space:normal; line-height:1.5; }
 }
+
+
+/* Credits workspace — clear balance hierarchy and resilient refresh controls */
+.credit-balance { position:relative; overflow:hidden; border-radius:10px; box-shadow:inset 0 1px rgba(255,255,255,.035),0 24px 70px rgba(0,0,0,.2); }
+.credit-balance::after { content:""; position:absolute; width:340px; height:340px; right:-110px; bottom:-220px; border:1px solid rgba(140,232,255,.12); border-radius:50%; box-shadow:0 0 0 28px rgba(140,232,255,.018),0 0 0 58px rgba(140,232,255,.014),0 0 70px rgba(63,170,218,.08); pointer-events:none; }
+.credit-balance-head { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.credit-live { display:inline-flex; align-items:center; gap:8px; color:#8eb7c8; font:500 .52rem var(--mono); letter-spacing:.12em; }
+.credit-live i { width:6px; height:6px; border-radius:50%; background:#65d6b2; box-shadow:0 0 12px rgba(101,214,178,.65); }
+.credit-balance > p { margin:25px 0 0; color:#8294aa; font-size:.68rem; line-height:1.7; }
+.credits-toolbar { display:flex; justify-content:space-between; align-items:center; gap:16px; margin-top:20px; color:#71849a; font:500 .56rem var(--mono); letter-spacing:.04em; }
+.credits-toolbar button,.credits-state-actions button { border:1px solid rgba(140,232,255,.2); border-radius:5px; padding:10px 13px; color:#a9eaf7; background:rgba(140,232,255,.045); cursor:pointer; font-size:.65rem; transition:background .2s ease,border-color .2s ease,transform .2s ease; }
+.credits-toolbar button:hover,.credits-state-actions button:hover { border-color:rgba(140,232,255,.48); background:rgba(140,232,255,.09); transform:translateY(-1px); }
+.credits-toolbar button:disabled,.credits-state-actions button:disabled { opacity:.5; cursor:wait; transform:none; }
+.credit-actions { flex-wrap:wrap; gap:12px; }
+.credit-actions a { display:inline-flex; align-items:center; gap:12px; padding:14px 16px; border:1px solid var(--line); border-radius:5px; background:rgba(13,20,31,.62); transition:border-color .2s ease,background .2s ease,transform .2s ease; }
+.credit-actions a:hover { border-color:rgba(140,232,255,.34); background:rgba(140,232,255,.045); transform:translateY(-2px); }
+.credit-actions a span { color:var(--accent); }
+.credits-state h1 { margin:14px 0; color:var(--text); font-size:clamp(2.6rem,7vw,4.5rem); letter-spacing:-.07em; }
+.credits-state p { max-width:600px; line-height:1.8; }
+.credits-state-actions { display:flex; align-items:center; gap:12px; margin-top:22px; }
+.credits-state-actions a { color:var(--accent); text-decoration:none; font-size:.72rem; }
+@media(max-width:640px) {
+  .credit-balance { margin-top:30px; padding:25px 20px; }
+  .credit-balance strong { font-size:clamp(3.6rem,17vw,4.5rem); overflow-wrap:anywhere; }
+  .credit-balance-head { align-items:flex-start; }
+  .credits-toolbar { align-items:flex-start; flex-direction:column; }
+  .credits-toolbar button { width:100%; }
+  .credit-actions { display:grid; grid-template-columns:1fr; gap:9px; }
+  .credit-actions a { justify-content:space-between; }
+}
