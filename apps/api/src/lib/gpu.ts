@@ -7,8 +7,9 @@ function envInt(v: string | undefined, d: number) { if (v == null || v.trim() ==
 function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; }
 
 function creditsForUsd(usd: number) {
-  const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 10);
-  return Math.max(1, Math.ceil((usd * 100) / centsPerCredit));
+  const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 0);
+  if (!Number.isFinite(usd) || usd < 0 || centsPerCredit <= 0) throw new Error("credit_conversion_not_configured");
+  return Math.ceil((usd * 100) / centsPerCredit);
 }
 
 function extractNanoGptCost(headers: Headers, body: any): number | null {
@@ -16,8 +17,9 @@ function extractNanoGptCost(headers: Headers, body: any): number | null {
   if (raw) {
     try {
       const receipt = JSON.parse(raw);
-      const cost = Number(receipt?.cost);
-      if (Number.isFinite(cost) && cost >= 0) return cost;
+      const cost = Number(receipt?.cost ?? receipt?.amount);
+      const currency = String(receipt?.currency || "USD").toUpperCase();
+      if (currency === "USD" && Number.isFinite(cost) && cost >= 0) return cost;
     } catch {}
   }
   const candidates = [body?.usage?.cost, body?.usage?.cost_usd, body?.cost, body?.cost_usd];
@@ -38,13 +40,20 @@ class NanoGptAdapter implements ProviderAdapter {
     if (!enabled) {
       return { provider: this.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "nanogpt_api_key_not_configured" };
     }
-    // Reservation is deliberately conservative. NanoGPT returns the exact charge
-    // after completion; the reservation only protects the account from overspend.
-    const estimatedUsd = envFloat(process.env.NANOGPT_ESTIMATED_COST_USD, 0.05);
+    // Fail closed: an estimate is not a spending limit. Reserve against an
+    // explicitly configured per-request USD ceiling before calling NanoGPT.
+    const maxCostUsd = envFloat(process.env.NANOGPT_MAX_COST_USD_PER_REQUEST, 0);
+    const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 0);
+    if (maxCostUsd <= 0) {
+      return { provider: this.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "nanogpt_request_cost_cap_not_configured" };
+    }
+    if (centsPerCredit <= 0) {
+      return { provider: this.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "credit_conversion_not_configured" };
+    }
     return {
       provider: this.name,
       compatible: Boolean(base && model),
-      estimatedCredits: creditsForUsd(estimatedUsd),
+      estimatedCredits: creditsForUsd(maxCostUsd),
       estimatedSeconds: envInt(process.env.NANOGPT_ESTIMATED_SECONDS, 30),
     };
   }
