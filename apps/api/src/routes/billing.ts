@@ -384,7 +384,9 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   }
   if (!plan) return c.json({ ok: false, error: "plan_not_found_or_inactive" }, 404);
   const amountCents = Number(plan.price_cents ?? plan.priceCents);
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD") {
+  const interval = String(plan.interval ?? "month").toLowerCase();
+  const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || String(plan.currency ?? "USD").toUpperCase() !== "USD" || periodDays === 0) {
     return c.json({ ok: false, error: "plan_not_billable_in_usd" }, 409);
   }
   const amount = String(Math.floor(amountCents / 100)) + "." + String(amountCents % 100).padStart(2, "0");
@@ -426,7 +428,7 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   const expiresAt = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const meta = JSON.stringify({
     fingerprint, planId: String(plan.id), credits: Number(plan.included_credits ?? plan.includedCredits ?? 0),
-    periodDays: 30, subscriptionAction: "new", providerStatus: "awaiting_crypto_transfer",
+    periodDays, interval, subscriptionAction: "new", providerStatus: "awaiting_crypto_transfer",
     crypto: {
       network: method.network, asset: method.asset, standard: method.standard,
       contract: method.contract, decimals: method.decimals, walletAddress: method.walletAddress,
