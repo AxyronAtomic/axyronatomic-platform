@@ -62,6 +62,7 @@ billing.post("/credits/purchase-intent", async (c) => {
   const amountCents = parsed.data.credits * unitPriceCents;
   if (!Number.isSafeInteger(amountCents) || amountCents > 10000000) return c.json({ ok: false, error: "purchase_amount_out_of_range", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
 
+  const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
   if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
     return c.json({ ok: false, error: "invalid_idempotency_key", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
@@ -414,7 +415,6 @@ billing.post("/subscriptions/crypto-intent", async (c) => {
   try { amountRaw = parseStablecoinAmount(amount, method.decimals).toString(); }
   catch { return c.json({ ok: false, error: "invalid_crypto_quote" }, 500); }
 
-  const userId = c.get("user").id;
   const suppliedKey = c.req.header("Idempotency-Key")?.trim();
   if (suppliedKey && !/^[A-Za-z0-9._:-]{8,128}$/.test(suppliedKey)) {
     return c.json({ ok: false, error: "invalid_idempotency_key" }, 400);
