@@ -98,7 +98,8 @@ torch_wheel = (
 )
 
 @function(
-    min_vram_gb=24,
+    gpu="a100_80gb",
+    min_vram_gb=80,
     pip=["huggingface_hub==1.2.3", torch_wheel],
     timeout=1800,
     idle_timeout=60,
