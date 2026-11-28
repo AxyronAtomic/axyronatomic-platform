@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { randomUUID, createPrivateKey, sign as cryptoSign } from "node:crypto";
+import { randomUUID, createHash, createPrivateKey, sign as cryptoSign } from "node:crypto";
 import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
