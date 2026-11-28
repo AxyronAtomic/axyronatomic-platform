@@ -1,0 +1,124 @@
+.pricing-state {
+  position: relative;
+  overflow: hidden;
+  min-height: 220px;
+  margin-top: 34px;
+  padding: clamp(26px, 5vw, 54px);
+  border: 1px solid rgba(112, 199, 255, .2);
+  background:
+    radial-gradient(ellipse at 88% 12%, rgba(38, 126, 255, .14), transparent 48%),
+    linear-gradient(145deg, rgba(13, 23, 38, .96), rgba(5, 9, 16, .98));
+  box-shadow: 0 28px 90px rgba(0, 0, 0, .22);
+}
+.pricing-state::after {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  right: -110px;
+  bottom: -170px;
+  border: 1px solid rgba(111, 213, 255, .14);
+  border-radius: 50%;
+  box-shadow: 0 0 0 28px rgba(111, 213, 255, .025), 0 0 0 58px rgba(111, 213, 255, .018);
+  pointer-events: none;
+}
+.pricing-state .pricing-index {
+  display: block;
+  color: #76dfff;
+}
+.pricing-state h2 {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+  margin: 22px 0 12px;
+  color: #f1f6fc;
+  font-size: clamp(1.7rem, 4vw, 2.8rem);
+  line-height: 1.08;
+  letter-spacing: -.055em;
+}
+.pricing-state p {
+  position: relative;
+  z-index: 1;
+  max-width: 690px;
+  margin: 0;
+  color: #9aaabd;
+  font-size: .88rem;
+  line-height: 1.85;
+}
+.pricing-state .pricing-empty-note {
+  margin-top: 18px;
+  color: #71849a;
+  font-size: .75rem;
+}
+.pricing-state button {
+  position: relative;
+  z-index: 1;
+  min-height: 44px;
+  margin-top: 24px;
+  padding: 0 17px;
+  border: 1px solid rgba(119, 219, 255, .48);
+  border-radius: 3px;
+  background: rgba(54, 158, 198, .16);
+  color: #c9f4ff;
+  font-size: .76rem;
+  font-weight: 700;
+}
+.pricing-state button:hover {
+  border-color: #8ce8ff;
+  background: rgba(54, 158, 198, .28);
+}
+.pricing-empty-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 26px;
+}
+.pricing-empty-actions .pricing-cta {
+  margin-top: 0;
+}
+.pricing-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 72px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(174, 194, 224, .12);
+  color: #64758b;
+  font: 500 .58rem var(--mono);
+  letter-spacing: .1em;
+}
+.pricing-footer a {
+  color: #93a7bd;
+  text-decoration: none;
+}
+.pricing-footer a:hover {
+  color: #8ce8ff;
+}
+@media (max-width: 600px) {
+  .pricing-state {
+    min-height: 0;
+    margin-top: 26px;
+    padding: 26px 20px;
+  }
+  .pricing-state h2 {
+    margin-top: 18px;
+    font-size: clamp(1.65rem, 8vw, 2.2rem);
+  }
+  .pricing-state p {
+    font-size: .82rem;
+  }
+  .pricing-empty-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 17px;
+  }
+  .pricing-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-top: 48px;
+  }
+}
