@@ -178,16 +178,29 @@ chat.post("/conversations/:id/messages", async (c) => {
     // require reconciliation instead of undercharging the customer.
     if (!Number.isSafeInteger(consumed) || consumed < 0 || consumed > estimated) {
       const reason = "provider_cost_exceeds_reserved_ceiling";
+      const reconciliationRecord = {
+        provider: run.provider,
+        providerJobId: run.providerJobId,
+        requestId: output?.requestId,
+        costUsd: output?.costUsd,
+        consumedCredits: consumed,
+        reservedCredits: estimated,
+        usage: output?.usage,
+      };
       if (isPg()) await pg().query(
-        `UPDATE gpu_jobs SET error=$1, updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`,
-        [reason, jobId, userId],
+        `UPDATE gpu_jobs SET error=$1, result_json=$2::jsonb, last_provider_status='cost_reconciliation_required', updated_at=NOW() WHERE id=$3 AND user_id=$4 AND status='reserved'`,
+        [reason, JSON.stringify(reconciliationRecord), jobId, userId],
       );
-      else state.db.update(gpuJobs).set({ error: reason, updatedAt: new Date() })
-        .where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      else state.db.update(gpuJobs).set({
+        error: reason,
+        resultJson: JSON.stringify(reconciliationRecord),
+        lastProviderStatus: "cost_reconciliation_required",
+        updatedAt: new Date(),
+      }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
       return c.json({ ok: false, error: reason, inference: "pending_reconciliation", jobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
     }
     const settled = await L.settleInference(userId, jobId, consumed, estimated, {
-      result: { text, provider: run.provider, providerJobId: run.providerJobId, confirmed: true, modelRef: output?.model || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
+      result: { text, provider: run.provider, providerJobId: run.providerJobId, requestId: output?.requestId, confirmed: true, modelRef: output?.model || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
       providerStatus: "succeeded",
     });
     const assistantId = randomUUID();
