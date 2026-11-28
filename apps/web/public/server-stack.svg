@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 680" fill="none">
+<defs>
+ <linearGradient id="top" x1="260" y1="120" x2="650" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#1b72ba"/><stop offset=".48" stop-color="#102c61"/><stop offset="1" stop-color="#34116d"/></linearGradient>
+ <linearGradient id="side" x1="240" y1="220" x2="620" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#103e78"/><stop offset=".55" stop-color="#07152e"/><stop offset="1" stop-color="#250d4e"/></linearGradient>
+ <linearGradient id="edge" x1="220" y1="130" x2="690" y2="520" gradientUnits="userSpaceOnUse"><stop stop-color="#5cf2ff"/><stop offset=".55" stop-color="#087dff"/><stop offset="1" stop-color="#d13bff"/></linearGradient>
+ <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="blur"><feGaussianBlur stdDeviation="30"/></filter>
+</defs>
+<ellipse cx="455" cy="525" rx="330" ry="72" fill="#087dff" opacity=".2" filter="url(#blur)"/>
+<g stroke-linecap="round">
+ <ellipse cx="450" cy="355" rx="365" ry="145" stroke="#00dfff" stroke-width="3" opacity=".65" transform="rotate(-12 450 355)" filter="url(#glow)"/>
+ <ellipse cx="450" cy="355" rx="300" ry="190" stroke="#a12aff" stroke-width="3" opacity=".6" transform="rotate(20 450 355)" filter="url(#glow)"/>
+</g>
+<g stroke="url(#edge)" stroke-width="5" filter="url(#glow)">
+ <path d="M255 180 450 90 670 185 470 285 255 180Z" fill="url(#top)"/>
+ <path d="M255 180V250L470 355V285L255 180Z" fill="#0a2852"/>
+ <path d="M470 285V355L670 255V185L470 285Z" fill="#0a1434"/>
+ <path d="M255 310 450 220 670 315 470 415 255 310Z" fill="url(#top)"/>
+ <path d="M255 310V380L470 485V415L255 310Z" fill="#0a2852"/>
+ <path d="M470 415V485L670 385V315L470 415Z" fill="#0a1434"/>
+ <path d="M255 440 450 350 670 445 470 550 255 440Z" fill="url(#top)"/>
+ <path d="M255 440V510L470 615V550L255 440Z" fill="#0a2852"/>
+ <path d="M470 550V615L670 515V445L470 550Z" fill="#0a1434"/>
+</g>
+<g stroke="#5feaff" stroke-width="5" opacity=".95" filter="url(#glow)">
+ <path d="m290 190 158-73 176 77-156 77-178-81Z" opacity=".7"/>
+ <path d="m290 320 158-73 176 77-156 77-178-81Z" opacity=".65"/>
+ <path d="m290 450 158-73 176 77-156 77-178-81Z" opacity=".65"/>
+</g>
+<g stroke="#00dfff" stroke-width="5" opacity=".9">
+ <path d="m285 222 0 25m22-14 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26"/>
+ <path d="m285 352 0 25m22-14 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26"/>
+ <path d="m285 482 0 25m22-14 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26m22-15 0 26"/>
+</g>
+<g transform="translate(460 185)" stroke="#c9fbff" stroke-width="5" filter="url(#glow)"><ellipse rx="43" ry="17"/><ellipse rx="43" ry="17" transform="rotate(60)"/><ellipse rx="43" ry="17" transform="rotate(120)"/><circle r="7" fill="#00eaff" stroke="none"/></g>
+<path d="M150 590H750" stroke="url(#edge)" stroke-width="3" opacity=".8" filter="url(#glow)"/>
+</svg>
