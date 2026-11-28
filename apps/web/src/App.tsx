@@ -14,7 +14,7 @@ import { SimplePage } from "./pages/SimplePage";
 import { api } from "./lib/api";
 
 const TITLES: Record<string, string> = {
-  "/": "AXYRON ATOMIC — Acceso privado a AXYRON ATOMIC 2",
+  "/": "AXYRON ATOMIC — AI Compute Platform",
   "/pricing": "Planes y precios — AXYRON ATOMIC",
   "/login": "Acceso — AXYRON ATOMIC",
   "/register": "Crear cuenta — AXYRON ATOMIC",
