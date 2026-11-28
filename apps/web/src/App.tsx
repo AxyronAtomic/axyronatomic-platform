@@ -317,10 +317,16 @@ export function App() {
           <div className="shell public-shell">
             <nav className="nav public-nav" aria-label="Principal">
               <Link to="/" className="brand"><img src="/logo.jpg" alt="" className="brand-logo" /><span>{APP_NAME}</span></Link>
-              <div className="links">
-                <NavLink to="/pricing">Planes</NavLink>
-                <Link to="/auth/login">Acceso</Link>
-                <Link to="/auth/register" className="public-nav-cta">Crear cuenta</Link>
+              <div className="links public-nav-links">
+                <NavLink to="/" end>Inicio</NavLink>
+                <a href="/#capacidades">Planes</a>
+                <NavLink to="/pricing">Precios</NavLink>
+                <a href="/#flujo">Cómo funciona</a>
+                <a href="/#preguntas">Soporte</a>
+              </div>
+              <div className="public-nav-actions">
+                <Link to="/auth/login" className="public-nav-login">Iniciar sesión</Link>
+                <Link to="/auth/register" className="public-nav-cta">Crear cuenta <span>→</span></Link>
               </div>
             </nav>
             <main id="main" tabIndex={-1}>
