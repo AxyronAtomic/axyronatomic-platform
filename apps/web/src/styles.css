@@ -1371,3 +1371,188 @@ button:disabled,.button[aria-disabled="true"] {
   .home-page .hero-art .core { width: 92px; height: 92px; }
   .home-page .hero-footnote { margin-top: 34px; font-size: .49rem; }
 }
+
+
+/* Public homepage — visual pass 02: establish a consistent editorial rhythm below the hero. */
+.home-page .intro-strip {
+  position: relative;
+  padding-top: 27px;
+  padding-bottom: 27px;
+  background: linear-gradient(90deg, rgba(10,20,32,.9), rgba(14,23,39,.55), rgba(10,20,32,.9));
+}
+.home-page .intro-strip p { color: #9aadc1; font-size: .57rem; letter-spacing: .16em; }
+.home-page .pain-section,
+.home-page .workflow-section,
+.home-page .comparison-section,
+.home-page .faq-section {
+  position: relative;
+}
+.home-page .section-heading {
+  align-items: end;
+  margin-bottom: 48px;
+}
+.home-page .section-heading .eyebrow {
+  color: #83dff4;
+  font-size: .59rem;
+  letter-spacing: .19em;
+}
+.home-page .section-heading h2 {
+  font-size: clamp(2.8rem, 5.4vw, 5rem);
+  line-height: .99;
+  letter-spacing: -.078em;
+  text-wrap: balance;
+}
+.home-page .section-heading h2 span {
+  color: transparent;
+  background: linear-gradient(100deg, #d6eff9, #80d7ed 55%, #9b9de9);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.home-page .section-description {
+  max-width: 390px;
+  color: #9eafc2;
+  font-size: .86rem;
+  line-height: 1.9;
+}
+.home-page .pain-card,
+.home-page .capability-card {
+  border-radius: 8px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.13);
+}
+.home-page .pain-card {
+  position: relative;
+  min-height: 350px;
+  padding: 28px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(64,151,190,.11), transparent 55%),
+    linear-gradient(155deg, rgba(18,31,48,.94), rgba(8,14,24,.98));
+  transition: transform .28s ease, border-color .28s ease, box-shadow .28s ease;
+}
+.home-page .pain-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(130,221,245,.34);
+  box-shadow: 0 24px 60px rgba(0,0,0,.24), 0 0 35px rgba(71,200,238,.055);
+}
+.home-page .pain-card h3 {
+  max-width: 300px;
+  font-size: clamp(1.2rem, 1.6vw, 1.48rem);
+  line-height: 1.2;
+  letter-spacing: -.045em;
+}
+.home-page .pain-problem,
+.home-page .pain-response p { font-size: .79rem; line-height: 1.85; }
+.home-page .capabilities-section { position: relative; }
+.home-page .capabilities-section:not(.environment-section)::before {
+  content: "";
+  position: absolute;
+  inset: 0 4.5%;
+  pointer-events: none;
+  border-top: 1px solid rgba(147,190,220,.09);
+}
+.home-page .capability-card {
+  min-height: 310px;
+  padding: 27px;
+  background:
+    radial-gradient(ellipse at 90% 0%, rgba(61,133,175,.13), transparent 48%),
+    linear-gradient(145deg, rgba(19,31,48,.9), rgba(8,14,23,.97));
+}
+.home-page .capability-card::after {
+  content: "";
+  position: absolute;
+  right: -42px;
+  bottom: -65px;
+  width: 180px;
+  height: 180px;
+  border: 1px solid rgba(135,220,244,.09);
+  border-radius: 50%;
+  box-shadow: 0 0 0 18px rgba(135,220,244,.018), 0 0 0 38px rgba(135,220,244,.012);
+  pointer-events: none;
+}
+.home-page .card-symbol {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin: 38px 0 24px;
+  border: 1px solid rgba(130,221,245,.24);
+  border-radius: 13px;
+  background: rgba(68,166,202,.08);
+  font-size: 1.8rem;
+}
+.home-page .capability-card h3 { font-size: 1.22rem; letter-spacing: -.04em; }
+.home-page .capability-card p { max-width: 330px; font-size: .8rem; line-height: 1.9; }
+.home-page .workflow-section { border-top-color: rgba(147,190,220,.12); }
+.home-page .workflow-chart {
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 15% 0%, rgba(57,134,176,.12), transparent 52%),
+    linear-gradient(145deg, rgba(14,26,42,.98), rgba(7,12,21,.99));
+  box-shadow: 0 24px 70px rgba(0,0,0,.18);
+}
+.home-page .workflow-row { margin: 27px 0; }
+.home-page .workflow-bar { background: linear-gradient(90deg, rgba(70,178,218,.2), rgba(104,118,208,.1)); }
+.home-page .workflow-note {
+  justify-content: center;
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(107,102,194,.15), transparent 54%),
+    linear-gradient(145deg, rgba(18,28,45,.95), rgba(8,14,24,.98));
+}
+.home-page .workflow-note h3 { max-width: 300px; font-size: clamp(1.7rem, 2.5vw, 2.35rem); line-height: 1.08; letter-spacing: -.06em; }
+.home-page .workflow-note p { max-width: 390px; color: #9eafc2; font-size: .8rem; line-height: 1.9; }
+.home-page .feature-table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(147,190,220,.15);
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(15,25,40,.88), rgba(7,13,22,.98));
+}
+.home-page .feature-table { min-width: 650px; }
+.home-page .feature-table thead th {
+  color: #8da8bf;
+  background: rgba(106,166,202,.055);
+  font-size: .57rem;
+  letter-spacing: .15em;
+}
+.home-page .feature-table tbody tr { transition: background .2s ease; }
+.home-page .feature-table tbody tr:hover { background: rgba(100,190,220,.045); }
+.home-page .feature-table td,
+.home-page .feature-table tbody th { padding-top: 19px; padding-bottom: 19px; }
+.home-page .table-footnote { color: #71849b; font-size: .68rem; line-height: 1.8; }
+.home-page .environment-section { border-top: 1px solid rgba(147,190,220,.1); }
+.home-page .environment-card { min-height: 260px; }
+.home-page .environment-meta { color: #83dff4; font: .56rem var(--mono); letter-spacing: .1em; }
+.home-page .faq-section { border-top: 1px solid rgba(147,190,220,.1); }
+.home-page .faq-item { border-bottom-color: rgba(147,190,220,.15); }
+.home-page .faq-item summary { min-height: 76px; transition: color .2s ease; }
+.home-page .faq-item summary:hover { color: #8ce8ff; }
+.home-page .faq-item[open] { background: linear-gradient(90deg, rgba(70,160,198,.055), transparent 80%); }
+.home-page .faq-item > p { padding-top: 2px; }
+.home-page .access-panel {
+  border-radius: 10px;
+  padding: clamp(30px, 5vw, 58px);
+  background:
+    radial-gradient(ellipse at 82% 30%, rgba(42,143,179,.2), transparent 45%),
+    radial-gradient(ellipse at 12% 100%, rgba(88,88,166,.13), transparent 48%),
+    #0b121d;
+  box-shadow: 0 25px 80px rgba(0,0,0,.2);
+}
+.home-page .access-panel h2 span {
+  color: transparent;
+  background: linear-gradient(100deg, #d6eff9, #80d7ed 55%, #9b9de9);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.home-page .home-footer { padding-top: 32px; padding-bottom: 32px; }
+@media (max-width: 900px) {
+  .home-page .section-heading { align-items: flex-start; flex-direction: column; gap: 18px; margin-bottom: 34px; }
+  .home-page .section-description { max-width: 560px; }
+}
+@media (max-width: 640px) {
+  .home-page .intro-strip { display: grid; grid-template-columns: 1fr; gap: 11px; padding-top: 20px; padding-bottom: 20px; }
+  .home-page .intro-strip p { font-size: .52rem; }
+  .home-page .section-heading h2 { font-size: clamp(2.7rem, 13vw, 4rem); }
+  .home-page .pain-card { min-height: 300px; }
+  .home-page .capability-card { min-height: 270px; }
+  .home-page .workflow-note { min-height: 250px; }
+  .home-page .access-panel { margin-inline: 16px; border-radius: 8px; }
+}
