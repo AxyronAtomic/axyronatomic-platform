@@ -55,13 +55,27 @@ export function Admin() {
   const statusClass = (v:any) => v && v.ok !== false ? "ok" : "warn";
   const countOf = (v:any, keys:string[]) => { for (const k of keys) if (typeof v?.[k] === "number") return v[k]; return Array.isArray(v?.items) ? v.items.length : null; };
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
   async function load() {
-    setData(await api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
-    setBridge(await api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
-    setAeeData(await api("/api/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })));
-    setAeeMemory({ ok: false, error: "admin_aee_memory_not_integrated" });
-    setAeeBoundary({ ok: false, error: "admin_aee_boundary_not_integrated" });
-    setPhaseData({});
+    setRefreshing(true);
+    try {
+      const [summary, gpuBridge, aee] = await Promise.all([
+        api("/api/admin/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/admin/gpu-bridge/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+        api("/api/aee/summary", { auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })),
+      ]);
+      setData(summary);
+      setBridge(gpuBridge);
+      setAeeData(aee);
+      setAeeMemory({ ok: false, error: "admin_aee_memory_not_integrated" });
+      setAeeBoundary({ ok: false, error: "admin_aee_boundary_not_integrated" });
+      setPhaseData({});
+      setLastUpdated(new Date());
+    } finally {
+      setRefreshing(false);
+    }
   }
   useEffect(() => { load(); }, []);
   async function putAeeMemory() { setPhaseMsg("Memoria AEE admin no integrada en API; usar contratos AEE gobernados."); }
@@ -131,7 +145,16 @@ export function Admin() {
           <h1>Panel administrativo</h1>
           <p>Centro de control para operación, facturación, GPU Bridge y evolución de AXYRON ATOMIC.</p>
         </div>
-        <div className="admin-live"><span className="admin-live-dot" /> SISTEMA ONLINE</div>
+        <div className="admin-hero-tools">
+          <div className={data && bridge && data.ok !== false && bridge.ok !== false ? "admin-live" : "admin-live admin-live-warn"}>
+            <span className="admin-live-dot" />
+            {!data || !bridge ? "VERIFICANDO SERVICIOS" : data.ok !== false && bridge.ok !== false ? "API + GPU BRIDGE OPERATIVOS" : "ESTADO PARCIAL · REVISAR"}
+          </div>
+          <button className="admin-secondary admin-refresh" type="button" onClick={load} disabled={refreshing}>
+            {refreshing ? "Actualizando…" : "Actualizar estado ↻"}
+          </button>
+          <small className="admin-updated">{lastUpdated ? `Actualizado: ${lastUpdated.toLocaleTimeString()}` : "Esperando primera lectura"}</small>
+        </div>
       </header>
       <nav className="admin-nav" aria-label="Navegación del centro de control">
         <a href="#overview">Resumen</a>
