@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createPrivateKey, sign as cryptoSign } from "node:crypto";
 import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
@@ -54,6 +54,95 @@ core.get("/license", async (c) => {
     maxDevices: Number(entitlement.max_devices),
     offlineGraceHours: Number(entitlement.offline_grace_hours),
     installations,
+  });
+});
+
+
+function base64url(value: string | Buffer): string {
+  return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function unixSeconds(value: unknown): number | null {
+  if (value instanceof Date) return Math.floor(value.getTime() / 1000);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.floor(value > 1_000_000_000_000 ? value / 1000 : value);
+  }
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return Math.floor(parsed / 1000);
+  }
+  return null;
+}
+
+function signCoreLease(payload: Record<string, unknown>): { token: string; keyId: string } | null {
+  const pem = process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const keyId = process.env.AXYRON_CORE_LICENSE_KEY_ID?.trim();
+  if (!pem || !keyId || !/^[A-Za-z0-9._-]{1,64}$/.test(keyId)) return null;
+  try {
+    const privateKey = createPrivateKey(pem);
+    if (privateKey.asymmetricKeyType !== "ed25519") return null;
+    const header = base64url(JSON.stringify({ alg: "EdDSA", typ: "AXYRON-CORE-LICENSE+jwt", kid: keyId }));
+    const claims = base64url(JSON.stringify(payload));
+    const signingInput = header + "." + claims;
+    const signature = cryptoSign(null, Buffer.from(signingInput, "ascii"), privateKey);
+    return { token: signingInput + "." + base64url(signature), keyId };
+  } catch {
+    return null;
+  }
+}
+
+core.post("/installations/:id/lease", async (c) => {
+  const installationId = c.req.param("id");
+  if (!z.string().uuid().safeParse(installationId).success) {
+    return c.json({ ok: false, error: "invalid_input" }, 400);
+  }
+  const userId = c.get("user").id;
+  const entitlement = await currentEntitlement(userId);
+  if (!entitlement) return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
+
+  const installation = isPg()
+    ? (await pg().query(
+        "UPDATE core_installations SET subscription_id=$3,last_seen_at=now() WHERE id=$1 AND user_id=$2 AND status='active' RETURNING id,device_id",
+        [installationId,userId,entitlement.subscription_id],
+      )).rows[0]
+    : state.sqlite.prepare(
+        "UPDATE core_installations SET subscription_id=?,last_seen_at=? WHERE id=? AND user_id=? AND status='active' RETURNING id,device_id",
+      ).get(entitlement.subscription_id,Date.now(),installationId,userId);
+  if (!installation) return c.json({ ok: false, error: "installation_not_found" }, 404);
+
+  const now = Math.floor(Date.now() / 1000);
+  const subscriptionEnd = unixSeconds(entitlement.current_period_end);
+  if (subscriptionEnd === null || subscriptionEnd <= now) {
+    return c.json({ ok: false, error: "active_core_subscription_required" }, 403);
+  }
+  const expiresAt = Math.min(now + 24 * 60 * 60, subscriptionEnd);
+  const offlineGraceHours = Number(entitlement.offline_grace_hours);
+  if (!Number.isInteger(offlineGraceHours) || offlineGraceHours < 0 || offlineGraceHours > 720) {
+    return c.json({ ok: false, error: "license_entitlement_invalid" }, 503);
+  }
+  const offlineUntil = expiresAt + offlineGraceHours * 60 * 60;
+  const lease = signCoreLease({
+    iss: "https://api.axyronatomic.com",
+    aud: "axyron-core",
+    product: "axyron-core",
+    license_id: entitlement.subscription_id,
+    account_id: userId,
+    installation_id: installation.id,
+    device_id: installation.device_id,
+    plan_id: entitlement.plan_id,
+    iat: now,
+    nbf: now - 30,
+    exp: expiresAt,
+    offline_until: offlineUntil,
+  });
+  if (!lease) return c.json({ ok: false, error: "license_signing_unavailable" }, 503);
+  return c.json({
+    ok: true,
+    product: "axyron-core",
+    token: lease.token,
+    keyId: lease.keyId,
+    expiresAt,
+    offlineUntil,
   });
 });
 
