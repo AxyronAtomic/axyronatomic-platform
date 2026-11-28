@@ -49,7 +49,7 @@ export function Home() {
           <div className="visual-ring ring-a" /><div className="visual-ring ring-b" /><div className="visual-ring ring-c" />
           <div className="visual-core"><img src="/logo.jpg" alt="" /></div>
           <div className="visual-node node-a" /><div className="visual-node node-b" /><div className="visual-node node-c" />
-          <div className="visual-label label-a">AX / 01</div><div className="visual-label label-b">COMPUTE</div>
+          <div className="visual-label label-a">AX / 01</div><div className="visual-label label-b">CÓMPUTO</div>
         </div>
       </section>
 
