@@ -71,7 +71,7 @@ export function Home() {
           <ul><li>Experiencia unificada</li><li>Herramientas en evolución</li><li>Diseño adaptable</li><li>Información transparente</li></ul>
           <Link className="ref-outline-link" to="/pricing">Conocer más →</Link>
         </div>
-        <div className="ref-server-scene" aria-hidden="true"><div className="ref-server-orbit" /><div className="ref-server server-back" /><div className="ref-server server-mid" /><div className="ref-server server-front"><img src="/logo.jpg" alt="" /></div><div className="ref-server-light" /></div>
+        <div className="ref-server-scene" aria-hidden="true"><div className="ref-server-orbit" /><div className="ref-server server-back"><i /><i /><i /><i /></div><div className="ref-server server-mid"><i /><i /><i /><i /></div><div className="ref-server server-front"><img src="/logo.jpg" alt="" /><i /><i /><i /><i /></div><div className="ref-server-light" /></div>
         <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
       </section>
 
