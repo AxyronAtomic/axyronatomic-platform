@@ -156,7 +156,7 @@ export function Billing() {
           <p className="billing-hint">Selecciona una red y una moneda para pagar con Trust Wallet. El pago solo se acredita después de verificarlo directamente en la blockchain.</p>
           <div className="billing-crypto-selectors">
             <label className="billing-field">Red
-              <select value={cryptoNetwork} onChange={event => { setCryptoNetwork(event.target.value); setCryptoIntent(null); }}>
+              <select value={cryptoNetwork} onChange={event => { setCryptoNetwork(event.target.value); if (event.target.value === "tron" && cryptoAsset === "USDC") setCryptoAsset("USDT"); setCryptoIntent(null); }}>
                 <option value="tron">TRON · TRC20</option>
                 <option value="ethereum">Ethereum · ERC20</option>
                 <option value="bsc">BNB Smart Chain · BEP20</option>
