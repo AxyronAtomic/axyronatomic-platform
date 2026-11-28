@@ -37,6 +37,7 @@ export function Admin() {
   const [phaseData, setPhaseData] = useState<any>({});
   const [phaseMsg, setPhaseMsg] = useState("");
   const [planName, setPlanName] = useState("Starter");
+  const [planInterval, setPlanInterval] = useState("month");
   const [price, setPrice] = useState(0);
   const [inc, setInc] = useState(100);
   const [workerLabel, setWorkerLabel] = useState("gpuai-worker");
@@ -83,7 +84,7 @@ export function Admin() {
   async function runAeeAction() { setAeeResult({ ok: false, error: "aee_action_requires_governed_authorization", note: "Usa /api/aee/core/actions con authorizationRequestId/authorizationNonce y permisos adecuados." }); }
   async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
-  async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", includedCredits: inc, active: true }) }); load(); }
+  async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", interval: planInterval, includedCredits: inc, active: true }) }); load(); }
   async function createWorker() {
     setLastToken("");
     setWorkerActionResult(null);
@@ -177,6 +178,7 @@ export function Admin() {
           <div className="admin-form-grid">
             <label>Nombre<input value={planName} onChange={e => setPlanName(e.target.value)} /></label>
             <label>Precio (centavos)<input type="number" min={1} value={price} onChange={e => setPrice(Number(e.target.value))} /></label>
+            <label>Periodo<select value={planInterval} onChange={e => setPlanInterval(e.target.value)}><option value="month">Mensual</option><option value="year">Anual</option></select></label>
             <label>Créditos incluidos<input type="number" value={inc} onChange={e => setInc(Number(e.target.value))} /></label>
           </div>
           <button className="admin-primary" onClick={createPlan}>Crear plan <span>↗</span></button>
