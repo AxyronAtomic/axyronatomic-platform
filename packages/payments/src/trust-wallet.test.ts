@@ -65,3 +65,46 @@ test("validates transaction hash format and deterministic invoice reference", ()
   assert.equal(isValidTransactionHash("bsc", "a".repeat(64)), false);
   assert.equal(cryptoPaymentReference("invoice-1", "bsc", "USDT"), cryptoPaymentReference("invoice-1", "bsc", "USDT"));
 });
+
+test("verifies EVM chain ID, token transfer and confirmation depth through JSON-RPC", async () => {
+  const token: TrustWalletToken = {
+    network: "ethereum", asset: "USDT", standard: "ERC20",
+    contract: "0xdac17f958d2ee523a2206206994597c13d831ec7",
+    decimals: 6, walletAddress: "0x87420ca0E29126912023576Fd07e4092f17ACc5F",
+    rpcUrl: "https://rpc.example", confirmations: 3,
+  };
+  const receipt = { status: "0x1", blockNumber: "0xa", logs: [{
+    address: token.contract,
+    topics: [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "0x00000000000000000000000087420ca0e29126912023576fd07e4092f17acc5f",
+    ],
+    data: "0x000000000000000000000000000000000000000000000000000000000121eac0",
+  }] };
+  const rpcFetch = (head: string) => (async (_url: any, init: any) => {
+    const request = JSON.parse(init.body);
+    const result = request.method === "eth_chainId" ? "0x1"
+      : request.method === "eth_getTransactionReceipt" ? receipt
+      : request.method === "eth_blockNumber" ? head : null;
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id: request.id, result }), { status: 200 });
+  }) as any;
+  const txHash = "0x" + "a".repeat(64);
+  const pending = await (await import("./trust-wallet.ts")).verifyEvmStablecoinPayment({
+    rpcUrl: token.rpcUrl, network: "ethereum", txHash, token, expectedAmount: "19.00",
+    fetchImpl: rpcFetch("0xb"),
+  });
+  assert.equal(pending.ok, false);
+  assert.equal(pending.reason, "insufficient_confirmations");
+  const confirmed = await (await import("./trust-wallet.ts")).verifyEvmStablecoinPayment({
+    rpcUrl: token.rpcUrl, network: "ethereum", txHash, token, expectedAmount: "19.00",
+    fetchImpl: rpcFetch("0xc"),
+  });
+  assert.equal(confirmed.ok, true);
+  const wrongChain = await (await import("./trust-wallet.ts")).verifyEvmStablecoinPayment({
+    rpcUrl: token.rpcUrl, network: "bsc", txHash, token, expectedAmount: "19.00",
+    fetchImpl: rpcFetch("0xc"),
+  });
+  assert.equal(wrongChain.ok, false);
+});
+
