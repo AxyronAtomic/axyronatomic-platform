@@ -73,7 +73,7 @@ test("verifies EVM chain ID, token transfer and confirmation depth through JSON-
     decimals: 6, walletAddress: "0x87420ca0E29126912023576Fd07e4092f17ACc5F",
     rpcUrl: "https://rpc.example", confirmations: 3,
   };
-  const receipt = { status: "0x1", blockNumber: "0xa", logs: [{
+  const receipt = { status: "0x1", transactionHash: "0x" + "a".repeat(64), blockNumber: "0xa", logs: [{
     address: token.contract,
     topics: [
       "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
