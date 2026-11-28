@@ -59,7 +59,7 @@ const corsOrigins = configuredCorsOrigins.includes("*")
 app.use("/api/*", cors({
   origin: corsOrigins,
   allowHeaders: ["authorization", "content-type", "x-qvapay-signature", "x-signature", "x-qvapay-timestamp", "x-request-id", "idempotency-key"],
-  allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+  allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
   exposeHeaders: ["x-request-id", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-window", "retry-after"],
 }));
 app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000), {
