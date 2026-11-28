@@ -392,10 +392,10 @@ auth.post("/password-reset/confirm", async (c) => {
       return rec;
     });
     if (!ok) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-    await notifySecurityEvent({ id: "security:password-reset:" + ok.user_id, userId: String(ok.user_id), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
+    await notifySecurityEvent({ id: "security:password-reset:" + ok.id, userId: String(ok.user_id), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
     return c.json({ ok: true });
   }
-  const resetUserId = state.sqlite.transaction(() => {
+  const resetInfo = state.sqlite.transaction(() => {
     const now = new Date();
     const rec = state.db.select().from(authTokens).where(and(eq(authTokens.tokenHash, hashToken(parsed.data.token)), eq(authTokens.kind, "password_reset"), gt(authTokens.expiresAt, now), isNull(authTokens.usedAt))).get();
     if (!rec) return false;
@@ -405,10 +405,10 @@ auth.post("/password-reset/confirm", async (c) => {
     if (Number((updated as any)?.changes ?? 0) !== 1) throw new Error("auth_token_user_missing");
     state.db.update(sessions).set({ revokedAt: now }).where(and(eq(sessions.userId, rec.userId), isNull(sessions.revokedAt))).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: rec.userId, action: "user.password_reset_completed", targetType: "user", targetId: rec.userId, createdAt: now }).run();
-    return rec.userId;
+    return { userId: rec.userId, eventId: rec.id };
   }).immediate();
-  if (!resetUserId) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  await notifySecurityEvent({ id: "security:password-reset:" + resetUserId, userId: String(resetUserId), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
+  if (!resetInfo) return c.json({ ok: false, error: "invalid_or_expired", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  await notifySecurityEvent({ id: "security:password-reset:" + resetInfo.eventId, userId: String(resetInfo.userId), kind: "password_reset", title: "Contraseña actualizada", message: "Tu contraseña fue restablecida y las sesiones anteriores se revocaron. Si no reconoces este cambio, contacta con soporte.", href: "/app/account" });
   return c.json({ ok: true });
 });
 
