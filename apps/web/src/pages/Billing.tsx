@@ -12,6 +12,11 @@ export function Billing() {
   const [message, setMessage] = useState("");
   const [last, setLast] = useState("");
   const [loadError, setLoadError] = useState(false);
+  const [cryptoNetwork, setCryptoNetwork] = useState("tron");
+  const [cryptoAsset, setCryptoAsset] = useState("USDT");
+  const [cryptoIntent, setCryptoIntent] = useState<any>(null);
+  const [cryptoTxHash, setCryptoTxHash] = useState("");
+  const [cryptoBusy, setCryptoBusy] = useState(false);
 
   const amount = useMemo(() => {
     const unit = Number(pricing?.unitPriceCents);
@@ -74,6 +79,44 @@ export function Billing() {
     }
   }
 
+
+  async function createCryptoIntent(planId: string) {
+    if (cryptoBusy || busy) return;
+    setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
+    try {
+      const result = await api("/api/billing/subscriptions/crypto-intent", {
+        method: "POST", auth: true,
+        body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset }),
+      });
+      if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
+      setCryptoIntent(result);
+      setMessage("Factura creada. Envía exactamente el importe indicado y la red seleccionada.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo crear la factura cripto.");
+    } finally { setCryptoBusy(false); }
+  }
+
+  async function verifyCryptoPayment() {
+    if (!cryptoIntent?.invoiceId || !cryptoTxHash.trim() || cryptoBusy) return;
+    setCryptoBusy(true); setMessage("");
+    try {
+      const result = await api("/api/billing/subscriptions/crypto-verify", {
+        method: "POST", auth: true,
+        body: JSON.stringify({ invoiceId: cryptoIntent.invoiceId, txHash: cryptoTxHash.trim() }),
+      });
+      if (!result?.ok) throw new Error(result?.error || result?.reason || "No se pudo verificar la transacción.");
+      if (result.status === "confirmed") {
+        setMessage("Pago confirmado. La suscripción está activa.");
+        setCryptoIntent(null); setCryptoTxHash("");
+        await load();
+      } else {
+        setMessage("Transacción detectada. Confirmaciones: " + result.confirmations + "/" + result.required + ". Vuelve a verificar en unos minutos.");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo verificar la transacción.");
+    } finally { setCryptoBusy(false); }
+  }
+
   if (loading) return <section className="billing-screen"><div className="credits-state" role="status">Cargando información de facturación…</div></section>;
 
   return (
@@ -110,12 +153,41 @@ export function Billing() {
         <article className="billing-card">
           <span className="admin-kicker">PLANES</span>
           <h2>Suscripciones</h2>
+          <p className="billing-hint">Selecciona una red y una moneda para pagar con Trust Wallet. El pago solo se acredita después de verificarlo directamente en la blockchain.</p>
+          <div className="billing-crypto-selectors">
+            <label className="billing-field">Red
+              <select value={cryptoNetwork} onChange={event => { setCryptoNetwork(event.target.value); setCryptoIntent(null); }}>
+                <option value="tron">TRON · TRC20</option>
+                <option value="ethereum">Ethereum · ERC20</option>
+                <option value="bsc">BNB Smart Chain · BEP20</option>
+              </select>
+            </label>
+            <label className="billing-field">Moneda
+              <select value={cryptoAsset} onChange={event => { setCryptoAsset(event.target.value); setCryptoIntent(null); }}>
+                <option value="USDT">USDT</option>
+                {cryptoNetwork !== "tron" && <option value="USDC">USDC</option>}
+              </select>
+            </label>
+          </div>
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
-              <button disabled={busy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Suscribirme</button>
+              <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
+          {cryptoIntent && <div className="billing-crypto-invoice" aria-live="polite">
+            <h3>Factura de pago · {cryptoIntent.network?.toUpperCase()} / {cryptoIntent.standard}</h3>
+            <p>Envía exactamente <strong>{cryptoIntent.amount} {cryptoIntent.asset}</strong> a esta dirección:</p>
+            <code>{cryptoIntent.walletAddress}</code>
+            <button type="button" onClick={() => { void navigator.clipboard?.writeText(String(cryptoIntent.walletAddress || "")); }}>Copiar dirección</button>
+            <p>Contrato verificado: <code>{cryptoIntent.contract}</code></p>
+            <p>Confirmaciones requeridas: {cryptoIntent.confirmationsRequired}. Vence: {cryptoIntent.expiresAt ? new Date(cryptoIntent.expiresAt).toLocaleString() : "—"}.</p>
+            <label className="billing-field">Hash de la transacción
+              <input value={cryptoTxHash} onChange={event => setCryptoTxHash(event.target.value.trim())} placeholder={cryptoIntent.network === "tron" ? "64 caracteres hexadecimales" : "0x…"} autoComplete="off" spellCheck={false} />
+            </label>
+            <button type="button" disabled={cryptoBusy || !cryptoTxHash.trim()} onClick={() => void verifyCryptoPayment()}>{cryptoBusy ? "Verificando…" : "Verificar pago en blockchain"}</button>
+            <p className="billing-hint">No envíes otra transacción si el primer pago todavía está pendiente de confirmaciones.</p>
+          </div>}
         </article>
 
         <article className="billing-card billing-wide">
