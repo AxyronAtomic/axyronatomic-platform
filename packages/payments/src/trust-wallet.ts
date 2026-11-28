@@ -138,6 +138,9 @@ export async function verifyEvmStablecoinPayment(input: {
     if (chainId !== expectedChainId) return { ok: false, reason: "rpc_chain_id_mismatch", transactionHash: input.txHash };
     const receipt = await rpc("eth_getTransactionReceipt", [input.txHash]) as any;
     if (!receipt) return { ok: false, reason: "transaction_not_found", transactionHash: input.txHash };
+    if (String(receipt.transactionHash ?? "").toLowerCase() !== input.txHash.toLowerCase()) {
+      return { ok: false, reason: "rpc_transaction_hash_mismatch", transactionHash: input.txHash };
+    }
     const matched = parseEvmStablecoinTransfer(receipt, input.token, input.expectedAmount);
     if (!matched.ok) return { ok: false, reason: matched.reason, transactionHash: input.txHash };
     const [headRaw, receiptBlockRaw] = await Promise.all([
