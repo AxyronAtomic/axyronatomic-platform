@@ -116,8 +116,8 @@ def axyron_native_inference(action: str, payload: dict[str, Any] | None = None) 
     gpu = torch.cuda.get_device_properties(device)
     if int(gpu.total_memory) < 24 * 1024**3:
         raise RuntimeError("gpu_vram_below_24_gib")
-    if _available_host_memory_bytes() < 40 * 1024**3:
-        raise RuntimeError("host_available_memory_below_40_gib_for_checkpoint_deserialization")
+    if _available_host_memory_bytes() < 24 * 1024**3:
+        raise RuntimeError("host_available_memory_below_24_gib_for_checkpoint_deserialization")
 
     if _GPU_RUNTIME is None:
         from huggingface_hub import snapshot_download
