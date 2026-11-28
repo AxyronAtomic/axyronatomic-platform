@@ -4136,3 +4136,96 @@ button:disabled,.button[aria-disabled="true"] {
   animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important;
  }
 }
+
+
+/* Mobile refinement: tighter rhythm, smaller hero, visible but restrained motion */
+@media(max-width:640px){
+  .home-redesign .atomic-hero{
+    min-height:0;
+    padding:38px 18px 34px;
+    gap:4px;
+  }
+  .home-redesign .atomic-hero-copy{padding-left:0}
+  .home-redesign .atomic-hero .eyebrow{margin-bottom:17px;font-size:.49rem;letter-spacing:.105em}
+  .home-redesign .atomic-hero h1{font-size:clamp(3.15rem,14.2vw,4.25rem);line-height:.88;letter-spacing:-.085em}
+  .home-redesign .atomic-lede{max-width:430px;margin-top:19px;font-size:.82rem;line-height:1.65}
+  .home-redesign .hero-actions{margin-top:22px}
+  .home-redesign .button{min-height:43px;padding:0 13px;font-size:.67rem}
+  .home-redesign .atomic-hero-visual{height:245px;margin:2px 0 0;min-height:0}
+  .home-redesign .ring-a{width:220px;height:220px}
+  .home-redesign .ring-b{width:168px;height:168px}
+  .home-redesign .ring-c{width:118px;height:118px}
+  .home-redesign .visual-core{width:88px;height:88px}
+  .home-redesign .visual-node{width:5px;height:5px}
+  .home-redesign .visual-label{font-size:.4rem}
+  .home-redesign .atomic-signalbar{padding:15px 12px;gap:8px;font-size:.43rem;letter-spacing:.08em}
+  .home-redesign .editorial-section,.home-redesign .workflow-redesign,.home-redesign .architecture-redesign,.home-redesign .faq-redesign{
+    padding-top:58px;padding-bottom:58px;
+  }
+  .home-redesign .editorial-kicker{margin-bottom:15px;font-size:.52rem}
+  .home-redesign .editorial-title{gap:17px;margin-bottom:25px}
+  .home-redesign .editorial-title h2,.home-redesign .workflow-intro h2,.home-redesign .architecture-heading h2,.home-redesign .faq-heading h2,.home-redesign .trust-copy h2,.home-redesign .final-cta h2{
+    font-size:clamp(2.45rem,11.5vw,3.5rem);line-height:.94;
+  }
+  .home-redesign .editorial-title>p,.home-redesign .workflow-intro>p,.home-redesign .architecture-heading>p,.home-redesign .faq-heading>p,.home-redesign .trust-copy>p{font-size:.82rem;line-height:1.7}
+  .home-redesign .signal-grid{grid-template-columns:1fr;gap:8px}
+  .home-redesign .signal-card{min-height:0;padding:19px 20px;grid-template-columns:34px 1fr 18px}
+  .home-redesign .signal-card h3{font-size:1.08rem}
+  .home-redesign .signal-card p{font-size:.76rem;line-height:1.6}
+  .home-redesign .feature-stage{min-height:0;padding:38px 19px 24px;margin:0 16px}
+  .home-redesign .feature-stage-copy h2{font-size:clamp(2.35rem,10.8vw,3.2rem);line-height:.96}
+  .home-redesign .feature-stage-copy>p:last-child{font-size:.8rem;line-height:1.7}
+  .home-redesign .feature-orbit{height:245px;margin-top:8px}
+  .home-redesign .feature-orbit-line{width:215px;height:215px}
+  .home-redesign .feature-orbit-core{width:82px;height:82px}
+  .home-redesign .orbit-tag{font-size:.4rem;padding:6px}
+  .home-redesign .platform-preview{padding:58px 16px}
+  .home-redesign .platform-preview-head{gap:15px;margin-bottom:24px}
+  .home-redesign .platform-preview-head h2{font-size:clamp(2.5rem,11vw,3.45rem)}
+  .home-redesign .platform-preview-head>p{font-size:.8rem;line-height:1.7}
+  .home-redesign .platform-window-body{grid-template-columns:1fr}
+  .home-redesign .platform-window-body>aside{display:none}
+  .home-redesign .platform-dashboard{padding:15px}
+  .home-redesign .dashboard-metrics{grid-template-columns:1fr;gap:8px}
+  .home-redesign .dashboard-metrics article{min-height:0;padding:13px}
+  .home-redesign .infrastructure-section{padding-top:60px;padding-bottom:60px}
+  .home-redesign .infrastructure-heading h2{font-size:clamp(2.55rem,11vw,3.5rem)}
+  .home-redesign .infrastructure-card{min-height:0;padding:20px}
+  .home-redesign .infrastructure-icon{width:38px;height:38px;margin:17px 0 13px}
+  .home-redesign .infrastructure-card p{font-size:.76rem;line-height:1.65}
+  .home-redesign .workflow-intro{gap:14px;margin-bottom:22px}
+  .home-redesign .workflow-node{min-height:0;padding:17px 15px}
+  .home-redesign .workflow-node-line{height:28px}
+  .home-redesign .architecture-row{min-height:0;padding:18px 0;grid-template-columns:34px 1fr auto}
+  .home-redesign .architecture-row p{grid-column:2 / -1;margin-top:5px;font-size:.76rem}
+  .home-redesign .trust-section{padding:38px 20px;margin:0 16px}
+  .home-redesign .trust-stats{gap:10px;margin-top:25px}
+  .home-redesign .trust-stats>div{padding:12px}
+  .home-redesign .faq-heading{gap:14px;margin-bottom:20px}
+  .home-redesign .faq-redesign-list summary{min-height:66px;gap:10px}
+  .home-redesign .faq-redesign-list summary b{font-size:.83rem}
+  .home-redesign .faq-redesign-list details p{font-size:.8rem;line-height:1.7}
+  .home-redesign .final-cta{padding:42px 20px;margin:0 16px}
+  .home-redesign .final-cta>div:first-of-type>p:last-child{font-size:.8rem;line-height:1.65}
+  .home-redesign .redesign-footer{padding:25px 18px;gap:15px}
+}
+@media(min-width:641px) and (max-width:1100px){
+  .home-redesign .atomic-hero{min-height:650px;padding-top:62px;padding-bottom:68px}
+  .home-redesign .atomic-hero h1{font-size:clamp(4.2rem,8vw,6.5rem)}
+  .home-redesign .editorial-section,.home-redesign .workflow-redesign,.home-redesign .architecture-redesign,.home-redesign .faq-redesign{padding-top:82px;padding-bottom:82px}
+  .home-redesign .feature-stage{min-height:540px}
+  .home-redesign .platform-preview{padding-top:82px;padding-bottom:82px}
+  .home-redesign .infrastructure-section{padding-top:82px;padding-bottom:82px}
+}
+@keyframes aa-orbit-mobile-a{from{transform:rotateX(68deg) rotateZ(0deg)}to{transform:rotateX(68deg) rotateZ(360deg)}}
+@keyframes aa-orbit-mobile-b{from{transform:rotateX(68deg) rotateZ(35deg)}to{transform:rotateX(68deg) rotateZ(395deg)}}
+@keyframes aa-core-mobile{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-7px) scale(1.025)}}
+.home-redesign .ring-a{animation:aa-orbit-mobile-a 19s linear infinite}
+.home-redesign .ring-b{animation:aa-orbit-mobile-b 15s linear infinite}
+.home-redesign .ring-c{animation:aa-orbit-mobile-a 12s linear infinite reverse}
+.home-redesign .visual-core,.home-redesign .feature-orbit-core{animation:aa-core-mobile 4.8s ease-in-out infinite}
+.home-redesign .visual-node{animation:aa-node-pulse 2.2s ease-in-out infinite}
+.home-redesign .feature-orbit-line{animation:aa-orbit-mobile-a 24s linear infinite}
+@media(prefers-reduced-motion:reduce){
+ .home-redesign .ring-a,.home-redesign .ring-b,.home-redesign .ring-c,.home-redesign .visual-core,.home-redesign .feature-orbit-core,.home-redesign .visual-node,.home-redesign .feature-orbit-line{animation:none!important}
+}
