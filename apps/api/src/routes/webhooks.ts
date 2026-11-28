@@ -5,6 +5,24 @@ import { auditLog, invoices, subscriptions, plans, creditLedger, addLedger } fro
 import { state } from "../lib/state.ts";
 import { isPg, pg, tx } from "../lib/db.ts";
 import { readTextBodySafe, resolveMaxJsonBytes } from "../lib/safe-json.ts";
+import { createNotificationOnce } from "../lib/notifications.ts";
+
+async function notifyInvoiceEvent(input: { invoiceId: string; userId: string; providerInvoiceId: string; kind: string; status: "paid" | "cancelled"; credits?: number }) {
+  const paid = input.status === "paid";
+  try {
+    await createNotificationOnce({
+      id: "payment:" + input.providerInvoiceId + ":" + input.status,
+      userId: input.userId,
+      kind: paid ? "payment_confirmed" : "payment_cancelled",
+      title: paid ? (input.kind === "subscription" ? "Suscripción activada" : "Pago confirmado") : "Pago cancelado",
+      message: paid ? (input.kind === "subscription" ? "Tu suscripción quedó activada y los créditos incluidos se han procesado." : "Tu pago fue confirmado" + (input.credits ? " y se añadieron " + input.credits + " créditos." : ".")) : "El proveedor confirmó la cancelación de tu factura. No se añadieron créditos.",
+      href: input.kind === "subscription" ? "/app/billing" : "/app/credits",
+    });
+  } catch (error) {
+    console.error("[notifications] unable to persist payment event", { invoiceId: input.invoiceId, status: input.status, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 
 export const webhooks = new Hono();
 
@@ -47,7 +65,8 @@ webhooks.post("/qvapay", async (c) => {
   }
 
   if (isPg()) {
-    return c.json(await tx(async (cx) => {
+    let notificationTarget: { userId: string; invoiceId: string; kind: string; credits: number } | null = null;
+    const result = await tx(async (cx) => {
       const r = await cx.query(`SELECT * FROM invoices WHERE provider_invoice_id=$1 FOR UPDATE`, [providerInvoiceId]);
       const inv = r.rows[0];
       if (!inv) {
@@ -180,13 +199,21 @@ webhooks.post("/qvapay", async (c) => {
             }
           }
         }
+        notificationTarget = { userId: String(inv.user_id), invoiceId: String(inv.id), kind: String(inv.kind), credits: Math.trunc(credits) };
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'invoice',$3,$4::jsonb,$5)`, [randomUUID(), inv.kind === "subscription" ? (meta.subscriptionAction === "renewal" ? "subscription.renewed" : "subscription.activated") : "webhook.qvapay.paid", inv.id, JSON.stringify({ providerInvoiceId, credits, subscriptionId }), new Date()]);
       } else if (status === "cancelled") {
         await cx.query(`UPDATE invoices SET status='canceled' WHERE id=$1 AND status='pending'`, [inv.id]);
         await cx.query(`INSERT INTO audit_log(id,action,target_type,target_id,meta_json,created_at) VALUES($1,'webhook.qvapay.status','invoice',$2,$3::jsonb,$4)`, [randomUUID(), inv.id, JSON.stringify({ status, providerInvoiceId }), new Date()]);
       }
       return { ok: true };
-    }));
+    });
+    if (status === "paid" && result?.ok && notificationTarget) await notifyInvoiceEvent({ ...notificationTarget, providerInvoiceId, status: "paid" });
+    if (status === "cancelled" && result?.ok) {
+      const owner = await pg().query("SELECT id,user_id,kind FROM invoices WHERE provider_invoice_id=$1 LIMIT 1", [providerInvoiceId]);
+      const row = owner.rows[0];
+      if (row) await notifyInvoiceEvent({ invoiceId: String(row.id), userId: String(row.user_id), providerInvoiceId, kind: String(row.kind), status: "cancelled" });
+    }
+    return c.json(result);
   }
 
   const inv = state.db.select().from(invoices).where(eq(invoices.providerInvoiceId, providerInvoiceId)).get();
@@ -301,6 +328,7 @@ webhooks.post("/qvapay", async (c) => {
       }).run();
     }).immediate();
     if (idempotent) return c.json({ ok: true, idempotent: true });
+    await notifyInvoiceEvent({ invoiceId: inv.id, userId: inv.userId, providerInvoiceId, kind: inv.kind, status: "paid", credits });
   } else if (status === "cancelled") {
     const cancellation = state.sqlite.transaction(() => {
       const current = state.db.select().from(invoices).where(eq(invoices.id, inv.id)).get();
@@ -318,6 +346,7 @@ webhooks.post("/qvapay", async (c) => {
       return "canceled";
     }).immediate();
     if (cancellation === "paid") return c.json({ ok: true, idempotent: true });
+    if (cancellation === "canceled") await notifyInvoiceEvent({ invoiceId: inv.id, userId: inv.userId, providerInvoiceId, kind: inv.kind, status: "cancelled" });
   }
   return c.json({ ok: true });
 });
