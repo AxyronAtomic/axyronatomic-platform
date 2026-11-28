@@ -78,10 +78,15 @@ app.route("/api/aee/orchestration", aeeOrchestration);
 app.get("/api/inference/status", (c) => {
   const model = modelArtifactSummary();
   const providerEnabled = /^(1|true|yes)$/i.test(process.env.ALLOW_PAID_GPU_EXECUTION || "");
-  const runtimeReady = model.validation === "valid" && providerEnabled;
+  const workerSessionConfigured = Boolean(process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim());
+  const runtimeConfigured = Boolean(
+    process.env.INFERENCE_RUNTIME_URL?.trim() &&
+    (process.env.AXYRON_RUNTIME_BEARER_TOKEN?.trim().length ?? 0) >= 32,
+  );
+  const runtimeReady = model.validation === "valid" && providerEnabled && workerSessionConfigured && runtimeConfigured;
   return c.json({
     ok: true,
-    integration: runtimeReady ? "provider_authorized_pending_runtime_validation" : "pending",
+    integration: runtimeReady ? "native_gpu_worker_wired" : "pending",
     paidExecutionAuthorized: providerEnabled,
     model: {
       id: model.ref,
@@ -99,14 +104,14 @@ app.get("/api/inference/status", (c) => {
       maxTokens: model.maxTokens,
     },
     provider: {
-      configured: providerEnabled,
-      realAdapter: false,
-      lifecycle: "not_validated",
+      configured: providerEnabled && workerSessionConfigured && runtimeConfigured,
+      realAdapter: workerSessionConfigured,
+      lifecycle: runtimeReady ? "native_gpu_worker_wired" : "not_ready",
     },
     streaming: "not_validated",
     message: runtimeReady
-      ? "Authorized model artifact is configured; real GPU runtime/provider validation is still required. No simulated inference is exposed."
-      : "Private inference remains fail-closed until the authorized GPU provider adapter and runtime are validated. No public/demo inference and no simulated responses.",
+      ? "Authorized native AXYRON model, GPU worker session, private runtime URL and bearer authentication are wired. Execution remains fail-closed on worker/runtime errors; no simulated responses."
+      : "Private inference remains fail-closed until the authorized native GPU worker and private runtime are configured. No public/demo inference and no simulated responses.",
   });
 });
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
