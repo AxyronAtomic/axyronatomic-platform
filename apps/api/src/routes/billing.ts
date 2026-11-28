@@ -205,14 +205,16 @@ async function createSubscriptionInvoice(
   const now = new Date();
   const priceCents = Number(plan.price_cents ?? plan.priceCents);
   const includedCredits = Number(plan.included_credits ?? plan.includedCredits ?? 0);
-  const periodDays = 30;
-  if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0) {
+  const interval = String(plan.interval ?? "month").toLowerCase();
+  const periodDays = interval === "year" ? 365 : interval === "month" ? 30 : 0;
+  if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
   }
   const meta = {
     credits: includedCredits,
     planId: String(plan.id),
     periodDays,
+    interval,
     subscriptionAction: renewalSubscriptionId ? "renewal" : "new",
     ...(renewalSubscriptionId ? { subscriptionId: renewalSubscriptionId } : {}),
   };
