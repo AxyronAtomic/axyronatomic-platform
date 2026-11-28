@@ -71,7 +71,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <img src="/logo.jpg" alt="Logo Axyron Atomic" className="auth-logo" />
       </div>
       <div className="auth-social" aria-label="Acceso con proveedores externos">
-        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark google-mark">G</span> Continuar con Gmail</button>
         <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
       </div>
       <div className="auth-divider"><span>O con tu correo electrónico</span></div>
