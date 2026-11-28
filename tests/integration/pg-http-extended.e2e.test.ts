@@ -189,6 +189,10 @@ test("concurrency: 6 simultaneous sync same job, cancel simultaneous with sync, 
   providerState[prov] = { status: "completed", output: { text: "concurrent result" } };
   const syncs = await Promise.all(Array.from({ length: 6 }, () => req(`/api/inference/jobs/${jobId}/sync`, { method: "POST" }, userA.token)));
   for (const s of syncs) assert.equal(s.res.status, 200, JSON.stringify(s.body));
+  const settledMessage = (await getPg().query(`SELECT id, role, content FROM messages WHERE gpu_job_id=$1 AND conversation_id=$2 ORDER BY created_at ASC LIMIT 1`, [jobId, convA])).rows[0];
+  assert.equal(settledMessage.id, provisional.id, "settlement must update the provisional message, not create a replacement");
+  assert.equal(settledMessage.role, "assistant");
+  assert.equal(settledMessage.content, "concurrent result");
   const art = Number((await getPg().query(`SELECT count(*)::int n FROM messages WHERE id=$1`, [`assistant:${jobId}`])).rows[0].n);
   assert.equal(art, 1);
   const job = (await getPg().query(`SELECT status, consumed_credits FROM gpu_jobs WHERE id=$1`, [jobId])).rows[0];
