@@ -9,6 +9,25 @@ import { readJsonBodySafe } from "../lib/safe-json.ts";
 export const core = new Hono<Authed>();
 core.use("*", requireAuth);
 
+core.get("/session", async (c) => {
+  const user = c.get("user");
+  const sessionId = c.get("sessionId");
+  const row = isPg()
+    ? (await pg().query(
+        "SELECT expires_at FROM sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL LIMIT 1",
+        [sessionId, user.id],
+      )).rows[0]
+    : state.sqlite.prepare(
+        "SELECT expires_at FROM sessions WHERE id=? AND user_id=? AND revoked_at IS NULL LIMIT 1",
+      ).get(sessionId, user.id) as any;
+  if (!row) return c.json({ ok: false, error: "session_not_found" }, 401);
+  return c.json({
+    ok: true,
+    user: { id: user.id, email: user.email, role: user.role, status: user.status },
+    session: { id: sessionId, expiresAt: row.expires_at },
+  });
+});
+
 async function currentEntitlement(userId: string) {
   if (isPg()) {
     const r = await pg().query(
