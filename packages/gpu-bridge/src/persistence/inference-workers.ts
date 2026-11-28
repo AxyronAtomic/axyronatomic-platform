@@ -164,7 +164,7 @@ export async function claimInferenceJobPg(pool: PgPool, workerSessionId: string)
 }
 
 export async function completeInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, result: any) {
-  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
+  const job = await pool.query("SELECT id,user_id,status,worker_session_id,worker_claim_token,reserved_credits,request_json,result_json FROM gpu_jobs WHERE id=$1 FOR UPDATE", [jobId]);
   if (!job.rowCount) throw new Error("job_not_found");
   const row = job.rows[0];
   if (row.status === "succeeded") { await materializeConfirmedResultPg(pool, row); return { deduped: true }; }
