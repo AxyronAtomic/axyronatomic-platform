@@ -3779,3 +3779,113 @@ button:disabled,.button[aria-disabled="true"] {
   .public-shell .public-nav .brand-logo{width:25px;height:25px}
   .public-shell .public-nav .links .public-nav-cta{padding:9px 12px}
 }
+
+
+/* AXYRON ATOMIC — complete public product preview */
+.home-redesign .platform-preview{
+  width:min(1240px,calc(100% - 64px));margin:0 auto;padding:125px 0 145px;
+}
+.home-redesign .platform-preview-head{
+  display:grid;grid-template-columns:1fr .62fr;gap:80px;align-items:end;margin-bottom:54px;
+}
+.home-redesign .platform-preview-head h2{
+  margin:18px 0 0;font-size:clamp(3.4rem,6vw,6.3rem);line-height:.88;letter-spacing:-.075em;
+}
+.home-redesign .platform-preview-head h2 span{color:#7f8b9b}
+.home-redesign .platform-preview-head>p{
+  margin:0;color:#8994a5;line-height:1.85;max-width:500px;
+}
+.home-redesign .platform-window{
+  border:1px solid rgba(137,214,255,.18);
+  background:linear-gradient(145deg,rgba(14,22,35,.96),rgba(4,7,12,.98));
+  box-shadow:0 40px 120px rgba(0,0,0,.35),0 0 100px rgba(32,126,255,.06);
+  overflow:hidden;
+}
+.home-redesign .platform-window-bar{
+  height:58px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 22px;border-bottom:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.018);
+}
+.home-redesign .window-brand,.home-redesign .window-status{
+  display:flex;align-items:center;gap:9px;color:#aeb9c7;font:600 .58rem var(--mono);letter-spacing:.12em;
+}
+.home-redesign .window-brand img{width:22px;height:22px;border-radius:50%;object-fit:cover}
+.home-redesign .window-status{color:#758396}
+.home-redesign .window-status i{width:5px;height:5px;border-radius:50%;background:#63d7ff;box-shadow:0 0 12px #63d7ff}
+.home-redesign .platform-window-body{
+  display:grid;grid-template-columns:205px 1fr;min-height:460px;
+}
+.home-redesign .platform-window-body aside{
+  padding:30px 22px;border-right:1px solid rgba(255,255,255,.07);
+  display:flex;flex-direction:column;gap:17px;background:rgba(0,0,0,.12);
+}
+.home-redesign .platform-window-body aside span,.home-redesign .window-kicker{
+  color:#697789;font:600 .55rem var(--mono);letter-spacing:.13em;
+}
+.home-redesign .platform-window-body aside b{color:#f0f5fa;font-size:.8rem}
+.home-redesign .platform-window-body aside span:not(.window-kicker){color:#7f8b9b}
+.home-redesign .platform-dashboard{padding:32px}
+.home-redesign .dashboard-heading{
+  display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
+  padding-bottom:26px;border-bottom:1px solid rgba(255,255,255,.08);
+}
+.home-redesign .dashboard-heading>div>span,.home-redesign .dashboard-date{
+  color:#687789;font:600 .55rem var(--mono);letter-spacing:.13em;
+}
+.home-redesign .dashboard-heading h3{margin:9px 0 0;font-size:1.45rem;letter-spacing:-.04em}
+.home-redesign .dashboard-metrics{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px;
+}
+.home-redesign .dashboard-metrics article{
+  min-height:125px;padding:18px;border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.018);
+}
+.home-redesign .dashboard-metrics span{
+  display:block;color:#687789;font:600 .53rem var(--mono);letter-spacing:.13em;
+}
+.home-redesign .dashboard-metrics strong{display:block;margin:18px 0 7px;color:#e7eef6;font-size:.92rem}
+.home-redesign .dashboard-metrics small{display:block;color:#758294;line-height:1.45}
+.home-redesign .dashboard-chart{
+  margin-top:10px;padding:22px;border:1px solid rgba(255,255,255,.07);
+  background:linear-gradient(145deg,rgba(36,112,160,.06),rgba(255,255,255,.01));
+}
+.home-redesign .chart-top{display:flex;justify-content:space-between;color:#69788a;font:600 .53rem var(--mono);letter-spacing:.13em}
+.home-redesign .chart-lines{
+  height:135px;margin:18px 0 9px;display:flex;align-items:flex-end;gap:10px;
+  border-bottom:1px solid rgba(255,255,255,.08);
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent 33px,rgba(255,255,255,.035) 34px);
+}
+.home-redesign .chart-lines i{
+  flex:1;display:block;border-radius:2px 2px 0 0;
+  background:linear-gradient(180deg,rgba(99,215,255,.72),rgba(99,215,255,.08));
+  min-height:12px;animation:chart-rise .9s both;
+}
+.home-redesign .chart-lines i:nth-child(1){height:30%}.home-redesign .chart-lines i:nth-child(2){height:48%}
+.home-redesign .chart-lines i:nth-child(3){height:39%}.home-redesign .chart-lines i:nth-child(4){height:65%}
+.home-redesign .chart-lines i:nth-child(5){height:54%}.home-redesign .chart-lines i:nth-child(6){height:76%}
+.home-redesign .chart-lines i:nth-child(7){height:63%}.home-redesign .chart-lines i:nth-child(8){height:88%}
+.home-redesign .chart-baseline{display:flex;justify-content:space-between;color:#59687a;font:500 .5rem var(--mono)}
+@keyframes chart-rise{from{transform:scaleY(0);transform-origin:bottom;opacity:0}to{transform:scaleY(1);opacity:1}}
+.home-redesign .redesign-footer{flex-wrap:wrap}
+.home-redesign .footer-links{display:flex;align-items:center;gap:22px;order:3}
+.home-redesign .footer-links a{color:#738196;text-decoration:none}
+.home-redesign .footer-links a:hover{color:#63d7ff}
+@media(max-width:900px){
+  .home-redesign .platform-preview-head{grid-template-columns:1fr;gap:30px}
+  .home-redesign .platform-window-body{grid-template-columns:165px 1fr}
+  .home-redesign .dashboard-metrics{grid-template-columns:1fr}
+}
+@media(max-width:640px){
+  .home-redesign .platform-preview{width:calc(100% - 32px);padding:90px 0 105px}
+  .home-redesign .platform-preview-head h2{font-size:clamp(3rem,16vw,5rem)}
+  .home-redesign .platform-window-bar{padding:0 14px}
+  .home-redesign .window-status{display:none}
+  .home-redesign .platform-window-body{grid-template-columns:1fr}
+  .home-redesign .platform-window-body aside{display:none}
+  .home-redesign .platform-dashboard{padding:20px 16px}
+  .home-redesign .dashboard-heading{align-items:flex-start;flex-direction:column}
+  .home-redesign .dashboard-chart{padding:15px}
+  .home-redesign .chart-lines{gap:5px}
+  .home-redesign .redesign-footer{align-items:flex-start}
+  .home-redesign .footer-links{width:100%;order:4;flex-wrap:wrap;gap:14px}
+}
