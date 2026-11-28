@@ -4,6 +4,95 @@ import { getAuthorizedModelConfig, validateAuthorizedModelConfig } from "./model
 
 function envBool(v: string | undefined, d = false) { if (v == null) return d; return /^(1|true|yes)$/i.test(v); }
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
+function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; }
+
+function creditsForUsd(usd: number) {
+  const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 10);
+  return Math.max(1, Math.ceil((usd * 100) / centsPerCredit));
+}
+
+function extractNanoGptCost(headers: Headers, body: any): number | null {
+  const raw = headers.get("x_nanogpt_pricing");
+  if (raw) {
+    try {
+      const receipt = JSON.parse(raw);
+      const cost = Number(receipt?.cost);
+      if (Number.isFinite(cost) && cost >= 0) return cost;
+    } catch {}
+  }
+  const candidates = [body?.usage?.cost, body?.usage?.cost_usd, body?.cost, body?.cost_usd];
+  for (const value of candidates) {
+    const cost = Number(value);
+    if (Number.isFinite(cost) && cost >= 0) return cost;
+  }
+  return null;
+}
+
+class NanoGptAdapter implements ProviderAdapter {
+  readonly name = "nanogpt" as const;
+
+  async quote(req: JobRequest): Promise<ProviderQuote> {
+    const enabled = Boolean(process.env.NANOGPT_API_KEY?.trim());
+    const base = process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1";
+    const model = process.env.NANOGPT_MODEL?.trim() || "auto-model";
+    if (!enabled) {
+      return { provider: this.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "nanogpt_api_key_not_configured" };
+    }
+    // Reservation is deliberately conservative. NanoGPT returns the exact charge
+    // after completion; the reservation only protects the account from overspend.
+    const estimatedUsd = envFloat(process.env.NANOGPT_ESTIMATED_COST_USD, 0.05);
+    return {
+      provider: this.name,
+      compatible: Boolean(base && model),
+      estimatedCredits: creditsForUsd(estimatedUsd),
+      estimatedSeconds: envInt(process.env.NANOGPT_ESTIMATED_SECONDS, 30),
+    };
+  }
+
+  async start(req: JobRequest): Promise<ProviderStartResult> {
+    const key = process.env.NANOGPT_API_KEY?.trim();
+    if (!key) throw new Error("nanogpt_api_key_not_configured");
+    const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
+    const model = process.env.NANOGPT_MODEL?.trim() || "auto-model";
+    const response = await fetch(new URL("/chat/completions", base), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: req.prompt }],
+        max_tokens: req.maxTokens,
+        temperature: req.temperature,
+      }),
+      redirect: "error",
+      signal: AbortSignal.timeout(envInt(process.env.NANOGPT_TIMEOUT_SECONDS, 90) * 1000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = typeof body?.error === "string" ? body.error : body?.error?.message;
+      throw new Error(`nanogpt_http_${response.status}:${detail || "request_failed"}`);
+    }
+    const text = body?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) throw new Error("nanogpt_empty_result");
+    const costUsd = extractNanoGptCost(response.headers, body);
+    if (costUsd == null) throw new Error("nanogpt_cost_receipt_missing");
+    return {
+      providerJobId: String(body?.id || `nanogpt-${Date.now()}`),
+      endpoint: new URL("/chat/completions", base).toString(),
+      status: "completed",
+      completed: true,
+      output: {
+        text,
+        provider: "nanogpt",
+        model: body?.model || model,
+        usage: body?.usage,
+        costUsd,
+      },
+      consumedCredits: creditsForUsd(costUsd),
+    };
+  }
+
+  async cancel(): Promise<void> {}
+}
 
 export function maxTokensHard() { return envInt(process.env.MAX_TOKENS_HARD, 256); }
 
@@ -65,7 +154,7 @@ function getAdapters(): ProviderAdapter[] {
     const injected = (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined;
     if (injected) return [injected];
   }
-  return [new GpuAiWorkerQueueAdapter()];
+  return [new NanoGptAdapter(), new GpuAiWorkerQueueAdapter()];
 }
 export function makeOrchestrator() {
   const injected = isTestEnvironment() && !isProductionEnvironment() ? (globalThis as any).__axyronTestGpuAdapter as ProviderAdapter | undefined : undefined;
