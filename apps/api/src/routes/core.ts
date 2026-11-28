@@ -53,6 +53,117 @@ async function currentEntitlement(userId: string) {
   ).get(userId, Date.now()) ?? null;
 }
 
+function validLoopbackRedirect(value: string): boolean {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" || url.username || url.password || url.search || url.hash) return false;
+    if (url.hostname !== "127.0.0.1" && url.hostname !== "localhost" && url.hostname !== "[::1]") return false;
+    if (url.pathname !== "/callback") return false;
+    return !!url.port && Number(url.port) >= 1 && Number(url.port) <= 65535;
+  } catch {
+    return false;
+  }
+}
+
+core.post("/oauth/authorize", async (c) => {
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    redirectUri: z.string().max(256),
+    codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  }).strict().safeParse(body.data);
+  if (!parsed.success || !validLoopbackRedirect(parsed.data.redirectUri)) {
+    return c.json({ ok: false, error: "invalid_redirect_or_pkce" }, 400);
+  }
+  const code = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+  const codeHash = createHash("sha256").update(code).digest("hex");
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 5 * 60_000);
+  const userId = c.get("user").id;
+  try {
+    if (isPg()) {
+      await pg().query(
+        `INSERT INTO core_auth_codes(id,code_hash,user_id,redirect_uri,code_challenge,expires_at,created_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7)`,
+        [randomUUID(), codeHash, userId, parsed.data.redirectUri, parsed.data.codeChallenge, expiresAt, now],
+      );
+    } else {
+      state.sqlite.prepare(
+        `INSERT INTO core_auth_codes(id,code_hash,user_id,redirect_uri,code_challenge,expires_at,created_at)
+         VALUES(?,?,?,?,?,?,?)`,
+      ).run(randomUUID(), codeHash, userId, parsed.data.redirectUri, parsed.data.codeChallenge, expiresAt.getTime(), now.getTime());
+    }
+  } catch {
+    return c.json({ ok: false, error: "authorization_unavailable" }, 503);
+  }
+  return c.json({ ok: true, code, expiresAt: expiresAt.toISOString() });
+});
+
+core.post("/oauth/token", async (c) => {
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    code: z.string().min(40).max(128),
+    codeVerifier: z.string().min(43).max(128),
+    redirectUri: z.string().max(256),
+  }).strict().safeParse(body.data);
+  if (!parsed.success || !validLoopbackRedirect(parsed.data.redirectUri)) {
+    return c.json({ ok: false, error: "invalid_token_request" }, 400);
+  }
+  const codeHash = createHash("sha256").update(parsed.data.code).digest("hex");
+  const challenge = createHash("sha256").update(parsed.data.codeVerifier).digest("base64url");
+  const now = new Date();
+  try {
+    if (isPg()) {
+      const result = await tx(async (cx) => {
+        const row = (await cx.query(
+          `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+           WHERE code_hash=$1 AND expires_at>$2 AND used_at IS NULL LIMIT 1 FOR UPDATE`,
+          [codeHash, now],
+        )).rows[0];
+        if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
+        const consumed = await cx.query(
+          "UPDATE core_auth_codes SET used_at=$1 WHERE id=$2 AND used_at IS NULL RETURNING id",
+          [now, row.id],
+        );
+        if (consumed.rowCount !== 1) return null;
+        const token = makeToken();
+        const sessionId = randomUUID();
+        await cx.query(
+          `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at)
+           VALUES($1,$2,$3,$4,$5)`,
+          [sessionId, row.user_id, hashToken(token), new Date(now.getTime() + 24 * 60 * 60_000), now],
+        );
+        return { token, sessionId, userId: row.user_id };
+      });
+      if (!result) return c.json({ ok: false, error: "invalid_or_expired_code" }, 400);
+      return c.json({ ok: true, token: result.token, tokenType: "Bearer", expiresIn: 86400 });
+    }
+    const result = state.sqlite.transaction(() => {
+      const row = state.sqlite.prepare(
+        `SELECT id,user_id,redirect_uri,code_challenge FROM core_auth_codes
+         WHERE code_hash=? AND expires_at>? AND used_at IS NULL LIMIT 1`,
+      ).get(codeHash, now.getTime()) as any;
+      if (!row || row.redirect_uri !== parsed.data.redirectUri || row.code_challenge !== challenge) return null;
+      const consumed = state.sqlite.prepare(
+        "UPDATE core_auth_codes SET used_at=? WHERE id=? AND used_at IS NULL",
+      ).run(now.getTime(), row.id);
+      if (Number(consumed.changes) !== 1) return null;
+      const token = makeToken();
+      const sessionId = randomUUID();
+      state.sqlite.prepare(
+        `INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at)
+         VALUES(?,?,?,?,?)`,
+      ).run(sessionId, row.user_id, hashToken(token), now.getTime() + 24 * 60 * 60_000, now.getTime());
+      return { token, sessionId, userId: row.user_id };
+    }).immediate();
+    if (!result) return c.json({ ok: false, error: "invalid_or_expired_code" }, 400);
+    return c.json({ ok: true, token: result.token, tokenType: "Bearer", expiresIn: 86400 });
+  } catch {
+    return c.json({ ok: false, error: "token_exchange_unavailable" }, 503);
+  }
+});
+
 core.get("/license", async (c) => {
   const userId = c.get("user").id;
   const entitlement = await currentEntitlement(userId);
