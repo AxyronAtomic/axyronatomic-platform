@@ -305,16 +305,16 @@ admin.post("/inference/recover", requirePermission("inference:recover"), async (
 admin.post("/plans", requirePermission("billing:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.enum(["USD"]).default("USD"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(bodyRes.data);
+  const parsed = z.object({ name: z.string().min(2).max(120), priceCents: z.number().int().min(1).max(10000000), currency: z.enum(["USD"]).default("USD"), interval: z.enum(["month", "year"]).default("month"), includedCredits: z.number().int().min(0).max(1000000).default(0), active: z.boolean().default(true) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const id = randomUUID(); const now = new Date();
   if (isPg()) await tx(async (cx) => {
-    await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,'month',$5,$6,$7)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.includedCredits, parsed.data.active, now]);
+    await cx.query(`INSERT INTO plans(id,name,price_cents,currency,interval,included_credits,active,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, parsed.data.name, parsed.data.priceCents, parsed.data.currency, parsed.data.interval, parsed.data.includedCredits, parsed.data.active, now]);
     await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'plan.created','plan',$3,$4::jsonb,$5)`, [randomUUID(), c.get("user").id, id, JSON.stringify(parsed.data), now]);
   });
   else {
     state.sqlite.transaction(() => {
-      state.db.insert(plans).values({ id, name: parsed.data.name, priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: "month", includedCredits: parsed.data.includedCredits, active: parsed.data.active, createdAt: now }).run();
+      state.db.insert(plans).values({ id, name: parsed.data.name, priceCents: parsed.data.priceCents, currency: parsed.data.currency, interval: parsed.data.interval, includedCredits: parsed.data.includedCredits, active: parsed.data.active, createdAt: now }).run();
       state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: c.get("user").id, action: "plan.created", targetType: "plan", targetId: id, metaJson: JSON.stringify(parsed.data), createdAt: now }).run();
     }).immediate();
   }
