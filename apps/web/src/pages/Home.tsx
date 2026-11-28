@@ -1,276 +1,88 @@
 import { APP_NAME } from "@axyron/shared";
 import { Link } from "react-router-dom";
 
-const signals = [
-  { value: "01", title: "Identidad", text: "Una cuenta para entrar, recuperar acceso y mantener tu espacio protegido." },
-  { value: "02", title: "Consumo", text: "Créditos y facturación reunidos en el mismo recorrido de producto." },
-  { value: "03", title: "Acceso", text: "Entra a tus herramientas y consulta la información de tu cuenta desde un mismo lugar." },
+const features = [
+  { icon: "▦", title: "IA Avanzada", text: "Herramientas de IA para llevar tus proyectos más lejos." },
+  { icon: "ϟ", title: "Alto Rendimiento", text: "Una experiencia pensada para trabajar con agilidad." },
+  { icon: "▥", title: "Escalable", text: "Empieza con lo que necesitas y crece a tu ritmo." },
+  { icon: "♙", title: "Seguro", text: "Tu cuenta y tu información, protegidas." },
+  { icon: "⬡", title: "Flexible", text: "Opciones claras según tus necesidades." },
 ];
 
-const workflow = [
-  { step: "01", title: "Crea tu cuenta", detail: "Correo, Google o GitHub." },
-  { step: "02", title: "Entra en tu espacio", detail: "Sesión protegida y navegación centralizada." },
-  { step: "03", title: "Utiliza los servicios", detail: "Inferencia, créditos y actividad." },
-  { step: "04", title: "Controla el consumo", detail: "Saldo y facturación desde tu cuenta." },
+const steps = [
+  { n: "1", icon: "♟", title: "Crea tu cuenta", text: "Regístrate en segundos" },
+  { n: "2", icon: "⬡", title: "Explora y configura", text: "Descubre las herramientas disponibles" },
+  { n: "3", icon: "🚀", title: "Escala tus proyectos", text: "Lleva tus ideas al siguiente nivel" },
 ];
 
 const faqs = [
-  ["¿Qué es AXYRON ATOMIC?", "Una plataforma de software orientada al acceso a herramientas de IA y cómputo. La web pública presenta el producto y el espacio privado reúne las funciones de cuenta disponibles."],
+  ["¿Qué es AXYRON ATOMIC?", "Una plataforma para acceder a herramientas de IA y cómputo desde una experiencia unificada."],
   ["¿Cómo puedo crear una cuenta?", "Puedes registrarte con correo electrónico o utilizar Google o GitHub desde la pantalla de registro."],
-  ["¿Cómo funcionan los créditos?", "Los planes publicados muestran los créditos incluidos. El saldo se acredita después de que el sistema confirme el pago."],
-  ["¿Dónde consulto mis créditos y facturación?", "Después de iniciar sesión, utiliza las secciones correspondientes dentro del espacio de usuario."],
-  ["¿Puedo acceder desde el móvil?", "La interfaz está preparada para pantallas pequeñas, aunque algunas tareas pueden resultar más cómodas en ordenador."],
+  ["¿Cómo funcionan los créditos?", "Los créditos y condiciones aplicables se muestran en los planes publicados y en tu cuenta."],
+  ["¿Dónde consulto mis créditos y facturación?", "Después de iniciar sesión, encontrarás la información disponible de tu cuenta y facturación en tu espacio personal."],
+  ["¿Puedo acceder desde el móvil?", "Sí. La experiencia se adapta a pantallas pequeñas y dispositivos móviles."],
 ];
 
 export function Home() {
   return (
-    <div className="home-redesign">
-      <section className="atomic-hero" aria-labelledby="hero-title">
-        <div className="atomic-hero-copy">
-          <p className="eyebrow"><span className="status-dot" /> AXYRON ATOMIC · PLATAFORMA DE IA Y CÓMPUTO</p>
-          <h1 id="hero-title">Calcula.<br /><em>Crea.</em><br />Escala.</h1>
-          <p className="atomic-lede">Una plataforma para acceder a herramientas de IA, gestionar consumo y mantener cada operación en su lugar.</p>
-          <div className="hero-actions">
-            <Link className="button button-primary" to="/auth/register">Crear cuenta <span>↗</span></Link>
-            <Link className="button button-quiet" to="/pricing">Ver planes <span>→</span></Link>
+    <div className="home-redesign ref-home">
+      <section className="ref-hero" aria-labelledby="ref-hero-title">
+        <div className="ref-space-glow" aria-hidden="true" />
+        <div className="ref-hero-copy">
+          <p className="ref-pill">🚀 Plataforma de IA de próxima generación</p>
+          <h1 id="ref-hero-title">Compute.<br /><span>Create. Scale.</span></h1>
+          <p className="ref-lede">Una plataforma para acceder a herramientas de IA, gestionar tus proyectos y llevar tus ideas más lejos.</p>
+          <div className="ref-actions">
+            <Link className="ref-button ref-primary" to="/auth/register">Comenzar gratis <b>→</b></Link>
+            <Link className="ref-button ref-secondary" to="/pricing"><b>▷</b> Ver planes</Link>
           </div>
-          <div className="hero-meta"><span>01 / PLATAFORMA</span><span>IDENTIDAD · ESPACIO · CONTROL</span></div>
-        </div>
-        <div className="atomic-hero-visual" aria-hidden="true">
-          <div className="visual-noise" />
-          <div className="visual-ring ring-a" /><div className="visual-ring ring-b" /><div className="visual-ring ring-c" />
-          <div className="visual-core"><img src="/logo.jpg" alt="" /></div>
-          <div className="visual-node node-a" /><div className="visual-node node-b" /><div className="visual-node node-c" />
-          <div className="visual-label label-a">AX / 01</div><div className="visual-label label-b">CÓMPUTO</div>
-        </div>
-      </section>
-
-      <div className="atomic-signalbar">
-        <span>DISEÑADA PARA EL CONTROL</span><span>PREPARADA PARA ESCALAR</span><span>CREADA PARA OPERAR</span>
-      </div>
-
-      <section id="producto" className="editorial-section challenge-section">
-        <div className="editorial-kicker">EL PRODUCTO</div>
-        <div className="editorial-title">
-          <h2>Menos piezas.<br /><span>Más continuidad.</span></h2>
-          <p>La experiencia no debería obligarte a saltar entre herramientas, credenciales y paneles para saber qué ocurre con tu cuenta.</p>
-        </div>
-        <div className="signal-grid">
-          {signals.map((item) => (
-            <article className="signal-card" key={item.value}>
-              <span className="signal-number">{item.value}</span>
-              <div><h3>{item.title}</h3><p>{item.text}</p></div>
-              <span className="signal-arrow">↗</span>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <section className="feature-stage">
-        <div className="feature-stage-copy">
-          <p className="eyebrow">01 · EXPERIENCIA DEL PRODUCTO</p>
-          <h2>Todo lo que importa.<br /><span>En un solo recorrido.</span></h2>
-          <p>Identidad, consumo y operación se presentan como partes de un mismo producto, no como herramientas aisladas.</p>
-        </div>
-        <div className="feature-orbit" aria-hidden="true">
-          <div className="feature-orbit-line" />
-          <div className="feature-orbit-core"><img src="/logo.jpg" alt="" /></div>
-          <span className="orbit-tag tag-1">IDENTIDAD</span>
-          <span className="orbit-tag tag-2">FACTURACIÓN</span>
-          <span className="orbit-tag tag-3">INFERENCIA</span>
-        </div>
-      </section>
-
-      <section className="platform-preview" aria-labelledby="platform-preview-title">
-        <div className="platform-preview-head">
-          <div>
-            <p className="eyebrow">02 · VISTA DEL ESPACIO DE TRABAJO</p>
-            <h2 id="platform-preview-title">Una operación.<br /><span>Un solo lugar.</span></h2>
-          </div>
-          <p>Una representación conceptual de cómo se organiza un espacio de usuario: navegación clara, estado de cuenta y actividad en una misma superficie. Los valores mostrados son ilustrativos, no datos reales.</p>
-        </div>
-        <div className="platform-window">
-          <div className="platform-window-bar">
-            <div className="window-brand"><img src="/logo.jpg" alt="" /> AXYRON ATOMIC <span>/ WORKSPACE</span></div>
-            <div className="window-status"><i /> VISTA CONCEPTUAL · DATOS ILUSTRATIVOS</div>
-          </div>
-          <div className="platform-window-body">
-            <aside>
-              <span className="window-kicker">ESPACIO</span>
-              <b>Resumen</b>
-              <span>Servicios</span>
-              <span>Consumo</span>
-              <span>Facturación</span>
-              <span>Configuración</span>
-            </aside>
-            <div className="platform-dashboard">
-              <div className="dashboard-heading">
-                <div><span>VISTA GENERAL / DEMO</span><h3>Resumen de actividad</h3></div>
-                <span className="dashboard-date">ENTORNO ILUSTRATIVO</span>
-              </div>
-              <div className="dashboard-metrics">
-                <article><span>CUENTA</span><strong>Protegida</strong><small>Acceso autenticado</small></article>
-                <article><span>CONSUMO</span><strong>Seguimiento</strong><small>Actividad centralizada</small></article>
-                <article><span>OPERACIÓN</span><strong>Organizada</strong><small>Servicios y cuenta</small></article>
-              </div>
-              <div className="dashboard-chart">
-                <div className="chart-top"><span>ACTIVIDAD / REPRESENTACIÓN</span><span>DEMO</span></div>
-                <div className="chart-lines" aria-hidden="true">{[30,48,39,65,54,76,63,88].map((height,index)=><i key={index} style={{height:height+"%"}} />)}</div>
-                <div className="chart-baseline"><span>INICIO</span><span>SEGUIMIENTO</span><span>CONTROL</span></div>
-              </div>
-            </div>
+          <div className="ref-proof">
+            <div><b>ϟ</b><span><strong>Ágil</strong><small>Experiencia fluida</small></span></div>
+            <div><b>⬡</b><span><strong>Protegido</strong><small>Cuenta segura</small></span></div>
+            <div><b>◎</b><span><strong>Flexible</strong><small>Crece a tu ritmo</small></span></div>
           </div>
         </div>
-      </section>
-
-      <section className="infrastructure-section" aria-labelledby="infrastructure-title">
-        <div className="infrastructure-heading">
-          <div>
-            <p className="eyebrow">05 · ECOSISTEMA DE COMPUTACIÓN</p>
-            <h2 id="infrastructure-title">De los modelos<br /><span>a la operación.</span></h2>
+        <div className="ref-chip-scene" aria-label="Ilustración de un procesador futurista AXYRON ATOMIC">
+          <div className="ref-planet planet-one" /><div className="ref-planet planet-two" />
+          <div className="ref-orbit orbit-one" /><div className="ref-orbit orbit-two" /><div className="ref-orbit orbit-three" />
+          <div className="ref-chip">
+            <div className="ref-chip-top"><img src="/logo.jpg" alt="" /><strong>AXYRON<br />ATOMIC</strong></div>
+            <div className="ref-chip-side" />
           </div>
-          <p>Una visión unificada de las piezas que forman un flujo moderno de IA: recursos de cómputo, preparación, ejecución y observabilidad. La disponibilidad de cada función se comunica desde el producto, sin prometer capacidades que no estén publicadas.</p>
-        </div>
-        <div className="infrastructure-grid">
-          <article className="infrastructure-card infrastructure-card-featured">
-            <span className="infrastructure-index">01 / COMPUTE</span>
-            <div className="infrastructure-icon">⌁</div>
-            <h3>Compute</h3>
-            <p>Una capa para organizar el acceso a recursos de cómputo y cargas de trabajo.</p>
-            <span className="infrastructure-tag">RECURSOS</span>
-          </article>
-          <article className="infrastructure-card">
-            <span className="infrastructure-index">02 / TRAINING</span>
-            <div className="infrastructure-icon">◈</div>
-            <h3>Training</h3>
-            <p>El ciclo de preparación y entrenamiento como parte del flujo de trabajo de IA.</p>
-            <span className="infrastructure-tag">PROCESAMIENTO</span>
-          </article>
-          <article className="infrastructure-card">
-            <span className="infrastructure-index">03 / MODELS</span>
-            <div className="infrastructure-icon">◎</div>
-            <h3>Modelos</h3>
-            <p>Organización de modelos y puntos de acceso dentro del ecosistema.</p>
-            <span className="infrastructure-tag">CATÁLOGO</span>
-          </article>
-          <article className="infrastructure-card">
-            <span className="infrastructure-index">04 / DATA</span>
-            <div className="infrastructure-icon">▤</div>
-            <h3>Datasets</h3>
-            <p>Una superficie clara para estructurar y localizar conjuntos de datos.</p>
-            <span className="infrastructure-tag">DATOS</span>
-          </article>
-          <article className="infrastructure-card">
-            <span className="infrastructure-index">05 / CHECKPOINTS</span>
-            <div className="infrastructure-icon">⟲</div>
-            <h3>Checkpoints</h3>
-            <p>Referencias de estado para dar continuidad y trazabilidad a los procesos.</p>
-            <span className="infrastructure-tag">ESTADO</span>
-          </article>
-          <article className="infrastructure-card">
-            <span className="infrastructure-index">06 / MONITORING</span>
-            <div className="infrastructure-icon">⌗</div>
-            <h3>Monitoring</h3>
-            <p>Visibilidad operativa para entender actividad, consumo y evolución.</p>
-            <span className="infrastructure-tag">OBSERVABILIDAD</span>
-          </article>
-        </div>
-        <div className="infrastructure-footnote"><span>AXYRON ATOMIC / PLATFORM LAYERS</span><span>CAPACIDADES SEGÚN DISPONIBILIDAD PUBLICADA</span></div>
-      </section>
-
-      <section id="como-funciona" className="workflow-redesign">
-        <div className="editorial-kicker">02 · CÓMO FUNCIONA</div>
-        <div className="workflow-intro">
-          <h2>De acceso a<br /><span>control.</span></h2>
-          <p>Un recorrido corto y reconocible para empezar, utilizar los servicios y mantener el seguimiento del consumo.</p>
-        </div>
-        <div className="workflow-rail">
-          {workflow.map((item) => (
-            <article key={item.step} className="workflow-node">
-              <span>{item.step}</span>
-              <div className="workflow-node-line" />
-              <h3>{item.title}</h3>
-              <p>{item.detail}</p>
-            </article>
-          ))}
+          <span className="ref-chip-caption">ATOMIC COMPUTE CORE / 01</span>
         </div>
       </section>
 
-      <section id="experiencia" className="architecture-redesign">
-        <div className="architecture-heading">
-          <div><p className="eyebrow">UNA EXPERIENCIA CONECTADA</p><h2>Todo más claro.<br /><span>Desde el inicio.</span></h2></div>
-          <p>Accede a los servicios, consulta tu consumo y encuentra la información de tu cuenta sin pasos innecesarios.</p>
-        </div>
-        <div className="architecture-list">
-          <article className="architecture-row">
-            <span className="architecture-number">01</span>
-            <h3>Acceso sencillo</h3>
-            <p>Inicia sesión y continúa desde tu espacio personal.</p>
-            <span className="architecture-meta">TU CUENTA</span>
-            <span className="architecture-arrow">↗</span>
-          </article>
-          <article className="architecture-row">
-            <span className="architecture-number">02</span>
-            <h3>Servicios de IA</h3>
-            <p>Encuentra las herramientas disponibles en la plataforma.</p>
-            <span className="architecture-meta">HERRAMIENTAS</span>
-            <span className="architecture-arrow">↗</span>
-          </article>
-          <article className="architecture-row">
-            <span className="architecture-number">03</span>
-            <h3>Consumo y cuenta</h3>
-            <p>Consulta tus créditos y la información de facturación.</p>
-            <span className="architecture-meta">SEGUIMIENTO</span>
-            <span className="architecture-arrow">↗</span>
-          </article>
-        </div>
+      <section className="ref-features" aria-label="Ventajas de la plataforma">
+        {features.map((item) => <article className="ref-feature" key={item.title}>
+          <span className="ref-feature-icon">{item.icon}</span><h2>{item.title}</h2><p>{item.text}</p>
+        </article>)}
       </section>
 
-      <section className="trust-section">
-        <div className="trust-copy">
-          <p className="eyebrow">TRANSPARENCIA POR DEFECTO</p>
-          <h2>Información real.<br /><span>Sin humo.</span></h2>
-          <p>Los precios y las funciones se muestran según la información publicada. Si una capacidad todavía no está disponible, no se presenta como si ya lo estuviera.</p>
-          <Link className="text-link" to="/pricing">Consultar planes y precios →</Link>
-        </div>
-        <div className="trust-stats">
-          <div><strong>01</strong><span>Cuenta protegida</span></div>
-          <div><strong>02</strong><span>Consumo trazable</span></div>
-          <div><strong>03</strong><span>Información clara</span></div>
-        </div>
+      <section className="ref-workflow">
+        <div className="ref-workflow-intro"><p className="ref-kicker">TU FLUJO DE TRABAJO</p><h2>En solo 3 pasos<br />empieza a crear</h2><p>Desde el registro hasta tus proyectos, sin complicaciones.</p><Link className="ref-outline-link" to="/auth/register">Ver cómo funciona →</Link></div>
+        <div className="ref-steps">{steps.map((step, i) => <article className="ref-step" key={step.n}>
+          <span className="ref-step-number">{step.n}</span><span className="ref-step-icon">{step.icon}</span><h3>{step.title}</h3><p>{step.text}</p>{i < 2 && <span className="ref-step-arrow">→</span>}
+        </article>)}</div>
       </section>
 
-      <section id="preguntas" className="faq-redesign">
-        <div className="editorial-kicker">04 · PREGUNTAS / SOPORTE</div>
-        <div className="faq-heading"><h2>Preguntas<br /><span>frecuentes.</span></h2><p>Respuestas directas sobre cuenta, acceso, créditos y operación.</p></div>
-        <div className="faq-redesign-list">
-          {faqs.map(([q, a], i) => (
-            <details key={q}>
-              <summary><span>0{i + 1}</span><b>{q}</b><i>+</i></summary>
-              <p>{a}</p>
-            </details>
-          ))}
+      <section className="ref-infrastructure">
+        <div className="ref-infra-copy"><p className="ref-kicker">POTENCIA PARA TUS PROYECTOS</p><h2>Potencia<br />sin límites</h2><p>Una experiencia preparada para acompañar tus proyectos de IA, desde la exploración hasta el crecimiento.</p>
+          <ul><li>Experiencia unificada</li><li>Herramientas en evolución</li><li>Diseño adaptable</li><li>Información transparente</li></ul>
+          <Link className="ref-outline-link" to="/pricing">Conocer más →</Link>
         </div>
+        <div className="ref-server-scene" aria-hidden="true"><div className="ref-server-orbit" /><div className="ref-server server-back" /><div className="ref-server server-mid" /><div className="ref-server server-front"><img src="/logo.jpg" alt="" /></div><div className="ref-server-light" /></div>
+        <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
       </section>
 
-      <section className="final-cta">
-        <div className="final-cta-glow" aria-hidden="true" />
-        <div>
-          <p className="eyebrow">EMPIEZA AHORA</p>
-          <h2>Tu próximo paso<br /><span>empieza aquí.</span></h2>
-          <p>Empieza con una cuenta o revisa primero los planes publicados.</p>
-        </div>
-        <div className="final-cta-actions">
-          <Link className="button button-primary" to="/auth/register">Crear cuenta ↗</Link>
-          <Link className="text-link" to="/auth/login">Ya tengo una cuenta →</Link>
-        </div>
+      <section className="ref-faq">
+        <div className="ref-faq-heading"><p className="ref-kicker">PREGUNTAS FRECUENTES</p><h2>Resuelve tus dudas</h2><p>Encuentra respuestas sobre AXYRON ATOMIC.</p></div>
+        <div className="ref-faq-list">{faqs.map(([q,a]) => <details key={q}><summary>{q}<b>＋</b></summary><p>{a}</p></details>)}</div>
       </section>
 
-      <footer className="redesign-footer"><div className="footer-links"><a href="#producto">Producto</a><a href="#como-funciona">Cómo funciona</a><a href="#experiencia">Experiencia</a><Link to="/pricing">Planes</Link></div>
-        <Link to="/" className="footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}<span>®</span></Link>
-        <span>PLATAFORMA DE IA Y CÓMPUTO</span>
-        <Link to="/pricing">Planes</Link>
-      </footer>
+      <section className="ref-cta"><div className="ref-cta-mark"><img src="/logo.jpg" alt="" /></div><div><h2>¿Listo para llevar tus ideas al siguiente nivel?</h2><p>Únete hoy a AXYRON ATOMIC.</p></div><Link className="ref-button ref-primary" to="/auth/register">Crear cuenta gratis →</Link></section>
+
+      <footer className="ref-footer"><Link to="/" className="ref-footer-brand"><img src="/logo.jpg" alt="" />{APP_NAME}</Link><div><Link to="/pricing">Planes</Link><Link to="/docs">Documentación</Link><Link to="/support">Soporte</Link></div><small>© {new Date().getFullYear()} AXYRON ATOMIC. Todos los derechos reservados.</small></footer>
     </div>
   );
 }
