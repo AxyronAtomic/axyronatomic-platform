@@ -42,14 +42,8 @@ export function Home() {
             <div><b>◎</b><span><strong>Flexible</strong><small>Crece a tu ritmo</small></span></div>
           </div>
         </div>
-        <div className="ref-chip-scene" aria-label="Ilustración de un procesador futurista AXYRON ATOMIC">
-          <div className="ref-planet planet-one" /><div className="ref-planet planet-two" />
-          <div className="ref-orbit orbit-one" /><div className="ref-orbit orbit-two" /><div className="ref-orbit orbit-three" />
-          <div className="ref-chip">
-            <div className="ref-chip-top"><img src="/logo.jpg" alt="" /><strong>AXYRON<br />ATOMIC</strong></div>
-            <div className="ref-chip-side" />
-          </div>
-          <span className="ref-chip-caption">ATOMIC COMPUTE CORE / 01</span>
+        <div className="ref-chip-scene" aria-label="Procesador futurista AXYRON ATOMIC rodeado de órbitas luminosas">
+          <img className="ref-chip-art" src="/atomic-chip.svg" alt="Procesador AXYRON ATOMIC con iluminación azul y violeta y anillos orbitales" />
         </div>
       </section>
 
@@ -71,7 +65,7 @@ export function Home() {
           <ul><li>Experiencia unificada</li><li>Herramientas en evolución</li><li>Diseño adaptable</li><li>Información transparente</li></ul>
           <Link className="ref-outline-link" to="/pricing">Conocer más →</Link>
         </div>
-        <div className="ref-server-scene" aria-hidden="true"><div className="ref-server-orbit" /><div className="ref-server server-back"><i /><i /><i /><i /></div><div className="ref-server server-mid"><i /><i /><i /><i /></div><div className="ref-server server-front"><img src="/logo.jpg" alt="" /><i /><i /><i /><i /></div><div className="ref-server-light" /></div>
+        <div className="ref-server-scene"><img className="ref-server-art" src="/server-stack.svg" alt="Tres módulos de servidores apilados con circuitos e iluminación azul y violeta" /></div>
         <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
       </section>
 
