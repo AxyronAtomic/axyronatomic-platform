@@ -12,7 +12,7 @@ function creditsForUsd(usd: number) {
   return Math.ceil((usd * 100) / centsPerCredit);
 }
 
-function extractNanoGptCost(headers: Headers, body: any): number | null {
+export function extractNanoGptCost(headers: Headers, body: any): number | null {
   // NanoGPT documents x_nanogpt_pricing as a top-level JSON object for
   // non-streaming responses and as a response header in some integrations.
   const receipts: any[] = [body?.x_nanogpt_pricing];
