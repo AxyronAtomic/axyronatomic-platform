@@ -15,12 +15,14 @@ import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
 export const billing = new Hono<Authed>();
 
 billing.get("/public-plans", async (c) => {
+  // Do not advertise or sell commercial plans until a measured credit allowance exists.
   if (isPg()) {
-    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true ORDER BY created_at ASC, id ASC`);
-    return c.json({ ok: true, plans: r.rows, note: "Prices/credits admin-configurable; no public free inference." });
+    const r = await pg().query(`SELECT id,name,price_cents,currency,interval,included_credits,active,created_at FROM plans WHERE active=true AND included_credits>0 ORDER BY created_at ASC, id ASC`);
+    return c.json({ ok: true, plans: r.rows, note: "Only plans with configured credit allowances are publicly available." });
   }
-  const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all();
-  return c.json({ ok: true, plans: rows, note: "Prices/credits admin-configurable; no public free inference." });
+  const rows = state.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.createdAt), asc(plans.id)).all()
+    .filter((plan: any) => Number(plan.includedCredits ?? 0) > 0);
+  return c.json({ ok: true, plans: rows, note: "Only plans with configured credit allowances are publicly available." });
 });
 
 billing.use("/plans", requireAuth);
@@ -213,6 +215,8 @@ async function createSubscriptionInvoice(
   if (!Number.isSafeInteger(priceCents) || priceCents <= 0 || !Number.isSafeInteger(includedCredits) || includedCredits < 0 || periodDays === 0) {
     throw new Error("invalid_plan_billing_values");
   }
+  // Never collect a subscription payment for a plan that grants no usable credits.
+  if (includedCredits === 0) throw new Error("plan_credit_allowance_not_configured");
   // Annual credits are currently settled as one lump sum. Fail closed until monthly grants exist.
   if (annualCreditGrantBlocked(interval, includedCredits)) throw new Error("annual_credit_allocation_not_implemented");
   const meta = {
