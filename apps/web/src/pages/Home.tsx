@@ -89,6 +89,48 @@ export function Home() {
         </div>
       </section>
 
+      <section className="platform-preview" aria-labelledby="platform-preview-title">
+        <div className="platform-preview-head">
+          <div>
+            <p className="eyebrow">02 · VISTA DEL ESPACIO DE TRABAJO</p>
+            <h2 id="platform-preview-title">Una operación.<br /><span>Un solo lugar.</span></h2>
+          </div>
+          <p>Una representación conceptual de cómo se organiza un espacio de usuario: navegación clara, estado de cuenta y actividad en una misma superficie. Los valores mostrados son ilustrativos, no datos reales.</p>
+        </div>
+        <div className="platform-window">
+          <div className="platform-window-bar">
+            <div className="window-brand"><img src="/logo.jpg" alt="" /> AXYRON ATOMIC <span>/ WORKSPACE</span></div>
+            <div className="window-status"><i /> VISTA CONCEPTUAL · DATOS ILUSTRATIVOS</div>
+          </div>
+          <div className="platform-window-body">
+            <aside>
+              <span className="window-kicker">ESPACIO</span>
+              <b>Resumen</b>
+              <span>Servicios</span>
+              <span>Consumo</span>
+              <span>Facturación</span>
+              <span>Configuración</span>
+            </aside>
+            <div className="platform-dashboard">
+              <div className="dashboard-heading">
+                <div><span>VISTA GENERAL / DEMO</span><h3>Resumen de actividad</h3></div>
+                <span className="dashboard-date">ENTORNO ILUSTRATIVO</span>
+              </div>
+              <div className="dashboard-metrics">
+                <article><span>CUENTA</span><strong>Protegida</strong><small>Acceso autenticado</small></article>
+                <article><span>CONSUMO</span><strong>Seguimiento</strong><small>Actividad centralizada</small></article>
+                <article><span>OPERACIÓN</span><strong>Organizada</strong><small>Servicios y cuenta</small></article>
+              </div>
+              <div className="dashboard-chart">
+                <div className="chart-top"><span>ACTIVIDAD / REPRESENTACIÓN</span><span>DEMO</span></div>
+                <div className="chart-lines" aria-hidden="true">{[30,48,39,65,54,76,63,88].map((height,index)=><i key={index} style={{height:height+"%"}} />)}</div>
+                <div className="chart-baseline"><span>INICIO</span><span>SEGUIMIENTO</span><span>CONTROL</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="infrastructure-section" aria-labelledby="infrastructure-title">
         <div className="infrastructure-heading">
           <div>
