@@ -231,7 +231,7 @@ test("CORE license entitlement gates device registration and enforces device lim
     ), true);
     const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
     assert.equal(claims.installation_id, secondBody.installation.id);
-    assert.equal(claims.device_id, secondBody.installation.deviceId);
+    assert.equal(claims.device_id, secondBody.installation.device_id);
     assert.equal(claims.account_id, u.userId);
     assert.equal(claims.aud, "axyron-core");
     assert.ok(claims.exp <= claims.offline_until);
