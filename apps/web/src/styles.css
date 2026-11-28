@@ -843,3 +843,19 @@ body {
   .admin-hero { padding-bottom:24px; }
   .admin-card { padding:20px 17px; }
 }
+
+
+/* Public product architecture section */
+.environment-section { padding-top:10px; }
+.environment-section .capability-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.environment-card { min-height:260px; display:flex; flex-direction:column; }
+.environment-card h3 { margin-top:auto; padding-top:32px; }
+.environment-card .environment-meta { margin-top:18px; color:#75cfe8; font:500 .51rem var(--mono); letter-spacing:.1em; }
+@media(max-width:1050px) {
+  .environment-section .capability-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:640px) {
+  .environment-section { padding-top:0; }
+  .environment-section .capability-grid { grid-template-columns:1fr; }
+  .environment-card { min-height:220px; }
+}
