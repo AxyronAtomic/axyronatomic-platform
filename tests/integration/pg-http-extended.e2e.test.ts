@@ -182,6 +182,10 @@ test("concurrency: 6 simultaneous sync same job, cancel simultaneous with sync, 
   const r = await req(`/api/chat/conversations/${convA}/messages`, { method: "POST", body: JSON.stringify({ content: "concurrent" }) }, userA.token);
   assert.equal(r.res.status, 202);
   const jobId = r.body.jobId; const prov = r.body.providerJobId;
+  const provisional = (await getPg().query(`SELECT id, role, content FROM messages WHERE gpu_job_id=$1 AND conversation_id=$2 ORDER BY created_at ASC LIMIT 1`, [jobId, convA])).rows[0];
+  assert.ok(provisional, "provisional assistant message must exist before settlement");
+  assert.equal(provisional.role, "assistant");
+  assert.notEqual(provisional.content, "concurrent result");
   providerState[prov] = { status: "completed", output: { text: "concurrent result" } };
   const syncs = await Promise.all(Array.from({ length: 6 }, () => req(`/api/inference/jobs/${jobId}/sync`, { method: "POST" }, userA.token)));
   for (const s of syncs) assert.equal(s.res.status, 200, JSON.stringify(s.body));
