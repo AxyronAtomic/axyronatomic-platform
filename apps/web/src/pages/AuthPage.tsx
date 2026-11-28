@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 
 export function AuthPage({ mode }: { mode: "login" | "register" }) {
@@ -6,13 +6,19 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
   const [token, setToken] = useState("");
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  function startOAuth(provider: "google" | "github") {
+    const base = (import.meta as any).env?.VITE_API_BASE || "";
+    const query = isLogin ? "mode=login" : "mode=register&terms=" + (termsAccepted ? "1" : "0");
+    window.location.assign(base + "/api/auth/oauth/" + provider + "?" + query);
+  }
   const isLogin = mode === "login";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setMsg("Procesando...");
     try {
       if (!isLogin) {
-        const r = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, acceptTerms: true }) });
+        const r = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, acceptTerms: termsAccepted }) });
         if (!r.ok) setMsg(r.error === "email_exists" ? "Ese correo ya está registrado." : (r.error || "No se pudo registrar."));
         else if (import.meta.env.DEV && r.emailVerification?.devToken) setMsg(`Registrado. Token dev (solo DEV): ${r.emailVerification.devToken}`);
         else if (r.emailVerification?.delivery === "sent") setMsg("Cuenta creada. Revisa tu correo para verificar la dirección.");
@@ -63,11 +69,17 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         </div>
         <img src="/logo.jpg" alt="Logo Axyron Atomic" className="auth-logo" />
       </div>
+      <div className="auth-social" aria-label="Acceso con proveedores externos">
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
+      </div>
+      <div className="auth-divider"><span>O con tu correo electrónico</span></div>
       <form onSubmit={submit} className="form auth-form">
         <label>Correo electrónico<input value={email} onChange={e=>setEmail(e.target.value)} type="email" autoComplete="email" required /></label>
         <label>Contraseña<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete={isLogin ? "current-password" : "new-password"} required minLength={8} /></label>
-        {!isLogin && <p className="auth-legal">Al crear la cuenta aceptas los términos y la política de privacidad. El acceso al modelo no es público ni gratuito.</p>}
-        <button className="admin-primary" type="submit">{isLogin ? "Entrar al sistema" : "Crear cuenta"}</button>
+        {!isLogin && <label className="auth-terms"><input type="checkbox" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)} required /> <span>Acepto los términos y la política de privacidad.</span></label>}
+        {!isLogin && <p className="auth-legal">El acceso al modelo no es público ni gratuito.</p>}
+        <button className="admin-primary" type="submit" disabled={!isLogin && !termsAccepted}>{isLogin ? "Entrar al sistema" : "Crear cuenta"}</button>
       </form>
       {isLogin && <div className="auth-tools">
         <details><summary>Verificar correo</summary><button onClick={resendVerification} type="button">Reenviar verificación</button></details>
@@ -76,4 +88,31 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
       {msg && <div className="auth-message" role="status">{msg}</div>}
     </div>
   </section>;
+}
+
+
+export function OAuthCallbackPage() {
+  const [message, setMessage] = useState("Verificando la autenticación...");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const token = params.get("token");
+    const error = params.get("error");
+    if (token) {
+      localStorage.setItem("axyron_token", token);
+      window.history.replaceState(null, "", window.location.pathname);
+      window.location.replace("/account");
+      return;
+    }
+    const messages: Record<string, string> = {
+      oauth_account_not_found: "No existe una cuenta con ese correo. Regístrate primero.",
+      oauth_account_unavailable: "La cuenta está suspendida o no disponible.",
+      oauth_identity_conflict: "Esta identidad ya está vinculada a otra cuenta.",
+      provider_email_not_verified: "El proveedor no confirmó un correo verificado.",
+      oauth_cancelled: "Se canceló el inicio de sesión.",
+      invalid_oauth_state: "La verificación de seguridad expiró. Inténtalo de nuevo.",
+      expired_oauth_state: "La solicitud expiró. Inténtalo de nuevo."
+    };
+    setMessage(error ? (messages[error] || "No se pudo completar el acceso externo.") : "No se recibió una sesión válida.");
+  }, []);
+  return <section className="auth-screen"><div className="auth-card"><h2>Autenticación externa</h2><p className="auth-message" role="status">{message}</p><a href="/login">Volver al acceso</a></div></section>;
 }

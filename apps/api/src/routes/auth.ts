@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, gt, gte, isNull } from "drizzle-orm";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { auditLog, authTokens, loginAttempts, sessions, users } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { hashPassword, hashPasswordAsync, hashToken, makeToken, verifyPasswordAsync } from "../lib/auth.ts";
@@ -22,6 +22,161 @@ export function shouldExposeDevAuthTokens(env: Record<string, string | undefined
   return (env.APP_ENV === "development" || env.APP_ENV === "test") && env.EXPOSE_DEV_AUTH_TOKENS === "true";
 }
 const exposeDevTokens = shouldExposeDevAuthTokens();
+
+const OAUTH_WEB_URL = (process.env.WEB_APP_URL || "https://axyronatomic.com").replace(/\/+$/, "");
+const OAUTH_API_URL = (process.env.API_PUBLIC_URL || "https://api.axyronatomic.com").replace(/\/+$/, "");
+type OAuthProvider = "google" | "github";
+function oauthCredentials(provider: OAuthProvider) {
+  return provider === "google"
+    ? { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET }
+    : { clientId: process.env.AXYRON_GITHUB_CLIENT_ID, clientSecret: process.env.AXYRON_GITHUB_CLIENT_SECRET };
+}
+function oauthCallbackUrl(provider: OAuthProvider) { return OAUTH_API_URL + "/api/auth/oauth/" + provider + "/callback"; }
+function oauthCookieName(provider: OAuthProvider) { return "axyron_oauth_" + provider; }
+function oauthSignature(payload: string, secret: string) { return createHmac("sha256", secret).update(payload).digest("base64url"); }
+function readCookie(header: string | undefined, name: string) {
+  const entry = (header || "").split(";").map(v => v.trim()).find(v => v.startsWith(name + "="));
+  return entry ? entry.slice(name.length + 1) : null;
+}
+function secureEqual(a: string, b: string) {
+  const aa = Buffer.from(a); const bb = Buffer.from(b);
+  return aa.length === bb.length && timingSafeEqual(aa, bb);
+}
+function clearOAuthCookie(provider: OAuthProvider) {
+  return oauthCookieName(provider) + "=; Path=/api/auth/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
+}
+async function ensureOAuthSchema() {
+  if (isPg()) {
+    await pg().query("CREATE TABLE IF NOT EXISTS oauth_accounts (id text PRIMARY KEY,user_id text NOT NULL REFERENCES users(id),provider text NOT NULL CHECK (provider IN ('google','github')),provider_user_id text NOT NULL,email text NOT NULL,created_at timestamptz NOT NULL,UNIQUE(provider,provider_user_id),UNIQUE(user_id,provider))");
+    await pg().query("CREATE INDEX IF NOT EXISTS oauth_accounts_user_idx ON oauth_accounts(user_id)");
+  } else {
+    state.sqlite.exec("CREATE TABLE IF NOT EXISTS oauth_accounts (id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),provider TEXT NOT NULL CHECK (provider IN ('google','github')),provider_user_id TEXT NOT NULL,email TEXT NOT NULL,created_at INTEGER NOT NULL,UNIQUE(provider,provider_user_id),UNIQUE(user_id,provider)); CREATE INDEX IF NOT EXISTS oauth_accounts_user_idx ON oauth_accounts(user_id);");
+  }
+}
+function oauthFailure(c: any, provider: OAuthProvider, code: string) {
+  c.header("Set-Cookie", clearOAuthCookie(provider));
+  return c.redirect(OAUTH_WEB_URL + "/oauth/callback#error=" + encodeURIComponent(code), 302);
+}
+async function completeOAuthLogin(provider: OAuthProvider, providerUserId: string, email: string, displayName: string | null, mode: "login" | "register") {
+  await ensureOAuthSchema();
+  const now = new Date();
+  const token = makeToken();
+  const userId = randomUUID();
+  const passwordHash = await hashPasswordAsync(randomBytes(48).toString("hex"));
+  if (isPg()) {
+    await tx(async (cx) => {
+      let linked = (await cx.query("SELECT u.id,u.email,u.role,u.status FROM oauth_accounts oa JOIN users u ON u.id=oa.user_id WHERE oa.provider=$1 AND oa.provider_user_id=$2 LIMIT 1", [provider, providerUserId])).rows[0];
+      if (!linked) {
+        linked = (await cx.query("SELECT id,email,role,status FROM users WHERE email=$1 LIMIT 1", [email])).rows[0];
+        if (!linked && mode !== "register") throw new Error("oauth_account_not_found");
+        if (!linked) {
+          await cx.query("INSERT INTO users(id,email,display_name,password_hash,role,status,email_verified_at,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5,$5)", [userId, email, displayName, passwordHash, now]);
+          linked = { id: userId, email, role: "user", status: "active" };
+        } else {
+          if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+          await cx.query("UPDATE users SET email_verified_at=COALESCE(email_verified_at,$1),updated_at=$1 WHERE id=$2", [now, linked.id]);
+          if (displayName) await cx.query("UPDATE users SET display_name=COALESCE(display_name,$1) WHERE id=$2", [displayName, linked.id]);
+        }
+        await cx.query("INSERT INTO oauth_accounts(id,user_id,provider,provider_user_id,email,created_at) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(provider,provider_user_id) DO NOTHING", [randomUUID(), linked.id, provider, providerUserId, email, now]);
+        const confirmed = (await cx.query("SELECT user_id FROM oauth_accounts WHERE provider=$1 AND provider_user_id=$2", [provider, providerUserId])).rows[0];
+        if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
+      }
+      if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+      await cx.query("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)", [randomUUID(), linked.id, hashToken(token), new Date(now.getTime() + 7 * 86400_000), now]);
+      await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.oauth_login','user',$2,$3::jsonb,$4)", [randomUUID(), linked.id, JSON.stringify({ provider }), now]);
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      let linked = state.sqlite.prepare("SELECT u.id,u.email,u.role,u.status FROM oauth_accounts oa JOIN users u ON u.id=oa.user_id WHERE oa.provider=? AND oa.provider_user_id=? LIMIT 1").get(provider, providerUserId) as any;
+      if (!linked) {
+        linked = state.sqlite.prepare("SELECT id,email,role,status FROM users WHERE email=? LIMIT 1").get(email) as any;
+        if (!linked && mode !== "register") throw new Error("oauth_account_not_found");
+        if (!linked) {
+          state.sqlite.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status,email_verified_at,terms_accepted_at,created_at,updated_at) VALUES(?,?,?,?, 'user','active',?,?,?,?)")
+            .run(userId, email, displayName, passwordHash, now.getTime(), now.getTime(), now.getTime(), now.getTime());
+          linked = { id: userId, email, role: "user", status: "active" };
+        } else {
+          if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+          state.sqlite.prepare("UPDATE users SET email_verified_at=COALESCE(email_verified_at,?),updated_at=? WHERE id=?").run(now.getTime(), now.getTime(), linked.id);
+          if (displayName) state.sqlite.prepare("UPDATE users SET display_name=COALESCE(display_name,?) WHERE id=?").run(displayName, linked.id);
+        }
+        state.sqlite.prepare("INSERT OR IGNORE INTO oauth_accounts(id,user_id,provider,provider_user_id,email,created_at) VALUES(?,?,?,?,?,?)").run(randomUUID(), linked.id, provider, providerUserId, email, now.getTime());
+        const confirmed = state.sqlite.prepare("SELECT user_id FROM oauth_accounts WHERE provider=? AND provider_user_id=?").get(provider, providerUserId) as any;
+        if (!confirmed || confirmed.user_id !== linked.id) throw new Error("oauth_identity_conflict");
+      }
+      if (linked.status !== "active") throw new Error("oauth_account_unavailable");
+      state.sqlite.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)").run(randomUUID(), linked.id, hashToken(token), now.getTime() + 7 * 86400_000, now.getTime());
+      state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'user.oauth_login','user',?,?,?)").run(randomUUID(), linked.id, linked.id, JSON.stringify({ provider }), now.getTime());
+    }).immediate();
+  }
+  return token;
+}
+auth.get("/oauth/:provider", async (c) => {
+  const provider = c.req.param("provider") as OAuthProvider;
+  if (provider !== "google" && provider !== "github") return c.json({ ok: false, error: "oauth_provider_not_supported" }, 404);
+  const credentials = oauthCredentials(provider);
+  if (!credentials.clientId || !credentials.clientSecret) return c.json({ ok: false, error: "oauth_provider_not_configured" }, 503);
+  const mode = c.req.query("mode") === "register" ? "register" : "login";
+  if (mode === "register" && c.req.query("terms") !== "1") return c.json({ ok: false, error: "terms_acceptance_required" }, 400);
+  const stateValue = makeToken();
+  const verifier = makeToken();
+  const payload = Buffer.from(JSON.stringify({ state: stateValue, verifier, mode, issuedAt: Date.now() })).toString("base64url");
+  c.header("Set-Cookie", oauthCookieName(provider) + "=" + payload + "." + oauthSignature(payload, credentials.clientSecret) + "; Path=/api/auth/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600");
+  const params = new URLSearchParams({ client_id: credentials.clientId, redirect_uri: oauthCallbackUrl(provider), response_type: "code", state: stateValue, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256" });
+  if (provider === "google") {
+    params.set("scope", "openid email profile"); params.set("prompt", "select_account");
+    return c.redirect("https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), 302);
+  }
+  params.set("scope", "read:user user:email");
+  return c.redirect("https://github.com/login/oauth/authorize?" + params.toString(), 302);
+});
+auth.get("/oauth/:provider/callback", async (c) => {
+  const provider = c.req.param("provider") as OAuthProvider;
+  if (provider !== "google" && provider !== "github") return c.json({ ok: false, error: "oauth_provider_not_supported" }, 404);
+  const credentials = oauthCredentials(provider);
+  if (!credentials.clientId || !credentials.clientSecret) return oauthFailure(c, provider, "provider_not_configured");
+  const cookie = readCookie(c.req.header("cookie"), oauthCookieName(provider));
+  const pieces = (cookie || "").split(".");
+  const payload = pieces[0]; const signature = pieces[1];
+  if (!payload || !signature || !secureEqual(signature, oauthSignature(payload, credentials.clientSecret))) return oauthFailure(c, provider, "invalid_oauth_state");
+  let flow: { state: string; verifier: string; mode: "login" | "register"; issuedAt: number };
+  try { flow = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")); } catch { return oauthFailure(c, provider, "invalid_oauth_state"); }
+  if (!flow.state || !flow.verifier || !["login", "register"].includes(flow.mode) || !Number.isFinite(flow.issuedAt) || Date.now() - flow.issuedAt > 600000 || Date.now() < flow.issuedAt) return oauthFailure(c, provider, "expired_oauth_state");
+  if (c.req.query("state") !== flow.state) return oauthFailure(c, provider, "invalid_oauth_state");
+  if (c.req.query("error") || !c.req.query("code")) return oauthFailure(c, provider, "oauth_cancelled");
+  try {
+    const tokenResponse = await fetch(provider === "google" ? "https://oauth2.googleapis.com/token" : "https://github.com/login/oauth/access_token", {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+      body: new URLSearchParams({ client_id: credentials.clientId, client_secret: credentials.clientSecret, code: c.req.query("code")!, redirect_uri: oauthCallbackUrl(provider), grant_type: "authorization_code", code_verifier: flow.verifier }),
+    });
+    const tokenData = await tokenResponse.json() as any;
+    if (!tokenResponse.ok || !tokenData.access_token) return oauthFailure(c, provider, "oauth_token_exchange_failed");
+    let providerUserId = ""; let email = ""; let displayName: string | null = null;
+    if (provider === "google") {
+      const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: "Bearer " + tokenData.access_token } });
+      const profile = await response.json() as any;
+      if (!response.ok || profile.email_verified !== true || !profile.sub || !profile.email) return oauthFailure(c, provider, "provider_email_not_verified");
+      providerUserId = String(profile.sub); email = String(profile.email).trim().toLowerCase();
+      displayName = typeof profile.name === "string" ? profile.name.slice(0, 80) : null;
+    } else {
+      const headers = { authorization: "Bearer " + tokenData.access_token, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "AXYRON-ATOMIC" };
+      const results = await Promise.all([fetch("https://api.github.com/user", { headers }), fetch("https://api.github.com/user/emails", { headers })]);
+      const profile = await results[0].json() as any; const emails = await results[1].json() as any;
+      const primary = Array.isArray(emails) ? emails.find((item: any) => item.primary && item.verified) : null;
+      if (!results[0].ok || !results[1].ok || !profile.id || !primary?.email) return oauthFailure(c, provider, "provider_email_not_verified");
+      providerUserId = String(profile.id); email = String(primary.email).trim().toLowerCase();
+      displayName = typeof profile.name === "string" ? profile.name.slice(0, 80) : (typeof profile.login === "string" ? profile.login.slice(0, 80) : null);
+    }
+    if (!email || email.length > 320) return oauthFailure(c, provider, "provider_email_invalid");
+    const sessionToken = await completeOAuthLogin(provider, providerUserId, email, displayName, flow.mode);
+    c.header("Set-Cookie", clearOAuthCookie(provider));
+    return c.redirect(OAUTH_WEB_URL + "/oauth/callback#token=" + encodeURIComponent(sessionToken), 302);
+  } catch (error) {
+    const code = error instanceof Error && ["oauth_account_not_found", "oauth_account_unavailable", "oauth_identity_conflict"].includes(error.message) ? error.message : "oauth_authentication_failed";
+    return oauthFailure(c, provider, code);
+  }
+});
+
 
 function createAuthTokenSqlite(userId: string, kind: "email_verify" | "password_reset", ttlMs: number) {
   const token = makeToken();
