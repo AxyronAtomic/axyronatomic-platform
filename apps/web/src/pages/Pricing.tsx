@@ -3,10 +3,10 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import "./Pricing.css";
 
-function formatUsd(cents: unknown): string {
+function formatUsd(cents: unknown, fractionDigits = 0): string {
   const value = Number(cents);
-  if (!Number.isSafeInteger(value) || value < 0) return "Precio no disponible";
-  return new Intl.NumberFormat("es-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(value / 100);
+  if (!Number.isFinite(value) || value < 0) return "Precio no disponible";
+  return new Intl.NumberFormat("es-US", { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(value / 100);
 }
 
 function planInterval(interval: unknown): "month" | "year" {
@@ -94,7 +94,7 @@ export function Pricing() {
               </div>
               {planInterval(p.interval) === "year" && (
                 <p className="pricing-credits">
-                  Facturación anual por adelantado · equivalente a {formatUsd(Math.round(Number(p.priceCents ?? p.price_cents) / 12))}/mes
+                  Facturación anual por adelantado · equivalente a {formatUsd(Number(p.priceCents ?? p.price_cents) / 12, 2)}/mes
                 </p>
               )}
               <p className="pricing-credits">
