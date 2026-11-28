@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, createHmac } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { Pool } from "pg";
 
 const host = process.env.PG_TEST_HOST || "127.0.0.1";
 const port = process.env.PG_TEST_PORT || "54329";
@@ -10,8 +10,23 @@ const password = process.env.PG_TEST_PASSWORD || "axyron_dev";
 const adminDb = process.env.PG_TEST_ADMIN_DB || "postgres";
 const dbName = `axyron_pgext_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-function psql(sql: string, db = adminDb) {
-  execFileSync("docker", ["exec", "-e", `PGPASSWORD=${password}`, "axyronatomic-platform-postgres-1", "psql", "-U", user, "-d", db, "-v", "ON_ERROR_STOP=1", "-At", "-c", sql], { stdio: "pipe" });
+function adminConnectionString(db = adminDb) {
+  const configured = process.env.PG_TEST_ADMIN_URL;
+  if (configured) {
+    const url = new URL(configured);
+    url.pathname = `/${db}`;
+    return url.toString();
+  }
+  return `postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${db}`;
+}
+
+async function psql(sql: string, db = adminDb) {
+  const pool = new Pool({ connectionString: adminConnectionString(db), max: 1 });
+  try {
+    await pool.query(sql);
+  } finally {
+    await pool.end();
+  }
 }
 
 process.env.APP_ENV = "test";
@@ -80,7 +95,7 @@ function webhookReq(raw: string, ts = String(Math.floor(Date.now() / 1000)), sig
 let userA: any, userB: any, adminUser: any, convA: string;
 
 test("PG extended setup (disposable DB)", async () => {
-  psql(`CREATE DATABASE ${dbName}`);
+  await psql(`CREATE DATABASE ${dbName}`);
   setTestAdapter();
   ({ app } = await import("../../apps/api/src/app.ts"));
   ({ initState, closeState, getPg } = await import("../../apps/api/src/lib/state.ts"));
@@ -280,6 +295,6 @@ test("concurrency/recovery: reservations with insufficient balance, recovery no-
 
 test("PG extended teardown", async () => {
   await closeState();
-  try { psql(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`); } catch {}
+  try { await psql(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`); } catch {}
   delete (globalThis as any).__axyronTestGpuAdapter;
 });
