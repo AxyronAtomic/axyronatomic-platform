@@ -168,10 +168,23 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (run.status === "submitted" && run.completed && run.output) {
     const output = run.output as any;
     const text = typeof output?.text === "string" ? output.text.trim() : "";
-    const consumed = Math.max(1, Math.min(estimated, Number(run.consumedCredits ?? estimated)));
+    const consumed = Number(run.consumedCredits ?? estimated);
     if (!text) {
       await L.releaseInference(userId, jobId, estimated, "failed", "provider_empty_result");
       return c.json({ ok: false, error: "provider_empty_result", inference: "failed", jobId, traceId: prepared.traceId, layers: layerMeta }, 502);
+    }
+    // Never silently cap actual provider spend to the reservation. If the receipt
+    // exceeds the reserved ceiling or is malformed, preserve the reservation and
+    // require reconciliation instead of undercharging the customer.
+    if (!Number.isSafeInteger(consumed) || consumed < 0 || consumed > estimated) {
+      const reason = "provider_cost_exceeds_reserved_ceiling";
+      if (isPg()) await pg().query(
+        `UPDATE gpu_jobs SET error=$1, updated_at=NOW() WHERE id=$2 AND user_id=$3 AND status='reserved'`,
+        [reason, jobId, userId],
+      );
+      else state.db.update(gpuJobs).set({ error: reason, updatedAt: new Date() })
+        .where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+      return c.json({ ok: false, error: reason, inference: "pending_reconciliation", jobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
     }
     const settled = await L.settleInference(userId, jobId, consumed, estimated, {
       result: { text, provider: run.provider, providerJobId: run.providerJobId, confirmed: true, modelRef: output?.model || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
