@@ -4705,3 +4705,11 @@ button:disabled,.button[aria-disabled="true"] {
 .server-front img{position:relative;z-index:3}
 @media(max-width:900px){.public-nav{flex-wrap:wrap;justify-content:space-between;padding:12px 20px;gap:10px}.public-nav-links{order:3;flex-basis:100%;justify-content:flex-start;overflow-x:auto;padding-bottom:3px}.public-nav-actions{margin-left:auto}}
 @media(max-width:560px){.public-nav{padding:10px 14px}.public-nav .brand{font-size:.65rem}.public-nav .brand-logo{width:29px;height:29px}.public-nav-links{gap:12px}.public-nav-links a{font-size:.62rem;padding:7px 2px}.public-nav-login,.public-nav-cta{min-height:32px;padding:0 11px;font-size:.58rem}}
+
+
+/* Desktop FAQ must preserve the two-column composition from the supplied reference. */
+@media(min-width:701px){
+  .ref-faq{grid-template-columns:.8fr 1.35fr!important;align-items:center!important}
+  .ref-faq-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;align-content:center!important}
+  .ref-faq-list details{min-width:0!important}
+}
