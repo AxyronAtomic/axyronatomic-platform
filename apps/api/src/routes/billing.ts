@@ -1,3 +1,4 @@
+// Commercial catalog activation is delivered by the versioned DB migration.
 import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
