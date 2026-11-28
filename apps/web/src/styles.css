@@ -4496,3 +4496,15 @@ button:disabled,.button[aria-disabled="true"] {
 .home-redesign .final-cta h2{font-size:clamp(2rem,9vw,2.7rem)!important}
 .home-redesign .redesign-footer{padding:18px 14px!important}
 }
+
+/* Final mobile cascade: remove repeated decorative section and enforce compact card grid */
+@media (max-width: 760px) {
+  .home-redesign .atomic-hero-visual,
+  .home-redesign .feature-stage { display: none !important; }
+  .home-redesign .infrastructure-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    align-items: stretch !important;
+  }
+  .home-redesign .infrastructure-card { min-width: 0 !important; }
+}
