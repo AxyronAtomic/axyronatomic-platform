@@ -4,6 +4,8 @@ import { api } from "../lib/api";
 export function Account() {
   const [me, setMe] = useState<any>(null);
   const [activity, setActivity] = useState<any[]>([]);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [revokingSession, setRevokingSession] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -15,15 +17,18 @@ export function Account() {
     if (quiet) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const [profile, history] = await Promise.all([
+      const [profile, history, sessionResult] = await Promise.all([
         api("/api/auth/me", { auth: true }),
         api("/api/auth/activity", { auth: true }),
+        api("/api/auth/sessions", { auth: true }),
       ]);
       if (!profile?.ok) throw new Error(profile?.error || "No se pudo cargar la cuenta.");
       setMe(profile);
       setDisplayName(profile.user?.displayName || "");
       if (history?.ok) setActivity(Array.isArray(history.activity) ? history.activity : []);
       else setActivity([]);
+      if (sessionResult?.ok) setSessions(Array.isArray(sessionResult.sessions) ? sessionResult.sessions : []);
+      else setSessions([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar la cuenta.");
       if (!me?.ok) setMe({ ok: false, error: "account_load_failed" });
@@ -50,6 +55,25 @@ export function Account() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo actualizar el perfil.");
     } finally { setSaving(false); }
+  }
+
+  async function revokeSession(session: any) {
+    if (!session?.id || revokingSession) return;
+    setRevokingSession(session.id); setError(""); setMessage("");
+    try {
+      const result = await api("/api/auth/sessions/" + encodeURIComponent(session.id), { method: "DELETE", auth: true });
+      if (!result?.ok) throw new Error(result?.error || "No se pudo cerrar la sesión.");
+      if (result.current) {
+        localStorage.removeItem("axyron_token");
+        location.href = "/auth/login";
+        return;
+      }
+      const revokedAt = new Date().toISOString();
+      setSessions(current => current.map(item => item.id === session.id ? { ...item, revoked_at: revokedAt, revokedAt } : item));
+      setMessage("Sesión cerrada correctamente.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cerrar la sesión.");
+    } finally { setRevokingSession(""); }
   }
 
   async function logout() {
@@ -83,6 +107,10 @@ export function Account() {
       .account-activity-empty{padding:24px 0;color:#8193a8;font-size:.72rem;line-height:1.8}
       .account-activity-row{display:flex;justify-content:space-between;align-items:center;gap:16px}
       .account-activity-row time{color:#71849a;font-size:.62rem;text-align:right}
+      .account-session-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid rgba(140,170,200,.1)}
+      .account-session-meta{display:grid;gap:5px;min-width:0}.account-session-meta strong{font-size:.75rem;color:#dce8f4}.account-session-meta span{font-size:.62rem;color:#7f91a6}
+      .account-session-state{font-size:.6rem;color:#8ce2c8}.account-session-revoke{border:1px solid rgba(240,140,140,.24);background:rgba(240,110,110,.05);color:#e7aaaa;padding:8px 10px;font-size:.62rem;cursor:pointer}.account-session-revoke:disabled{opacity:.5}
+      @media(max-width:640px){.account-session-row{align-items:flex-start}.account-session-revoke{white-space:nowrap}}
       @media(max-width:640px){.account-hero-tools{width:100%}.account-hero-tools button{flex:1}.account-activity-row{align-items:flex-start;flex-direction:column;gap:5px}}
     `}</style>
     <header className="account-hero">
@@ -109,6 +137,20 @@ export function Account() {
           <div className="account-form-actions"><button className="admin-primary" type="submit" disabled={saving || !displayName.trim() || displayName.trim() === (user.displayName || "")}>{saving ? "Guardando…" : "Guardar cambios"}</button><span className="muted">{displayName.trim().length}/80</span></div>
         </form>
         {message && <p className="account-message" role="status">{message}</p>}
+      </article>
+      <article id="sessions" className="account-card account-wide">
+        <div className="account-card-head"><div><span className="admin-kicker">SEGURIDAD</span><h2>Sesiones y dispositivos</h2></div><span className="account-count">{sessions.filter(item => !(item.revoked_at || item.revokedAt)).length} activas</span></div>
+        <p className="muted">Revisa los accesos de tu cuenta y cierra cualquier sesión que no reconozcas. Por ahora mostramos fechas y estado; no inventamos datos de dispositivo o ubicación que el sistema no registra.</p>
+        {sessions.length ? sessions.map((session, index) => {
+          const created = session.created_at || session.createdAt;
+          const date = created ? new Date(created) : null;
+          const dateLabel = date && !Number.isNaN(date.getTime()) ? date.toLocaleString() : "Fecha no disponible";
+          const revoked = Boolean(session.revoked_at || session.revokedAt);
+          return <div className="account-session-row" key={session.id || index}>
+            <div className="account-session-meta"><strong>{session.current ? "Esta sesión" : "Sesión " + (index + 1)} · {revoked ? "Cerrada" : "Activa"}</strong><span>Inicio: {dateLabel}</span><span className="account-session-state">{session.current ? "DISPOSITIVO ACTUAL" : revoked ? "SESIÓN REVOCADA" : "ACCESO VIGENTE"}</span></div>
+            {!revoked && <button type="button" className="account-session-revoke" onClick={() => void revokeSession(session)} disabled={Boolean(revokingSession)}>{revokingSession === session.id ? "Cerrando…" : "Cerrar sesión"}</button>}
+          </div>;
+        }) : <div className="account-activity-empty">No hay sesiones registradas.</div>}
       </article>
       <article id="activity" className="account-card account-wide">
         <div className="account-card-head"><div><span className="admin-kicker">ACTIVIDAD</span><h2>Actividad reciente</h2></div><span className="account-count">{activity.length} eventos</span></div>
