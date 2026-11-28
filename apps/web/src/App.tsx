@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { APP_NAME } from "@axyron/shared";
 import { Home } from "./pages/Home";
-import { AuthPage, OAuthCallbackPage } from "./pages/AuthPage";
+import { AuthPage, OAuthCallbackPage, CoreAuthorizePage } from "./pages/AuthPage";
 import { AuthActionPage } from "./pages/AuthActionPage";
 import { ChatPage } from "./pages/ChatPage";
 import { Pricing } from "./pages/Pricing";
@@ -21,6 +21,7 @@ const TITLES: Record<string, string> = {
   "/auth/login": "Acceso seguro — AXYRON ATOMIC",
   "/auth/register": "Crear cuenta — AXYRON ATOMIC",
   "/oauth/callback": "Autenticación — AXYRON ATOMIC",
+  "/core/authorize": "Autorizar AXYRON-CORE — AXYRON ATOMIC",
   "/auth/verify-email": "Verificación de correo — AXYRON ATOMIC",
   "/auth/reset-password": "Restablecer contraseña — AXYRON ATOMIC",
   "/app/chat": "Inferencia — AXYRON ATOMIC",
@@ -307,6 +308,7 @@ export function App() {
         <Route path="/auth/login" element={<AuthLayout><AuthPage mode="login" /></AuthLayout>} />
         <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
         <Route path="/oauth/callback" element={<AuthLayout><OAuthCallbackPage /></AuthLayout>} />
+        <Route path="/core/authorize" element={<AuthLayout><CoreAuthorizePage /></AuthLayout>} />
         <Route path="/auth/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
         <Route path="/verify-email" element={<AuthLayout><AuthActionPage mode="verify" /></AuthLayout>} />
         <Route path="/auth/reset-password" element={<AuthLayout><AuthActionPage mode="reset" /></AuthLayout>} />
