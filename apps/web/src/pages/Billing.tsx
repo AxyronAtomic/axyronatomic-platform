@@ -171,7 +171,7 @@ export function Billing() {
           </div>
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
-              <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
+              <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
               <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
