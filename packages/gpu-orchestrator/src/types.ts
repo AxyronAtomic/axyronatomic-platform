@@ -1,4 +1,4 @@
-export type ProviderName = "gpu.ai";
+export type ProviderName = "gpu.ai" | "nanogpt";
 
 export interface JobRequest {
   userId: string;
@@ -26,6 +26,10 @@ export interface ProviderStartResult {
   providerJobId: string;
   endpoint?: string;
   status?: string;
+  /** Synchronous providers may return a confirmed result immediately. */
+  completed?: boolean;
+  output?: unknown;
+  consumedCredits?: number;
 }
 
 export interface ProviderStatusResult {
