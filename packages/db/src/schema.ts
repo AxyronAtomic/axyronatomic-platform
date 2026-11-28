@@ -46,7 +46,7 @@ export const plans = sqliteTable("plans", {
   name: text("name").notNull(),
   priceCents: integer("price_cents").notNull(),
   currency: text("currency").notNull().default("USD"),
-  interval: text("interval", { enum: ["month"] }).notNull().default("month"),
+  interval: text("interval", { enum: ["month", "year"] }).notNull().default("month"),
   includedCredits: integer("included_credits").notNull().default(0),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
