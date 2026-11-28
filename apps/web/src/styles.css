@@ -1254,3 +1254,120 @@ button:disabled,.button[aria-disabled="true"] {
   .notification-trigger { width:36px;height:36px; }
   .notification-panel { position:fixed;top:72px;right:12px;max-height:calc(100dvh - 90px); }
 }
+
+
+/* Public homepage — visual pass 01: give the opening section a stronger product identity. */
+.home-page .hero-premium {
+  min-height: min(760px, calc(100svh - 82px));
+  padding-top: clamp(78px, 9vw, 124px);
+  padding-bottom: 104px;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 78% 46%, rgba(27, 117, 160, .16), transparent 34rem),
+    radial-gradient(ellipse at 14% 12%, rgba(57, 72, 143, .11), transparent 30rem);
+}
+.home-page .hero-premium::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  opacity: .34;
+  background-image: linear-gradient(rgba(147, 205, 235, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(147, 205, 235, .035) 1px, transparent 1px);
+  background-size: 54px 54px;
+  mask-image: linear-gradient(90deg, transparent, #000 48%, #000 82%, transparent);
+}
+.home-page .hero-copy { max-width: 660px; }
+.home-page .hero .eyebrow {
+  width: fit-content;
+  padding: 9px 13px;
+  border: 1px solid rgba(140, 232, 255, .18);
+  border-radius: 999px;
+  background: rgba(10, 24, 37, .55);
+  letter-spacing: .13em;
+}
+.home-page .hero h1 {
+  max-width: 680px;
+  font-size: clamp(3.7rem, 7.7vw, 7.4rem);
+  line-height: .91;
+  letter-spacing: -.085em;
+  text-wrap: balance;
+}
+.home-page .hero h1 span {
+  color: transparent;
+  background: linear-gradient(100deg, #d9f7ff 2%, #80dff5 45%, #9b9de9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.home-page .hero-lede {
+  max-width: 520px;
+  margin-top: 30px;
+  color: #b2c0d1;
+  font-size: clamp(.94rem, 1.2vw, 1.06rem);
+  line-height: 1.9;
+}
+.home-page .hero-actions { gap: 13px; margin-top: 38px; }
+.home-page .hero .button {
+  min-height: 54px;
+  padding-inline: 22px;
+  border-radius: 6px;
+  font-size: .78rem;
+}
+.home-page .hero .button-primary {
+  box-shadow: 0 10px 34px rgba(71, 200, 238, .2), inset 0 1px rgba(255,255,255,.35);
+}
+.home-page .hero .button-quiet {
+  border-color: rgba(171, 199, 224, .2);
+  background: rgba(12, 20, 32, .62);
+}
+.home-page .hero-art {
+  min-height: 500px;
+  transform: translateX(1.5%);
+}
+.home-page .hero-art::before {
+  content: "";
+  position: absolute;
+  width: min(88%, 460px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(53, 173, 218, .15), rgba(48, 93, 151, .06) 42%, transparent 70%);
+  filter: blur(12px);
+}
+.home-page .hero-art .orbit { border-color: rgba(126, 222, 248, .3); }
+.home-page .hero-art .orbit-one { width: min(76%, 390px); height: min(76%, 390px); }
+.home-page .hero-art .orbit-two { width: min(88%, 450px); height: min(88%, 450px); border-color: rgba(151, 151, 239, .28); }
+.home-page .hero-art .orbit-three {
+  width: min(54%, 276px);
+  height: min(54%, 276px);
+  border-color: rgba(145, 225, 250, .2);
+  box-shadow: 0 0 85px rgba(71, 200, 238, .13), inset 0 0 50px rgba(71, 200, 238, .035);
+}
+.home-page .hero-art .core {
+  width: 124px;
+  height: 124px;
+  border-color: rgba(168, 239, 255, .9);
+  box-shadow: 0 0 72px rgba(71, 200, 238, .3), inset 0 0 34px rgba(140, 232, 255, .18);
+}
+.home-page .hero-art .core-logo { width: 66%; height: 66%; object-fit: contain; filter: drop-shadow(0 0 18px rgba(140,232,255,.3)); }
+.home-page .hero-art .art-caption {
+  bottom: 4%;
+  color: #8da5bb;
+  font-size: .6rem;
+}
+.home-page .hero-footnote { margin-top: 52px; letter-spacing: .1em; }
+.home-page .hero-index { bottom: 28px; }
+@media (max-width: 900px) {
+  .home-page .hero-premium { min-height: auto; padding-top: 78px; padding-bottom: 84px; }
+  .home-page .hero-art { min-height: 420px; margin-top: 12px; transform: none; }
+}
+@media (max-width: 640px) {
+  .home-page .hero-premium { padding-top: 58px; padding-bottom: 70px; }
+  .home-page .hero h1 { font-size: clamp(3.35rem, 15vw, 5.2rem); }
+  .home-page .hero .eyebrow { font-size: .55rem; letter-spacing: .08em; }
+  .home-page .hero-art { min-height: 310px; }
+  .home-page .hero-art .orbit-one { width: 240px; height: 240px; }
+  .home-page .hero-art .orbit-two { width: 280px; height: 280px; }
+  .home-page .hero-art .orbit-three { width: 178px; height: 178px; }
+  .home-page .hero-art .core { width: 92px; height: 92px; }
+  .home-page .hero-footnote { margin-top: 34px; font-size: .49rem; }
+}
