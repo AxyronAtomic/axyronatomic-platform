@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { randomUUID, createHmac } from "node:crypto";
+import { randomUUID, createHmac, generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
@@ -156,6 +156,97 @@ test("chat with credits but no paid provider returns honest state and no double 
   assert.ok(["blocked_or_pending", "submitted", "not_configured"].includes(body.inference), JSON.stringify(body));
   assert.equal(typeof body.balance, "number");
   assert.ok(body.balance >= 4, JSON.stringify(body));
+});
+
+test("CORE license entitlement gates device registration and enforces device limits", async () => {
+  const u = await regLogin("core-license");
+  const planId = randomUUID();
+  const now = new Date();
+  state.db.insert(plans).values({
+    id: planId, name: "CORE test plan", priceCents: 2500, currency: "USD",
+    interval: "month", includedCredits: 0, active: true, createdAt: now,
+  }).run();
+  state.db.insert(subscriptions).values({
+    id: randomUUID(), userId: u.userId, planId, status: "active",
+    currentPeriodEnd: new Date(Date.now() + 30 * 86400_000), createdAt: now,
+  }).run();
+
+  const inactive = await app.request("/api/core/license", { headers: u.h });
+  assert.equal(inactive.status, 200);
+  assert.equal((await inactive.json()).status, "inactive");
+
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, u.userId)).run();
+  const grant = await app.request(`/api/admin/core/plan-entitlements/${planId}`, {
+    method: "PUT", headers: u.h,
+    body: JSON.stringify({ enabled: true, maxDevices: 1, offlineGraceHours: 72 }),
+  });
+  assert.equal(grant.status, 200);
+
+  const register = (deviceId: string) => app.request("/api/core/installations", {
+    method: "POST", headers: u.h,
+    body: JSON.stringify({ deviceId, deviceName: "Test workstation", platform: "linux", coreVersion: "1.2.3" }),
+  });
+  const first = await register(randomUUID());
+  assert.equal(first.status, 201);
+  const firstBody = await first.json();
+  assert.equal(firstBody.ok, true);
+  assert.equal(firstBody.installation.status, "active");
+
+  const blocked = await register(randomUUID());
+  assert.equal(blocked.status, 409);
+  assert.equal((await blocked.json()).error, "device_limit_reached");
+
+  const revoked = await app.request(`/api/core/installations/${firstBody.installation.id}`, {
+    method: "DELETE", headers: u.h,
+  });
+  assert.equal(revoked.status, 200);
+  const second = await register(randomUUID());
+  assert.equal(second.status, 201);
+  const secondBody = await second.json();
+
+  const previousPrivateKey = process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+  const previousKeyId = process.env.AXYRON_CORE_LICENSE_KEY_ID;
+  delete process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+  delete process.env.AXYRON_CORE_LICENSE_KEY_ID;
+  const missingSigner = await app.request(`/api/core/installations/${secondBody.installation.id}/lease`, {
+    method: "POST", headers: u.h,
+  });
+  assert.equal(missingSigner.status, 503);
+  assert.equal((await missingSigner.json()).error, "license_signing_unavailable");
+
+  const pair = generateKeyPairSync("ed25519");
+  process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  process.env.AXYRON_CORE_LICENSE_KEY_ID = "test-ed25519-key";
+  try {
+    const leaseResponse = await app.request(`/api/core/installations/${secondBody.installation.id}/lease`, {
+      method: "POST", headers: u.h,
+    });
+    assert.equal(leaseResponse.status, 200);
+    const leaseBody = await leaseResponse.json();
+    const parts = leaseBody.token.split(".");
+    assert.equal(parts.length, 3);
+    assert.equal(cryptoVerify(
+      null, Buffer.from(parts[0] + "." + parts[1], "ascii"),
+      pair.publicKey, Buffer.from(parts[2], "base64url"),
+    ), true);
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    assert.equal(claims.installation_id, secondBody.installation.id);
+    assert.equal(claims.device_id, secondBody.installation.device_id);
+    assert.equal(claims.account_id, u.userId);
+    assert.equal(claims.aud, "axyron-core");
+    assert.ok(claims.exp <= claims.offline_until);
+  } finally {
+    if (previousPrivateKey === undefined) delete process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+    else process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY = previousPrivateKey;
+    if (previousKeyId === undefined) delete process.env.AXYRON_CORE_LICENSE_KEY_ID;
+    else process.env.AXYRON_CORE_LICENSE_KEY_ID = previousKeyId;
+  }
+
+  const license = await app.request("/api/core/license", { headers: u.h });
+  const licenseBody = await license.json();
+  assert.equal(licenseBody.status, "active");
+  assert.equal(licenseBody.maxDevices, 1);
+  assert.equal(licenseBody.installations.filter((item: any) => item.status === "active").length, 1);
 });
 
 test("admin endpoint forbidden for normal user", async () => {
