@@ -23,6 +23,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [token, setToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [actionBusy, setActionBusy] = useState<"verify" | "reset-request" | "reset-confirm" | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   function startOAuth(provider: "google" | "github") {
     const base = (import.meta as any).env?.VITE_API_BASE || "";
     const query = isLogin ? "mode=login" : "mode=register&terms=" + (termsAccepted ? "1" : "0");
@@ -31,7 +32,10 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const isLogin = mode === "login";
 
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setMsg("Procesando...");
+    e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
+    setMsg("Procesando...");
     try {
       if (!isLogin) {
         const r = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ email, password, acceptTerms: termsAccepted }) });
@@ -49,6 +53,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         } else setMsg(r.error === "invalid_credentials" ? "Credenciales inválidas." : r.error === "rate_limited" ? "Demasiados intentos. Intenta más tarde." : (r.error || "No se pudo iniciar sesión."));
       }
     } catch (err: any) { setMsg(err.message || "No se pudo completar la operación."); }
+    finally { setSubmitting(false); }
   }
 
   async function resendVerification() {
@@ -114,8 +119,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <img src="/logo.jpg" alt="Logo Axyron Atomic" className="auth-logo" />
       </div>
       <div className="auth-social" aria-label="Acceso con proveedores externos">
-        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
-        <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={!isLogin && !termsAccepted}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={submitting || (!isLogin && !termsAccepted)}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={submitting || (!isLogin && !termsAccepted)}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
       </div>
       <div className="auth-divider"><span>O con tu correo electrónico</span></div>
       <form onSubmit={submit} className="form auth-form">
@@ -123,7 +128,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <label>Contraseña<input value={password} onChange={e=>setPassword(e.target.value)} type="password" autoComplete={isLogin ? "current-password" : "new-password"} required minLength={8} /></label>
         {!isLogin && <label className="auth-terms"><input type="checkbox" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)} required /> <span>Acepto los términos y la política de privacidad.</span></label>}
         {!isLogin && <p className="auth-legal">El acceso al modelo no es público ni gratuito.</p>}
-        <button className="admin-primary" type="submit" disabled={!isLogin && !termsAccepted}>{isLogin ? "Entrar al sistema" : "Crear cuenta"}</button>
+        <button className="admin-primary" type="submit" disabled={submitting || (!isLogin && !termsAccepted)}>{submitting ? "Procesando..." : isLogin ? "Entrar al sistema" : "Crear cuenta"}</button>
       </form>
       {isLogin && <div className="auth-tools">
         <details><summary>Verificar correo</summary><p className="muted">Usa el correo electrónico del formulario de acceso.</p><button onClick={resendVerification} type="button" disabled={actionBusy !== null}>{actionBusy === "verify" ? "Enviando..." : "Reenviar verificación"}</button>{verifyMsg && <p className="auth-message" role="status">{verifyMsg}</p>}</details>
