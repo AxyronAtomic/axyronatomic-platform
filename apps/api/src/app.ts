@@ -15,6 +15,8 @@ import { system } from "./routes/system.ts";
 import { aeeContracts } from "./routes/aee-contracts.ts";
 import { aeeGovernance } from "./routes/aee-governance.ts";
 import { aeeOrchestration } from "./routes/aee-orchestration.ts";
+import { core } from "./routes/core.ts";
+import { coreAdmin } from "./routes/core-admin.ts";
 import { rateLimit } from "./middleware/rate-limit.ts";
 import { requestLog } from "./middleware/request-log.ts";
 import { bodyLimit } from "./middleware/body-limit.ts";
@@ -117,6 +119,8 @@ app.get("/api/inference/status", (c) => {
 app.get("/api/openapi.json", (c) => c.json(openApiLite));
 app.route("/api/auth", auth);
 app.route("/api/billing", billing);
+app.route("/api/core", core);
+app.route("/api/admin/core", coreAdmin);
 app.route("/api/chat", chat);
 app.route("/api/inference", inference);
 app.route("/api/admin", admin);
