@@ -507,7 +507,7 @@ auth.get("/sessions", requireAuth, async (c) => {
     expiresAt: sessions.expiresAt,
     revokedAt: sessions.revokedAt,
   }).from(sessions).where(eq(sessions.userId, user.id)).orderBy(desc(sessions.createdAt), desc(sessions.id)).limit(100).all();
-  return c.json({ ok: true, sessions: rows.map((row) => ({ ...row, current: row.id === c.get("sessionId") })) });
+  return c.json({ ok: true, sessions: rows.map((row: any) => ({ ...row, current: row.id === c.get("sessionId") })) });
 });
 
 auth.delete("/sessions/:id", requireAuth, async (c) => {
