@@ -54,7 +54,7 @@ class NanoGptAdapter implements ProviderAdapter {
     if (!key) throw new Error("nanogpt_api_key_not_configured");
     const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
     const model = process.env.NANOGPT_MODEL?.trim() || "auto-model";
-    const response = await fetch(new URL("/chat/completions", base), {
+    const response = await fetch(new URL(`${base}/chat/completions`), {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -77,7 +77,7 @@ class NanoGptAdapter implements ProviderAdapter {
     if (costUsd == null) throw new Error("nanogpt_cost_receipt_missing");
     return {
       providerJobId: String(body?.id || `nanogpt-${Date.now()}`),
-      endpoint: new URL("/chat/completions", base).toString(),
+      endpoint: new URL(`${base}/chat/completions`).toString(),
       status: "completed",
       completed: true,
       output: {
