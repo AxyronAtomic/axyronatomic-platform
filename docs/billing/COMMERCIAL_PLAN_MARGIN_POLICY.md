@@ -15,6 +15,36 @@ All prices are USD. Annual pricing is the equivalent of ten monthly payments (tw
 | Business | Business Plus | $699 | $6,990 |
 | Enterprise | Enterprise | Custom | Custom |
 
+
+## Competitive price anchor: Claude Pro
+
+Benchmark checked against Anthropic's official pricing page on 2026-11-28: Claude Pro is USD $20 when billed monthly, or USD $200 billed annually up front (displayed as $17/month). Pro includes access to more Claude models, including Opus, plus Claude Code, Projects and other product features; usage limits still apply. Recheck the official page before any public launch because competitor pricing and packaging can change: https://claude.com/pricing.
+
+Use Claude Pro as a customer-facing price anchor, not as evidence that AXYRON has equivalent model quality, usage capacity, tooling, or reliability. The AXYRON model's current runtime metadata alone does not establish parity with Claude. Do not use phrases such as “better than Claude”, “Claude-level”, “frontier model”, or “unlimited” without independent, reproducible benchmark results and verified product limits.
+
+### Approved price positioning
+
+| AXYRON plan | Monthly | Annual | Position against Claude Pro monthly |
+|---|---:|---:|---|
+| Starter | $19 | $190 | Entry price: $1 / 5% below Claude Pro |
+| Professional | $49 | $490 | Higher-value professional tier; must show concrete additional capabilities/allowance |
+| Advanced | $99 | $990 | Intensive-use tier; must show concrete additional capabilities/allowance |
+| Business | $299 | $2,990 | Business subscription; not a per-seat comparison |
+| Business Plus | $699 | $6,990 | Higher-volume business subscription; not a per-seat comparison |
+| Enterprise | Custom | Custom | Individually scoped contract |
+
+The $19 Starter price is intentionally positioned just below Claude Pro's $20 monthly price. Its annual price of $190 is also $10 below Claude Pro's $200 annual payment. Do not lower the other approved prices merely to imitate a competitor: the higher tiers must earn their price through verifiable product value, not marketing adjectives.
+
+### Packaging rules
+
+- Starter ($19): entry access for an individual. State only the platform/model access and functions that are live and available to every paying Starter subscriber.
+- Professional ($49): position for recurring professional workflows only after the plan has a clearly enforced higher allowance or additional working capabilities than Starter.
+- Advanced ($99): position for heavier workflows only after measured limits, model routing and workload controls support that promise.
+- Business ($299) and Business Plus ($699): sell as business-level subscriptions, not seats, until multi-user membership, roles, centralized billing and administration are implemented and tested.
+- Enterprise: quote only against a written scope covering users, security, support, service levels, data handling and infrastructure commitments.
+
+Before publishing the tier comparison, implement and test the entitlements that distinguish each tier. If those differences are not yet enforced, show the approved prices only as draft/internal pricing and do not imply that a higher price currently unlocks a specific feature, higher usage, faster execution, or priority.
+
 ## Benefit design that does not overpromise
 
 Use one shared product capability set until feature entitlements are implemented and tested. Differentiate tiers by a measured monthly credit allowance and, only when technically enforced, higher concurrency/priority/support commitments.
