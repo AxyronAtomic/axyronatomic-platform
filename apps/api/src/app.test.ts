@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { randomUUID, createHmac } from "node:crypto";
+import { randomUUID, createHmac, generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
 
 process.env.DATABASE_PATH = `/tmp/opencode/axyron-api-${randomUUID()}.sqlite`;
 process.env.APP_ENV = "test";
@@ -202,6 +202,45 @@ test("CORE license entitlement gates device registration and enforces device lim
   assert.equal(revoked.status, 200);
   const second = await register(randomUUID());
   assert.equal(second.status, 201);
+  const secondBody = await second.json();
+
+  const previousPrivateKey = process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+  const previousKeyId = process.env.AXYRON_CORE_LICENSE_KEY_ID;
+  delete process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+  delete process.env.AXYRON_CORE_LICENSE_KEY_ID;
+  const missingSigner = await app.request(`/api/core/installations/${secondBody.installation.id}/lease`, {
+    method: "POST", headers: u.h,
+  });
+  assert.equal(missingSigner.status, 503);
+  assert.equal((await missingSigner.json()).error, "license_signing_unavailable");
+
+  const pair = generateKeyPairSync("ed25519");
+  process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY = pair.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  process.env.AXYRON_CORE_LICENSE_KEY_ID = "test-ed25519-key";
+  try {
+    const leaseResponse = await app.request(`/api/core/installations/${secondBody.installation.id}/lease`, {
+      method: "POST", headers: u.h,
+    });
+    assert.equal(leaseResponse.status, 200);
+    const leaseBody = await leaseResponse.json();
+    const parts = leaseBody.token.split(".");
+    assert.equal(parts.length, 3);
+    assert.equal(cryptoVerify(
+      null, Buffer.from(parts[0] + "." + parts[1], "ascii"),
+      pair.publicKey, Buffer.from(parts[2], "base64url"),
+    ), true);
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    assert.equal(claims.installation_id, secondBody.installation.id);
+    assert.equal(claims.device_id, secondBody.installation.deviceId);
+    assert.equal(claims.account_id, u.userId);
+    assert.equal(claims.aud, "axyron-core");
+    assert.ok(claims.exp <= claims.offline_until);
+  } finally {
+    if (previousPrivateKey === undefined) delete process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY;
+    else process.env.AXYRON_CORE_LICENSE_PRIVATE_KEY = previousPrivateKey;
+    if (previousKeyId === undefined) delete process.env.AXYRON_CORE_LICENSE_KEY_ID;
+    else process.env.AXYRON_CORE_LICENSE_KEY_ID = previousKeyId;
+  }
 
   const license = await app.request("/api/core/license", { headers: u.h });
   const licenseBody = await license.json();
