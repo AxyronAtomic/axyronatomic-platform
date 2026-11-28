@@ -4713,3 +4713,12 @@ button:disabled,.button[aria-disabled="true"] {
   .ref-faq-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;align-content:center!important}
   .ref-faq-list details{min-width:0!important}
 }
+
+
+/* Final artwork integration: use authored hardware illustrations instead of abstract CSS placeholders. */
+.ref-chip-scene{height:355px;min-width:0}
+.ref-chip-art{display:block;position:relative;z-index:1;width:min(100%,650px);height:100%;object-fit:contain;filter:drop-shadow(0 0 26px rgba(0,133,255,.26))}
+.ref-server-scene{height:275px;min-width:0;display:grid;place-items:center;position:relative}
+.ref-server-art{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 24px rgba(0,126,255,.25))}
+.ref-server-scene:after{display:none}
+@media(max-width:700px){.ref-chip-scene{height:245px}.ref-chip-art{width:100%}.ref-server-scene{height:230px}.ref-server-art{max-width:440px}}
