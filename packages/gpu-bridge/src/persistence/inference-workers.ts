@@ -1,6 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { gpuJobs, workerSessions } from "@axyron/db";
+import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { ledgerApi, releaseInference, releasePostgresInferenceInTransaction } from "@axyron/db";
 import type { AppDb } from "@axyron/db";
 
@@ -61,11 +61,37 @@ export async function completeInferenceJobSqlite(db: AppDb, workerSessionId: str
   assertResultIdentity(job.requestJson, result);
   const text = extractText(result);
   if (!text) throw new Error("assistant_result_missing");
-  return ledgerApi(db).settleInference(job.userId, jobId, job.reservedCredits, job.reservedCredits, {
+  const settled = ledgerApi(db).settleInference(job.userId, jobId, job.reservedCredits, job.reservedCredits, {
     result: { ...result, text, confirmed: true, workerSessionId },
     providerStatus: "worker_succeeded",
     expectedWorkerClaim: { workerSessionId, claimToken },
   });
+  // Materialize the confirmed result immediately so the chat UI does not depend
+  // on a later /jobs/:id/sync call. If chat already created a placeholder
+  // message for this gpu job, replace its content atomically; otherwise create
+  // the assistant message idempotently.
+  const request = parseJson(job.requestJson);
+  const conversationId = request?.conversationId;
+  if (typeof conversationId === "string") {
+    const conversation = db.select({ id: conversations.id }).from(conversations)
+      .where(and(eq(conversations.id, conversationId), eq(conversations.userId, job.userId))).get();
+    if (conversation) {
+      const existing = db.select({ id: messages.id }).from(messages).where(eq(messages.gpuJobId, jobId)).get();
+      if (existing) {
+        db.update(messages).set({ content: text, role: "assistant" as any }).where(eq(messages.id, existing.id)).run();
+      } else {
+        db.insert(messages).values({
+          id: `assistant:${jobId}`,
+          conversationId,
+          role: "assistant",
+          content: text,
+          gpuJobId: jobId,
+          createdAt: new Date(),
+        }).onConflictDoNothing().run();
+      }
+    }
+  }
+  return settled;
 }
 
 export async function failInferenceJobSqlite(db: AppDb, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
@@ -126,11 +152,42 @@ export async function completeInferenceJobPg(pool: PgPool, workerSessionId: stri
   assertResultIdentity(row.request_json, result);
   const text = extractText(result);
   if (!text) throw new Error("assistant_result_missing");
-  return ledgerApi(pool).settleInference(row.user_id, jobId, row.reserved_credits, row.reserved_credits, {
+  const settled = await ledgerApi(pool).settleInference(row.user_id, jobId, row.reserved_credits, row.reserved_credits, {
     result: { ...result, text, confirmed: true, workerSessionId },
     providerStatus: "worker_succeeded",
     expectedWorkerClaim: { workerSessionId, claimToken },
   });
+  // Materialize the confirmed result immediately so the chat UI does not depend
+  // on a later /jobs/:id/sync call. Replace the placeholder message created by
+  // chat.ts when one exists; otherwise create the assistant message idempotently.
+  const request = parseJson(row.request_json);
+  const conversationId = request?.conversationId;
+  if (typeof conversationId === "string") {
+    const conversation = await pool.query(
+      "SELECT id FROM conversations WHERE id=$1 AND user_id=$2 LIMIT 1",
+      [conversationId, row.user_id],
+    );
+    if (conversation.rowCount === 1) {
+      const existing = await pool.query(
+        "SELECT id FROM messages WHERE gpu_job_id=$1 LIMIT 1",
+        [jobId],
+      );
+      if (existing.rowCount === 1) {
+        await pool.query(
+          "UPDATE messages SET content=$1, role='assistant' WHERE id=$2",
+          [text, existing.rows[0].id],
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO messages(id,conversation_id,role,content,gpu_job_id,created_at)
+           VALUES($1,$2,'assistant',$3,$4,$5)
+           ON CONFLICT (id) DO NOTHING`,
+          [`assistant:${jobId}`, conversationId, text, jobId, new Date()],
+        );
+      }
+    }
+  }
+  return settled;
 }
 
 export async function failInferenceJobPg(pool: PgPool, workerSessionId: string, jobId: string, claimToken: string, error: string, canceled = false, forceTerminal = false) {
