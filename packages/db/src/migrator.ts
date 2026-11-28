@@ -663,7 +663,21 @@ CREATE TABLE IF NOT EXISTS core_installations (
 );
 CREATE INDEX IF NOT EXISTS core_installations_user_status_idx ON core_installations(user_id,status);
 CREATE INDEX IF NOT EXISTS core_installations_subscription_idx ON core_installations(subscription_id,status);
+`) },  { id: "0027_core_oauth", up: sqlite => sqlite.exec(`
+CREATE TABLE IF NOT EXISTS core_auth_codes (
+  id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL,
+  code_challenge TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS core_auth_codes_expiry_idx ON core_auth_codes(expires_at);
+CREATE INDEX IF NOT EXISTS core_auth_codes_user_idx ON core_auth_codes(user_id, created_at DESC);
 `) },
+
 ];
 
 export function migrateAee(sqlite: Database.Database) {
