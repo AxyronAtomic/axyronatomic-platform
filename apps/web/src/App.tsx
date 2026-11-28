@@ -208,7 +208,7 @@ function NotificationCenter() {
       <button type="button" className={open ? "notification-trigger active" : "notification-trigger"}
         aria-label={unread ? "Notificaciones, " + unread + " sin leer" : "Notificaciones"}
         aria-expanded={open} aria-haspopup="dialog" onClick={() => { setOpen(value => !value); if (!open) void refresh(true); }}>
-        <span aria-hidden="true">♧</span>
+        <span aria-hidden="true" className="notification-bell">⌁</span>
         {unread > 0 && <i>{unread > 99 ? "99+" : unread}</i>}
       </button>
       {open && <section className="notification-panel" role="dialog" aria-label="Centro de notificaciones">
