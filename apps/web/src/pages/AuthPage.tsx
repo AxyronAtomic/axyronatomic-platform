@@ -19,6 +19,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [msg, setMsg] = useState("");
   const [token, setToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [actionBusy, setActionBusy] = useState<"verify" | "reset-request" | "reset-confirm" | null>(null);
   function startOAuth(provider: "google" | "github") {
     const base = (import.meta as any).env?.VITE_API_BASE || "";
     const query = isLogin ? "mode=login" : "mode=register&terms=" + (termsAccepted ? "1" : "0");
@@ -48,18 +49,43 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   }
 
   async function resendVerification() {
-    const r = await api("/api/auth/email-verification/request", { method: "POST", body: JSON.stringify({ email }) });
-    setMsg(import.meta.env.DEV && r.devToken ? `Token dev de verificación: ${r.devToken}` : (r.ok ? "Si el correo existe y no está verificado, recibirás un nuevo enlace." : (r.error || "No se pudo procesar la solicitud.")));
+    if (!email.trim()) { setMsg("Introduce tu correo electrónico para solicitar la verificación."); return; }
+    setActionBusy("verify");
+    try {
+      const r = await api("/api/auth/email-verification/request", { method: "POST", body: JSON.stringify({ email: email.trim() }) });
+      setMsg(import.meta.env.DEV && r.devToken ? `Token dev de verificación: ${r.devToken}` : (r.ok ? "Si el correo existe y no está verificado, recibirás un nuevo enlace." : (r.error || "No se pudo procesar la solicitud.")));
+    } catch {
+      setMsg("No se pudo conectar para solicitar la verificación. Inténtalo de nuevo.");
+    } finally {
+      setActionBusy(null);
+    }
   }
 
   async function resetReq() {
-    const r = await api("/api/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email }) });
-    setMsg(import.meta.env.DEV && r.devToken ? `Token dev reset (solo DEV): ${r.devToken}` : (r.ok ? "Si el correo existe, recibirás instrucciones para restablecer la contraseña." : (r.error || "No se pudo procesar la solicitud.")));
+    if (!email.trim()) { setMsg("Introduce tu correo electrónico para solicitar el restablecimiento."); return; }
+    setActionBusy("reset-request");
+    try {
+      const r = await api("/api/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email: email.trim() }) });
+      setMsg(import.meta.env.DEV && r.devToken ? `Token dev reset (solo DEV): ${r.devToken}` : (r.ok ? "Si el correo existe, recibirás instrucciones para restablecer la contraseña." : (r.error || "No se pudo procesar la solicitud.")));
+    } catch {
+      setMsg("No se pudo conectar para solicitar el restablecimiento. Inténtalo de nuevo.");
+    } finally {
+      setActionBusy(null);
+    }
   }
 
   async function resetConfirm() {
-    const r = await api("/api/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) });
-    setMsg(r.ok ? "Contraseña actualizada." : (r.error || "No se pudo actualizar la contraseña."));
+    if (!token.trim()) { setMsg("Introduce el token de recuperación."); return; }
+    if (password.length < 8) { setMsg("La nueva contraseña debe tener al menos 8 caracteres."); return; }
+    setActionBusy("reset-confirm");
+    try {
+      const r = await api("/api/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token: token.trim(), password }) });
+      setMsg(r.ok ? "Contraseña actualizada." : (r.error || "No se pudo actualizar la contraseña."));
+    } catch {
+      setMsg("No se pudo conectar para actualizar la contraseña. Inténtalo de nuevo.");
+    } finally {
+      setActionBusy(null);
+    }
   }
 
   return <section className="auth-screen">
@@ -94,8 +120,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <button className="admin-primary" type="submit" disabled={!isLogin && !termsAccepted}>{isLogin ? "Entrar al sistema" : "Crear cuenta"}</button>
       </form>
       {isLogin && <div className="auth-tools">
-        <details><summary>Verificar correo</summary><button onClick={resendVerification} type="button">Reenviar verificación</button></details>
-        <details><summary>Recuperar contraseña</summary><div className="form"><button onClick={resetReq} type="button">Solicitar reset</button><label>Token<input value={token} onChange={e=>setToken(e.target.value)} /></label><label>Nueva contraseña<input value={password} onChange={e=>setPassword(e.target.value)} type="password" minLength={8} /></label><button onClick={resetConfirm} type="button">Confirmar reset</button></div></details>
+        <details><summary>Verificar correo</summary><button onClick={resendVerification} type="button" disabled={actionBusy !== null}>{actionBusy === "verify" ? "Enviando..." : "Reenviar verificación"}</button></details>
+        <details><summary>Recuperar contraseña</summary><div className="form"><button onClick={resetReq} type="button" disabled={actionBusy !== null}>{actionBusy === "reset-request" ? "Solicitando..." : "Solicitar reset"}</button><label>Token<input value={token} onChange={e=>setToken(e.target.value)} /></label><label>Nueva contraseña<input value={password} onChange={e=>setPassword(e.target.value)} type="password" minLength={8} /></label><button onClick={resetConfirm} type="button" disabled={actionBusy !== null}>{actionBusy === "reset-confirm" ? "Actualizando..." : "Confirmar reset"}</button></div></details>
       </div>}
       {msg && <div className="auth-message" role="status">{msg}</div>}
       <div className="auth-switch">{isLogin ? <>¿Aún no tienes una cuenta? <Link to="/auth/register">Crear cuenta</Link></> : <>¿Ya tienes una cuenta? <Link to="/auth/login">Iniciar sesión</Link></>}</div>
