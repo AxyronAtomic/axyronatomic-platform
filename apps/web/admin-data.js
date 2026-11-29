@@ -278,6 +278,46 @@ async function api(key, o = {}) {
     });
     return paginate(rows, o.query || {});
   }
+  if (key === 'gpuBridge' && method === 'GET') {
+    const r = await request('/admin/gpu-bridge/summary');
+    const rows = (r.workers || []).map(w => ({
+      id: w.id,
+      provider: w.provider || '—',
+      label: w.label || '—',
+      status: statusLabel(w.status),
+      rawStatus: String(w.status || '').toLowerCase(),
+      readiness: w.readiness || '—',
+      capabilities: Array.isArray(w.capabilities) ? w.capabilities : (() => { try { return JSON.parse(w.capabilitiesJson || w.capabilities_json || '[]'); } catch { return []; } })(),
+      hardware: w.hardware || w.hardwareJson || w.hardware_json || {},
+      heartbeat: dateValue(w.lastHeartbeatAt || w.last_heartbeat_at),
+      created: dateValue(w.createdAt || w.created_at)
+    }));
+    return { ...r, workers: rows };
+  }
+  if (key === 'gpuBridge' && method === 'POST' && path === '/workers') {
+    const provider = String(o.body?.provider || '').trim();
+    const label = String(o.body?.label || '').trim();
+    const capabilities = String(o.body?.capabilities || '').split(',').map(x => x.trim()).filter(Boolean);
+    const allowed = ['gpu.ai', 'onlinegpu', 'colab', 'kaggle', 'runpod_training', 'local', 'other'];
+    if (!allowed.includes(provider) || !label || label.length > 160 || capabilities.length > 64 || capabilities.some(x => x.length > 96)) {
+      throw new ApiError(400, 'Proveedor, nombre o capacidades no válidos.', 'invalid_input');
+    }
+    return request('/admin/gpu-bridge/workers', { method: 'POST', body: { provider, label, capabilities } });
+  }
+  if (key === 'gpuBridge' && method === 'POST' && /\/workers\/[^/]+\/register$/.test(path)) {
+    const id = path.split('/')[2];
+    let hardware = {};
+    try { hardware = o.body?.hardware ? JSON.parse(String(o.body.hardware)) : {}; }
+    catch { throw new ApiError(400, 'El hardware debe ser un JSON válido.', 'invalid_hardware_json'); }
+    if (!hardware || Array.isArray(hardware) || typeof hardware !== 'object') throw new ApiError(400, 'El hardware debe ser un objeto JSON.', 'invalid_hardware_json');
+    return request('/admin/gpu-bridge/workers/' + encodeURIComponent(id) + '/register', { method: 'POST', body: { hardware } });
+  }
+  if (key === 'gpuBridge' && method === 'POST' && /\/workers\/[^/]+\/(rotate-token|revoke)$/.test(path)) {
+    const parts = path.split('/');
+    const id = parts[2], action = parts[3];
+    const result = await request('/admin/gpu-bridge/workers/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body: {} });
+    return result;
+  }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
     const result = await request(CFG.endpoints.logout, { method: 'POST' });
     clearAuth();
