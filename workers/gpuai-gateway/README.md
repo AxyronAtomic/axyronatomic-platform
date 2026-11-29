@@ -23,10 +23,10 @@ No GPU call is started by /health, Railway build, or service startup. GPU execut
 
 ## GPU.ai safeguards
 
-- Minimum VRAM: 24 GiB.
-- Host available memory preflight: 40 GiB, because the native reader currently deserializes the approximately 18 GiB training checkpoint on CPU before copying model weights to CUDA.
+- GPU scheduler target: A100 80 GB (`gpu="a100_80gb"`, `min_vram_gb=80`). Runtime also checks that the selected device exposes at least 24 GiB.
+- Host available memory preflight: 24 GiB. This is the current code threshold, not a guarantee that checkpoint loading will fit under every memory pressure condition.
 - Local free disk preflight: 24 GiB.
-- Maximum accepted machine rate: $1.00/hour.
+- Maximum accepted machine rate: $2.00/hour (`max_price_per_hour=2.0`).
 - Maximum function body time: 30 minutes.
 - Warm idle period: 60 seconds; idle machines are released after that period.
 - One concurrent GPU function call.
@@ -48,6 +48,6 @@ The API and agent also need INFERENCE_RUNTIME_URL=https://inference.axyronatomic
 - GET /health: public liveness only.
 - GET /ready: bearer-authenticated; returns ready=false,error=model_loading during cold start and immutable model identity only after successful verification.
 - POST /load: authenticated warm-up/status endpoint.
-- POST /generate: authenticated native generation; accepts request_id, prompt, max_tokens and temperature.
+- POST /generate: authenticated native generation; accepts request_id, prompt, max_tokens and temperature. Its response includes the GPU.ai generation-run cost and the preceding warmup-run cost when the SDK exposes them. Missing receipts are marked unmeasured, never converted to zero.
 
-The gateway has no public domain; keep it on the Railway private network and require the shared bearer token. Never log prompts, bearer tokens, API keys, or Hugging Face credentials.
+The gateway has no public domain; keep it on the Railway private network and require the shared bearer token. Per-run cost receipts do not include every startup/idle charge; reconcile them against account-level GET /v1/usage. Never log prompts, bearer tokens, API keys, or Hugging Face credentials.
