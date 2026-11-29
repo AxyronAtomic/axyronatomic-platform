@@ -126,18 +126,33 @@ V.modelos = async el => {
   $$('.toolbar input,.toolbar select', el).forEach(i => i.oninput = draw); draw();
 };
 V.creditos = async el => {
-  const cr = await api('credits');
-  el.innerHTML = head('Créditos', 'Saldo disponible y recarga mediante el proveedor de pagos.') +
+  const [cr, ledger] = await Promise.all([api('credits'), api('ledger')]);
+  const labels = {
+    grant_subscription: 'Crédito de suscripción',
+    grant_purchase: 'Compra de créditos',
+    reserve: 'Reserva de inferencia',
+    consume: 'Consumo de inferencia',
+    release: 'Liberación de reserva',
+    refund: 'Reembolso',
+    adjust_admin: 'Ajuste administrativo'
+  };
+  const tone = type => ['grant_subscription','grant_purchase','release','refund'].includes(type) ? 'ok' : ['reserve','consume'].includes(type) ? 'warn' : 'info';
+  el.innerHTML = head('Créditos', 'Saldo disponible, recargas y movimientos registrados por el servidor.') +
     `<section class="grid kpis">${kpi('Saldo actual', n(cr.balance), 'coin')}${kpi('Precio por crédito', cr.unitPriceCents == null ? 'No configurado' : money(cr.unitPriceCents / 100, cr.currency), 'card')}</section>
     <section class="panel"><h3>Comprar créditos</h3>
       <form class="form" data-api="checkout|POST" data-ok="Orden de pago creada">
         <label>Cantidad de créditos<input name="credits" id="credit-amount" type="number" min="1" max="100000" step="1" required placeholder="Ej. 1000"></label>
         <p class="note" id="credit-estimate">${cr.unitPriceCents == null ? 'Precio unitario no configurado.' : 'Precio unitario: ' + money(cr.unitPriceCents / 100, cr.currency)}</p>
-        <button class="btn btn-primary">Crear orden de pago</button>
+        <button class="btn btn-primary" ${cr.unitPriceCents == null ? 'disabled title="El precio por crédito no está configurado en el servidor"' : ''}>Crear orden de pago</button>
       </form>
       <small class="note">El precio lo calcula el backend. Los créditos solo se acreditan después de confirmar el pago con el proveedor.</small>
     </section>
-    <section class="panel"><h3>Movimientos</h3><p class="note">El backend todavía no expone el historial del ledger para el panel. El saldo mostrado sí procede de la API.</p></section>`;
+    <section class="panel"><h3>Movimientos de créditos</h3>
+      ${table(['Fecha','Tipo','Origen','Cantidad','Saldo después','Referencia'], ledger.entries.map(x => [
+        fd(x.date), e(labels[x.type] || x.type), e(x.source || '—'),
+        ['grant_subscription','grant_purchase','release','refund'].includes(x.type) ? '+' + n(x.amount) : x.type === 'consume' || x.type === 'reserve' ? '-' + n(x.amount) : n(x.amount),
+        n(x.balanceAfter), e(x.refId ? (x.refType ? x.refType + ' · ' : '') + x.refId.slice(0, 12) : '—')
+      ]))}</section>`;
   const amount = $('#credit-amount'), estimate = $('#credit-estimate');
   amount?.addEventListener('input', () => { const qty = Number(amount.value); estimate.textContent = cr.unitPriceCents == null || !Number.isSafeInteger(qty) || qty < 1 ? 'Introduce una cantidad válida.' : 'Total estimado: ' + money(qty * cr.unitPriceCents / 100, cr.currency) + '. El servidor confirma el importe final.'; });
 };
