@@ -255,7 +255,7 @@ async function api(key, o = {}) {
   if (key === 'account') {
     if (method === 'GET') {
       const r = await request('/auth/me'), u = r.user || {};
-      return { name: u.displayName || '', email: u.email || '', phone: '', lang: 'es', providers: {}, mfa: { supported: false, enabled: false }, prefs: {} };
+      return { name: u.displayName || '', email: u.email || '', emailVerified: !!(u.emailVerifiedAt || u.email_verified_at), createdAt: u.createdAt || u.created_at || null, phone: '', lang: 'es', providers: {}, mfa: { supported: false, enabled: false }, prefs: {} };
     }
     if (method === 'PATCH' || method === 'PUT') {
       const displayName = o.body?.name ?? o.body?.displayName;
