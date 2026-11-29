@@ -159,17 +159,35 @@
     </div>
   </section>
 
-  <section class="model-count-section" id="modelos" aria-label="Modelos de IA disponibles">
-    <div class="model-count-copy">
-      <small class="eyebrow">CATÁLOGO DE IA</small>
-      <h2>Modelos disponibles</h2>
-      <p>Consulta la cantidad de modelos activos en nuestro catálogo.</p>
+  <section class="model-count-section" id="modelos" aria-label="Catálogo de modelos de IA disponibles">
+    <div class="model-count-heading">
+      <div class="model-count-copy">
+        <small class="eyebrow">CATÁLOGO DE IA</small>
+        <h2>Modelos disponibles</h2>
+        <p>Consulta los modelos activos y sus límites y precios de uso.</p>
+      </div>
+      <div class="model-count-panel" aria-live="polite" aria-atomic="true">
+        <strong id="model-count">—</strong>
+        <span id="model-count-label">Consultando catálogo...</span>
+        <small><i></i> Actualización automática</small>
+      </div>
     </div>
-    <div class="model-count-panel" aria-live="polite" aria-atomic="true">
-      <strong id="model-count">—</strong>
-      <span id="model-count-label">Consultando catálogo...</span>
-      <small><i></i> Actualización automática</small>
+    <div class="model-table-wrap">
+      <table class="model-table">
+        <thead><tr>
+          <th scope="col">Nombre del modelo</th>
+          <th scope="col">Contexto</th>
+          <th scope="col">Entrada</th>
+          <th scope="col">Salida</th>
+          <th scope="col">Lectura de caché</th>
+          <th scope="col">Escritura de caché</th>
+        </tr></thead>
+        <tbody id="model-table-body">
+          <tr><td colspan="6" class="model-table-state">Cargando modelos del catálogo...</td></tr>
+        </tbody>
+      </table>
     </div>
+    <p class="model-table-footnote" id="model-catalog-updated">Los datos se actualizan automáticamente.</p>
   </section>
 
   <section class="faq" id="soporte">
