@@ -94,10 +94,17 @@ async function api(key, o = {}) {
   if (key === 'subscription') {
     if (method !== 'GET') {
       const sub = await firstSubscription();
-      if (!sub) throw new ApiError(404, 'No tienes una suscripción activa.', 'subscription_not_found');
-      if (method === 'DELETE') return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
+      if (method === 'DELETE') {
+        if (!sub) throw new ApiError(404, 'No tienes una suscripción que se pueda cancelar.', 'subscription_not_found');
+        return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
+      }
       if (method === 'PATCH' && o.body?.plan) {
-        throw new ApiError(409, 'El backend todavía no admite cambios de plan sobre una suscripción activa. Cancela o espera a que termine el período antes de contratar otro plan.', 'plan_change_not_supported');
+        if (sub && ['active', 'past_due'].includes(String(sub.status))) {
+          throw new ApiError(409, 'El backend todavía no admite cambios de plan sobre una suscripción activa. La renovación disponible conserva el plan actual.', 'plan_change_not_supported');
+        }
+        const result = await request('/billing/subscriptions/checkout', { method: 'POST', body: { planId: String(o.body.plan) } });
+        if (!result.paymentUrl) throw new ApiError(503, 'La factura se creó, pero QvaPay no devolvió un enlace de pago. Estado: ' + (result.providerStatus || 'desconocido') + '.', result.providerStatus || 'payment_url_missing');
+        return { ...result, url: result.paymentUrl };
       }
       unsupported('La modificación del plan');
     }
