@@ -21,15 +21,32 @@ export async function getNanoGptModelCatalog() {
   const body = await response.json() as any;
   if (!Array.isArray(body?.data)) throw new Error("nanogpt_catalog_invalid");
   const models = body.data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
+    && m.available !== false
     && (!Array.isArray(m.output_modalities) || m.output_modalities.includes("text")))
-    .map((m: any) => ({
-      id: m.id,
-      name: typeof m.name === "string" ? m.name : m.id,
-      provider: typeof m.owned_by === "string" ? m.owned_by : null,
-      contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
-      pricing: m.pricing && typeof m.pricing === "object" ? m.pricing : null,
-      capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
-    }));
+    .map((m: any) => {
+      const p = m.pricing && typeof m.pricing === "object" ? m.pricing : null;
+      const pricing = p ? {
+        inputPerMillion: Number.isFinite(Number(p.prompt)) ? Number(p.prompt) : null,
+        outputPerMillion: Number.isFinite(Number(p.completion)) ? Number(p.completion) : null,
+        cacheReadPer1k: Number.isFinite(Number(p.cacheReadInputPer1kTokens)) ? Number(p.cacheReadInputPer1kTokens) : null,
+        cacheWritePer1k: Number.isFinite(Number(p.cacheWriteInputPer1kTokens)) ? Number(p.cacheWriteInputPer1kTokens) : null,
+        cacheWritePer1k1h: Number.isFinite(Number(p.cacheWriteInputPer1kTokens1h)) ? Number(p.cacheWriteInputPer1kTokens1h) : null,
+        currency: typeof p.currency === "string" ? p.currency : "USD",
+        unit: typeof p.unit === "string" ? p.unit : "per_million_tokens",
+        firstContextThresholdTokens: Number.isFinite(Number(p.firstContextThresholdTokens)) ? Number(p.firstContextThresholdTokens) : null,
+        highContextThresholdTokens: Number.isFinite(Number(p.highContextThresholdTokens)) ? Number(p.highContextThresholdTokens) : null,
+        raw: p,
+      } : null;
+      return {
+        id: m.id,
+        name: typeof m.name === "string" ? m.name : m.id,
+        provider: typeof m.owned_by === "string" ? m.owned_by : null,
+        contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
+        maxOutputTokens: Number.isFinite(Number(m.max_output_tokens)) ? Number(m.max_output_tokens) : null,
+        pricing,
+        capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
+      };
+    });
   nanoGptCatalogCache = { expiresAt: Date.now() + 5 * 60_000, models };
   return models;
 }
