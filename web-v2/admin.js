@@ -57,11 +57,12 @@ const LV = (title, sub, key, cols, row, o = {}) => async el => {
 const svcList = l => `<ul class="svc">${l.map(s => `<li><i class="dot ${s.status}"></i>${e(s.name)}<b>${({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' })[s.status] || e(s.status)}</b></li>`).join('')}</ul>`;
 
 V.resumen = async el => {
-  const o = await api('overview', { query: { days: S.days } }), k = o.kpis;
-  el.innerHTML = head('Resumen de la plataforma', 'Métricas globales de AXYRON ATOMIC.') + `<section class="grid kpis">${kpi('Usuarios totales', n(k.users), 'users', `${n(k.newUsers)} nuevos en el período`)}${kpi('Usuarios activos', n(k.active), 'pulse')}${kpi('MRR', money(k.mrr), 'card')}${kpi('Ingresos del período', money(k.revenue), 'receipt')}${kpi('Créditos consumidos', n(k.credits), 'coin')}${kpi('Inferencias', n(k.inferences), 'spark')}${kpi('Tickets abiertos', n(k.tickets), 'help')}<div class="panel kpi"><span class="kpi-ic">${ic('shield')}</span><small>Estado de servicios</small>${svcList(o.services)}</div></section>
-  <div class="filters">${[7, 30, 90].map(d => `<button class="pill-btn ${S.days === d ? 'on' : ''}" data-days="${d}">${d} días</button>`).join('')}</div>
-  <section class="grid charts"><div class="panel span2"><h3>Ingresos</h3>${line(o.series, 'revenue', 'Ingresos')}</div><div class="panel"><h3>Consumo por modelo</h3>${donut(o.byModel)}</div><div class="panel span2"><h3>Nuevos usuarios</h3>${bars(o.series, 'users', 'Nuevos usuarios')}</div><div class="panel"><h3>Inferencias</h3>${line(o.series, 'inf', 'Inferencias')}</div></section>
-  <section class="panel"><h3>Accesos rápidos</h3><div class="quick">${[['usuarios', 'users', 'Gestionar usuarios'], ['pagos', 'receipt', 'Revisar pagos'], ['soporte', 'help', 'Atender tickets'], ['auditoria', 'list', 'Ver auditoría'], ['sistema', 'pulse', 'Estado del sistema'], ['ajustes', 'gear', 'Ajustes']].map(q => `<a href="#/${q[0]}" class="qa">${ic(q[1])}<span>${q[2]}</span></a>`).join('')}</div></section>`;
+  const o = await api('overview', { query: { days: S.days } }), k = o.kpis || {};
+  el.innerHTML = head('👋 ¡Bienvenido, Admin!', 'Aquí tienes un resumen general de tu plataforma.') +
+    `<section class="grid kpis">${kpi('Total de usuarios', n(k.users), 'users', `${n(k.newUsers)} nuevos en el período`)}${kpi('Créditos consumidos', n(k.credits), 'coin', 'Consumo del período')}${kpi('Solicitudes IA', n(k.inferences), 'spark', 'Inferencias del período')}${kpi('Ingresos totales', money(k.revenue), 'receipt', 'Ingresos del período')}</section>
+    <div class="filters">${[7, 30, 90].map(d => `<button class="pill-btn ${S.days === d ? 'on' : ''}" data-days="${d}">${d} días</button>`).join('')}</div>
+    <section class="grid charts"><div class="panel"><h3>Estadísticas de ingresos</h3>${line(o.series || [], 'revenue', 'Ingresos')}</div><div class="panel"><h3>⚡ Uso de modelos IA</h3>${donut(o.byModel || [])}</div><div class="panel"><h3>Registro de nuevos usuarios</h3>${bars(o.series || [], 'users', 'Nuevos usuarios')}</div><div class="panel"><h3>Solicitudes de IA</h3>${line(o.series || [], 'inf', 'Inferencias')}</div></section>
+    <section class="grid two"><div class="panel"><h3>Estado del sistema</h3>${svcList(o.services || [])}<p class="muted" style="margin-top:12px;font-size:12px">Estado consultado directamente desde los servicios.</p></div><div class="panel"><h3>Acciones rápidas</h3><div class="quick">${[['usuarios','users','Gestionar usuarios'],['creditos','coin','Ajustar créditos'],['modelos','cube','Configurar modelos'],['pagos','receipt','Ver facturación'],['soporte','help','Atender soporte'],['auditoria','list','Ver auditoría']].map(q => `<a href="#/${q[0]}" class="qa">${ic(q[1])}<span>${q[2]}</span></a>`).join('')}</div></div></section>`;
 };
 V.sistema = async el => {
   const h = await api('health');
@@ -150,7 +151,7 @@ async function show() {
 }
 $('#nav').innerHTML = NAV.map(g => `<p class="grp">${g[0]}</p>${g[1].map(i => `<a href="#/${i[0]}" data-nav="${i[0]}">${ic(i[2])}<span>${i[1]}</span></a>`).join('')}`).join('');
 $('#bnav').innerHTML = BOTTOM.map(b => { const i = NAV.flatMap(g => g[1]).find(x => x[0] === b); return `<a href="#/${b}" data-nav="${b}">${ic(i[2])}<span>${i[1].replace('AXYRON ', '')}</span></a>`; }).join('');
-$('#uname').textContent = '…'; api('me').then(m => { $('#uname').textContent = m.name; $('#uav').innerHTML = av(m.name); }).catch(() => { $('#uname').textContent = 'Cuenta'; $('#uav').innerHTML = av('?'); });
+$('#uname').textContent = '…'; api('me').then(m => { $('#uname').textContent = m.name; $('#uav').innerHTML = av(m.name); $('#sideName').textContent = m.name; $('#sideAvatar').textContent = (m.name || 'AX').split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase(); }).catch(() => { $('#uname').textContent = 'Cuenta'; $('#uav').innerHTML = av('?'); $('#sideName').textContent = 'Administrador'; });
 if (DEMO) $('#demo').hidden = false;
 const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
 $('#burger').onclick = () => document.body.classList.toggle('navopen');
