@@ -103,6 +103,7 @@ V.aee = async el => {
     panel('Catálogo de trabajadores', 'catalog', table(['ID', 'Equipo', 'Nombre', 'Especialidad', 'Riesgo'], rows(catalog, ['id','team','name','specialty','risk']))) +
     panel('Contratos de trabajadores', 'contracts', `<p class="muted">Cobertura: ${e(raw('contracts').coverage?.covered ?? '—')} / ${e(raw('contracts').coverage?.total ?? '—')}</p>${table(['ID', 'Equipo', 'Tipo', 'Descripción'], contracts.map(x => [e(x.workerId || x.id || '—'), e(x.team || '—'), e(x.type || '—'), e(x.description || x.purpose || '—')]))}`) +
     panel('Trabajadores de la cola', 'workers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado', 'Acciones'], workers.map(x => { const id=e(x.id); const status=String(x.status||'').toLowerCase(); const actions = status === 'registered' ? '<button class="btn btn-primary sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="registered" data-aee-worker-next="enabled">Habilitar</button>' : status === 'enabled' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_suspend" data-aee-worker-id="' + id + '" data-aee-worker-expected="enabled" data-aee-worker-next="suspended">Suspender</button>' : status === 'suspended' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="suspended" data-aee-worker-next="enabled">Reanudar</button>' : ''; const retire = status !== 'retired' ? '<button class="btn btn-ghost sm" data-aee-worker-action="worker_retire" data-aee-worker-id="' + id + '" data-aee-worker-expected="' + e(status) + '" data-aee-worker-next="retired">Retirar</button>' : ''; return [id,e(x.team),e(x.name),B(x.status),fd(x.updatedAt),'<div class="row-actions">'+actions+retire+'</div>']; }))) +
+    panel('Encolar tarea AEE', 'tasks', '<p class="muted">Operación sensible: requiere autorización temporal y dos aprobaciones humanas independientes.</p><form class="form" data-aee-worker-task><label>ID de tarea<input name="id" required minlength="8" maxlength="128" placeholder="task-001"></label><label>Tipo<input name="type" required maxlength="120" placeholder="research"></label><label>Capacidades requeridas<input name="requiredCapabilities" required placeholder="aee:read,aee:research"></label><label>Riesgo<select name="risk"><option value="read_only">Solo lectura</option><option value="proposal">Propuesta</option><option value="controlled_write">Escritura controlada</option></select></label><label>Payload JSON<textarea name="payload" rows="4">{}</textarea></label><label>Creada en<input name="createdAt" type="datetime-local" required></label><label>Vence en<input name="deadlineAt" type="datetime-local" required></label><label>Máximo de intentos<input name="maxAttempts" type="number" min="1" max="100" value="3" required></label><button class="btn btn-primary">Solicitar encolado</button></form>') +
     panel('Tareas AEE', 'tasks', table(['ID', 'Tipo', 'Estado', 'Intentos', 'Trabajador', 'Vence'], tasks.map(x => [e(x.id), e(x.type), B(x.status), n(x.attempts) + ' / ' + n(x.maxAttempts), e(x.workerId || '—'), fd(x.deadlineAt)]))) +
     panel('Políticas de gobernanza', 'policies', table(['Motor', 'Acción', 'Permiso', 'Aprobación requerida'], policies.map(x => [e(x.engine || '—'), e(x.action || '—'), e(x.permission || '—'), x.approvalRequired === true ? 'Sí' : x.approvalRequired === false ? 'No' : '—']))) +
     panel('Decisiones y cadena de integridad', 'decisions', `<p>Decisiones consultadas: <b>${n(raw('decisions').decisions?.length || 0)}</b> · Cadena: ${badge(chain.valid === true ? 'Íntegra' : chain.valid === false ? 'No válida' : 'Sin verificación', chain.valid === true ? 'ok' : 'warn')}</p>${table(['ID', 'Actor', 'Motor', 'Acción', 'Resultado', 'Fecha'], decisions.map(x => [e(x.id || x.requestId || '—'), e(x.actorId || '—'), e(x.engine || '—'), e(x.action || '—'), B(x.status || x.decision || '—'), fd(x.createdAt || x.created_at)]))}`) +
@@ -428,6 +429,99 @@ async function recheckAeeCycles(button) {
   } finally { button.disabled = false; }
 }
 
+async function requestAeeWorkerTask(form) {
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  if (button) button.disabled = true;
+  try {
+    const values = new FormData(form);
+    const taskId = String(values.get('id') || '').trim();
+    const type = String(values.get('type') || '').trim();
+    const capabilities = String(values.get('requiredCapabilities') || '').split(',').map(x => x.trim()).filter(Boolean);
+    const payloadRaw = String(values.get('payload') || '{}').trim();
+    let payload;
+    try { payload = JSON.parse(payloadRaw); } catch { throw new Error('El payload debe ser JSON válido.'); }
+    const createdAt = new Date(String(values.get('createdAt') || '')).toISOString();
+    const deadlineAt = new Date(String(values.get('deadlineAt') || '')).toISOString();
+    if (!taskId || !type || !capabilities.length) throw new Error('ID, tipo y al menos una capacidad son obligatorios.');
+    const me = await api('me');
+    const resource = { type: 'aee_worker', id: taskId };
+    await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+      actorId: me.id,
+      permission: 'aee:atomic_core:sensitive',
+      resource,
+      maxUses: 1,
+      expiresInMs: 900000,
+      reason: 'Permiso temporal de un solo uso para encolar la tarea AEE ' + taskId,
+      nonce: aeeNonce(),
+      idempotencyKey: aeeNonce()
+    }});
+    const authorizationNonce = aeeNonce();
+    const authorizationIdempotencyKey = aeeNonce();
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action: 'worker_task_enqueue',
+      resource,
+      payload: { task: { id: taskId, type, requiredCapabilities: capabilities, risk: String(values.get('risk') || 'read_only'), payload, createdAt, deadlineAt }, maxAttempts: Number(values.get('maxAttempts') || 3) },
+      nonce: authorizationNonce,
+      idempotencyKey: authorizationIdempotencyKey
+    }});
+    const a = result.authorization || {};
+    if (!a.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+    const panel = document.createElement('section');
+    panel.className = 'panel';
+    panel.dataset.aeeTaskAuthPanel = '1';
+    panel.innerHTML = '<h3>Autorización para encolar tarea AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Esta operación es sensible y requiere dos aprobaciones humanas independientes.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-task-recheck>Comprobar aprobación y encolar</button><button type="button" class="btn btn-ghost" data-aee-task-close>Cerrar</button></div>';
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + a.requestId + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    panel.dataset.requestId = a.requestId;
+    panel.dataset.authNonce = authorizationNonce;
+    panel.dataset.authIdempotency = authorizationIdempotencyKey;
+    panel.dataset.payload = JSON.stringify({ task: { id: taskId, type, requiredCapabilities: capabilities, risk: String(values.get('risk') || 'read_only'), payload, createdAt, deadlineAt }, maxAttempts: Number(values.get('maxAttempts') || 3) });
+    main.prepend(panel);
+    toast('Solicitud de encolado creada. Falta la aprobación independiente.', 'ok');
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
+async function recheckAeeWorkerTask(button) {
+  const panel = button.closest('[data-aee-task-auth-panel]');
+  if (!panel) return;
+  button.disabled = true;
+  try {
+    const payload = JSON.parse(panel.dataset.payload);
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action: 'worker_task_enqueue',
+      resource: { type: 'aee_worker', id: payload.task.id },
+      payload,
+      nonce: panel.dataset.authNonce,
+      idempotencyKey: panel.dataset.authIdempotency
+    }});
+    const a = result.authorization || {};
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + (a.requestId || panel.dataset.requestId) + ' · Estado: ' + String(a.status || a.decision || 'pendiente');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0) + ' · ' + String(a.reason || '');
+    if (a.executionPermitted !== true) {
+      toast('La autorización todavía no permite encolar la tarea.', 'err');
+      return;
+    }
+    const task = await api('aeeContracts', { method: 'POST', path: '/workers/tasks', body: {
+      ...payload,
+      authorizationRequestId: a.requestId,
+      authorizationNonce: aeeNonce()
+    }});
+    panel.remove();
+    const report = document.createElement('section');
+    report.className = 'panel';
+    report.innerHTML = '<h3>Tarea AEE encolada</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(task.task || task, null, 2);
+    main.prepend(report);
+    toast('Tarea encolada en el backend.', 'ok');
+    show();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { button.disabled = false; }
+}
+
 async function requestAeeSupervision(button) {
   button.disabled = true;
   try {
@@ -743,6 +837,8 @@ async function run(el, form) {
   if (b) b.disabled = false;
 }
 document.addEventListener('submit', ev => {
+  const task = ev.target.closest('form[data-aee-worker-task]');
+  if (task) { ev.preventDefault(); requestAeeWorkerTask(task); return; }
   const cycles = ev.target.closest('form[data-aee-cycles]');
   if (cycles) { ev.preventDefault(); requestAeeCycles(cycles); return; }
   const create = ev.target.closest('form[data-aee-create]');
@@ -753,6 +849,8 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-aee-task-recheck')) { recheckAeeWorkerTask(t); return; }
+  if (t.hasAttribute('data-aee-task-close')) { t.closest('[data-aee-task-auth-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-recheck')) { recheckAeeObjective(t); return; }
   if (t.hasAttribute('data-aee-cycles-recheck')) { recheckAeeCycles(t); return; }
   if (t.hasAttribute('data-aee-supervision')) { requestAeeSupervision(t); return; }
