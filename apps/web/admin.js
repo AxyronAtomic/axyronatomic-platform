@@ -80,7 +80,7 @@ V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajust
   { top: () => `<section class="panel"><h3>Ajuste manual de créditos</h3><form class="form aform" data-api="ledger|POST" data-confirm="El ajuste quedará registrado en el ledger y en la auditoría. ¿Continuar?" data-ok="Ajuste registrado" data-reset data-reload><label>Usuario (ID o correo)<input name="user" required></label><label>Operación<select name="direction" required><option value="add">Añadir créditos</option><option value="remove">Restar créditos</option></select></label><label>Cantidad de créditos<input name="amount" type="number" min="1" max="1000000" step="1" required></label><label>Motivo<input name="reason" required minlength="5"></label><button class="btn btn-primary">Aplicar ajuste</button></form></section>` });
 V.gpu = async el => {
   const d = await api('gpuBridge');
-  const workers = d.workers || [];
+  const workers = d.workers || [], experiments = d.experiments || [], jobs = d.jobs || [];
   const statusText = d.realExternalGpuValidated === true ? 'Validación externa confirmada' : 'Sin validación externa de GPU';
   const rows = workers.map(w => {
     const actions = w.rawStatus === 'revoked'
@@ -88,14 +88,31 @@ V.gpu = async el => {
       : `${btn('Registrar / emitir token', `gpuBridge|POST|/workers/${e(w.id)}/register`, { body: { hardware: '{}' }, confirm: 'Se emitirá una credencial que solo se mostrará una vez. ¿Continuar?', ok: 'Worker registrado' })} ${btn('Rotar token', `gpuBridge|POST|/workers/${e(w.id)}/rotate-token`, { confirm: 'El token anterior y las autorizaciones vigentes quedarán invalidados. ¿Continuar?', ok: 'Token rotado' })} ${btn('Revocar', `gpuBridge|POST|/workers/${e(w.id)}/revoke`, { danger: 1, confirm: 'Se revocará el worker y sus autorizaciones activas. Esta acción no se puede deshacer. ¿Continuar?', ok: 'Worker revocado' })}`;
     return [`<b>${e(w.label)}</b><br><small>${e(w.id)}</small>`, e(w.provider), B(w.status), badge(w.readiness, w.readiness === 'prepared' ? 'ok' : 'warn'), w.heartbeat ? fd(w.heartbeat) : '—', actions];
   });
-  el.innerHTML = head('GPU Bridge', 'Registro y credenciales de trabajadores GPU conectados al backend.', '<button class="btn btn-outline" data-retry>Actualizar</button>') +
-    `<section class="grid kpis">${kpi('Trabajadores', n(workers.length), 'device')}${kpi('Registrados', n(workers.filter(w => w.rawStatus === 'registered').length), 'shield')}${kpi('Activos', n(workers.filter(w => w.rawStatus === 'active').length), 'pulse')}${kpi('Estado externo', 'No validado', 'gear')}</section>
+  const experimentRows = experiments.map(x => [`<b>${e(x.name || x.id)}</b><br><small>${e(x.id)}</small>`, B(x.status), fd(x.createdAt || x.created_at), e(x.notes || '—')]);
+  const jobRows = jobs.map(x => {
+    const status = String(x.status || '').toLowerCase();
+    const terminal = ['completed', 'failed', 'canceled'].includes(status);
+    const action = terminal ? '—' : btn('Autorizar worker', `gpuBridge|POST|/jobs/${e(x.id)}/authorize`, { ask: 'Introduce el ID de un worker registrado y activo:', key: 'workerSessionId', body: { ttlMinutes: 120 }, confirm: 'Se asignará este trabajo al worker indicado y se creará una autorización temporal. ¿Continuar?', ok: 'Trabajo autorizado' });
+    return [`<b>${e(x.id)}</b>`, e(x.experimentId || x.experiment_id || '—'), B(x.status), e(x.workerSessionId || x.worker_session_id || 'Sin asignar'), fd(x.createdAt || x.created_at), action];
+  });
+  el.innerHTML = head('GPU Bridge', 'Administración de trabajadores, experimentos y trabajos de entrenamiento.', '<button class="btn btn-outline" data-retry>Actualizar</button>') +
+    `<section class="grid kpis">${kpi('Trabajadores', n(workers.length), 'device')}${kpi('Registrados', n(workers.filter(w => w.rawStatus === 'registered').length), 'shield')}${kpi('Experimentos', n(experiments.length), 'cube')}${kpi('Trabajos', n(jobs.length), 'pulse')}</section>
     <section class="panel"><h3>Crear trabajador GPU</h3><form class="form aform" data-api="gpuBridge|POST|/workers" data-confirm="Se creará un registro de trabajador GPU. Esto no inicia ni valida una GPU externa. ¿Continuar?" data-ok="Trabajador creado" data-reset data-reload>
       <label>Proveedor<select name="provider" required><option value="gpu.ai">gpu.ai</option><option value="onlinegpu">OnlineGPU</option><option value="colab">Google Colab</option><option value="kaggle">Kaggle</option><option value="runpod_training">RunPod Training</option><option value="local">Local</option><option value="other">Otro</option></select></label>
       <label>Nombre del trabajador<input name="label" required maxlength="160" placeholder="Ej. gpu-worker-01"></label>
       <label>Capacidades (separadas por coma)<input name="capabilities" maxlength="1000" placeholder="training, inference, checkpoint"></label>
       <button class="btn btn-primary">Crear trabajador</button></form></section>
-    <section class="panel"><h3>Trabajadores registrados</h3>${table(['Trabajador / ID', 'Proveedor', 'Estado', 'Preparación', 'Último heartbeat', 'Acciones'], rows)}<p class="muted">Los tokens se muestran una sola vez. Guárdalos en el gestor seguro del worker; nunca los publiques ni los incluyas en el repositorio.</p></section>
+    <section class="panel"><h3>Trabajadores</h3>${table(['Trabajador / ID', 'Proveedor', 'Estado', 'Preparación', 'Último heartbeat', 'Acciones'], rows)}<p class="muted">Los tokens se muestran una sola vez. Guárdalos en un gestor seguro; nunca los publiques ni los incluyas en el repositorio.</p></section>
+    <section class="panel"><h3>Crear experimento de entrenamiento</h3><form class="form aform" data-api="gpuBridge|POST|/experiments" data-confirm="Se validará la configuración y se guardará el experimento como borrador. ¿Continuar?" data-ok="Experimento creado" data-reset data-reload>
+      <label>Nombre<input name="name" required maxlength="160" placeholder="Ej. experimento-transformer-01"></label>
+      <label>Configuración del modelo (JSON)<textarea name="modelConfig" required rows="7" placeholder='{"architecture":"transformer","init":"random","tokenizer":{"strategy":"train_new"},"corpus":{"id":"corpus-id"},"training":{"objective":"causal_language_modeling"}}'></textarea></label>
+      <label>Notas<textarea name="notes" rows="3" maxlength="4000" placeholder="Descripción opcional del experimento"></textarea></label>
+      <button class="btn btn-primary">Validar y crear borrador</button></form></section>
+    <section class="panel"><h3>Experimentos</h3>${table(['Experimento / ID', 'Estado', 'Creado', 'Notas'], experimentRows)}
+      <h3>Encolar trabajo</h3><form class="form aform" data-api="gpuBridge|POST|/jobs" data-confirm="Se creará un trabajo en cola con la configuración validada del experimento. ¿Continuar?" data-ok="Trabajo encolado" data-reset data-reload>
+      <label>Experimento<select name="experimentId" required>${experiments.map(x => `<option value="${e(x.id)}">${e(x.name || x.id)} · ${e(x.status || '')}</option>`).join('')}</select></label>
+      <button class="btn btn-primary" ${experiments.length ? '' : 'disabled'}>Encolar trabajo</button></form></section>
+    <section class="panel"><h3>Trabajos de entrenamiento</h3>${table(['Trabajo', 'Experimento', 'Estado', 'Worker asignado', 'Creado', 'Acción'], jobRows)}<p class="muted">La autorización solo se concede a workers registrados con token vigente y revoca autorizaciones anteriores cuando corresponde.</p></section>
     <section class="panel"><h3>Estado de integración</h3><p>${badge(statusText, 'warn')} El backend informa ${e(d.status || 'estado no disponible')}. La gestión administrativa no demuestra que exista una GPU externa conectada ni que la inferencia GPU esté operativa.</p></section>`;
 };
 V.modelos = async el => {
