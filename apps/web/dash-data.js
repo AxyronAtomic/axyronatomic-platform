@@ -154,6 +154,12 @@ async function api(key, o = {}) {
         if (!sub) throw new ApiError(404, 'No tienes una suscripción que se pueda cancelar.', 'subscription_not_found');
         return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
       }
+      if (method === 'POST' && path === '/renew') {
+        if (!sub || !sub.id) throw new ApiError(404, 'No tienes una suscripción renovable.', 'subscription_not_found');
+        const result = await request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/renew-intent', { method: 'POST' });
+        if (!result.paymentUrl) throw new ApiError(503, 'La factura de renovación se creó, pero QvaPay no devolvió un enlace de pago.', result.providerStatus || 'payment_url_missing');
+        return { ...result, url: result.paymentUrl };
+      }
       if (method === 'PATCH' && o.body?.plan) {
         if (sub && ['active', 'past_due'].includes(String(sub.status))) {
           throw new ApiError(409, 'El backend todavía no admite cambios de plan sobre una suscripción activa. La renovación disponible conserva el plan actual.', 'plan_change_not_supported');
