@@ -165,6 +165,37 @@ chat.post("/conversations/:id/messages", async (c) => {
     else state.db.insert(messages).values({ id: assistantId, conversationId: convId, role: "assistant", content, gpuJobId: jobId, createdAt: new Date() }).run();
     return c.json({ ok: false, error: "provider_submission_outcome_unknown", inference: "pending_reconciliation", jobId, messageId: assistantId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 502);
   }
+  if (run.status === "unknown") {
+    const reconciliationRecord = {
+      provider: run.provider,
+      providerJobId: run.providerJobId,
+      requestId: run.requestId,
+      costUsd: run.costUsd,
+      usage: run.usage,
+      errorCode: run.errorCode,
+      billingLookupRequired: Boolean(run.requestId),
+    };
+    const error = run.requestId ? "provider_billing_reconciliation_required" : "provider_submission_outcome_unknown";
+    if (isPg()) await pg().query(
+      `UPDATE gpu_jobs SET error=$1, result_json=$2::jsonb,
+       last_provider_status=$3, updated_at=NOW()
+       WHERE id=$4 AND user_id=$5 AND status='reserved'`,
+      [error, JSON.stringify(reconciliationRecord), run.requestId ? "provider_billing_reconciliation_required" : "provider_submission_outcome_unknown", jobId, userId],
+    );
+    else state.db.update(gpuJobs).set({
+      error,
+      resultJson: JSON.stringify(reconciliationRecord),
+      lastProviderStatus: run.requestId ? "provider_billing_reconciliation_required" : "provider_submission_outcome_unknown",
+      updatedAt: new Date(),
+    }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, "reserved"))).run();
+    return c.json({
+      ok: false, error, inference: "pending_reconciliation", jobId,
+      ...(run.requestId ? { providerRequestId: run.requestId } : {}),
+      balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta,
+      ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}),
+    }, 502);
+  }
+
   if (run.status === "submitted" && run.completed && run.output) {
     const output = run.output as any;
     const text = typeof output?.text === "string" ? output.text.trim() : "";
