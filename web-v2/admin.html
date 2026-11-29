@@ -12,7 +12,7 @@
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="dashboard.css">
-<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin.css?v=6c1ef248">
 </head>
 <body class="dash admin">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22e0f5"/><stop offset=".5" stop-color="#4f7bff"/><stop offset="1" stop-color="#b05cff"/></linearGradient></defs></svg>
@@ -23,8 +23,9 @@
     <nav id="nav" aria-label="Principal"></nav>
   </aside>
   <div class="shell">
-    <header class="top">
+    <header class="top admin-topbar">
       <button class="icon-btn" id="burger" aria-label="Abrir menú"><svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <div class="admin-top-context"><span class="admin-top-kicker">AXYRON ATOMIC</span><strong>Centro de control</strong></div>
       <label class="search"><svg class="ic" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5"/></svg><input id="gs" type="search" placeholder="Buscar usuarios…" aria-label="Buscar"></label>
       <div class="top-r">
         <div class="rel"><button class="icon-btn" id="bell" aria-label="Notificaciones"><svg class="ic" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg></button><div class="pop" id="notif" hidden></div></div>
@@ -36,7 +37,7 @@
           <div class="pop menu" id="umenu" hidden><a href="dashboard.html">Ir al panel de usuario</a><button id="logout">Cerrar sesión</button></div></div>
       </div>
     </header>
-    <main id="view" tabindex="-1"></main>
+    <main id="view" tabindex="-1" aria-live="polite"></main>
   </div>
 </div>
 <nav class="bnav" id="bnav" aria-label="Navegación rápida"></nav>
