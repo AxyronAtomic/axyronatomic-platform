@@ -58,6 +58,7 @@ async function request(path, options = {}) {
     clearAuth();
     throw new ApiError(401, 'La sesión expiró. Inicia sesión nuevamente.', data.error || 'unauthorized');
   }
+  if (options.allowErrorResponse) return { ...data, httpStatus: response.status };
   if (!response.ok || data.ok === false) {
     const message = data.error || 'La API rechazó la solicitud.';
     throw new ApiError(response.status, message, message);
@@ -344,9 +345,10 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'health') {
-    const [h, inf] = await Promise.all([
+    const [h, inf, readiness] = await Promise.all([
       request(CFG.endpoints.systemStatus),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } })),
+      request('/system/readiness', { allowErrorResponse: true }).catch(() => null)
     ]);
     return {
       services: [
@@ -354,6 +356,7 @@ async function api(key, o = {}) {
         { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
       ],
       system: { env: h.env || '—', dbMode: h.dbMode || '—', version: h.version || '—', uptimeSec: h.uptimeSec == null ? null : Number(h.uptimeSec), timestamp: dateValue(h.timestamp) },
+      readiness: readiness ? { ready: readiness.ready === true, environment: readiness.environment || '—', summary: readiness.summary || {}, checks: Array.isArray(readiness.checks) ? readiness.checks : [] } : null,
       incidents: []
     };
   }
