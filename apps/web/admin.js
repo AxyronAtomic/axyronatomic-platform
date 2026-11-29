@@ -1015,7 +1015,8 @@ async function recheckAeeCoreRequest(button) {
   } catch (x) { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); }
   finally { button.disabled = false; }
 }
-\n/* acciones genéricas por data-attributes */
+
+/* acciones genéricas por data-attributes */
 async function run(el, form) {
   const [key, method, path] = el.dataset.api.split('|');
   if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
