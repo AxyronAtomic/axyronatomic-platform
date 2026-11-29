@@ -353,7 +353,49 @@ async function api(key, o = {}) {
     });
     return { ...sent, conversationId: id };
   }
-  if (key === 'packs' || key === 'tickets') unsupported(key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
+  if (key === 'tickets') {
+    const id = String(path || '').replace(/^\\//, '');
+    if (method === 'GET' && id) {
+      const r = await request('/support/tickets/' + encodeURIComponent(id));
+      const t = r.ticket || {};
+      return {
+        ticket: {
+          id: t.id, subject: t.subject || '—', priority: t.priority || 'normal',
+          status: t.status || 'open', createdAt: t.createdAt || t.created_at,
+          updatedAt: t.updatedAt || t.updated_at
+        },
+        messages: (r.messages || []).map(m => ({
+          id: m.id, author: m.authorEmail || 'Soporte',
+          body: m.body || '', date: m.createdAt || m.created_at
+        }))
+      };
+    }
+    if (method === 'GET') {
+      const r = await request('/support/tickets');
+      return { items: (r.tickets || []).map(t => ({
+        id: t.id, subject: t.subject || '—', priority: t.priority || 'normal',
+        status: t.status || 'open', date: t.createdAt || t.created_at,
+        updated: t.updatedAt || t.updated_at
+      })) };
+    }
+    if (method === 'POST' && /\\/replies$/.test(path)) {
+      const ticketId = id.replace(/\\/replies$/, '');
+      const message = String(o.body?.message || '').trim();
+      if (!ticketId || message.length < 2 || message.length > 5000) throw new ApiError(400, 'La respuesta debe tener entre 2 y 5000 caracteres.', 'invalid_input');
+      return request('/support/tickets/' + encodeURIComponent(ticketId) + '/replies', { method: 'POST', body: { message } });
+    }
+    if (method === 'POST') {
+      const subject = String(o.body?.subject || '').trim();
+      const message = String(o.body?.message || '').trim();
+      const priority = String(o.body?.priority || 'normal');
+      if (subject.length < 5 || subject.length > 160 || message.length < 10 || message.length > 5000 || !['low', 'normal', 'high', 'urgent'].includes(priority)) {
+        throw new ApiError(400, 'El asunto debe tener 5–160 caracteres y el mensaje 10–5000 caracteres.', 'invalid_input');
+      }
+      return request('/support/tickets', { method: 'POST', body: { subject, message, priority } });
+    }
+    throw new ApiError(405, 'Operación de ticket no permitida.', 'method_not_allowed');
+  }
+  if (key === 'packs') unsupported('Los paquetes de créditos');
   if (key === 'checkout' && method === 'POST') {
     if (o.body?.portal) unsupported('El portal de pagos y métodos de pago');
     const credits = Number(o.body?.credits);
