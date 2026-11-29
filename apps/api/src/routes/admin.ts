@@ -15,6 +15,7 @@ import { QvaPayClient, qvapayAuthFromEnv } from "@axyron/payments";
 import { webhooks } from "./webhooks.ts";
 import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 import { annualCreditGrantBlocked } from "../lib/billing-policy.ts";
+import { fetchGpuAiUsage } from "../lib/gpuai-billing.ts";
 
 export const admin = new Hono<Authed>();
 admin.use("*", requireAuth, requireAdmin, auditAdminAccess);
@@ -79,6 +80,27 @@ async function list(table: string, order = "created_at DESC", limit = 100) {
   const safeLimit = Number.isSafeInteger(limit) && limit > 0 && limit <= 200 ? limit : 100;
   return (await pg().query(`SELECT * FROM ${table} ORDER BY ${safeOrder} LIMIT $1`, [safeLimit])).rows;
 }
+
+
+
+// Read-only provider metering. This is the source of truth for GPU.ai instance
+// spend; estimated worker credits must never be substituted for provider cost.
+admin.get("/provider-usage/gpuai", requirePermission("billing:manage"), async (c) => {
+  const apiKey = process.env.GPUAI_API_KEY?.trim();
+  if (!apiKey) return c.json({ ok: false, error: "gpuai_api_key_not_configured" }, 503);
+  const rawDays = c.req.query("days") ?? "30";
+  if (!/^(?:[1-9]|[1-8][0-9]|90)$/.test(rawDays)) {
+    return c.json({ ok: false, error: "invalid_days_range" }, 400);
+  }
+  try {
+    const usage = await fetchGpuAiUsage(apiKey, Number(rawDays));
+    return c.json({ ok: true, provider: "gpu.ai", source: "GET /v1/usage", ...usage });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "provider_usage_unavailable";
+    const allowed = new Set(["gpuai_usage_http_401", "gpuai_usage_http_403", "gpuai_usage_http_429", "gpuai_usage_http_5xx", "gpuai_usage_schema_invalid", "gpuai_usage_timeout", "gpuai_usage_unavailable"]);
+    return c.json({ ok: false, error: allowed.has(code) ? code : "gpuai_usage_unavailable" }, 502);
+  }
+});
 
 admin.get("/summary", async (c) => {
   if (isPg()) return c.json({
