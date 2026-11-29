@@ -5,6 +5,8 @@ export interface JobRequest {
   modelRef: string;
   modelSha256: string;
   modelRevision: string;
+  /** User-selected NanoGPT text model; omitted for configured automatic routing. */
+  providerModelId?: string;
   prompt: string;
   maxTokens: number;
   contextTokens?: number;
