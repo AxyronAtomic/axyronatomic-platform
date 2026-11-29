@@ -31,9 +31,10 @@ export function Home() {
   useEffect(() => {
     let active = true;
     const refreshModelCount = async () => {
-      const result = await api<{ count?: number }>("/api/public/models/count");
-      if (active && result.ok && Number.isSafeInteger(result.count) && Number(result.count) >= 0) {
-        setModelCount(Number(result.count));
+      const result = await api<{ count?: number; models?: unknown[] }>("/api/public/models");
+      const count = Number(result.count ?? (Array.isArray(result.models) ? result.models.length : NaN));
+      if (active && result.ok && Number.isSafeInteger(count) && count >= 0) {
+        setModelCount(count);
       }
     };
     void refreshModelCount();
