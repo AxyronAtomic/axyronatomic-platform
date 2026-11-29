@@ -376,6 +376,16 @@ async function api(key, o = {}) {
     const result = await request('/admin/gpu-bridge/workers/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body: {} });
     return result;
   }
+  if (key === 'aeeObjective' && method === 'GET') {
+    const id = String(o.path || '').replace(/^\\//, '');
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
+    return request('/aee/orchestration/objectives/' + encodeURIComponent(id));
+  }
+  if (key === 'aeeObjectiveMessages' && method === 'GET') {
+    const id = String(o.path || '').replace(/^\\//, '');
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
+    return request('/aee/orchestration/objectives/' + encodeURIComponent(id) + '/messages?limit=200');
+  }
   if (key === 'aee' && method === 'GET') {
     const paths = [
       ['summary', '/aee/summary'],
