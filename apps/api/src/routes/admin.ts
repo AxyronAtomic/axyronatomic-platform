@@ -103,6 +103,28 @@ admin.get("/provider-usage/gpuai", requirePermission("billing:manage"), async (c
   }
 });
 
+admin.get("/credits/ledger", requirePermission("credits:adjust"), async (c) => {
+  const limitRaw = c.req.query("limit") ?? "100";
+  const limit = Number(limitRaw);
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  if (isPg()) {
+    const rows = await pg().query(
+      `SELECT l.id,l.created_at,l.user_id,u.email,l.type,l.source,l.amount,l.ref_type,l.ref_id,l.meta_json
+       FROM credit_ledger l JOIN users u ON u.id=l.user_id
+       ORDER BY l.created_at DESC,l.id DESC LIMIT $1`,
+      [limit],
+    );
+    return c.json({ ok: true, entries: rows.rows });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT l.id,l.created_at AS createdAt,l.user_id AS userId,u.email,l.type,l.source,l.amount,
+      l.ref_type AS refType,l.ref_id AS refId,l.meta_json AS metaJson
+     FROM credit_ledger l JOIN users u ON u.id=l.user_id
+     ORDER BY l.created_at DESC,l.id DESC LIMIT ?`,
+  ).all(limit);
+  return c.json({ ok: true, entries: rows });
+});
+
 admin.get("/summary", async (c) => {
   const rawDays = c.req.query("days") ?? "30";
   if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
