@@ -107,6 +107,22 @@ async function api(key, o = {}) {
       currency: pricing?.currency || 'USD'
     };
   }
+  if (key === 'ledger') {
+    const r = await request('/billing/credits/ledger');
+    return {
+      entries: (r.entries || []).map(x => ({
+        id: x.id,
+        type: x.type,
+        source: x.source,
+        amount: Number(x.amount),
+        balanceAfter: x.balance_after ?? x.balanceAfter ?? null,
+        refType: x.ref_type ?? x.refType ?? '',
+        refId: x.ref_id ?? x.refId ?? '',
+        meta: x.meta_json ?? x.metaJson ?? null,
+        date: x.created_at ?? x.createdAt
+      }))
+    };
+  }
   if (key === 'subscription') {
     if (method !== 'GET') {
       const sub = await firstSubscription();
@@ -313,7 +329,7 @@ async function api(key, o = {}) {
     });
     return { ...sent, conversationId: id };
   }
-  if (key === 'usage' || key === 'ledger' || key === 'packs' || key === 'tickets') unsupported(key === 'usage' ? 'Las estadísticas de uso' : key === 'ledger' ? 'El historial de movimientos de créditos' : key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
+  if (key === 'packs' || key === 'tickets') unsupported(key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
   if (key === 'checkout' && method === 'POST') {
     if (o.body?.portal) unsupported('El portal de pagos y métodos de pago');
     const credits = Number(o.body?.credits);
