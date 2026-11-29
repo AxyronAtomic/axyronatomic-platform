@@ -75,7 +75,7 @@ export async function getNanoGptModelCatalog() {
   const body = await response.json() as any;
   if (!Array.isArray(body?.data)) throw new Error("nanogpt_catalog_invalid");
   const models = normalizeNanoGptModelCatalog(body.data);
-  nanoGptCatalogCache = { expiresAt: Date.now() + 5 * 60_000, models };
+  nanoGptCatalogCache = { expiresAt: Date.now() + 60_000, models };
   return models;
 }
 
