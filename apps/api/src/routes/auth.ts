@@ -223,7 +223,7 @@ async function createAuthTokenPg(userId: string, kind: "email_verify" | "passwor
 auth.post("/register", async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(bodyRes.data);
+  const parsed = z.object({ displayName: z.string().trim().min(1).max(80), email: emailSchema, password: passwordSchema, acceptTerms: z.literal(true) }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const email = parsed.data.email; const now = new Date(); const id = randomUUID();
   if (isPg()) {
@@ -233,7 +233,7 @@ auth.post("/register", async (c) => {
     const passwordHash = await hashPasswordAsync(parsed.data.password);
     try {
       await tx(async (cx) => {
-        await cx.query(`INSERT INTO users(id,email,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,'user','active',$4,$4,$4)`, [id, email, passwordHash, now]);
+        await cx.query(`INSERT INTO users(id,email,display_name,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5,$5)`, [id, email, parsed.data.displayName, passwordHash, now]);
         await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
         await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
       });
@@ -254,7 +254,7 @@ auth.post("/register", async (c) => {
   const token = makeToken();
   const passwordHash = await hashPasswordAsync(parsed.data.password);
   state.sqlite.transaction(() => {
-    state.db.insert(users).values({ id, email, passwordHash, role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
+    state.db.insert(users).values({ id, email, displayName: parsed.data.displayName, passwordHash, role: "user", status: "active", termsAcceptedAt: now, createdAt: now, updatedAt: now }).run();
     state.db.insert(authTokens).values({ id: randomUUID(), userId: id, kind: "email_verify", tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 3600_000), createdAt: now }).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   }).immediate();
