@@ -13,7 +13,10 @@ RUN apt-get update \
 WORKDIR /app
 COPY . .
 RUN npm install --workspace=@axyron/inference-agent --include-workspace-root=false
+RUN npm run typecheck --workspace=@axyron/inference-agent \
+ && npm test --workspace=@axyron/inference-agent
 RUN python3 -m venv /opt/axyron-gateway-venv \
- && /opt/axyron-gateway-venv/bin/pip install --no-cache-dir -r workers/gpuai-gateway/requirements.txt
+ && /opt/axyron-gateway-venv/bin/pip install --no-cache-dir -r workers/gpuai-gateway/requirements.txt \
+ && python3 -m py_compile workers/gpuai-gateway/main.py
 
 CMD ["bash", "workers/inference-agent/start.sh"]
