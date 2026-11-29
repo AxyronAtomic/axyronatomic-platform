@@ -94,6 +94,9 @@ V['aee-gobernanza'] = async el => {
         '<label>Resultado JSON<textarea name="rawResult" required placeholder="{&quot;passed&quot;:true}"></textarea></label>' +
         '<label>Clase<select name="evidenceClass"><option>unit</option><option>integration</option><option>production</option></select></label>' +
         '<label>Proveniencia declarada JSON<textarea name="declaredProvenance" placeholder="{}"></textarea></label>' +
+        '<label>Identidad del ejecutor declarada<input name="declaredExecutorIdentity" maxlength="200"></label>' +
+        '<label>Generado por declarado<input name="declaredGeneratedBy" maxlength="200"></label>' +
+        '<label>Attestation JSON<textarea name="attestation" placeholder="{&quot;origin&quot;:&quot;...&quot;,&quot;version&quot;:&quot;1&quot;,&quot;payload&quot;:{}}"></textarea></label>' +
         '<label>Metadata JSON<textarea name="metadata" placeholder="{}"></textarea></label>' +
         '<div class="row-actions"><button class="btn btn-primary" type="submit">Registrar evidencia</button></div>' +
       '</form></section>' +
@@ -1049,6 +1052,8 @@ document.addEventListener('submit', ev => {
     const v = new FormData(evidence); const jsonField = (name, required=true) => { const raw=String(v.get(name)||'').trim(); if(!raw && !required)return undefined; try{return JSON.parse(raw||'{}')}catch{throw new Error(name+' debe ser JSON válido.')} };
     try {
       const body={artifactId:String(v.get('artifactId')).trim(),artifactType:String(v.get('artifactType')).trim(),commitSha:String(v.get('commitSha')).trim(),artifactHash:String(v.get('artifactHash')).trim(),fileHashes:jsonField('fileHashes'),environment:jsonField('environment'),command:String(v.get('command')).trim(),rawResult:jsonField('rawResult'),evidenceClass:String(v.get('evidenceClass')),declaredProvenance:jsonField('declaredProvenance',false),metadata:jsonField('metadata',false)};
+      for(const k of ['declaredExecutorIdentity','declaredGeneratedBy']) { const z=String(v.get(k)||'').trim(); if(z) body[k]=z; }
+      const attestation=String(v.get('attestation')||'').trim(); if(attestation) body.attestation=jsonField('attestation');
       const r=await api('aeeGovernance',{method:'POST',path:'/evidence',body}); toast('Evidencia registrada en el backend.','ok'); const pre=document.createElement('pre'); pre.textContent=JSON.stringify(r,null,2); pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere'; evidence.after(pre);
     } catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}
   })(); return; }
