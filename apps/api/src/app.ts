@@ -76,11 +76,23 @@ app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.AP
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
 
-// Public landing-page metric: expose only the active model count, never the private catalog.
-app.get("/api/public/models/count", async (c) => {
+// Public landing-page catalog: expose only display-safe model metadata and customer prices.
+app.get("/api/public/models", async (c) => {
   try {
-    const models = await getNanoGptModelCatalog();
-    return c.json({ ok: true, count: models.length });
+    const catalog = await getNanoGptModelCatalog();
+    const models = catalog.map((model: any) => ({
+      id: model.id,
+      name: model.name,
+      contextLength: model.contextLength,
+      pricing: model.customerPricing ? {
+        inputPerMillion: model.customerPricing.inputPerMillion,
+        outputPerMillion: model.customerPricing.outputPerMillion,
+        cacheReadPer1k: model.customerPricing.cacheReadPer1k,
+        cacheWritePer1k: model.customerPricing.cacheWritePer1k,
+        currency: model.customerPricing.currency,
+      } : null,
+    }));
+    return c.json({ ok: true, count: models.length, models, updatedAt: new Date().toISOString() });
   } catch {
     return c.json({ ok: false, error: "model_catalog_unavailable" }, 503);
   }
