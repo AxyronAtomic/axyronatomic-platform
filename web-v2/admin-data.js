@@ -89,12 +89,17 @@ function paginate(rows, query = {}) {
   const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
   return { items: filtered.slice((page - 1) * limit, page * limit), total: filtered.length };
 }
-function normalizeUsers(rows) {
+function normalizeUsers(rows, subscriptions = [], plans = []) {
+  const planById = new Map(plans.map(p => [p.id, p.name]));
+  const activePlanByUser = new Map();
+  for (const sub of subscriptions || []) {
+    if (String(sub.status).toLowerCase() === 'active') activePlanByUser.set(pick(sub, 'user_id', 'userId'), planById.get(pick(sub, 'plan_id', 'planId')) || '—');
+  }
   return (rows || []).map(u => ({
     id: u.id,
     name: u.display_name || u.displayName || u.email || '—',
     email: u.email || '—',
-    plan: '—',
+    plan: activePlanByUser.get(u.id) || '—',
     status: statusLabel(u.status),
     credits: null,
     joined: dateValue(pick(u, 'created_at', 'createdAt')),
@@ -103,15 +108,18 @@ function normalizeUsers(rows) {
 }
 function normalizeSubscriptions(rows, users, plans) {
   const userById = new Map(users.map(u => [u.id, u.email]));
-  const planById = new Map(plans.map(p => [p.id, p.name]));
-  return (rows || []).map(s => ({
+  const planById = new Map(plans.map(p => [p.id, p]));
+  return (rows || []).map(s => {
+    const plan = planById.get(pick(s, 'plan_id', 'planId'));
+    return ({
     id: s.id,
     user: userById.get(pick(s, 'user_id', 'userId')) || pick(s, 'user_id', 'userId') || '—',
-    plan: planById.get(pick(s, 'plan_id', 'planId')) || pick(s, 'plan_id', 'planId') || '—',
+    plan: plan?.name || pick(s, 'plan_id', 'planId') || '—',
     status: statusLabel(s.status),
-    price: Number(pick(s, 'price_cents', 'priceCents') || 0) / 100,
+    price: plan ? Number(pick(plan, 'price_cents', 'priceCents') || 0) / 100 : null,
     renewal: dateValue(pick(s, 'current_period_end', 'currentPeriodEnd'))
-  }));
+  });
+  });
 }
 function normalizeInvoices(rows, users) {
   const userById = new Map(users.map(u => [u.id, u.email]));
@@ -137,8 +145,8 @@ function normalizeJobs(rows, users) {
       date: dateValue(pick(j, 'created_at', 'createdAt')),
       user: userById.get(pick(j, 'user_id', 'userId')) || pick(j, 'user_id', 'userId') || '—',
       model: pick(req, 'providerModelId', 'modelRef') || '—',
-      tokens: Number(pick(j, 'total_tokens', 'totalTokens') || 0),
-      credits: Number(pick(j, 'consumed_credits', 'consumedCredits', 'reserved_credits', 'reservedCredits') || 0),
+      tokens: pick(j, 'total_tokens', 'totalTokens') == null ? null : Number(pick(j, 'total_tokens', 'totalTokens')),
+      credits: pick(j, 'consumed_credits', 'consumedCredits') == null ? null : Number(pick(j, 'consumed_credits', 'consumedCredits')),
       latency: null,
       status: statusLabel(j.status)
     };
@@ -196,7 +204,7 @@ async function api(key, o = {}) {
     const rawStatus = String(o.body?.status || '').toLowerCase();
     const status = rawStatus === 'activo' ? 'active' : rawStatus === 'suspendido' ? 'suspended' : '';
     if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
-    const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
+    const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status, ...(o.body?.reason ? { reason: String(o.body.reason) } : {}) } });
     summaryCache = null;
     return result;
   }
@@ -216,7 +224,7 @@ async function api(key, o = {}) {
   }
   if (key === 'users' || key === 'subscriptions' || key === 'payments' || key === 'inferences' || key === 'audit') {
     const s = await summary();
-    const users = normalizeUsers(s.users || []);
+    const users = normalizeUsers(s.users || [], s.subscriptions || [], s.plans || []);
     let rows;
     if (key === 'users') rows = users;
     else if (key === 'subscriptions') rows = normalizeSubscriptions(s.subscriptions || [], s.users || [], s.plans || []);
@@ -232,7 +240,44 @@ async function api(key, o = {}) {
       items: (r.models || []).map(m => ({
         id: m.id, name: m.name || m.id, provider: m.provider || '—',
         status: 'Operativo', enabled: true,
-        cost: m.customerPricing?.inputPerMillion ?? m.pricing?.inputPerMillion ?? '—',
+        cost: m.customerPricing?.inputPerMillion != null ? ('
+        calls: '—'
+      }))
+    };
+  }
+  if (key === 'health') {
+    const [h, inf] = await Promise.all([
+      request(CFG.endpoints.health),
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false }, integration: 'pending' }))
+    ]);
+    return {
+      services: [
+        { name: 'API principal', status: h.ok ? 'ok' : 'down', latency: null, uptime: null },
+        { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
+      ],
+      incidents: []
+    };
+  }
+  if (key === 'ledger' || key === 'core' || key === 'tickets' || key === 'security' || key === 'settings' || key === 'roles') {
+    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
+  }
+  if (key === 'users' && method === 'PATCH') {
+    const id = path.replace(/^\//, '');
+    const status = String(o.body?.status || '').toLowerCase() === 'activo' ? 'active' : String(o.body?.status || '').toLowerCase() === 'suspendido' ? 'suspended' : '';
+    if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
+    return request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
+  }
+  if (key === 'sessions' && method === 'DELETE' && path === '/current') {
+    const r = await request(CFG.endpoints.logout, { method: 'POST' });
+    clearAuth();
+    return r;
+  }
+  return unsupported('La operación solicitada (' + key + ')');
+}
+
+// admin-entry.js carga esta capa antes del controlador visual clásico.
+Object.assign(globalThis, { CFG, DEMO, api, ApiError });
+ + Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens') : '—',
         calls: '—'
       }))
     };
