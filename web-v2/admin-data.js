@@ -266,7 +266,7 @@ async function api(key, o = {}) {
       series: [], byModel: []
     };
   }
-  if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key)) {
+  if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key) && method === 'GET') {
     const s = await summary();
     let rows;
     if (key === 'users') rows = normalizeUsers(s.users || [], s.subscriptions || [], s.plans || []);
