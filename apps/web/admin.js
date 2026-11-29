@@ -109,6 +109,8 @@ V.aee = async el => {
     panel('Salud de orquestación', 'orchestrationHealth', `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto">${json(health)}</pre>`) +
     panel('Métricas de orquestación', 'orchestrationMetrics', `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto">${json(metrics)}</pre>`) +
     panel('Trabajadores de orquestación', 'orchestrationWorkers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado'], orchestrationWorkers.map(x => [e(x.id), e(x.team), e(x.name || '—'), B(x.status), fd(x.updatedAt)]))) +
+    panel('Aprobar solicitud de otro administrador', 'decisions', '<p class="muted">La API rechaza la autoaprobación. Usa esta sección desde una cuenta administradora distinta de quien solicitó la autorización.</p><form class="form" data-aee-approve><label>ID de solicitud<input name="requestId" required maxlength="200" placeholder="Identificador de autorización"></label><label>Decisión<select name="decision"><option value="approve">Aprobar</option><option value="reject">Rechazar</option></select></label><label>Comentario (opcional)<input name="comment" maxlength="500"></label><button class="btn btn-primary">Registrar decisión</button></form>') +
+    panel('Crear objetivo AEE', 'objectives', '<p class="muted">La creación requiere una autorización gobernada, un permiso temporal limitado y la aprobación de otro administrador. No ejecuta ciclos automáticamente.</p><form class="form" data-aee-create><label>Título<input name="title" required minlength="3" maxlength="200" placeholder="Ej. Revisar consistencia del catálogo"></label><label>Descripción<textarea name="description" required minlength="3" maxlength="8000" rows="4"></textarea></label><label>Tipo<input name="kind" maxlength="80" value="generic"></label><label>Prioridad (0–100)<input name="priority" type="number" min="0" max="100" step="1" value="50" required></label><label>Ciclos máximos<input name="maxCycles" type="number" min="1" max="1000" step="1" value="8" required></label><button class="btn btn-primary">Solicitar creación gobernada</button></form>') +
     panel('Objetivos', 'objectives', table(['ID', 'Título', 'Estado', 'Prioridad', 'Actualizado', 'Detalle'], objectives.map(x => [e(x.id), e(x.title || x.name || '—'), B(x.status), e(x.priority || '—'), fd(x.updatedAt), '<button class="btn btn-ghost sm" data-aee-objective="' + e(x.id) + '">Ver detalle</button>'])));
 };
 V.usuarios = LV('Usuarios', 'Cuentas registradas, estado y acciones.', 'users', ['Usuario', 'Plan', 'Estado', 'Créditos', 'Alta', 'Último acceso', 'Acciones'], u => [`<b>${e(u.name)}</b><br><small>${e(u.email)}</small>`, e(u.plan), B(u.status), n(u.credits), fd(u.joined), fd(u.last),
@@ -239,6 +241,117 @@ $('#ubtn').onclick = ev => { ev.stopPropagation(); const p = $('#umenu'); p.hidd
 document.addEventListener('click', ev => { if (!ev.target.closest('.pop,#bell,#ubtn')) $$('.pop').forEach(p => p.hidden = true); });
 $('#gs').addEventListener('keydown', ev => { if (ev.key === 'Enter') { S.q2.users = ev.target.value; S.pg.users = 1; if (cur() === 'usuarios') show(); else location.hash = '#/usuarios'; } });
 
+/* Flujo de autorización AEE: solicitud, aprobación independiente y consumo único. */
+let aeePendingObjective = null;
+const aeeNonce = () => 'aee-' + crypto.randomUUID();
+function aeeAuthorizationPanel(authorization) {
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  panel.dataset.aeeAuthorizationPanel = '1';
+  const requestId = authorization.requestId || '—';
+  const approvals = Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0);
+  panel.innerHTML = '<h3>Autorización de creación AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Un administrador distinto del solicitante debe aprobar esta operación. Después, el solicitante podrá comprobar la aprobación y crear el objetivo.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-recheck>Comprobar aprobación y crear</button><button type="button" class="btn btn-ghost" data-aee-auth-close>Cerrar</button></div>';
+  panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+  panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + approvals + ' · Motivo: ' + String(authorization.reason || '—');
+  main.prepend(panel);
+}
+async function requestAeeObjective(form) {
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  if (button) button.disabled = true;
+  try {
+    const values = new FormData(form);
+    const idempotencyKey = aeeNonce();
+    const payload = {
+      title: String(values.get('title') || '').trim(),
+      description: String(values.get('description') || '').trim(),
+      kind: String(values.get('kind') || 'generic').trim() || 'generic',
+      priority: Number(values.get('priority')),
+      idempotencyKey
+    };
+    const maxCycles = Number(values.get('maxCycles'));
+    const me = await api('me');
+    const resource = { type: 'aee_objective', id: idempotencyKey };
+    await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+      actorId: me.id,
+      permission: 'aee:atomic_core:local_write',
+      resource,
+      maxUses: 1,
+      expiresInMs: 900000,
+      reason: 'Permiso temporal de un solo uso para crear el objetivo AEE solicitado.',
+      nonce: aeeNonce(),
+      idempotencyKey: aeeNonce()
+    }});
+    const authorizationNonce = aeeNonce();
+    const authorizationIdempotencyKey = aeeNonce();
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core', action: 'objective_submit', resource, payload,
+      nonce: authorizationNonce, idempotencyKey: authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+    aeePendingObjective = { payload, maxCycles, authorizationNonce, authorizationIdempotencyKey, authorization, actorId: me.id };
+    aeeAuthorizationPanel(authorization);
+    toast('Solicitud de autorización creada. Falta la aprobación independiente.', 'ok');
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
+async function recheckAeeObjective(button) {
+  if (!aeePendingObjective) return toast('Esta sesión no conserva la solicitud original. Vuelve a iniciar el flujo.', 'err');
+  button.disabled = true;
+  try {
+    const pending = aeePendingObjective;
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core', action: 'objective_submit',
+      resource: { type: 'aee_objective', id: pending.payload.idempotencyKey },
+      payload: pending.payload, nonce: pending.authorizationNonce,
+      idempotencyKey: pending.authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    aeePendingObjective.authorization = authorization;
+    if (authorization.executionPermitted !== true) {
+      const p = button.closest('[data-aee-authorization-panel]');
+      const lines = p ? p.querySelectorAll('p') : [];
+      if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+      toast('La autorización todavía no permite ejecutar la creación.', 'err');
+      return;
+    }
+    const created = await api('aeeOrchestration', { method: 'POST', path: '/objectives', body: {
+      ...pending.payload, maxCycles: pending.maxCycles,
+      authorizationRequestId: authorization.requestId,
+      authorizationNonce: aeeNonce()
+    }});
+    aeePendingObjective = null;
+    const report = document.createElement('section');
+    report.className = 'panel';
+    report.innerHTML = '<h3>Objetivo AEE creado</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(created.snapshot || created, null, 2);
+    main.prepend(report);
+    toast('Objetivo creado tras autorización y aprobación.', 'ok');
+    show();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { button.disabled = false; }
+}
+async function approveAeeRequest(form) {
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  if (button) button.disabled = true;
+  try {
+    const values = new FormData(form);
+    const result = await api('aeeGovernance', { method: 'POST', path: '/approve', body: {
+      requestId: String(values.get('requestId') || '').trim(),
+      decision: String(values.get('decision') || 'approve'),
+      comment: String(values.get('comment') || '').trim() || undefined,
+      nonce: aeeNonce()
+    }});
+    const authorization = result.authorization || {};
+    toast('Respuesta registrada. Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0), 'ok');
+    form.reset();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
 /* acciones genéricas por data-attributes */
 async function run(el, form) {
   const [key, method, path] = el.dataset.api.split('|');
@@ -266,9 +379,18 @@ async function run(el, form) {
   } catch (x) { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); if (x.status === 401) main.innerHTML = stateBox(x); }
   if (b) b.disabled = false;
 }
-document.addEventListener('submit', ev => { const f = ev.target.closest('form[data-api]'); if (f) { ev.preventDefault(); run(f, f); } });
+document.addEventListener('submit', ev => {
+  const create = ev.target.closest('form[data-aee-create]');
+  if (create) { ev.preventDefault(); requestAeeObjective(create); return; }
+  const approve = ev.target.closest('form[data-aee-approve]');
+  if (approve) { ev.preventDefault(); approveAeeRequest(approve); return; }
+  const f = ev.target.closest('form[data-api]'); if (f) { ev.preventDefault(); run(f, f); }
+});
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-aee-recheck')) { recheckAeeObjective(t); return; }
+  if (t.hasAttribute('data-aee-auth-close')) { t.closest('[data-aee-authorization-panel]')?.remove(); return; }
+
   if (t.hasAttribute('data-aee-objective')) {
     const id = t.dataset.aeeObjective;
     const section = document.createElement('section');
