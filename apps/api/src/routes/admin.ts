@@ -466,7 +466,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
           if (String(existing.user_id) !== parsed.data.userId || existing.type !== "adjust_admin"
             || existing.source !== "admin" || Number(existing.amount) !== parsed.data.amount
             || existing.ref_type !== "admin_adjustment" || String(existing.ref_id) !== String(existing.id) || oldMeta.actor !== actorId
-            || oldMeta.reason !== parsed.data.reason || Number(existing.amount) !== parsed.data.amount) throw new Error("idempotency_key_payload_mismatch");
+            || oldMeta.reason !== parsed.data.reason || oldMeta.direction !== metadata.direction) throw new Error("idempotency_key_payload_mismatch");
           deduped = true;
           return;
         }
