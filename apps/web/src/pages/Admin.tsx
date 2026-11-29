@@ -291,11 +291,11 @@ export function Admin() {
             <p className="muted">Periodo: {gpuUsage.period?.start ? new Date(gpuUsage.period.start).toLocaleString() : "—"} → {gpuUsage.period?.end ? new Date(gpuUsage.period.end).toLocaleString() : "—"}</p>
             <div className="admin-metrics">
               <article><span>INFERENCIAS MEDIDAS</span><strong>{measuredGpuJobs.length}</strong><small>muestra de los últimos 100 trabajos</small></article>
-              <article><span>COSTE POR RUN MEDIDO</span><strong>{measuredGpuCostUsd.toFixed(4)} USD</strong><small>suma de generación + warmup</small></article>
-              <article><span>ATRIBUCIÓN</span><strong>{measuredGpuJobs.length > 0 ? "POR PETICIÓN" : "PENDIENTE"}</strong><small>solo recibos completos y validados</small></article>
+              <article><span>COSTE DE RUNS MEDIDO</span><strong>{measuredGpuCostUsd.toFixed(4)} USD</strong><small>generación + warmup; excluye arranque e inactividad facturada</small></article>
+              <article><span>ATRIBUCIÓN</span><strong>{measuredGpuJobs.length > 0 ? "POR PETICIÓN" : "PENDIENTE"}</strong><small>coste por trabajo, no coste total de máquina</small></article>
             </div>
             <div className="admin-item"><div><strong>Coste por hora GPU</strong><small>Coste medio efectivo de la cuenta durante el periodo; no equivale al coste aislado de cada petición.</small></div><strong>{Number(gpuUsage.totals?.gpuHours) > 0 ? (Number(gpuUsage.totals.costUsd) / Number(gpuUsage.totals.gpuHours)).toFixed(4) + " USD/h" : "Sin horas facturadas"}</strong></div>
-            <details><summary>Desglose diario por tipo de GPU</summary>
+            <details><summary>Desglose diario por instancia</summary>
               <div className="admin-worker-list">{asArray(gpuUsage.rows).map((row:any, index:number) => <div key={row.bucket_start + ":" + (row.gpu_type || "unknown") + ":" + index}><strong>{row.instance_id || "Instancia no identificada"}</strong><span>{row.gpu_type || "GPU no identificada"} · {new Date(row.bucket_start).toLocaleDateString()}</span><small>{(Number(row.gpu_seconds) / 3600).toFixed(4)} h · {(Number(row.cost_cents) / 100).toFixed(2)} USD</small></div>)}</div>
             </details>
             <p className="muted">{gpuUsage.note}</p>
