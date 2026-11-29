@@ -377,12 +377,12 @@ async function api(key, o = {}) {
     return result;
   }
   if (key === 'aeeObjective' && method === 'GET') {
-    const id = String(o.path || '').replace(/^\\//, '');
+    const id = String(o.path || '').replace(/^\//, '');
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
     return request('/aee/orchestration/objectives/' + encodeURIComponent(id));
   }
   if (key === 'aeeObjectiveMessages' && method === 'GET') {
-    const id = String(o.path || '').replace(/^\\//, '');
+    const id = String(o.path || '').replace(/^\//, '');
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
     return request('/aee/orchestration/objectives/' + encodeURIComponent(id) + '/messages?limit=200');
   }
@@ -412,7 +412,7 @@ async function api(key, o = {}) {
     return result;
   }
   if (key === 'aeeObjective' && method === 'GET') {
-    const id = String(path).replace(/^\\//, '');
+    const id = String(path).replace(/^\//, '');
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'Identificador de objetivo no válido.', 'invalid_input');
     const encodedId = encodeURIComponent(id);
     const [detail, messages] = await Promise.all([
