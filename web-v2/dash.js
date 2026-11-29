@@ -60,11 +60,11 @@ function pricingParts(p) {
 }
 const pricingLabel = p => {
   const parts = pricingParts(p);
-  return parts.length ? parts.join(' · ') : 'Precio publicado por NanoGPT; formato no normalizado';
+  return parts.length ? parts.join(' · ') : 'Precio no disponible';
 };
 const AX_MARGIN = 0.30;
 const customerPricingParts = p => pricingParts(p).map(part => {
-  const m = part.match(/^(Entrada:|Salida:|Cache:)\\s+(-?\\d+(?:\\.\\d+)?)(.*)$/);
+  const m = part.match(/^(Entrada:|Salida:|Cache lectura:|Cache escritura:)\\s+(-?\\d+(?:\\.\\d+)?)(.*)$/);
   if (!m) return part;
   const value = Number(m[2]) / (1 - AX_MARGIN);
   return `${m[1]} ${value.toFixed(6).replace(/0+$/, '').replace(/\\.$/, '')}${m[3]}`;
@@ -190,7 +190,7 @@ V.modelos = async el => {
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), s = $('#mst').value, o = $('#mso').value;
     const l = items.filter(m => (!q || m.name.toLowerCase().includes(q)) && (!s || m.status === s))
-      .sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
+      .sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.pricing?.inputPerMillion ?? Infinity) - (b.pricing?.inputPerMillion ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
     $('#mg').innerHTML = l.length ? l.map(m => `<li class="model-row">
       <div class="model-name"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div>
       <div class="model-price">${e(m.ctx == null ? '—' : Number(m.ctx).toLocaleString())}</div>
