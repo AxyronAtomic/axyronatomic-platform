@@ -36,28 +36,80 @@
   }, { rootMargin: '-45% 0px -50% 0px' });
   sections.forEach(s => io.observe(s));
 
-  // Cantidad real de modelos activos: consulta el backend y actualiza periódicamente.
+  // Catálogo público completo: refresca la lista y sus precios cada minuto.
   const modelCount = document.getElementById('model-count');
   const modelCountLabel = document.getElementById('model-count-label');
-  if (modelCount && modelCountLabel) {
-    const countUrl = 'https://api.axyronatomic.com/api/public/models/count';
-    const refreshModelCount = async () => {
+  const modelTableBody = document.getElementById('model-table-body');
+  const modelCatalogUpdated = document.getElementById('model-catalog-updated');
+  if (modelCount && modelCountLabel && modelTableBody) {
+    const catalogUrl = 'https://api.axyronatomic.com/api/public/models';
+    const formatContext = value => {
+      if (!Number.isSafeInteger(value) || value <= 0) return 'No disponible';
+      return value.toLocaleString('es-ES') + ' tokens';
+    };
+    const formatPrice = (value, currency) => {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return 'No disponible';
+      return new Intl.NumberFormat('es-ES', { style: 'currency', currency: currency || 'USD', maximumSignificantDigits: 6 }).format(value);
+    };
+    const addCell = (row, value, className = '') => {
+      const cell = document.createElement('td');
+      cell.textContent = value;
+      if (className) cell.className = className;
+      row.appendChild(cell);
+    };
+    const refreshModelCatalog = async () => {
       try {
-        const response = await fetch(countUrl, { cache: 'no-store', credentials: 'omit' });
+        const response = await fetch(catalogUrl, { cache: 'no-store', credentials: 'omit' });
         if (!response.ok) throw new Error('catalog_unavailable');
         const data = await response.json();
-        if (!data || data.ok !== true || !Number.isSafeInteger(data.count) || data.count < 0) {
-          throw new Error('invalid_catalog_count');
+        if (!data || data.ok !== true || !Array.isArray(data.models) ||
+            !Number.isSafeInteger(data.count) || data.count !== data.models.length) {
+          throw new Error('invalid_model_catalog');
         }
+        const fragment = document.createDocumentFragment();
+        if (data.models.length === 0) {
+          const row = document.createElement('tr');
+          addCell(row, 'No hay modelos disponibles en este momento.', 'model-table-state');
+          row.firstElementChild.colSpan = 6;
+          fragment.appendChild(row);
+        } else {
+          data.models.forEach(model => {
+            if (!model || typeof model.id !== 'string' || typeof model.name !== 'string') return;
+            const row = document.createElement('tr');
+            const pricing = model.pricing && typeof model.pricing === 'object' ? model.pricing : {};
+            const currency = typeof pricing.currency === 'string' ? pricing.currency : 'USD';
+            addCell(row, model.name, 'model-name-cell');
+            addCell(row, formatContext(model.contextLength));
+            addCell(row, formatPrice(pricing.inputPerMillion, currency) + ' / 1M');
+            addCell(row, formatPrice(pricing.outputPerMillion, currency) + ' / 1M');
+            addCell(row, formatPrice(pricing.cacheReadPer1k, currency) + ' / 1K');
+            addCell(row, formatPrice(pricing.cacheWritePer1k, currency) + ' / 1K');
+            fragment.appendChild(row);
+          });
+        }
+        modelTableBody.replaceChildren(fragment);
         modelCount.textContent = data.count.toLocaleString('es-ES');
         modelCountLabel.textContent = data.count === 1 ? 'modelo activo' : 'modelos activos';
+        if (modelCatalogUpdated) {
+          const updatedAt = new Date(data.updatedAt);
+          modelCatalogUpdated.textContent = Number.isNaN(updatedAt.getTime())
+            ? 'Catálogo actualizado. Próxima comprobación en 60 segundos.'
+            : 'Última actualización: ' + updatedAt.toLocaleString('es-ES') + '. Próxima comprobación en 60 segundos.';
+        }
       } catch {
+        if (!modelTableBody.children.length || modelTableBody.querySelector('.model-table-state')) {
+          const row = document.createElement('tr');
+          addCell(row, 'No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.', 'model-table-state');
+          row.firstElementChild.colSpan = 6;
+          modelTableBody.replaceChildren(row);
+        }
         modelCount.textContent = '—';
-        modelCountLabel.textContent = 'Cantidad no disponible';
+        modelCountLabel.textContent = 'Catálogo no disponible';
+        if (modelCatalogUpdated) modelCatalogUpdated.textContent = 'No se pudo actualizar el catálogo.';
       }
     };
-    refreshModelCount();
-    window.setInterval(refreshModelCount, 60000);
+    refreshModelCatalog();
+    window.setInterval(refreshModelCatalog, 60000);
   }
 
   // FAQ: solo una pregunta abierta a la vez
