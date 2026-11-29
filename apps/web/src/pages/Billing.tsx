@@ -8,6 +8,7 @@ export function Billing() {
   const [pricing, setPricing] = useState<any>(null);
   const [credits, setCredits] = useState(100);
   const [balance, setBalance] = useState<number | null>(null);
+  const [ledgerEntries, setLedgerEntries] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -30,18 +31,20 @@ export function Billing() {
 
   const load = useCallback(async () => {
     setLoadError(false);
-    const [invoices, price, availablePlans, subscriptions, creditsResult] = await Promise.all([
+    const [invoices, price, availablePlans, subscriptions, creditsResult, ledgerResult] = await Promise.all([
       api("/api/billing/invoices", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/pricing", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/plans", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/subscriptions", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/credits", { auth: true }).catch(() => ({ ok: false })),
+      api("/api/billing/credits/ledger", { auth: true }).catch(() => ({ ok: false })),
     ]);
     setData(invoices);
     setPricing(price?.ok ? price : null);
     setPlans(Array.isArray(availablePlans?.plans) ? availablePlans.plans.filter((plan: any) => plan.active) : []);
     setSubs(Array.isArray(subscriptions?.subscriptions) ? subscriptions.subscriptions : []);
     setBalance(creditsResult?.ok && Number.isFinite(Number(creditsResult.balance)) ? Number(creditsResult.balance) : null);
+    setLedgerEntries(Array.isArray(ledgerResult?.entries) ? ledgerResult.entries : []);
     const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok;
     setLoadError(failed);
     setLoading(false);
@@ -208,6 +211,21 @@ export function Billing() {
               </>}</div>
             </div>
           )) : <p className="muted">Todavía no tienes suscripciones.</p>}
+        </article>
+
+        <article className="billing-card billing-wide">
+          <span className="admin-kicker">MOVIMIENTOS DE CRÉDITOS</span>
+          {ledgerEntries.length ? <div className="billing-ledger">
+            {ledgerEntries.map((entry, index) => {
+              const amount = Number(entry.amount);
+              const balanceAfter = Number(entry.balance_after ?? entry.balanceAfter);
+              const createdAt = entry.created_at ?? entry.createdAt;
+              return <div className="billing-row" key={String(entry.id ?? index)}>
+                <div><strong>{entry.type || entry.source || "Movimiento"}</strong><span>{entry.source || "—"} · {createdAt ? new Date(createdAt).toLocaleString() : "—"}</span></div>
+                <div><strong>{Number.isFinite(amount) ? (amount > 0 ? "+" : "") + amount.toLocaleString() : "—"}</strong><span>Saldo: {Number.isFinite(balanceAfter) ? balanceAfter.toLocaleString() : "—"}</span></div>
+              </div>;
+            })}
+          </div> : <p className="muted">No hay movimientos de créditos registrados.</p>}
         </article>
 
         <article className="billing-card billing-wide">
