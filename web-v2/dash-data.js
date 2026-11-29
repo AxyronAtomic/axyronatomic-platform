@@ -1,97 +1,206 @@
-/* ============================================================
-   CAPA DE DATOS DEL DASHBOARD — AXYRON ATOMIC
-   - Con CFG.apiBase vacío el panel arranca en MODO DEMO: usa los
-     datos de ejemplo de este archivo (MOCK DATA — NOT PRODUCTION DATA)
-     y muestra un aviso permanente.
-   - Para producción: rellena apiBase y los endpoints reales. Todo el
-     dato (saldo, ledger, precios, licencias) debe venir del backend;
-     el cliente nunca calcula importes ni créditos definitivos.
-   ============================================================ */
+/* AXYRON ATOMIC — adaptador de datos para la API real.
+   Los datos comerciales y de uso proceden del servidor. Las funciones que
+   el backend aún no expone fallan explícitamente; nunca se sustituyen por mocks. */
 const CFG = {
-  apiBase: '',                         // p. ej. 'https://api.axyronatomic.com'
+  apiBase: 'https://api.axyronatomic.com',
   loginUrl: 'login.html',
-  docsUrl: '',                         // URL de documentación (vacío = deshabilitado)
-  endpoints: {                         // rutas relativas a apiBase; vacío = sin conectar
-    me:'', credits:'', ledger:'', usage:'', activity:'', notifications:'',
-    subscription:'', plans:'', packs:'', checkout:'', invoices:'',
-    models:'', inference:'', core:'', devices:'', sessions:'', account:'', tickets:''
+  docsUrl: '',
+  endpoints: {
+    me: '/auth/me',
+    credits: '/billing/credits',
+    subscription: '/billing/subscriptions',
+    plans: '/billing/plans',
+    invoices: '/billing/invoices',
+    activity: '/auth/activity',
+    notifications: '/auth/notifications',
+    sessions: '/auth/sessions',
+    core: '/core/license',
+    devices: '/core/license',
+    models: '/inference/status',
+    inference: '/chat/conversations',
+    logout: '/auth/logout'
   }
 };
-const DEMO = !CFG.apiBase;
-
-class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-
-async function api(key, o = {}) {
-  if (DEMO) return mock(key, o);
-  const base = CFG.endpoints[key];
-  if (!base) throw new ApiError(0, 'Endpoint no configurado: ' + key);
-  const q = o.query ? '?' + new URLSearchParams(o.query) : '';
-  let r;
-  try {
-    r = await fetch(CFG.apiBase + base + (o.path || '') + q, {
-      method: o.method || 'GET', credentials: 'include', signal: o.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: o.body ? JSON.stringify(o.body) : undefined
-    });
-  } catch (e) { if (e.name === 'AbortError') throw e; throw new ApiError(-1, 'Sin conexión con el servicio'); }
-  if (o.raw && r.ok) return r;
-  const d = await r.json().catch(() => null);
-  if (!r.ok) throw new ApiError(r.status, (d && d.message) || '');
-  return d;
+const DEMO = false;
+class ApiError extends Error {
+  constructor(status, message, code) { super(message || code || 'Error de API'); this.status = status; this.code = code || ''; }
 }
-
-/* ---------------- MOCK DATA — NOT PRODUCTION DATA ---------------- */
-const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
-const rnd = (i, s) => { const x = Math.sin(i * 12.9898 + s) * 43758.5453; return x - Math.floor(x); };
-const M = {
-  me: { name: 'Usuario Demo', email: 'demo@axyronatomic.com', plan: 'Pro', session: 'Activa',
-    services: [{ name: 'API de inferencia', status: 'ok' }, { name: 'AXYRON Core', status: 'ok' }, { name: 'Facturación', status: 'warn' }] },
-  credits: { balance: 8420, used: 3580, purchased: 10000, included: 2000, received: 12000, lowThreshold: 1000 },
-  ledger: { total: 6, items: [
-    { id: 'L-1006', date: day(0), type: 'Consumo', desc: 'Inferencia · Atomic Reasoning', amount: -42, balance: 8420 },
-    { id: 'L-1005', date: day(1), type: 'Consumo', desc: 'Inferencia · Atomic Code', amount: -118, balance: 8462 },
-    { id: 'L-1004', date: day(3), type: 'Compra', desc: 'Paquete de créditos', amount: 5000, balance: 8580 },
-    { id: 'L-1003', date: day(8), type: 'Incluidos', desc: 'Créditos del plan Pro', amount: 2000, balance: 3580 },
-    { id: 'L-1002', date: day(9), type: 'Consumo', desc: 'Inferencia · Atomic Vision', amount: -260, balance: 1580 },
-    { id: 'L-1001', date: day(14), type: 'Compra', desc: 'Paquete de créditos', amount: 5000, balance: 1840 }] },
-  subscription: { plan: 'Pro', price: 29, currency: 'USD', period: 'mensual', status: 'Activa', start: day(120), renewal: day(-18),
-    credits: 2000, core: '4 vCPU · 8 GB RAM · 100 GB', autoRenew: true, autoRenewSupported: true, cancelable: true },
-  plans: { items: [{ id: 'free', name: 'Free', price: 0, period: 'mensual', credits: 100, core: '—' },
-    { id: 'pro', name: 'Pro', price: 29, period: 'mensual', credits: 2000, core: '4 vCPU · 8 GB · 100 GB' },
-    { id: 'team', name: 'Team', price: 99, period: 'mensual', credits: 10000, core: '16 vCPU · 32 GB · 500 GB' }] },
-  packs: { items: [{ id: 'p1', credits: 1000, price: 10, currency: 'USD' }, { id: 'p2', credits: 5000, price: 45, currency: 'USD' }, { id: 'p3', credits: 20000, price: 160, currency: 'USD' }] },
-  invoices: { invoices: [{ id: 'INV-0042', date: day(12), amount: 29, currency: 'USD', status: 'Pagada', url: '' }, { id: 'INV-0031', date: day(42), amount: 29, currency: 'USD', status: 'Pagada', url: '' }],
-    payments: [{ id: 'PAY-881', date: day(12), amount: 29, currency: 'USD', method: 'Visa ···· 4242', status: 'Completado' }, { id: 'PAY-870', date: day(3), amount: 45, currency: 'USD', method: 'Visa ···· 4242', status: 'Completado' }],
-    methods: [{ id: 'pm1', label: 'Visa ···· 4242 · vence 08/28', default: true }] },
-  models: { items: [
-    { id: 'atomic-code', name: 'Atomic Code', provider: 'AXYRON', category: 'Código', desc: 'Generación, revisión y depuración de código.', caps: ['Texto', 'Código', 'Streaming'], ctx: 128000, cost: 1.2, status: 'ok' },
-    { id: 'atomic-reasoning', name: 'Atomic Reasoning', provider: 'AXYRON', category: 'Razonamiento', desc: 'Razonamiento paso a paso para problemas complejos.', caps: ['Texto', 'Razonamiento', 'Streaming'], ctx: 200000, cost: 2.4, status: 'ok' },
-    { id: 'atomic-vision', name: 'Atomic Vision', provider: 'AXYRON', category: 'Visión', desc: 'Análisis y comprensión de imágenes.', caps: ['Imagen', 'Texto'], ctx: 64000, cost: 3.1, status: 'ok' },
-    { id: 'atomic-video', name: 'Atomic Video', provider: 'AXYRON', category: 'Video', desc: 'Generación y análisis de video.', caps: ['Video'], ctx: 32000, cost: 9.5, status: 'down' },
-    { id: 'partner-chat', name: 'Partner Chat', provider: 'Proveedor externo', category: 'Chat', desc: 'Modelo conversacional de propósito general.', caps: ['Texto', 'Streaming'], ctx: 32000, cost: 0.6, status: 'ok' }] },
-  core: { vcpu: 4, ram: 8, storage: 100, used: { vcpu: 2.4, ram: 5.1, storage: 38 }, installerUrl: '', activations: { used: 2, max: 3 },
-    instances: [{ id: 'i-01', name: 'core-prod-01', status: 'Activa' }, { id: 'i-02', name: 'core-dev-01', status: 'Detenida' }],
-    licenses: [{ id: 'LIC-7F3A', key: 'AXY-····-····-7F3A', expires: day(-210), status: 'Válida' }] },
-  devices: { items: [{ id: 'd1', name: 'Laptop de trabajo', os: 'Windows 11', last: day(0), authorized: true }, { id: 'd2', name: 'Servidor VPS', os: 'Ubuntu 24.04', last: day(2), authorized: true }] },
-  sessions: { items: [{ id: 's1', device: 'Chrome · Windows', ip: '203.0.113.10', last: 'Ahora', current: true }, { id: 's2', device: 'Safari · iPhone', ip: '203.0.113.55', last: day(1), current: false }] },
-  account: { name: 'Usuario Demo', email: 'demo@axyronatomic.com', phone: '', lang: 'es', providers: { google: true, github: false }, mfa: { supported: false, enabled: false }, prefs: { lowBalance: true, news: false } },
-  tickets: { items: [{ id: 'T-204', subject: 'Duda sobre facturación', status: 'Abierto', date: day(2) }, { id: 'T-188', subject: 'Error al activar Core', status: 'Resuelto', date: day(20) }] }
-};
-const ACT = [['login', 'Inicio de sesión desde Chrome · Windows'], ['inference', 'Inferencia · Atomic Reasoning (42 créditos)'], ['purchase', 'Compra de 5.000 créditos'], ['payment', 'Pago de 45 USD completado'],
-  ['plan', 'Cambio de plan a Pro'], ['core', 'Activación Core en core-prod-01'], ['device', 'Dispositivo autorizado: Laptop de trabajo'], ['security', 'Contraseña actualizada'], ['credits', 'Créditos incluidos del plan acreditados'], ['inference', 'Inferencia · Atomic Code (118 créditos)']];
-M.activity = n => ({ total: 40, items: Array.from({ length: n }, (_, i) => { const a = ACT[i % ACT.length]; return { id: 'A' + i, date: day(i * 0.7), type: a[0], desc: a[1] }; }) });
-M.usage = d => ({ points: Array.from({ length: d }, (_, i) => ({ d: day(d - 1 - i), credits: Math.round(60 + rnd(i, 1) * 220 + i * 1.5), inf: Math.round(8 + rnd(i, 2) * 40) })),
-  byModel: [{ name: 'Atomic Code', credits: 1620 }, { name: 'Atomic Reasoning', credits: 1180 }, { name: 'Atomic Vision', credits: 520 }, { name: 'Partner Chat', credits: 260 }] });
-
-async function mock(key, o) {
-  await new Promise(r => setTimeout(r, 220));
-  if (o.method && o.method !== 'GET') {
-    if (key === 'inference') return { demo: true, text: '[DEMO] Respuesta simulada. Conecta el backend para ejecutar inferencias reales con tus proveedores configurados.', credits: 3, tokens: 412 };
-    if (key === 'checkout') return { demo: true };
-    return { ok: true, demo: true };
+const TOKEN_KEY = 'axyron.token';
+function authToken() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
+function clearAuth() { try { localStorage.removeItem(TOKEN_KEY); } catch {} }
+async function request(path, options = {}) {
+  const headers = { Accept: 'application/json', ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
+  const token = authToken();
+  if (token) headers.Authorization = 'Bearer ' + token;
+  let response;
+  try {
+    response = await fetch(CFG.apiBase + '/api' + path, {
+      method: options.method || 'GET', headers, credentials: 'omit',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal
+    });
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw error;
+    throw new ApiError(0, 'No se pudo conectar con api.axyronatomic.com', 'network_error');
   }
-  if (key === 'usage') return M.usage(+o.query.days);
-  if (key === 'activity') return M.activity(+(o.query && o.query.limit) || 10);
-  if (!M[key]) throw new ApiError(404, 'Sin datos');
-  return M[key];
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    clearAuth();
+    throw new ApiError(401, 'Tu sesión no es válida o ha caducado. Inicia sesión nuevamente.', data.error || 'unauthorized');
+  }
+  if (!response.ok || data.ok === false) {
+    const messages = {
+      insufficient_credits: 'No tienes créditos suficientes.',
+      paid_execution_not_authorized: 'La ejecución de inferencia pagada no está autorizada.',
+      no_compatible_provider: 'No hay un proveedor de inferencia compatible configurado.',
+      credit_pricing_not_configured: 'El precio de los créditos aún no está configurado.',
+      active_subscription_exists_use_renewal_or_support: 'Ya existe una suscripción activa.',
+      plan_credit_allowance_not_configured: 'Este plan no tiene una asignación de créditos válida.'
+    };
+    throw new ApiError(response.status, messages[data.error] || data.error || 'La API rechazó la solicitud.', data.error);
+  }
+  return data;
+}
+const unsupported = feature => { throw new ApiError(501, feature + ' todavía no tiene un endpoint disponible en el backend.', 'backend_endpoint_missing'); };
+const firstSubscription = async () => {
+  const r = await request(CFG.endpoints.subscription);
+  const rows = r.subscriptions || [];
+  return rows.find(x => ['active', 'past_due'].includes(String(x.status))) || rows[0] || null;
+};
+async function api(key, o = {}) {
+  const method = String(o.method || 'GET').toUpperCase();
+  const path = o.path || '';
+  if (key === 'me') {
+    const r = await request(CFG.endpoints.me);
+    const u = r.user || {};
+    return { id: u.id, name: u.displayName || u.email || 'Usuario', email: u.email || '', role: u.role, status: u.status, session: 'Activa', emailVerifiedAt: u.emailVerifiedAt };
+  }
+  if (key === 'credits') {
+    const r = await request(CFG.endpoints.credits);
+    return { balance: Number(r.balance), used: null, purchased: null, included: null, received: null, lowThreshold: null };
+  }
+  if (key === 'subscription') {
+    if (method !== 'GET') {
+      const sub = await firstSubscription();
+      if (!sub) throw new ApiError(404, 'No tienes una suscripción activa.', 'subscription_not_found');
+      if (method === 'DELETE') return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
+      unsupported('La modificación del plan');
+    }
+    const s = await firstSubscription();
+    if (!s) return { plan: 'Sin suscripción', price: null, currency: 'USD', period: '', status: 'Inactiva', start: null, renewal: null, credits: null, core: '—', id: null };
+    return {
+      id: s.id, plan: s.plan_name || s.planName || s.plan_id || s.planId || '',
+      price: Number(s.price_cents ?? s.priceCents ?? 0) / 100,
+      currency: s.currency || 'USD', period: s.interval || 'mensual', status: s.status,
+      start: s.created_at || s.createdAt || null,
+      renewal: s.current_period_end || s.currentPeriodEnd || null,
+      credits: Number(s.included_credits ?? s.includedCredits ?? 0), core: 'Según los permisos del plan'
+    };
+  }
+  if (key === 'plans') {
+    const r = await request(CFG.endpoints.plans);
+    return { items: (r.plans || []).map(p => ({
+      id: p.id, name: p.name, price: Number(p.price_cents ?? p.priceCents ?? 0) / 100,
+      currency: p.currency || 'USD', period: p.interval || 'mensual',
+      credits: Number(p.included_credits ?? p.includedCredits ?? 0), core: 'Según los permisos del plan'
+    })) };
+  }
+  if (key === 'invoices') {
+    const r = await request(CFG.endpoints.invoices);
+    return { invoices: (r.invoices || []).map(i => ({
+      id: i.id, date: i.created_at || i.createdAt, amount: Number(i.amount_cents ?? i.amountCents ?? 0) / 100,
+      currency: i.currency || 'USD', status: i.status, url: ''
+    })), payments: [], methods: [] };
+  }
+  if (key === 'activity') {
+    const r = await request(CFG.endpoints.activity);
+    const all = (r.activity || []).map((a, i) => ({
+      id: a.id || String(i), date: a.created_at || a.createdAt,
+      type: String(a.action || '').split('.')[0] || 'account',
+      desc: [a.action, a.target_type || a.targetType, a.target_id || a.targetId].filter(Boolean).join(' · ')
+    }));
+    const page = Math.max(1, Number(o.query?.page || 1)), limit = Math.max(1, Math.min(100, Number(o.query?.limit || 10)));
+    const type = o.query?.type;
+    const filtered = type ? all.filter(x => x.type === type) : all;
+    return { total: filtered.length, items: filtered.slice((page - 1) * limit, page * limit) };
+  }
+  if (key === 'sessions') {
+    if (method === 'GET') {
+      const r = await request(CFG.endpoints.sessions);
+      return { items: (r.sessions || []).map(s => ({
+        id: s.id, device: s.current ? 'Sesión actual' : 'Otra sesión',
+        ip: 'No disponible', last: s.created_at || s.createdAt, current: !!s.current,
+        expiresAt: s.expires_at || s.expiresAt, revokedAt: s.revoked_at || s.revokedAt
+      })) };
+    }
+    if (path === '/others') return request('/auth/logout-all', { method: 'POST' });
+    if (path === '/current') return request('/auth/logout', { method: 'POST' });
+    const id = path.replace(/^\//, '');
+    if (id) return request('/auth/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
+    unsupported('La gestión de sesiones');
+  }
+  if (key === 'core' || key === 'devices') {
+    if (key === 'devices' && method === 'DELETE') {
+      const id = path.replace(/^\//, '');
+      if (!id) unsupported('La revocación del dispositivo');
+      return request('/core/installations/' + encodeURIComponent(id), { method: 'DELETE' });
+    }
+    const r = await request('/core/license');
+    const installs = r.installations || [];
+    if (key === 'devices') return { items: installs.map(x => ({
+      id: x.id, name: x.device_name || x.deviceName || x.device_id || x.deviceId,
+      os: x.platform || '—', last: x.last_seen_at || x.lastSeenAt || x.created_at || x.createdAt,
+      authorized: x.status === 'active'
+    })) };
+    return {
+      vcpu: null, ram: null, storage: null, used: {},
+      installerUrl: '', activations: { used: installs.length, max: r.maxDevices ?? null },
+      instances: installs.map(x => ({ id: x.id, name: x.device_name || x.deviceName || x.device_id || x.deviceId, status: x.status })),
+      licenses: r.status === 'active' ? [{ id: r.subscriptionId, key: 'Validada por servidor', expires: r.expiresAt, status: 'Válida' }] : []
+    };
+  }
+  if (key === 'account') {
+    if (method === 'GET') {
+      const r = await request('/auth/me'), u = r.user || {};
+      return { name: u.displayName || '', email: u.email || '', phone: '', lang: 'es', providers: {}, mfa: { supported: false, enabled: false }, prefs: {} };
+    }
+    if (method === 'PATCH' || method === 'PUT') {
+      const displayName = o.body?.name ?? o.body?.displayName;
+      if (!displayName || String(displayName).trim().length < 1) throw new ApiError(400, 'Escribe un nombre visible válido.', 'invalid_profile');
+      if (o.body?.email) {
+        const current = await request('/auth/me');
+        if (o.body.email !== current.user?.email) throw new ApiError(501, 'El backend no permite cambiar el correo desde el perfil.', 'backend_endpoint_missing');
+      }
+      return request('/auth/profile', { method: 'PATCH', body: { displayName: String(displayName).trim() } });
+    }
+    unsupported('Esta acción de cuenta');
+  }
+  if (key === 'models') {
+    const r = await request('/inference/status');
+    if (!r.provider?.configured || r.integration !== 'native_gpu_worker_wired') return { items: [] };
+    return { items: [{
+      id: r.model?.id || 'axyron-native', name: r.model?.id || 'AXYRON Native',
+      provider: 'AXYRON', category: 'Modelo nativo',
+      desc: 'Modelo nativo autorizado por el backend.',
+      caps: ['Texto'], ctx: r.model?.contextLength || null, cost: null, status: 'ok'
+    }] };
+  }
+  if (key === 'inference' && method === 'POST') {
+    const created = await request('/chat/conversations', { method: 'POST', body: { title: String(o.body?.prompt || 'Inferencia').slice(0, 120) } });
+    const id = created.conversation?.id;
+    if (!id) throw new ApiError(502, 'La API no devolvió el identificador de conversación.', 'invalid_api_response');
+    const sent = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages', {
+      method: 'POST', body: { content: String(o.body?.prompt || ''), maxTokens: 256, temperature: 0.2 }
+    });
+    const history = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages');
+    const assistant = (history.messages || []).filter(m => m.role === 'assistant').slice(-1)[0];
+    const result = {
+      text: assistant?.content || ('Trabajo de inferencia ' + (sent.inference || 'enviado') + (sent.jobId ? '. ID: ' + sent.jobId : '') + '. Consulta Trabajos para ver el estado.'),
+      credits: sent.consumedCredits ?? null, jobId: sent.jobId || null, inference: sent.inference || 'accepted'
+    };
+    return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  if (key === 'usage' || key === 'ledger' || key === 'packs' || key === 'tickets') unsupported(key === 'usage' ? 'Las estadísticas de uso' : key === 'ledger' ? 'El historial de movimientos de créditos' : key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
+  if (key === 'checkout') unsupported('El portal de pagos y métodos de pago');
+  unsupported('La función ' + key);
 }
