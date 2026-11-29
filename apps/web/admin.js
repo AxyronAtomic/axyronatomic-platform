@@ -109,7 +109,7 @@ V.aee = async el => {
     panel('Salud de orquestación', 'orchestrationHealth', `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto">${json(health)}</pre>`) +
     panel('Métricas de orquestación', 'orchestrationMetrics', `<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto">${json(metrics)}</pre>`) +
     panel('Trabajadores de orquestación', 'orchestrationWorkers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado'], orchestrationWorkers.map(x => [e(x.id), e(x.team), e(x.name || '—'), B(x.status), fd(x.updatedAt)]))) +
-    panel('Objetivos', 'objectives', table(['ID', 'Título', 'Estado', 'Prioridad', 'Actualizado'], objectives.map(x => [e(x.id), e(x.title || x.name || '—'), B(x.status), e(x.priority || '—'), fd(x.updatedAt)])));
+    panel('Objetivos', 'objectives', table(['ID', 'Título', 'Estado', 'Prioridad', 'Actualizado', 'Detalle'], objectives.map(x => [e(x.id), e(x.title || x.name || '—'), B(x.status), e(x.priority || '—'), fd(x.updatedAt), '<button class="btn btn-ghost sm" data-aee-objective="' + e(x.id) + '">Ver detalle</button>'])));
 };
 V.usuarios = LV('Usuarios', 'Cuentas registradas, estado y acciones.', 'users', ['Usuario', 'Plan', 'Estado', 'Créditos', 'Alta', 'Último acceso', 'Acciones'], u => [`<b>${e(u.name)}</b><br><small>${e(u.email)}</small>`, e(u.plan), B(u.status), n(u.credits), fd(u.joined), fd(u.last),
   (u.status === 'Activo' ? btn('Suspender', `users|PATCH|/${e(u.id)}`, { body: { status: 'Suspendido' }, reason: 1, danger: 1, confirm: '¿Suspender a este usuario?', ok: 'Usuario suspendido' }) : btn('Reactivar', `users|PATCH|/${e(u.id)}`, { body: { status: 'Activo' }, reason: 1, ok: 'Usuario reactivado' }))]);
@@ -269,6 +269,28 @@ async function run(el, form) {
 document.addEventListener('submit', ev => { const f = ev.target.closest('form[data-api]'); if (f) { ev.preventDefault(); run(f, f); } });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-aee-objective')) {
+    const id = t.dataset.aeeObjective;
+    const detailPanel = document.createElement('section');
+    detailPanel.className = 'panel';
+    detailPanel.innerHTML = '<div class="row-actions" style="justify-content:space-between"><h3>Detalle del objetivo AEE</h3><button type="button" class="btn btn-ghost sm" data-aee-detail-close>Cerrar</button></div><p class="muted">Consultando snapshot y mensajes reales de orquestación…</p>';
+    main.prepend(detailPanel);
+    (async () => {
+      try {
+        const result = await api('aeeObjective', { path: '/' + id });
+        const pre = document.createElement('pre');
+        pre.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;max-height:560px;overflow:auto';
+        pre.textContent = JSON.stringify({ snapshot: result.detail?.snapshot ?? result.detail, messages: result.messages?.messages ?? result.messages, availability: result.available }, null, 2);
+        const loading = detailPanel.querySelector('p');
+        if (loading) loading.replaceWith(pre);
+      } catch (error) {
+        const loading = detailPanel.querySelector('p');
+        if (loading) loading.textContent = errOf(error)[0] || 'No se pudo consultar el objetivo.';
+      }
+    })();
+    return;
+  }
+  if (t.hasAttribute('data-aee-detail-close')) { t.closest('.panel')?.remove(); return; }
   if (t.hasAttribute('data-ticket')) { S.ticketId = t.dataset.ticket; show(); return; }
   if (t.hasAttribute('data-ticket-back')) { S.ticketId = null; show(); return; }
   if (t.hasAttribute('data-csv')) { const tb = $('#view table'), keep = [...tb.tHead.rows[0].cells].map(c => c.textContent.trim() && c.textContent.trim() !== 'Acciones'), rows = [...tb.rows].map(r => [...r.cells].filter((c, i) => keep[i]).map(c => '"' + c.innerText.replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'axyron-' + cur() + '.csv'; a.click(); }
