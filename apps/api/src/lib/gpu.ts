@@ -32,18 +32,34 @@ export function normalizeNanoGptPricing(p: any) {
 }
 
 export function normalizeNanoGptModelCatalog(data: any[]) {
+  const customerPrice = (value: number | null) => value == null ? null : axyronChargeUsd(value);
   return data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
     && m.available !== false
     && (!Array.isArray(m.output_modalities) || m.output_modalities.includes("text")))
-    .map((m: any) => ({
-      id: m.id,
-      name: typeof m.name === "string" ? m.name : m.id,
-      provider: typeof m.owned_by === "string" ? m.owned_by : null,
-      contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
-      maxOutputTokens: Number.isFinite(Number(m.max_output_tokens)) ? Number(m.max_output_tokens) : null,
-      pricing: normalizeNanoGptPricing(m.pricing),
-      capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
-    }));
+    .map((m: any) => {
+      const pricing = normalizeNanoGptPricing(m.pricing);
+      const customerPricing = pricing ? {
+        inputPerMillion: customerPrice(pricing.inputPerMillion),
+        outputPerMillion: customerPrice(pricing.outputPerMillion),
+        cacheReadPer1k: customerPrice(pricing.cacheReadPer1k),
+        cacheWritePer1k: customerPrice(pricing.cacheWritePer1k),
+        cacheWritePer1k1h: customerPrice(pricing.cacheWritePer1k1h),
+        currency: pricing.currency,
+        unit: pricing.unit,
+        firstContextThresholdTokens: pricing.firstContextThresholdTokens,
+        highContextThresholdTokens: pricing.highContextThresholdTokens,
+      } : null;
+      return {
+        id: m.id,
+        name: typeof m.name === "string" ? m.name : m.id,
+        provider: typeof m.owned_by === "string" ? m.owned_by : null,
+        contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
+        maxOutputTokens: Number.isFinite(Number(m.max_output_tokens)) ? Number(m.max_output_tokens) : null,
+        pricing,
+        customerPricing,
+        capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
+      };
+    });
 }
 
 export async function getNanoGptModelCatalog() {
