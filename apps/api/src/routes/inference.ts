@@ -51,7 +51,7 @@ inference.get("/jobs", async (c) => {
     error: gpuJobs.error, createdAt: gpuJobs.createdAt, updatedAt: gpuJobs.updatedAt,
   }).from(gpuJobs).where(eq(gpuJobs.userId, userId))
     .orderBy(desc(gpuJobs.createdAt)).limit(100).all();
-  return c.json({ ok: true, jobs: jobs.map(job => { const { requestJson: _requestJson, ...publicJob } = job; let modelName = "auto-model"; try { modelName = JSON.parse(job.requestJson || "{}").req?.providerModelId || "auto-model"; } catch {} return { ...publicJob, modelName }; }) });
+  return c.json({ ok: true, jobs: jobs.map((job: (typeof jobs)[number]) => { const { requestJson: _requestJson, ...publicJob } = job; let modelName = "auto-model"; try { modelName = JSON.parse(job.requestJson || "{}").req?.providerModelId || "auto-model"; } catch {} return { ...publicJob, modelName }; }) });
 });
 
 function parseJobId(c: any) {
