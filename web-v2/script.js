@@ -36,6 +36,30 @@
   }, { rootMargin: '-45% 0px -50% 0px' });
   sections.forEach(s => io.observe(s));
 
+  // Cantidad real de modelos activos: consulta el backend y actualiza periódicamente.
+  const modelCount = document.getElementById('model-count');
+  const modelCountLabel = document.getElementById('model-count-label');
+  if (modelCount && modelCountLabel) {
+    const countUrl = 'https://api.axyronatomic.com/api/public/models/count';
+    const refreshModelCount = async () => {
+      try {
+        const response = await fetch(countUrl, { cache: 'no-store', credentials: 'omit' });
+        if (!response.ok) throw new Error('catalog_unavailable');
+        const data = await response.json();
+        if (!data || data.ok !== true || !Number.isSafeInteger(data.count) || data.count < 0) {
+          throw new Error('invalid_catalog_count');
+        }
+        modelCount.textContent = data.count.toLocaleString('es-ES');
+        modelCountLabel.textContent = data.count === 1 ? 'modelo activo' : 'modelos activos';
+      } catch {
+        modelCount.textContent = '—';
+        modelCountLabel.textContent = 'Cantidad no disponible';
+      }
+    };
+    refreshModelCount();
+    window.setInterval(refreshModelCount, 60000);
+  }
+
   // FAQ: solo una pregunta abierta a la vez
   faqs.forEach(d => d.addEventListener('toggle', () => {
     if (d.open) faqs.forEach(o => { if (o !== d) o.open = false; });
