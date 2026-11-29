@@ -43,6 +43,29 @@ function donut(it) {
 }
 const act = a => `<li class="act"><span class="act-ic t-${e(a.type)}">${ic({ login: 'user', inference: 'spark', purchase: 'coin', payment: 'card', plan: 'receipt', core: 'cpu', device: 'device', security: 'shield', credits: 'coin' }[a.type] || 'list')}</span><div><b>${e(a.desc)}</b><small>${fd(a.date)}</small></div></li>`;
 const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`;
+function pricingParts(p) {
+  if (!p || typeof p !== 'object') return [];
+  const unit = String(p.unit || p.units || '').trim();
+  const find = (...keys) => {
+    for (const k of keys) {
+      const v = p[k];
+      if (v != null && Number.isFinite(Number(v))) return Number(v);
+    }
+    return null;
+  };
+  const input = find('input', 'prompt', 'input_price', 'prompt_price', 'inputPerMillion', 'input_per_million');
+  const output = find('output', 'completion', 'output_price', 'completion_price', 'outputPerMillion', 'output_per_million');
+  const cached = find('cached_input', 'cache_read', 'cacheRead', 'cachedInput', 'cache_read_price');
+  const parts = [];
+  if (input != null) parts.push(`Entrada: ${input}${unit ? ' ' + unit : ''}`);
+  if (output != null) parts.push(`Salida: ${output}${unit ? ' ' + unit : ''}`);
+  if (cached != null) parts.push(`Cache: ${cached}${unit ? ' ' + unit : ''}`);
+  return parts;
+}
+const pricingLabel = p => {
+  const parts = pricingParts(p);
+  return parts.length ? parts.join(' · ') : 'Precio publicado por NanoGPT; formato no normalizado';
+};
 
 /* ---------- vistas ---------- */
 const V = {};
@@ -69,9 +92,10 @@ V.inferencia = async el => {
   const fill = () => { const l = ms.filter(m => m.provider === prov.value && m.name.toLowerCase().includes(ms2.value.toLowerCase())); mod.innerHTML = l.map(m => `<option value="${e(m.id)}" ${m.id === S.model ? 'selected' : ''}>${e(m.name)}${m.status !== 'ok' ? ' (no disponible)' : ''}</option>`).join(''); if (l.length && !l.find(m => m.id === S.model)) S.model = l[0].id; upd(); };
   const upd = () => {
     S.model = mod.value || S.model; const m = ms.find(x => x.id === S.model); if (!m) return;
-    const est = m.cost == null || !Number.isFinite(Number(m.cost)) ? null : Math.ceil((Math.ceil(pr.value.length / 4) + 500) / 1000 * Number(m.cost)), why = m.status !== 'ok' ? 'El proveedor no está disponible ahora mismo.' : !pr.value.trim() ? '' : est != null && est > cr.balance ? 'Saldo insuficiente para esta solicitud.' : '';
-    $('#minfo').innerHTML = `<b>${e(m.name)}</b> ${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}<p>${e(m.desc)}</p><div class="chips">${m.caps.map(c => `<span class="chip">${e(c)}</span>`).join('')}<span class="chip">Contexto: ${n(m.ctx)}</span><span class="chip">${m.cost == null ? 'Coste validado por servidor' : m.cost + ' créd. / 1K tokens'}</span></div>`;
-    $('#est').innerHTML = est == null ? `Coste calculado y validado por el servidor · Saldo: <b>${n(cr.balance)}</b>` : `Estimación: <b>${n(est)} créditos</b> · Saldo: <b>${n(cr.balance)}</b> <small>(estimado; el servidor confirma el coste final)</small>`;
+    const est = null;
+    const why = m.status !== 'ok' ? 'El proveedor no está disponible ahora mismo.' : !pr.value.trim() ? '' : '';
+    $('#minfo').innerHTML = `<b>${e(m.name)}</b> ${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}<p>${e(m.desc)}</p><div class="chips">${m.caps.map(c => `<span class="chip">${e(c)}</span>`).join('')}<span class="chip">Contexto: ${n(m.ctx)}</span><span class="chip">${e(pricingLabel(m.pricing))}</span></div>`;
+    $('#est').innerHTML = `Precio del modelo: <b>${e(pricingLabel(m.pricing))}</b> · Saldo: <b>${n(cr.balance)}</b> <small>El coste final de la solicitud lo confirma el servidor según los tokens realmente consumidos.</small>`;
     $('#why').textContent = why; $('#send').disabled = !pr.value.trim() || !!why || m.status !== 'ok';
   };
   prov.onchange = () => { S.model = null; fill(); };
@@ -146,7 +170,7 @@ V.modelos = async el => {
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), c = $('#mc').value, s = $('#mst').value, o = $('#mso').value;
     const l = items.filter(m => (!q || (m.name + m.provider + m.desc).toLowerCase().includes(q)) && (!c || m.category === c) && (!s || m.status === s)).sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
-    $('#mg').innerHTML = l.length ? l.map(m => `<article class="panel mcard"><div class="ph"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div><small>${e(m.provider)} · ${e(m.category)}</small><p>${e(m.desc)}</p><div class="chips">${m.caps.map(x => `<span class="chip">${e(x)}</span>`).join('')}</div><dl><div><dt>Contexto</dt><dd>${n(m.ctx)}</dd></div><div><dt>Coste</dt><dd>${m.cost == null ? 'Calculado por servidor' : m.cost + ' créd./1K'}</dd></div></dl><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a></article>`).join('') : empty('Ningún modelo coincide.');
+    $('#mg').innerHTML = l.length ? l.map(m => `<article class="panel mcard"><div class="ph"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div><small>${e(m.provider)} · ${e(m.category)}</small><p>${e(m.desc)}</p><div class="chips">${m.caps.map(x => `<span class="chip">${e(x)}</span>`).join('')}</div><dl><div><dt>Contexto</dt><dd>${n(m.ctx)}</dd></div><div><dt>Precio</dt><dd>${e(pricingLabel(m.pricing))}</dd></div></dl><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a></article>`).join('') : empty('Ningún modelo coincide.');
   };
   $$('.toolbar input,.toolbar select', el).forEach(i => i.oninput = draw); draw();
 };
