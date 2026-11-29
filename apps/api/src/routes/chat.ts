@@ -255,7 +255,9 @@ chat.post("/conversations/:id/messages", async (c) => {
       return c.json({ ok: false, error: reason, inference: "pending_reconciliation", jobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
     }
     const settled = await L.settleInference(userId, jobId, consumed, estimated, {
-      result: { text, provider: run.provider, providerJobId: run.providerJobId, requestId: output?.requestId, confirmed: true, modelRef: output?.model || req.providerModelId || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
+      result: { text, provider: run.provider, providerJobId: run.providerJobId, requestId: output?.requestId, confirmed: true, modelRef: output?.model || req.providerModelId || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd,
+        providerCostUsd: output?.providerCostUsd,
+        axyronChargeUsd: output?.axyronChargeUsd },
       providerStatus: "succeeded",
     });
     const assistantId = randomUUID();
