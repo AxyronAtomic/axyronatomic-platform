@@ -92,7 +92,7 @@ export function axyronChargeUsd(providerCostUsd: number) {
 
 function creditsForUsd(usd: number) {
   const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 0);
-  if (!Number.isFinite(usd) || usd < 0 || centsPerCredit <= 0) throw new Error("credit_conversion_not_configured");
+  if (!Number.isFinite(usd) || usd < 0 || !Number.isSafeInteger(centsPerCredit) || centsPerCredit <= 0) throw new Error("credit_conversion_not_configured");
   return Math.ceil((axyronChargeUsd(usd) * 100) / centsPerCredit);
 }
 
