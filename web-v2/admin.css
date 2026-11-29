@@ -187,3 +187,36 @@ html[data-theme="light"] .admin .bnav{background:rgba(248,251,255,.97)}
   .admin .theme-btn{width:38px;height:38px}
 }
 @media(prefers-reduced-motion:reduce){.admin #view{animation:none}}
+
+/* Shell de navegación actualizado */
+.admin .admin-topbar{display:grid;grid-template-columns:minmax(185px,.7fr) minmax(220px,1.3fr) auto;gap:1.4rem}
+.admin .admin-top-context{display:grid;gap:.08rem;min-width:0}
+.admin .admin-top-kicker{font-size:.59rem;line-height:1.2;font-weight:800;letter-spacing:.19em;color:var(--aa-cyan)}
+.admin .admin-top-context strong{font-size:.9rem;font-weight:650;color:#e5efff;letter-spacing:-.01em}
+.admin .admin-topbar .search{width:100%;max-width:560px}
+.admin .admin-topbar .search input::placeholder{color:#7186a2}
+.admin .admin-topbar .top-r{justify-self:end}
+.admin .side .brand span{white-space:nowrap}
+.admin .side .adm-badge{margin-left:3.35rem}
+.admin #nav{padding-top:.15rem}
+.admin #nav a.active:after{content:"";position:absolute;right:.7rem;top:50%;width:5px;height:5px;transform:translateY(-50%);border-radius:50%;background:var(--aa-cyan);box-shadow:0 0 10px var(--aa-cyan)}
+.admin .page-head{position:relative}
+.admin .page-head h1{font-size:clamp(1.65rem,2.8vw,2.25rem)}
+.admin .page-head p{max-width:720px}
+.admin .panel>h3{display:flex;align-items:center;gap:.55rem}
+.admin .panel>h3:before{content:"";display:inline-block;width:3px;height:14px;border-radius:3px;background:linear-gradient(180deg,var(--aa-cyan),var(--aa-violet))}
+.admin .kpi{border-top-color:rgba(55,217,237,.24)}
+.admin .kpi:nth-child(3n+2){border-top-color:rgba(82,139,255,.32)}
+.admin .kpi:nth-child(3n){border-top-color:rgba(155,123,255,.3)}
+.admin .tbl-wrap table{min-width:680px}
+.admin .tbl-wrap{scrollbar-width:thin;scrollbar-color:#29435f transparent}
+.admin .form textarea{resize:vertical;min-height:110px}
+@media(max-width:900px){
+ .admin .admin-topbar{grid-template-columns:minmax(0,1fr) auto;gap:.7rem}
+ .admin .admin-top-context{display:none}
+}
+@media(max-width:560px){
+ .admin .admin-topbar{grid-template-columns:auto minmax(0,1fr) auto}
+ .admin .admin-topbar .search{min-width:0}
+ .admin .admin-topbar .top-r{justify-self:end}
+}
