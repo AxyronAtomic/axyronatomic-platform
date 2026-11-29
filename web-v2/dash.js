@@ -66,6 +66,17 @@ const pricingLabel = p => {
   const parts = pricingParts(p);
   return parts.length ? parts.join(' · ') : 'Precio publicado por NanoGPT; formato no normalizado';
 };
+const AX_MARGIN = 0.30;
+const customerPricingParts = p => pricingParts(p).map(part => {
+  const m = part.match(/^(Entrada:|Salida:|Cache:)\\s+(-?\\d+(?:\\.\\d+)?)(.*)$/);
+  if (!m) return part;
+  const value = Number(m[2]) / (1 - AX_MARGIN);
+  return `${m[1]} ${value.toFixed(6).replace(/0+$/, '').replace(/\\.$/, '')}${m[3]}`;
+});
+const customerPricingLabel = p => {
+  const parts = customerPricingParts(p);
+  return parts.length ? parts.join(' · ') : 'Precio AXYRON calculado al confirmar el consumo';
+};
 
 /* ---------- vistas ---------- */
 const V = {};
@@ -95,7 +106,7 @@ V.inferencia = async el => {
     const est = null;
     const why = m.status !== 'ok' ? 'El proveedor no está disponible ahora mismo.' : !pr.value.trim() ? '' : '';
     $('#minfo').innerHTML = `<b>${e(m.name)}</b> ${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}<p>${e(m.desc)}</p><div class="chips">${m.caps.map(c => `<span class="chip">${e(c)}</span>`).join('')}<span class="chip">Contexto: ${n(m.ctx)}</span><span class="chip">${e(pricingLabel(m.pricing))}</span></div>`;
-    $('#est').innerHTML = `Precio del modelo: <b>${e(pricingLabel(m.pricing))}</b> · Saldo: <b>${n(cr.balance)}</b> <small>El coste final de la solicitud lo confirma el servidor según los tokens realmente consumidos.</small>`;
+    $('#est').innerHTML = `Precio NanoGPT: <b>${e(pricingLabel(m.pricing))}</b> · Precio AXYRON: <b>${e(customerPricingLabel(m.pricing))}</b> · Saldo: <b>${n(cr.balance)}</b> <small>El coste final de la solicitud lo confirma el servidor según los tokens realmente consumidos.</small>`;
     $('#why').textContent = why; $('#send').disabled = !pr.value.trim() || !!why || m.status !== 'ok';
   };
   prov.onchange = () => { S.model = null; fill(); };
@@ -170,7 +181,7 @@ V.modelos = async el => {
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), c = $('#mc').value, s = $('#mst').value, o = $('#mso').value;
     const l = items.filter(m => (!q || (m.name + m.provider + m.desc).toLowerCase().includes(q)) && (!c || m.category === c) && (!s || m.status === s)).sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
-    $('#mg').innerHTML = l.length ? l.map(m => `<article class="panel mcard"><div class="ph"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div><small>${e(m.provider)} · ${e(m.category)}</small><p>${e(m.desc)}</p><div class="chips">${m.caps.map(x => `<span class="chip">${e(x)}</span>`).join('')}</div><dl><div><dt>Contexto</dt><dd>${n(m.ctx)}</dd></div><div><dt>Precio</dt><dd>${e(pricingLabel(m.pricing))}</dd></div></dl><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a></article>`).join('') : empty('Ningún modelo coincide.');
+    $('#mg').innerHTML = l.length ? l.map(m => `<article class="panel mcard"><div class="ph"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div><small>${e(m.provider)} · ${e(m.category)}</small><p>${e(m.desc)}</p><div class="chips">${m.caps.map(x => `<span class="chip">${e(x)}</span>`).join('')}</div><dl><div><dt>Contexto</dt><dd>${n(m.ctx)}</dd></div><div><dt>Precio NanoGPT</dt><dd>${e(pricingLabel(m.pricing))}</dd></div><div><dt>Precio AXYRON</dt><dd>${e(customerPricingLabel(m.pricing))}</dd></div></dl><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a></article>`).join('') : empty('Ningún modelo coincide.');
   };
   $$('.toolbar input,.toolbar select', el).forEach(i => i.oninput = draw); draw();
 };
