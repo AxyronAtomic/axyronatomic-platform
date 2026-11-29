@@ -16,8 +16,8 @@
     },
     redirectAfterAuth: '/dashboard.html#/inicio'
   };
-  const TOKEN_KEY = 'axyron.token';
-  const saveToken = token => { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} };
+  const TOKEN_KEYS = ['axyron_token', 'axyron.token'];
+  const saveToken = token => { try { TOKEN_KEYS.forEach(key => localStorage.setItem(key, token)); } catch (e) {} };
   const consumeOAuthToken = () => {
     const match = location.hash.match(/(?:^|[#&])token=([^&]+)/);
     if (!match) return;
