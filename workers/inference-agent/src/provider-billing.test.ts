@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeGpuAiBilling } from "./provider-billing.ts";
 
 test("normalizes a measured GPU.ai function run receipt", () => {
-  assert.deepEqual(normalizeGpuAiBilling({ cost_usd: 0.012345, run_id: "run-123", warmup_cost_usd: 0.003, warmup_run_id: "warm-1", measured: true }), {
+  assert.deepEqual(normalizeGpuAiBilling({ cost_usd: 0.012345, run_id: "run-123", warmup_cost_usd: 0.003, warmup_run_id: "warm-1", instance_id: "instance-1", warmup_instance_id: "instance-1", measured: true }), {
     provider: "gpu.ai",
     source: "gpuai_function_run",
     measured: true,
@@ -12,6 +12,8 @@ test("normalizes a measured GPU.ai function run receipt", () => {
     totalCostUsd: 0.015345,
     runId: "run-123",
     warmupRunId: "warm-1",
+    instanceId: "instance-1",
+    warmupInstanceId: "instance-1",
   });
 });
 
