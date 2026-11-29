@@ -7,6 +7,8 @@ export type GpuAiProviderBilling = {
   totalCostUsd: number | null;
   runId: string | null;
   warmupRunId: string | null;
+  instanceId: string | null;
+  warmupInstanceId: string | null;
 };
 
 function cost(value: unknown): number | null {
@@ -38,5 +40,7 @@ export function normalizeGpuAiBilling(value: unknown): GpuAiProviderBilling {
     totalCostUsd: measured ? generationCostUsd + warmupCostUsd : null,
     runId: runId(item.run_id),
     warmupRunId: runId(item.warmup_run_id),
+    instanceId: runId(item.instance_id),
+    warmupInstanceId: runId(item.warmup_instance_id),
   };
 }
