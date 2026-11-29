@@ -183,17 +183,22 @@ V.trabajos = async el => {
 };
 V.modelos = async el => {
   const { items } = await api('models');
-  el.innerHTML = head('Catálogo de modelos', 'Modelos disponibles en tu cuenta.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><ul class="model-list" id="mg"></ul>`;
+  el.innerHTML = head('Catálogo de modelos', 'Elige el modelo que quieras usar.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><div class="model-list-wrap"><div class="model-list-head"><span>Nombre del modelo</span><span>Entrada</span><span>Salida</span><span>Lectura</span><span>Escritura</span><span>Acción</span></div><ul class="model-list" id="mg"></ul></div>`;
+  const price = (p, key, unit) => {
+    const v = p && Number.isFinite(Number(p[key])) ? Number(p[key]) : null;
+    return v == null ? '—' : `${v} ${p.currency || 'USD'}${unit}`;
+  };
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), s = $('#mst').value, o = $('#mso').value;
     const l = items.filter(m => (!q || m.name.toLowerCase().includes(q)) && (!s || m.status === s))
       .sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
     $('#mg').innerHTML = l.length ? l.map(m => `<li class="model-row">
-      <div class="model-main">
-        <div class="model-title"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div>
-        <div class="model-meta"><span>Contexto: ${n(m.ctx)}</span><span>Precio NanoGPT: ${e(pricingLabel(m.pricing))}</span><span>Precio AXYRON: ${e(customerPricingLabel(m.pricing))}</span></div>
-      </div>
-      <a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a>
+      <div class="model-name"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div>
+      <div class="model-price">${e(price(m.pricing, 'inputPerMillion', '/1M'))}</div>
+      <div class="model-price">${e(price(m.pricing, 'outputPerMillion', '/1M'))}</div>
+      <div class="model-price">${e(price(m.pricing, 'cacheReadPer1k', '/1K'))}</div>
+      <div class="model-price">${e(price(m.pricing, 'cacheWritePer1k', '/1K'))}</div>
+      <div><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar</a></div>
     </li>`).join('') : empty('Ningún modelo coincide.');
   };
   $$('.toolbar input,.toolbar select', el).forEach(i => i.oninput = draw); draw();
