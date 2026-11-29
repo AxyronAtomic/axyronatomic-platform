@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, API_BASE_URL } from "../lib/api";
 
 function consumeCoreAuthReturn(): string | null {
   const value = localStorage.getItem("axyron_core_auth_return");
@@ -25,7 +25,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [actionBusy, setActionBusy] = useState<"verify" | "reset-request" | "reset-confirm" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   function startOAuth(provider: "google" | "github") {
-    const base = (import.meta as any).env?.VITE_API_BASE || "";
+    const base = API_BASE_URL;
     const query = isLogin ? "mode=login" : "mode=register&terms=" + (termsAccepted ? "1" : "0");
     window.location.assign(base + "/api/auth/oauth/" + provider + "?" + query);
   }
