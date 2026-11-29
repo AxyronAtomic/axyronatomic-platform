@@ -77,10 +77,11 @@ const statusLabel = v => ({
   canceled: 'Cancelado', expired: 'Vencido', succeeded: 'Completado',
   queued: 'En cola', running: 'En ejecución', reserved: 'Reservado'
 }[String(v || '').toLowerCase()] || String(v || '—'));
-let summaryCache = null;
-async function summary(force = false) {
-  if (!summaryCache || force) summaryCache = await request(CFG.endpoints.adminSummary);
-  return summaryCache;
+const summaryCache = new Map();
+async function summary(days = 30, force = false) {
+  const windowDays = [7, 30, 90].includes(Number(days)) ? Number(days) : 30;
+  if (!summaryCache.has(windowDays) || force) summaryCache.set(windowDays, await request(CFG.endpoints.adminSummary + '?days=' + windowDays));
+  return summaryCache.get(windowDays);
 }
 function paginate(rows, query = {}) {
   const q = String(query.q || '').trim().toLowerCase();
@@ -189,7 +190,7 @@ async function api(key, o = {}) {
       method: 'POST',
       body: { status, ...(o.body?.reason ? { reason: String(o.body.reason) } : {}) }
     });
-    summaryCache = null;
+    summaryCache.clear();
     return result;
   }
   if (key === 'ledger' && method === 'POST') {
@@ -219,12 +220,20 @@ async function api(key, o = {}) {
     throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
   }
   if (key === 'overview') {
-    const [h, inf] = await Promise.all([
+    const [s, h, inf] = await Promise.all([
+      summary(Number(o.query?.days) || 30),
       request(CFG.endpoints.health).catch(() => ({ ok: false })),
       request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
     ]);
+    const stats = s.stats || {};
     return {
-      kpis: { users: null, active: null, newUsers: null, mrr: null, revenue: null, credits: null, inferences: null, tickets: null },
+      kpis: {
+        users: Number(stats.users ?? NaN), active: Number(stats.active ?? NaN), newUsers: Number(stats.newUsers ?? NaN),
+        mrr: stats.mrrCents == null ? null : Number(stats.mrrCents) / 100,
+        revenue: stats.revenueCents == null ? null : Number(stats.revenueCents) / 100,
+        credits: stats.credits == null ? null : Number(stats.credits),
+        inferences: Number(stats.inferences ?? NaN), tickets: null
+      },
       services: [
         { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
         { name: 'Inferencia IA', status: inf.provider?.configured ? 'ok' : 'warn' }
