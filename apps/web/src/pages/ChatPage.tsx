@@ -92,17 +92,28 @@ export function ChatPage() {
 
   useEffect(() => { if (conv) void loadConversationMessages(conv); }, [conv, loadConversationMessages]);
 
-  useEffect(() => {
-    let active = true;
-    api("/api/inference/status")
-      .then((result: any) => {
-        if (!active) return;
-        if (!result.ok) { setInferenceStatus("unavailable"); return; }
-        setInferenceStatus(result.paidExecutionAuthorized === true && result.integration === "native_gpu_worker_wired" ? "ready" : "pending");
-      })
-      .catch(() => { if (active) setInferenceStatus("unavailable"); });
-    return () => { active = false; };
+  const refreshInferenceStatus = useCallback(async () => {
+    try {
+      const result = await api("/api/inference/status");
+      if (!result.ok) {
+        setInferenceStatus("unavailable");
+        return;
+      }
+      setInferenceStatus(
+        result.paidExecutionAuthorized === true && result.integration === "native_gpu_worker_wired"
+          ? "ready"
+          : "pending",
+      );
+    } catch {
+      setInferenceStatus("unavailable");
+    }
   }, []);
+
+  useEffect(() => {
+    void refreshInferenceStatus();
+    const timer = window.setInterval(() => { void refreshInferenceStatus(); }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [refreshInferenceStatus]);
 
   async function newConversation() {
     try {
