@@ -578,3 +578,23 @@ admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => 
     throw error;
   }
 });
+
+// Read-only administrator directory. Privilege changes are intentionally not
+// exposed until the platform has a separate super-admin authorization model.
+admin.get("/roles", requirePermission("admin:read"), async (c) => {
+  const rows = isPg()
+    ? (await pg().query("SELECT id,email,role,status,created_at AS \"createdAt\" FROM users WHERE role='admin' ORDER BY created_at DESC LIMIT 200")).rows
+    : state.sqlite.prepare("SELECT id,email,role,status,created_at AS createdAt FROM users WHERE role='admin' ORDER BY created_at DESC LIMIT 200").all();
+  return c.json({ ok: true, administrators: rows });
+});
+
+// Recent failed sign-in attempts for security review; this endpoint is read-only.
+admin.get("/security/login-attempts", requirePermission("admin:read"), async (c) => {
+  const rawLimit = Number(c.req.query("limit") || 100);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  const rows = isPg()
+    ? (await pg().query("SELECT id,email,ip,ok,created_at AS \"createdAt\" FROM login_attempts WHERE ok=FALSE ORDER BY created_at DESC LIMIT $1", [rawLimit])).rows
+    : state.sqlite.prepare("SELECT id,email,ip,ok,created_at AS createdAt FROM login_attempts WHERE ok=0 ORDER BY created_at DESC LIMIT ?").all(rawLimit);
+  return c.json({ ok: true, attempts: rows });
+});
+
