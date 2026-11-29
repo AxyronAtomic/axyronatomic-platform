@@ -216,7 +216,7 @@ async function loadNotifications() {
     const a = await api('notifications');
     $('#bell').title = a.unreadCount ? a.unreadCount + ' notificaciones sin leer' : 'Notificaciones';
     p.innerHTML = `<div class="ph"><b>Notificaciones</b><button class="btn btn-outline" data-notif-all ${a.unreadCount ? '' : 'disabled'}>Marcar todas leídas</button></div><ul class="acts">${a.items.length ? a.items.map(x => {
-      const href = /^\\/(?!\\/)/.test(x.href) ? x.href : '';
+      const href = /^\/(?!\/)/.test(x.href) ? x.href : '';
       return `<li class="act"><span class="act-ic">${ic('bell')}</span><div><b>${e(x.title || 'Notificación')}</b><small>${e(x.message || '')} · ${fd(x.date)}</small>${href ? `<a class="link" href="${e(href)}">Abrir</a>` : ''}</div>${x.read ? badge('Leída') : `<button class="btn btn-outline" data-notif-read="${e(x.id)}">Marcar leída</button>`}</li>`;
     }).join('') : '<li class="muted">No tienes notificaciones.</li>'}</ul>`;
     p.querySelectorAll('[data-notif-read]').forEach(b => b.onclick = async () => { b.disabled = true; try { await api('notifications',{method:'POST',path:'/'+b.dataset.notifRead}); await loadNotifications(); } catch(x) { toast(errOf(x)[0],'err'); b.disabled=false; } });
