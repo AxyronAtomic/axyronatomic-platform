@@ -88,8 +88,16 @@ async function api(key, o = {}) {
     return { id: u.id, name: u.displayName || u.email || 'Usuario', email: u.email || '', role: u.role, status: u.status, session: 'Activa', emailVerifiedAt: u.emailVerifiedAt, services };
   }
   if (key === 'credits') {
-    const r = await request(CFG.endpoints.credits);
-    return { balance: Number(r.balance), used: null, purchased: null, included: null, received: null, lowThreshold: null };
+    const [r, pricing] = await Promise.all([
+      request(CFG.endpoints.credits),
+      request('/billing/pricing').catch(() => null)
+    ]);
+    const unitPriceCents = Number(pricing?.unitPriceCents);
+    return {
+      balance: Number(r.balance), used: null, purchased: null, included: null, received: null, lowThreshold: null,
+      unitPriceCents: Number.isSafeInteger(unitPriceCents) && unitPriceCents > 0 ? unitPriceCents : null,
+      currency: pricing?.currency || 'USD'
+    };
   }
   if (key === 'subscription') {
     if (method !== 'GET') {
@@ -130,10 +138,23 @@ async function api(key, o = {}) {
   }
   if (key === 'invoices') {
     const r = await request(CFG.endpoints.invoices);
-    return { invoices: (r.invoices || []).map(i => ({
-      id: i.id, date: i.created_at || i.createdAt, amount: Number(i.amount_cents ?? i.amountCents ?? 0) / 100,
-      currency: i.currency || 'USD', status: i.status, url: ''
-    })), payments: [], methods: [] };
+    return { invoices: (r.invoices || []).map(i => {
+      const raw = i.meta_json ?? i.metaJson;
+      let meta = {};
+      try { meta = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch {}
+      const candidate = meta.paymentUrl;
+      let paymentUrl = '';
+      try {
+        const u = new URL(candidate);
+        if (u.protocol === 'https:') paymentUrl = u.href;
+      } catch {}
+      return {
+        id: i.id, date: i.created_at || i.createdAt, amount: Number(i.amount_cents ?? i.amountCents ?? 0) / 100,
+        currency: i.currency || 'USD', status: i.status, url: paymentUrl,
+        provider: i.provider || '—', kind: i.kind || '—',
+        providerStatus: meta.providerStatus || '', credits: Number.isFinite(Number(meta.credits)) ? Number(meta.credits) : null
+      };
+    }), payments: [], methods: [] };
   }
   if (key === 'usage') {
     const r = await request('/inference/jobs');
