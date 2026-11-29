@@ -298,7 +298,7 @@ async function api(key, o = {}) {
     })) };
   }
   if (key === 'job') {
-    const id = String(o.path || '').replace(/^\\//, '');
+    const id = String(o.path || '').replace(/^\//, '');
     if (!id) unsupported('La consulta del trabajo');
     if (method === 'POST' && o.body?.action === 'sync') return request('/inference/jobs/' + encodeURIComponent(id) + '/sync', { method: 'POST' });
     if (method === 'POST' && o.body?.action === 'cancel') return request('/inference/jobs/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
