@@ -54,16 +54,6 @@ export async function getNanoGptModelCatalog() {
       pricing: normalizeNanoGptPricing(m.pricing),
       capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
     }));
-      return {
-        id: m.id,
-        name: typeof m.name === "string" ? m.name : m.id,
-        provider: typeof m.owned_by === "string" ? m.owned_by : null,
-        contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
-        maxOutputTokens: Number.isFinite(Number(m.max_output_tokens)) ? Number(m.max_output_tokens) : null,
-        pricing,
-        capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
-      };
-    });
   nanoGptCatalogCache = { expiresAt: Date.now() + 5 * 60_000, models };
   return models;
 }
