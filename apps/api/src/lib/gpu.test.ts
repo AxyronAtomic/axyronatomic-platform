@@ -99,6 +99,31 @@ test("ambiguous provider response preserves billing correlation metadata", async
   restore();
 });
 
+test("NanoGPT catalog pricing normalization is canonical and fail-closed", async () => {
+  const { normalizeNanoGptPricing } = await import("./gpu.ts");
+  assert.deepEqual(normalizeNanoGptPricing({
+    prompt: 0.25,
+    completion: 1.5,
+    cacheReadInputPer1kTokens: 0.01,
+    cacheWriteInputPer1kTokens: 0.02,
+    cacheWriteInputPer1kTokens1h: 0.03,
+    currency: "usd",
+    unit: "per_million_tokens",
+  }), {
+    inputPerMillion: 0.25,
+    outputPerMillion: 1.5,
+    cacheReadPer1k: 0.01,
+    cacheWritePer1k: 0.02,
+    cacheWritePer1k1h: 0.03,
+    currency: "USD",
+    unit: "per_million_tokens",
+    firstContextThresholdTokens: null,
+    highContextThresholdTokens: null,
+  });
+  assert.equal(normalizeNanoGptPricing({ prompt: -1, completion: -2 }), null);
+  assert.equal(normalizeNanoGptPricing({}), null);
+});
+
 test("NanoGPT billing parser reads non-stream pricing receipt and rejects non-USD currency", async () => {
   const { extractNanoGptCost } = await import("./gpu.ts");
   assert.equal(extractNanoGptCost(new Headers(), {
