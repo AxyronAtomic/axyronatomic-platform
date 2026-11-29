@@ -23,8 +23,11 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   const [token, setToken] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [actionBusy, setActionBusy] = useState<"verify" | "reset-request" | "reset-confirm" | null>(null);
+  const [oauthBusy, setOauthBusy] = useState<"google" | "github" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   function startOAuth(provider: "google" | "github") {
+    if (!isLogin && !termsAccepted) return;
+    setOauthBusy(provider);
     const base = API_BASE_URL;
     const query = isLogin ? "mode=login" : "mode=register&terms=" + (termsAccepted ? "1" : "0");
     window.location.assign(base + "/api/auth/oauth/" + provider + "?" + query);
@@ -119,8 +122,8 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         <img src="/logo.jpg" alt="Logo Axyron Atomic" className="auth-logo" />
       </div>
       <div className="auth-social" aria-label="Acceso con proveedores externos">
-        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={submitting || (!isLogin && !termsAccepted)}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
-        <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={submitting || (!isLogin && !termsAccepted)}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("google")} disabled={submitting || oauthBusy !== null || (!isLogin && !termsAccepted)}><span className="auth-social-mark google-mark">G</span> Continuar con Google</button>
+        <button type="button" className="auth-social-button" onClick={() => startOAuth("github")} disabled={submitting || oauthBusy !== null || (!isLogin && !termsAccepted)}><span className="auth-social-mark github-mark">GH</span> Continuar con GitHub</button>
       </div>
       <div className="auth-divider"><span>O con tu correo electrónico</span></div>
       <form onSubmit={submit} className="form auth-form">
