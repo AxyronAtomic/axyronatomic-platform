@@ -323,7 +323,7 @@ async function api(key, o = {}) {
       category: m.automatic ? 'Selección automática' : 'Modelo disponible',
       desc: m.automatic ? 'El backend selecciona un modelo compatible según la solicitud.' : 'Modelo disponible para usar en AXYRON.',
       caps: ['Texto'], ctx: m.contextLength ?? null, cost: null, status: 'ok',
-      automatic: !!m.automatic, pricing: m.pricing || null
+      automatic: !!m.automatic, pricing: m.customerPricing || null
     })) };
   }
   if (key === 'jobs') {
