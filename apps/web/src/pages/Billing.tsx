@@ -19,6 +19,7 @@ export function Billing() {
   const [cryptoIntent, setCryptoIntent] = useState<any>(null);
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
+  const [purchaseIntentKey, setPurchaseIntentKey] = useState<string | null>(null);
 
   const amount = useMemo(() => {
     const unit = Number(pricing?.unitPriceCents);
@@ -52,7 +53,14 @@ export function Billing() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function action(url: string, body?: any) {
+  function newIdempotencyKey(prefix: string): string {
+    const id = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : String(Date.now()) + "-" + Math.random().toString(36).slice(2);
+    return prefix + "-" + id;
+  }
+
+  async function action(url: string, body?: any, headers?: Record<string, string>) {
     if (busy) return;
     setBusy(true);
     setMessage("");
@@ -62,6 +70,7 @@ export function Billing() {
         method: "POST",
         auth: true,
         ...(body ? { body: JSON.stringify(body) } : {}),
+        ...(headers ? { headers } : {}),
       });
       if (result.ok) {
         setMessage(result.providerStatus
@@ -152,7 +161,12 @@ export function Billing() {
           <p className="billing-hint">Introduce una cantidad entera entre 1 y 100.000 créditos.</p>
           <div className="billing-total"><span>Total estimado</span><strong>{amount == null ? "No configurado" : (amount / 100).toFixed(2) + " " + currency}</strong></div>
           <button className="admin-primary" disabled={busy || !validQuantity || amount == null || amount > 10000000}
-            onClick={() => action("/api/billing/credits/purchase-intent", { credits })}>
+            onClick={() => {
+              const key = purchaseIntentKey || newIdempotencyKey("credit-purchase");
+              setPurchaseIntentKey(key);
+              void action("/api/billing/credits/purchase-intent", { credits }, { "Idempotency-Key": key })
+                .then((result) => { if (result.ok) setPurchaseIntentKey(null); });
+            }}>
             {busy ? "Procesando…" : "Crear factura QvaPay"}
           </button>
         </article>
