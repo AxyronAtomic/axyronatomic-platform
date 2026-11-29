@@ -29,6 +29,7 @@ _GPU_RUNTIME = None
 _WARMUP_HANDLE = None
 _READY_METADATA: dict[str, Any] | None = None
 _READY_AT: float | None = None
+_READY_BILLING: dict[str, Any] | None = None
 _STATE_LOCK = threading.Lock()
 
 
@@ -288,6 +289,41 @@ def _redact_log_value(value: Any) -> str:
     return text_value[:800]
 
 
+def _function_run_billing(handle: Any) -> dict[str, Any]:
+    info: Any = {}
+    try:
+        candidate = handle.info()
+        if isinstance(candidate, dict):
+            info = candidate
+    except Exception as exc:
+        print(json.dumps({
+            "level": "warn",
+            "event": "gpu_function_billing_info_unavailable",
+            "errorType": type(exc).__name__,
+        }))
+    try:
+        cost_usd = float(info.get("cost_usd"))
+        if not math.isfinite(cost_usd) or cost_usd < 0:
+            cost_usd = None
+    except (TypeError, ValueError):
+        cost_usd = None
+    raw_run_id = (
+        getattr(handle, "run_id", None)
+        or getattr(handle, "_run_id", None)
+        or info.get("run_id")
+        or info.get("id")
+    )
+    run_id = str(raw_run_id)[:128] if raw_run_id is not None else None
+    if cost_usd is None:
+        print(json.dumps({
+            "level": "warn",
+            "event": "gpu_function_cost_unmeasured",
+            "runId": run_id,
+            "infoKeys": sorted(str(key) for key in info.keys())[:40],
+        }))
+    return {"cost_usd": cost_usd, "run_id": run_id, "measured": cost_usd is not None}
+
+
 def _log_failed_function_run(handle: Any, status: str) -> None:
     info: Any = None
     logs: Any = None
@@ -310,11 +346,12 @@ def _log_failed_function_run(handle: Any, status: str) -> None:
     }))
 
 def _readiness() -> dict[str, Any]:
-    global _WARMUP_HANDLE, _READY_METADATA, _READY_AT
+    global _WARMUP_HANDLE, _READY_METADATA, _READY_AT, _READY_BILLING
     with _STATE_LOCK:
         if _READY_METADATA is not None and _READY_AT is not None and time.monotonic() - _READY_AT > 30:
             _READY_METADATA = None
             _READY_AT = None
+            _READY_BILLING = None
         handle = _WARMUP_HANDLE
         ready = _READY_METADATA
     if ready is not None:
@@ -345,9 +382,11 @@ def _readiness() -> dict[str, Any]:
                 _READY_METADATA = None
                 _READY_AT = None
             return {"ok": True, "ready": False, "error": "model_load_failed"}
+        warmup_billing = _function_run_billing(handle)
         with _STATE_LOCK:
             _READY_METADATA = metadata
             _READY_AT = time.monotonic()
+            _READY_BILLING = warmup_billing
             _WARMUP_HANDLE = None
         return {"ok": True, "ready": True, **metadata}
     if status in {"failed", "timed_out", "cancelled", "canceled"}:
@@ -440,6 +479,9 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         "max_new_tokens": req.max_tokens,
         "temperature": req.temperature,
     }
+    global _READY_BILLING
+    with _STATE_LOCK:
+        warmup_billing = _READY_BILLING
     try:
         handle = _gpu_function().spawn("generate", payload)
         result = handle.result(timeout=600)
@@ -452,47 +494,15 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         with _STATE_LOCK:
             _READY_METADATA = None
             _READY_AT = None
+            _READY_BILLING = None
             _WARMUP_HANDLE = None
     model = result.get("model") or {}
     if model.get("ref") != MODEL_REF or model.get("revision") != MODEL_REVISION or model.get("sha256") != CHECKPOINT_SHA256:
         raise HTTPException(status_code=503, detail="gpu_runtime_model_identity_mismatch")
     if not isinstance(result.get("text"), str) or not result["text"].strip():
         raise HTTPException(status_code=500, detail="gpu_runtime_invalid_generation_result")
-    # GPU.ai exposes authoritative per-run cost only after the spawned handle completes.
-    # Keep the generation result even if billing metadata is temporarily unavailable;
-    # the control plane records that case as unmeasured for later reconciliation.
-    info: Any = {}
-    try:
-        candidate = handle.info()
-        if isinstance(candidate, dict):
-            info = candidate
-    except Exception as exc:
-        print(json.dumps({
-            "level": "warn",
-            "event": "gpu_function_billing_info_unavailable",
-            "errorType": type(exc).__name__,
-        }))
-    raw_cost = info.get("cost_usd")
-    try:
-        cost_usd = float(raw_cost)
-        if not math.isfinite(cost_usd) or cost_usd < 0:
-            cost_usd = None
-    except (TypeError, ValueError):
-        cost_usd = None
-    raw_run_id = (
-        getattr(handle, "run_id", None)
-        or getattr(handle, "_run_id", None)
-        or info.get("run_id")
-        or info.get("id")
-    )
-    run_id = str(raw_run_id)[:128] if raw_run_id is not None else None
-    if cost_usd is None:
-        print(json.dumps({
-            "level": "warn",
-            "event": "gpu_function_cost_unmeasured",
-            "runId": run_id,
-            "infoKeys": sorted(str(key) for key in info.keys())[:40],
-        }))
+    generation_billing = _function_run_billing(handle)
+    warmup_billing = warmup_billing or {"cost_usd": None, "run_id": None, "measured": False}
     return {
         "text": result["text"],
         "model_ref": model["ref"],
@@ -503,9 +513,11 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         "billing": {
             "provider": "gpu.ai",
             "source": "gpuai_function_run",
-            "cost_usd": cost_usd,
-            "run_id": run_id,
-            "measured": cost_usd is not None,
+            "cost_usd": generation_billing["cost_usd"],
+            "run_id": generation_billing["run_id"],
+            "warmup_cost_usd": warmup_billing["cost_usd"],
+            "warmup_run_id": warmup_billing["run_id"],
+            "measured": generation_billing["measured"] and warmup_billing["measured"],
         },
     }
 
