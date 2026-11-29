@@ -804,3 +804,58 @@ test("concurrent duplicate QvaPay callbacks grant credits exactly once", async (
   const invoice = state.db.select().from(invoices).where(eq(invoices.id, invoiceId)).get();
   assert.equal(invoice?.status, "paid");
 });
+
+test("support tickets are private to their owner and admin replies/status changes persist", async () => {
+  const owner = await regLogin("support-owner");
+  const other = await regLogin("support-other");
+  const adminUser = await regLogin("support-admin");
+  state.db.update(users).set({ role: "admin" }).where(eq(users.id, adminUser.userId)).run();
+
+  const created = await app.request("/api/support/tickets", {
+    method: "POST", headers: owner.h,
+    body: JSON.stringify({ subject: "No puedo acceder al panel", message: "Al iniciar sesión el panel no termina de cargar.", priority: "high" }),
+  });
+  assert.equal(created.status, 201);
+  const createdBody = await created.json() as any;
+  const ticketId = createdBody.ticket.id;
+  assert.equal(createdBody.ticket.status, "open");
+
+  const forbiddenRead = await app.request(`/api/support/tickets/${ticketId}`, { headers: other.h });
+  assert.equal(forbiddenRead.status, 404);
+
+  const adminList = await app.request("/api/admin/support/tickets?limit=100", { headers: adminUser.h });
+  assert.equal(adminList.status, 200);
+  assert.ok((await adminList.json() as any).tickets.some((ticket: any) => ticket.id === ticketId));
+
+  const initialThread = await app.request(`/api/admin/support/tickets/${ticketId}`, { headers: adminUser.h });
+  assert.equal(initialThread.status, 200);
+  assert.equal((await initialThread.json() as any).messages.length, 1);
+
+  const reply = await app.request(`/api/admin/support/tickets/${ticketId}/replies`, {
+    method: "POST", headers: adminUser.h,
+    body: JSON.stringify({ message: "Estamos revisando el problema. ¿Puedes indicarnos el navegador que utilizas?" }),
+  });
+  assert.equal(reply.status, 200);
+
+  const resolve = await app.request(`/api/admin/support/tickets/${ticketId}`, {
+    method: "PATCH", headers: adminUser.h,
+    body: JSON.stringify({ status: "resolved" }),
+  });
+  assert.equal(resolve.status, 200);
+
+  const ownerThread = await app.request(`/api/support/tickets/${ticketId}`, { headers: owner.h });
+  assert.equal(ownerThread.status, 200);
+  const ownerBody = await ownerThread.json() as any;
+  assert.equal(ownerBody.messages.length, 2);
+  assert.match(ownerBody.messages[1].body, /Estamos revisando/);
+
+  const followUp = await app.request(`/api/support/tickets/${ticketId}/replies`, {
+    method: "POST", headers: owner.h,
+    body: JSON.stringify({ message: "Utilizo Chrome actualizado en Windows." }),
+  });
+  assert.equal(followUp.status, 201);
+  const ownTickets = await app.request("/api/support/tickets", { headers: owner.h });
+  const ownBody = await ownTickets.json() as any;
+  assert.equal(ownBody.tickets.find((ticket: any) => ticket.id === ticketId).status, "open");
+});
+
