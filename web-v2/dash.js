@@ -58,7 +58,8 @@ V.inicio = async el => {
   <section class="grid two"><div class="panel"><div class="ph"><h3>Actividad reciente</h3><a href="#/actividad" class="link">Ver todo</a></div><ul class="acts">${ac.items.length ? ac.items.map(act).join('') : empty()}</ul></div><div class="panel"><h3>Accesos rápidos</h3><div class="quick">${[['inferencia', 'spark', 'Ejecutar inferencia'], ['modelos', 'cube', 'Explorar modelos'], ['creditos', 'coin', 'Comprar créditos'], ['facturacion', 'receipt', 'Consultar facturas'], ['core', 'cpu', 'Administrar Core'], ['soporte', 'help', 'Contactar soporte']].map(q => `<a href="#/${q[0]}" class="qa">${ic(q[1])}<span>${q[2]}</span></a>`).join('')}</div></div></section>`;
 };
 V.inferencia = async el => {
-  const [{ items: ms }, cr] = await Promise.all([api('models'), api('credits')]);
+  const [{ items: ms }, cr, convs] = await Promise.all([api('models'), api('credits'), api('conversations')]);
+  S.hist = convs.items.map(x => ({ id: x.id, p: x.title || 'Nueva conversación', m: fd(x.date), c: null, t: '' }));
   if (!ms.length) { el.innerHTML = head('Inferencia IA', 'Espacio de trabajo') + empty('No hay modelos disponibles.'); return; }
   S.model = ms.find(m => m.id === S.model)?.id || ms[0].id;
   const provs = [...new Set(ms.map(m => m.provider))];
@@ -73,7 +74,29 @@ V.inferencia = async el => {
     $('#est').innerHTML = est == null ? `Coste calculado y validado por el servidor · Saldo: <b>${n(cr.balance)}</b>` : `Estimación: <b>${n(est)} créditos</b> · Saldo: <b>${n(cr.balance)}</b> <small>(estimado; el servidor confirma el coste final)</small>`;
     $('#why').textContent = why; $('#send').disabled = !pr.value.trim() || !!why || m.status !== 'ok';
   };
-  prov.onchange = () => { S.model = null; fill(); }; ms2.oninput = fill; mod.onchange = upd; pr.oninput = upd; fill();
+  prov.onchange = () => { S.model = null; fill(); };
+  ms2.oninput = fill; mod.onchange = upd; pr.oninput = upd;
+  $('[data-hist]').forEach(btn => btn.onclick = async () => {
+    const h = S.hist[Number(btn.dataset.hist)];
+    if (!h?.id) return;
+    const r = $('#resp');
+    r.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
+    try {
+      const conv = await api('conversation', { path: '/' + h.id });
+      const msgs = conv.messages || [];
+      const last = [...msgs].reverse().find(x => x.role === 'assistant');
+      const firstUser = msgs.find(x => x.role === 'user');
+      if (firstUser) pr.value = firstUser.content || '';
+      if (last) {
+        r.innerHTML = '<div class="ans">' + e(last.content || '') + '</div>';
+        r.dataset.t = last.content || '';
+      } else r.innerHTML = empty('La conversación no tiene respuestas todavía.');
+      upd();
+    } catch (x) {
+      r.innerHTML = '<div class="alert error">' + e(errOf(x)[0] + ': ' + (x.message || errOf(x)[1])) + '</div>';
+    }
+  });
+  fill();
   $('#send').onclick = async () => {
     const b = $('#send'), r = $('#resp'); b.disabled = true; r.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     try {
@@ -86,7 +109,9 @@ V.inferencia = async el => {
       const c = o.consumedCredits ?? null;
       r.innerHTML = `<div class="ans">${e(text)}</div><div class="row-actions">${o.jobId ? `<span class="chip">Trabajo: ${e(o.jobId)}</span>` : ''}<span class="chip">Reserva: ${o.reservedCredits ?? '—'} créditos</span><a class="btn btn-outline" href="#/trabajos">Ver trabajos</a></div>`;
       r.dataset.t = text;
-      S.hist.unshift({ p: pr.value, m: ms.find(x => x.id === S.model).name, c, t: text });
+      const conversationId = o.conversationId || null;
+      S.hist.unshift({ id: conversationId, p: pr.value, m: ms.find(x => x.id === S.model).name, c, t: text });
+      if (conversationId) S.hist = S.hist.slice(0, 50);
     } catch (x) { r.innerHTML = `<div class="alert error">${e(errOf(x)[0] + ': ' + (x.message || errOf(x)[1]))}</div>`; }
     upd();
   };
