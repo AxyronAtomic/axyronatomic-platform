@@ -126,9 +126,15 @@ export function ChatPage() {
       if (!result.ok) {
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud rechazada: ${result.error || "request_failed"}${result.balance !== undefined ? ` · saldo disponible: ${result.balance}` : ""}` }]);
         setText(prompt);
-      } else if (result.inference === "submitted" && result.jobId) {
-        setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud recibida. Trabajo ${result.jobId} enviado al motor; el resultado todavía no está confirmado.` }]);
-        setText(""); setNotice("Solicitud enviada. Consulta el trabajo para comprobar el resultado."); await loadJobs();
+      } else if ((result.inference === "submitted" || result.inference === "queued") && result.jobId) {
+        const queued = result.inference === "queued";
+        setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: queued
+          ? `Solicitud recibida. Trabajo ${result.jobId} quedó en cola del worker GPU autorizado; el resultado todavía no está confirmado.`
+          : `Solicitud recibida. Trabajo ${result.jobId} enviado al motor; el resultado todavía no está confirmado.` }]);
+        setText(""); setNotice(queued ? "Solicitud en cola. Consulta el trabajo para comprobar el resultado." : "Solicitud enviada. Consulta el trabajo para comprobar el resultado."); await loadJobs();
+      } else if (result.inference === "not_configured") {
+        setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: "El servicio de inferencia está disponible, pero no hay un proveedor GPU compatible/configurado. No se generó una respuesta simulada." }]);
+        await loadJobs();
       } else {
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Estado: ${result.inference || "sin resultado"}.${result.reason ? ` Motivo: ${result.reason}.` : ""} No se ha confirmado una respuesta utilizable.` }]);
         await loadJobs();
