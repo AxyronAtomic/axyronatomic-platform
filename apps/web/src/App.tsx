@@ -7,6 +7,7 @@ import { AuthActionPage } from "./pages/AuthActionPage";
 import { ChatPage } from "./pages/ChatPage";
 import { Pricing } from "./pages/Pricing";
 import { Account } from "./pages/Account";
+import { Support } from "./pages/Support";
 import { Billing } from "./pages/Billing";
 import { Credits } from "./pages/Credits";
 import { Admin } from "./pages/Admin";
@@ -28,6 +29,7 @@ const TITLES: Record<string, string> = {
   "/app/credits": "Créditos — AXYRON ATOMIC",
   "/app/billing": "Facturación — AXYRON ATOMIC",
   "/app/account": "Mi cuenta — AXYRON ATOMIC",
+  "/app/support": "Soporte — AXYRON ATOMIC",
   "/chat": "Chat — AXYRON ATOMIC",
   "/credits": "Créditos — AXYRON ATOMIC",
   "/account": "Cuenta — AXYRON ATOMIC",
@@ -261,6 +263,7 @@ function ClientShell() {
         <nav className="client-nav">
           <NavLink to="/app/account" onClick={() => setMenuOpen(false)}><span>◎</span> Mi cuenta</NavLink>
           <NavLink to="/app/account#activity" onClick={() => setMenuOpen(false)}><span>◷</span> Actividad</NavLink>
+          <NavLink to="/app/support" onClick={() => setMenuOpen(false)}><span>?</span> Soporte</NavLink>
         </nav>
         <div className="client-sidebar-foot"><span className="client-online-dot" /> SESIÓN PROTEGIDA <small>AXYRON IDENTITY</small></div>
       </aside>
@@ -304,6 +307,7 @@ export function App() {
           <Route path="credits" element={<Credits />} />
           <Route path="billing" element={<Billing />} />
           <Route path="account" element={<Account />} />
+          <Route path="support" element={<Support />} />
         </Route>
         <Route path="/auth/login" element={<AuthLayout><AuthPage mode="login" /></AuthLayout>} />
         <Route path="/auth/register" element={<AuthLayout><AuthPage mode="register" /></AuthLayout>} />
