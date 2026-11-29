@@ -87,7 +87,7 @@ export function ChatPage() {
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud rechazada: ${result.error || "request_failed"}${result.balance !== undefined ? ` · saldo disponible: ${result.balance}` : ""}` }]);
         setText(prompt);
       } else if (result.inference === "submitted" && result.jobId) {
-        setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud recibida. Trabajo ${result.jobId} enviado al proveedor; el resultado todavía no está confirmado.` }]);
+        setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Solicitud recibida. Trabajo ${result.jobId} enviado al motor; el resultado todavía no está confirmado.` }]);
         setText(""); setNotice("Solicitud enviada. Consulta el trabajo para comprobar el resultado."); await loadJobs();
       } else {
         setMessages(current => [...current, { id: Date.now() + 1, role: "system", text: `Estado: ${result.inference || "sin resultado"}.${result.reason ? ` Motivo: ${result.reason}.` : ""} No se ha confirmado una respuesta utilizable.` }]);
@@ -104,7 +104,7 @@ export function ChatPage() {
     setSyncing(id); setError(""); setNotice("");
     try {
       const result = await api(`/api/inference/jobs/${encodeURIComponent(id)}/sync`, { method: "POST", auth: true });
-      if (!result.ok) throw new Error(result.error || "No se pudo consultar el proveedor");
+      if (!result.ok) throw new Error(result.error || "No se pudo consultar el estado del trabajo");
       const detail = await api(`/api/inference/jobs/${encodeURIComponent(id)}`, { auth: true });
       const job = detail.ok ? detail.job : null;
       const state = job?.status || result.sync || "pendiente";
