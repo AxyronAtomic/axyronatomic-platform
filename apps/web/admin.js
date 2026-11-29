@@ -285,7 +285,7 @@ async function beginAeeObjectiveAction(action, objectiveId) {
     }});
     const authorization = result.authorization || {};
     if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
-    aeePendingAction = { action, objectiveId, payload, authorizationNonce: aeeNonce(), authorizationRequestId: authorization.requestId, authorization, actorId: me.id };
+    aeePendingAction = { action, objectiveId, payload, authorizeNonce: authorizationNonce, authorizationIdempotencyKey, consumeNonce: aeeNonce(), authorizationRequestId: authorization.requestId, authorization, actorId: me.id };
     const panel = document.createElement('section');
     panel.className = 'panel';
     panel.dataset.aeeActionPanel = '1';
@@ -308,8 +308,8 @@ async function recheckAeeObjectiveAction(button) {
       action: 'objective_' + pending.action,
       resource: { type: 'aee_objective', id: pending.objectiveId },
       payload: pending.payload,
-      nonce: pending.authorizationNonce,
-      idempotencyKey: pending.authorization.idempotencyKey || pending.authorization.requestId
+      nonce: pending.authorizeNonce,
+      idempotencyKey: pending.authorizationIdempotencyKey
     }});
     const authorization = result.authorization || {};
     pending.authorization = authorization;
@@ -323,7 +323,7 @@ async function recheckAeeObjectiveAction(button) {
     }
     const path = '/objectives/' + encodeURIComponent(pending.objectiveId) + '/' + pending.action;
     const body = pending.action === 'run'
-      ? { maxCycles: pending.payload.maxCycles, authorizationRequestId: authorization.requestId, authorizationNonce: pending.authorizationNonce }
+      ? { maxCycles: pending.payload.maxCycles, authorizationRequestId: authorization.requestId, authorizationNonce: pending.consumeNonce }
       : { reason: pending.payload.reason, authorizationRequestId: authorization.requestId, authorizationNonce: pending.authorizationNonce };
     const resultAction = await api('aeeOrchestration', { method: 'POST', path, body });
     aeePendingAction = null;
