@@ -324,7 +324,7 @@ async function recheckAeeObjectiveAction(button) {
     const path = '/objectives/' + encodeURIComponent(pending.objectiveId) + '/' + pending.action;
     const body = pending.action === 'run'
       ? { maxCycles: pending.payload.maxCycles, authorizationRequestId: authorization.requestId, authorizationNonce: pending.consumeNonce }
-      : { reason: pending.payload.reason, authorizationRequestId: authorization.requestId, authorizationNonce: pending.authorizationNonce };
+      : { reason: pending.payload.reason, authorizationRequestId: authorization.requestId, authorizationNonce: pending.consumeNonce };
     const resultAction = await api('aeeOrchestration', { method: 'POST', path, body });
     aeePendingAction = null;
     const report = document.createElement('section');
