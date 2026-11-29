@@ -51,10 +51,20 @@ class NanoGptRequestError extends Error {
   }
 }
 
+function axyronChargeUsd(providerCostUsd: number) {
+  const marginPercent = envFloat(process.env.AXYRON_INFERENCE_MARGIN_PERCENT, 30);
+  if (!Number.isFinite(providerCostUsd) || providerCostUsd < 0 || !Number.isFinite(marginPercent) || marginPercent < 0 || marginPercent >= 100) {
+    throw new Error("inference_margin_not_configured");
+  }
+  // This is a true gross margin on the customer sale price, not a markup.
+  // Example: $1.00 provider cost at 30% margin => $1.4286 customer price.
+  return providerCostUsd / (1 - marginPercent / 100);
+}
+
 function creditsForUsd(usd: number) {
   const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 0);
   if (!Number.isFinite(usd) || usd < 0 || centsPerCredit <= 0) throw new Error("credit_conversion_not_configured");
-  return Math.ceil((usd * 100) / centsPerCredit);
+  return Math.ceil((axyronChargeUsd(usd) * 100) / centsPerCredit);
 }
 
 export function extractNanoGptCost(headers: Headers, body: any): number | null {
