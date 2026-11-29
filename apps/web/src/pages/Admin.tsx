@@ -52,6 +52,9 @@ export function Admin() {
   const [workerActionResult, setWorkerActionResult] = useState<any>(null);
   const [reconcileResult, setReconcileResult] = useState<any>(null);
   const [reconcilePage, setReconcilePage] = useState(1);
+  const [gpuUsage, setGpuUsage] = useState<any>(null);
+  const [gpuUsageLoading, setGpuUsageLoading] = useState(false);
+  const [gpuUsageError, setGpuUsageError] = useState("");
   const apiOk = (v:any) => v && v.ok !== false;
   const statusLabel = (v:any) => v && v.ok !== false ? "OPERATIVO" : "REVISAR";
   const statusClass = (v:any) => v && v.ok !== false ? "ok" : "warn";
@@ -84,6 +87,20 @@ export function Admin() {
   async function phasePost(_url:string, _body:any){ setPhaseMsg("Acción AEE admin no integrada en esta UI/API. Requiere contrato gobernado y autorización."); }
   async function runAeeAction() { setAeeResult({ ok: false, error: "aee_action_requires_governed_authorization", note: "Usa /api/aee/core/actions con authorizationRequestId/authorizationNonce y permisos adecuados." }); }
   async function reconcilePageRun() { const r = await api("/api/admin/qvapay/reconcile-page", { method: "POST", auth: true, body: JSON.stringify({ page: reconcilePage, take: 50 }) }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); if (r?.nextPage) setReconcilePage(r.nextPage); await load(); }
+  async function loadGpuUsage() {
+    setGpuUsageLoading(true);
+    setGpuUsageError("");
+    try {
+      const result = await api("/api/admin/provider-usage/gpuai?days=30", { auth: true });
+      setGpuUsage(result);
+      if (result?.ok === false) setGpuUsageError(String(result.error || "provider_usage_unavailable"));
+    } catch (error) {
+      setGpuUsage(null);
+      setGpuUsageError(String(error));
+    } finally {
+      setGpuUsageLoading(false);
+    }
+  }
   async function reconcileInvoice(invoiceId: string) { const r = await api(`/api/admin/invoices/${invoiceId}/reconcile`, { method: "POST", auth: true }).catch((e: unknown) => ({ ok: false, error: String(e) })); setReconcileResult(r); await load(); }
   async function createPlan() { await api("/api/admin/plans", { method: "POST", auth: true, body: JSON.stringify({ name: planName, priceCents: price, currency: "USD", interval: planInterval, includedCredits: inc, active: false }) }); load(); }
   async function createCatalogDrafts() {
@@ -208,6 +225,7 @@ export function Admin() {
         <a href="#overview">Resumen</a>
         <a href="#commercial">Comercial</a>
         <a href="#payments">Pagos</a>
+        <a href="#gpu-costs">Costes GPU</a>
         <a href="#aee">AEE</a>
         <a href="#gpu-bridge">GPU Bridge</a>
         <a href="#diagnostics">Diagnóstico</a>
@@ -244,8 +262,29 @@ export function Admin() {
           {reconcileResult && <pre>{JSON.stringify(reconcileResult, null, 2)}</pre>}
         </article>
 
+        <article id="gpu-costs" className="admin-card admin-card-wide">
+          <div className="admin-card-head"><div><span className="admin-kicker">03 · COSTES Y METERING</span><h2>Consumo real de GPU.ai</h2></div><span className="admin-status">SOLO LECTURA</span></div>
+          <p className="muted">Consulta el consumo facturado directamente por GPU.ai. Estos importes son costes del proveedor, no estimaciones de créditos. La lectura requiere la clave GPU.ai con permiso billing:read.</p>
+          <button className="admin-primary" type="button" onClick={() => void loadGpuUsage()} disabled={gpuUsageLoading}>{gpuUsageLoading ? "Consultando proveedor…" : "Consultar últimos 30 días ↻"}</button>
+          {gpuUsageError ? <pre className="admin-error">{gpuUsageError}</pre> : null}
+          {gpuUsage?.ok ? <>
+            <div className="admin-metrics">
+              <article><span>COSTE GPU.AI</span><strong>{Number(gpuUsage.totals?.costUsd ?? 0).toFixed(2)} USD</strong><small>coste medido por proveedor</small></article>
+              <article><span>TIEMPO GPU</span><strong>{Number(gpuUsage.totals?.gpuHours ?? 0).toFixed(4)} h</strong><small>GPU-hours facturadas</small></article>
+              <article><span>BUCKETS</span><strong>{gpuUsage.totals?.buckets ?? 0}</strong><small>registros agregados</small></article>
+              <article><span>COBERTURA</span><strong>{gpuUsage.complete ? "COMPLETA" : "PARCIAL"}</strong><small>{gpuUsage.pagesFetched ?? 0} páginas leídas</small></article>
+            </div>
+            <p className="muted">Periodo: {gpuUsage.period?.start ? new Date(gpuUsage.period.start).toLocaleString() : "—"} → {gpuUsage.period?.end ? new Date(gpuUsage.period.end).toLocaleString() : "—"}</p>
+            <div className="admin-item"><div><strong>Coste por hora GPU</strong><small>Solo calculable con horas y coste no nulos del periodo.</small></div><strong>{Number(gpuUsage.totals?.gpuHours) > 0 ? (Number(gpuUsage.totals.costUsd) / Number(gpuUsage.totals.gpuHours)).toFixed(4) + " USD/h" : "Sin horas facturadas"}</strong></div>
+            <details><summary>Desglose diario por tipo de GPU</summary>
+              <div className="admin-worker-list">{asArray(gpuUsage.rows).map((row:any, index:number) => <div key={row.bucket_start + ":" + (row.gpu_type || "unknown") + ":" + index}><strong>{row.gpu_type || "GPU no identificada"}</strong><span>{new Date(row.bucket_start).toLocaleDateString()}</span><small>{(Number(row.gpu_seconds) / 3600).toFixed(4)} h · {(Number(row.cost_cents) / 100).toFixed(2)} USD</small></div>)}</div>
+            </details>
+            <p className="muted">{gpuUsage.note}</p>
+          </> : null}
+        </article>
+
         <article id="aee" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">03 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
+          <div className="admin-card-head"><div><span className="admin-kicker">04 · AEE</span><h2>Autonomous Evolution Engine</h2></div><span className="admin-status">ATOMIC CORE</span></div>
           <p className="muted"><strong>FASE 1 · BASE LOCAL / NO VALIDADA EN SERVICIO REAL.</strong> Policy gates activos. Sin entrenamiento real, publicación real, créditos GPU reales ni cambios productivos.</p>
           <div className="admin-status-row"><span>Core</span><strong>{aeeData?.core?.mode || "n/d"} · {aeeData?.core?.status || "n/d"}</strong><span>{aeeData?.statusLabel || "cargando"}</span></div>
           <div className="admin-form-grid">
@@ -262,7 +301,7 @@ export function Admin() {
         </article>
 
         <article id="gpu-bridge" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">04 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
+          <div className="admin-card-head"><div><span className="admin-kicker">05 · INFRASTRUCTURE</span><h2>GPU Bridge</h2></div><span className="admin-status">CONTROL PLANE</span></div>
           <p className="muted"><strong>SIMULADO / PREPARADO LOCAL.</strong> Sin conexión real a GPU.ai autorizada/validada. Tokens expirables/revocables y autorización explícita por job.</p>
           <div className="admin-form-grid">
             <label>Worker label<input value={workerLabel} onChange={e => setWorkerLabel(e.target.value)} /></label>
@@ -288,7 +327,7 @@ export function Admin() {
       <section id="diagnostics" className="admin-diagnostics">
         <div className="admin-diagnostics-head">
           <div>
-            <span className="admin-kicker">05 · OBSERVABILITY</span>
+            <span className="admin-kicker">06 · OBSERVABILITY</span>
             <h2>Diagnóstico técnico</h2>
             <p>Vista operativa del estado de la plataforma. Los datos sensibles y respuestas completas quedan ocultos hasta abrir el detalle.</p>
           </div>
