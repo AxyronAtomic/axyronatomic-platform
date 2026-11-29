@@ -136,15 +136,26 @@ V.inferencia = async el => {
     const b = $('#send'), r = $('#resp'); b.disabled = true; r.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     try {
       const o = await api('inference', { method: 'POST', body: { model: S.model, prompt: pr.value } });
-      const text = o.inference === 'not_configured'
+      let text = o.inference === 'not_configured'
         ? 'La API recibió la solicitud, pero todavía no hay un proveedor GPU compatible/configurado. No se generó una respuesta.'
-        : o.jobId
-          ? 'Solicitud aceptada por AXYRON. El trabajo está en cola o en proceso; consulta su estado en la sección Trabajos.'
-          : 'La API respondió sin crear un trabajo de inferencia. Estado: ' + (o.inference || 'no disponible') + '.';
+        : o.inference === 'completed'
+          ? 'Inferencia completada. Cargando la respuesta real…'
+          : o.jobId
+            ? 'Solicitud aceptada por AXYRON. El trabajo está en cola o en proceso; consulta su estado en la sección Trabajos.'
+            : 'La API respondió sin crear un trabajo de inferencia. Estado: ' + (o.inference || 'no disponible') + '.';
       const c = o.consumedCredits ?? null;
-      r.innerHTML = `<div class="ans">${e(text)}</div><div class="row-actions">${o.jobId ? `<span class="chip">Trabajo: ${e(o.jobId)}</span>` : ''}<span class="chip">Reserva: ${o.reservedCredits ?? '—'} créditos</span><a class="btn btn-outline" href="#/trabajos">Ver trabajos</a></div>`;
-      r.dataset.t = text;
       const conversationId = o.conversationId || null;
+      if (o.inference === 'completed' && conversationId) {
+        try {
+          const conv = await api('conversation', { path: '/' + conversationId });
+          const last = [...(conv.messages || [])].reverse().find(x => x.role === 'assistant');
+          if (last?.content) text = last.content;
+        } catch {
+          text = 'La inferencia terminó correctamente, pero no se pudo cargar la respuesta. Abre la conversación desde el historial.';
+        }
+      }
+      r.innerHTML = `<div class="ans">${e(text)}</div><div class="row-actions">${o.jobId ? `<span class="chip">Trabajo: ${e(o.jobId)}</span>` : ''}<span class="chip">Reserva: ${o.reservedCredits ?? '—'} créditos</span>${o.consumedCredits != null ? `<span class="chip">Consumido: ${e(o.consumedCredits)} créditos</span>` : ''}<a class="btn btn-outline" href="#/trabajos">Ver trabajos</a></div>`;
+      r.dataset.t = text;
       S.hist.unshift({ id: conversationId, p: pr.value, m: ms.find(x => x.id === S.model).name, c, t: text });
       if (conversationId) S.hist = S.hist.slice(0, 50);
     } catch (x) { r.innerHTML = `<div class="alert error">${e(errOf(x)[0] + ': ' + (x.message || errOf(x)[1]))}</div>`; }
