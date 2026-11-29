@@ -85,8 +85,7 @@ async function api(key, o = {}) {
       if (!sub) throw new ApiError(404, 'No tienes una suscripción activa.', 'subscription_not_found');
       if (method === 'DELETE') return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
       if (method === 'PATCH' && o.body?.plan) {
-        const result = await request('/billing/subscriptions/checkout', { method: 'POST', body: { planId: String(o.body.plan) } });
-        return { ...result, url: result.paymentUrl || '' };
+        throw new ApiError(409, 'El backend todavía no admite cambios de plan sobre una suscripción activa. Cancela o espera a que termine el período antes de contratar otro plan.', 'plan_change_not_supported');
       }
       unsupported('La modificación del plan');
     }
@@ -103,7 +102,7 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'plans') {
-    const r = await request(CFG.endpoints.plans);
+    const r = await request('/billing/public-plans');
     return { items: (r.plans || []).map(p => ({
       id: p.id, name: p.name, price: Number(p.price_cents ?? p.priceCents ?? 0) / 100,
       currency: p.currency || 'USD', period: p.interval || 'mensual',
@@ -156,8 +155,17 @@ async function api(key, o = {}) {
         expiresAt: s.expires_at || s.expiresAt, revokedAt: s.revoked_at || s.revokedAt
       })) };
     }
-    if (path === '/others') return request('/auth/logout-all', { method: 'POST' });
-    if (path === '/current') return request('/auth/logout', { method: 'POST' });
+    if (path === '/others') {
+      const current = await request('/auth/sessions');
+      const others = (current.sessions || []).filter(s => !s.current && !(s.revoked_at || s.revokedAt));
+      for (const session of others) await request('/auth/sessions/' + encodeURIComponent(session.id), { method: 'DELETE' });
+      return { ok: true, revoked: others.length };
+    }
+    if (path === '/current') {
+      const result = await request('/auth/logout', { method: 'POST' });
+      clearAuth();
+      return result;
+    }
     const id = path.replace(/^\//, '');
     if (id) return request('/auth/sessions/' + encodeURIComponent(id), { method: 'DELETE' });
     unsupported('La gestión de sesiones');
@@ -229,7 +237,8 @@ async function api(key, o = {}) {
     const credits = Number(o.body?.credits);
     if (!Number.isSafeInteger(credits) || credits < 1 || credits > 100000) throw new ApiError(400, 'Indica una cantidad de créditos válida.', 'invalid_input');
     const r = await request('/billing/credits/purchase-intent', { method: 'POST', body: { credits, description: 'AXYRON ATOMIC - compra de créditos' } });
-    return { ...r, url: r.paymentUrl || '' };
+    if (!r.paymentUrl) throw new ApiError(503, 'La orden quedó registrada, pero QvaPay no devolvió un enlace de pago. Estado: ' + (r.providerStatus || 'desconocido') + '.', r.providerStatus || 'payment_url_missing');
+    return { ...r, url: r.paymentUrl };
   }
   unsupported('La función ' + key);
 }
