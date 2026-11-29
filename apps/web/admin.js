@@ -291,6 +291,23 @@ document.addEventListener('click', ev => {
     return;
   }
   if (t.hasAttribute('data-aee-detail-close')) { t.closest('.panel')?.remove(); return; }
+  if (t.hasAttribute('data-aee-objective')) {
+    const id = t.dataset.aeeObjective;
+    try {
+      const [detail, messages] = await Promise.all([api('aeeObjective', { path: id }), api('aeeObjectiveMessages', { path: id })]);
+      const snapshot = detail.snapshot || {};
+      const section = document.createElement('section');
+      section.className = 'panel';
+      section.innerHTML = '<div class="row-actions" style="justify-content:space-between"><h3>Detalle del objetivo AEE</h3><button class="btn btn-outline sm" type="button" data-aee-close>Cerrar</button></div><p class="muted"></p><h4>Snapshot del objetivo</h4><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre><h4>Mensajes de trabajadores</h4><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto"></pre>';
+      section.querySelector('.muted').textContent = 'ID: ' + id + ' · Mensajes: ' + Number(messages.count ?? (messages.messages || []).length);
+      section.querySelectorAll('pre')[0].textContent = JSON.stringify(snapshot, null, 2);
+      section.querySelectorAll('pre')[1].textContent = JSON.stringify(messages.messages || [], null, 2);
+      section.querySelector('[data-aee-close]').addEventListener('click', () => section.remove());
+      main.prepend(section);
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) { toast(errOf(error)[0], 'err'); }
+    return;
+  }
   if (t.hasAttribute('data-ticket')) { S.ticketId = t.dataset.ticket; show(); return; }
   if (t.hasAttribute('data-ticket-back')) { S.ticketId = null; show(); return; }
   if (t.hasAttribute('data-csv')) { const tb = $('#view table'), keep = [...tb.tHead.rows[0].cells].map(c => c.textContent.trim() && c.textContent.trim() !== 'Acciones'), rows = [...tb.rows].map(r => [...r.cells].filter((c, i) => keep[i]).map(c => '"' + c.innerText.replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'axyron-' + cur() + '.csv'; a.click(); }
