@@ -102,11 +102,24 @@ V.core = async el => {
       ])
     )}</section>`;
 };
-V.soporte = LV('Soporte', 'Tickets reales recibidos desde la API.', 'tickets', ['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], t => [
-  e(t.id.slice(0, 8)), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date),
-  btn('Responder', `tickets|POST|/${e(t.id)}/replies`, { ask: 'Escribe la respuesta para el usuario:', key: 'message', ok: 'Respuesta enviada' }) +
-  (t.status !== 'Resuelto' ? btn('Resolver', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'resolved' }, confirm: '¿Marcar este ticket como resuelto?', ok: 'Ticket resuelto' }) : btn('Reabrir', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'open' }, confirm: '¿Reabrir este ticket?', ok: 'Ticket reabierto' }))
-], { actions: CSV });
+V.soporte = async el => {
+  if (S.ticketId) {
+    const d = await api('tickets', { path: '/' + S.ticketId });
+    const t = d.ticket;
+    el.innerHTML = head('Conversación de soporte', e(t.subject), '<button class="btn btn-outline" data-ticket-back>Volver a tickets</button>') +
+      `<section class="panel"><p><b>Usuario:</b> ${e(t.user)} &nbsp; <b>Prioridad:</b> ${B(t.priority)} &nbsp; <b>Estado:</b> ${B(t.status)}</p></section>
+      <section class="panel"><h3>Mensajes</h3>${d.messages.length ? d.messages.map(m => `<article class="panel"><div class="row-actions"><b>${e(m.author)}</b><small>${fd(m.date)}</small>${m.internal ? B('Interno') : ''}</div><p style="white-space:pre-wrap;overflow-wrap:anywhere">${e(m.body)}</p></article>`).join('') : empty('Este ticket todavía no tiene mensajes.')}</section>
+      <section class="panel"><h3>Responder al usuario</h3><form class="form aform" data-api="tickets|POST|/${e(t.id)}/replies" data-ok="Respuesta enviada" data-reload><label>Mensaje<textarea name="message" minlength="2" maxlength="5000" required rows="4" placeholder="Escribe una respuesta clara para el usuario…"></textarea></label><button class="btn btn-primary">Enviar respuesta</button></form>
+      <div class="row-actions">${t.status !== 'Resuelto' ? btn('Resolver ticket', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'resolved' }, confirm: '¿Marcar este ticket como resuelto?', ok: 'Ticket resuelto' }) : btn('Reabrir ticket', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'open' }, confirm: '¿Reabrir este ticket?', ok: 'Ticket reabierto' })}</div></section>`;
+    return;
+  }
+  const d = await api('tickets', { query: { page: 1, limit: 100 } });
+  el.innerHTML = head('Soporte', 'Tickets reales recibidos desde la API.', CSV) +
+    `<section class="panel">${table(['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], d.items.map(t => [
+      e(t.id.slice(0, 8)), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date),
+      `<button class="btn btn-ghost sm" data-ticket="${e(t.id)}">Ver conversación</button>`
+    ]))}<p class="muted">${n(d.total)} tickets registrados.</p></section>`;
+};
 V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
 V.seguridad = async el => {
   const s = await api('security');
@@ -168,6 +181,8 @@ async function run(el, form) {
 document.addEventListener('submit', ev => { const f = ev.target.closest('form[data-api]'); if (f) { ev.preventDefault(); run(f, f); } });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-ticket')) { S.ticketId = t.dataset.ticket; show(); return; }
+  if (t.hasAttribute('data-ticket-back')) { S.ticketId = null; show(); return; }
   if (t.hasAttribute('data-csv')) { const tb = $('#view table'), keep = [...tb.tHead.rows[0].cells].map(c => c.textContent.trim() && c.textContent.trim() !== 'Acciones'), rows = [...tb.rows].map(r => [...r.cells].filter((c, i) => keep[i]).map(c => '"' + c.innerText.replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'axyron-' + cur() + '.csv'; a.click(); }
   else if (t.dataset.api && t.tagName === 'BUTTON') run(t);
   else if (t.hasAttribute('data-retry')) show();
