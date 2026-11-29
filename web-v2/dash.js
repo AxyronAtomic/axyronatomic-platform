@@ -174,8 +174,7 @@ V.modelos = async el => {
   const price = (p, key, unit) => {
     const v = p && Number.isFinite(Number(p[key])) ? Number(p[key]) : null;
     if (v == null) return '—';
-    const sale = v / (1 - AX_MARGIN);
-    return `${Number(sale.toFixed(6))} ${p.currency || 'USD'}${unit}`;
+    return `${Number(v.toFixed(6))} ${p.currency || 'USD'}${unit}`;
   };
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), s = $('#mst').value, o = $('#mso').value;
