@@ -143,11 +143,12 @@ function normalizeJobs(rows, users) {
   return (rows || []).map(j => {
     let req = {};
     try { req = typeof j.request_json === 'string' ? JSON.parse(j.request_json) : (j.requestJson || {}); } catch {}
+    const modelRequest = req && typeof req.req === 'object' && req.req !== null ? req.req : req;
     return {
       id: j.id,
       date: dateValue(pick(j, 'created_at', 'createdAt')),
       user: userById.get(pick(j, 'user_id', 'userId')) || pick(j, 'user_id', 'userId') || '—',
-      model: pick(req, 'providerModelId', 'modelRef') || '—',
+      model: pick(modelRequest, 'providerModelId', 'modelRef') || '—',
       tokens: pick(j, 'total_tokens', 'totalTokens') == null ? null : Number(pick(j, 'total_tokens', 'totalTokens')),
       credits: pick(j, 'consumed_credits', 'consumedCredits') == null ? null : Number(pick(j, 'consumed_credits', 'consumedCredits')),
       latency: null,
