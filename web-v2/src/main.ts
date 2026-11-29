@@ -32,7 +32,7 @@ const card = (t, b) => `<div class="card"><b>${esc(t)}</b><div>${b}</div></div>`
 const res = (r, f) => r.ok ? f(r) : err(r.error);
 
 const UN = [["#/app", "Inicio"], ["#/app/jobs", "Trabajos"], ["#/app/chat", "Chat"], ["#/app/billing", "Facturación"], ["#/app/account", "Cuenta"]];
-const AN = [["#/admin", "Resumen"], ["#/admin/users", "Usuarios"], ["#/admin/billing", "Facturas"], ["#/admin/audit", "Auditoría"], ["#/admin/system", "Sistema"]];
+const AN = [["#/admin", "Resumen"], ["#/admin/users", "Usuarios"], ["#/admin/billing", "Facturas"], ["#/admin/audit", "Auditoría"], ["#/admin/system", "Sistema"], ["#/admin/gpu-bridge", "GPU Bridge"]];
 const isStaff = () => me && me.role !== "user";
 const top = () => `<header class="bar"><a class="brand" href="#/"><img src="/logo.jpg" alt="">AXYRON ATOMIC</a><span class="sp"></span><button class="btn" data-act="theme">Tema</button>${me ? `${isStaff() ? '<a class="btn" href="#/admin">Admin</a>' : ""}<a class="btn" href="#/app">Mi panel</a><button class="btn" data-act="logout">Salir</button>` : '<a class="btn" href="#/login">Iniciar sesión</a><a class="btn p" href="#/register">Crear cuenta</a>'}</header>`;
 const shell = (items, cur, body) => top() + `<div class="shell"><aside class="side">${items.map(([h, l]) => `<a href="${h}" class="${h === cur ? "on" : ""}">${l}</a>`).join("")}</aside><main>${flash ? `<p class="st ok">${esc(flash)}</p>` : ""}${extra}${body}</main></div><nav class="tabs">${items.map(([h, l]) => `<a href="${h}" class="${h === cur ? "on" : ""}">${l}</a>`).join("")}</nav>`;
@@ -76,6 +76,7 @@ const V = {
   "/admin/billing": async () => { const r = await api("/admin/summary"); return shell(AN, "#/admin/billing", `<h2>Facturas y planes</h2>${res(r, x => `<h3>Facturas</h3>${tbl(x.invoices)}<h3>Planes</h3>${tbl(x.plans)}<h3>Suscripciones</h3>${tbl(x.subscriptions)}`)}`); },
   "/admin/audit": async () => { const r = await api("/admin/summary"); return shell(AN, "#/admin/audit", `<h2>Auditoría</h2>${res(r, x => tbl(x.audit))}`); },
   "/admin/system": async () => { const [h, s, y] = await Promise.all([api("/health"), api("/inference/status"), api("/system")]); return shell(AN, "#/admin/system", `<h2>Sistema</h2>${card("Salud", res(h, kv))}${card("Inferencia", res(s, x => kv({ integración: x.integration, "ejecución de pago autorizada": x.paidExecutionAuthorized, proveedor: x.provider, streaming: x.streaming, mensaje: x.message })))}${card("Sistema", res(y, kv))}`); },
+  "/admin/gpu-bridge": async () => { const r = await api("/admin/gpu-bridge/summary"); return shell(AN, "#/admin/gpu-bridge", `<h2>GPU Bridge</h2><p class="mu">Control de los workers de inferencia conectados al backend.</p>${res(r, x => `${tbl(x.workers, w => `<button class="btn p" data-act="rotate-worker" data-id="${esc(w.id)}">Rotar token</button>`)}<p class="mu">La rotación invalida el token anterior y las autorizaciones de trabajos asociadas.</p><div id="worker-token-result"></div>`)}`); },
 };
 
 async function render() {
@@ -101,6 +102,7 @@ window.__axyronSelectedModel = value => { selectedModelId = String(value || "aut
   if (a === "checkout" || a === "renew") { const r = await api(a === "checkout" ? "/billing/subscriptions/checkout" : `/billing/subscriptions/${id}/renew-intent`, { method: "POST", body: a === "checkout" ? { planId: id } : undefined }); extra = r.ok ? payBox(r) : ""; go("#/app/billing", r.ok ? "" : "Error: " + r.error); }
   if (a === "cancelsub") { if (!confirm("¿Cancelar esta suscripción?")) return; const r = await api(`/billing/subscriptions/${id}/cancel`, { method: "POST" }); go("#/app/billing", r.ok ? "Suscripción cancelada." : "Error: " + r.error); }
   if (a === "ustatus") { if (!confirm("¿Cambiar el estado del usuario a " + b.dataset.s + "?")) return; const r = await api(`/admin/users/${id}/status`, { method: "POST", body: { status: b.dataset.s } }); go("#/admin/users", r.ok ? "Estado actualizado." : "Error: " + r.error); }
+  if (a === "rotate-worker") { if (!confirm("¿Rotar el token de este worker? El token anterior quedará invalidado.")) return; const r = await api(`/admin/gpu-bridge/workers/${id}/rotate-token`, { method: "POST", body: {} }); if (r.ok) { extra = `<div class="card"><b>Nuevo token del worker</b><p class="mu">Guárdalo ahora. El servidor lo muestra una sola vez.</p><textarea readonly rows="3" style="width:100%;font-family:monospace">${esc(r.workerTokenOnce)}</textarea><p class="mu">Después actualiza GPU_BRIDGE_WORKER_TOKEN en el servicio del inference-agent.</p></div>`; go("#/admin/gpu-bridge", "Token rotado correctamente."); } else { go("#/admin/gpu-bridge", "Error: " + r.error); } }
 });
 document.addEventListener("submit", async e => {
   const f = e.target.closest("[data-form]"); if (!f) return; e.preventDefault();
