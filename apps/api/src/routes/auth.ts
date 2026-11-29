@@ -233,7 +233,7 @@ auth.post("/register", async (c) => {
     const passwordHash = await hashPasswordAsync(parsed.data.password);
     try {
       await tx(async (cx) => {
-        await cx.query(`INSERT INTO users(id,email,display_name,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5,$5)`, [id, email, parsed.data.displayName ?? null, passwordHash, now]);
+        await cx.query(`INSERT INTO users(id,email,display_name,password_hash,role,status,terms_accepted_at,created_at,updated_at) VALUES($1,$2,$3,$4,'user','active',$5,$5,$5)`, [id, email, parsed.data.displayName ?? null, passwordHash, now]);
         await cx.query(`INSERT INTO auth_tokens(id,user_id,kind,token_hash,expires_at,created_at) VALUES($1,$2,'email_verify',$3,$4,$5)`, [randomUUID(), id, hashToken(token), new Date(now.getTime()+24*3600_000), now]);
         await cx.query(`INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'user.registered','user',$2,$3::jsonb,$4)`, [randomUUID(), id, JSON.stringify({ emailVerificationPending: true }), now]);
       });
