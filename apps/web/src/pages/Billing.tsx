@@ -20,6 +20,7 @@ export function Billing() {
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
   const [cryptoIntentKey, setCryptoIntentKey] = useState<string | null>(null);
+  const [cryptoIntentFingerprint, setCryptoIntentFingerprint] = useState<string | null>(null);
   const [purchaseIntentKey, setPurchaseIntentKey] = useState<string | null>(null);
 
   const amount = useMemo(() => {
@@ -101,8 +102,12 @@ export function Billing() {
     if (cryptoBusy || busy) return;
     setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
     try {
-      const key = cryptoIntentKey || newIdempotencyKey("crypto-sub-intent");
+      const fingerprint = JSON.stringify({ planId, subscriptionId: subscriptionId || null, network: cryptoNetwork, asset: cryptoAsset });
+      const key = cryptoIntentKey && cryptoIntentFingerprint === fingerprint
+        ? cryptoIntentKey
+        : newIdempotencyKey("crypto-sub-intent");
       setCryptoIntentKey(key);
+      setCryptoIntentFingerprint(fingerprint);
       const result = await api("/api/billing/subscriptions/crypto-intent", {
         method: "POST", auth: true,
         headers: { "Idempotency-Key": key },
@@ -111,6 +116,7 @@ export function Billing() {
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
       setCryptoIntent(result);
       setCryptoIntentKey(null);
+      setCryptoIntentFingerprint(null);
       setMessage("Factura creada. Envía exactamente el importe indicado y la red seleccionada.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo crear la factura cripto.");
@@ -183,14 +189,26 @@ export function Billing() {
           <p className="billing-hint">Elige QvaPay o Trust Wallet. QvaPay abre el pago seguro; Trust Wallet requiere verificación directa en la blockchain. La suscripción solo se activa después de confirmar el pago en el servidor.</p>
           <div className="billing-crypto-selectors">
             <label className="billing-field">Red
-              <select value={cryptoNetwork} onChange={event => { setCryptoNetwork(event.target.value); if (event.target.value === "tron" && cryptoAsset === "USDC") setCryptoAsset("USDT"); setCryptoIntent(null); }}>
+              <select value={cryptoNetwork} onChange={event => {
+                const nextNetwork = event.target.value;
+                setCryptoNetwork(nextNetwork);
+                if (nextNetwork === "tron" && cryptoAsset === "USDC") setCryptoAsset("USDT");
+                setCryptoIntent(null);
+                setCryptoIntentKey(null);
+                setCryptoIntentFingerprint(null);
+              }}>
                 <option value="tron">TRON · TRC20</option>
                 <option value="ethereum">Ethereum · ERC20</option>
                 <option value="bsc">BNB Smart Chain · BEP20</option>
               </select>
             </label>
             <label className="billing-field">Moneda
-              <select value={cryptoAsset} onChange={event => { setCryptoAsset(event.target.value); setCryptoIntent(null); }}>
+              <select value={cryptoAsset} onChange={event => {
+                setCryptoAsset(event.target.value);
+                setCryptoIntent(null);
+                setCryptoIntentKey(null);
+                setCryptoIntentFingerprint(null);
+              }}>
                 <option value="USDT">USDT</option>
                 {cryptoNetwork !== "tron" && <option value="USDC">USDC</option>}
               </select>
