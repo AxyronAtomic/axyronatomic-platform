@@ -6,6 +6,34 @@ function envBool(v: string | undefined, d = false) { if (v == null) return d; re
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
 function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; }
 
+let nanoGptCatalogCache: { expiresAt: number; models: any[] } | null = null;
+
+export async function getNanoGptModelCatalog() {
+  if (nanoGptCatalogCache && nanoGptCatalogCache.expiresAt > Date.now()) return nanoGptCatalogCache.models;
+  const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
+  const key = process.env.NANOGPT_API_KEY?.trim();
+  const response = await fetch(new URL(`${base}/models?detailed=true`), {
+    headers: key ? { Authorization: `Bearer ${key}` } : {},
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`nanogpt_catalog_http_${response.status}`);
+  const body = await response.json() as any;
+  if (!Array.isArray(body?.data)) throw new Error("nanogpt_catalog_invalid");
+  const models = body.data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
+    && (!Array.isArray(m.output_modalities) || m.output_modalities.includes("text")))
+    .map((m: any) => ({
+      id: m.id,
+      name: typeof m.name === "string" ? m.name : m.id,
+      provider: typeof m.owned_by === "string" ? m.owned_by : null,
+      contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
+      pricing: m.pricing && typeof m.pricing === "object" ? m.pricing : null,
+      capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
+    }));
+  nanoGptCatalogCache = { expiresAt: Date.now() + 5 * 60_000, models };
+  return models;
+}
+
 class NanoGptRequestError extends Error {
   readonly requestId?: string;
   readonly providerJobId?: string;
@@ -81,7 +109,7 @@ class NanoGptAdapter implements ProviderAdapter {
     const key = process.env.NANOGPT_API_KEY?.trim();
     if (!key) throw new Error("nanogpt_api_key_not_configured");
     const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
-    const model = process.env.NANOGPT_MODEL?.trim() || "auto-model";
+    const model = req.providerModelId || process.env.NANOGPT_MODEL?.trim() || "auto-model";
     const response = await fetch(new URL(`${base}/chat/completions`), {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
