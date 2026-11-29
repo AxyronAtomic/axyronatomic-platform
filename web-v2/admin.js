@@ -102,9 +102,11 @@ V.core = async el => {
       ])
     )}</section>`;
 };
-V.soporte = async el => {
-  el.innerHTML = head('Soporte', 'Gestión de solicitudes de usuarios.') + `<section class="panel"><h3>Gestión de tickets no disponible todavía</h3><p>El backend actual no contiene rutas ni almacenamiento de tickets de soporte. Por eso no se muestran tickets ficticios ni botones de respuesta o resolución que no puedan ejecutarse.</p><p class="muted">Para habilitar esta sección hace falta implementar primero el módulo de tickets en la API, con permisos, persistencia, respuestas y auditoría.</p></section>`;
-};
+V.soporte = LV('Soporte', 'Tickets reales recibidos desde la API.', 'tickets', ['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], t => [
+  e(t.id.slice(0, 8)), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date),
+  btn('Responder', `tickets|POST|/${e(t.id)}/replies`, { ask: 'Escribe la respuesta para el usuario:', key: 'message', ok: 'Respuesta enviada' }) +
+  (t.status !== 'Resuelto' ? btn('Resolver', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'resolved' }, confirm: '¿Marcar este ticket como resuelto?', ok: 'Ticket resuelto' }) : btn('Reabrir', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'open' }, confirm: '¿Reabrir este ticket?', ok: 'Ticket reabierto' }))
+], { actions: CSV });
 V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
 V.seguridad = async el => {
   const h = await api('health');
