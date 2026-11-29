@@ -41,6 +41,23 @@ billing.get("/plans", async (c) => {
   return c.json({ ok: true, plans: state.db.select().from(plans).orderBy(asc(plans.createdAt), asc(plans.id)).all(), note: "Prices/credits admin-configurable; no public free inference." });
 });
 billing.get("/credits", async (c) => c.json({ ok: true, balance: await ledger().getBalance(c.get("user").id) }));
+
+billing.get("/credits/ledger", async (c) => {
+  const userId = c.get("user").id;
+  if (isPg()) {
+    const r = await pg().query(
+      `SELECT id,type,source,amount,balance_after,ref_type,ref_id,meta_json,created_at
+       FROM credit_ledger WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100`,
+      [userId],
+    );
+    return c.json({ ok: true, entries: r.rows });
+  }
+  const rows = state.sqlite.prepare(
+    `SELECT id,type,source,amount,balance_after AS balanceAfter,ref_type AS refType,ref_id AS refId,meta_json AS metaJson,created_at AS createdAt
+     FROM credit_ledger WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100`,
+  ).all(userId);
+  return c.json({ ok: true, entries: rows });
+});
 billing.get("/pricing", async (c) => {
   const unitPriceCents = Number(process.env.CREDITS_PRICE_CENTS_PER_CREDIT);
   if (!Number.isSafeInteger(unitPriceCents) || unitPriceCents <= 0) {
