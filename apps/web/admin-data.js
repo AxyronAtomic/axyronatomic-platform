@@ -379,6 +379,35 @@ async function api(key, o = {}) {
   if (key === 'aeeGovernance' && method === 'POST' && ['/authorize', '/grants', '/approve'].includes(path)) {
     return request('/aee/governance' + path, { method: 'POST', body: o.body || {} });
   }
+  if (key === 'aeeGovernance' && method === 'GET' && path === '/decisions') {
+    const limit = Math.min(100, Math.max(1, Number(o.query?.limit || 100)));
+    return request('/aee/governance/decisions?limit=' + encodeURIComponent(limit));
+  }
+  if (key === 'aeeGovernance' && method === 'GET' && path === '/decisions/verify') {
+    return request('/aee/governance/decisions/verify');
+  }
+  if (key === 'aeeGovernance' && method === 'POST' && path === '/evidence') {
+    return request('/aee/governance/evidence', { method: 'POST', body: o.body || {} });
+  }
+  if (key === 'aeeGovernance' && method === 'POST' && /^\/evidence\/[A-Za-z0-9._:-]{8,128}\/verify$/.test(path)) {
+    const id = String(path.match(/^\/evidence\/([A-Za-z0-9._:-]{8,128})\/verify$/)?.[1] || '');
+    return request('/aee/governance/evidence/' + encodeURIComponent(id) + '/verify', { method: 'POST', body: o.body || {} });
+  }
+  if (key === 'aeeGovernance' && method === 'GET' && /^\/evidence\/[A-Za-z0-9._:-]{8,128}\/verifications$/.test(path)) {
+    const id = String(path.match(/^\/evidence\/([A-Za-z0-9._:-]{8,128})\/verifications$/)?.[1] || '');
+    return request('/aee/governance/evidence/' + encodeURIComponent(id) + '/verifications');
+  }
+  if (key === 'aeeGovernance' && method === 'POST' && path === '/cycles') {
+    return request('/aee/governance/cycles', { method: 'POST', body: o.body || {} });
+  }
+  if (key === 'aeeGovernance' && method === 'GET' && /^\/cycles\/[A-Za-z0-9._:-]{8,128}$/.test(path)) {
+    const id = String(path.match(/^\/cycles\/([A-Za-z0-9._:-]{8,128})$/)?.[1] || '');
+    return request('/aee/governance/cycles/' + encodeURIComponent(id));
+  }
+  if (key === 'aeeGovernance' && method === 'POST' && /^\/cycles\/[A-Za-z0-9._:-]{8,128}\/(advance|pause|resume|cancel)$/.test(path)) {
+    const match = path.match(/^\/cycles\/([A-Za-z0-9._:-]{8,128})\/(advance|pause|resume|cancel)$/);
+    return request('/aee/governance/cycles/' + encodeURIComponent(match[1]) + '/' + match[2], { method: 'POST', body: o.body || {} });
+  }
   if (key === 'aeeOrchestration' && method === 'POST' && path === '/objectives') {
     return request('/aee/orchestration/objectives', { method: 'POST', body: o.body || {} });
   }
