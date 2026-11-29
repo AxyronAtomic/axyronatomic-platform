@@ -80,6 +80,7 @@ export function Billing() {
           setLast(result.paymentUrl);
         }
         await load();
+        return result;
       } else {
         setMessage(result.status === 0
           ? "No se pudo conectar con el servicio de facturación. Comprueba tu conexión e inténtalo de nuevo."
