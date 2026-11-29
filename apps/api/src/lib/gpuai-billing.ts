@@ -1,6 +1,7 @@
 export type GpuAiUsageRow = {
   bucket_start: string;
   gpu_type?: string;
+  instance_id?: string;
   gpu_seconds: number;
   cost_cents: number;
 };
@@ -17,11 +18,13 @@ function parseUsagePage(payload: unknown): { data: GpuAiUsageRow[]; nextCursor: 
       !Number.isFinite(Date.parse(item.bucket_start)) ||
       !Number.isSafeInteger(gpuSeconds) || gpuSeconds < 0 ||
       !Number.isSafeInteger(costCents) || costCents < 0 ||
-      (item.gpu_type !== undefined && typeof item.gpu_type !== "string")
+      (item.gpu_type !== undefined && typeof item.gpu_type !== "string") ||
+      (item.instance_id !== undefined && typeof item.instance_id !== "string")
     ) throw new Error("gpuai_usage_schema_invalid");
     return {
       bucket_start: item.bucket_start,
       ...(typeof item.gpu_type === "string" ? { gpu_type: item.gpu_type } : {}),
+      ...(typeof item.instance_id === "string" ? { instance_id: item.instance_id } : {}),
       gpu_seconds: gpuSeconds,
       cost_cents: costCents,
     };
@@ -45,7 +48,7 @@ export async function fetchGpuAiUsage(apiKey: string, days = 30, fetcher: typeof
   do {
     const url = new URL("https://api.gpu.ai/v1/usage");
     url.searchParams.set("bucket", "day");
-    url.searchParams.set("group_by", "gpu_type");
+    url.searchParams.set("group_by", "instance_id");
     url.searchParams.set("start", start.toISOString());
     url.searchParams.set("end", end.toISOString());
     url.searchParams.set("limit", "100");
