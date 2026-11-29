@@ -39,6 +39,7 @@ export function ChatPage() {
   const [canceling, setCanceling] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [inferenceStatus, setInferenceStatus] = useState<"checking" | "ready" | "pending" | "unavailable">("checking");
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -90,6 +91,18 @@ export function ChatPage() {
   useEffect(() => { void loadModels(); void loadJobs(); void loadConversations(); }, [loadModels, loadJobs, loadConversations]);
 
   useEffect(() => { if (conv) void loadConversationMessages(conv); }, [conv, loadConversationMessages]);
+
+  useEffect(() => {
+    let active = true;
+    api("/api/inference/status")
+      .then((result: any) => {
+        if (!active) return;
+        if (!result.ok) { setInferenceStatus("unavailable"); return; }
+        setInferenceStatus(result.paidExecutionAuthorized === true && result.integration === "native_gpu_worker_wired" ? "ready" : "pending");
+      })
+      .catch(() => { if (active) setInferenceStatus("unavailable"); });
+    return () => { active = false; };
+  }, []);
 
   async function newConversation() {
     try {
@@ -228,7 +241,7 @@ export function ChatPage() {
         <h1>Inference workspace<span style={{color:"var(--accent)"}}>.</span></h1>
         <p>Selecciona el modelo que quieras utilizar, envía instrucciones y sigue los trabajos confirmados.</p>
       </div>
-      <div className="chat-status">SESIÓN AUTENTICADA</div>
+      <div className="chat-status">{inferenceStatus === "ready" ? "MOTOR GPU DISPONIBLE" : inferenceStatus === "pending" ? "MOTOR GPU PENDIENTE" : inferenceStatus === "unavailable" ? "ESTADO DEL MOTOR NO DISPONIBLE" : "COMPROBANDO MOTOR GPU"} · SESIÓN AUTENTICADA</div>
     </header>
     <div className="chat-layout">
       <section className="chat-workspace" aria-label="Consola de inferencia">
