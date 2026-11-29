@@ -110,6 +110,7 @@ export function Billing() {
       });
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
       setCryptoIntent(result);
+      setCryptoIntentKey(null);
       setMessage("Factura creada. Envía exactamente el importe indicado y la red seleccionada.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo crear la factura cripto.");
