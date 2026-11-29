@@ -104,13 +104,42 @@ admin.get("/provider-usage/gpuai", requirePermission("billing:manage"), async (c
 });
 
 admin.get("/summary", async (c) => {
-  if (isPg()) return c.json({
-    ok: true,
-    users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
-    plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: await list("audit_log"),
-  });
+  const rawDays = c.req.query("days") ?? "30";
+  if (!["7", "30", "90"].includes(rawDays)) return c.json({ ok: false, error: "invalid_days_range" }, 400);
+  const days = Number(rawDays);
+  if (isPg()) {
+    const stats = (await pg().query(
+      `SELECT
+        (SELECT COUNT(*)::int FROM users) AS users,
+        (SELECT COUNT(*)::int FROM users WHERE status='active') AS active,
+        (SELECT COUNT(*)::int FROM users WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')) AS "newUsers",
+        (SELECT COALESCE(SUM(amount_cents),0)::bigint FROM invoices WHERE status='paid' AND paid_at >= NOW() - ($1::int * INTERVAL '1 day')) AS "revenueCents",
+        (SELECT COUNT(*)::int FROM gpu_jobs WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')) AS inferences,
+        (SELECT COALESCE(SUM(consumed_credits),0)::bigint FROM gpu_jobs WHERE status='succeeded' AND settled_at >= NOW() - ($1::int * INTERVAL '1 day')) AS credits,
+        (SELECT COALESCE(SUM(CASE WHEN p.interval='year' THEN p.price_cents / 12.0 ELSE p.price_cents END),0)::bigint
+          FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active') AS "mrrCents"`,
+      [days],
+    )).rows[0];
+    return c.json({
+      ok: true, stats,
+      users: (await pg().query(`SELECT id,email,role,status,email_verified_at,created_at FROM users ORDER BY created_at DESC LIMIT 100`)).rows,
+      plans: await list("plans"), subscriptions: await list("subscriptions"), invoices: await list("invoices"), jobs: await list("gpu_jobs"), audit: await list("audit_log"),
+    });
+  }
+  const cutoff = Date.now() - days * 86400_000;
+  const stats = state.sqlite.prepare(
+    `SELECT
+      (SELECT COUNT(*) FROM users) AS users,
+      (SELECT COUNT(*) FROM users WHERE status='active') AS active,
+      (SELECT COUNT(*) FROM users WHERE created_at >= ?1) AS newUsers,
+      (SELECT COALESCE(SUM(amount_cents),0) FROM invoices WHERE status='paid' AND paid_at >= ?1) AS revenueCents,
+      (SELECT COUNT(*) FROM gpu_jobs WHERE created_at >= ?1) AS inferences,
+      (SELECT COALESCE(SUM(consumed_credits),0) FROM gpu_jobs WHERE status='succeeded' AND settled_at >= ?1) AS credits,
+      (SELECT COALESCE(SUM(CASE WHEN p.interval='year' THEN p.price_cents / 12.0 ELSE p.price_cents END),0)
+        FROM subscriptions s JOIN plans p ON p.id=s.plan_id WHERE s.status='active') AS mrrCents`,
+  ).get(cutoff);
   return c.json({
-    ok: true,
+    ok: true, stats,
     users: state.db.select().from(users).orderBy(desc(users.createdAt)).limit(100).all().map((u: any) => ({ id: u.id, email: u.email, role: u.role, status: u.status, emailVerifiedAt: u.emailVerifiedAt, createdAt: u.createdAt })),
     plans: state.db.select().from(plans).orderBy(desc(plans.createdAt)).all(),
     subscriptions: state.db.select().from(subscriptions).orderBy(desc(subscriptions.createdAt)).limit(100).all(),
