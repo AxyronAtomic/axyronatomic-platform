@@ -70,7 +70,7 @@ export function Account() {
       const result = await api("/api/auth/sessions/" + encodeURIComponent(session.id), { method: "DELETE", auth: true });
       if (!result?.ok) throw new Error(result?.error || "No se pudo cerrar la sesión.");
       if (result.current) {
-        localStorage.removeItem("axyron_token");
+        localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
         location.href = "/auth/login";
         return;
       }
@@ -88,7 +88,7 @@ export function Account() {
     try {
       const result = await api("/api/auth/logout-all", { method: "POST", auth: true });
       if (!result?.ok) throw new Error(result?.error || "No se pudieron cerrar las sesiones.");
-      localStorage.removeItem("axyron_token");
+      localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
       location.href = "/auth/login";
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudieron cerrar las sesiones.");
@@ -157,7 +157,7 @@ export function Account() {
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST", auth: true }).catch(() => null);
-    localStorage.removeItem("axyron_token");
+    localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
     location.href = "/auth/login";
   }
 
