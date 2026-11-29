@@ -3,10 +3,15 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import "./Pricing.css";
 
-function formatUsd(cents: unknown, fractionDigits = 0): string {
+function formatPrice(cents: unknown, currency: unknown, fractionDigits = 0): string {
   const value = Number(cents);
-  if (!Number.isFinite(value) || value < 0) return "Precio no disponible";
-  return new Intl.NumberFormat("es-US", { style: "currency", currency: "USD", minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(value / 100);
+  const code = String(currency || "USD").toUpperCase();
+  if (!Number.isFinite(value) || value < 0 || !/^[A-Z]{3}$/.test(code)) return "Precio no disponible";
+  try {
+    return new Intl.NumberFormat("es-US", { style: "currency", currency: code, minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits }).format(value / 100);
+  } catch {
+    return "Precio no disponible";
+  }
 }
 
 function planInterval(interval: unknown): "month" | "year" {
@@ -90,11 +95,11 @@ export function Pricing() {
               <div className="pricing-index">0{i + 1}</div>
               <h2>{p.name}</h2>
               <div className="pricing-price">
-                {formatUsd(p.priceCents ?? p.price_cents)} <small>{p.currency}/{planInterval(p.interval) === "year" ? "año" : "mes"}</small>
+                {formatPrice(p.priceCents ?? p.price_cents, p.currency)} <small>{String(p.currency || "USD").toUpperCase()}/{planInterval(p.interval) === "year" ? "año" : "mes"}</small>
               </div>
               {planInterval(p.interval) === "year" && (
                 <p className="pricing-credits">
-                  Facturación anual por adelantado · equivalente a {formatUsd(Number(p.priceCents ?? p.price_cents) / 12, 2)}/mes
+                  Facturación anual por adelantado · equivalente a {formatPrice(Number(p.priceCents ?? p.price_cents) / 12, p.currency, 2)}/mes
                 </p>
               )}
               <p className="pricing-credits">
