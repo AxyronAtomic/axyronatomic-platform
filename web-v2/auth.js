@@ -173,7 +173,7 @@
       const bad = errs.find(x => x[1]);
       if (bad) { bad[0].focus(); return; }
       if (!terms.checked) { showAlert(form, 'error', 'Debes aceptar los Términos y la Política de privacidad.'); terms.focus(); return; }
-      send(form, 'register', { email: email.value.trim(), password: password.value, acceptTerms: true }, 'Cuenta creada.');
+      send(form, 'register', { displayName: name.value.trim(), email: email.value.trim(), password: password.value, acceptTerms: true }, 'Cuenta creada.');
     });
   });
 
