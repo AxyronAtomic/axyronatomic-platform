@@ -1,4 +1,5 @@
 // Commercial catalog activation is delivered by the versioned DB migration.
+// Dashboard credit ledger endpoint is part of the authenticated user billing surface.
 // PostgreSQL catalog activation uses native boolean literals.
 import { Hono } from "hono";
 import { z } from "zod/v3";
