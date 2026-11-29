@@ -68,7 +68,7 @@ V.sistema = async el => {
   el.innerHTML = head('Estado del sistema', 'Salud de los servicios y operaciones.') + `<section class="panel"><h3>Servicios</h3>${table(['Servicio', 'Estado', 'Latencia', 'Disponibilidad'], h.services.map(s => [`<i class="dot ${s.status}"></i> ${e(s.name)}`, B({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' }[s.status] || s.status), (s.latency == null ? '—' : s.latency + ' ms'), (s.uptime == null ? '—' : s.uptime + '%')]))}</section><section class="panel"><h3>Incidentes</h3>${table(['Fecha', 'Incidente', 'Estado'], h.incidents.map(i => [fd(i.date), e(i.title), B(i.status)]))}</section>`;
 };
 V.usuarios = LV('Usuarios', 'Cuentas registradas, estado y acciones.', 'users', ['Usuario', 'Plan', 'Estado', 'Créditos', 'Alta', 'Último acceso', 'Acciones'], u => [`<b>${e(u.name)}</b><br><small>${e(u.email)}</small>`, e(u.plan), B(u.status), n(u.credits), fd(u.joined), fd(u.last),
-  (u.status === 'Activo' ? btn('Suspender', `users|PATCH|/${e(u.id)}`, { body: { status: 'Suspendido' }, reason: 1, danger: 1, confirm: '¿Suspender a este usuario?', ok: 'Usuario suspendido' }) : btn('Reactivar', `users|PATCH|/${e(u.id)}`, { body: { status: 'Activo' }, reason: 1, ok: 'Usuario reactivado' })) + btn('Restablecer acceso', `users|POST|/${e(u.id)}/reset`, { reason: 1, ok: 'Correo de restablecimiento enviado' })]);
+  (u.status === 'Activo' ? btn('Suspender', `users|PATCH|/${e(u.id)}`, { body: { status: 'Suspendido' }, reason: 1, danger: 1, confirm: '¿Suspender a este usuario?', ok: 'Usuario suspendido' }) : btn('Reactivar', `users|PATCH|/${e(u.id)}`, { body: { status: 'Activo' }, reason: 1, ok: 'Usuario reactivado' }))]);
 V.suscripciones = LV('Suscripciones', 'Planes activos y renovaciones.', 'subscriptions', ['Suscripción', 'Usuario', 'Plan', 'Estado', 'Precio', 'Renovación', ''], s => [e(s.id), e(s.user), e(s.plan), B(s.status), money(s.price), fd(s.renewal), ''],
   { top: d => `<section class="grid kpis">${d.summary.map(p => kpi('Plan ' + e(p.name), n(p.subs) + ' suscriptores', 'card', 'MRR ' + money(p.mrr))).join('')}</section>` });
 V.pagos = LV('Pagos', 'Transacciones y reembolsos.', 'payments', ['Pago', 'Fecha', 'Usuario', 'Importe', 'Método', 'Estado', 'Acciones'], p => [e(p.id), fd(p.date), e(p.user), money(p.amount, p.currency), e(p.method), B(p.status), p.status === 'Pendiente' && p.provider === 'qvapay' && p.providerInvoiceId ? btn('Reconciliar', `payments|POST|/${e(p.id)}/reconcile`, { confirm: 'Consultar el estado real de esta factura en el proveedor y aplicar el resultado verificado.', ok: 'Reconciliación completada' }) : '—'], { actions: CSV });
@@ -80,7 +80,25 @@ V.modelos = async el => {
     '—']))}</section>`;
 };
 V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferences', ['ID', 'Fecha', 'Usuario', 'Modelo', 'Tokens', 'Créditos', 'Latencia', 'Estado'], i => [e(i.id), fd(i.date), e(i.user), e(i.model), n(i.tokens), n(i.credits), (i.latency == null ? '—' : i.latency + ' ms'), B(i.status)]);
-V.core = LV('Core y licencias', 'Licencias, activaciones y revocaciones.', 'core', ['Licencia', 'Usuario', 'Plan', 'Activaciones', 'Vence', 'Estado', ''], l => [e(l.id), e(l.user), e(l.plan), `${l.act} / ${l.max}`, fd(l.expires), B(l.status), l.status === 'Válida' ? btn('Revocar', `core|DELETE|/${e(l.id)}`, { reason: 1, danger: 1, confirm: '¿Revocar esta licencia? Los dispositivos perderán acceso.', ok: 'Licencia revocada' }) : '']);
+V.core = async el => {
+  const d = await api('core', { query: { page: 1, limit: 100 } });
+  el.innerHTML = head('Core y licencias', 'Reglas de activación y acceso por plan.') +
+    `<section class="panel"><h3>Permisos de Core por plan</h3>${table(
+      ['Plan', 'Core habilitado', 'Máx. dispositivos', 'Gracia sin conexión', 'Última actualización', 'Acciones'],
+      d.items.map(x => [
+        e(x.plan),
+        x.enabled ? B('Habilitado', 'ok') : B('Deshabilitado', 'bad'),
+        n(x.maxDevices),
+        n(x.offlineGraceHours) + ' horas',
+        fd(x.updated),
+        btn(x.enabled ? 'Deshabilitar' : 'Habilitar', `core|PUT|/${e(x.id)}`, {
+          body: { enabled: !x.enabled, maxDevices: x.maxDevices, offlineGraceHours: x.offlineGraceHours },
+          confirm: x.enabled ? '¿Deshabilitar Core para este plan?' : '¿Habilitar Core para este plan?',
+          ok: 'Permisos del plan actualizados'
+        })
+      ])
+    )}</section>`;
+};
 V.soporte = LV('Soporte', 'Tickets de usuarios.', 'tickets', ['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], t => [e(t.id), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date), t.status !== 'Resuelto' ? btn('Responder', `tickets|POST|/${e(t.id)}/reply`, { ask: 'Mensaje para el usuario:', key: 'message', ok: 'Respuesta enviada' }) + btn('Resolver', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'Resuelto' }, ok: 'Ticket resuelto' }) : '']);
 V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
 V.seguridad = async el => {
