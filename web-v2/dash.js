@@ -160,8 +160,8 @@ V.trabajos = async el => {
   const labels = { reserved: 'Reservado', queued: 'En cola', submitted: 'Enviado', running: 'En ejecución', succeeded: 'Completado', failed: 'Fallido', canceled: 'Cancelado' };
   const tone = status => status === 'succeeded' ? 'ok' : ['failed','canceled'].includes(status) ? 'bad' : ['reserved','queued','submitted','running'].includes(status) ? 'warn' : 'info';
   el.innerHTML = head('Trabajos de inferencia', 'Estado de tus solicitudes procesadas por el backend.') +
-    `<section class="panel"><div class="ph"><h3>Historial de trabajos</h3><button class="btn btn-outline" data-jobs-refresh>Actualizar</button></div>${table(['Trabajo','Proveedor','Estado','Reserva','Consumo','Creado','Acciones'], d.items.map(j => [
-      `<code>${e(j.id.slice(0,8))}</code>`, e(j.provider), badge(labels[j.status] || j.status, tone(j.status)),
+    `<section class="panel"><div class="ph"><h3>Historial de trabajos</h3><button class="btn btn-outline" data-jobs-refresh>Actualizar</button></div>${table(['Trabajo','Modelo','Estado','Reserva','Consumo','Creado','Acciones'], d.items.map(j => [
+      `<code>${e(j.id.slice(0,8))}</code>`, e(j.modelName), badge(labels[j.status] || j.status, tone(j.status)),
       n(j.reserved), n(j.consumed), fd(j.created),
       `<div class="row-actions">${['reserved','queued','submitted','running'].includes(j.status) ? `<button class="btn btn-outline" data-job-sync="${e(j.id)}">Sincronizar</button><button class="btn btn-ghost danger" data-job-cancel="${e(j.id)}">Cancelar</button>` : ''}</div>`
     ]))}</section><p class="note">La reserva no se presenta como consumo final hasta que el servidor confirme el resultado.</p>`;
