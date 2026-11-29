@@ -10,6 +10,7 @@ const CFG = {
     notifications: '/auth/notifications',
     models: '/chat/models',
     health: '/health',
+    systemStatus: '/system/status',
     inferenceStatus: '/inference/status',
     logout: '/auth/logout'
   }
@@ -247,7 +248,7 @@ async function api(key, o = {}) {
   if (key === 'overview') {
     const [s, h, inf] = await Promise.all([
       summary(Number(o.query?.days) || 30),
-      request(CFG.endpoints.health).catch(() => ({ ok: false })),
+      request(CFG.endpoints.systemStatus).catch(() => ({ ok: false })),
       request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
     ]);
     const stats = s.stats || {};
@@ -344,7 +345,7 @@ async function api(key, o = {}) {
   }
   if (key === 'health') {
     const [h, inf] = await Promise.all([
-      request(CFG.endpoints.health),
+      request(CFG.endpoints.systemStatus),
       request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
     ]);
     return {
@@ -352,6 +353,7 @@ async function api(key, o = {}) {
         { name: 'API principal', status: h.ok ? 'ok' : 'down', latency: null, uptime: null },
         { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
       ],
+      system: { env: h.env || '—', dbMode: h.dbMode || '—', version: h.version || '—', uptimeSec: h.uptimeSec == null ? null : Number(h.uptimeSec), timestamp: dateValue(h.timestamp) },
       incidents: []
     };
   }
