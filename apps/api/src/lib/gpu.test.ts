@@ -68,6 +68,37 @@ test("test-only adapter injection allowed only in test and never enables real pa
   restore();
 });
 
+test("ambiguous provider response preserves billing correlation metadata", async () => {
+  process.env.APP_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
+  process.env.ALLOW_PAID_GPU_EXECUTION = "false";
+  process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+  process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  const adapter: ProviderAdapter = {
+    name: "gpu.ai",
+    async quote() { return { provider: "gpu.ai", compatible: true, estimatedCredits: 1, estimatedSeconds: 1 }; },
+    async start() {
+      throw Object.assign(new Error("receipt missing"), {
+        requestId: "ngpt_req_test_123",
+        code: "nanogpt_cost_receipt_missing",
+        usage: { prompt_tokens: 12, completion_tokens: 4 },
+      });
+    },
+    async cancel() {},
+  };
+  (globalThis as any).__axyronTestGpuAdapter = adapter;
+  const o = makeOrchestrator();
+  const result = await o.run({
+    userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF,
+    modelRevision: "b".repeat(40), modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256,
+    prompt: "hello", maxTokens: 8,
+  } as any, 1);
+  assert.equal(result.status, "unknown");
+  assert.equal(result.requestId, "ngpt_req_test_123");
+  assert.equal(result.errorCode, "nanogpt_cost_receipt_missing");
+  restore();
+});
+
 test("NanoGPT billing parser reads non-stream pricing receipt and rejects non-USD currency", async () => {
   const { extractNanoGptCost } = await import("./gpu.ts");
   assert.equal(extractNanoGptCost(new Headers(), {
