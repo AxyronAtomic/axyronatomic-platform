@@ -183,12 +183,18 @@ V.trabajos = async el => {
 };
 V.modelos = async el => {
   const { items } = await api('models');
-  const cats = [...new Set(items.map(m => m.category))];
-  el.innerHTML = head('Catálogo de modelos', 'Modelos disponibles en tu cuenta.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mc"><option value="">Todas las categorías</option>${cats.map(c => `<option>${e(c)}</option>`).join('')}</select><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><div class="grid cards" id="mg"></div>`;
+  el.innerHTML = head('Catálogo de modelos', 'Modelos disponibles en tu cuenta.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><ul class="model-list" id="mg"></ul>`;
   const draw = () => {
-    const q = $('#ms').value.toLowerCase(), c = $('#mc').value, s = $('#mst').value, o = $('#mso').value;
-    const l = items.filter(m => (!q || (m.name + m.provider + m.desc).toLowerCase().includes(q)) && (!c || m.category === c) && (!s || m.status === s)).sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
-    $('#mg').innerHTML = l.length ? l.map(m => `<article class="panel mcard"><div class="ph"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div><small>${e(m.provider)} · ${e(m.category)}</small><p>${e(m.desc)}</p><div class="chips">${m.caps.map(x => `<span class="chip">${e(x)}</span>`).join('')}</div><dl><div><dt>Contexto</dt><dd>${n(m.ctx)}</dd></div><div><dt>Precio NanoGPT</dt><dd>${e(pricingLabel(m.pricing))}</dd></div><div><dt>Precio AXYRON</dt><dd>${e(customerPricingLabel(m.pricing))}</dd></div></dl><a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a></article>`).join('') : empty('Ningún modelo coincide.');
+    const q = $('#ms').value.toLowerCase(), s = $('#mst').value, o = $('#mso').value;
+    const l = items.filter(m => (!q || m.name.toLowerCase().includes(q)) && (!s || m.status === s))
+      .sort((a, b) => o === 'name' ? a.name.localeCompare(b.name) : o === 'cost' ? (a.cost ?? Infinity) - (b.cost ?? Infinity) : (b.ctx ?? 0) - (a.ctx ?? 0));
+    $('#mg').innerHTML = l.length ? l.map(m => `<li class="model-row">
+      <div class="model-main">
+        <div class="model-title"><h3>${e(m.name)}</h3>${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}</div>
+        <div class="model-meta"><span>Contexto: ${n(m.ctx)}</span><span>Precio NanoGPT: ${e(pricingLabel(m.pricing))}</span><span>Precio AXYRON: ${e(customerPricingLabel(m.pricing))}</span></div>
+      </div>
+      <a class="btn btn-outline" href="#/inferencia" data-use="${e(m.id)}">Usar en inferencia</a>
+    </li>`).join('') : empty('Ningún modelo coincide.');
   };
   $$('.toolbar input,.toolbar select', el).forEach(i => i.oninput = draw); draw();
 };
