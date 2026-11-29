@@ -102,7 +102,7 @@ V.aee = async el => {
     panel('Motores AEE', 'engines', table(['ID', 'Nombre', 'Estado'], engines.map(x => [e(x.id || x.key || '—'), e(x.name || x.label || '—'), B(x.status || 'Registrado')])) ) +
     panel('Catálogo de trabajadores', 'catalog', table(['ID', 'Equipo', 'Nombre', 'Especialidad', 'Riesgo'], rows(catalog, ['id','team','name','specialty','risk']))) +
     panel('Contratos de trabajadores', 'contracts', `<p class="muted">Cobertura: ${e(raw('contracts').coverage?.covered ?? '—')} / ${e(raw('contracts').coverage?.total ?? '—')}</p>${table(['ID', 'Equipo', 'Tipo', 'Descripción'], contracts.map(x => [e(x.workerId || x.id || '—'), e(x.team || '—'), e(x.type || '—'), e(x.description || x.purpose || '—')]))}`) +
-    panel('Trabajadores de la cola', 'workers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado'], workers.map(x => [e(x.id), e(x.team), e(x.name), B(x.status), fd(x.updatedAt)]))) +
+    panel('Trabajadores de la cola', 'workers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado', 'Acciones'], workers.map(x => { const id=e(x.id); const status=String(x.status||'').toLowerCase(); const actions = status === 'registered' ? '<button class="btn btn-primary sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="registered" data-aee-worker-next="enabled">Habilitar</button>' : status === 'enabled' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_suspend" data-aee-worker-id="' + id + '" data-aee-worker-expected="enabled" data-aee-worker-next="suspended">Suspender</button>' : status === 'suspended' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="suspended" data-aee-worker-next="enabled">Reanudar</button>' : ''; const retire = status !== 'retired' ? '<button class="btn btn-ghost sm" data-aee-worker-action="worker_retire" data-aee-worker-id="' + id + '" data-aee-worker-expected="' + e(status) + '" data-aee-worker-next="retired">Retirar</button>' : ''; return [id,e(x.team),e(x.name),B(x.status),fd(x.updatedAt),'<div class="row-actions">'+actions+retire+'</div>']; }))) +
     panel('Tareas AEE', 'tasks', table(['ID', 'Tipo', 'Estado', 'Intentos', 'Trabajador', 'Vence'], tasks.map(x => [e(x.id), e(x.type), B(x.status), n(x.attempts) + ' / ' + n(x.maxAttempts), e(x.workerId || '—'), fd(x.deadlineAt)]))) +
     panel('Políticas de gobernanza', 'policies', table(['Motor', 'Acción', 'Permiso', 'Aprobación requerida'], policies.map(x => [e(x.engine || '—'), e(x.action || '—'), e(x.permission || '—'), x.approvalRequired === true ? 'Sí' : x.approvalRequired === false ? 'No' : '—']))) +
     panel('Decisiones y cadena de integridad', 'decisions', `<p>Decisiones consultadas: <b>${n(raw('decisions').decisions?.length || 0)}</b> · Cadena: ${badge(chain.valid === true ? 'Íntegra' : chain.valid === false ? 'No válida' : 'Sin verificación', chain.valid === true ? 'ok' : 'warn')}</p>${table(['ID', 'Actor', 'Motor', 'Acción', 'Resultado', 'Fecha'], decisions.map(x => [e(x.id || x.requestId || '—'), e(x.actorId || '—'), e(x.engine || '—'), e(x.action || '—'), B(x.status || x.decision || '—'), fd(x.createdAt || x.created_at)]))}`) +
@@ -241,6 +241,95 @@ $('#ubtn').onclick = ev => { ev.stopPropagation(); const p = $('#umenu'); p.hidd
 document.addEventListener('click', ev => { if (!ev.target.closest('.pop,#bell,#ubtn')) $$('.pop').forEach(p => p.hidden = true); });
 $('#gs').addEventListener('keydown', ev => { if (ev.key === 'Enter') { S.q2.users = ev.target.value; S.pg.users = 1; if (cur() === 'usuarios') show(); else location.hash = '#/usuarios'; } });
 
+/* Ciclo de vida de workers AEE: operaciones sensibles requieren dos aprobaciones. */
+let aeePendingWorkerAction = null;
+async function beginAeeWorkerAction(action, workerId, expected, next) {
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(workerId)) return toast('Identificador de trabajador no válido.', 'err');
+  const labels = { enabled: 'habilitar', suspended: 'suspender', retired: 'retirar' };
+  const label = labels[next] || next;
+  if (!confirm('Se solicitará autorización gobernada para ' + label + ' el trabajador ' + workerId + '. La operación requiere dos aprobaciones independientes. ¿Continuar?')) return;
+  const payload = { workerId, expected, next };
+  const button = document.querySelector('[data-aee-worker-action="' + action + '"][data-aee-worker-id="' + CSS.escape(workerId) + '"]');
+  if (button) button.disabled = true;
+  try {
+    const me = await api('me');
+    const resource = { type: 'aee_worker', id: workerId };
+    await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+      actorId: me.id,
+      permission: 'aee:atomic_core:sensitive',
+      resource,
+      maxUses: 1,
+      expiresInMs: 900000,
+      reason: 'Permiso temporal de un solo uso para ' + action + ' el worker ' + workerId,
+      nonce: aeeNonce(),
+      idempotencyKey: aeeNonce()
+    }});
+    const authorizationNonce = aeeNonce();
+    const authorizationIdempotencyKey = aeeNonce();
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action,
+      resource,
+      payload,
+      nonce: authorizationNonce,
+      idempotencyKey: authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+    aeePendingWorkerAction = { action, workerId, expected, next, payload, authorizeNonce: authorizationNonce, authorizationIdempotencyKey, consumeNonce: aeeNonce(), authorization };
+    const panel = document.createElement('section');
+    panel.className = 'panel';
+    panel.dataset.aeeWorkerActionPanel = '1';
+    panel.innerHTML = '<h3>Autorización de worker</h3><p class="muted"></p><p class="muted"></p><p class="muted">Esta operación sensible exige dos administradores aprobadores distintos del solicitante.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-worker-recheck>Comprobar aprobaciones y continuar</button><button type="button" class="btn btn-ghost" data-aee-worker-close>Cerrar</button></div>';
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Acción: ' + action;
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+    main.prepend(panel);
+    toast('Solicitud sensible creada. Deben registrarse dos aprobaciones independientes.', 'ok');
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
+async function recheckAeeWorkerAction(button) {
+  const pending = aeePendingWorkerAction;
+  if (!pending) return toast('No hay una operación de worker pendiente en esta sesión.', 'err');
+  button.disabled = true;
+  try {
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action: pending.action,
+      resource: { type: 'aee_worker', id: pending.workerId },
+      payload: pending.payload,
+      nonce: pending.authorizeNonce,
+      idempotencyKey: pending.authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    pending.authorization = authorization;
+    if (authorization.executionPermitted !== true) {
+      const panel = button.closest('[data-aee-worker-action-panel]');
+      const lines = panel ? panel.querySelectorAll('p') : [];
+      if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Acción: ' + pending.action;
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+      toast('Todavía faltan aprobaciones para ejecutar la operación sensible.', 'err');
+      return;
+    }
+    const resultAction = await api('aeeOrchestration', { method: 'POST', path: '/workers/' + encodeURIComponent(pending.workerId) + '/transition', body: {
+      expected: pending.expected,
+      next: pending.next,
+      authorizationRequestId: authorization.requestId,
+      authorizationNonce: pending.consumeNonce
+    }});
+    aeePendingWorkerAction = null;
+    const report = document.createElement('section');
+    report.className = 'panel';
+    report.innerHTML = '<h3>Resultado de transición del worker</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(resultAction, null, 2);
+    main.prepend(report);
+    toast('Transición del worker completada por el backend.', 'ok');
+    show();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { button.disabled = false; }
+}
 /* Operaciones de objetivos AEE: todas pasan por autorización, aprobación y consumo backend. */
 let aeePendingAction = null;
 async function beginAeeObjectiveAction(action, objectiveId) {
@@ -487,6 +576,9 @@ document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
   if (t.hasAttribute('data-aee-recheck')) { recheckAeeObjective(t); return; }
   if (t.hasAttribute('data-aee-action')) { beginAeeObjectiveAction(t.dataset.aeeAction, t.dataset.aeeId); return; }
+  if (t.hasAttribute('data-aee-worker-action')) { beginAeeWorkerAction(t.dataset.aeeWorkerAction, t.dataset.aeeWorkerId, t.dataset.aeeWorkerExpected, t.dataset.aeeWorkerNext); return; }
+  if (t.hasAttribute('data-aee-worker-recheck')) { recheckAeeWorkerAction(t); return; }
+  if (t.hasAttribute('data-aee-worker-close')) { t.closest('[data-aee-worker-action-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-action-recheck')) { recheckAeeObjectiveAction(t); return; }
   if (t.hasAttribute('data-aee-action-close')) { t.closest('[data-aee-action-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-auth-close')) { t.closest('[data-aee-authorization-panel]')?.remove(); return; }
