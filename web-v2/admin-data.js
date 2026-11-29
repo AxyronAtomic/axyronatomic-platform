@@ -183,6 +183,22 @@ async function api(key, o = {}) {
     const r = await request('/auth/notifications');
     return { items: (r.notifications || []).map(x => ({ type: x.kind || 'info', desc: x.title ? x.title + ': ' + (x.message || '') : (x.message || ''), date: dateValue(x.created_at || x.createdAt), href: x.href })) };
   }
+  if (key === 'tickets' && method === 'GET' && path) {
+    const id = path.startsWith('/') ? path.slice(1) : path;
+    const r = await request('/admin/support/tickets/' + encodeURIComponent(id));
+    const t = r.ticket || {};
+    return {
+      ticket: {
+        id: t.id, user: t.email || t.userId || '—', subject: t.subject || '—',
+        priority: ({ low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' })[t.priority] || t.priority,
+        status: ({ open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' })[t.status] || t.status
+      },
+      messages: (r.messages || []).map(m => ({
+        author: m.authorEmail || (m.userId ? 'Usuario' : 'Sistema'),
+        body: m.body || '', date: dateValue(m.createdAt), internal: m.isInternal === true
+      }))
+    };
+  }
   if (key === 'tickets' && method === 'GET') {
     const r = await request('/admin/support/tickets?limit=100');
     const rows = (r.tickets || []).map(t => ({
