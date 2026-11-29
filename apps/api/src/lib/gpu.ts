@@ -30,19 +30,8 @@ export function normalizeNanoGptPricing(p: any) {
   return hasPrice ? pricing : null;
 }
 
-export async function getNanoGptModelCatalog() {
-  if (nanoGptCatalogCache && nanoGptCatalogCache.expiresAt > Date.now()) return nanoGptCatalogCache.models;
-  const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
-  const key = process.env.NANOGPT_API_KEY?.trim();
-  const response = await fetch(new URL(`${base}/models?detailed=true`), {
-    headers: key ? { Authorization: `Bearer ${key}` } : {},
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw new Error(`nanogpt_catalog_http_${response.status}`);
-  const body = await response.json() as any;
-  if (!Array.isArray(body?.data)) throw new Error("nanogpt_catalog_invalid");
-  const models = body.data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
+export function normalizeNanoGptModelCatalog(data: any[]) {
+  return data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
     && m.available !== false
     && (!Array.isArray(m.output_modalities) || m.output_modalities.includes("text")))
     .map((m: any) => ({
@@ -54,6 +43,21 @@ export async function getNanoGptModelCatalog() {
       pricing: normalizeNanoGptPricing(m.pricing),
       capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
     }));
+}
+
+export async function getNanoGptModelCatalog() {
+  if (nanoGptCatalogCache && nanoGptCatalogCache.expiresAt > Date.now()) return nanoGptCatalogCache.models;
+  const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
+  const key = process.env.NANOGPT_API_KEY?.trim();
+  const response = await fetch(new URL(base + "/models?detailed=true"), {
+    headers: key ? { Authorization: "Bearer " + key } : {},
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error("nanogpt_catalog_http_" + response.status);
+  const body = await response.json() as any;
+  if (!Array.isArray(body?.data)) throw new Error("nanogpt_catalog_invalid");
+  const models = normalizeNanoGptModelCatalog(body.data);
   nanoGptCatalogCache = { expiresAt: Date.now() + 5 * 60_000, models };
   return models;
 }
