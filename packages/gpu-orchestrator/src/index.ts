@@ -51,7 +51,7 @@ export class GpuOrchestrator {
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }
-  async run(req: JobRequest, reservedCredits: number): Promise<{ status: "blocked" | "submitted" | "not_configured"; provider?: ProviderName; reason: string; providerJobId?: string; endpoint?: string; completed?: boolean; output?: unknown; consumedCredits?: number }> {
+  async run(req: JobRequest, reservedCredits: number): Promise<{ status: "blocked" | "submitted" | "not_configured" | "unknown"; provider?: ProviderName; reason: string; providerJobId?: string; requestId?: string; costUsd?: number; usage?: unknown; errorCode?: string; endpoint?: string; completed?: boolean; output?: unknown; consumedCredits?: number }> {
     const validation = this.validate(req);
     if (validation) return { status: "blocked", reason: validation };
     const quote = await this.select(req);
@@ -66,10 +66,24 @@ export class GpuOrchestrator {
         return { status: "blocked", provider: quote.provider, reason: "provider_submission_missing_reference" };
       }
       return { status: "submitted", provider: quote.provider, providerJobId: started.providerJobId, endpoint: started.endpoint, reason: "submitted", completed: started.completed, output: started.output, consumedCredits: started.consumedCredits };
-    } catch {
-      // Never claim a submission occurred when the provider call failed before a
-      // durable provider job reference was returned.
-      return { status: "blocked", provider: quote.provider, reason: "provider_submission_failed" };
+    } catch (error) {
+      // A provider may have accepted and billed a request even if the response
+      // lacks a usable result/receipt. Preserve correlation metadata and fail
+      // closed; callers must not release the reservation as if no request ran.
+      const failure = error as {
+        requestId?: unknown; providerJobId?: unknown; costUsd?: unknown;
+        usage?: unknown; code?: unknown;
+      };
+      return {
+        status: "unknown",
+        provider: quote.provider,
+        reason: "provider_submission_outcome_unknown",
+        ...(typeof failure.providerJobId === "string" ? { providerJobId: failure.providerJobId } : {}),
+        ...(typeof failure.requestId === "string" ? { requestId: failure.requestId } : {}),
+        ...(typeof failure.costUsd === "number" && Number.isFinite(failure.costUsd) ? { costUsd: failure.costUsd } : {}),
+        ...(failure.usage && typeof failure.usage === "object" ? { usage: failure.usage } : {}),
+        ...(typeof failure.code === "string" ? { errorCode: failure.code } : {}),
+      };
     }
   }
 }
