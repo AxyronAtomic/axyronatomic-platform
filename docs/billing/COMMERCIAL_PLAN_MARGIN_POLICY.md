@@ -59,6 +59,14 @@ Customer-facing value proposition:
 
 Do not advertise unlimited inference, guaranteed GPU availability, priority execution, team seats, device limits, offline CORE licensing, or support SLAs unless the corresponding entitlement and enforcement are implemented.
 
+## Axyron-Core cost allocation
+
+Axyron-Core is designed to run on the customer's own computer; the platform does not host the Core runtime as a per-request cloud workload. Therefore, do not assign a fictional per-inference server/GPU charge to Core itself. For the platform's direct inference margin calculation, the Core runtime's hosted compute allocation is currently **$0 per request by architecture**, provided Core remains local and does not invoke a separately billable hosted Core service.
+
+This does **not** mean Core has zero business cost. Engineering, release signing, distribution, license verification, support, security maintenance and any hosted control-plane services are separate fixed/operating costs. Their allocation cannot be quantified until actual labor, infrastructure and support data are recorded. Keep those costs as an explicit fixed-cost/risk reserve rather than silently adding an invented amount to NanoGPT inference cost. Model-provider inference and platform API/payment costs remain chargeable cost components even when Core executes locally.
+
+Do not include a Core entitlement in a paid plan until the local verifier, secure lease persistence, revocation, installer activation and end-to-end tests meet the release gates below. Core runs locally; it must not be deployed as a Railway service.
+
 ## Credit allowance and margin formula
 
 Do not copy the admin form's default of 100 credits. A credit is not a cost unit until it is calibrated against actual provider usage.
@@ -87,7 +95,7 @@ At the 2026-11-28 production check, `/api/system/live` returned HTTP 200 and `/a
 
 ## Billing and annual-plan safety gates
 
-The current subscription invoice path grants `included_credits` when a subscription payment is settled. A fail-closed API guard now rejects creation of annual subscription invoices/intents when `included_credits > 0` (`annual_credit_allocation_not_implemented`); annual plans with zero included credits remain allowed. This prevents a future admin credit value from being accidentally granted as a full-year lump sum. Monthly grant scheduling is still not implemented. Confirm the intended semantics before setting annual plan credits: if the value is granted once at annual purchase, it must represent the entire annual allowance, not a monthly allowance. Prefer monthly credit grants across an annual subscription term, with idempotent period keys, expiry/rollover policy, and cancellation/refund handling, before selling annual plans with recurring monthly allowances.
+The current subscription invoice path grants `included_credits` when a subscription payment is settled. A fail-closed API guard now rejects creation of annual subscription invoices/intents when `included_credits > 0` (`annual_credit_allocation_not_implemented`); plans with zero included credits are now blocked from public listing and subscription checkout; annual plans with positive allowances remain blocked until monthly grant scheduling exists. This prevents a future admin credit value from being accidentally granted as a full-year lump sum. Monthly grant scheduling is still not implemented. Confirm the intended semantics before setting annual plan credits: if the value is granted once at annual purchase, it must represent the entire annual allowance, not a monthly allowance. Prefer monthly credit grants across an annual subscription term, with idempotent period keys, expiry/rollover policy, and cancellation/refund handling, before selling annual plans with recurring monthly allowances.
 
 Trust Wallet payments are customer-initiated transfers, not automatic recurring debits. Do not describe them as automatic renewal. QvaPay recurring collection must also not be advertised until an actual recurring mandate/charge integration is verified.
 
