@@ -123,6 +123,30 @@ async function api(key, o = {}) {
       }))
     };
   }
+  if (key === 'conversations') {
+    const r = await request('/chat/conversations');
+    return {
+      items: (r.conversations || []).map(x => ({
+        id: x.id,
+        title: x.title || 'Nueva conversación',
+        date: x.created_at || x.createdAt
+      }))
+    };
+  }
+  if (key === 'conversation') {
+    const id = String(o.path || '').replace(/^\\//, '');
+    if (!id) unsupported('La consulta de la conversación');
+    const r = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages');
+    return {
+      id,
+      messages: (r.messages || []).map(x => ({
+        id: x.id,
+        role: x.role,
+        content: x.content,
+        date: x.created_at || x.createdAt
+      }))
+    };
+  }
   if (key === 'subscription') {
     if (method !== 'GET') {
       const sub = await firstSubscription();
