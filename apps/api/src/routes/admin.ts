@@ -84,6 +84,7 @@ async function list(table: string, order = "created_at DESC", limit = 100) {
 
 
 // Read-only provider metering. This is the source of truth for GPU.ai instance
+// Deployment guard: keep this route and its validated usage parser in the API build graph.
 // spend; estimated worker credits must never be substituted for provider cost.
 admin.get("/provider-usage/gpuai", requirePermission("billing:manage"), async (c) => {
   const apiKey = process.env.GPUAI_API_KEY?.trim();
