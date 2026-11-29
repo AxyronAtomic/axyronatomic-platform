@@ -376,6 +376,12 @@ async function api(key, o = {}) {
     const result = await request('/admin/gpu-bridge/workers/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body: {} });
     return result;
   }
+  if (key === 'aeeGovernance' && method === 'POST' && ['/authorize', '/grants', '/approve'].includes(path)) {
+    return request('/aee/governance' + path, { method: 'POST', body: o.body || {} });
+  }
+  if (key === 'aeeOrchestration' && method === 'POST' && path === '/objectives') {
+    return request('/aee/orchestration/objectives', { method: 'POST', body: o.body || {} });
+  }
   if (key === 'aeeObjective' && method === 'GET') {
     const id = String(o.path || '').replace(/^\//, '');
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
