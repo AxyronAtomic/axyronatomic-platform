@@ -1,4 +1,9 @@
 /* ===== Dashboard de usuario · AXYRON ATOMIC (usa variables de styles.css) ===== */
+.loading-shell{min-height:55vh;display:grid;place-items:center;align-content:center;gap:.8rem;text-align:center;color:var(--text)}
+.loading-shell p{color:var(--muted);font-size:.9rem}
+.loading-spinner{width:30px;height:30px;border:2px solid var(--line);border-top-color:var(--cyan);border-radius:50%;animation:dashspin .8s linear infinite}
+@keyframes dashspin{to{transform:rotate(360deg)}}
+
 .dash{--side:256px;--card:rgba(14,26,72,.55);--card2:rgba(5,10,38,.6)}
 html[data-theme="light"] .dash{--card:rgba(255,255,255,.85);--card2:rgba(235,241,255,.8)}
 .ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
