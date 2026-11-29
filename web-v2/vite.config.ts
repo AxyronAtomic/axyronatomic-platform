@@ -6,6 +6,9 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   server: { port: 5173, proxy: { "/api": { target: "http://localhost:8787", changeOrigin: true } } },
+  preview: {
+    allowedHosts: ["axyronatomic.com"]
+  },
   build: {
     rollupOptions: {
       input: {
