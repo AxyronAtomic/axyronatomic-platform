@@ -8,7 +8,8 @@ type Job = {
   error?: string | null; createdAt?: string | Date; created_at?: string | Date;
   result_json?: unknown; resultJson?: unknown;
 };
-type Message = { id: number; role: "user" | "system"; text: string };
+type Message = { id: string | number; role: "user" | "system" | "assistant"; text: string };
+type Conversation = { id: string; title?: string; createdAt?: string | Date; created_at?: string | Date };
 type Model = { id: string; name: string; provider?: string | null; contextLength?: number | null; pricing?: Record<string, unknown> | null; capabilities?: Record<string, unknown>; automatic?: boolean };
 
 const statusLabel: Record<string, string> = {
@@ -26,6 +27,8 @@ export function ChatPage() {
   const [conv, setConv] = useState("");
   const [text, setText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [loadingConversations, setLoadingConversations] = useState(true);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [modelId, setModelId] = useState("auto-model");
@@ -50,6 +53,30 @@ export function ChatPage() {
     } finally { setModelsLoading(false); }
   }, []);
 
+  const loadConversations = useCallback(async () => {
+    setLoadingConversations(true);
+    try {
+      const result = await api("/api/chat/conversations", { auth: true });
+      if (!result.ok) throw new Error(result.error || "No se pudieron consultar las conversaciones");
+      const rows = Array.isArray(result.conversations) ? result.conversations as Conversation[] : [];
+      setConversations(rows);
+      if (!conv && rows[0]?.id) setConv(rows[0].id);
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudieron consultar las conversaciones"); }
+    finally { setLoadingConversations(false); }
+  }, [conv]);
+
+  const loadConversationMessages = useCallback(async (conversationId: string) => {
+    try {
+      const result = await api(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`, { auth: true });
+      if (!result.ok) throw new Error(result.error || "No se pudieron cargar los mensajes");
+      setMessages((Array.isArray(result.messages) ? result.messages : []).map((message: any) => ({
+        id: String(message.id),
+        role: message.role === "user" ? "user" : "assistant",
+        text: String(message.content || "")
+      })));
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudieron cargar los mensajes"); }
+  }, []);
+
   const loadJobs = useCallback(async () => {
     setLoadingJobs(true);
     try {
@@ -60,7 +87,20 @@ export function ChatPage() {
     finally { setLoadingJobs(false); }
   }, []);
 
-  useEffect(() => { void loadModels(); void loadJobs(); }, [loadModels, loadJobs]);
+  useEffect(() => { void loadModels(); void loadJobs(); void loadConversations(); }, [loadModels, loadJobs, loadConversations]);
+
+  useEffect(() => { if (conv) void loadConversationMessages(conv); }, [conv, loadConversationMessages]);
+
+  async function newConversation() {
+    try {
+      const result = await api("/api/chat/conversations", { method: "POST", body: JSON.stringify({ title: "Nueva conversación" }), auth: true });
+      if (!result.ok || !result.conversation?.id) throw new Error(result.error || "No se pudo crear la conversación");
+      const next = result.conversation as Conversation;
+      setConversations(current => [next, ...current]);
+      setConv(next.id); setMessages([]); setNotice("Nueva conversación creada."); setError("");
+    } catch (err) { setError(err instanceof Error ? err.message : "No se pudo crear la conversación"); }
+  }
+
 
   async function ensureConversation() {
     if (conv) return conv;
@@ -160,6 +200,10 @@ export function ChatPage() {
       .chat-composer-foot span{color:#71849a;font-size:.62rem;line-height:1.5}
       .chat-submit{min-height:43px;padding:0 17px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:#07111a;font-size:.72rem;font-weight:800}
       .chat-submit:disabled{opacity:.48;cursor:not-allowed}
+      .chat-conversations{max-height:230px;overflow:auto;border-bottom:1px solid var(--line)}
+      .chat-conversation{display:flex;width:100%;justify-content:space-between;gap:10px;padding:11px 14px;border:0;border-bottom:1px solid rgba(163,190,222,.08);background:transparent;color:var(--text);text-align:left;cursor:pointer}
+      .chat-conversation:hover,.chat-conversation.active{background:rgba(140,232,255,.055)}
+      .chat-conversation strong{font-size:.65rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-conversation span{color:#71849a;font-size:.52rem;white-space:nowrap}
       .chat-jobs-list{display:grid}.chat-job{padding:15px 17px;border-bottom:1px solid rgba(163,190,222,.1)}
       .chat-job-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
       .chat-job-top code{color:#a9c5d9;font: .57rem var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -204,7 +248,9 @@ export function ChatPage() {
         </form>
       </section>
       <aside className="chat-jobs" aria-label="Historial de trabajos">
-        <div className="chat-panel-head"><span>02 / JOB MONITOR</span><button className="chat-refresh" type="button" onClick={() => void loadJobs()} disabled={loadingJobs}>{loadingJobs ? "Actualizando…" : "↻ Actualizar"}</button></div>
+        <div className="chat-panel-head"><span>02 / CONVERSATIONS</span><button className="chat-refresh" type="button" onClick={() => void newConversation()}>＋ Nueva</button></div>
+        <div className="chat-conversations">{loadingConversations ? <div className="chat-jobs-empty">Consultando conversaciones…</div> : conversations.length ? conversations.map(item => <button key={item.id} type="button" className={`chat-conversation ${conv === item.id ? "active" : ""}`} onClick={() => setConv(item.id)}><strong>{item.title || "Nueva conversación"}</strong><span>{formatDate(item.createdAt ?? item.created_at)}</span></button>) : <div className="chat-jobs-empty">Todavía no hay conversaciones.</div>}</div>
+        <div className="chat-panel-head"><span>03 / JOB MONITOR</span><button className="chat-refresh" type="button" onClick={() => void loadJobs()} disabled={loadingJobs}>{loadingJobs ? "Actualizando…" : "↻ Actualizar"}</button></div>
         {loadingJobs && jobs.length === 0 ? <div className="chat-jobs-empty">Consultando trabajos de esta cuenta…</div>
           : jobs.length === 0 ? <div className="chat-jobs-empty">Todavía no hay trabajos registrados.</div>
           : <div className="chat-jobs-list">{jobs.map(job => {
