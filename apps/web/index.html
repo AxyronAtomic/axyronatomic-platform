@@ -1,25 +1,226 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AXYRON ATOMIC — Acceso privado a AXYRON ATOMIC 2</title>
-    <meta name="description" content="Plataforma comercial de AXYRON ATOMIC: acceso privado y de pago, créditos de servicio y gestión de cuenta." />
-    <meta name="theme-color" content="#090b10" />
-    <link rel="canonical" href="https://axyronatomic.com/" />
-    <link rel="icon" type="image/jpeg" href="/logo.jpg" />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="AXYRON ATOMIC" />
-    <meta property="og:title" content="AXYRON ATOMIC" />
-    <meta property="og:description" content="Acceso privado y de pago a AXYRON ATOMIC 2." />
-    <meta property="og:url" content="https://axyronatomic.com/" />
-    <meta name="twitter:card" content="summary" />
-    <script>
-      function loadScript(a){var b=document.getElementsByTagName("head")[0],c=document.createElement("script");c.type="text/javascript",c.src="https://tracker.metricool.com/resources/be.js",c.onreadystatechange=a,c.onload=a,b.appendChild(c)}loadScript(function(){beTracker.t({hash:"cb9d79d2cb4cf295fb16ace3f0b5353f"})});
-    </script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<script>if(location.hostname==='admin.axyronatomic.com'){location.replace('/admin.html')}</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AXYRON ATOMIC · Compute. Create. Scale.</title>
+<meta name="description" content="Plataforma de IA de próxima generación para acceder a herramientas de IA, gestionar tus proyectos y escalar sin límites.">
+<meta name="theme-color" content="#030617">
+<script>(function(){try{var m=localStorage.getItem("axyron-theme")||"system";var d=m==="system"?matchMedia("(prefers-color-scheme: dark)").matches:m==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.mode=m}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.mode="system"}})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gA" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#22e0f5"/><stop offset=".5" stop-color="#4f7bff"/><stop offset="1" stop-color="#b05cff"/></linearGradient>
+    <linearGradient id="gFace" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d3aa8"/><stop offset=".55" stop-color="#0b1250"/><stop offset="1" stop-color="#3a1b8f"/></linearGradient>
+    <linearGradient id="gSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1a63"/><stop offset="1" stop-color="#050a30"/></linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <clipPath id="front"><rect x="0" y="235" width="640" height="260"/></clipPath>
+  </defs>
+  <symbol id="atom" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+    <ellipse cx="32" cy="32" rx="26" ry="10"/><ellipse cx="32" cy="32" rx="26" ry="10" transform="rotate(60 32 32)"/><ellipse cx="32" cy="32" rx="26" ry="10" transform="rotate(120 32 32)"/><circle cx="32" cy="32" r="4" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M8 17v-5M13 17V8M18 17V5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10"/></symbol>
+  <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M2 21a8 8 0 0 1 16 0M19 8v6M16 11h6"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M14 4c3-2 6-2 7-2 0 1 0 4-2 7l-6 6-5-5zM9 14l-4 1-2 2 4 1M10 15l-1 4-2 2-1-4"/><circle cx="16" cy="8" r="1.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c3.5 3.5 3.5 16.500 0 20M12 2c-3.500 3.500-3.500 16.500 0 20"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5zM9 12l2 2 4-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
+</svg>
+
+<header class="header" id="header">
+  <a class="brand" href="#inicio" aria-label="AXYRON ATOMIC">
+    <img class="brand-icon" src="/logo-96.png" alt="" width="40" height="40"><span>AXYRON ATOMIC</span>
+  </a>
+  <nav class="nav" id="nav" aria-label="Principal">
+    <a href="#inicio" class="active">Inicio</a>
+    <a href="#planes">Planes</a>
+    <a href="#precios">Precios</a>
+    <a href="#documentacion">Documentación</a>
+    <a href="#soporte">Soporte</a>
+    <div class="nav-actions-mobile">
+      <a href="login.html" class="btn btn-ghost">Iniciar sesión</a>
+      <a href="registro.html" class="btn btn-primary">Crear cuenta</a>
+    </div>
+  </nav>
+  <div class="header-right">
+    <div class="header-actions">
+    <a href="login.html" class="btn btn-ghost">Iniciar sesión</a>
+    <a href="registro.html" class="btn btn-primary">Crear cuenta →</a>
+  </div>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Tema: sistema" title="Tema: sistema">
+      <svg class="t-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.900 4.900l1.400 1.400M17.700 17.700l1.400 1.400M2 12h2M20 12h2M4.900 19.100l1.400-1.400M17.700 6.300l1.400-1.400"/></svg>
+      <svg class="t-moon" viewBox="0 0 24 24"><path d="M21 12.800A9 9 0 1 1 11.200 3a7 7 0 0 0 9.800 9.800z"/></svg>
+      <svg class="t-sys" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+    </button>
+    <button class="burger" id="burger" aria-label="Abrir menú" aria-expanded="false" aria-controls="nav"><span></span><span></span><span></span></button>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="inicio">
+    <div class="stars" aria-hidden="true"></div>
+    <img class="planet" src="/planet.png" alt="" aria-hidden="true">
+
+    <div class="hero-text">
+      <span class="pill"><svg class="i xs"><use href="#i-rocket"/></svg> Plataforma de IA de próxima generación</span>
+      <h1>Compute.<br><span class="grad">Create. Scale.</span></h1>
+      <p class="lead">Una plataforma revolucionaria para acceder a herramientas de IA, gestionar tus proyectos y escalar sin límites.</p>
+      <div class="cta-row">
+        <a href="registro.html" class="btn btn-primary btn-lg">Comenzar gratis →</a>
+        <a href="#" class="btn btn-outline btn-lg"><svg class="i xs"><use href="#i-play"/></svg> Ver demo</a>
+      </div>
+      <ul class="quick-stats">
+        <li><svg class="i"><use href="#i-bolt"/></svg><div><strong>Ultra Rápido</strong><small>&lt; 50ms</small></div></li>
+        <li><svg class="i"><use href="#i-shield"/></svg><div><strong>Seguro</strong><small>100% confiable</small></div></li>
+        <li><svg class="i"><use href="#i-globe"/></svg><div><strong>Global</strong><small>En todo el mundo</small></div></li>
+      </ul>
+    </div>
+
+    <div class="hero-visual" aria-hidden="true">
+      <img class="hero-logo" src="/logo.png" alt="Logo AXYRON ATOMIC" width="520" height="520">
+      <img class="rock r1" src="/rock1.png" alt="" width="70" height="70">
+      <img class="rock r2" src="/rock2.png" alt="" width="50" height="50">
+    </div>
+  </section>
+
+  <section class="features" id="planes">
+    <article class="card"><svg class="i lg"><use href="#i-cpu"/></svg><h3>IA Avanzada</h3><p>Modelos de última generación para tus proyectos.</p></article>
+    <article class="card"><svg class="i lg"><use href="#i-bolt"/></svg><h3>Alto Rendimiento</h3><p>Infraestructura global de alto rendimiento.</p></article>
+    <article class="card"><svg class="i lg"><use href="#i-chart"/></svg><h3>Escalable</h3><p>Crece sin límites con nuestra plataforma.</p></article>
+    <article class="card"><svg class="i lg"><use href="#i-lock"/></svg><h3>Seguro</h3><p>Tu información siempre protegida.</p></article>
+    <article class="card"><svg class="i lg"><use href="#i-cube"/></svg><h3>Flexible</h3><p>Planes adaptados a tus necesidades.</p></article>
+  </section>
+
+  <section class="steps" id="precios">
+    <div class="steps-intro">
+      <small class="eyebrow">Tu flujo de trabajo</small>
+      <h2>En solo 3 pasos empieza a crear</h2>
+      <p>Desde el registro hasta la producción, sin complicaciones.</p>
+      <a href="#" class="btn btn-outline">Ver cómo funciona →</a>
+    </div>
+    <ol class="steps-list">
+      <li><span class="num">1</span><svg class="i lg"><use href="#i-userplus"/></svg><h3>Crea tu cuenta</h3><p>Regístrate en segundos</p></li>
+      <li><span class="num">2</span><svg class="i lg"><use href="#i-cube"/></svg><h3>Explora y configura</h3><p>Personaliza tus agentes</p></li>
+      <li><span class="num">3</span><svg class="i lg violet"><use href="#i-rocket"/></svg><h3>Escala tus proyectos</h3><p>Lleva tus ideas al siguiente nivel</p></li>
+    </ol>
+  </section>
+
+  <section class="arch" id="documentacion">
+    <div class="arch-text">
+      <small class="eyebrow">Arquitectura de nivel mundial</small>
+      <h2>Potencia sin límites</h2>
+      <p>Una infraestructura diseñada para el máximo rendimiento, con tecnología de vanguardia.</p>
+      <ul class="checks">
+        <li>Distribución global</li><li>Escalabilidad infinita</li><li>Máxima seguridad</li><li>99.9% de disponibilidad</li>
+      </ul>
+      <a href="#" class="btn btn-outline">Conocer más →</a>
+    </div>
+
+    <div class="arch-visual" aria-hidden="true">
+      <svg viewBox="0 0 400 380" class="stack-svg">
+        <g filter="url(#glow)" stroke-linejoin="round">
+          <!-- losa inferior -->
+          <g transform="translate(0 70)" stroke="#a45cff"><path d="M200 130 340 190 200 250 60 190z" fill="url(#gFace)" stroke-width="2"/><path d="M60 190 200 250v30L60 220z" fill="url(#gSide)" stroke-width="2"/><path d="M340 190 200 250v30l140-60z" fill="#070d3d" stroke-width="2"/></g>
+          <!-- losa media -->
+          <g transform="translate(0 25)" stroke="#4f7bff"><path d="M200 130 340 190 200 250 60 190z" fill="url(#gFace)" stroke-width="2"/><path d="M60 190 200 250v30L60 220z" fill="url(#gSide)" stroke-width="2"/><path d="M340 190 200 250v30l140-60z" fill="#070d3d" stroke-width="2"/></g>
+          <!-- losa superior -->
+          <g transform="translate(0 -20)" stroke="#22e0f5"><path d="M200 130 340 190 200 250 60 190z" fill="url(#gFace)" stroke-width="2.500"/><path d="M60 190 200 250v30L60 220z" fill="url(#gSide)" stroke-width="2"/><path d="M340 190 200 250v30l140-60z" fill="#070d3d" stroke-width="2"/>
+            <g transform="translate(200 190) scale(1 .58)" color="#46b4ff"><use href="#atom" x="-34" y="-34" width="68" height="68"/></g></g>
+        </g>
+        <g stroke="#22e0f5" stroke-width="2" opacity=".8"><path d="M90 247l22 9M90 272l22 9M90 297l22 9"/></g>
+      </svg>
+    </div>
+
+    <div class="trust">
+      <div class="trust-box">
+        <h3>Confianza y transparencia</h3>
+        <p>Construido con los más altos estándares</p>
+        <div class="trust-stats">
+          <div><svg class="i lg"><use href="#i-globe"/></svg><strong>99.9%</strong><small>Disponibilidad</small></div>
+          <div><svg class="i lg"><use href="#i-bolt"/></svg><strong>&lt; 50ms</strong><small>Latencia global</small></div>
+          <div><svg class="i lg"><use href="#i-shield"/></svg><strong>100%</strong><small>Seguro</small></div>
+        </div>
+      </div>
+      <p class="trusted-by">Empresas que confían en AXYRON ATOMIC</p>
+      <div class="logos">
+        <span>Google</span><span class="logo-ms"><b></b>Microsoft</span><span class="logo-nvidia">NVIDIA</span><span class="logo-aws">aws</span><span>∞ Meta</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="model-count-section" id="modelos" aria-label="Catálogo de modelos de IA disponibles">
+    <div class="model-count-heading">
+      <div class="model-count-copy">
+        <small class="eyebrow">CATÁLOGO DE IA</small>
+        <h2>Modelos disponibles</h2>
+        <p>Consulta los modelos activos y sus límites y precios de uso.</p>
+      </div>
+      <div class="model-count-panel" aria-live="polite" aria-atomic="true">
+        <strong id="model-count">—</strong>
+        <span id="model-count-label">Consultando catálogo...</span>
+        <small><i></i> Actualización automática</small>
+      </div>
+    </div>
+    <div class="model-table-wrap">
+      <table class="model-table">
+        <thead><tr>
+          <th scope="col">Nombre del modelo</th>
+          <th scope="col">Contexto</th>
+          <th scope="col">Entrada</th>
+          <th scope="col">Salida</th>
+          <th scope="col">Lectura de caché</th>
+          <th scope="col">Escritura de caché</th>
+        </tr></thead>
+        <tbody id="model-table-body">
+          <tr><td colspan="6" class="model-table-state">Cargando modelos del catálogo...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="model-table-footnote" id="model-catalog-updated">Los datos se actualizan automáticamente.</p>
+  </section>
+
+  <section class="faq" id="soporte">
+    <div class="faq-intro">
+      <small class="eyebrow">Preguntas frecuentes</small>
+      <h2>Resuelve tus dudas</h2>
+      <p>Encuentra respuestas a las preguntas más comunes sobre AXYRON ATOMIC.</p>
+    </div>
+    <div class="faq-list">
+      <details><summary>¿Qué es AXYRON ATOMIC?</summary><p>Una plataforma de IA para acceder a herramientas, gestionar proyectos y escalar sin límites.</p></details>
+      <details><summary>¿Dónde consulto mis créditos y facturación?</summary><p>En tu panel de cuenta, sección Créditos y facturación.</p></details>
+      <details><summary>¿Cómo puedo crear una cuenta?</summary><p>Pulsa “Crear cuenta” y regístrate en segundos.</p></details>
+      <details><summary>¿La consola de administración es pública?</summary><p>No. El acceso está restringido a administradores autorizados.</p></details>
+      <details><summary>¿Cómo funcionan los créditos?</summary><p>Los créditos se consumen según el uso de las herramientas de IA que ejecutes.</p></details>
+      <details><summary>¿Puedo acceder desde el móvil?</summary><p>Sí, la plataforma funciona en móvil, tablet y ordenador.</p></details>
+    </div>
+  </section>
+
+  <section class="final-cta">
+    <img class="final-atom" src="/logo-96.png" alt="" width="64" height="64">
+    <div><h2>¿Listo para llevar tus ideas al siguiente nivel?</h2><p>Únete hoy a la plataforma de IA más avanzada del mercado.</p></div>
+    <a href="registro.html" class="btn btn-primary btn-lg">Crear cuenta gratis →</a>
+  </section>
+</main>
+
+<footer class="footer">
+  <a class="brand" href="#inicio"><img class="brand-icon" src="/logo-96.png" alt="" width="40" height="40"><span>AXYRON ATOMIC</span></a>
+  <nav class="footer-links" aria-label="Legal"><a href="#">Términos de servicio</a><a href="#">Privacidad</a><a href="#">Soporte</a><a href="#">Estado del sistema</a></nav>
+  <div class="social"><a href="#" aria-label="Discord">D</a><a href="#" aria-label="X">X</a><a href="#" aria-label="YouTube">▶</a><a href="#" aria-label="GitHub">G</a></div>
+  <small>© <span id="year">2026</span> AXYRON ATOMIC. Todos los derechos reservados.</small>
+</footer>
+
+<script type="module" src="/script.js"></script>
+</body>
 </html>
