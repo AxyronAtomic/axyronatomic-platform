@@ -235,29 +235,41 @@ async function api(key, o = {}) {
     unsupported('Esta acción de cuenta');
   }
   if (key === 'models') {
-    const r = await request('/inference/status');
-    if (!r.provider?.configured || r.integration !== 'native_gpu_worker_wired') return { items: [] };
-    return { items: [{
-      id: r.model?.id || 'axyron-native', name: r.model?.id || 'AXYRON Native',
-      provider: 'AXYRON', category: 'Modelo nativo',
-      desc: 'Modelo nativo autorizado por el backend.',
-      caps: ['Texto'], ctx: r.model?.contextLength || null, cost: null, status: 'ok'
-    }] };
+    const r = await request('/chat/models');
+    return { items: (r.models || []).map(m => ({
+      id: m.id, name: m.name || m.id, provider: m.provider || 'NanoGPT',
+      category: m.automatic ? 'Selección automática' : 'Modelo NanoGPT',
+      desc: m.automatic ? 'El backend selecciona un modelo compatible según la solicitud.' : 'Modelo disponible en el catálogo activo de NanoGPT.',
+      caps: ['Texto'], ctx: m.contextLength ?? null, cost: null, status: 'ok',
+      automatic: !!m.automatic, pricing: m.pricing || null
+    })) };
+  }
+  if (key === 'jobs') {
+    const r = await request('/inference/jobs');
+    return { items: (r.jobs || []).map(j => ({
+      id: j.id, status: j.status, provider: j.provider || '—',
+      estimated: j.estimated_cost_credits ?? j.estimatedCostCredits ?? null,
+      reserved: j.reserved_credits ?? j.reservedCredits ?? null,
+      consumed: j.consumed_credits ?? j.consumedCredits ?? null,
+      error: j.error || '', created: j.created_at || j.createdAt,
+      updated: j.updated_at || j.updatedAt
+    })) };
+  }
+  if (key === 'job') {
+    const id = String(o.path || '').replace(/^\\//, '');
+    if (!id) unsupported('La consulta del trabajo');
+    if (method === 'POST' && o.body?.action === 'sync') return request('/inference/jobs/' + encodeURIComponent(id) + '/sync', { method: 'POST' });
+    if (method === 'POST' && o.body?.action === 'cancel') return request('/inference/jobs/' + encodeURIComponent(id) + '/cancel', { method: 'POST' });
+    return request('/inference/jobs/' + encodeURIComponent(id));
   }
   if (key === 'inference' && method === 'POST') {
     const created = await request('/chat/conversations', { method: 'POST', body: { title: String(o.body?.prompt || 'Inferencia').slice(0, 120) } });
     const id = created.conversation?.id;
     if (!id) throw new ApiError(502, 'La API no devolvió el identificador de conversación.', 'invalid_api_response');
     const sent = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages', {
-      method: 'POST', body: { content: String(o.body?.prompt || ''), maxTokens: 256, temperature: 0.2 }
+      method: 'POST', body: { content: String(o.body?.prompt || ''), modelId: String(o.body?.model || 'auto-model'), maxTokens: 256, temperature: 0.2 }
     });
-    const history = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages');
-    const assistant = (history.messages || []).filter(m => m.role === 'assistant').slice(-1)[0];
-    const result = {
-      text: assistant?.content || ('Trabajo de inferencia ' + (sent.inference || 'enviado') + (sent.jobId ? '. ID: ' + sent.jobId : '') + '. Consulta Trabajos para ver el estado.'),
-      credits: sent.consumedCredits ?? null, jobId: sent.jobId || null, inference: sent.inference || 'accepted'
-    };
-    return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    return { ...sent, conversationId: id };
   }
   if (key === 'usage' || key === 'ledger' || key === 'packs' || key === 'tickets') unsupported(key === 'usage' ? 'Las estadísticas de uso' : key === 'ledger' ? 'El historial de movimientos de créditos' : key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
   if (key === 'checkout' && method === 'POST') {
