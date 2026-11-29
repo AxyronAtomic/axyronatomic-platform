@@ -47,7 +47,7 @@ export class GpuOrchestrator {
     const quotes = (await Promise.all(this.adapters.map(async a => {
       try { return await a.quote(req); }
       catch { return { provider: a.name, compatible: false, estimatedCredits: 0, estimatedSeconds: 0, reason: "provider_quote_failed" } as ProviderQuote; }
-    }))).filter(q => q.compatible && (q.provider === "gpu.ai" || q.provider === "nanogpt"));
+    }))).filter(q => q.compatible && (q.provider === "gpu.ai" || q.provider === "nanogpt") && (!req.providerModelId || q.provider === "nanogpt"));
     quotes.sort((a, b) => a.estimatedCredits - b.estimatedCredits || a.estimatedSeconds - b.estimatedSeconds);
     return quotes[0] || null;
   }
