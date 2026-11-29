@@ -1,79 +1,257 @@
-/* ============================================================
-   CAPA DE DATOS DEL PANEL ADMIN — AXYRON ATOMIC
-   - Con CFG.apiBase vacío arranca en MODO DEMO con datos de ejemplo
-     (MOCK DATA — NOT PRODUCTION DATA) y un aviso permanente.
-   - En producción TODO permiso debe validarse en el backend (RBAC):
-     este panel solo oculta o muestra; el servidor decide (403).
-   - Las acciones sensibles envían un "reason" que el backend debe
-     guardar en la auditoría. Nada financiero se calcula en el cliente.
-   ============================================================ */
+/* AXYRON ATOMIC — conexión real del panel Admin con la API principal.
+   No contiene datos simulados. Las funciones sin endpoint administrativo
+   disponible fallan explícitamente en lugar de mostrar información ficticia. */
 const CFG = {
-  apiBase: '',                         // p. ej. 'https://api.axyronatomic.com'
+  apiBase: 'https://api.axyronatomic.com',
   loginUrl: 'login.html',
-  endpoints: {                         // rutas relativas (vacío = sin conectar)
-    me:'', overview:'', notifications:'', users:'', subscriptions:'', payments:'', ledger:'',
-    models:'', inferences:'', core:'', health:'', tickets:'', audit:'', security:'',
-    settings:'', roles:'', sessions:''
+  endpoints: {
+    me: '/auth/me',
+    adminSummary: '/admin/summary',
+    notifications: '/auth/notifications',
+    models: '/chat/models',
+    health: '/health',
+    inferenceStatus: '/inference/status',
+    logout: '/auth/logout'
   }
 };
-const DEMO = !CFG.apiBase;
+const DEMO = false;
+const TOKEN_KEY = 'axyron.token';
 
-class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
-
-async function api(key, o = {}) {
-  if (DEMO) return mock(key, o);
-  const base = CFG.endpoints[key];
-  if (!base) throw new ApiError(0, 'Endpoint no configurado: ' + key);
-  const q = o.query ? '?' + new URLSearchParams(o.query) : '';
-  let r;
-  try {
-    r = await fetch(CFG.apiBase + base + (o.path || '') + q, {
-      method: o.method || 'GET', credentials: 'include', signal: o.signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: o.body ? JSON.stringify(o.body) : undefined
-    });
-  } catch (e) { if (e.name === 'AbortError') throw e; throw new ApiError(-1, 'Sin conexión con el servicio'); }
-  if (o.raw && r.ok) return r;
-  const d = await r.json().catch(() => null);
-  if (!r.ok) throw new ApiError(r.status, (d && d.message) || '');
-  return d;
+class ApiError extends Error {
+  constructor(status, message, code) {
+    super(message || code || 'Error de API');
+    this.status = status;
+    this.code = code || '';
+  }
 }
-
-
-/* ---------------- MOCK DATA — NOT PRODUCTION DATA ---------------- */
-const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
-const rnd = (i, s) => { const x = Math.sin(i * 12.9898 + s) * 43758.5453; return x - Math.floor(x); };
-const gen = (n, f) => Array.from({ length: n }, (_, i) => f(i));
-const NAMES = ['Ana Torres', 'Luis Pérez', 'Marta Gil', 'Carlos Ruiz', 'Elena Soto', 'Diego Mora', 'Lucía Vega', 'Pablo Ríos', 'Sara León', 'Jorge Cano'];
-const PLANS = ['Free', 'Pro', 'Team'], MODELS = ['Atomic Code', 'Atomic Reasoning', 'Atomic Vision', 'Partner Chat'];
-const USERS = gen(47, i => ({ id: 'U-' + (1000 + i), name: NAMES[i % 10] + (i > 9 ? ' ' + (i % 7 + 1) : ''), email: `user${i}@ejemplo.com`, plan: PLANS[i % 3], status: i % 11 === 0 ? 'Suspendido' : 'Activo', credits: Math.round(rnd(i, 3) * 9000), joined: day(i * 5 + 3), last: day(i % 9) }));
-const MK = {
-  me: { name: 'Admin Demo', email: 'admin@axyronatomic.com', role: 'Superadmin' },
-  overview: Q => { const d = +Q.days || 30; return { kpis: { users: 1284, active: 862, newUsers: 94, mrr: 18420, revenue: 21650, credits: 482300, inferences: 31840, tickets: 7 },
-    services: [{ name: 'API de inferencia', status: 'ok' }, { name: 'Base de datos', status: 'ok' }, { name: 'Pasarela de pagos', status: 'warn' }, { name: 'AXYRON Core', status: 'ok' }],
-    series: gen(d, i => ({ d: day(d - 1 - i), revenue: Math.round(500 + rnd(i, 4) * 700 + i * 8), users: Math.round(1 + rnd(i, 5) * 6), credits: Math.round(9000 + rnd(i, 6) * 9000), inf: Math.round(600 + rnd(i, 7) * 900) })),
-    byModel: MODELS.map((m, i) => ({ name: m, credits: [210000, 160000, 80000, 32300][i] })) }; },
-  notifications: () => ({ items: [{ type: 'security', desc: 'Intento de acceso bloqueado desde 198.51.100.7', date: day(0) }, { type: 'payment', desc: 'Pago rechazado · U-1004', date: day(0) }, { type: 'core', desc: 'Licencia por vencer · LIC-7F3A', date: day(1) }] }),
-  users: (Q, P) => P(USERS),
-  subscriptions: (Q, P) => ({ ...P(USERS.map((u, i) => ({ id: 'S-' + (500 + i), user: u.email, plan: u.plan, status: u.plan === 'Free' ? 'Gratis' : i % 13 === 0 ? 'Vencida' : 'Activa', price: [0, 29, 99][i % 3], renewal: day(-(i % 28))}))), summary: [{ name: 'Free', subs: 640, mrr: 0 }, { name: 'Pro', subs: 512, mrr: 14848 }, { name: 'Team', subs: 132, mrr: 13068 }] }),
-  payments: (Q, P) => P(gen(60, i => ({ id: 'PAY-' + (900 - i), date: day(i * 0.8), user: USERS[i % 47].email, amount: [29, 99, 45, 10][i % 4], currency: 'USD', method: 'Tarjeta', status: i % 17 === 0 ? 'Fallido' : i % 9 === 0 ? 'Reembolsado' : 'Completado' }))),
-  ledger: (Q, P) => P(gen(80, i => ({ id: 'L-' + (3000 - i), date: day(i * 0.5), user: USERS[i % 47].email, type: ['Consumo', 'Compra', 'Incluidos', 'Ajuste'][i % 4], desc: ['Inferencia', 'Paquete de créditos', 'Créditos del plan', 'Ajuste manual'][i % 4], amount: [-42, 5000, 2000, 150][i % 4] }))),
-  models: () => ({ items: MODELS.map((m, i) => ({ id: 'm' + i, name: m, provider: i === 3 ? 'Proveedor externo' : 'AXYRON', status: i === 2 ? 'Degradado' : 'Operativo', enabled: true, cost: [1.2, 2.4, 3.1, 0.6][i], calls: [12400, 8100, 3900, 7440][i] })),
-    providers: [{ name: 'AXYRON', status: 'Operativo', latency: 380 }, { name: 'Proveedor externo', status: 'Operativo', latency: 610 }] }),
-  inferences: (Q, P) => P(gen(70, i => ({ id: 'INF-' + (8000 - i), date: day(i * 0.2), user: USERS[i % 47].email, model: MODELS[i % 4], tokens: Math.round(200 + rnd(i, 8) * 3000), credits: Math.round(1 + rnd(i, 9) * 40), latency: Math.round(300 + rnd(i, 10) * 1800), status: i % 19 === 0 ? 'Error' : 'OK' }))),
-  core: (Q, P) => P(gen(30, i => ({ id: 'LIC-' + (7000 + i), user: USERS[i % 47].email, plan: PLANS[1 + i % 2], act: i % 3, max: 3, expires: day(-(30 + i * 9)), status: i % 10 === 0 ? 'Revocada' : 'Válida' }))),
-  health: () => ({ services: [['API de inferencia', 'ok', 142, 99.98], ['Base de datos', 'ok', 8, 99.99], ['Pasarela de pagos', 'warn', 920, 99.4], ['AXYRON Core', 'ok', 61, 99.95], ['Cola de trabajos', 'ok', 12, 99.9]].map(s => ({ name: s[0], status: s[1], latency: s[2], uptime: s[3] })),
-    incidents: [{ date: day(2), title: 'Latencia elevada en la pasarela de pagos', status: 'Monitorizando' }, { date: day(11), title: 'Reinicio programado de la cola de trabajos', status: 'Resuelto' }] }),
-  tickets: (Q, P) => P(gen(25, i => ({ id: 'T-' + (300 - i), user: USERS[i % 47].email, subject: ['Duda de facturación', 'Error al activar Core', 'Solicitud de reembolso', 'No puedo iniciar sesión'][i % 4], priority: ['Alta', 'Media', 'Baja'][i % 3], status: i % 4 === 0 ? 'Resuelto' : 'Abierto', date: day(i) }))),
-  audit: (Q, P) => P(gen(60, i => ({ id: 'AU-' + i, date: day(i * 0.4), admin: ['admin@axyronatomic.com', 'soporte@axyronatomic.com'][i % 2], action: ['Suspendió usuario', 'Ajustó créditos', 'Reembolsó pago', 'Revocó licencia', 'Cambió ajuste'][i % 5], target: USERS[i % 47].id, ip: '203.0.113.' + (10 + i % 40) }))),
-  security: () => ({ alerts: [{ id: 'a1', date: day(0), sev: 'Alta', desc: '12 intentos fallidos de login desde 198.51.100.7' }, { id: 'a2', date: day(1), sev: 'Media', desc: 'Pico anómalo de inferencias en U-1012' }], blocked: [{ ip: '198.51.100.7', reason: 'Fuerza bruta' }, { ip: '192.0.2.44', reason: 'Abuso de API' }] }),
-  settings: () => ({ maintenance: false, openSignup: true, lowBalance: 1000, maxActivations: 3 }),
-  roles: () => ({ items: [{ id: 'r1', email: 'admin@axyronatomic.com', role: 'Superadmin' }, { id: 'r2', email: 'soporte@axyronatomic.com', role: 'Soporte' }, { id: 'r3', email: 'finanzas@axyronatomic.com', role: 'Finanzas' }] })
+function authToken() {
+  try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+function clearAuth() {
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
+}
+async function request(path, options = {}) {
+  const token = authToken();
+  if (!token) throw new ApiError(401, 'Inicia sesión para acceder al panel.', 'unauthorized');
+  const headers = {
+    Accept: 'application/json',
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    Authorization: 'Bearer ' + token,
+    ...(options.headers || {})
+  };
+  let response;
+  try {
+    response = await fetch(CFG.apiBase + '/api' + path, {
+      method: options.method || 'GET',
+      headers,
+      credentials: 'omit',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal
+    });
+  } catch (error) {
+    if (error && error.name === 'AbortError') throw error;
+    throw new ApiError(-1, 'No se pudo conectar con api.axyronatomic.com.', 'network_error');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    clearAuth();
+    throw new ApiError(401, 'La sesión expiró. Inicia sesión nuevamente.', data.error || 'unauthorized');
+  }
+  if (!response.ok || data.ok === false) {
+    const message = data.error || 'La API rechazó la solicitud.';
+    throw new ApiError(response.status, message, message);
+  }
+  return data;
+}
+const unsupported = feature => {
+  throw new ApiError(501, feature + ' todavía no dispone de un endpoint administrativo en el backend.', 'backend_endpoint_missing');
 };
-async function mock(key, o) {
-  await new Promise(r => setTimeout(r, 220));
-  if (o.method && o.method !== 'GET') return { ok: true, demo: true };
-  const Q = o.query || {}, P = a => { const q = (Q.q || '').toLowerCase(), l = q ? a.filter(x => JSON.stringify(x).toLowerCase().includes(q)) : a, p = +Q.page || 1, n = +Q.limit || 10; return { items: l.slice((p - 1) * n, p * n), total: l.length }; };
-  const D = MK[key]; if (!D) throw new ApiError(404, 'Sin datos');
-  return typeof D === 'function' ? D(Q, P) : D;
+const pick = (o, ...keys) => {
+  for (const key of keys) if (o && o[key] !== undefined && o[key] !== null) return o[key];
+  return null;
+};
+const dateValue = v => v ? new Date(v).toISOString() : null;
+const statusLabel = v => ({
+  active: 'Activo', suspended: 'Suspendido', blocked: 'Bloqueado',
+  paid: 'Completado', pending: 'Pendiente', failed: 'Fallido',
+  canceled: 'Cancelado', expired: 'Vencido', succeeded: 'Completado',
+  queued: 'En cola', running: 'En ejecución', reserved: 'Reservado'
+}[String(v || '').toLowerCase()] || String(v || '—'));
+let summaryCache = null;
+async function summary(force = false) {
+  if (!summaryCache || force) summaryCache = await request(CFG.endpoints.adminSummary);
+  return summaryCache;
+}
+function paginate(rows, query = {}) {
+  const q = String(query.q || '').trim().toLowerCase();
+  const filtered = q ? rows.filter(row => JSON.stringify(row).toLowerCase().includes(q)) : rows;
+  const page = Math.max(1, Number(query.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(query.limit) || 10));
+  return { items: filtered.slice((page - 1) * limit, page * limit), total: filtered.length };
+}
+function normalizeUsers(rows) {
+  return (rows || []).map(u => ({
+    id: u.id,
+    name: u.display_name || u.displayName || u.email || '—',
+    email: u.email || '—',
+    plan: '—',
+    status: statusLabel(u.status),
+    credits: null,
+    joined: dateValue(pick(u, 'created_at', 'createdAt')),
+    last: null
+  }));
+}
+function normalizeSubscriptions(rows, users, plans) {
+  const userById = new Map(users.map(u => [u.id, u.email]));
+  const planById = new Map(plans.map(p => [p.id, p.name]));
+  return (rows || []).map(s => ({
+    id: s.id,
+    user: userById.get(pick(s, 'user_id', 'userId')) || pick(s, 'user_id', 'userId') || '—',
+    plan: planById.get(pick(s, 'plan_id', 'planId')) || pick(s, 'plan_id', 'planId') || '—',
+    status: statusLabel(s.status),
+    price: Number(pick(s, 'price_cents', 'priceCents') || 0) / 100,
+    renewal: dateValue(pick(s, 'current_period_end', 'currentPeriodEnd'))
+  }));
+}
+function normalizeInvoices(rows, users) {
+  const userById = new Map(users.map(u => [u.id, u.email]));
+  return (rows || []).map(i => ({
+    id: i.id,
+    date: dateValue(pick(i, 'created_at', 'createdAt')),
+    user: userById.get(pick(i, 'user_id', 'userId')) || pick(i, 'user_id', 'userId') || '—',
+    amount: Number(pick(i, 'amount_cents', 'amountCents') || 0) / 100,
+    currency: pick(i, 'currency') || 'USD',
+    method: pick(i, 'provider') || '—',
+    status: statusLabel(i.status),
+    provider: pick(i, 'provider'),
+    providerInvoiceId: pick(i, 'provider_invoice_id', 'providerInvoiceId')
+  }));
+}
+function normalizeJobs(rows, users) {
+  const userById = new Map(users.map(u => [u.id, u.email]));
+  return (rows || []).map(j => {
+    let req = {};
+    try { req = typeof j.request_json === 'string' ? JSON.parse(j.request_json) : (j.requestJson || {}); } catch {}
+    return {
+      id: j.id,
+      date: dateValue(pick(j, 'created_at', 'createdAt')),
+      user: userById.get(pick(j, 'user_id', 'userId')) || pick(j, 'user_id', 'userId') || '—',
+      model: pick(req, 'providerModelId', 'modelRef') || '—',
+      tokens: Number(pick(j, 'total_tokens', 'totalTokens') || 0),
+      credits: Number(pick(j, 'consumed_credits', 'consumedCredits', 'reserved_credits', 'reservedCredits') || 0),
+      latency: null,
+      status: statusLabel(j.status)
+    };
+  });
+}
+function normalizeAudit(rows) {
+  return (rows || []).map(a => {
+    let meta = {};
+    try { meta = typeof a.meta_json === 'string' ? JSON.parse(a.meta_json) : (a.metaJson || {}); } catch {}
+    return {
+      id: a.id,
+      date: dateValue(pick(a, 'created_at', 'createdAt')),
+      admin: pick(a, 'actor_user_id', 'actorUserId') || 'Sistema',
+      action: a.action || '—',
+      target: [pick(a, 'target_type', 'targetType'), pick(a, 'target_id', 'targetId')].filter(Boolean).join(': ') || '—',
+      ip: pick(meta, 'ip') || '—'
+    };
+  });
+}
+async function api(key, o = {}) {
+  const method = String(o.method || 'GET').toUpperCase();
+  const path = o.path || '';
+  if (key === 'me') {
+    const r = await request(CFG.endpoints.me);
+    const u = r.user || {};
+    if (u.role !== 'admin') throw new ApiError(403, 'Tu cuenta no tiene permisos de administrador.', 'forbidden');
+    return { id: u.id, name: u.displayName || u.email || 'Administrador', email: u.email || '', role: u.role, status: u.status };
+  }
+  if (key === 'notifications') {
+    const r = await request('/auth/notifications');
+    return { items: (r.notifications || []).map(x => ({ type: x.kind || 'info', desc: x.title ? x.title + ': ' + (x.message || '') : (x.message || ''), date: dateValue(x.created_at || x.createdAt), href: x.href })) };
+  }
+  if (key === 'overview') {
+    const [s, h, inf] = await Promise.all([
+      summary(),
+      request(CFG.endpoints.health).catch(() => ({ ok: false })),
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
+    ]);
+    const users = s.users || [], invoices = s.invoices || [], jobs = s.jobs || [];
+    const paid = invoices.filter(x => String(x.status).toLowerCase() === 'paid');
+    const revenue = paid.reduce((sum, x) => sum + Number(pick(x, 'amount_cents', 'amountCents') || 0), 0) / 100;
+    const active = users.filter(x => String(x.status).toLowerCase() === 'active').length;
+    const services = [
+      { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
+      { name: 'Inferencia IA', status: inf.provider && inf.provider.configured ? 'ok' : 'warn' },
+      { name: 'Base de datos', status: h.ok ? 'ok' : 'warn' }
+    ];
+    return {
+      kpis: { users: users.length, active, newUsers: null, mrr: null, revenue, credits: jobs.reduce((sum, x) => sum + Number(pick(x, 'consumed_credits', 'consumedCredits') || 0), 0), inferences: jobs.length, tickets: null },
+      services, series: [], byModel: []
+    };
+  }
+  if (key === 'users' || key === 'subscriptions' || key === 'payments' || key === 'inferences' || key === 'audit') {
+    const s = await summary();
+    const users = normalizeUsers(s.users || []);
+    let rows;
+    if (key === 'users') rows = users;
+    else if (key === 'subscriptions') rows = normalizeSubscriptions(s.subscriptions || [], s.users || [], s.plans || []);
+    else if (key === 'payments') rows = normalizeInvoices(s.invoices || [], s.users || []);
+    else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
+    else rows = normalizeAudit(s.audit || []);
+    return paginate(rows, o.query || {});
+  }
+  if (key === 'models') {
+    const r = await request('/chat/models');
+    return {
+      providers: [],
+      items: (r.models || []).map(m => ({
+        id: m.id, name: m.name || m.id, provider: m.provider || '—',
+        status: 'Operativo', enabled: true,
+        cost: m.customerPricing?.inputPerMillion ?? m.pricing?.inputPerMillion ?? '—',
+        calls: '—'
+      }))
+    };
+  }
+  if (key === 'health') {
+    const [h, inf] = await Promise.all([
+      request(CFG.endpoints.health),
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false }, integration: 'pending' }))
+    ]);
+    return {
+      services: [
+        { name: 'API principal', status: h.ok ? 'ok' : 'down', latency: null, uptime: null },
+        { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
+      ],
+      incidents: []
+    };
+  }
+  if (key === 'ledger' || key === 'core' || key === 'tickets' || key === 'security' || key === 'settings' || key === 'roles') {
+    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
+  }
+  if (key === 'users' && method === 'PATCH') {
+    const id = path.replace(/^\//, '');
+    const status = String(o.body?.status || '').toLowerCase() === 'activo' ? 'active' : String(o.body?.status || '').toLowerCase() === 'suspendido' ? 'suspended' : '';
+    if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
+    return request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
+  }
+  if (key === 'ledger' && method === 'POST') {
+    const emailOrId = String(o.body?.user || '').trim();
+    const amount = Number(o.body?.amount);
+    const reason = String(o.body?.reason || '').trim();
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'El backend solo admite ajustes positivos; no se ejecutó el movimiento.', 'invalid_adjustment');
+    const s = await summary();
+    const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
+    if (!target) throw new ApiError(404, 'No se encontró el usuario en los últimos 100 registros cargados.', 'user_not_found');
+    if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
+    const idempotencyKey = 'admin-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+    return request('/admin/credits/adjust', { method: 'POST', body: { userId: target.id, amount, reason }, headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+  if (key === 'sessions' && method === 'DELETE' && path === '/current') {
+    const r = await request(CFG.endpoints.logout, { method: 'POST' });
+    clearAuth();
+    return r;
+  }
+  return unsupported('La operación solicitada (' + key + ')');
 }
