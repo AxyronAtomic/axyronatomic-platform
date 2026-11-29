@@ -301,6 +301,19 @@ async function assertJobReservation(client: PoolClient, job: PgJobRow, userId: s
   }
 }
 
+function extractBillingMeta(result: unknown): Record<string, unknown> | null {
+  if (!result || typeof result !== "object") return null;
+  const r = result as Record<string, unknown>;
+  const providerCostUsd = Number(r.providerCostUsd ?? r.costUsd);
+  const axyronChargeUsd = Number(r.axyronChargeUsd);
+  const out: Record<string, unknown> = {};
+  if (Number.isFinite(providerCostUsd) && providerCostUsd >= 0) out.providerCostUsd = providerCostUsd;
+  if (Number.isFinite(axyronChargeUsd) && axyronChargeUsd >= 0) out.axyronChargeUsd = axyronChargeUsd;
+  if (typeof r.provider === "string" && r.provider) out.provider = r.provider;
+  if (typeof r.modelRef === "string" && r.modelRef) out.modelRef = r.modelRef;
+  return Object.keys(out).length ? out : null;
+}
+
 /** Settles an inference job exactly once, after a confirmed real provider result. */
 export async function settlePostgresInference(
   pool: Pool,
@@ -353,12 +366,14 @@ export async function settlePostgresInference(
       await addLedgerLocked(client, {
         userId, type: "consume", source: "system", amount: consumedAmount,
         refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}`,
+        meta: opts.result == null ? undefined : { billing: extractBillingMeta(opts.result) },
       });
     }
     if (releasedAmount > 0) {
       await addLedgerLocked(client, {
         userId, type: "release", source: "system", amount: releasedAmount,
         refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}`,
+        meta: opts.result == null ? undefined : { billing: extractBillingMeta(opts.result), reason: "unused_reservation" },
       });
     }
     const now = new Date();
