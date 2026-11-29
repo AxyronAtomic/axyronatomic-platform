@@ -23,6 +23,7 @@ import { requestLog } from "./middleware/request-log.ts";
 import { bodyLimit } from "./middleware/body-limit.ts";
 import { isProductionEnvironment } from "./lib/env.ts";
 import { modelArtifactSummary } from "./lib/model.ts";
+import { getNanoGptModelCatalog } from "./lib/gpu.ts";
 
 export const app = new Hono();
 app.use("/api/*", async (c, next) => {
@@ -69,11 +70,22 @@ app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000),
 app.use("/api/*", rateLimit({ bucket: "api", limit: process.env.APP_ENV === "test" ? 10000 : 300, windowMs: 60_000 }));
 app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
-app.use("/api/auth/email-verification/request", rateLimit({ bucket: "email-verification-request", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
-app.use("/api/auth/password-reset/*", rateLimit({ bucket: "password-reset", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
+app.use("/api/auth/email-verification/request", rateLimit({ bucket: "auth-email-verification-request", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
+app.use("/api/auth/password-reset/*", rateLimit({ bucket: "auth-password-reset", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.APP_ENV === "test" ? 10000 : 60, windowMs: 60_000 }));
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
+
+// Public landing-page metric: expose only the active model count, never the private catalog.
+app.get("/api/public/models/count", async (c) => {
+  try {
+    const models = await getNanoGptModelCatalog();
+    return c.json({ ok: true, count: models.length });
+  } catch {
+    return c.json({ ok: false, error: "model_catalog_unavailable" }, 503);
+  }
+});
+
 app.route("/api/system", system);
 app.route("/api/aee", aeeContracts);
 app.route("/api/aee/governance", aeeGovernance);
