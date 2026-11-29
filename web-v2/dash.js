@@ -45,21 +45,18 @@ const act = a => `<li class="act"><span class="act-ic t-${e(a.type)}">${ic({ log
 const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`;
 function pricingParts(p) {
   if (!p || typeof p !== 'object') return [];
-  const unit = String(p.unit || p.units || '').trim();
-  const find = (...keys) => {
-    for (const k of keys) {
-      const v = p[k];
-      if (v != null && Number.isFinite(Number(v))) return Number(v);
-    }
-    return null;
-  };
-  const input = find('input', 'prompt', 'input_price', 'prompt_price', 'inputPerMillion', 'input_per_million');
-  const output = find('output', 'completion', 'output_price', 'completion_price', 'outputPerMillion', 'output_per_million');
-  const cached = find('cached_input', 'cache_read', 'cacheRead', 'cachedInput', 'cache_read_price');
+  const currency = String(p.currency || 'USD').trim();
+  const unit = String(p.unit || 'per_million_tokens').trim();
+  const perMillion = value => Number.isFinite(Number(value)) ? Number(value) : null;
   const parts = [];
-  if (input != null) parts.push(`Entrada: ${input}${unit ? ' ' + unit : ''}`);
-  if (output != null) parts.push(`Salida: ${output}${unit ? ' ' + unit : ''}`);
-  if (cached != null) parts.push(`Cache: ${cached}${unit ? ' ' + unit : ''}`);
+  const input = perMillion(p.inputPerMillion);
+  const output = perMillion(p.outputPerMillion);
+  const cacheRead = Number.isFinite(Number(p.cacheReadPer1k)) ? Number(p.cacheReadPer1k) : null;
+  const cacheWrite = Number.isFinite(Number(p.cacheWritePer1k)) ? Number(p.cacheWritePer1k) : null;
+  if (input != null) parts.push(`Entrada: ${input} ${currency}/1M tokens`);
+  if (output != null) parts.push(`Salida: ${output} ${currency}/1M tokens`);
+  if (cacheRead != null) parts.push(`Cache lectura: ${cacheRead} ${currency}/1K tokens`);
+  if (cacheWrite != null) parts.push(`Cache escritura: ${cacheWrite} ${currency}/1K tokens`);
   return parts;
 }
 const pricingLabel = p => {
