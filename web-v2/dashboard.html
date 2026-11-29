@@ -35,12 +35,13 @@
           <div class="pop menu" id="umenu" hidden><a href="#/cuenta">Mi cuenta</a><a href="#/seguridad">Seguridad</a><a href="#/soporte">Soporte</a><button id="logout">Cerrar sesión</button></div></div>
       </div>
     </header>
-    <main id="view" tabindex="-1"></main>
+    <main id="view" tabindex="-1"><div class="loading-shell" role="status" aria-live="polite"><div class="loading-spinner" aria-hidden="true"></div><p>Cargando tu panel…</p></div></main>
   </div>
 </div>
 <nav class="bnav" id="bnav" aria-label="Navegación rápida"></nav>
 <div class="scrim" id="scrim"></div>
 <div id="toasts" aria-live="polite"></div>
+<script>window.addEventListener("error",function(){var v=document.getElementById("view");if(v&&!v.dataset.rendered){v.innerHTML="<div class=\"state\"><h3>No se pudo cargar el panel</h3><p>Hubo un error al iniciar la interfaz. Recarga la página.</p></div>"}});</script>
 <script src="dash-data.js"></script>
 <script src="dash.js"></script>
 </body>
