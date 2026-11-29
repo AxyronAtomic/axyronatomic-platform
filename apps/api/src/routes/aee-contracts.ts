@@ -309,6 +309,65 @@ aeeContracts.post("/workers/tasks", requirePermission("admin:write"), async (c) 
   }
 });
 
+aeeContracts.post("/workers/tasks/:id/complete", requirePermission("admin:write"), async (c) => {
+  const user = c.get("user");
+  const taskId = c.req.param("id");
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(taskId)) {
+    return c.json({ ok: false, error: "invalid_input" }, 400);
+  }
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const parsed = z.object({
+    assignment: z.object({
+      taskId: z.string().min(1).max(128),
+      workerId: z.string().min(1).max(128),
+      assignedAt: z.string().datetime(),
+      leaseExpiresAt: z.string().datetime(),
+      fencingToken: z.number().int().min(1),
+    }).strict(),
+    result: z.record(z.unknown()).default({}),
+    event: z.object({
+      id: z.string().min(1).max(200),
+      team: z.string().min(1).max(120),
+      topic: z.string().min(1).max(200),
+      payload: z.record(z.unknown()).default({}),
+      maxAttempts: z.number().int().min(1).max(1000).optional(),
+    }).strict(),
+    authorizationRequestId: z.string().min(1).max(200),
+    authorizationNonce: z.string().min(8).max(200),
+  }).strict().safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  if (parsed.data.assignment.taskId !== taskId) return c.json({ ok: false, error: "invalid_request" }, 400);
+
+  try {
+    const pool = getPg();
+    if (!isPostgresRuntime()) throw new Error("aee_worker_completion_requires_postgres");
+    const authorization = new AuthorizationService(await getGovernanceStore());
+    const { authorizationRequestId, authorizationNonce, ...completion } = parsed.data;
+    await import("../lib/aee-worker-maintenance.ts").then(({ completeApiAeeWorkerTask }) =>
+      completeApiAeeWorkerTask(pool, {
+        authorization,
+        requestId: authorizationRequestId,
+        actorId: String(user.id),
+        nonce: authorizationNonce,
+        taskId,
+        assignment: {
+          taskId: completion.assignment.taskId,
+          workerId: completion.assignment.workerId,
+          assignedAt: new Date(completion.assignment.assignedAt),
+          leaseExpiresAt: new Date(completion.assignment.leaseExpiresAt),
+          fencingToken: completion.assignment.fencingToken,
+        },
+        result: completion.result,
+        event: completion.event,
+      }));
+    return c.json({ ok: true, taskId, status: "completed" });
+  } catch (error) {
+    return unavailableResponse(c, error);
+  }
+});
+
+
 aeeContracts.get("/workers/tasks/:id", async (c) => {
   const id = c.req.param('id');
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
