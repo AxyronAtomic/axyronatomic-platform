@@ -210,6 +210,9 @@ async function api(key, o = {}) {
     summaryCache = null;
     return result;
   }
+  if (method !== 'GET') {
+    throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
+  }
   if (key === 'overview') {
     const [h, inf] = await Promise.all([
       request(CFG.endpoints.health).catch(() => ({ ok: false })),
