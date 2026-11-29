@@ -8,6 +8,28 @@ function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() 
 
 let nanoGptCatalogCache: { expiresAt: number; models: any[] } | null = null;
 
+export function normalizeNanoGptPricing(p: any) {
+  if (!p || typeof p !== "object") return null;
+  const nonNegative = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const pricing = {
+    inputPerMillion: nonNegative(p.prompt),
+    outputPerMillion: nonNegative(p.completion),
+    cacheReadPer1k: nonNegative(p.cacheReadInputPer1kTokens),
+    cacheWritePer1k: nonNegative(p.cacheWriteInputPer1kTokens),
+    cacheWritePer1k1h: nonNegative(p.cacheWriteInputPer1kTokens1h),
+    currency: typeof p.currency === "string" && p.currency.trim() ? p.currency.trim().toUpperCase() : "USD",
+    unit: typeof p.unit === "string" && p.unit.trim() ? p.unit.trim() : "per_million_tokens",
+    firstContextThresholdTokens: nonNegative(p.firstContextThresholdTokens),
+    highContextThresholdTokens: nonNegative(p.highContextThresholdTokens),
+  };
+  const hasPrice = pricing.inputPerMillion != null || pricing.outputPerMillion != null
+    || pricing.cacheReadPer1k != null || pricing.cacheWritePer1k != null || pricing.cacheWritePer1k1h != null;
+  return hasPrice ? pricing : null;
+}
+
 export async function getNanoGptModelCatalog() {
   if (nanoGptCatalogCache && nanoGptCatalogCache.expiresAt > Date.now()) return nanoGptCatalogCache.models;
   const base = (process.env.NANOGPT_API_BASE?.trim() || "https://api.nano-gpt.com/api/v1").replace(/\/$/, "");
@@ -23,19 +45,15 @@ export async function getNanoGptModelCatalog() {
   const models = body.data.filter((m: any) => typeof m?.id === "string" && m.id.trim()
     && m.available !== false
     && (!Array.isArray(m.output_modalities) || m.output_modalities.includes("text")))
-    .map((m: any) => {
-      const p = m.pricing && typeof m.pricing === "object" ? m.pricing : null;
-      const pricing = p ? {
-        inputPerMillion: Number.isFinite(Number(p.prompt)) ? Number(p.prompt) : null,
-        outputPerMillion: Number.isFinite(Number(p.completion)) ? Number(p.completion) : null,
-        cacheReadPer1k: Number.isFinite(Number(p.cacheReadInputPer1kTokens)) ? Number(p.cacheReadInputPer1kTokens) : null,
-        cacheWritePer1k: Number.isFinite(Number(p.cacheWriteInputPer1kTokens)) ? Number(p.cacheWriteInputPer1kTokens) : null,
-        cacheWritePer1k1h: Number.isFinite(Number(p.cacheWriteInputPer1kTokens1h)) ? Number(p.cacheWriteInputPer1kTokens1h) : null,
-        currency: typeof p.currency === "string" ? p.currency : "USD",
-        unit: typeof p.unit === "string" ? p.unit : "per_million_tokens",
-        firstContextThresholdTokens: Number.isFinite(Number(p.firstContextThresholdTokens)) ? Number(p.firstContextThresholdTokens) : null,
-        highContextThresholdTokens: Number.isFinite(Number(p.highContextThresholdTokens)) ? Number(p.highContextThresholdTokens) : null,
-      } : null;
+    .map((m: any) => ({
+      id: m.id,
+      name: typeof m.name === "string" ? m.name : m.id,
+      provider: typeof m.owned_by === "string" ? m.owned_by : null,
+      contextLength: Number.isFinite(Number(m.context_length)) ? Number(m.context_length) : null,
+      maxOutputTokens: Number.isFinite(Number(m.max_output_tokens)) ? Number(m.max_output_tokens) : null,
+      pricing: normalizeNanoGptPricing(m.pricing),
+      capabilities: m.capabilities && typeof m.capabilities === "object" ? m.capabilities : {},
+    }));
       return {
         id: m.id,
         name: typeof m.name === "string" ? m.name : m.id,
