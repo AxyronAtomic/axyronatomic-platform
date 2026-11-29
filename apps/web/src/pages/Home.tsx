@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { APP_NAME } from "@axyron/shared";
 import { Link } from "react-router-dom";
+import { api } from "../lib/api";
 
 const features = [
   { icon: "▦", title: "IA Avanzada", text: "Modelos y herramientas de IA para tus proyectos." },
@@ -24,6 +26,24 @@ const faqs = [
 ];
 
 export function Home() {
+  const [modelCount, setModelCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const refreshModelCount = async () => {
+      const result = await api<{ count?: number }>("/api/public/models/count");
+      if (active && result.ok && Number.isSafeInteger(result.count) && Number(result.count) >= 0) {
+        setModelCount(Number(result.count));
+      }
+    };
+    void refreshModelCount();
+    const interval = window.setInterval(() => { void refreshModelCount(); }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, []);
+
   return (
     <div className="home-redesign ref-home">
       <section className="ref-hero" aria-labelledby="ref-hero-title">
@@ -67,6 +87,19 @@ export function Home() {
         </div>
         <div className="ref-server-scene"><img className="ref-server-art" src="/server-stack.svg" alt="Tres módulos de servidores apilados con circuitos e iluminación azul y violeta" /></div>
         <div className="ref-trust-card"><h3>Confianza y transparencia</h3><p>Información clara sobre la experiencia y los servicios disponibles.</p><div className="ref-trust-stats"><div><b>◎</b><strong>Claridad</strong><small>Información directa</small></div><div><b>ϟ</b><strong>Agilidad</strong><small>Flujo sencillo</small></div><div><b>⬡</b><strong>Protección</strong><small>Cuenta segura</small></div></div></div>
+      </section>
+
+      <section className="ref-model-count" aria-label="Cantidad de modelos disponibles">
+        <div className="ref-model-count-copy">
+          <p className="ref-kicker">CATÁLOGO DE IA</p>
+          <h2>Modelos disponibles</h2>
+          <p>Consulta cuántos modelos están activos en nuestro catálogo.</p>
+        </div>
+        <div className="ref-model-count-value" aria-live="polite" aria-atomic="true">
+          <strong>{modelCount === null ? "—" : modelCount.toLocaleString("es-ES")}</strong>
+          <span>{modelCount === null ? "Consultando catálogo" : modelCount === 1 ? "modelo activo" : "modelos activos"}</span>
+          <small><i /> Actualización automática</small>
+        </div>
       </section>
 
       <section id="preguntas" className="ref-faq">
