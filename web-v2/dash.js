@@ -164,7 +164,7 @@ V.cuenta = async el => {
         <label>Correo electrónico<input type="email" value="${e(a.email)}" readonly aria-readonly="true"></label>
         <button class="btn btn-primary">Guardar nombre</button>
       </form>
-      <small class="note">El correo se verifica durante el registro y no puede modificarse desde este panel.</small>
+      <div class="chips">${badge(a.emailVerified ? "Correo verificado" : "Correo pendiente de verificación", a.emailVerified ? "ok" : "warn")}<span class="chip">Cuenta creada: ${fd(a.createdAt)}</span></div><small class="note">El correo se verifica durante el registro y no puede modificarse desde este panel.</small>
     </section>
     <section class="panel"><h3>Integraciones de acceso</h3><p class="note">El backend permite iniciar sesión con Google o GitHub cuando sus credenciales OAuth están configuradas. La gestión de cuentas vinculadas todavía no está disponible.</p></section>`;
 };
