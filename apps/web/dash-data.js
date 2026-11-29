@@ -25,9 +25,9 @@ const DEMO = false;
 class ApiError extends Error {
   constructor(status, message, code) { super(message || code || 'Error de API'); this.status = status; this.code = code || ''; }
 }
-const TOKEN_KEY = 'axyron.token';
-function authToken() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
-function clearAuth() { try { localStorage.removeItem(TOKEN_KEY); } catch {} }
+const TOKEN_KEYS = ['axyron_token', 'axyron.token'];
+function authToken() { try { for (const key of TOKEN_KEYS) { const token = localStorage.getItem(key); if (token) return token; } } catch {} return null; }
+function clearAuth() { try { TOKEN_KEYS.forEach(key => localStorage.removeItem(key)); } catch {} }
 async function request(path, options = {}) {
   const headers = { Accept: 'application/json', ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) };
   const token = authToken();
