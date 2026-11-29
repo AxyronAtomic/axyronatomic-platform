@@ -62,17 +62,7 @@ const pricingLabel = p => {
   const parts = pricingParts(p);
   return parts.length ? parts.join(' · ') : 'Precio no disponible';
 };
-const AX_MARGIN = 0.30;
-const customerPricingParts = p => pricingParts(p).map(part => {
-  const m = part.match(/^(Entrada:|Salida:|Cache lectura:|Cache escritura:)\s+(-?\d+(?:\.\d+)?)(.*)$/);
-  if (!m) return part;
-  const value = Number(m[2]) / (1 - AX_MARGIN);
-  return `${m[1]} ${value.toFixed(6).replace(/0+$/, '').replace(/\\.$/, '')}${m[3]}`;
-});
-const customerPricingLabel = p => {
-  const parts = customerPricingParts(p);
-  return parts.length ? parts.join(' · ') : 'Precio AXYRON calculado al confirmar el consumo';
-};
+const customerPricingLabel = p => pricingLabel(p);
 
 /* ---------- vistas ---------- */
 const V = {};
