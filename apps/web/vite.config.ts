@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
@@ -17,13 +20,13 @@ export default defineConfig({
   build: {
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
-        login: resolve(__dirname, "login.html"),
-        register: resolve(__dirname, "registro.html"),
-        dashboard: resolve(__dirname, "dashboard.html"),
-        admin: resolve(__dirname, "admin.html"),
-        oauthCallback: resolve(__dirname, "oauth/callback/index.html"),
-        reactPlatform: resolve(__dirname, "platform-react.html"),
+        main: resolve(root, "index.html"),
+        login: resolve(root, "login.html"),
+        register: resolve(root, "registro.html"),
+        dashboard: resolve(root, "dashboard.html"),
+        admin: resolve(root, "admin.html"),
+        oauthCallback: resolve(root, "oauth/callback/index.html"),
+        reactPlatform: resolve(root, "platform-react.html"),
       },
     },
   },
