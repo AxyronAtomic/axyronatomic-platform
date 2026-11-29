@@ -109,17 +109,19 @@ V.soporte = LV('Soporte', 'Tickets reales recibidos desde la API.', 'tickets', [
 ], { actions: CSV });
 V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
 V.seguridad = async el => {
-  const h = await api('health');
-  const checks = (h.readiness?.checks || []).filter(x => ['postgresql', 'cors', 'trusted_proxy', 'authorized_model', 'email_delivery', 'object_storage', 'gpu_execution_gate'].includes(x.id));
-  el.innerHTML = head('Seguridad', 'Controles reales de configuración y preparación de producción.') +
-    (checks.length ? `<section class="panel"><h3>Controles de seguridad e infraestructura</h3>${table(['Control', 'Resultado', 'Bloqueante', 'Detalle'], checks.map(x => [e(x.id), B(x.status, x.status === 'pass' ? 'ok' : x.status === 'fail' ? 'bad' : 'warn'), x.blocking ? 'Sí' : 'No', e(x.detail)]))}</section>` : `<section class="panel"><h3>Diagnóstico no disponible</h3><p>No se pudo obtener el informe de preparación del backend. No se mostrarán alertas ni bloqueos de IP inventados.</p></section>`) +
-    `<section class="panel"><h3>Gestión de bloqueos y alertas</h3><p>La API todavía no ofrece endpoints administrativos para consultar alertas de seguridad ni administrar bloqueos de IP.</p></section>`;
+  const s = await api('security');
+  const checks = (s.readiness?.checks || []).filter(x => ['postgresql', 'cors', 'trusted_proxy', 'authorized_model', 'email_delivery', 'object_storage', 'gpu_execution_gate'].includes(x.id));
+  el.innerHTML = head('Seguridad', 'Controles de producción y accesos rechazados registrados por la API.') +
+    (checks.length ? `<section class="panel"><h3>Controles de seguridad e infraestructura</h3>${table(['Control', 'Resultado', 'Bloqueante', 'Detalle'], checks.map(x => [e(x.id), B(x.status), x.blocking ? 'Sí' : 'No', e(x.detail)]))}</section>` : `<section class="panel"><h3>Diagnóstico no disponible</h3><p>No se pudo obtener el informe de preparación del backend.</p></section>`) +
+    `<section class="panel"><h3>Intentos de acceso rechazados</h3><p class="muted">${n(s.total)} eventos recientes registrados en la base de datos</p>${table(['Fecha', 'Correo', 'Dirección IP', 'Resultado'], s.items.map(x => [fd(x.date), e(x.email), e(x.ip), B(x.result)]))}</section>
+    <section class="panel"><h3>Bloqueos manuales de IP</h3><p>La API aún no implementa una lista de bloqueo ni operaciones para bloquear direcciones IP. Esta sección no ejecuta bloqueos ficticios.</p></section>`;
 };
 V.ajustes = async el => {
-  const h = await api('health'), sys = h.system || {};
-  el.innerHTML = head('Ajustes', 'Información de configuración disponible en el backend.') +
+  const [h, r] = await Promise.all([api('health'), api('roles')]), sys = h.system || {};
+  el.innerHTML = head('Ajustes', 'Información de configuración y directorio administrativo.') +
     `<section class="panel"><h3>Configuración del servicio</h3>${table(['Parámetro', 'Valor'], [['Entorno', e(sys.env || '—')], ['Base de datos', e(sys.dbMode || '—')], ['Versión API', e(sys.version || '—')], ['Tiempo activo', sys.uptimeSec == null ? '—' : n(sys.uptimeSec) + ' segundos']])}</section>
-    <section class="panel"><h3>Configuración global y roles</h3><p>El backend todavía no expone operaciones administrativas para cambiar el modo de mantenimiento, el registro, los límites globales ni los roles de administradores.</p><p class="muted">No se muestran formularios de escritura hasta que existan endpoints protegidos, validaciones y registro de auditoría para estas operaciones.</p></section>`;
+    <section class="panel"><h3>Administradores registrados</h3>${table(['Correo', 'Rol', 'Estado', 'Fecha de registro'], r.items.map(x => [e(x.email), B(x.role), B(x.status), fd(x.created)]))}<p class="muted">${n(r.total)} administradores encontrados. Los cambios de privilegios requieren un modelo de superadministrador separado; por seguridad, aquí solo se consulta el directorio.</p></section>
+    <section class="panel"><h3>Configuración global</h3><p>El backend todavía no expone operaciones para cambiar el modo de mantenimiento, el registro ni los límites globales.</p></section>`;
 };
 
 /* ---------- router y shell ---------- */
