@@ -21,7 +21,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(root, "index.html"),
-        landing: resolve(root, "landing.html"),
+        platformReact: resolve(root, "platform-react.html"),
         login: resolve(root, "login.html"),
         register: resolve(root, "registro.html"),
         dashboard: resolve(root, "dashboard.html"),
