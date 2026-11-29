@@ -1,0 +1,157 @@
+(() => {
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const e = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('es', { useGrouping: 'always' }), n = v => nf.format(v);
+const money = (v, c = 'USD') => new Intl.NumberFormat('es', { style: 'currency', currency: c }).format(v);
+const fd = d => { const t = new Date(d); return isNaN(t) ? e(d) : t.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' }); };
+const IC = { users: 'M16 11a3 3 0 1 0 0-6M2 21a6 6 0 0 1 12 0M8 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', pulse: 'M3 12h4l3-8 4 16 3-8h4', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', home: 'M3 11 12 3l9 8v10h-6v-6H9v6H3z', spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', cube: 'm12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9 9.500h4.500a1.700 1.700 0 0 1 0 3.500h-3a1.700 1.700 0 0 0 0 3.500H15', card: 'M3 6h18v12H3zM3 10h18', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', cpu: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', device: 'M4 5h16v11H4zM8 20h8M12 16v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', shield: 'M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5z', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17h.01', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', logout: 'M9 4H4v16h5M16 8l5 4-5 4M21 12H9', menu: 'M3 6h18M3 12h18M3 18h18', copy: 'M9 9h11v11H9zM5 15V4h11', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', download: 'M12 3v12m0 0-4-4m4 4 4-4M4 21h16' };
+const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
+const BOTTOM = ['resumen', 'usuarios', 'pagos', 'modelos', 'soporte'];
+let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '' };
+const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
+
+/* ---------- utilidades de UI ---------- */
+function toast(m, t = 'ok') { const d = document.createElement('div'); d.className = 'toast ' + t; d.textContent = m; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); }
+const ERR = { 401: ['Sesión expirada', 'Inicia sesión de nuevo para continuar.'], 403: ['Sin permiso', 'Tu cuenta no tiene acceso a este recurso.'], 404: ['Sin información', 'Todavía no hay datos para mostrar.'], 409: ['Conflicto', 'El recurso cambió en el servidor. Recarga e inténtalo de nuevo.'], 500: ['Error del servidor', 'Algo falló de nuestro lado. Inténtalo en unos minutos.'], 0: ['Backend no conectado', 'Configura apiBase y los endpoints en dash-data.js.'], '-1': ['Servicio no disponible', 'No se pudo contactar con el servicio. Revisa tu conexión.'] };
+const errOf = x => ERR[x.status] || ['Error inesperado', x.message || 'Inténtalo de nuevo.'];
+const stateBox = x => { const [t, p] = errOf(x); return `<div class="state">${ART}<h3>${t}</h3><p>${e(p)}</p><div class="row-actions"><button class="btn btn-outline" data-retry>Reintentar</button>${x.status === 401 ? `<a class="btn btn-primary" href="${CFG.loginUrl}">Iniciar sesión</a>` : ''}</div></div>`; };
+const empty = (t = 'Sin información') => `<div class="empty">${ART}<p>${t}</p></div>`;
+const badge = (t, k) => { const c = k || ({ ok: 'ok', activa: 'ok', 'válida': 'ok', pagada: 'ok', completado: 'ok', resuelto: 'ok', abierto: 'warn', detenida: 'warn', down: 'bad' }[String(t).toLowerCase()] || 'info'); return `<span class="badge ${c}">${e(t)}</span>`; };
+const head = (t, s, a = '') => `<div class="page-head"><div><h1>${t}</h1><p>${s}</p></div><div class="row-actions">${a}</div></div>`;
+const kpi = (l, v, i, sub = '') => `<div class="panel kpi"><span class="kpi-ic">${ic(i)}</span><small>${l}</small><strong>${v}</strong>${sub ? `<em>${sub}</em>` : ''}</div>`;
+const table = (cols, rows) => rows.length ? `<div class="tbl-wrap"><table><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-l="${cols[i]}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : empty();
+const meter = (l, u, t, unit) => `<div class="meter"><div><span>${l}</span><b>${u} / ${t} ${unit}</b></div><i><u style="width:${Math.min(100, u / t * 100)}%"></u></i></div>`;
+
+function line(p, k, l) {
+  if (!p.length) return empty();
+  const W = 600, H = 190, max = Math.max(...p.map(v => v[k]), 1), x = i => p.length > 1 ? 10 + i * (W - 20) / (p.length - 1) : W / 2, y = v => H - 22 - v / max * (H - 44);
+  const d = p.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v[k]).toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="a${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity=".45"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient><linearGradient id="s${k}"><stop offset="0" stop-color="#22e0f5"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}<path d="${d}L${x(p.length - 1)} ${H - 22}L${x(0)} ${H - 22}Z" fill="url(#a${k})"/><path d="${d}" fill="none" stroke="url(#s${k})" stroke-width="2.500" stroke-linejoin="round"/><text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(p[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(p[p.length - 1].d)}</text></svg>`;
+}
+function bars(p, k, l) {
+  if (!p.length) return empty();
+  const W = 600, H = 190, max = Math.max(...p.map(v => v[k]), 1), w = (W - 20) / p.length;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="${l}"><defs><linearGradient id="b${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a855f7"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>${[0, 1, 2, 3].map(i => `<line x1="10" x2="${W - 10}" y1="${22 + i * 42}" y2="${22 + i * 42}" class="grid"/>`).join('')}${p.map((v, i) => { const h = v[k] / max * (H - 44); return `<rect x="${10 + i * w + w * .15}" y="${H - 22 - h}" width="${w * .7}" height="${h}" rx="2" fill="url(#b${k})"/>`; }).join('')}<text x="10" y="14" class="axis">${n(max)}</text><text x="10" y="${H - 5}" class="axis">${fd(p[0].d)}</text><text x="${W - 10}" y="${H - 5}" text-anchor="end" class="axis">${fd(p[p.length - 1].d)}</text></svg>`;
+}
+function donut(it) {
+  const tot = it.reduce((a, b) => a + b.credits, 0), col = ['#22e0f5', '#3b82f6', '#a855f7', '#d946ef', '#22e0a0'], R = 48, C = 2 * Math.PI * R; let off = 0;
+  if (!tot) return empty();
+  return `<div class="donut"><svg viewBox="0 0 120 120" role="img" aria-label="Distribución por modelo"><g transform="rotate(-90 60 60)" fill="none" stroke-width="16">${it.map((v, i) => { const l = v.credits / tot * C, s = `<circle cx="60" cy="60" r="${R}" stroke="${col[i % 5]}" stroke-dasharray="${l} ${C - l}" stroke-dashoffset="${-off}"/>`; off += l; return s; }).join('')}</g><text x="60" y="58" text-anchor="middle" class="dn">${n(tot)}</text><text x="60" y="72" text-anchor="middle" class="axis">créditos</text></svg><ul>${it.map((v, i) => `<li><i style="background:${col[i % 5]}"></i>${e(v.name)}<b>${Math.round(v.credits / tot * 100)}%</b></li>`).join('')}</ul></div>`;
+}
+const act = a => `<li class="act"><span class="act-ic t-${e(a.type)}">${ic({ login: 'user', inference: 'spark', purchase: 'coin', payment: 'card', plan: 'receipt', core: 'cpu', device: 'device', security: 'shield', credits: 'coin' }[a.type] || 'list')}</span><div><b>${e(a.desc)}</b><small>${fd(a.date)}</small></div></li>`;
+const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase())}</span>`;
+
+const V = {};
+S.q2 = {}; S.pg = {};
+const sk = t => ({ activo: 'ok', activa: 'ok', ok: 'ok', completado: 'ok', resuelto: 'ok', 'válida': 'ok', operativo: 'ok', suspendido: 'bad', revocada: 'bad', fallido: 'bad', error: 'bad', alta: 'bad', vencida: 'bad', reembolsado: 'warn', abierto: 'warn', media: 'warn', degradado: 'warn', warn: 'warn', monitorizando: 'warn' }[String(t).toLowerCase()] || 'info');
+const B = t => badge(t, sk(t));
+const btn = (label, a, o = {}) => `<button class="btn btn-ghost sm ${o.danger ? 'danger' : ''}" data-api="${a}" ${o.body ? `data-body='${e(JSON.stringify(o.body))}'` : ''} ${o.reason ? 'data-reason' : ''} ${o.confirm ? `data-confirm="${e(o.confirm)}"` : ''} ${o.ask ? `data-ask="${e(o.ask)}" data-key="${o.key}"` : ''} data-ok="${e(o.ok || 'Hecho')}" data-reload>${label}</button>`;
+const CSV = '<button class="btn btn-outline" data-csv>Exportar CSV</button>';
+const LV = (title, sub, key, cols, row, o = {}) => async el => {
+  const q = S.q2[key] || '', pg = S.pg[key] || 1, d = await api(key, { query: { page: pg, limit: 10, q } }), pages = Math.max(1, Math.ceil(d.total / 10));
+  el.innerHTML = head(title, sub, o.actions || '') + (o.top ? o.top(d) : '') + `<div class="toolbar"><input id="lq" type="search" placeholder="Buscar…" value="${e(q)}" aria-label="Buscar"></div><section class="panel">${table(cols, d.items.map(row))}<div class="pager"><button class="btn btn-outline" data-pg="-1" ${pg <= 1 ? 'disabled' : ''}>Anterior</button><span>Página ${pg} de ${pages} · ${n(d.total)} registros</span><button class="btn btn-outline" data-pg="1" ${pg >= pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
+  $('#lq').onkeydown = ev => { if (ev.key === 'Enter') { S.q2[key] = ev.target.value; S.pg[key] = 1; show(); } };
+  $$('[data-pg]').forEach(b => b.onclick = () => { S.pg[key] = pg + +b.dataset.pg; show(); });
+};
+const svcList = l => `<ul class="svc">${l.map(s => `<li><i class="dot ${s.status}"></i>${e(s.name)}<b>${({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' })[s.status] || e(s.status)}</b></li>`).join('')}</ul>`;
+
+V.resumen = async el => {
+  const o = await api('overview', { query: { days: S.days } }), k = o.kpis;
+  el.innerHTML = head('Resumen de la plataforma', 'Métricas globales de AXYRON ATOMIC.') + `<section class="grid kpis">${kpi('Usuarios totales', n(k.users), 'users', `${n(k.newUsers)} nuevos en el período`)}${kpi('Usuarios activos', n(k.active), 'pulse')}${kpi('MRR', money(k.mrr), 'card')}${kpi('Ingresos del período', money(k.revenue), 'receipt')}${kpi('Créditos consumidos', n(k.credits), 'coin')}${kpi('Inferencias', n(k.inferences), 'spark')}${kpi('Tickets abiertos', n(k.tickets), 'help')}<div class="panel kpi"><span class="kpi-ic">${ic('shield')}</span><small>Estado de servicios</small>${svcList(o.services)}</div></section>
+  <div class="filters">${[7, 30, 90].map(d => `<button class="pill-btn ${S.days === d ? 'on' : ''}" data-days="${d}">${d} días</button>`).join('')}</div>
+  <section class="grid charts"><div class="panel span2"><h3>Ingresos</h3>${line(o.series, 'revenue', 'Ingresos')}</div><div class="panel"><h3>Consumo por modelo</h3>${donut(o.byModel)}</div><div class="panel span2"><h3>Nuevos usuarios</h3>${bars(o.series, 'users', 'Nuevos usuarios')}</div><div class="panel"><h3>Inferencias</h3>${line(o.series, 'inf', 'Inferencias')}</div></section>
+  <section class="panel"><h3>Accesos rápidos</h3><div class="quick">${[['usuarios', 'users', 'Gestionar usuarios'], ['pagos', 'receipt', 'Revisar pagos'], ['soporte', 'help', 'Atender tickets'], ['auditoria', 'list', 'Ver auditoría'], ['sistema', 'pulse', 'Estado del sistema'], ['ajustes', 'gear', 'Ajustes']].map(q => `<a href="#/${q[0]}" class="qa">${ic(q[1])}<span>${q[2]}</span></a>`).join('')}</div></section>`;
+};
+V.sistema = async el => {
+  const h = await api('health');
+  el.innerHTML = head('Estado del sistema', 'Salud de los servicios y operaciones.') + `<section class="panel"><h3>Servicios</h3>${table(['Servicio', 'Estado', 'Latencia', 'Disponibilidad'], h.services.map(s => [`<i class="dot ${s.status}"></i> ${e(s.name)}`, B({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' }[s.status] || s.status), s.latency + ' ms', s.uptime + '%']))}</section><section class="panel"><h3>Incidentes</h3>${table(['Fecha', 'Incidente', 'Estado'], h.incidents.map(i => [fd(i.date), e(i.title), B(i.status)]))}</section>`;
+};
+V.usuarios = LV('Usuarios', 'Cuentas registradas, estado y acciones.', 'users', ['Usuario', 'Plan', 'Estado', 'Créditos', 'Alta', 'Último acceso', 'Acciones'], u => [`<b>${e(u.name)}</b><br><small>${e(u.email)}</small>`, e(u.plan), B(u.status), n(u.credits), fd(u.joined), fd(u.last),
+  (u.status === 'Activo' ? btn('Suspender', `users|PATCH|/${e(u.id)}`, { body: { status: 'Suspendido' }, reason: 1, danger: 1, confirm: '¿Suspender a este usuario?', ok: 'Usuario suspendido' }) : btn('Reactivar', `users|PATCH|/${e(u.id)}`, { body: { status: 'Activo' }, reason: 1, ok: 'Usuario reactivado' })) + btn('Restablecer acceso', `users|POST|/${e(u.id)}/reset`, { reason: 1, ok: 'Correo de restablecimiento enviado' })]);
+V.suscripciones = LV('Suscripciones', 'Planes activos y renovaciones.', 'subscriptions', ['Suscripción', 'Usuario', 'Plan', 'Estado', 'Precio', 'Renovación', ''], s => [e(s.id), e(s.user), e(s.plan), B(s.status), money(s.price), fd(s.renewal), s.price ? btn('Cancelar', `subscriptions|DELETE|/${e(s.id)}`, { reason: 1, danger: 1, confirm: '¿Cancelar esta suscripción?', ok: 'Suscripción cancelada' }) : ''],
+  { top: d => `<section class="grid kpis">${d.summary.map(p => kpi('Plan ' + e(p.name), n(p.subs) + ' suscriptores', 'card', 'MRR ' + money(p.mrr))).join('')}</section>` });
+V.pagos = LV('Pagos', 'Transacciones y reembolsos.', 'payments', ['Pago', 'Fecha', 'Usuario', 'Importe', 'Método', 'Estado', 'Acciones'], p => [e(p.id), fd(p.date), e(p.user), money(p.amount, p.currency), e(p.method), B(p.status), p.status === 'Completado' ? btn('Reembolsar', `payments|POST|/${e(p.id)}/refund`, { reason: 1, danger: 1, confirm: '¿Reembolsar este pago? El proveedor de pagos lo procesará.', ok: 'Reembolso solicitado' }) : ''], { actions: CSV });
+V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajustes manuales.', 'ledger', ['Movimiento', 'Fecha', 'Usuario', 'Tipo', 'Descripción', 'Importe'], l => [e(l.id), fd(l.date), e(l.user), B(l.type, 'info'), e(l.desc), `<b class="${l.amount > 0 ? 'pos' : 'neg'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</b>`],
+  { top: () => `<section class="panel"><h3>Ajuste manual de créditos</h3><form class="form aform" data-api="ledger|POST" data-confirm="El ajuste quedará registrado en el ledger y en la auditoría. ¿Continuar?" data-ok="Ajuste registrado" data-reset data-reload><label>Usuario (ID o correo)<input name="user" required></label><label>Créditos (+ añadir / − quitar)<input name="amount" type="number" step="1" required></label><label>Motivo<input name="reason" required minlength="5"></label><button class="btn btn-primary">Aplicar ajuste</button></form></section>` });
+V.modelos = async el => {
+  const d = await api('models');
+  el.innerHTML = head('Modelos y proveedores', 'Disponibilidad, coste y uso.') + `<section class="panel"><h3>Proveedores</h3>${table(['Proveedor', 'Estado', 'Latencia'], d.providers.map(p => [e(p.name), B(p.status), p.latency + ' ms']))}</section><section class="panel"><h3>Modelos</h3>${table(['Modelo', 'Proveedor', 'Estado', 'Habilitado', 'Coste (créd./1K)', 'Llamadas 30d', 'Acciones'], d.items.map(m => [`<b>${e(m.name)}</b>`, e(m.provider), B(m.status), m.enabled ? B('Sí', 'ok') : B('No', 'bad'), m.cost, n(m.calls),
+    btn(m.enabled ? 'Deshabilitar' : 'Habilitar', `models|PATCH|/${e(m.id)}`, { body: { enabled: !m.enabled }, reason: 1, ok: 'Modelo actualizado' }) + btn('Editar coste', `models|PATCH|/${e(m.id)}`, { ask: 'Nuevo coste (créditos por 1K tokens):', key: 'cost', reason: 1, ok: 'Coste actualizado' })]))}</section>`;
+};
+V.inferencias = LV('Inferencias', 'Registro de solicitudes a modelos.', 'inferences', ['ID', 'Fecha', 'Usuario', 'Modelo', 'Tokens', 'Créditos', 'Latencia', 'Estado'], i => [e(i.id), fd(i.date), e(i.user), e(i.model), n(i.tokens), n(i.credits), i.latency + ' ms', B(i.status)]);
+V.core = LV('Core y licencias', 'Licencias, activaciones y revocaciones.', 'core', ['Licencia', 'Usuario', 'Plan', 'Activaciones', 'Vence', 'Estado', ''], l => [e(l.id), e(l.user), e(l.plan), `${l.act} / ${l.max}`, fd(l.expires), B(l.status), l.status === 'Válida' ? btn('Revocar', `core|DELETE|/${e(l.id)}`, { reason: 1, danger: 1, confirm: '¿Revocar esta licencia? Los dispositivos perderán acceso.', ok: 'Licencia revocada' }) : '']);
+V.soporte = LV('Soporte', 'Tickets de usuarios.', 'tickets', ['Ticket', 'Usuario', 'Asunto', 'Prioridad', 'Estado', 'Fecha', 'Acciones'], t => [e(t.id), e(t.user), e(t.subject), B(t.priority), B(t.status), fd(t.date), t.status !== 'Resuelto' ? btn('Responder', `tickets|POST|/${e(t.id)}/reply`, { ask: 'Mensaje para el usuario:', key: 'message', ok: 'Respuesta enviada' }) + btn('Resolver', `tickets|PATCH|/${e(t.id)}`, { body: { status: 'Resuelto' }, ok: 'Ticket resuelto' }) : '']);
+V.auditoria = LV('Auditoría', 'Acciones realizadas por administradores.', 'audit', ['Fecha', 'Administrador', 'Acción', 'Objetivo', 'IP'], a => [fd(a.date), e(a.admin), e(a.action), e(a.target), e(a.ip)], { actions: CSV });
+V.seguridad = async el => {
+  const s = await api('security');
+  el.innerHTML = head('Seguridad', 'Alertas y bloqueos de IP.') + `<section class="panel"><h3>Alertas</h3>${table(['Fecha', 'Severidad', 'Descripción'], s.alerts.map(a => [fd(a.date), B(a.sev), e(a.desc)]))}</section><section class="grid two"><div class="panel"><h3>IP bloqueadas</h3>${table(['IP', 'Motivo', ''], s.blocked.map(b => [e(b.ip), e(b.reason), btn('Desbloquear', `security|DELETE|/ip/${encodeURIComponent(b.ip)}`, { reason: 1, ok: 'IP desbloqueada' })]))}</div><div class="panel"><h3>Bloquear IP</h3><form class="form" data-api="security|POST|/ip" data-ok="IP bloqueada" data-reset data-reload><label>Dirección IP<input name="ip" required pattern="[0-9a-fA-F:.]+"></label><label>Motivo<input name="reason" required></label><button class="btn btn-primary">Bloquear</button></form></div></section>`;
+};
+V.ajustes = async el => {
+  const [s, r] = await Promise.all([api('settings'), api('roles')]);
+  el.innerHTML = head('Ajustes', 'Configuración de la plataforma y administradores.') + `<section class="panel"><h3>Plataforma</h3><form class="form" data-api="settings|PATCH" data-ok="Ajustes guardados" data-confirm="Estos cambios afectan a todos los usuarios. ¿Guardar?"><label class="check"><input type="checkbox" name="maintenance" ${s.maintenance ? 'checked' : ''}> Modo mantenimiento</label><label class="check"><input type="checkbox" name="openSignup" ${s.openSignup ? 'checked' : ''}> Registro abierto</label><label>Umbral de saldo bajo (créditos)<input name="lowBalance" type="number" min="0" value="${s.lowBalance}"></label><label>Máx. activaciones por licencia<input name="maxActivations" type="number" min="1" value="${s.maxActivations}"></label><label>Motivo del cambio<input name="reason" required minlength="5"></label><button class="btn btn-primary">Guardar ajustes</button></form></section><section class="panel"><h3>Administradores y roles</h3>${table(['Correo', 'Rol', ''], r.items.map(x => [e(x.email), B(x.role, 'info'), btn('Quitar', `roles|DELETE|/${e(x.id)}`, { reason: 1, danger: 1, confirm: '¿Quitar el acceso de este administrador?', ok: 'Acceso retirado' })]))}<form class="form aform" data-api="roles|POST" data-ok="Invitación enviada" data-reset data-reload><label>Invitar por correo<input name="email" type="email" required></label><label>Rol<select name="role"><option>Soporte</option><option>Finanzas</option><option>Superadmin</option></select></label><button class="btn btn-outline">Invitar</button></form></section>`;
+};
+
+/* ---------- router y shell ---------- */
+const cur = () => (location.hash.replace('#/', '') || 'resumen');
+let ver = 0;
+async function show() {
+  const id = V[cur()] ? cur() : 'resumen', my = ++ver;
+  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
+  document.title = ({ inicio: 'Inicio' }[id] || NAV.flatMap(g => g[1]).find(i => i[0] === id)[1]) + ' · AXYRON ATOMIC';
+  const el = document.createElement('main'); el.id = 'view'; el.tabIndex = -1; el.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>'; main.replaceWith(el); main = el;
+  try { await V[id](el); } catch (x) { if (my === ver) el.innerHTML = stateBox(x); }
+  closeNav(); window.scrollTo(0, 0);
+}
+$('#nav').innerHTML = NAV.map(g => `<p class="grp">${g[0]}</p>${g[1].map(i => `<a href="#/${i[0]}" data-nav="${i[0]}">${ic(i[2])}<span>${i[1]}</span></a>`).join('')}`).join('');
+$('#bnav').innerHTML = BOTTOM.map(b => { const i = NAV.flatMap(g => g[1]).find(x => x[0] === b); return `<a href="#/${b}" data-nav="${b}">${ic(i[2])}<span>${i[1].replace('AXYRON ', '')}</span></a>`; }).join('');
+$('#uname').textContent = '…'; api('me').then(m => { $('#uname').textContent = m.name; $('#uav').innerHTML = av(m.name); }).catch(() => { $('#uname').textContent = 'Cuenta'; $('#uav').innerHTML = av('?'); });
+if (DEMO) $('#demo').hidden = false;
+const closeNav = () => { document.body.classList.remove('navopen'); $$('.pop').forEach(p => p.hidden = true); };
+$('#burger').onclick = () => document.body.classList.toggle('navopen');
+$('#scrim').onclick = closeNav;
+$('#bell').onclick = async ev => { ev.stopPropagation(); const p = $('#notif'); p.hidden = !p.hidden; $('#umenu').hidden = true; if (!p.hidden) { p.innerHTML = '<p class="muted">Cargando…</p>'; try { const a = await api('notifications'); p.innerHTML = `<b>Notificaciones</b><ul class="acts">${a.items.length ? a.items.map(act).join('') : empty()}</ul>`; } catch (x) { p.innerHTML = `<p class="muted">${e(errOf(x)[0])}</p>`; } } };
+$('#ubtn').onclick = ev => { ev.stopPropagation(); const p = $('#umenu'); p.hidden = !p.hidden; $('#notif').hidden = true; };
+document.addEventListener('click', ev => { if (!ev.target.closest('.pop,#bell,#ubtn')) $$('.pop').forEach(p => p.hidden = true); });
+$('#gs').addEventListener('keydown', ev => { if (ev.key === 'Enter') { S.q2.users = ev.target.value; S.pg.users = 1; if (cur() === 'usuarios') show(); else location.hash = '#/usuarios'; } });
+
+/* acciones genéricas por data-attributes */
+async function run(el, form) {
+  const [key, method, path] = el.dataset.api.split('|');
+  if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
+  let body = el.dataset.body ? JSON.parse(el.dataset.body) : undefined;
+  if (form) { body = {}; new FormData(form).forEach((v, k) => body[k] = v); $$('input[type=checkbox]', form).forEach(c => body[c.name] = c.checked); $$('input[type=number]', form).forEach(c => body[c.name] = +c.value); }
+  if (el.dataset.reason !== undefined) { const r = prompt('Motivo (quedará registrado en la auditoría):'); if (!r || !r.trim()) return toast('El motivo es obligatorio.', 'err'); body = { ...(body || {}), reason: r.trim() }; }
+  if (el.dataset.ask) { const v = prompt(el.dataset.ask); if (v === null || !v.trim()) return; body = { ...(body || {}), [el.dataset.key]: isNaN(+v) ? v.trim() : +v }; }
+  const b = el.tagName === 'FORM' ? $('button', el) : el; if (b) b.disabled = true;
+  try {
+    const r = await api(key, { method, path, body });
+    toast(el.dataset.ok + (DEMO ? ' (demo: no se guardó)' : ''), 'ok');
+    if (r && r.url && /^https:/.test(r.url)) location.href = r.url;
+    if (form && 'reset' in el.dataset) form.reset();
+    if ('reload' in el.dataset) show();
+  } catch (x) { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); if (x.status === 401) main.innerHTML = stateBox(x); }
+  if (b) b.disabled = false;
+}
+document.addEventListener('submit', ev => { const f = ev.target.closest('form[data-api]'); if (f) { ev.preventDefault(); run(f, f); } });
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-csv')) { const tb = $('#view table'), keep = [...tb.tHead.rows[0].cells].map(c => c.textContent.trim() && c.textContent.trim() !== 'Acciones'), rows = [...tb.rows].map(r => [...r.cells].filter((c, i) => keep[i]).map(c => '"' + c.innerText.replace(/"/g, '""').replace(/\n/g, ' ') + '"').join(',')), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'axyron-' + cur() + '.csv'; a.click(); }
+  else if (t.dataset.api && t.tagName === 'BUTTON') run(t);
+  else if (t.hasAttribute('data-retry')) show();
+  else if (t.dataset.days) { S.days = +t.dataset.days; S.from = S.to = null; show(); }
+  else if (t.hasAttribute('data-custom')) { S.showCustom = true; $('.custom').hidden = false; }
+  else if (t.hasAttribute('data-apply')) { const f = $('#df').value, to = $('#dt').value; if (!f || !to || f > to) return toast('Elige un rango de fechas válido.', 'err'); S.from = f; S.to = to; show(); }
+  else if (t.hasAttribute('data-copy')) navigator.clipboard.writeText($('#resp').dataset.t || '').then(() => toast('Respuesta copiada'));
+  else if (t.dataset.hist !== undefined) { const h = S.hist[+t.dataset.hist]; $('#prompt').value = h.p; $('#resp').innerHTML = `<div class="ans">${e(h.t).replace(/\n/g, '<br>')}</div>`; $('#prompt').dispatchEvent(new Event('input')); }
+  else if (t.dataset.use) S.model = t.dataset.use;
+});
+$('#logout').onclick = async () => { try { await api('sessions', { method: 'DELETE', path: '/current' }); if (DEMO) toast('Demo: no se cierra la sesión.'); else location.href = CFG.loginUrl; } catch (x) { toast(errOf(x)[0], 'err'); } };
+
+/* tema */
+const KEY = 'axyron-theme', modes = ['system', 'light', 'dark'], mq = matchMedia('(prefers-color-scheme: dark)'); let mode = 'system'; try { mode = localStorage.getItem(KEY) || 'system'; } catch (x) {}
+const theme = () => { const d = mode === 'system' ? mq.matches : mode === 'dark'; document.documentElement.dataset.theme = d ? 'dark' : 'light'; document.documentElement.dataset.mode = mode; $('#themeBtn').title = 'Tema: ' + mode; };
+$('#themeBtn').onclick = () => { mode = modes[(modes.indexOf(mode) + 1) % 3]; try { localStorage.setItem(KEY, mode); } catch (x) {} theme(); };
+mq.addEventListener('change', () => mode === 'system' && theme()); theme();
+addEventListener('hashchange', show); show();
+})();
