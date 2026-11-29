@@ -80,7 +80,7 @@ class NanoGptRequestError extends Error {
   }
 }
 
-function axyronChargeUsd(providerCostUsd: number) {
+export function axyronChargeUsd(providerCostUsd: number) {
   const marginPercent = envFloatNonNegative(process.env.AXYRON_INFERENCE_MARGIN_PERCENT, 30);
   if (!Number.isFinite(providerCostUsd) || providerCostUsd < 0 || !Number.isFinite(marginPercent) || marginPercent < 0 || marginPercent >= 100) {
     throw new Error("inference_margin_not_configured");
