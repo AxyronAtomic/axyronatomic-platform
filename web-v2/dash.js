@@ -92,20 +92,17 @@ V.inferencia = async el => {
   S.hist = convs.items.map(x => ({ id: x.id, p: x.title || 'Nueva conversación', m: fd(x.date), c: null, t: '' }));
   if (!ms.length) { el.innerHTML = head('Inferencia IA', 'Espacio de trabajo') + empty('No hay modelos disponibles.'); return; }
   S.model = ms.find(m => m.id === S.model)?.id || ms[0].id;
-  const provs = [...new Set(ms.map(m => m.provider))];
-  el.innerHTML = head('Inferencia IA', 'Ejecuta modelos y consulta el coste antes de enviar.') + `<div class="grid infer"><section class="panel"><div class="sel3"><label>Proveedor<select id="prov">${provs.map(p => `<option>${e(p)}</option>`).join('')}</select></label><label>Modelo<select id="mod"></select></label><label>Buscar modelo<input id="msearch" placeholder="Filtrar…"></label></div><div id="minfo" class="minfo"></div><label class="lbl">Prompt<textarea id="prompt" rows="6" placeholder="Escribe tu solicitud…"></textarea></label><div class="est"><span id="est"></span><button class="btn btn-primary" id="send">${ic('send')} Enviar</button></div><div id="why" class="msg-warn"></div><div class="resp panel-in" id="resp" aria-live="polite">${empty('La respuesta aparecerá aquí.')}</div></section><aside class="panel"><h3>Historial de conversaciones</h3><ul class="hist">${S.hist.length ? S.hist.map((h, i) => `<li><button data-hist="${i}"><b>${e(h.p.slice(0, 48))}</b><small>${e(h.m)} · ${h.c ?? '—'} créditos</small></button></li>`).join('') : empty('Aún no hay conversaciones.')}</ul></aside></div>`;
-  const prov = $('#prov'), mod = $('#mod'), ms2 = $('#msearch'), pr = $('#prompt');
-  prov.value = ms.find(m => m.id === S.model).provider;
-  const fill = () => { const l = ms.filter(m => m.provider === prov.value && m.name.toLowerCase().includes(ms2.value.toLowerCase())); mod.innerHTML = l.map(m => `<option value="${e(m.id)}" ${m.id === S.model ? 'selected' : ''}>${e(m.name)}${m.status !== 'ok' ? ' (no disponible)' : ''}</option>`).join(''); if (l.length && !l.find(m => m.id === S.model)) S.model = l[0].id; upd(); };
+  el.innerHTML = head('Inferencia IA', 'Ejecuta modelos y consulta el coste antes de enviar.') + `<div class="grid infer"><section class="panel"><div class="sel3"><label>Modelo<select id="mod"></select></label><label>Buscar modelo<input id="msearch" placeholder="Filtrar…"></label></div><div id="minfo" class="minfo"></div><label class="lbl">Prompt<textarea id="prompt" rows="6" placeholder="Escribe tu solicitud…"></textarea></label><div class="est"><span id="est"></span><button class="btn btn-primary" id="send">${ic('send')} Enviar</button></div><div id="why" class="msg-warn"></div><div class="resp panel-in" id="resp" aria-live="polite">${empty('La respuesta aparecerá aquí.')}</div></section><aside class="panel"><h3>Historial de conversaciones</h3><ul class="hist">${S.hist.length ? S.hist.map((h, i) => `<li><button data-hist="${i}"><b>${e(h.p.slice(0, 48))}</b><small>${e(h.m)} · ${h.c ?? '—'} créditos</small></button></li>`).join('') : empty('Aún no hay conversaciones.')}</ul></aside></div>`;
+  const mod = $('#mod'), ms2 = $('#msearch'), pr = $('#prompt');
+  const fill = () => { const l = ms.filter(m => m.name.toLowerCase().includes(ms2.value.toLowerCase())); mod.innerHTML = l.map(m => `<option value="${e(m.id)}" ${m.id === S.model ? 'selected' : ''}>${e(m.name)}${m.status !== 'ok' ? ' (no disponible)' : ''}</option>`).join(''); if (l.length && !l.find(m => m.id === S.model)) S.model = l[0].id; upd(); };
   const upd = () => {
     S.model = mod.value || S.model; const m = ms.find(x => x.id === S.model); if (!m) return;
     const est = null;
     const why = m.status !== 'ok' ? 'El proveedor no está disponible ahora mismo.' : !pr.value.trim() ? '' : '';
     $('#minfo').innerHTML = `<b>${e(m.name)}</b> ${badge(m.status === 'ok' ? 'Operativo' : 'No disponible', m.status === 'ok' ? 'ok' : 'bad')}<p>${e(m.desc)}</p><div class="chips">${m.caps.map(c => `<span class="chip">${e(c)}</span>`).join('')}<span class="chip">Contexto: ${n(m.ctx)}</span><span class="chip">${e(pricingLabel(m.pricing))}</span></div>`;
-    $('#est').innerHTML = `Precio NanoGPT: <b>${e(pricingLabel(m.pricing))}</b> · Precio AXYRON: <b>${e(customerPricingLabel(m.pricing))}</b> · Saldo: <b>${n(cr.balance)}</b> <small>El coste final de la solicitud lo confirma el servidor según los tokens realmente consumidos.</small>`;
+    $('#est').innerHTML = `Precio: <b>${e(customerPricingLabel(m.pricing))}</b> · Saldo: <b>${n(cr.balance)}</b> <small>El coste final de la solicitud lo confirma el servidor según los tokens realmente consumidos.</small>`;
     $('#why').textContent = why; $('#send').disabled = !pr.value.trim() || !!why || m.status !== 'ok';
   };
-  prov.onchange = () => { S.model = null; fill(); };
   ms2.oninput = fill; mod.onchange = upd; pr.oninput = upd;
   $('[data-hist]').forEach(btn => btn.onclick = async () => {
     const h = S.hist[Number(btn.dataset.hist)];
@@ -183,10 +180,12 @@ V.trabajos = async el => {
 };
 V.modelos = async el => {
   const { items } = await api('models');
-  el.innerHTML = head('Catálogo de modelos', 'Elige el modelo que quieras usar.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><div class="model-list-wrap"><div class="model-list-head"><span>Nombre del modelo</span><span>Entrada</span><span>Salida</span><span>Lectura</span><span>Escritura</span><span>Acción</span></div><ul class="model-list" id="mg"></ul></div>`;
+  el.innerHTML = head('Catálogo de modelos', 'Elige el modelo que quieras usar.') + `<div class="toolbar"><input id="ms" type="search" placeholder="Buscar modelo…" value="${e(S.q)}"><select id="mst"><option value="">Todos los estados</option><option value="ok">Operativo</option><option value="down">No disponible</option></select><select id="mso"><option value="name">Ordenar: nombre</option><option value="cost">Ordenar: coste</option><option value="ctx">Ordenar: contexto</option></select></div><div class="model-list-wrap"><div class="model-list-head"><span>Nombre del modelo</span><span>Entrada</span><span>Salida</span><span>Lectura de caché</span><span>Escritura de caché</span><span>Acción</span></div><ul class="model-list" id="mg"></ul></div>`;
   const price = (p, key, unit) => {
     const v = p && Number.isFinite(Number(p[key])) ? Number(p[key]) : null;
-    return v == null ? '—' : `${v} ${p.currency || 'USD'}${unit}`;
+    if (v == null) return '—';
+    const sale = v / (1 - AX_MARGIN);
+    return `${Number(sale.toFixed(6))} ${p.currency || 'USD'}${unit}`;
   };
   const draw = () => {
     const q = $('#ms').value.toLowerCase(), s = $('#mst').value, o = $('#mso').value;
