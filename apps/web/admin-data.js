@@ -376,6 +376,31 @@ async function api(key, o = {}) {
     const result = await request('/admin/gpu-bridge/workers/' + encodeURIComponent(id) + '/' + action, { method: 'POST', body: {} });
     return result;
   }
+  if (key === 'aee' && method === 'GET') {
+    const paths = [
+      ['summary', '/aee/summary'],
+      ['engines', '/aee/engines'],
+      ['catalog', '/aee/workers/catalog'],
+      ['contracts', '/aee/workers/contracts'],
+      ['workers', '/aee/workers?limit=200'],
+      ['tasks', '/aee/workers/tasks?limit=200'],
+      ['persistence', '/aee/persistence'],
+      ['policies', '/aee/governance/policies'],
+      ['decisions', '/aee/governance/decisions?limit=100'],
+      ['chain', '/aee/governance/decisions/verify'],
+      ['orchestrationHealth', '/aee/orchestration/health'],
+      ['orchestrationMetrics', '/aee/orchestration/metrics'],
+      ['orchestrationWorkers', '/aee/orchestration/workers?limit=200'],
+      ['objectives', '/aee/orchestration/objectives?limit=100']
+    ];
+    const entries = await Promise.all(paths.map(async ([key, url]) => {
+      try { return [key, await request(url, { allowErrorResponse: true })]; }
+      catch (error) { return [key, { ok: false, error: error?.message || 'request_failed' }]; }
+    }));
+    const result = Object.fromEntries(entries);
+    result.available = Object.fromEntries(entries.map(([key, value]) => [key, !!value && value.httpStatus < 400 && value.ok !== false]));
+    return result;
+  }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
     const result = await request(CFG.endpoints.logout, { method: 'POST' });
     clearAuth();
