@@ -16,7 +16,7 @@ export async function api<T = any>(path: string, opts: RequestInit & { auth?: bo
     const contentType = res.headers.get("content-type") || "";
     const body = contentType.includes("application/json") ? await res.json().catch(() => null) : await res.text().catch(() => null);
     const data = body && typeof body === "object" ? body : body == null ? null : { message: String(body) };
-    if (res.status === 401 && opts.auth) localStorage.removeItem("axyron_token");
+    if (res.status === 401 && opts.auth) localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
     const error = !res.ok ? String((data as any)?.error || (data as any)?.message || `http_${res.status}`) : undefined;
     return { ...(data as any), ok: res.ok && (data as any)?.ok !== false, status: res.status, data: data as T | null, ...(error ? { error } : {}), requestId: (data as any)?.requestId || res.headers.get("x-request-id") || undefined } as any;
   } catch (e) {
