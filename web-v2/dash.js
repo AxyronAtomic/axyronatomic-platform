@@ -46,7 +46,6 @@ const av = nm => `<span class="avatar">${e((nm || '?').split(' ').map(w => w[0])
 function pricingParts(p) {
   if (!p || typeof p !== 'object') return [];
   const currency = String(p.currency || 'USD').trim();
-  const unit = String(p.unit || 'per_million_tokens').trim();
   const perMillion = value => Number.isFinite(Number(value)) ? Number(value) : null;
   const parts = [];
   const input = perMillion(p.inputPerMillion);
