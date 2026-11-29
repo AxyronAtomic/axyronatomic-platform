@@ -16,6 +16,7 @@ import {
 } from "@axyron/aee";
 import { createPostgresAeeWorkerQueue, createSqliteAeeWorkerQueue } from "@axyron/db";
 import { state, getPg } from "../lib/state.ts";
+import { completeApiAeeWorkerTask } from "../lib/aee-worker-maintenance.ts";
 
 export const aeeContracts = new Hono<Authed>();
 aeeContracts.use("*", requireAuth, requireAdmin);
@@ -340,12 +341,11 @@ aeeContracts.post("/workers/tasks/:id/complete", requirePermission("admin:write"
   if (parsed.data.assignment.taskId !== taskId) return c.json({ ok: false, error: "invalid_request" }, 400);
 
   try {
-    const pool = getPg();
     if (!isPostgresRuntime()) throw new Error("aee_worker_completion_requires_postgres");
+    const pool = getPg();
     const authorization = new AuthorizationService(await getGovernanceStore());
     const { authorizationRequestId, authorizationNonce, ...completion } = parsed.data;
-    await import("../lib/aee-worker-maintenance.ts").then(({ completeApiAeeWorkerTask }) =>
-      completeApiAeeWorkerTask(pool, {
+    await completeApiAeeWorkerTask(pool, {
         authorization,
         requestId: authorizationRequestId,
         actorId: String(user.id),
@@ -360,7 +360,7 @@ aeeContracts.post("/workers/tasks/:id/complete", requirePermission("admin:write"
         },
         result: completion.result,
         event: completion.event,
-      }));
+      });
     return c.json({ ok: true, taskId, status: "completed" });
   } catch (error) {
     return unavailableResponse(c, error);
