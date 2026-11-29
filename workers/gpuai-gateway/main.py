@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -440,8 +441,11 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         "temperature": req.temperature,
     }
     try:
-        result = _gpu_function().remote("generate", payload)
+        handle = _gpu_function().spawn("generate", payload)
+        result = handle.result(timeout=600)
     except Exception as exc:
+        if "handle" in locals():
+            _log_failed_function_run(handle, "generation_error")
         raise HTTPException(status_code=503, detail="gpu_inference_unavailable") from exc
     finally:
         global _READY_METADATA, _READY_AT, _WARMUP_HANDLE
@@ -454,6 +458,41 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         raise HTTPException(status_code=503, detail="gpu_runtime_model_identity_mismatch")
     if not isinstance(result.get("text"), str) or not result["text"].strip():
         raise HTTPException(status_code=500, detail="gpu_runtime_invalid_generation_result")
+    # GPU.ai exposes authoritative per-run cost only after the spawned handle completes.
+    # Keep the generation result even if billing metadata is temporarily unavailable;
+    # the control plane records that case as unmeasured for later reconciliation.
+    info: Any = {}
+    try:
+        candidate = handle.info()
+        if isinstance(candidate, dict):
+            info = candidate
+    except Exception as exc:
+        print(json.dumps({
+            "level": "warn",
+            "event": "gpu_function_billing_info_unavailable",
+            "errorType": type(exc).__name__,
+        }))
+    raw_cost = info.get("cost_usd")
+    try:
+        cost_usd = float(raw_cost)
+        if not math.isfinite(cost_usd) or cost_usd < 0:
+            cost_usd = None
+    except (TypeError, ValueError):
+        cost_usd = None
+    raw_run_id = (
+        getattr(handle, "run_id", None)
+        or getattr(handle, "_run_id", None)
+        or info.get("run_id")
+        or info.get("id")
+    )
+    run_id = str(raw_run_id)[:128] if raw_run_id is not None else None
+    if cost_usd is None:
+        print(json.dumps({
+            "level": "warn",
+            "event": "gpu_function_cost_unmeasured",
+            "runId": run_id,
+            "infoKeys": sorted(str(key) for key in info.keys())[:40],
+        }))
     return {
         "text": result["text"],
         "model_ref": model["ref"],
@@ -461,6 +500,13 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
         "model_sha256": model["sha256"],
         "provenance": result.get("provenance", {}),
         "runtime": result.get("runtime", {}),
+        "billing": {
+            "provider": "gpu.ai",
+            "source": "gpuai_function_run",
+            "cost_usd": cost_usd,
+            "run_id": run_id,
+            "measured": cost_usd is not None,
+        },
     }
 
 
