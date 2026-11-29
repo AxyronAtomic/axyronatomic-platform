@@ -6,7 +6,7 @@ const money = (v, c = 'USD') => v == null || !Number.isFinite(Number(v)) ? '—'
 const fd = d => { const t = new Date(d); return isNaN(t) ? e(d) : t.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' }); };
 const IC = { users: 'M16 11a3 3 0 1 0 0-6M2 21a6 6 0 0 1 12 0M8 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', pulse: 'M3 12h4l3-8 4 16 3-8h4', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', home: 'M3 11 12 3l9 8v10h-6v-6H9v6H3z', spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', cube: 'm12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9 9.500h4.500a1.700 1.700 0 0 1 0 3.500h-3a1.700 1.700 0 0 0 0 3.500H15', card: 'M3 6h18v12H3zM3 10h18', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', cpu: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', device: 'M4 5h16v11H4zM8 20h8M12 16v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', shield: 'M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5z', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17h.01', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', logout: 'M9 4H4v16h5M16 8l5 4-5 4M21 12H9', menu: 'M3 6h18M3 12h18M3 18h18', copy: 'M9 9h11v11H9zM5 15V4h11', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', download: 'M12 3v12m0 0-4-4m4 4 4-4M4 21h16' };
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['consumo-gpu', 'Consumo GPU.ai', 'pulse'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['aee', 'AEE', 'spark'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
+const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['consumo-gpu', 'Consumo GPU.ai', 'pulse'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['aee', 'AEE', 'spark'], ['aee-gobernanza', 'Gobernanza AEE', 'shield'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
 const BOTTOM = ['resumen', 'usuarios', 'pagos', 'modelos', 'soporte'];
 let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '' };
 const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
@@ -72,6 +72,60 @@ V.sistema = async el => {
   const metricsPanel = metrics ? `<section class="panel"><h3>Métricas internas de la API</h3><p class="muted">Snapshot devuelto por el endpoint administrativo /system/metrics · ${e(h.system.timestamp || '—')}</p><pre class="admin-metrics" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto"></pre></section>` : `<section class="panel"><h3>Métricas internas de la API</h3><p class="muted">${h.metricsUnavailable ? 'El endpoint de métricas no está disponible o rechazó la consulta.' : 'El backend no devolvió métricas en este momento.'}</p></section>`;
   el.innerHTML = head('Estado del sistema', 'Estado, preparación y métricas consultados directamente en la API administrativa.') + `<section class="grid kpis">${kpi('Entorno', e(sys.env || '—'), 'gear')}${kpi('Base de datos', e(sys.dbMode || '—'), 'device')}${kpi('Versión API', e(sys.version || '—'), 'cpu')}${kpi('Tiempo activo', uptime, 'pulse')}</section>${readinessPanel}${metricsPanel}<section class="panel"><h3>Servicios</h3>${table(['Servicio', 'Estado', 'Latencia', 'Disponibilidad'], h.services.map(s => [`<i class="dot ${s.status}"></i> ${e(s.name)}`, B({ ok: 'Operativo', warn: 'Degradado', down: 'Caído' }[s.status] || s.status), (s.latency == null ? '—' : s.latency + ' ms'), (s.uptime == null ? '—' : s.uptime + '%')]))}</section><section class="panel"><h3>Incidentes</h3><p class="muted">El backend todavía no ofrece un registro administrativo de incidentes.</p></section>`;
   if (metrics) el.querySelector('.admin-metrics').textContent = JSON.stringify(metrics, null, 2);
+};
+V['aee-gobernanza'] = async el => {
+  const decisions = await api('aeeGovernance', { method: 'GET', path: '/decisions', query: { limit: 100 } }).catch(() => ({ decisions: [] }));
+  const chain = await api('aeeGovernance', { method: 'GET', path: '/decisions/verify' }).catch(() => ({ chain: {} }));
+  const rows = (decisions.decisions || []).map(x => [
+    e(x.id || '—'), e(x.action || '—'), e(x.actorId || x.actor_id || '—'),
+    e(x.status || x.decision || '—'), e(x.createdAt || x.created_at || '—')
+  ]);
+  el.innerHTML = head('Gobernanza AEE', 'Operaciones de evidencia y ciclos conectadas directamente con la API y sujetas a autorización humana.') +
+    '<section class="grid two">' +
+      '<section class="panel"><h3>Cadena de decisiones</h3><p class="muted">Verificación real del historial de autorizaciones.</p><pre data-aee-chain style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto"></pre></section>' +
+      '<section class="panel"><h3>Registrar evidencia</h3><form data-aee-evidence class="form-grid">' +
+        '<label>Artifact ID<input name="artifactId" required maxlength="200"></label>' +
+        '<label>Tipo de artifact<input name="artifactType" required maxlength="120"></label>' +
+        '<label>Commit SHA<input name="commitSha" required minlength="40" maxlength="40" pattern="[0-9a-fA-F]{40}"></label>' +
+        '<label>Artifact hash<input name="artifactHash" required minlength="64" maxlength="64" pattern="[0-9a-fA-F]{64}"></label>' +
+        '<label>File hashes JSON<textarea name="fileHashes" required placeholder="{&quot;file.ts&quot;:&quot;64hex...&quot;}"></textarea></label>' +
+        '<label>Entorno JSON<textarea name="environment" required placeholder="{&quot;runtime&quot;:&quot;node&quot;}"></textarea></label>' +
+        '<label>Comando<input name="command" required maxlength="2000"></label>' +
+        '<label>Resultado JSON<textarea name="rawResult" required placeholder="{&quot;passed&quot;:true}"></textarea></label>' +
+        '<label>Clase<select name="evidenceClass"><option>unit</option><option>integration</option><option>production</option></select></label>' +
+        '<label>Proveniencia declarada JSON<textarea name="declaredProvenance" placeholder="{}"></textarea></label>' +
+        '<label>Metadata JSON<textarea name="metadata" placeholder="{}"></textarea></label>' +
+        '<div class="row-actions"><button class="btn btn-primary" type="submit">Registrar evidencia</button></div>' +
+      '</form></section>' +
+    '</section>' +
+    '<section class="panel"><h3>Decisiones recientes</h3>' + table(['ID','Acción','Actor','Estado','Fecha'], rows) + '</section>' +
+    '<section class="grid two">' +
+      '<section class="panel"><h3>Verificar evidencia</h3><form data-aee-evidence-verify class="form-grid">' +
+        '<label>Evidence ID<input name="id" required maxlength="128"></label>' +
+        '<label>Target artifact ID<input name="targetArtifactId" required maxlength="200"></label>' +
+        '<label>Target commit SHA<input name="targetCommitSha" required minlength="40" maxlength="40"></label>' +
+        '<label>Clase mínima<select name="minimumClass"><option value="">Cualquiera</option><option>unit</option><option>integration</option><option>production</option></select></label>' +
+        '<div class="row-actions"><button class="btn btn-primary" type="submit">Verificar</button></div>' +
+      '</form></section>' +
+      '<section class="panel"><h3>Consultar verificaciones</h3><form data-aee-evidence-list class="form-grid"><label>Evidence ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-evidence-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto"></pre></section>' +
+    '</section>' +
+    '<section class="panel"><h3>Crear ciclo AEE gobernado</h3><form data-aee-cycle-create class="form-grid">' +
+      '<label>Idempotency key<input name="idempotencyKey" required minlength="8" maxlength="200"></label>' +
+      '<label>Correlation ID<input name="correlationId" minlength="8" maxlength="200"></label>' +
+      '<label>Máximo de pasos<input name="maxSteps" type="number" min="1" max="1000" value="10" required></label>' +
+      '<label>Máximo coste<input name="maxCost" type="number" min="1" max="1000000" value="100" required></label>' +
+      '<label>Timeout (ms)<input name="timeoutMs" type="number" min="1000" max="86400000" value="3600000" required></label>' +
+      '<div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar creación de ciclo</button></div>' +
+    '</form><p class="muted">Crear/avanzar/controlar ciclos requiere dos aprobaciones independientes.</p></section>' +
+    '<section class="grid two">' +
+      '<section class="panel"><h3>Consultar ciclo</h3><form data-aee-cycle-get class="form-grid"><label>Cycle ID<input name="id" required maxlength="128"></label><div class="row-actions"><button class="btn btn-outline" type="submit">Consultar</button></div></form><pre data-aee-cycle-result style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto"></pre></section>' +
+      '<section class="panel"><h3>Controlar ciclo</h3><form data-aee-cycle-control class="form-grid"><label>Cycle ID<input name="cycleId" required maxlength="128"></label><label>Acción<select name="action"><option value="cycle_pause">Pausar</option><option value="cycle_resume">Reanudar</option><option value="cycle_cancel">Cancelar</option></select></label><label>Motivo<textarea name="reason" required minlength="3" maxlength="500"></textarea></label><div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar control</button></div></form></section>' +
+    '</section>' +
+    '<section class="panel"><h3>Avanzar ciclo</h3><form data-aee-cycle-advance class="form-grid">' +
+      '<label>Cycle ID<input name="cycleId" required maxlength="128"></label><label>Action<input name="action" required maxlength="120" placeholder="start_research"></label><label>Step key<input name="stepKey" required minlength="8" maxlength="200"></label><label>Coste<input name="cost" type="number" min="0" max="10000" value="1"></label><label>Evidence ID<input name="evidenceId" maxlength="200"></label><label>Artifact ID<input name="artifactId" maxlength="200"></label><label>Commit SHA<input name="commitSha" minlength="40" maxlength="40"></label><label>Clase mínima<select name="minimumEvidenceClass"><option value="">Sin requisito</option><option>unit</option><option>integration</option><option>production</option></select></label>' +
+      '<div class="row-actions"><button class="btn btn-primary" type="submit">Solicitar avance</button></div></form></section>';
+  const chainEl = el.querySelector('[data-aee-chain]');
+  if (chainEl) chainEl.textContent = JSON.stringify(chain.chain || chain, null, 2);
 };
 V.aee = async el => {
   const d = await api('aee');
@@ -911,7 +965,57 @@ async function approveAeeRequest(form) {
     toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
   } finally { if (button) button.disabled = false; }
 }
-/* acciones genéricas por data-attributes */
+
+// Gobernanza AEE de ciclos/evidencia: no ejecuta nada hasta obtener autorización y aprobaciones del backend.
+async function aeeGovernedCoreRequest(action, payload, executePath, executeBody, label) {
+  const me = await api('me');
+  const resource = { type: 'aee_core', id: 'core' };
+  await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+    actorId: me.id, permission: 'aee:atomic_core:sensitive', resource,
+    maxUses: 1, expiresInMs: 900000,
+    reason: 'Permiso temporal de un solo uso para ' + label,
+    nonce: aeeNonce(), idempotencyKey: aeeNonce()
+  }});
+  const authNonce = aeeNonce(), authIdempotencyKey = aeeNonce();
+  const authResult = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+    engine: 'atomic_core', action, resource, payload,
+    nonce: authNonce, idempotencyKey: authIdempotencyKey
+  }});
+  const authorization = authResult.authorization || {};
+  if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+  const panel = document.createElement('section');
+  panel.className = 'panel';
+  panel.dataset.aeeCorePending = '1';
+  panel.innerHTML = '<h3>Autorización AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Operación sensible: requiere dos aprobaciones independientes.</p><div class="row-actions"><button class="btn btn-primary" data-aee-core-recheck>Comprobar aprobaciones y continuar</button><button class="btn btn-ghost" data-aee-core-close>Cerrar</button></div>';
+  panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · ' + String(authorization.status || authorization.decision || 'pendiente');
+  panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0);
+  panel._aeeCorePending = { action, payload, executePath, executeBody, authNonce, authIdempotencyKey, consumeNonce: aeeNonce() };
+  main.prepend(panel);
+}
+async function recheckAeeCoreRequest(button) {
+  const panel = button.closest('[data-aee-core-pending]'), p = panel?._aeeCorePending;
+  if (!p) return;
+  button.disabled = true;
+  try {
+    const r = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core', action: p.action, resource: { type: 'aee_core', id: 'core' },
+      payload: p.payload, nonce: p.authNonce, idempotencyKey: p.authIdempotencyKey
+    }});
+    const a = r.authorization || {};
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + (a.requestId || '—') + ' · ' + String(a.status || a.decision || 'pendiente');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(a.approvalsReceived || 0) + ' / ' + Number(a.approvalsRequired || 0);
+    if (a.executionPermitted !== true) return toast('Todavía faltan aprobaciones.', 'err');
+    const body = { ...(p.executeBody || {}), authorizationRequestId: a.requestId, authorizationNonce: p.consumeNonce };
+    const result = await api('aeeGovernance', { method: 'POST', path: p.executePath, body });
+    panel.remove();
+    const report = document.createElement('section'); report.className = 'panel';
+    report.innerHTML = '<h3>Operación AEE completada</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:520px;overflow:auto"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(result, null, 2);
+    main.prepend(report); toast('Operación AEE ejecutada por el backend.', 'ok');
+  } catch (x) { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); }
+  finally { button.disabled = false; }
+}
+\n/* acciones genéricas por data-attributes */
 async function run(el, form) {
   const [key, method, path] = el.dataset.api.split('|');
   if (el.dataset.confirm && !confirm(el.dataset.confirm)) return;
@@ -939,6 +1043,26 @@ async function run(el, form) {
   if (b) b.disabled = false;
 }
 document.addEventListener('submit', ev => {
+  const evidence = ev.target.closest('form[data-aee-evidence]');
+  if (evidence) { ev.preventDefault(); (async () => {
+    const v = new FormData(evidence); const jsonField = (name, required=true) => { const raw=String(v.get(name)||'').trim(); if(!raw && !required)return undefined; try{return JSON.parse(raw||'{}')}catch{throw new Error(name+' debe ser JSON válido.')} };
+    try {
+      const body={artifactId:String(v.get('artifactId')).trim(),artifactType:String(v.get('artifactType')).trim(),commitSha:String(v.get('commitSha')).trim(),artifactHash:String(v.get('artifactHash')).trim(),fileHashes:jsonField('fileHashes'),environment:jsonField('environment'),command:String(v.get('command')).trim(),rawResult:jsonField('rawResult'),evidenceClass:String(v.get('evidenceClass')),declaredProvenance:jsonField('declaredProvenance',false),metadata:jsonField('metadata',false)};
+      const r=await api('aeeGovernance',{method:'POST',path:'/evidence',body}); toast('Evidencia registrada en el backend.','ok'); const pre=document.createElement('pre'); pre.textContent=JSON.stringify(r,null,2); pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere'; evidence.after(pre);
+    } catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}
+  })(); return; }
+  const verify = ev.target.closest('form[data-aee-evidence-verify]');
+  if (verify) { ev.preventDefault(); (async()=>{try{const v=new FormData(verify); const body={targetArtifactId:String(v.get('targetArtifactId')).trim(),targetCommitSha:String(v.get('targetCommitSha')).trim()}; if(String(v.get('minimumClass')||''))body.minimumClass=String(v.get('minimumClass')); const r=await api('aeeGovernance',{method:'POST',path:'/evidence/'+encodeURIComponent(String(v.get('id')).trim())+'/verify',body}); toast('Verificación registrada.','ok'); verify.after(Object.assign(document.createElement('pre'),{textContent:JSON.stringify(r,null,2)}));}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
+  const listEv = ev.target.closest('form[data-aee-evidence-list]');
+  if (listEv) { ev.preventDefault(); (async()=>{try{const id=String(new FormData(listEv).get('id')).trim(); const r=await api('aeeGovernance',{method:'GET',path:'/evidence/'+encodeURIComponent(id)+'/verifications'}); const out=listEv.parentElement.querySelector('[data-aee-evidence-result]'); if(out)out.textContent=JSON.stringify(r,null,2);}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
+  const cycleGet = ev.target.closest('form[data-aee-cycle-get]');
+  if (cycleGet) { ev.preventDefault(); (async()=>{try{const id=String(new FormData(cycleGet).get('id')).trim(); const r=await api('aeeGovernance',{method:'GET',path:'/cycles/'+encodeURIComponent(id)}); cycleGet.parentElement.querySelector('[data-aee-cycle-result]').textContent=JSON.stringify(r,null,2);}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
+  const cycleCreate = ev.target.closest('form[data-aee-cycle-create]');
+  if (cycleCreate) { ev.preventDefault(); (async()=>{try{const v=new FormData(cycleCreate); const payload={...(String(v.get('correlationId')||'').trim()?{correlationId:String(v.get('correlationId')).trim()}:{}),idempotencyKey:String(v.get('idempotencyKey')).trim(),maxSteps:Number(v.get('maxSteps')),maxCost:Number(v.get('maxCost')),timeoutMs:Number(v.get('timeoutMs'))}; await aeeGovernedCoreRequest('cycle_create',payload,'/cycles',payload,'crear ciclo AEE');}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
+  const cycleAdvance = ev.target.closest('form[data-aee-cycle-advance]');
+  if (cycleAdvance) { ev.preventDefault(); (async()=>{try{const v=new FormData(cycleAdvance); const payload={cycleId:String(v.get('cycleId')).trim(),action:String(v.get('action')).trim(),stepKey:String(v.get('stepKey')).trim(),cost:Number(v.get('cost')||1)}; for(const k of ['evidenceId','artifactId','commitSha','minimumEvidenceClass']){const z=String(v.get(k)||'').trim();if(z)payload[k]=z;} await aeeGovernedCoreRequest('cycle_advance',payload,'/cycles/'+encodeURIComponent(payload.cycleId)+'/advance',payload,'avanzar ciclo AEE');}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
+  const cycleControl = ev.target.closest('form[data-aee-cycle-control]');
+  if (cycleControl) { ev.preventDefault(); (async()=>{try{const v=new FormData(cycleControl); const payload={cycleId:String(v.get('cycleId')).trim(),reason:String(v.get('reason')).trim()}; const action=String(v.get('action')); await aeeGovernedCoreRequest(action,payload,'/cycles/'+encodeURIComponent(payload.cycleId)+'/'+action.replace('cycle_',''),payload,'controlar ciclo AEE');}catch(x){toast(errOf(x)[0]+(x.message?': '+x.message:''),'err');}})(); return; }
   const taskComplete = ev.target.closest('form[data-aee-worker-task-complete]');
   if (taskComplete) { ev.preventDefault(); requestAeeWorkerTaskCompletion(taskComplete); return; }
   const task = ev.target.closest('form[data-aee-worker-task]');
@@ -953,6 +1077,8 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-aee-core-recheck')) { recheckAeeCoreRequest(t); return; }
+  if (t.hasAttribute('data-aee-core-close')) { t.closest('[data-aee-core-pending]')?.remove(); return; }
   if (t.hasAttribute('data-aee-task-complete-recheck')) { recheckAeeWorkerTaskCompletion(t); return; }
   if (t.hasAttribute('data-aee-task-complete-close')) { t.closest('[data-aee-task-complete-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-task-recheck')) { recheckAeeWorkerTask(t); return; }
