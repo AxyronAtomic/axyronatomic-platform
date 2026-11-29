@@ -76,6 +76,34 @@ support.get("/tickets/:id", async (c) => {
   return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
 });
 
+support.post("/tickets/:id/replies", async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ message: z.string().trim().min(2).max(5000) }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const id = c.req.param("id"), userId = c.get("user").id, now = new Date(), messageId = randomUUID();
+  let found = false;
+  if (isPg()) {
+    await tx(async (cx) => {
+      const ticket = (await cx.query("SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE", [id,userId])).rows[0];
+      if (!ticket) return;
+      found = true;
+      await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,userId,parsed.data.message,now]);
+      await cx.query("UPDATE support_tickets SET status='open',updated_at=$1 WHERE id=$2", [now,id]);
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      const ticket = state.sqlite.prepare("SELECT id FROM support_tickets WHERE id=? AND user_id=?").get(id,userId);
+      if (!ticket) return;
+      found = true;
+      state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,id,userId,parsed.data.message,now.getTime());
+      state.sqlite.prepare("UPDATE support_tickets SET status='open',updated_at=? WHERE id=?").run(now.getTime(),id);
+    }).immediate();
+  }
+  if (!found) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  return c.json({ ok: true, messageId }, 201);
+});
+
 adminSupport.get("/tickets", requirePermission("admin:read"), async (c) => {
   const rawLimit = Number(c.req.query("limit") || 100);
   if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
