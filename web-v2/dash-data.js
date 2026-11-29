@@ -319,9 +319,9 @@ async function api(key, o = {}) {
   if (key === 'models') {
     const r = await request('/chat/models');
     return { items: (r.models || []).map(m => ({
-      id: m.id, name: m.name || m.id, provider: m.provider || 'NanoGPT',
-      category: m.automatic ? 'Selección automática' : 'Modelo NanoGPT',
-      desc: m.automatic ? 'El backend selecciona un modelo compatible según la solicitud.' : 'Modelo disponible en el catálogo activo de NanoGPT.',
+      id: m.id, name: m.name || m.id, provider: null,
+      category: m.automatic ? 'Selección automática' : 'Modelo disponible',
+      desc: m.automatic ? 'El backend selecciona un modelo compatible según la solicitud.' : 'Modelo disponible para usar en AXYRON.',
       caps: ['Texto'], ctx: m.contextLength ?? null, cost: null, status: 'ok',
       automatic: !!m.automatic, pricing: m.pricing || null
     })) };
