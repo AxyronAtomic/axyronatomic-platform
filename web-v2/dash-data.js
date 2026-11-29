@@ -33,15 +33,23 @@ async function request(path, options = {}) {
   const token = authToken();
   if (token) headers.Authorization = 'Bearer ' + token;
   let response;
+  let timeoutId = null;
+  let timedOut = false;
+  const controller = options.signal ? null : new AbortController();
+  const signal = options.signal || controller.signal;
+  if (controller) timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, 15000);
   try {
     response = await fetch(CFG.apiBase + '/api' + path, {
       method: options.method || 'GET', headers, credentials: 'omit',
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      signal: options.signal
+      signal
     });
   } catch (error) {
+    if (timedOut) throw new ApiError(-1, 'El servicio tardó demasiado en responder.', 'request_timeout');
     if (error && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'No se pudo conectar con api.axyronatomic.com', 'network_error');
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
   }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401) {
