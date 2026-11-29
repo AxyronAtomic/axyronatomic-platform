@@ -6,7 +6,7 @@ const money = (v, c = 'USD') => v == null || !Number.isFinite(Number(v)) ? '—'
 const fd = d => { const t = new Date(d); return isNaN(t) ? e(d) : t.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' }); };
 const IC = { users: 'M16 11a3 3 0 1 0 0-6M2 21a6 6 0 0 1 12 0M8 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-5-6', pulse: 'M3 12h4l3-8 4 16 3-8h4', gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2', home: 'M3 11 12 3l9 8v10h-6v-6H9v6H3z', spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', cube: 'm12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9 9.500h4.500a1.700 1.700 0 0 1 0 3.500h-3a1.700 1.700 0 0 0 0 3.500H15', card: 'M3 6h18v12H3zM3 10h18', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', cpu: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', device: 'M4 5h16v11H4zM8 20h8M12 16v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', shield: 'M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5z', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17h.01', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', logout: 'M9 4H4v16h5M16 8l5 4-5 4M21 12H9', menu: 'M3 6h18M3 12h18M3 18h18', copy: 'M9 9h11v11H9zM5 15V4h11', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', download: 'M12 3v12m0 0-4-4m4 4 4-4M4 21h16' };
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
+const NAV = [['GENERAL', [['resumen', 'Resumen', 'home'], ['sistema', 'Estado del sistema', 'pulse']]], ['USUARIOS Y FINANZAS', [['usuarios', 'Usuarios', 'users'], ['suscripciones', 'Suscripciones', 'card'], ['pagos', 'Pagos', 'receipt'], ['creditos', 'Créditos', 'coin']]], ['IA E INFRAESTRUCTURA', [['modelos', 'Modelos', 'cube'], ['inferencias', 'Inferencias', 'spark'], ['gpu', 'GPU Bridge', 'device'], ['core', 'Core y licencias', 'cpu']]], ['OPERACIONES', [['soporte', 'Soporte', 'help'], ['auditoria', 'Auditoría', 'list'], ['seguridad', 'Seguridad', 'shield'], ['ajustes', 'Ajustes', 'gear']]]];
 const BOTTOM = ['resumen', 'usuarios', 'pagos', 'modelos', 'soporte'];
 let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '' };
 const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
@@ -78,6 +78,26 @@ V.suscripciones = LV('Suscripciones', 'Planes activos y renovaciones.', 'subscri
 V.pagos = LV('Pagos', 'Transacciones y reembolsos.', 'payments', ['Pago', 'Fecha', 'Usuario', 'Importe', 'Método', 'Estado', 'Acciones'], p => [e(p.id), fd(p.date), e(p.user), money(p.amount, p.currency), e(p.method), B(p.status), p.status === 'Pendiente' && p.provider === 'qvapay' && p.providerInvoiceId ? btn('Reconciliar', `payments|POST|/${e(p.id)}/reconcile`, { confirm: 'Consultar el estado real de esta factura en el proveedor y aplicar el resultado verificado.', ok: 'Reconciliación completada' }) : '—'], { actions: CSV });
 V.creditos = LV('Créditos (ledger)', 'Movimientos globales de créditos y ajustes manuales.', 'ledger', ['Movimiento', 'Fecha', 'Usuario', 'Tipo', 'Descripción', 'Importe'], l => [e(l.id), fd(l.date), e(l.user), B(l.type, 'info'), e(l.desc), `<b class="${l.amount > 0 ? 'pos' : 'neg'}">${l.amount > 0 ? '+' : ''}${n(l.amount)}</b>`],
   { top: () => `<section class="panel"><h3>Ajuste manual de créditos</h3><form class="form aform" data-api="ledger|POST" data-confirm="El ajuste quedará registrado en el ledger y en la auditoría. ¿Continuar?" data-ok="Ajuste registrado" data-reset data-reload><label>Usuario (ID o correo)<input name="user" required></label><label>Operación<select name="direction" required><option value="add">Añadir créditos</option><option value="remove">Restar créditos</option></select></label><label>Cantidad de créditos<input name="amount" type="number" min="1" max="1000000" step="1" required></label><label>Motivo<input name="reason" required minlength="5"></label><button class="btn btn-primary">Aplicar ajuste</button></form></section>` });
+V.gpu = async el => {
+  const d = await api('gpuBridge');
+  const workers = d.workers || [];
+  const statusText = d.realExternalGpuValidated === true ? 'Validación externa confirmada' : 'Sin validación externa de GPU';
+  const rows = workers.map(w => {
+    const actions = w.rawStatus === 'revoked'
+      ? badge('Revocado', 'bad')
+      : `${btn('Registrar / emitir token', `gpuBridge|POST|/workers/${e(w.id)}/register`, { body: { hardware: '{}' }, confirm: 'Se emitirá una credencial que solo se mostrará una vez. ¿Continuar?', ok: 'Worker registrado' })} ${btn('Rotar token', `gpuBridge|POST|/workers/${e(w.id)}/rotate-token`, { confirm: 'El token anterior y las autorizaciones vigentes quedarán invalidados. ¿Continuar?', ok: 'Token rotado' })} ${btn('Revocar', `gpuBridge|POST|/workers/${e(w.id)}/revoke`, { danger: 1, confirm: 'Se revocará el worker y sus autorizaciones activas. Esta acción no se puede deshacer. ¿Continuar?', ok: 'Worker revocado' })}`;
+    return [`<b>${e(w.label)}</b><br><small>${e(w.id)}</small>`, e(w.provider), B(w.status), badge(w.readiness, w.readiness === 'prepared' ? 'ok' : 'warn'), w.heartbeat ? fd(w.heartbeat) : '—', actions];
+  });
+  el.innerHTML = head('GPU Bridge', 'Registro y credenciales de trabajadores GPU conectados al backend.', '<button class="btn btn-outline" data-retry>Actualizar</button>') +
+    `<section class="grid kpis">${kpi('Trabajadores', n(workers.length), 'device')}${kpi('Registrados', n(workers.filter(w => w.rawStatus === 'registered').length), 'shield')}${kpi('Activos', n(workers.filter(w => w.rawStatus === 'active').length), 'pulse')}${kpi('Estado externo', 'No validado', 'gear')}</section>
+    <section class="panel"><h3>Crear trabajador GPU</h3><form class="form aform" data-api="gpuBridge|POST|/workers" data-confirm="Se creará un registro de trabajador GPU. Esto no inicia ni valida una GPU externa. ¿Continuar?" data-ok="Trabajador creado" data-reset data-reload>
+      <label>Proveedor<select name="provider" required><option value="gpu.ai">gpu.ai</option><option value="onlinegpu">OnlineGPU</option><option value="colab">Google Colab</option><option value="kaggle">Kaggle</option><option value="runpod_training">RunPod Training</option><option value="local">Local</option><option value="other">Otro</option></select></label>
+      <label>Nombre del trabajador<input name="label" required maxlength="160" placeholder="Ej. gpu-worker-01"></label>
+      <label>Capacidades (separadas por coma)<input name="capabilities" maxlength="1000" placeholder="training, inference, checkpoint"></label>
+      <button class="btn btn-primary">Crear trabajador</button></form></section>
+    <section class="panel"><h3>Trabajadores registrados</h3>${table(['Trabajador / ID', 'Proveedor', 'Estado', 'Preparación', 'Último heartbeat', 'Acciones'], rows)}<p class="muted">Los tokens se muestran una sola vez. Guárdalos en el gestor seguro del worker; nunca los publiques ni los incluyas en el repositorio.</p></section>
+    <section class="panel"><h3>Estado de integración</h3><p>${badge(statusText, 'warn')} El backend informa ${e(d.status || 'estado no disponible')}. La gestión administrativa no demuestra que exista una GPU externa conectada ni que la inferencia GPU esté operativa.</p></section>`;
+};
 V.modelos = async el => {
   const d = await api('models');
   el.innerHTML = head('Modelos y proveedores', 'Disponibilidad, coste y uso.') + `<section class="panel"><h3>Proveedores</h3>${table(['Proveedor', 'Estado', 'Latencia'], d.providers.map(p => [e(p.name), B(p.status), p.latency + ' ms']))}</section><section class="panel"><h3>Modelos</h3>${table(['Modelo', 'Proveedor', 'Estado', 'Habilitado', 'Precio de entrada', 'Llamadas 30d', 'Acciones'], d.items.map(m => [`<b>${e(m.name)}</b>`, e(m.provider), B(m.status), m.enabled ? B('Sí', 'ok') : B('No', 'bad'), m.cost, n(m.calls),
@@ -172,6 +192,14 @@ async function run(el, form) {
   const b = el.tagName === 'FORM' ? $('button', el) : el; if (b) b.disabled = true;
   try {
     const r = await api(key, { method, path, body });
+    if (r && r.workerTokenOnce) {
+      const tokenPanel = document.createElement('section');
+      tokenPanel.className = 'panel danger-zone';
+      tokenPanel.innerHTML = '<h3>Credencial del trabajador — visible una sola vez</h3><p>Copiala ahora y guárdala en un gestor seguro. No vuelvas a compartirla.</p><code></code><div class="row-actions"><button type="button" class="btn btn-outline" data-copy-worker-token>Copiar token</button></div>';
+      $('code', tokenPanel).textContent = r.workerTokenOnce;
+      main.prepend(tokenPanel);
+      tokenPanel.querySelector('[data-copy-worker-token]').addEventListener('click', () => navigator.clipboard.writeText(r.workerTokenOnce).then(() => toast('Token copiado')).catch(() => toast('No se pudo copiar; selecciona el token manualmente.', 'err')));
+    }
     toast(el.dataset.ok + (DEMO ? ' (demo: no se guardó)' : ''), 'ok');
     if (r && r.url && /^https:/.test(r.url)) location.href = r.url;
     if (form && 'reset' in el.dataset) form.reset();
