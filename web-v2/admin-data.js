@@ -169,6 +169,7 @@ function normalizeAudit(rows) {
 async function api(key, o = {}) {
   const method = String(o.method || 'GET').toUpperCase();
   const path = o.path || '';
+
   if (key === 'me') {
     const r = await request(CFG.endpoints.me);
     const u = r.user || {};
@@ -179,32 +180,15 @@ async function api(key, o = {}) {
     const r = await request('/auth/notifications');
     return { items: (r.notifications || []).map(x => ({ type: x.kind || 'info', desc: x.title ? x.title + ': ' + (x.message || '') : (x.message || ''), date: dateValue(x.created_at || x.createdAt), href: x.href })) };
   }
-  if (key === 'overview') {
-    const [s, h, inf] = await Promise.all([
-      summary(),
-      request(CFG.endpoints.health).catch(() => ({ ok: false })),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
-    ]);
-    const users = s.users || [], invoices = s.invoices || [], jobs = s.jobs || [];
-    const paid = invoices.filter(x => String(x.status).toLowerCase() === 'paid');
-    const revenue = paid.reduce((sum, x) => sum + Number(pick(x, 'amount_cents', 'amountCents') || 0), 0) / 100;
-    const active = users.filter(x => String(x.status).toLowerCase() === 'active').length;
-    const services = [
-      { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
-      { name: 'Inferencia IA', status: inf.provider && inf.provider.configured ? 'ok' : 'warn' },
-      { name: 'Base de datos', status: h.ok ? 'ok' : 'warn' }
-    ];
-    return {
-      kpis: { users: null, active: null, newUsers: null, mrr: null, revenue: null, credits: null, inferences: null, tickets: null },
-      services, series: [], byModel: []
-    };
-  }
   if (key === 'users' && method === 'PATCH') {
-    const id = path.replace(/^\\//, '');
+    const id = path.replace(/^\//, '');
     const rawStatus = String(o.body?.status || '').toLowerCase();
     const status = rawStatus === 'activo' ? 'active' : rawStatus === 'suspendido' ? 'suspended' : '';
     if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
-    const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status, ...(o.body?.reason ? { reason: String(o.body.reason) } : {}) } });
+    const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', {
+      method: 'POST',
+      body: { status, ...(o.body?.reason ? { reason: String(o.body.reason) } : {}) }
+    });
     summaryCache = null;
     return result;
   }
@@ -213,20 +197,37 @@ async function api(key, o = {}) {
     const amount = Number(o.body?.amount);
     const reason = String(o.body?.reason || '').trim();
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'El backend solo admite ajustes positivos; no se ejecutó el movimiento.', 'invalid_adjustment');
+    if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
     const s = await summary();
     const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
-    if (!target) throw new ApiError(404, 'No se encontró el usuario en los últimos 100 registros cargados.', 'user_not_found');
-    if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
-    const idempotencyKey = 'admin-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
-    const result = await request('/admin/credits/adjust', { method: 'POST', body: { userId: target.id, amount, reason }, headers: { 'Idempotency-Key': idempotencyKey } });
+    if (!target) throw new ApiError(404, 'No se encontró el usuario entre los últimos 100 registros del backend.', 'user_not_found');
+    const idempotencyKey = 'admin-' + crypto.randomUUID();
+    const result = await request('/admin/credits/adjust', {
+      method: 'POST',
+      body: { userId: target.id, amount, reason },
+      headers: { 'Idempotency-Key': idempotencyKey }
+    });
     summaryCache = null;
     return result;
   }
-  if (key === 'users' || key === 'subscriptions' || key === 'payments' || key === 'inferences' || key === 'audit') {
+  if (key === 'overview') {
+    const [h, inf] = await Promise.all([
+      request(CFG.endpoints.health).catch(() => ({ ok: false })),
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
+    ]);
+    return {
+      kpis: { users: null, active: null, newUsers: null, mrr: null, revenue: null, credits: null, inferences: null, tickets: null },
+      services: [
+        { name: 'API de AXYRON', status: h.ok ? 'ok' : 'down' },
+        { name: 'Inferencia IA', status: inf.provider?.configured ? 'ok' : 'warn' }
+      ],
+      series: [], byModel: []
+    };
+  }
+  if (['users', 'subscriptions', 'payments', 'inferences', 'audit'].includes(key)) {
     const s = await summary();
-    const users = normalizeUsers(s.users || [], s.subscriptions || [], s.plans || []);
     let rows;
-    if (key === 'users') rows = users;
+    if (key === 'users') rows = normalizeUsers(s.users || [], s.subscriptions || [], s.plans || []);
     else if (key === 'subscriptions') rows = normalizeSubscriptions(s.subscriptions || [], s.users || [], s.plans || []);
     else if (key === 'payments') rows = normalizeInvoices(s.invoices || [], s.users || []);
     else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
@@ -240,7 +241,7 @@ async function api(key, o = {}) {
       items: (r.models || []).map(m => ({
         id: m.id, name: m.name || m.id, provider: m.provider || '—',
         status: 'Operativo', enabled: true,
-        cost: m.customerPricing?.inputPerMillion != null ? ('
+        cost: m.customerPricing?.inputPerMillion != null ? ('$' + Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens') : '—',
         calls: '—'
       }))
     };
@@ -248,7 +249,7 @@ async function api(key, o = {}) {
   if (key === 'health') {
     const [h, inf] = await Promise.all([
       request(CFG.endpoints.health),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false }, integration: 'pending' }))
+      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false } }))
     ]);
     return {
       services: [
@@ -258,56 +259,15 @@ async function api(key, o = {}) {
       incidents: []
     };
   }
-  if (key === 'ledger' || key === 'core' || key === 'tickets' || key === 'security' || key === 'settings' || key === 'roles') {
-    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
-  }
-  if (key === 'users' && method === 'PATCH') {
-    const id = path.replace(/^\//, '');
-    const status = String(o.body?.status || '').toLowerCase() === 'activo' ? 'active' : String(o.body?.status || '').toLowerCase() === 'suspendido' ? 'suspended' : '';
-    if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
-    return request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
-  }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
-    const r = await request(CFG.endpoints.logout, { method: 'POST' });
+    const result = await request(CFG.endpoints.logout, { method: 'POST' });
     clearAuth();
-    return r;
+    return result;
+  }
+  if (['ledger', 'core', 'tickets', 'security', 'settings', 'roles'].includes(key)) {
+    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
   }
   return unsupported('La operación solicitada (' + key + ')');
 }
 
-// admin-entry.js carga esta capa antes del controlador visual clásico.
 Object.assign(globalThis, { CFG, DEMO, api, ApiError });
- + Number(m.customerPricing.inputPerMillion).toFixed(4) + ' / 1M tokens') : '—',
-        calls: '—'
-      }))
-    };
-  }
-  if (key === 'health') {
-    const [h, inf] = await Promise.all([
-      request(CFG.endpoints.health),
-      request(CFG.endpoints.inferenceStatus).catch(() => ({ provider: { configured: false }, integration: 'pending' }))
-    ]);
-    return {
-      services: [
-        { name: 'API principal', status: h.ok ? 'ok' : 'down', latency: null, uptime: null },
-        { name: 'Inferencia', status: inf.provider?.configured ? 'ok' : 'warn', latency: null, uptime: null }
-      ],
-      incidents: []
-    };
-  }
-  if (key === 'ledger' || key === 'core' || key === 'tickets' || key === 'security' || key === 'settings' || key === 'roles') {
-    return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
-  }
-  if (key === 'users' && method === 'PATCH') {
-    const id = path.replace(/^\//, '');
-    const status = String(o.body?.status || '').toLowerCase() === 'activo' ? 'active' : String(o.body?.status || '').toLowerCase() === 'suspendido' ? 'suspended' : '';
-    if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
-    return request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
-  }
-  if (key === 'sessions' && method === 'DELETE' && path === '/current') {
-    const r = await request(CFG.endpoints.logout, { method: 'POST' });
-    clearAuth();
-    return r;
-  }
-  return unsupported('La operación solicitada (' + key + ')');
-}
