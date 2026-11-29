@@ -121,6 +121,19 @@ function assertTransition(from: InferenceJobStatus, to: InferenceJobStatus) {
   if (!ok.get(from)?.has(to)) throw new Error(`invalid_job_transition:${from}->${to}`);
 }
 
+function extractBillingMeta(result: unknown): Record<string, unknown> | null {
+  if (!result || typeof result !== "object") return null;
+  const r = result as Record<string, unknown>;
+  const providerCostUsd = Number(r.providerCostUsd ?? r.costUsd);
+  const axyronChargeUsd = Number(r.axyronChargeUsd);
+  const out: Record<string, unknown> = {};
+  if (Number.isFinite(providerCostUsd) && providerCostUsd >= 0) out.providerCostUsd = providerCostUsd;
+  if (Number.isFinite(axyronChargeUsd) && axyronChargeUsd >= 0) out.axyronChargeUsd = axyronChargeUsd;
+  if (typeof r.provider === "string" && r.provider) out.provider = r.provider;
+  if (typeof r.modelRef === "string" && r.modelRef) out.modelRef = r.modelRef;
+  return Object.keys(out).length ? out : null;
+}
+
 /** Settle only after a confirmed real result. Idempotent: terminal jobs do not double-settle. */
 export function settleInference(db: AppDb, userId: string, jobId: string, consumed: number, reserved: number, opts: { result?: unknown; providerStatus?: string; expectedWorkerClaim?: { workerSessionId: string; claimToken: string } } = {}) {
   if (!Number.isSafeInteger(consumed) || consumed < 0) throw new Error("consumed_must_be_non_negative_safe_integer");
@@ -159,8 +172,9 @@ export function settleInference(db: AppDb, userId: string, jobId: string, consum
     assertTransition(job.status as InferenceJobStatus, "succeeded");
     const c = Math.max(0, Math.min(Math.trunc(consumed), Math.trunc(reserved), Math.trunc(job.reservedCredits ?? reserved)));
     const release = Math.max(0, Math.trunc(job.reservedCredits ?? reserved) - c);
-    if (c > 0) insertLedgerRaw(db, { userId, type: "consume", source: "system", amount: c, refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}` });
-    if (release > 0) insertLedgerRaw(db, { userId, type: "release", source: "system", amount: release, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}` });
+    const billingMeta = opts.result == null ? null : extractBillingMeta(opts.result);
+    if (c > 0) insertLedgerRaw(db, { userId, type: "consume", source: "system", amount: c, refType: "gpu_job", refId: jobId, idempotencyKey: `consume:${jobId}`, meta: billingMeta ? { billing: billingMeta } : undefined });
+    if (release > 0) insertLedgerRaw(db, { userId, type: "release", source: "system", amount: release, refType: "gpu_job", refId: jobId, idempotencyKey: `release:${jobId}`, meta: billingMeta ? { billing: billingMeta, reason: "unused_reservation" } : undefined });
     const now = new Date();
     const updated = db.update(gpuJobs).set({ consumedCredits: c, status: "succeeded", resultJson: opts.result == null ? job.resultJson : JSON.stringify(opts.result), lastProviderStatus: opts.providerStatus ?? job.lastProviderStatus, settledAt: job.settledAt ?? now, updatedAt: now, error: null }).where(and(eq(gpuJobs.id, jobId), eq(gpuJobs.userId, userId), eq(gpuJobs.status, job.status as any))).run();
     const changes = Number((updated as any)?.changes ?? (updated as any)?.rowCount ?? 1);
