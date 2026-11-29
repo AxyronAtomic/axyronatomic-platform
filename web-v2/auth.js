@@ -14,7 +14,7 @@
       github: '/api/auth/oauth/github',
       forgot: '/api/auth/password-reset/request'
     },
-    redirectAfterAuth: 'dashboard.html#/inicio'
+    redirectAfterAuth: '/dashboard.html#/inicio'
   };
   const TOKEN_KEY = 'axyron.token';
   const saveToken = token => { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} };
