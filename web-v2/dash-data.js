@@ -73,7 +73,19 @@ async function api(key, o = {}) {
   if (key === 'me') {
     const r = await request(CFG.endpoints.me);
     const u = r.user || {};
-    return { id: u.id, name: u.displayName || u.email || 'Usuario', email: u.email || '', role: u.role, status: u.status, session: 'Activa', emailVerifiedAt: u.emailVerifiedAt };
+    const [health, inference, core, billing] = await Promise.all([
+      request('/health').catch(() => ({ ok: false })),
+      request('/inference/status').catch(() => ({ provider: { configured: false } })),
+      request('/core/license').catch(() => ({ status: 'unavailable' })),
+      request('/billing/credits').catch(() => ({ ok: false }))
+    ]);
+    const services = [
+      { name: 'API de AXYRON', status: health.ok ? 'ok' : 'down' },
+      { name: 'Inferencia IA', status: inference.provider?.configured ? 'ok' : 'warn' },
+      { name: 'AXYRON Core', status: core.status === 'active' ? 'ok' : 'warn' },
+      { name: 'Facturación', status: billing.ok ? 'ok' : 'warn' }
+    ];
+    return { id: u.id, name: u.displayName || u.email || 'Usuario', email: u.email || '', role: u.role, status: u.status, session: 'Activa', emailVerifiedAt: u.emailVerifiedAt, services };
   }
   if (key === 'credits') {
     const r = await request(CFG.endpoints.credits);
