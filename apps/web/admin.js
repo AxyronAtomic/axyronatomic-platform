@@ -203,7 +203,7 @@ async function run(el, form) {
     toast(el.dataset.ok + (DEMO ? ' (demo: no se guardó)' : ''), 'ok');
     if (r && r.url && /^https:/.test(r.url)) location.href = r.url;
     if (form && 'reset' in el.dataset) form.reset();
-    if ('reload' in el.dataset) show();
+    if ('reload' in el.dataset && !(r && r.workerTokenOnce)) show();
   } catch (x) { toast(errOf(x)[0] + (x.message ? ': ' + x.message : ''), 'err'); if (x.status === 401) main.innerHTML = stateBox(x); }
   if (b) b.disabled = false;
 }
