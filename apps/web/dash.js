@@ -269,9 +269,36 @@ V.seguridad = async el => {
     <section class="panel"><div class="ph"><h3>Dispositivos autorizados</h3><a class="link" href="#/dispositivos">Administrar</a></div></section>`;
 };
 V.soporte = async el => {
+  const d = await api('tickets');
+  const priorities = { low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' };
+  const statuses = { open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' };
   el.innerHTML = head('Soporte', 'Centro de ayuda de AXYRON ATOMIC.') +
     `<section class="panel"><h3>Preguntas frecuentes</h3><div class="faq">${[['¿Cómo funcionan los créditos?', 'Cada inferencia reserva créditos y el backend liquida el consumo cuando confirma el resultado.'], ['¿Dónde veo mi facturación?', 'En Finanzas → Facturación encontrarás las facturas registradas por el servidor.'], ['¿Cómo autorizo un dispositivo?', 'Instala AXYRON Core y autorízalo con una licencia de suscripción activa.'], ['¿Puedo usar la cuenta en el móvil?', 'Sí, el panel está adaptado a móvil, tablet y escritorio.']].map(q => `<details><summary>${q[0]}</summary><p>${q[1]}</p></details>`).join('')}</div></section>
-    <section class="panel"><h3>Atención al cliente</h3><p class="note">El backend todavía no dispone de una API de tickets. No se mostrará un formulario que no pueda guardar solicitudes.</p></section>`;
+    <section class="panel"><div class="ph"><h3>Crear solicitud de soporte</h3></div>
+      <form class="form" data-api="tickets|POST" data-ok="Solicitud enviada" data-reload data-reset>
+        <label>Asunto<input name="subject" minlength="5" maxlength="160" required placeholder="Describe brevemente el problema"></label>
+        <label>Prioridad<select name="priority"><option value="low">Baja</option><option value="normal" selected>Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></label>
+        <label>Mensaje<textarea name="message" minlength="10" maxlength="5000" required rows="4" placeholder="Explica qué necesitas"></textarea></label>
+        <button class="btn btn-primary">Enviar solicitud</button>
+      </form>
+    </section>
+    <section class="panel"><h3>Mis solicitudes</h3>
+      ${d.items.length ? `<div class="table-wrap"><table><thead><tr><th>Asunto</th><th>Prioridad</th><th>Estado</th><th>Actualizado</th><th></th></tr></thead><tbody>${d.items.map(t => `<tr><td>${e(t.subject)}</td><td>${e(priorities[t.priority] || t.priority)}</td><td>${badge(statuses[t.status] || t.status)}</td><td>${fd(t.updated || t.date)}</td><td><button class="btn btn-ghost" type="button" data-ticket-open="${e(t.id)}">Ver</button></td></tr>`).join('')}</tbody></table></div>` : empty()}
+      <div id="ticket-detail" class="ticket-detail" aria-live="polite"></div>
+    </section>`;
+  el.querySelectorAll('[data-ticket-open]').forEach(button => button.addEventListener('click', async () => {
+    const panel = el.querySelector('#ticket-detail');
+    panel.innerHTML = '<p class="muted">Cargando solicitud…</p>';
+    try {
+      const detail = await api('tickets', { path: '/' + button.dataset.ticketOpen });
+      const t = detail.ticket;
+      panel.innerHTML = `<div class="ph"><h3>${e(t.subject)}</h3>${badge(statuses[t.status] || t.status)}</div>
+        <div class="acts">${detail.messages.map(m => `<article class="act"><div><b>${e(m.author)}</b><p>${e(m.body).replace(/\\n/g, '<br>')}</p><small>${fd(m.date)}</small></div></article>`).join('')}</div>
+        ${t.status === 'resolved' ? '<p class="note">Esta solicitud está resuelta. Crea una nueva si necesitas más ayuda.</p>' : `<form class="form" data-api="tickets|POST|/${e(t.id)}/replies" data-ok="Respuesta enviada" data-reload data-reset><label>Responder<textarea name="message" minlength="2" maxlength="5000" required rows="3" placeholder="Escribe tu respuesta"></textarea></label><button class="btn btn-primary">Enviar respuesta</button></form>`}`;
+    } catch (error) {
+      panel.innerHTML = `<p class="note">${e(errOf(error)[0])}</p>`;
+    }
+  }));
 };
 
 /* ---------- router y shell ---------- */
