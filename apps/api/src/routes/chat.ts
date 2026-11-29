@@ -18,7 +18,7 @@ chat.get("/models", async (c) => {
   try {
     const models = await getNanoGptModelCatalog();
     return c.json({ ok: true, provider: "nanogpt", models: [
-      { id: "auto-model", name: "Automático (NanoGPT)", provider: "NanoGPT", pricing: null, capabilities: {}, automatic: true },
+      { id: "auto-model", name: "Selección automática", provider: null, pricing: null, capabilities: {}, automatic: true },
       ...models,
     ] });
   } catch {
