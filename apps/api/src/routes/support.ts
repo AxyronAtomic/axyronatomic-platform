@@ -28,7 +28,7 @@ function messageDto(row: any) {
   return {
     id: row.id, ticketId: row.ticketId ?? row.ticket_id,
     userId: row.userId ?? row.user_id, authorEmail: row.authorEmail ?? row.author_email ?? null,
-    body: row.body, createdAt: row.createdAt ?? row.created_at,
+    body: row.body, isInternal: row.isInternal === true || row.is_internal === true || row.isInternal === 1 || row.is_internal === 1, createdAt: row.createdAt ?? row.created_at,
   };
 }
 
@@ -121,7 +121,7 @@ adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
   if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
   const messages = isPg()
     ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.created_at ASC", [id])).rows
-    : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? ORDER BY m.created_at ASC").all(id);
+    : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.is_internal AS isInternal,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? ORDER BY m.created_at ASC").all(id);
   return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
 });
 
