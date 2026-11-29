@@ -124,6 +124,29 @@ test("NanoGPT catalog pricing normalization is canonical and fail-closed", async
   assert.equal(normalizeNanoGptPricing({}), null);
 });
 
+test("NanoGPT model catalog normalization keeps all available text models and does not invent pricing", async () => {
+  const { normalizeNanoGptModelCatalog } = await import("./gpu.ts");
+  const models = normalizeNanoGptModelCatalog([
+    { id: "text-a", name: "Text A", available: true, output_modalities: ["text"], pricing: { prompt: 0.2, completion: 0.8 } },
+    { id: "image-a", available: true, output_modalities: ["image"], pricing: { prompt: 1, completion: 2 } },
+    { id: "disabled-a", available: false, output_modalities: ["text"], pricing: { prompt: 1, completion: 2 } },
+    { id: "text-b", available: true, output_modalities: ["text"] },
+  ]);
+  assert.deepEqual(models.map(m => m.id), ["text-a", "text-b"]);
+  assert.deepEqual(models[0].pricing, {
+    inputPerMillion: 0.2,
+    outputPerMillion: 0.8,
+    cacheReadPer1k: null,
+    cacheWritePer1k: null,
+    cacheWritePer1k1h: null,
+    currency: "USD",
+    unit: "per_million_tokens",
+    firstContextThresholdTokens: null,
+    highContextThresholdTokens: null,
+  });
+  assert.equal(models[1].pricing, null);
+});
+
 test("NanoGPT billing parser reads non-stream pricing receipt and rejects non-USD currency", async () => {
   const { extractNanoGptCost } = await import("./gpu.ts");
   assert.equal(extractNanoGptCost(new Headers(), {
