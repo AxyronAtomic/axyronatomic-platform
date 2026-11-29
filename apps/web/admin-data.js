@@ -382,6 +382,11 @@ async function api(key, o = {}) {
   if (key === 'aeeOrchestration' && method === 'POST' && path === '/objectives') {
     return request('/aee/orchestration/objectives', { method: 'POST', body: o.body || {} });
   }
+  if (key === 'aeeOrchestration' && method === 'POST' && /^\\/workers\\/[A-Za-z0-9._:-]{8,128}\\/transition$/.test(path)) {
+    const workerId = String(path.match(/^\\/workers\\/([A-Za-z0-9._:-]{8,128})\\/transition$/)?.[1] || '');
+    if (!workerId) throw new ApiError(400, 'ID de trabajador no válido.', 'invalid_input');
+    return request('/aee/orchestration/workers/' + encodeURIComponent(workerId) + '/transition', { method: 'POST', body: o.body || {} });
+  }
   if (key === 'aeeOrchestration' && method === 'POST' && /^\/objectives\/[A-Za-z0-9._:-]{8,128}\/(run|pause|resume|cancel)$/.test(path)) {
     const match = path.match(/^\/objectives\/([A-Za-z0-9._:-]{8,128})\/(run|pause|resume|cancel)$/);
     return request('/aee/orchestration/objectives/' + encodeURIComponent(match[1]) + '/' + match[2], { method: 'POST', body: o.body || {} });
