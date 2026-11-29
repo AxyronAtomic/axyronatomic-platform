@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { conversations, gpuJobs, messages, workerSessions } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAuth, type Authed } from "../middleware/auth.ts";
-import { makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
+import { getNanoGptModelCatalog, makeOrchestrator, maxTokensHard } from "../lib/gpu.ts";
 import { getAuthorizedModelConfig } from "../lib/model.ts";
 import { isPg, ledger, pg, tx } from "../lib/db.ts";
 import { prepareChatThroughAtomicLayers } from "../lib/atomic-layers.ts";
@@ -13,6 +13,18 @@ import { jsonErrorResponse, readJsonBodySafe } from "../lib/safe-json.ts";
 
 export const chat = new Hono<Authed>();
 chat.use("*", requireAuth);
+
+chat.get("/models", async (c) => {
+  try {
+    const models = await getNanoGptModelCatalog();
+    return c.json({ ok: true, provider: "nanogpt", models: [
+      { id: "auto-model", name: "Automático (NanoGPT)", provider: "NanoGPT", pricing: null, capabilities: {}, automatic: true },
+      ...models,
+    ] });
+  } catch {
+    return c.json({ ok: false, error: "model_catalog_unavailable" }, 503);
+  }
+});
 
 chat.get("/conversations", async (c) => {
   const userId = c.get("user").id;
@@ -47,8 +59,19 @@ chat.post("/conversations/:id/messages", async (c) => {
   if (!conv) return c.json({ ok: false, error: "not_found", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 404);
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ content: z.string().min(1).max(16384), maxTokens: z.number().int().min(1).max(256).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
+  const parsed = z.object({ content: z.string().min(1).max(16384), modelId: z.string().min(1).max(180).optional(), maxTokens: z.number().int().min(1).max(256).optional(), temperature: z.number().gt(0).max(2).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  const selectedModelId = parsed.data.modelId || "auto-model";
+  if (selectedModelId !== "auto-model") {
+    try {
+      const catalog = await getNanoGptModelCatalog();
+      if (!catalog.some((model: any) => model.id === selectedModelId)) {
+        return c.json({ ok: false, error: "model_not_available", inference: "not_started" }, 400);
+      }
+    } catch {
+      return c.json({ ok: false, error: "model_catalog_unavailable", inference: "not_started" }, 503);
+    }
+  }
   const user = c.get("user");
   const prepared = prepareChatThroughAtomicLayers({ actor: { id: user.id, role: String(user.role), status: String(user.status) }, userMessage: parsed.data.content, conversationId: convId });
   if (!prepared.ok || !prepared.prompt) {
@@ -65,6 +88,7 @@ chat.post("/conversations/:id/messages", async (c) => {
     modelRef: authorizedModel.ref,
     modelRevision: authorizedModel.revision,
     modelSha256: authorizedModel.sha256 || "",
+    ...(selectedModelId !== "auto-model" ? { providerModelId: selectedModelId } : {}),
     prompt: prepared.prompt,
     maxTokens: parsed.data.maxTokens ?? Math.min(256, maxTokensHard()),
     temperature: parsed.data.temperature ?? 0.2,
@@ -123,7 +147,7 @@ chat.post("/conversations/:id/messages", async (c) => {
   // directly to the durable worker queue instead of pretending an external provider
   // submission occurred. The worker session is the authorization boundary.
   const internalWorkerSessionId = process.env.GPU_BRIDGE_WORKER_SESSION_ID?.trim();
-  if (internalWorkerSessionId) {
+  if (internalWorkerSessionId && !req.providerModelId) {
     const workerReady = isPg()
       ? (await pg().query(`SELECT id FROM worker_sessions WHERE id=$1 AND provider='gpu.ai' AND status='active' AND token_hash IS NOT NULL AND token_revoked_at IS NULL AND (token_expires_at IS NULL OR token_expires_at > NOW())`, [internalWorkerSessionId])).rowCount === 1
       : (() => { const w = state.db.select().from(workerSessions).where(and(eq(workerSessions.id, internalWorkerSessionId), eq(workerSessions.provider, "gpu.ai"), eq(workerSessions.status, "active"))).get(); return !!w?.tokenHash && !w.tokenRevokedAt && (!w.tokenExpiresAt || new Date(w.tokenExpiresAt).getTime() > Date.now()); })();
@@ -231,7 +255,7 @@ chat.post("/conversations/:id/messages", async (c) => {
       return c.json({ ok: false, error: reason, inference: "pending_reconciliation", jobId, balance: await L.getBalance(userId), traceId: prepared.traceId, layers: layerMeta }, 502);
     }
     const settled = await L.settleInference(userId, jobId, consumed, estimated, {
-      result: { text, provider: run.provider, providerJobId: run.providerJobId, requestId: output?.requestId, confirmed: true, modelRef: output?.model || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
+      result: { text, provider: run.provider, providerJobId: run.providerJobId, requestId: output?.requestId, confirmed: true, modelRef: output?.model || req.providerModelId || process.env.NANOGPT_MODEL || "auto-model", usage: output?.usage, costUsd: output?.costUsd },
       providerStatus: "succeeded",
     });
     const assistantId = randomUUID();
