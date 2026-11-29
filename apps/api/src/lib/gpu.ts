@@ -35,7 +35,6 @@ export async function getNanoGptModelCatalog() {
         unit: typeof p.unit === "string" ? p.unit : "per_million_tokens",
         firstContextThresholdTokens: Number.isFinite(Number(p.firstContextThresholdTokens)) ? Number(p.firstContextThresholdTokens) : null,
         highContextThresholdTokens: Number.isFinite(Number(p.highContextThresholdTokens)) ? Number(p.highContextThresholdTokens) : null,
-        raw: p,
       } : null;
       return {
         id: m.id,
