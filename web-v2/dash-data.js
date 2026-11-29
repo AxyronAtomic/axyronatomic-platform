@@ -324,3 +324,5 @@ async function api(key, o = {}) {
   }
   unsupported('La función ' + key);
 }
+
+export { CFG, DEMO, api };
