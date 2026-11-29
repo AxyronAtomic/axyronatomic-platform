@@ -1,7 +1,7 @@
 /* ===== Acceso: login y registro (usa las variables de styles.css) ===== */
 .auth{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:1.05fr 1fr}
 .auth-side{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1.4rem;padding:3rem clamp(1.5rem,5vw,4.5rem);color:#eaf0ff;
-  background:linear-gradient(180deg,rgba(3,6,23,.35),rgba(3,6,23,.85)),url(assets/bg-space.jpg) center/cover no-repeat}
+  background:linear-gradient(180deg,rgba(3,6,23,.35),rgba(3,6,23,.85)),url(/bg-space.jpg) center/cover no-repeat}
 .auth-side img{width:min(300px,60%);height:auto;filter:drop-shadow(0 0 30px rgba(80,120,255,.55))}
 .auth-side h2{font-size:clamp(1.8rem,3.4vw,2.6rem);line-height:1.08}
 .auth-side p{color:#b9c6ea;max-width:30rem}
