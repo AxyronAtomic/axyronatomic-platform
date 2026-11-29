@@ -12,15 +12,20 @@ export function Account() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [license, setLicense] = useState<any>(null);
+  const [coreBusy, setCoreBusy] = useState("");
+  const [coreDeviceName, setCoreDeviceName] = useState("AXYRON CORE");
+  const [coreVersion, setCoreVersion] = useState("1.0.0");
 
   const loadAccount = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const [profile, history, sessionResult] = await Promise.all([
+      const [profile, history, sessionResult, licenseResult] = await Promise.all([
         api("/api/auth/me", { auth: true }),
         api("/api/auth/activity", { auth: true }),
         api("/api/auth/sessions", { auth: true }),
+        api("/api/core/license", { auth: true }).catch(() => ({ ok: false })),
       ]);
       if (!profile?.ok) throw new Error(profile?.error || "No se pudo cargar la cuenta.");
       setMe(profile);
@@ -29,6 +34,7 @@ export function Account() {
       else setActivity([]);
       if (sessionResult?.ok) setSessions(Array.isArray(sessionResult.sessions) ? sessionResult.sessions : []);
       else setSessions([]);
+      setLicense(licenseResult?.ok ? licenseResult : null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar la cuenta.");
       if (!me?.ok) setMe({ ok: false, error: "account_load_failed" });
@@ -76,6 +82,79 @@ export function Account() {
     } finally { setRevokingSession(""); }
   }
 
+  async function logoutAll() {
+    if (!window.confirm("¿Cerrar todas las sesiones de esta cuenta?")) return;
+    setCoreBusy("logout-all"); setError(""); setMessage("");
+    try {
+      const result = await api("/api/auth/logout-all", { method: "POST", auth: true });
+      if (!result?.ok) throw new Error(result?.error || "No se pudieron cerrar las sesiones.");
+      localStorage.removeItem("axyron_token");
+      location.href = "/auth/login";
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron cerrar las sesiones.");
+    } finally { setCoreBusy(""); }
+  }
+
+  function coreDeviceId() {
+    const key = "axyron.core.device_id";
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  }
+
+  async function registerCoreInstallation() {
+    setCoreBusy("register"); setError(""); setMessage("");
+    try {
+      const result = await api("/api/core/installations", {
+        method: "POST", auth: true,
+        body: JSON.stringify({
+          deviceId: coreDeviceId(),
+          deviceName: coreDeviceName.trim(),
+          platform: /Win/i.test(navigator.userAgent) ? "windows" : /Mac/i.test(navigator.userAgent) ? "macos" : "linux",
+          coreVersion: coreVersion.trim(),
+        }),
+      });
+      if (!result?.ok) throw new Error(result?.error || "No se pudo registrar la instalación.");
+      const licenseResult = await api("/api/core/license", { auth: true });
+      setLicense(licenseResult?.ok ? licenseResult : null);
+      setMessage("Instalación de AXYRON CORE registrada.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo registrar la instalación.");
+    } finally { setCoreBusy(""); }
+  }
+
+  async function revokeCoreInstallation(id: string) {
+    if (!window.confirm("¿Revocar esta instalación de AXYRON CORE?")) return;
+    setCoreBusy("revoke:" + id); setError(""); setMessage("");
+    try {
+      const result = await api("/api/core/installations/" + encodeURIComponent(id), { method: "DELETE", auth: true });
+      if (!result?.ok) throw new Error(result?.error || "No se pudo revocar la instalación.");
+      const licenseResult = await api("/api/core/license", { auth: true });
+      setLicense(licenseResult?.ok ? licenseResult : null);
+      setMessage("Instalación revocada.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo revocar la instalación.");
+    } finally { setCoreBusy(""); }
+  }
+
+  async function issueCoreLease(id: string) {
+    setCoreBusy("lease:" + id); setError(""); setMessage("");
+    try {
+      const result = await api("/api/core/installations/" + encodeURIComponent(id) + "/lease", { method: "POST", auth: true });
+      if (!result?.ok) throw new Error(result?.error || "No se pudo emitir la licencia.");
+      setMessage("Licencia emitida. El token solo se muestra ahora y debe tratarse como secreto.");
+      if (result.token) {
+        const w = window.open("", "_blank", "noopener,noreferrer");
+        if (w) { w.document.title = "AXYRON CORE · Licencia"; w.document.body.style.fontFamily = "monospace"; w.document.body.textContent = result.token; }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo emitir la licencia.");
+    } finally { setCoreBusy(""); }
+  }
+
   async function logout() {
     await api("/api/auth/logout", { method: "POST", auth: true }).catch(() => null);
     localStorage.removeItem("axyron_token");
@@ -117,6 +196,7 @@ export function Account() {
       <div><span className="eyebrow">AXYRON ATOMIC / ACCOUNT</span><h1>Tu espacio privado.</h1><p>Identidad, actividad y configuración de acceso en un único centro de control.</p></div>
       <div className="account-hero-tools">
         <button type="button" className="account-refresh" onClick={() => void loadAccount(true)} disabled={refreshing}>{refreshing ? "Actualizando…" : "↻ Actualizar cuenta"}</button>
+        <button type="button" onClick={logoutAll} className="account-refresh" disabled={coreBusy === "logout-all"}>{coreBusy === "logout-all" ? "Cerrando…" : "Cerrar todas las sesiones"}</button>
         <button type="button" onClick={logout} className="account-logout">Cerrar sesión</button>
       </div>
     </header>
@@ -151,6 +231,21 @@ export function Account() {
             {!revoked && <button type="button" className="account-session-revoke" onClick={() => void revokeSession(session)} disabled={Boolean(revokingSession)}>{revokingSession === session.id ? "Cerrando…" : "Cerrar sesión"}</button>}
           </div>;
         }) : <div className="account-activity-empty">No hay sesiones registradas.</div>}
+      </article>
+      <article id="core" className="account-card account-wide">
+        <div className="account-card-head"><div><span className="admin-kicker">AXYRON CORE</span><h2>Licencia e instalaciones</h2></div><span className="account-count">{license?.installations?.length || 0} instalaciones</span></div>
+        <p className="muted">Gestiona las instalaciones vinculadas a tu suscripción. El backend aplica el límite de dispositivos y emite leases firmados cuando corresponde.</p>
+        <form className="form" onSubmit={event => { event.preventDefault(); void registerCoreInstallation(); }}>
+          <div className="account-form-actions">
+            <label style={{flex:1}}>Nombre del dispositivo<input value={coreDeviceName} onChange={e => setCoreDeviceName(e.target.value)} maxLength={120} required /></label>
+            <label style={{flex:1}}>Versión CORE<input value={coreVersion} onChange={e => setCoreVersion(e.target.value)} maxLength={64} required pattern="(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:[-+][0-9A-Za-z.-]+)?" /></label>
+            <button className="admin-primary" type="submit" disabled={coreBusy === "register"}>{coreBusy === "register" ? "Registrando…" : "Registrar / actualizar instalación"}</button>
+          </div>
+        </form>
+        {license ? <div className="activity-list">
+          <div className="account-session-row"><div className="account-session-meta"><strong>Estado: {license.status || "—"} · Plan: {license.planId || "—"}</strong><span>Vence: {license.expiresAt ? new Date(license.expiresAt).toLocaleString() : "—"} · Máximo dispositivos: {license.maxDevices ?? "—"} · Grace offline: {license.offlineGraceHours ?? "—"} h</span></div></div>
+          {(license.installations || []).map((item: any) => <div className="account-session-row" key={item.id}><div className="account-session-meta"><strong>{item.device_name || item.deviceName || "Dispositivo"} · {item.platform || "—"}</strong><span>ID: {item.id} · CORE {item.core_version || item.coreVersion || "—"} · Estado: {item.status || "—"}</span></div><div className="account-form-actions">{item.status === "active" && <><button type="button" className="account-refresh" disabled={coreBusy === "lease:" + item.id} onClick={() => void issueCoreLease(item.id)}>{coreBusy === "lease:" + item.id ? "Emitiendo…" : "Emitir lease"}</button><button type="button" className="account-session-revoke" disabled={coreBusy === "revoke:" + item.id} onClick={() => void revokeCoreInstallation(item.id)}>{coreBusy === "revoke:" + item.id ? "Revocando…" : "Revocar"}</button></>}</div></div>)}
+        </div> : <div className="account-activity-empty">No hay una licencia CORE activa o no se pudo consultar el estado.</div>}
       </article>
       <article id="activity" className="account-card account-wide">
         <div className="account-card-head"><div><span className="admin-kicker">ACTIVIDAD</span><h2>Actividad reciente</h2></div><span className="account-count">{activity.length} eventos</span></div>
