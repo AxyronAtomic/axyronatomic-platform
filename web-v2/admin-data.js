@@ -193,14 +193,14 @@ async function api(key, o = {}) {
     }));
     return paginate(rows, o.query || {});
   }
-  if (key === 'tickets' && method === 'POST' && /\\/replies$/.test(path)) {
-    const id = path.replace(/^\\//, '').replace(/\\/replies$/, '');
+  if (key === 'tickets' && method === 'POST' && path.endsWith('/replies')) {
+    const id = path.startsWith('/') ? path.slice(1, -8) : path.slice(0, -8);
     const message = String(o.body?.message || '').trim();
     if (!id || message.length < 2 || message.length > 5000) throw new ApiError(400, 'La respuesta debe tener entre 2 y 5000 caracteres.', 'invalid_input');
     return request('/admin/support/tickets/' + encodeURIComponent(id) + '/replies', { method: 'POST', body: { message } });
   }
   if (key === 'tickets' && method === 'PATCH') {
-    const id = path.replace(/^\\//, '');
+    const id = path.startsWith('/') ? path.slice(1) : path;
     const status = String(o.body?.status || '').toLowerCase();
     if (!id || !['open', 'pending', 'resolved'].includes(status)) throw new ApiError(400, 'Estado de ticket no válido.', 'invalid_input');
     return request('/admin/support/tickets/' + encodeURIComponent(id), { method: 'PATCH', body: { status } });
@@ -335,7 +335,7 @@ async function api(key, o = {}) {
     return paginate(rows, o.query || {});
   }
   if (key === 'core' && method === 'PUT') {
-    const planId = path.replace(/^\\//, '');
+    const planId = path.startsWith('/') ? path.slice(1) : path;
     if (!planId || planId.length > 128) throw new ApiError(400, 'Plan no válido.', 'invalid_input');
     const body = o.body || {};
     const enabled = body.enabled;
