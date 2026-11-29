@@ -278,6 +278,40 @@ async function api(key, o = {}) {
     });
     return paginate(rows, o.query || {});
   }
+  if (key === 'gpuUsage' && method === 'GET') {
+    const days = Number(o.query?.days || 30);
+    if (!Number.isInteger(days) || days < 1 || days > 90) throw new ApiError(400, 'El período debe estar entre 1 y 90 días.', 'invalid_days_range');
+    return request('/admin/provider-usage/gpuai?days=' + days);
+  }
+  if (key === 'payments' && method === 'POST' && path === '/qvapay/reconcile-page') {
+    const page = Number(o.body?.page || 1), take = Number(o.body?.take || 50);
+    if (!Number.isInteger(page) || page < 1 || page > 100000 || !Number.isInteger(take) || take < 1 || take > 100) {
+      throw new ApiError(400, 'Página o cantidad no válidas.', 'invalid_input');
+    }
+    const result = await request('/admin/qvapay/reconcile-page', { method: 'POST', body: { page, take } });
+    summaryCache.clear();
+    return result;
+  }
+  if (key === 'inferences' && method === 'POST' && path === '/recover') {
+    const olderThanMinutes = Number(o.body?.olderThanMinutes || 30), limit = Number(o.body?.limit || 50);
+    if (!Number.isInteger(olderThanMinutes) || olderThanMinutes < 1 || olderThanMinutes > 10080 || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new ApiError(400, 'Los parámetros de recuperación no son válidos.', 'invalid_input');
+    }
+    return request('/admin/inference/recover', { method: 'POST', body: { olderThanMinutes, limit } });
+  }
+  if (key === 'plans' && method === 'POST') {
+    const name = String(o.body?.name || '').trim();
+    const priceCents = Number(o.body?.priceCents), includedCredits = Number(o.body?.includedCredits || 0);
+    const interval = String(o.body?.interval || 'month');
+    const active = o.body?.active === true || o.body?.active === 'true';
+    if (name.length < 2 || name.length > 120 || !Number.isInteger(priceCents) || priceCents < 1 || priceCents > 10000000 ||
+        !['month', 'year'].includes(interval) || !Number.isInteger(includedCredits) || includedCredits < 0 || includedCredits > 1000000) {
+      throw new ApiError(400, 'Los datos del plan no son válidos.', 'invalid_input');
+    }
+    const result = await request('/admin/plans', { method: 'POST', body: { name, priceCents, currency: 'USD', interval, includedCredits, active } });
+    summaryCache.clear();
+    return result;
+  }
   if (key === 'gpuBridge' && method === 'GET') {
     const r = await request('/admin/gpu-bridge/summary');
     const rows = (r.workers || []).map(w => ({
