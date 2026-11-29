@@ -6,21 +6,31 @@
      no se simula ningún inicio de sesión.
      ============================================================ */
   const AUTH_CONFIG = {
-    apiBase: '',                 // p. ej. 'https://api.axyronatomic.com'
+    apiBase: 'https://api.axyronatomic.com',
     endpoints: {
-      login: '',                 // POST JSON { email, password, remember }
-      register: '',              // POST JSON { name, email, password }
-      google: '',                // GET: redirige al flujo OAuth de Google
-      github: '',                // GET: redirige al flujo OAuth de GitHub
-      forgot: ''                 // POST JSON { email }
+      login: '/api/auth/login',
+      register: '/api/auth/register',
+      google: '/api/auth/oauth/google',
+      github: '/api/auth/oauth/github',
+      forgot: '/api/auth/password-reset/request'
     },
-    redirectAfterAuth: '/dashboard'
+    redirectAfterAuth: 'dashboard.html#/inicio'
   };
+  const TOKEN_KEY = 'axyron.token';
+  const saveToken = token => { try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {} };
+  const consumeOAuthToken = () => {
+    const match = location.hash.match(/(?:^|[#&])token=([^&]+)/);
+    if (!match) return;
+    saveToken(decodeURIComponent(match[1]));
+    history.replaceState(null, '', location.pathname + location.search);
+    location.replace(AUTH_CONFIG.redirectAfterAuth);
+  };
+  consumeOAuthToken();
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const url = k => AUTH_CONFIG.endpoints[k] ? AUTH_CONFIG.apiBase + AUTH_CONFIG.endpoints[k] : '';
-  const NOT_CONNECTED = 'El formulario es válido, pero el backend aún no está conectado. Configura AUTH_CONFIG al inicio de auth.js.';
+  const NOT_CONNECTED = 'No se pudo conectar con el servicio. Inténtalo de nuevo.';
 
   /* ---------- Tema (sistema / claro / oscuro) ---------- */
   const KEY = 'axyron-theme', modes = ['system', 'light', 'dark'];
@@ -85,21 +95,41 @@
   }));
 
   async function send(form, key, payload, okText) {
-    const endpoint = url(key);
-    if (!endpoint) { showAlert(form, 'info', NOT_CONNECTED); return; }
+    const endpoint = AUTH_CONFIG.endpoints[key];
+    if (!endpoint) { showAlert(form, 'error', 'Servicio no disponible.'); return; }
     const btn = $('.btn-submit', form), label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Procesando…';
     try {
-      const res = await fetch(endpoint, {
-        method: 'POST', credentials: 'include',
+      const res = await fetch(AUTH_CONFIG.apiBase + endpoint, {
+        method: 'POST', credentials: 'omit',
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || 'No se pudo completar la solicitud (' + res.status + ').');
-      showAlert(form, 'success', okText);
-      if (AUTH_CONFIG.redirectAfterAuth && key !== 'forgot') setTimeout(() => { location.href = AUTH_CONFIG.redirectAfterAuth; }, 900);
+      if (!res.ok || data.ok === false) {
+        const messages = {
+          invalid_credentials: 'Correo o contraseña incorrectos. Comprueba también que hayas verificado tu correo.',
+          email_exists: 'Ya existe una cuenta con ese correo.',
+          rate_limited: 'Demasiados intentos. Espera un momento e inténtalo de nuevo.',
+          invalid_input: 'Revisa los datos introducidos.',
+          oauth_provider_not_configured: 'Este proveedor de acceso aún no está configurado.'
+        };
+        throw new Error(messages[data.error] || data.error || 'No se pudo completar la solicitud (' + res.status + ').');
+      }
+      if (key === 'login') {
+        if (!data.token) throw new Error('El servidor no devolvió una sesión válida.');
+        saveToken(data.token);
+        showAlert(form, 'success', 'Sesión iniciada. Abriendo tu panel…');
+        setTimeout(() => location.replace(AUTH_CONFIG.redirectAfterAuth), 250);
+      } else if (key === 'register') {
+        const delivery = data.emailVerification && data.emailVerification.delivery;
+        showAlert(form, 'success', delivery === 'sent'
+          ? 'Cuenta creada. Revisa tu correo y verifica la dirección antes de iniciar sesión.'
+          : 'Cuenta creada. La verificación de correo está pendiente; revisa tu bandeja de entrada.');
+      } else {
+        showAlert(form, 'success', okText);
+      }
     } catch (err) {
-      showAlert(form, 'error', err.message || 'Error de red. Inténtalo de nuevo.');
+      showAlert(form, 'error', err.message || NOT_CONNECTED);
     } finally { btn.disabled = false; btn.textContent = label; }
   }
 
@@ -143,15 +173,19 @@
       const bad = errs.find(x => x[1]);
       if (bad) { bad[0].focus(); return; }
       if (!terms.checked) { showAlert(form, 'error', 'Debes aceptar los Términos y la Política de privacidad.'); terms.focus(); return; }
-      send(form, 'register', { name: name.value.trim(), email: email.value.trim(), password: password.value }, 'Cuenta creada. Redirigiendo…');
+      send(form, 'register', { email: email.value.trim(), password: password.value, acceptTerms: true }, 'Cuenta creada.');
     });
   });
 
   /* ---------- Google y GitHub ---------- */
   $$('[data-oauth]').forEach(btn => btn.addEventListener('click', () => {
     const provider = btn.dataset.oauth, form = $('form', btn.closest('.auth-card'));
-    const endpoint = url(provider);
-    if (!endpoint) { showAlert(form, 'info', 'El acceso con ' + (provider === 'google' ? 'Google' : 'GitHub') + ' necesita el backend OAuth (cliente y secreto del proveedor). Configura AUTH_CONFIG en auth.js.'); return; }
-    location.href = endpoint;
+    const isRegister = !!form?.classList.contains('register-form');
+    const terms = form?.elements?.terms;
+    if (isRegister && !terms?.checked) { showAlert(form, 'error', 'Debes aceptar los Términos y la Política de privacidad.'); return; }
+    const endpoint = AUTH_CONFIG.endpoints[provider];
+    if (!endpoint) { showAlert(form, 'error', 'Proveedor de acceso no disponible.'); return; }
+    const query = new URLSearchParams({ mode: isRegister ? 'register' : 'login', ...(isRegister ? { terms: '1' } : {}) });
+    location.href = AUTH_CONFIG.apiBase + endpoint + '?' + query.toString();
   }));
 })();
