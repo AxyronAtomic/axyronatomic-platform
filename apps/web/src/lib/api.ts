@@ -1,12 +1,16 @@
 export type ApiResult<T = any> = { ok: boolean; status: number; data: T | null; error?: string; requestId?: string };
 
+// Keep local development on the Vite /api proxy; production falls back to the real API
+// if VITE_API_BASE was omitted from the web build environment.
+export const API_BASE_URL = ((import.meta as any).env?.VITE_API_BASE || ((import.meta as any).env?.DEV ? "" : "https://api.axyronatomic.com")).replace(/\\/+$/, "");
+
 export async function api<T = any>(path: string, opts: RequestInit & { auth?: boolean } = {}): Promise<ApiResult<T> & T> {
   const headers: Record<string, string> = { "content-type": "application/json", ...(opts.headers as Record<string, string> | undefined) };
   if (opts.auth) {
     const t = localStorage.getItem("axyron_token");
     if (t) headers.authorization = `Bearer ${t}`;
   }
-  const base = (import.meta as any).env?.VITE_API_BASE || "";
+  const base = API_BASE_URL;
   try {
     const res = await fetch(base + path, { ...opts, headers });
     const contentType = res.headers.get("content-type") || "";
