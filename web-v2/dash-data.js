@@ -155,11 +155,20 @@ async function api(key, o = {}) {
   }
   if (key === 'activity') {
     const r = await request(CFG.endpoints.activity);
-    const all = (r.activity || []).map((a, i) => ({
-      id: a.id || String(i), date: a.created_at || a.createdAt,
-      type: String(a.action || '').split('.')[0] || 'account',
-      desc: [a.action, a.target_type || a.targetType, a.target_id || a.targetId].filter(Boolean).join(' · ')
-    }));
+    const all = (r.activity || []).map((a, i) => {
+      const action = String(a.action || '').toLowerCase();
+      const type = /login|oauth_login/.test(action) ? 'login'
+        : /inference/.test(action) ? 'inference'
+        : /invoice|credit.*purchase/.test(action) ? 'purchase'
+        : /subscription/.test(action) ? 'plan'
+        : /core/.test(action) ? 'core'
+        : /device|installation/.test(action) ? 'device'
+        : /password|session|security/.test(action) ? 'security' : 'account';
+      return {
+        id: a.id || String(i), date: a.created_at || a.createdAt, type,
+        desc: [a.action, a.target_type || a.targetType, a.target_id || a.targetId].filter(Boolean).join(' · ')
+      };
+    });
     const page = Math.max(1, Number(o.query?.page || 1)), limit = Math.max(1, Math.min(100, Number(o.query?.limit || 10)));
     const type = o.query?.type;
     const filtered = type ? all.filter(x => x.type === type) : all;
