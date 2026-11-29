@@ -6,7 +6,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const TK = "axyron.token";
 const tok = () => { try { return localStorage.getItem(TK); } catch { return null; } };
 const setTok = t => { try { t ? localStorage.setItem(TK, t) : localStorage.removeItem(TK); } catch {} };
-let me = null, flash = "", extra = "";
+let me = null, flash = "", extra = "", selectedModelId = "auto-model";
 const payBox = r => { const u = /^https:\/\//i.test(r.paymentUrl || "") ? r.paymentUrl : ""; return `<div class="card"><b>Orden creada</b><p>${esc(r.message || "")}</p>${u ? `<a class="btn p" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Ir a pagar</a>` : `<p class="st wn">Estado del proveedor: ${esc(r.providerStatus)}</p>`}</div>`; };
 
 async function api(p, o = {}) {
@@ -55,12 +55,15 @@ const V = {
     return shell(UN, "#/app/billing", `<h2>Facturación</h2><p class="mu">Los créditos y suscripciones solo se activan tras confirmar el webhook firmado de QvaPay, nunca por redirección del navegador.</p><div class="two">${card("Créditos", res(c, x => `<div class="k">${esc(x.balance)}</div>`))}${card("Comprar créditos", `${res(pr, x => `<p class="mu">Precio por crédito: ${esc((x.unitPriceCents / 100).toFixed(2))} ${esc(x.currency)}</p>`)}<form data-form="buy" style="margin:0;max-width:none"><input name="credits" type="number" min="1" max="100000" required placeholder="Créditos a comprar"><button class="btn p">Comprar</button></form>`)}</div><h3>Planes</h3>${res(p, x => tbl(x.plans.filter(r => r.active !== false && r.active !== 0), r => `<button class="btn p" data-act="checkout" data-id="${esc(r.id)}">Contratar</button>`))}<h3>Mis suscripciones</h3>${res(sb, x => tbl(x.subscriptions, r => live(r) ? `<button class="btn" data-act="renew" data-id="${esc(r.id)}">Renovar</button> <button class="btn" data-act="cancelsub" data-id="${esc(r.id)}">Cancelar</button>` : ""))}<h3>Facturas</h3>${res(iv, x => tbl(x.invoices))}`);
   },
   "/app/chat": async id => {
-    const cv = await api("/chat/conversations");
+    const [cv, catalog] = await Promise.all([api("/chat/conversations"), api("/chat/models")]);
+    const modelPicker = catalog.ok
+      ? `<label for="chat-model">Modelo de IA</label><select id="chat-model" name="modelId" style="width:100%;margin:6px 0 12px;padding:10px;border-radius:10px;border:1px solid var(--ln);background:var(--s);color:var(--tx)" onchange="window.__axyronSelectedModel=this.value">${catalog.models.map(m => `<option value="${esc(m.id)}" ${m.id === selectedModelId ? "selected" : ""}>${esc(m.name)} · ${esc(m.provider || "NanoGPT")}</option>`).join("")}</select><p class="mu">${catalog.models.length - 1} modelos de texto disponibles en el catálogo NanoGPT.</p>`
+      : '<p class="st wn">No se pudo cargar el catálogo de modelos. El modo automático sigue disponible.</p>';
     const list = res(cv, x => `<p><button class="btn p" data-act="newconv">Nueva conversación</button></p>` + (x.conversations.length ? x.conversations.map(c => `<a class="card" style="display:block;margin-bottom:6px;${c.id === id ? "border-color:var(--ac)" : ""}" href="#/app/chat/${esc(c.id)}">${esc(c.title)}</a>`).join("") : '<p class="mu">Aún no tienes conversaciones.</p>'));
     let body = '<p class="mu">Elige o crea una conversación.</p>';
     if (id) {
       const m = await api(`/chat/conversations/${id}/messages`);
-      body = res(m, x => `${x.messages.map(b => `<div class="card" style="margin:8px 0"><span class="tag">${esc(b.role)}</span><p style="white-space:pre-wrap">${esc(b.content)}</p></div>`).join("") || '<p class="mu">Sin mensajes.</p>'}<form data-form="send" data-id="${esc(id)}" style="margin:12px 0;max-width:none"><textarea name="content" required maxlength="24000" rows="3" placeholder="Escribe tu mensaje" style="padding:11px;border-radius:10px;border:1px solid var(--ln);background:var(--s);color:var(--tx);font:inherit"></textarea><button class="btn p">Enviar</button></form>`);
+      body = res(m, x => `${x.messages.map(b => `<div class="card" style="margin:8px 0"><span class="tag">${esc(b.role)}</span><p style="white-space:pre-wrap">${esc(b.content)}</p></div>`).join("") || '<p class="mu">Sin mensajes.</p>'}<form data-form="send" data-id="${esc(id)}" style="margin:12px 0;max-width:none">${modelPicker}<textarea name="content" required maxlength="24000" rows="3" placeholder="Escribe tu mensaje" style="padding:11px;border-radius:10px;border:1px solid var(--ln);background:var(--s);color:var(--tx);font:inherit"></textarea><button class="btn p">Enviar</button></form>`);
     }
     return shell(UN, "#/app/chat", `<h2>Chat</h2><div class="chat"><div>${list}</div><div>${body}</div></div>`);
   },
@@ -88,7 +91,7 @@ async function render() {
 }
 const go = (h, f = "") => { flash = f; if (location.hash === h) render(); else location.hash = h; };
 
-document.addEventListener("click", async e => {
+window.__axyronSelectedModel = value => { selectedModelId = String(value || "auto-model"); };\ndocument.addEventListener("click", async e => {
   const b = e.target.closest("[data-act]"); if (!b) return;
   const a = b.dataset.act, id = b.dataset.id;
   if (a === "theme") { const d = document.documentElement; d.dataset.theme = d.dataset.theme === "light" ? "dark" : "light"; }
@@ -115,7 +118,7 @@ document.addEventListener("submit", async e => {
     extra = r.ok ? payBox(r) : ""; go("#/app/billing", r.ok ? "" : "Error: " + r.error);
   } else if (k === "send") {
     const id = f.dataset.id; f.querySelector("button").disabled = true;
-    const r = await api(`/chat/conversations/${id}/messages`, { method: "POST", body: { content: d.content } });
+    const r = await api(`/chat/conversations/${id}/messages`, { method: "POST", body: { content: d.content, modelId: d.modelId || selectedModelId } });
     const st = { queued: "Trabajo en cola; resultado pendiente.", submitted: "Enviado al proveedor; resultado pendiente.", not_configured: "Inferencia no configurada en el servidor.", blocked_or_pending: "Inferencia bloqueada o pendiente: " + (r.reason || "") };
     go("#/app/chat/" + id, r.ok ? st[r.inference] || "Enviado." : r.error === "insufficient_credits" ? "Créditos insuficientes." : "Error: " + r.error);
   } else if (k === "adjust") {
