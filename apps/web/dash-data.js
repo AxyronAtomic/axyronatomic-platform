@@ -354,7 +354,7 @@ async function api(key, o = {}) {
     return { ...sent, conversationId: id };
   }
   if (key === 'tickets') {
-    const id = String(path || '').replace(/^\\//, '');
+    const id = String(path || '').replace(/^\//, '');
     if (method === 'GET' && id) {
       const r = await request('/support/tickets/' + encodeURIComponent(id));
       const t = r.ticket || {};
@@ -378,8 +378,8 @@ async function api(key, o = {}) {
         updated: t.updatedAt || t.updated_at
       })) };
     }
-    if (method === 'POST' && /\\/replies$/.test(path)) {
-      const ticketId = id.replace(/\\/replies$/, '');
+    if (method === 'POST' && /\/replies$/.test(path)) {
+      const ticketId = id.replace(/\/replies$/, '');
       const message = String(o.body?.message || '').trim();
       if (!ticketId || message.length < 2 || message.length > 5000) throw new ApiError(400, 'La respuesta debe tener entre 2 y 5000 caracteres.', 'invalid_input');
       return request('/support/tickets/' + encodeURIComponent(ticketId) + '/replies', { method: 'POST', body: { message } });
