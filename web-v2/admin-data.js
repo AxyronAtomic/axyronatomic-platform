@@ -274,7 +274,32 @@ async function api(key, o = {}) {
     else if (key === 'payments') rows = normalizeInvoices(s.invoices || [], s.users || []);
     else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
     else rows = normalizeAudit(s.audit || []);
-    return paginate(rows, o.query || {});
+    const page = paginate(rows, o.query || {});
+    if (key === 'subscriptions') {
+      const plans = s.plans || [];
+      const subscriptions = s.subscriptions || [];
+      const planSummary = plans.map(plan => {
+        const planId = plan.id;
+        const count = subscriptions.filter(sub => pick(sub, 'plan_id', 'planId') === planId && String(sub.status).toLowerCase() === 'active').length;
+        const cents = Number(pick(plan, 'price_cents', 'priceCents') || 0);
+        const interval = String(plan.interval || 'month').toLowerCase();
+        return { name: plan.name || planId, subs: count, mrr: (interval === 'year' ? cents / 12 : cents) / 100 };
+      });
+      return { ...page, summary: planSummary, plans: plans.map(p => ({ id: p.id, name: p.name || p.id })) };
+    }
+    return page;
+  }
+  if (key === 'subscriptions' && method === 'POST' && path === '/assign') {
+    const userId = String(o.body?.userId || '').trim();
+    const planId = String(o.body?.planId || '').trim();
+    const periodDays = Number(o.body?.periodDays ?? 30);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
+        !planId || planId.length > 128 || !Number.isInteger(periodDays) || periodDays < 1 || periodDays > 366) {
+      throw new ApiError(400, 'Usuario, plan o duración no válidos.', 'invalid_input');
+    }
+    const result = await request('/admin/subscriptions/assign', { method: 'POST', body: { userId, planId, periodDays, status: 'active' } });
+    summaryCache.clear();
+    return result;
   }
   if (key === 'core' && method === 'GET') {
     const r = await request('/admin/core/plan-entitlements');
