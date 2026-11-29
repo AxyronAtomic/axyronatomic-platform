@@ -187,9 +187,32 @@ async function api(key, o = {}) {
       { name: 'Base de datos', status: h.ok ? 'ok' : 'warn' }
     ];
     return {
-      kpis: { users: users.length, active, newUsers: null, mrr: null, revenue, credits: jobs.reduce((sum, x) => sum + Number(pick(x, 'consumed_credits', 'consumedCredits') || 0), 0), inferences: jobs.length, tickets: null },
+      kpis: { users: null, active: null, newUsers: null, mrr: null, revenue: null, credits: null, inferences: null, tickets: null },
       services, series: [], byModel: []
     };
+  }
+  if (key === 'users' && method === 'PATCH') {
+    const id = path.replace(/^\\//, '');
+    const rawStatus = String(o.body?.status || '').toLowerCase();
+    const status = rawStatus === 'activo' ? 'active' : rawStatus === 'suspendido' ? 'suspended' : '';
+    if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
+    const result = await request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
+    summaryCache = null;
+    return result;
+  }
+  if (key === 'ledger' && method === 'POST') {
+    const emailOrId = String(o.body?.user || '').trim();
+    const amount = Number(o.body?.amount);
+    const reason = String(o.body?.reason || '').trim();
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'El backend solo admite ajustes positivos; no se ejecutó el movimiento.', 'invalid_adjustment');
+    const s = await summary();
+    const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
+    if (!target) throw new ApiError(404, 'No se encontró el usuario en los últimos 100 registros cargados.', 'user_not_found');
+    if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
+    const idempotencyKey = 'admin-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+    const result = await request('/admin/credits/adjust', { method: 'POST', body: { userId: target.id, amount, reason }, headers: { 'Idempotency-Key': idempotencyKey } });
+    summaryCache = null;
+    return result;
   }
   if (key === 'users' || key === 'subscriptions' || key === 'payments' || key === 'inferences' || key === 'audit') {
     const s = await summary();
@@ -235,18 +258,6 @@ async function api(key, o = {}) {
     const status = String(o.body?.status || '').toLowerCase() === 'activo' ? 'active' : String(o.body?.status || '').toLowerCase() === 'suspendido' ? 'suspended' : '';
     if (!id || !status) throw new ApiError(400, 'Estado de usuario no válido.', 'invalid_input');
     return request('/admin/users/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { status } });
-  }
-  if (key === 'ledger' && method === 'POST') {
-    const emailOrId = String(o.body?.user || '').trim();
-    const amount = Number(o.body?.amount);
-    const reason = String(o.body?.reason || '').trim();
-    if (!Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'El backend solo admite ajustes positivos; no se ejecutó el movimiento.', 'invalid_adjustment');
-    const s = await summary();
-    const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
-    if (!target) throw new ApiError(404, 'No se encontró el usuario en los últimos 100 registros cargados.', 'user_not_found');
-    if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
-    const idempotencyKey = 'admin-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
-    return request('/admin/credits/adjust', { method: 'POST', body: { userId: target.id, amount, reason }, headers: { 'Idempotency-Key': idempotencyKey } });
   }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
     const r = await request(CFG.endpoints.logout, { method: 'POST' });
