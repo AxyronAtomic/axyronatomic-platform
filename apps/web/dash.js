@@ -293,7 +293,7 @@ V.soporte = async el => {
       const detail = await api('tickets', { path: '/' + button.dataset.ticketOpen });
       const t = detail.ticket;
       panel.innerHTML = `<div class="ph"><h3>${e(t.subject)}</h3>${badge(statuses[t.status] || t.status)}</div>
-        <div class="acts">${detail.messages.map(m => `<article class="act"><div><b>${e(m.author)}</b><p>${e(m.body).replace(/\\n/g, '<br>')}</p><small>${fd(m.date)}</small></div></article>`).join('')}</div>
+        <div class="acts">${detail.messages.map(m => `<article class="act"><div><b>${e(m.author)}</b><p>${e(m.body).replace(/\n/g, '<br>')}</p><small>${fd(m.date)}</small></div></article>`).join('')}</div>
         ${t.status === 'resolved' ? '<p class="note">Esta solicitud está resuelta. Crea una nueva si necesitas más ayuda.</p>' : `<form class="form" data-api="tickets|POST|/${e(t.id)}/replies" data-ok="Respuesta enviada" data-reload data-reset><label>Responder<textarea name="message" minlength="2" maxlength="5000" required rows="3" placeholder="Escribe tu respuesta"></textarea></label><button class="btn btn-primary">Enviar respuesta</button></form>`}`;
     } catch (error) {
       panel.innerHTML = `<p class="note">${e(errOf(error)[0])}</p>`;
