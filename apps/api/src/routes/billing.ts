@@ -806,7 +806,7 @@ billing.get("/subscriptions", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
     const result = await pg().query(
-      `SELECT s.id,s.status,s.current_period_end,s.created_at,p.id AS plan_id,p.name AS plan_name,p.price_cents,p.currency,p.included_credits
+      `SELECT s.id,s.status,s.current_period_end,s.created_at,p.id AS plan_id,p.name AS plan_name,p.price_cents,p.currency,p.interval,p.included_credits
        FROM subscriptions s JOIN plans p ON p.id=s.plan_id
        WHERE s.user_id=$1 ORDER BY s.created_at DESC LIMIT 100`,
       [userId],
@@ -816,7 +816,7 @@ billing.get("/subscriptions", async (c) => {
   const rows = state.db.select({
     id: subscriptions.id, status: subscriptions.status, currentPeriodEnd: subscriptions.currentPeriodEnd,
     createdAt: subscriptions.createdAt, planId: plans.id, planName: plans.name,
-    priceCents: plans.priceCents, currency: plans.currency, includedCredits: plans.includedCredits,
+    priceCents: plans.priceCents, currency: plans.currency, interval: plans.interval, includedCredits: plans.includedCredits,
   }).from(subscriptions).innerJoin(plans, eq(plans.id, subscriptions.planId))
     .where(eq(subscriptions.userId, userId)).orderBy(desc(subscriptions.createdAt)).limit(100).all();
   return c.json({ ok: true, subscriptions: rows });
