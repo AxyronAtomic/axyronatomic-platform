@@ -126,15 +126,18 @@ V.modelos = async el => {
 V.creditos = async el => {
   const cr = await api('credits');
   el.innerHTML = head('Créditos', 'Saldo disponible y recarga mediante el proveedor de pagos.') +
-    `<section class="grid kpis">${kpi('Saldo actual', n(cr.balance), 'coin')}</section>
+    `<section class="grid kpis">${kpi('Saldo actual', n(cr.balance), 'coin')}${kpi('Precio por crédito', cr.unitPriceCents == null ? 'No configurado' : money(cr.unitPriceCents / 100, cr.currency), 'card')}</section>
     <section class="panel"><h3>Comprar créditos</h3>
       <form class="form" data-api="checkout|POST" data-ok="Orden de pago creada">
-        <label>Cantidad de créditos<input name="credits" type="number" min="1" max="100000" step="1" required placeholder="Ej. 1000"></label>
+        <label>Cantidad de créditos<input name="credits" id="credit-amount" type="number" min="1" max="100000" step="1" required placeholder="Ej. 1000"></label>
+        <p class="note" id="credit-estimate">${cr.unitPriceCents == null ? 'Precio unitario no configurado.' : 'Precio unitario: ' + money(cr.unitPriceCents / 100, cr.currency)}</p>
         <button class="btn btn-primary">Crear orden de pago</button>
       </form>
       <small class="note">El precio lo calcula el backend. Los créditos solo se acreditan después de confirmar el pago con el proveedor.</small>
     </section>
     <section class="panel"><h3>Movimientos</h3><p class="note">El backend todavía no expone el historial del ledger para el panel. El saldo mostrado sí procede de la API.</p></section>`;
+  const amount = $('#credit-amount'), estimate = $('#credit-estimate');
+  amount?.addEventListener('input', () => { const qty = Number(amount.value); estimate.textContent = cr.unitPriceCents == null || !Number.isSafeInteger(qty) || qty < 1 ? 'Introduce una cantidad válida.' : 'Total estimado: ' + money(qty * cr.unitPriceCents / 100, cr.currency) + '. El servidor confirma el importe final.'; });
 };
 V.suscripcion = async el => {
   const [s, pl] = await Promise.all([api('subscription'), api('plans')]);
@@ -142,7 +145,7 @@ V.suscripcion = async el => {
 };
 V.facturacion = async el => {
   const d = await api('invoices');
-  el.innerHTML = head('Facturación', 'Facturas, pagos y métodos de pago.') + `<section class="panel"><h3>Facturas</h3>${table(['Factura', 'Fecha', 'Importe', 'Estado', ''], d.invoices.map(i => [e(i.id), fd(i.date), money(i.amount, i.currency), badge(i.status), i.url ? `<a class="link" href="${e(i.url)}" target="_blank" rel="noopener">${ic('download')} Descargar</a>` : '—']))}</section><section class="panel"><h3>Historial de pagos</h3>${table(['Pago', 'Fecha', 'Importe', 'Método', 'Estado'], d.payments.map(p => [e(p.id), fd(p.date), money(p.amount, p.currency), e(p.method), badge(p.status)]))}</section><section class="panel"><h3>Métodos de pago</h3><ul class="list">${d.methods.length ? d.methods.map(m => `<li>${ic('card')}<span>${e(m.label)}</span>${m.default ? badge('Predeterminado', 'ok') : ''}</li>`).join('') : empty()}</ul><button class="btn btn-outline" data-api="checkout|POST" data-body='{"portal":true}' data-ok="Abriendo el portal de pagos…">Gestionar métodos de pago</button></section>`;
+  el.innerHTML = head('Facturación', 'Facturas, pagos y métodos de pago.') + `<section class="panel"><h3>Facturas</h3>${table(['Factura', 'Fecha', 'Importe', 'Estado', ''], d.invoices.map(i => [e(i.id), fd(i.date), money(i.amount, i.currency), badge(i.status), i.url ? `<a class="link" href="${e(i.url)}" target="_blank" rel="noopener noreferrer">Continuar pago</a>` : '—']))}</section><section class="panel"><h3>Historial de pagos</h3>${table(['Pago', 'Fecha', 'Importe', 'Método', 'Estado'], d.payments.map(p => [e(p.id), fd(p.date), money(p.amount, p.currency), e(p.method), badge(p.status)]))}</section><section class="panel"><h3>Métodos de pago</h3><ul class="list">${d.methods.length ? d.methods.map(m => `<li>${ic('card')}<span>${e(m.label)}</span>${m.default ? badge('Predeterminado', 'ok') : ''}</li>`).join('') : empty()}</ul><button class="btn btn-outline" data-api="checkout|POST" data-body='{"portal":true}' data-ok="Abriendo el portal de pagos…">Gestionar métodos de pago</button></section>`;
 };
 V.core = async el => {
   const c = await api('core');
