@@ -260,6 +260,55 @@ aeeContracts.get("/workers/tasks", async (c) => {
   }
 });
 
+aeeContracts.post("/workers/tasks", requirePermission("admin:write"), async (c) => {
+  const user = c.get("user");
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return jsonErrorResponse(c, bodyRes.error);
+  const body = bodyRes.data;
+  const parsed = z.object({
+    id: z.string().regex(/^[A-Za-z0-9._:-]{8,128}$/),
+    type: z.string().min(1).max(120),
+    requiredCapabilities: z.array(z.string().min(1).max(80)).max(50),
+    risk: z.enum(["read_only", "proposal", "controlled_write"]),
+    payload: z.record(z.unknown()).default({}),
+    createdAt: z.string().datetime(),
+    deadlineAt: z.string().datetime(),
+    maxAttempts: z.number().int().min(1).max(100).optional(),
+    authorizationRequestId: z.string().min(1).max(200),
+    authorizationNonce: z.string().min(8).max(200),
+  }).strict().safeParse(body);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_request", issues: parsed.error.issues, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
+  try {
+    const task = {
+      id: parsed.data.id,
+      type: parsed.data.type,
+      requiredCapabilities: parsed.data.requiredCapabilities as any,
+      risk: parsed.data.risk,
+      payload: parsed.data.payload,
+      createdAt: new Date(parsed.data.createdAt),
+      deadlineAt: new Date(parsed.data.deadlineAt),
+    };
+    if (!Number.isFinite(task.createdAt.getTime()) || !Number.isFinite(task.deadlineAt.getTime()) || task.deadlineAt <= task.createdAt) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const result = await withContractAuthorization({
+      requestId: parsed.data.authorizationRequestId,
+      actorId: String(user.id),
+      nonce: parsed.data.authorizationNonce,
+      engine: "atomic_core",
+      action: "worker_task_enqueue",
+      resource: { type: "aee_worker", id: task.id },
+      payload: { task, maxAttempts: parsed.data.maxAttempts ?? 3 },
+    }, async () => {
+      const queue = getWorkerQueue();
+      return await Promise.resolve(queue.enqueue(task as any, parsed.data.maxAttempts ?? 3));
+    });
+    return c.json({ ok: true, task: sanitizeTask(result) }, 201);
+  } catch (error) {
+    return unavailableResponse(c, error);
+  }
+});
+
 aeeContracts.get("/workers/tasks/:id", async (c) => {
   const id = c.req.param('id');
   if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) return c.json({ ok: false, error: 'invalid_input', ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
