@@ -15,8 +15,10 @@ const CREDIT_TYPES = new Set<LedgerType>(["grant_subscription", "grant_purchase"
 const LIFECYCLE_TYPES = new Set<LedgerType>(["reserve", "consume", "release"]);
 const TERMINAL_JOB_STATUSES = new Set<InferenceJobStatus>(["succeeded", "failed", "canceled"]);
 
-function assertAmount(amount: number) {
-  if (!Number.isSafeInteger(amount) || amount < 0) throw new Error("amount_must_be_non_negative_safe_integer");
+function assertAmount(amount: number, type: LedgerType) {
+  const valid = Number.isSafeInteger(amount)
+    && (type === "adjust_admin" ? amount !== 0 && Math.abs(amount) <= 1000000 : amount >= 0);
+  if (!valid) throw new Error("invalid_ledger_amount");
 }
 
 function asTx<T>(db: AppDb, fn: () => T): T {
@@ -45,7 +47,7 @@ function sameOptional(a: string | null | undefined, b: string | null | undefined
 }
 
 function insertLedgerRaw(db: AppDb, input: LedgerInput): LedgerResult {
-  assertAmount(input.amount);
+  assertAmount(input.amount, input.type);
   return asTx(db, () => {
     if (input.idempotencyKey) {
       const existing = db.select({ id: creditLedger.id, amount: creditLedger.amount, type: creditLedger.type, source: creditLedger.source, userId: creditLedger.userId, refType: creditLedger.refType, refId: creditLedger.refId }).from(creditLedger).where(eq(creditLedger.idempotencyKey, input.idempotencyKey)).get();
