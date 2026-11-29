@@ -298,7 +298,7 @@ h1{font-size:clamp(2.6rem,11.5vw,5rem);line-height:.98;white-space:nowrap}
 
 /* ============ v3: logo e imágenes propias ============ */
 .brand-icon{width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 0 8px rgba(70,130,255,.7))}
-.stars{background:url(assets/bg-space.jpg) center/cover no-repeat;opacity:.95}
+.stars{background:url(/bg-space.jpg) center/cover no-repeat;opacity:.95}
 .stars::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,var(--bg))}
 .planet{background:none;border-radius:0;box-shadow:none;object-fit:contain;right:-8%;bottom:-30%;width:clamp(300px,38vw,540px);height:auto}
 .hero-visual{display:grid;place-items:center;max-width:560px}
