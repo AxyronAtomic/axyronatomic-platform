@@ -263,21 +263,21 @@ export function Admin() {
         </article>
 
         <article id="gpu-costs" className="admin-card admin-card-wide">
-          <div className="admin-card-head"><div><span className="admin-kicker">03 · COSTES Y METERING</span><h2>Consumo real de GPU.ai</h2></div><span className="admin-status">SOLO LECTURA</span></div>
-          <p className="muted">Consulta el consumo facturado directamente por GPU.ai. Estos importes son costes del proveedor, no estimaciones de créditos. La lectura requiere la clave GPU.ai con permiso billing:read.</p>
+          <div className="admin-card-head"><div><span className="admin-kicker">03 · COSTES Y METERING</span><h2>Consumo facturado de GPU.ai</h2></div><span className="admin-status">SOLO LECTURA</span></div>
+          <p className="muted">Consulta el consumo facturado directamente por GPU.ai. Estos importes son el consumo agregado de la cuenta GPU.ai, no necesariamente solo AXYRON. Son costes del proveedor, no estimaciones de créditos. La lectura requiere la clave GPU.ai con permiso billing:read.</p>
           <button className="admin-primary" type="button" onClick={() => void loadGpuUsage()} disabled={gpuUsageLoading}>{gpuUsageLoading ? "Consultando proveedor…" : "Consultar últimos 30 días ↻"}</button>
           {gpuUsageError ? <pre className="admin-error">{gpuUsageError}</pre> : null}
           {gpuUsage?.ok ? <>
             <div className="admin-metrics">
-              <article><span>COSTE GPU.AI</span><strong>{Number(gpuUsage.totals?.costUsd ?? 0).toFixed(2)} USD</strong><small>coste medido por proveedor</small></article>
+              <article><span>COSTE GPU.AI · CUENTA</span><strong>{Number(gpuUsage.totals?.costUsd ?? 0).toFixed(2)} USD</strong><small>coste medido por proveedor</small></article>
               <article><span>TIEMPO GPU</span><strong>{Number(gpuUsage.totals?.gpuHours ?? 0).toFixed(4)} h</strong><small>GPU-hours facturadas</small></article>
               <article><span>BUCKETS</span><strong>{gpuUsage.totals?.buckets ?? 0}</strong><small>registros agregados</small></article>
               <article><span>COBERTURA</span><strong>{gpuUsage.complete ? "COMPLETA" : "PARCIAL"}</strong><small>{gpuUsage.pagesFetched ?? 0} páginas leídas</small></article>
             </div>
             <p className="muted">Periodo: {gpuUsage.period?.start ? new Date(gpuUsage.period.start).toLocaleString() : "—"} → {gpuUsage.period?.end ? new Date(gpuUsage.period.end).toLocaleString() : "—"}</p>
-            <div className="admin-item"><div><strong>Coste por hora GPU</strong><small>Solo calculable con horas y coste no nulos del periodo.</small></div><strong>{Number(gpuUsage.totals?.gpuHours) > 0 ? (Number(gpuUsage.totals.costUsd) / Number(gpuUsage.totals.gpuHours)).toFixed(4) + " USD/h" : "Sin horas facturadas"}</strong></div>
+            <div className="admin-item"><div><strong>Coste por hora GPU</strong><small>Coste medio efectivo de la cuenta durante el periodo; no equivale al coste aislado de cada petición.</small></div><strong>{Number(gpuUsage.totals?.gpuHours) > 0 ? (Number(gpuUsage.totals.costUsd) / Number(gpuUsage.totals.gpuHours)).toFixed(4) + " USD/h" : "Sin horas facturadas"}</strong></div>
             <details><summary>Desglose diario por tipo de GPU</summary>
-              <div className="admin-worker-list">{asArray(gpuUsage.rows).map((row:any, index:number) => <div key={row.bucket_start + ":" + (row.gpu_type || "unknown") + ":" + index}><strong>{row.gpu_type || "GPU no identificada"}</strong><span>{new Date(row.bucket_start).toLocaleDateString()}</span><small>{(Number(row.gpu_seconds) / 3600).toFixed(4)} h · {(Number(row.cost_cents) / 100).toFixed(2)} USD</small></div>)}</div>
+              <div className="admin-worker-list">{asArray(gpuUsage.rows).map((row:any, index:number) => <div key={row.bucket_start + ":" + (row.gpu_type || "unknown") + ":" + index}><strong>{row.instance_id || "Instancia no identificada"}</strong><span>{row.gpu_type || "GPU no identificada"} · {new Date(row.bucket_start).toLocaleDateString()}</span><small>{(Number(row.gpu_seconds) / 3600).toFixed(4)} h · {(Number(row.cost_cents) / 100).toFixed(2)} USD</small></div>)}</div>
             </details>
             <p className="muted">{gpuUsage.note}</p>
           </> : null}
