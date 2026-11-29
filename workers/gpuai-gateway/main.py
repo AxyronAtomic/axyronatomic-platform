@@ -314,6 +314,8 @@ def _function_run_billing(handle: Any) -> dict[str, Any]:
         or info.get("id")
     )
     run_id = str(raw_run_id)[:128] if raw_run_id is not None else None
+    raw_instance_id = info.get("instance_id")
+    instance_id = str(raw_instance_id)[:128] if raw_instance_id is not None else None
     if cost_usd is None:
         print(json.dumps({
             "level": "warn",
@@ -321,7 +323,7 @@ def _function_run_billing(handle: Any) -> dict[str, Any]:
             "runId": run_id,
             "infoKeys": sorted(str(key) for key in info.keys())[:40],
         }))
-    return {"cost_usd": cost_usd, "run_id": run_id, "measured": cost_usd is not None}
+    return {"cost_usd": cost_usd, "run_id": run_id, "instance_id": instance_id, "measured": cost_usd is not None}
 
 
 def _log_failed_function_run(handle: Any, status: str) -> None:
@@ -517,6 +519,8 @@ def generate(req: GenerateRequest, authorization: str | None = Header(default=No
             "run_id": generation_billing["run_id"],
             "warmup_cost_usd": warmup_billing["cost_usd"],
             "warmup_run_id": warmup_billing["run_id"],
+            "instance_id": generation_billing["instance_id"],
+            "warmup_instance_id": warmup_billing["instance_id"],
             "measured": generation_billing["measured"] and warmup_billing["measured"],
         },
     }
