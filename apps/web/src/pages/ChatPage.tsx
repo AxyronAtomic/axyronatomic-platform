@@ -72,7 +72,7 @@ export function ChatPage() {
       if (!result.ok) throw new Error(result.error || "No se pudieron cargar los mensajes");
       setMessages((Array.isArray(result.messages) ? result.messages : []).map((message: any) => ({
         id: String(message.id),
-        role: message.role === "user" ? "user" : "assistant",
+        role: message.role === "user" ? "user" : message.role === "system" ? "system" : "assistant",
         text: String(message.content || "")
       })));
     } catch (err) { setError(err instanceof Error ? err.message : "No se pudieron cargar los mensajes"); }
