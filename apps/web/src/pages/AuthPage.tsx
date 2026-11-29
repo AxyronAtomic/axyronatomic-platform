@@ -197,7 +197,7 @@ export function CoreAuthorizePage() {
       if (cancelled) return;
       if (!result.ok || typeof result.code !== "string") {
         if (result.error === "unauthorized") {
-          localStorage.removeItem("axyron_token");
+          localStorage.removeItem("axyron_token"); localStorage.removeItem("axyron.token");
           localStorage.setItem("axyron_core_auth_return", window.location.href);
           setMessage("La sesión expiró. Inicia sesión de nuevo para continuar.");
         } else {
