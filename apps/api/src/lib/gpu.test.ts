@@ -68,6 +68,35 @@ test("test-only adapter injection allowed only in test and never enables real pa
   restore();
 });
 
+test("explicit provider model is preserved through orchestrator selection", async () => {
+  process.env.APP_ENV = "test";
+  process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
+  process.env.ALLOW_PAID_GPU_EXECUTION = "false";
+  process.env.AXYRON_AUTHORIZED_MODEL_REF = "AxyronAtomic/AxyronAtomic-v1.0-APEX-AEE";
+  process.env.AXYRON_AUTHORIZED_MODEL_SHA256 = "5d61c0875c453a5baeec76ceca8accdc4bc1983e1d52fee50f357f2c626f6578";
+  let receivedModel = "";
+  const adapter: ProviderAdapter = {
+    name: "gpu.ai",
+    async quote(req: any) {
+      receivedModel = req.providerModelId || "";
+      return { provider: "gpu.ai", compatible: true, estimatedCredits: 1, estimatedSeconds: 1 };
+    },
+    async start() { return { providerJobId: "p-test" }; },
+    async cancel() {},
+  };
+  (globalThis as any).__axyronTestGpuAdapter = adapter;
+  const o = makeOrchestrator();
+  const req = {
+    userId: "u", modelRef: process.env.AXYRON_AUTHORIZED_MODEL_REF,
+    modelRevision: "b".repeat(40), modelSha256: process.env.AXYRON_AUTHORIZED_MODEL_SHA256,
+    providerModelId: "exact-model-123", prompt: "hello", maxTokens: 8,
+  };
+  const quote = await o.select(req as any);
+  assert.equal(quote?.provider, "gpu.ai");
+  assert.equal(receivedModel, "exact-model-123");
+  restore();
+});
+
 test("ambiguous provider response preserves billing correlation metadata", async () => {
   process.env.APP_ENV = "test";
   process.env.AXYRON_MODEL_REVISION = "b".repeat(40);
