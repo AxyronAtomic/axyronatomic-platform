@@ -160,6 +160,8 @@ class NanoGptAdapter implements ProviderAdapter {
         model: body?.model || model,
         usage: body?.usage,
         costUsd,
+        providerCostUsd: costUsd,
+        axyronChargeUsd: axyronChargeUsd(costUsd),
         requestId,
       },
       consumedCredits: creditsForUsd(costUsd),
