@@ -7,6 +7,7 @@ export function Billing() {
   const [subs, setSubs] = useState<any[]>([]);
   const [pricing, setPricing] = useState<any>(null);
   const [credits, setCredits] = useState(100);
+  const [balance, setBalance] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -29,17 +30,19 @@ export function Billing() {
 
   const load = useCallback(async () => {
     setLoadError(false);
-    const [invoices, price, availablePlans, subscriptions] = await Promise.all([
+    const [invoices, price, availablePlans, subscriptions, creditsResult] = await Promise.all([
       api("/api/billing/invoices", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/pricing", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/plans", { auth: true }).catch(() => ({ ok: false })),
       api("/api/billing/subscriptions", { auth: true }).catch(() => ({ ok: false })),
+      api("/api/billing/credits", { auth: true }).catch(() => ({ ok: false })),
     ]);
     setData(invoices);
     setPricing(price?.ok ? price : null);
     setPlans(Array.isArray(availablePlans?.plans) ? availablePlans.plans.filter((plan: any) => plan.active) : []);
     setSubs(Array.isArray(subscriptions?.subscriptions) ? subscriptions.subscriptions : []);
-    const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok;
+    setBalance(creditsResult?.ok && Number.isFinite(Number(creditsResult.balance)) ? Number(creditsResult.balance) : null);
+    const failed = !invoices?.ok || !price?.ok || !availablePlans?.ok || !subscriptions?.ok || !creditsResult?.ok;
     setLoadError(failed);
     setLoading(false);
   }, []);
@@ -138,6 +141,7 @@ export function Billing() {
         <article className="billing-card">
           <span className="admin-kicker">CRÉDITOS</span>
           <h2>Comprar capacidad</h2>
+          <div className="billing-total"><span>Saldo disponible</span><strong>{balance == null ? "No disponible" : balance.toLocaleString()}</strong></div>
           <label className="billing-field">Cantidad de créditos
             <input type="number" min="1" max="100000" step="1" inputMode="numeric" value={credits}
               onChange={event => setCredits(event.target.value === "" ? 0 : Number(event.target.value))} />
@@ -172,7 +176,8 @@ export function Billing() {
           {plans.length ? plans.map(plan => (
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
-              <div className="billing-plan-actions">\n                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>\n                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>\n              </div>
+              <div className="billing-plan-actions">
+                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>\n                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>\n              </div>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
           {cryptoIntent && <div className="billing-crypto-invoice" aria-live="polite">
