@@ -180,7 +180,8 @@ export function Billing() {
             <div className="billing-plan" key={plan.id}>
               <div><strong>{plan.name}</strong><span>{(Number(plan.priceCents ?? plan.price_cents) / 100).toFixed(2)} {plan.currency || "USD"} / {String(plan.interval || "month").toLowerCase() === "year" ? "año" : "mes"} · {plan.includedCredits ?? plan.included_credits} créditos</span></div>
               <div className="billing-plan-actions">
-                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>\n                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>\n              </div>
+                <button disabled={busy || cryptoBusy} onClick={() => action("/api/billing/subscriptions/checkout", { planId: plan.id })}>Pagar con QvaPay</button>
+                <button disabled={cryptoBusy || busy} onClick={() => void createCryptoIntent(plan.id)}>{cryptoBusy ? "Creando…" : "Pagar con Trust Wallet"}</button>\n              </div>
             </div>
           )) : <p className="muted">No hay planes activos disponibles.</p>}
           {cryptoIntent && <div className="billing-crypto-invoice" aria-live="polite">
