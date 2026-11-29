@@ -235,9 +235,11 @@ async function api(key, o = {}) {
   }
   if (key === 'ledger' && method === 'POST') {
     const emailOrId = String(o.body?.user || '').trim();
-    const amount = Number(o.body?.amount);
+    const rawAmount = Number(o.body?.amount);
+    const direction = String(o.body?.direction || 'add');
+    const amount = Math.abs(rawAmount) * (direction === 'remove' ? -1 : 1);
     const reason = String(o.body?.reason || '').trim();
-    if (!Number.isSafeInteger(amount) || amount <= 0) throw new ApiError(400, 'El backend solo admite ajustes positivos; no se ejecutó el movimiento.', 'invalid_adjustment');
+    if (!Number.isSafeInteger(amount) || amount === 0 || Math.abs(amount) > 1000000) throw new ApiError(400, 'Indica una cantidad entera entre 1 y 1.000.000.', 'invalid_adjustment');
     if (reason.length < 3) throw new ApiError(400, 'El motivo debe tener al menos 3 caracteres.', 'invalid_reason');
     const s = await summary();
     const target = (s.users || []).find(u => u.id === emailOrId || u.email === emailOrId);
