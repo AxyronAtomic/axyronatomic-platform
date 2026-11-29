@@ -478,7 +478,7 @@ admin.post("/credits/adjust", requirePermission("credits:adjust"), async (c) => 
 admin.post("/users/:id/status", requirePermission("users:manage"), async (c) => {
   const bodyRes = await readJsonBodySafe(c);
   if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
-  const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]) }).safeParse(bodyRes.data);
+  const parsed = z.object({ status: z.enum(["active", "suspended", "blocked"]), reason: z.string().trim().min(3).max(500).optional() }).safeParse(bodyRes.data);
   if (!parsed.success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
   const id = c.req.param("id"); const now = new Date();
   if (!z.string().uuid().safeParse(id).success) return c.json({ ok: false, error: "invalid_input", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 400);
