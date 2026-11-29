@@ -185,7 +185,7 @@ async function api(key, o = {}) {
   if (key === 'notifications') {
     if (method === 'POST') {
       if (o.body?.readAll) return request('/auth/notifications/read-all', { method: 'POST' });
-      const id = String(o.path || '').replace(/^\\//, '');
+      const id = String(o.path || '').replace(/^\//, '');
       if (!id) unsupported('La actualización de notificaciones');
       return request('/auth/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' });
     }
