@@ -183,6 +183,28 @@ async function api(key, o = {}) {
     const r = await request('/auth/notifications');
     return { items: (r.notifications || []).map(x => ({ type: x.kind || 'info', desc: x.title ? x.title + ': ' + (x.message || '') : (x.message || ''), date: dateValue(x.created_at || x.createdAt), href: x.href })) };
   }
+  if (key === 'tickets' && method === 'GET') {
+    const r = await request('/admin/support/tickets?limit=100');
+    const rows = (r.tickets || []).map(t => ({
+      id: t.id, user: t.email || t.userId || '—', subject: t.subject || '—',
+      priority: ({ low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' })[t.priority] || t.priority,
+      status: ({ open: 'Abierto', pending: 'En espera', resolved: 'Resuelto' })[t.status] || t.status,
+      date: dateValue(t.createdAt), updated: dateValue(t.updatedAt)
+    }));
+    return paginate(rows, o.query || {});
+  }
+  if (key === 'tickets' && method === 'POST' && /\\/replies$/.test(path)) {
+    const id = path.replace(/^\\//, '').replace(/\\/replies$/, '');
+    const message = String(o.body?.message || '').trim();
+    if (!id || message.length < 2 || message.length > 5000) throw new ApiError(400, 'La respuesta debe tener entre 2 y 5000 caracteres.', 'invalid_input');
+    return request('/admin/support/tickets/' + encodeURIComponent(id) + '/replies', { method: 'POST', body: { message } });
+  }
+  if (key === 'tickets' && method === 'PATCH') {
+    const id = path.replace(/^\\//, '');
+    const status = String(o.body?.status || '').toLowerCase();
+    if (!id || !['open', 'pending', 'resolved'].includes(status)) throw new ApiError(400, 'Estado de ticket no válido.', 'invalid_input');
+    return request('/admin/support/tickets/' + encodeURIComponent(id), { method: 'PATCH', body: { status } });
+  }
   if (key === 'users' && method === 'PATCH') {
     const id = path.replace(/^\//, '');
     const rawStatus = String(o.body?.status || '').toLowerCase();
@@ -360,7 +382,7 @@ async function api(key, o = {}) {
       incidents: []
     };
   }
-  if (['ledger', 'core', 'tickets', 'security', 'settings', 'roles'].includes(key)) {
+  if (['ledger', 'core', 'security', 'settings', 'roles'].includes(key)) {
     return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
   }
   return unsupported('La operación solicitada (' + key + ')');
