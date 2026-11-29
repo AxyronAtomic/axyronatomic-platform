@@ -382,6 +382,10 @@ async function api(key, o = {}) {
   if (key === 'aeeOrchestration' && method === 'POST' && path === '/objectives') {
     return request('/aee/orchestration/objectives', { method: 'POST', body: o.body || {} });
   }
+  if (key === 'aeeOrchestration' && method === 'POST' && /^\\/objectives\\/[A-Za-z0-9._:-]{8,128}\\/(run|pause|resume|cancel)$/.test(path)) {
+    const match = path.match(/^\\/objectives\\/([A-Za-z0-9._:-]{8,128})\\/(run|pause|resume|cancel)$/);
+    return request('/aee/orchestration/objectives/' + encodeURIComponent(match[1]) + '/' + match[2], { method: 'POST', body: o.body || {} });
+  }
   if (key === 'aeeObjective' && method === 'GET') {
     const id = String(o.path || '').replace(/^\//, '');
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'ID de objetivo no válido.', 'invalid_input');
