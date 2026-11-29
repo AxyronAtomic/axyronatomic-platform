@@ -153,6 +153,19 @@ async function api(key, o = {}) {
     }
     return { points, byModel: [...groups].map(([name, credits]) => ({ name, credits })) };
   }
+  if (key === 'notifications') {
+    if (method === 'POST') {
+      if (o.body?.readAll) return request('/auth/notifications/read-all', { method: 'POST' });
+      const id = String(o.path || '').replace(/^\\//, '');
+      if (!id) unsupported('La actualización de notificaciones');
+      return request('/auth/notifications/' + encodeURIComponent(id) + '/read', { method: 'POST' });
+    }
+    const r = await request('/auth/notifications');
+    return { items: (r.notifications || []).map(x => ({
+      id: x.id, title: x.title, message: x.message, href: x.href || '',
+      read: !!(x.read_at || x.readAt), date: x.created_at || x.createdAt
+    })), unreadCount: Number(r.unreadCount || 0) };
+  }
   if (key === 'activity') {
     const r = await request(CFG.endpoints.activity);
     const all = (r.activity || []).map((a, i) => {
