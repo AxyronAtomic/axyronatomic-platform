@@ -217,7 +217,7 @@ async function api(key, o = {}) {
     });
     const groups = new Map();
     for (const job of jobs) {
-      const name = String(job.provider || 'Proveedor no especificado');
+      const name = String(job.modelName || 'Modelo no especificado');
       groups.set(name, (groups.get(name) || 0) + Number(job.consumed_credits ?? job.consumedCredits ?? 0));
     }
     return { points, byModel: [...groups].map(([name, credits]) => ({ name, credits })) };
@@ -329,7 +329,7 @@ async function api(key, o = {}) {
   if (key === 'jobs') {
     const r = await request('/inference/jobs');
     return { items: (r.jobs || []).map(j => ({
-      id: j.id, status: j.status, provider: j.provider || '—',
+      id: j.id, status: j.status, modelName: j.modelName || 'Modelo no especificado',
       estimated: j.estimated_cost_credits ?? j.estimatedCostCredits ?? null,
       reserved: j.reserved_credits ?? j.reservedCredits ?? null,
       consumed: j.consumed_credits ?? j.consumedCredits ?? null,
