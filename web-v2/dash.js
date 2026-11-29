@@ -268,7 +268,7 @@ V.actividad = async el => {
   const T = { '': 'Todos', login: 'Inicios de sesión', inference: 'Inferencias', purchase: 'Compras', payment: 'Pagos', plan: 'Cambios de plan', core: 'Core', device: 'Dispositivos', security: 'Seguridad' };
   el.innerHTML = head('Actividad', 'Registro cronológico de tu cuenta.') + `<div class="toolbar"><select id="at">${Object.entries(T).map(([k, v]) => `<option value="${k}" ${k === S.type ? 'selected' : ''}>${v}</option>`).join('')}</select></div><section class="panel"><ul class="acts">${d.items.length ? d.items.map(act).join('') : empty()}</ul><div class="pager"><button class="btn btn-outline" data-pg="-1" ${S.page <= 1 ? 'disabled' : ''}>Anterior</button><span>Página ${S.page} de ${pages}</span><button class="btn btn-outline" data-pg="1" ${S.page >= pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
   $('#at').onchange = ev => { S.type = ev.target.value; S.page = 1; show(); };
-  $('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; show(); });
+  $$('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; show(); });
 };
 V.seguridad = async el => {
   const ss = await api('sessions');
@@ -290,7 +290,7 @@ const cur = () => (location.hash.replace('#/', '') || 'inicio');
 let ver = 0;
 async function show() {
   const id = V[cur()] ? cur() : 'inicio', my = ++ver;
-  $('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
+  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
   document.title = ({ inicio: 'Inicio' }[id] || NAV.flatMap(g => g[1]).find(i => i[0] === id)[1]) + ' · AXYRON ATOMIC';
   const el = document.createElement('main'); el.id = 'view'; el.tabIndex = -1; el.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>'; main.replaceWith(el); main = el;
   try { await V[id](el); } catch (x) { if (my === ver) el.innerHTML = stateBox(x); }
