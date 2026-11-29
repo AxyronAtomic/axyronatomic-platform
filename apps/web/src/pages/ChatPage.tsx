@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 
 type Job = {
@@ -40,6 +40,7 @@ export function ChatPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [inferenceStatus, setInferenceStatus] = useState<"checking" | "ready" | "pending" | "unavailable">("checking");
+  const messageLoadSequence = useRef(0);
 
   const loadModels = useCallback(async () => {
     setModelsLoading(true);
@@ -67,15 +68,20 @@ export function ChatPage() {
   }, [conv]);
 
   const loadConversationMessages = useCallback(async (conversationId: string) => {
+    const sequence = ++messageLoadSequence.current;
     try {
       const result = await api(`/api/chat/conversations/${encodeURIComponent(conversationId)}/messages`, { auth: true });
+      if (sequence !== messageLoadSequence.current) return;
       if (!result.ok) throw new Error(result.error || "No se pudieron cargar los mensajes");
       setMessages((Array.isArray(result.messages) ? result.messages : []).map((message: any) => ({
         id: String(message.id),
         role: message.role === "user" ? "user" : message.role === "system" ? "system" : "assistant",
         text: String(message.content || "")
       })));
-    } catch (err) { setError(err instanceof Error ? err.message : "No se pudieron cargar los mensajes"); }
+    } catch (err) {
+      if (sequence !== messageLoadSequence.current) return;
+      setError(err instanceof Error ? err.message : "No se pudieron cargar los mensajes");
+    }
   }, []);
 
   const loadJobs = useCallback(async () => {
