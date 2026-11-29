@@ -5,6 +5,7 @@ import { getAuthorizedModelConfig, validateAuthorizedModelConfig } from "./model
 function envBool(v: string | undefined, d = false) { if (v == null) return d; return /^(1|true|yes)$/i.test(v); }
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
 function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; }
+function envFloatNonNegative(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; }
 
 let nanoGptCatalogCache: { expiresAt: number; models: any[] } | null = null;
 
@@ -80,7 +81,7 @@ class NanoGptRequestError extends Error {
 }
 
 function axyronChargeUsd(providerCostUsd: number) {
-  const marginPercent = envFloat(process.env.AXYRON_INFERENCE_MARGIN_PERCENT, 30);
+  const marginPercent = envFloatNonNegative(process.env.AXYRON_INFERENCE_MARGIN_PERCENT, 30);
   if (!Number.isFinite(providerCostUsd) || providerCostUsd < 0 || !Number.isFinite(marginPercent) || marginPercent < 0 || marginPercent >= 100) {
     throw new Error("inference_margin_not_configured");
   }
