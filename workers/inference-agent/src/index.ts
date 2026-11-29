@@ -1,3 +1,4 @@
+import { normalizeGpuAiBilling } from "./provider-billing.ts";
 import { HttpWorkerClient } from "@axyron/gpu-bridge";
 import { assertGeneratedModelIdentity, assertVerifiedRuntimeModel } from "./model-identity.ts";
 import { normalizeRuntimeUrl } from "./runtime-url.ts";
@@ -101,6 +102,7 @@ async function processJob(job: AuthorizedJob): Promise<void> {
         modelRef: runtimeModel.ref,
         modelSha256: runtimeModel.sha256,
         revision: runtimeModel.revision,
+        providerBilling: normalizeGpuAiBilling(result?.billing),
       },
     });
   } catch (error) {
