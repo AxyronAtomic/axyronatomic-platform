@@ -176,7 +176,7 @@ export function ChatPage() {
     <header className="chat-hero">
       <div><span className="eyebrow">AXYRON ATOMIC / INFERENCE ENGINE</span>
         <h1>Inference workspace<span style={{color:"var(--accent)"}}>.</span></h1>
-        <p>Selecciona el modelo NanoGPT que quieras utilizar, envía instrucciones y sigue los trabajos confirmados.</p>
+        <p>Selecciona el modelo que quieras utilizar, envía instrucciones y sigue los trabajos confirmados.</p>
       </div>
       <div className="chat-status">SESIÓN AUTENTICADA</div>
     </header>
@@ -190,12 +190,12 @@ export function ChatPage() {
         </div>
         <form onSubmit={send} className="chat-composer">
           <div className="chat-model-row">
-            <div className="chat-model-field"><label htmlFor="nanogpt-model">MODELO DE INFERENCIA</label>
-              <select id="nanogpt-model" className="chat-model-select" value={modelId} onChange={event => setModelId(event.target.value)} disabled={modelsLoading || busy || models.length === 0}>
+            <div className="chat-model-field"><label htmlFor="inference-model">MODELO DE INFERENCIA</label>
+              <select id="inference-model" className="chat-model-select" value={modelId} onChange={event => setModelId(event.target.value)} disabled={modelsLoading || busy || models.length === 0}>
                 {modelsLoading && <option value="auto-model">Cargando catálogo…</option>}
-                {!modelsLoading && models.map(model => <option value={model.id} key={model.id}>{model.name}{model.automatic ? "" : ` · ${model.provider || "NanoGPT"}`}</option>)}
+                {!modelsLoading && models.map(model => <option value={model.id} key={model.id}>{model.name}{model.automatic ? ""}</option>)}
               </select>
-              <div className="chat-model-help">{modelsLoading ? "Consultando catálogo actualizado de NanoGPT…" : selectedModel?.automatic ? "NanoGPT seleccionará automáticamente el modelo." : selectedModel ? `ID: ${selectedModel.id}${selectedModel.contextLength ? ` · Contexto: ${selectedModel.contextLength.toLocaleString()} tokens` : ""}` : "No hay modelos disponibles."}</div>
+              <div className="chat-model-help">{modelsLoading ? "Consultando catálogo actualizado…" : selectedModel?.automatic ? "El sistema seleccionará automáticamente el modelo." : selectedModel ? `ID: ${selectedModel.id}${selectedModel.contextLength ? ` · Contexto: ${selectedModel.contextLength.toLocaleString()} tokens` : ""}` : "No hay modelos disponibles."}</div>
             </div>
             <button className="chat-refresh" type="button" onClick={() => void loadModels()} disabled={modelsLoading || busy}>↻ Modelos</button>
           </div>
