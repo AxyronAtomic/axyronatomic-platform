@@ -345,3 +345,17 @@ html[data-theme="light"] .hero-logo{filter:drop-shadow(0 0 30px rgba(80,120,255,
 .logos span{white-space:nowrap}
 .logos{font-size:.95rem;gap:.5rem 1rem}
 html[data-theme="light"] .hero-visual{background:radial-gradient(closest-side,#050a30 62%,rgba(5,10,48,.0) 100%)}
+
+
+/* Contador de modelos activos en la web pública web-v2 */
+.model-count-section{display:flex;align-items:center;justify-content:space-between;gap:2rem;margin:0 var(--pad) 2.5rem;padding:2rem 2.2rem;border:1px solid rgba(34,224,245,.2);border-radius:18px;background:radial-gradient(ellipse at 88% 50%,rgba(34,140,245,.13),transparent 42%),linear-gradient(120deg,var(--bg2),var(--card2))}
+.model-count-copy .eyebrow{display:block;margin-bottom:.7rem}
+.model-count-copy h2{margin:0;font-size:clamp(1.5rem,3vw,2.2rem);letter-spacing:-.04em}
+.model-count-copy p{margin:.65rem 0 0;color:var(--muted);max-width:30rem;line-height:1.6}
+.model-count-panel{min-width:190px;display:grid;justify-items:end;gap:.25rem}
+.model-count-panel strong{font-size:clamp(2.8rem,6vw,4rem);line-height:1;font-weight:800;letter-spacing:-.06em;color:#42cce8;text-shadow:0 0 24px rgba(34,224,245,.22);font-variant-numeric:tabular-nums}
+.model-count-panel>span{font-size:.9rem;font-weight:700}
+.model-count-panel small{display:flex;align-items:center;gap:.45rem;margin-top:.45rem;color:var(--muted);font-size:.7rem}
+.model-count-panel small i{width:7px;height:7px;border-radius:50%;background:#35d69a;box-shadow:0 0 9px rgba(53,214,154,.7)}
+html[data-theme="light"] .model-count-section{background:radial-gradient(ellipse at 88% 50%,rgba(34,140,245,.1),transparent 42%),linear-gradient(120deg,#fff,#eaf0ff);border-color:rgba(34,120,200,.18)}
+@media(max-width:700px){.model-count-section{margin:0 1rem 2rem;padding:1.4rem;flex-direction:column;align-items:flex-start;gap:1.3rem}.model-count-panel{min-width:0;justify-items:start}}
