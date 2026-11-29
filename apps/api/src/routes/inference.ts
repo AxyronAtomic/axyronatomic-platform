@@ -41,17 +41,17 @@ async function notifyTerminalJob(userId: string, jobId: string, result: { body: 
 inference.get("/jobs", async (c) => {
   const userId = c.get("user").id;
   if (isPg()) {
-    const r = await pg().query(`SELECT id,status,provider,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, [userId]);
-    return c.json({ ok: true, jobs: r.rows });
+    const r = await pg().query(`SELECT id,status,provider,request_json,provider_job_id,estimated_cost_credits,reserved_credits,consumed_credits,error,created_at,updated_at FROM gpu_jobs WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT 100`, [userId]);
+    return c.json({ ok: true, jobs: r.rows.map((job: any) => { let modelName = "auto-model"; try { modelName = JSON.parse(job.request_json || "{}").req?.providerModelId || "auto-model"; } catch {} return { ...job, modelName }; }) });
   }
   const jobs = state.db.select({
-    id: gpuJobs.id, status: gpuJobs.status, provider: gpuJobs.provider,
+    id: gpuJobs.id, status: gpuJobs.status, provider: gpuJobs.provider, requestJson: gpuJobs.requestJson,
     providerJobId: gpuJobs.providerJobId, estimatedCostCredits: gpuJobs.estimatedCostCredits,
     reservedCredits: gpuJobs.reservedCredits, consumedCredits: gpuJobs.consumedCredits,
     error: gpuJobs.error, createdAt: gpuJobs.createdAt, updatedAt: gpuJobs.updatedAt,
   }).from(gpuJobs).where(eq(gpuJobs.userId, userId))
     .orderBy(desc(gpuJobs.createdAt)).limit(100).all();
-  return c.json({ ok: true, jobs });
+  return c.json({ ok: true, jobs: jobs.map(job => ({ ...job, modelName: (() => { try { const req = JSON.parse(job.requestJson || "{}").req; return req?.providerModelId || "auto-model"; } catch { return "auto-model"; } })() })) });
 });
 
 function parseJobId(c: any) {
