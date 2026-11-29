@@ -246,7 +246,6 @@ auth.post("/register", async (c) => {
       throw error;
     }
     await createUserNotification(id, { kind: "welcome", title: "Bienvenido a AXYRON ATOMIC", message: "Tu espacio privado está listo. Completa la verificación de correo para proteger tu cuenta.", href: "/app/account" });
-    await createUserNotification(id, { kind: "welcome", title: "Bienvenido a AXYRON ATOMIC", message: "Tu espacio privado está listo. Completa la verificación de correo para proteger tu cuenta.", href: "/app/account" });
   const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
     return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
   }
@@ -258,6 +257,7 @@ auth.post("/register", async (c) => {
     state.db.insert(authTokens).values({ id: randomUUID(), userId: id, kind: "email_verify", tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + 24 * 3600_000), createdAt: now }).run();
     state.db.insert(auditLog).values({ id: randomUUID(), actorUserId: id, action: "user.registered", targetType: "user", targetId: id, metaJson: JSON.stringify({ emailVerificationPending: true }), createdAt: now }).run();
   }).immediate();
+  await createUserNotification(id, { kind: "welcome", title: "Bienvenido a AXYRON ATOMIC", message: "Tu espacio privado está listo. Completa la verificación de correo para proteger tu cuenta.", href: "/app/account" });
   const delivery = await sendAuthEmail({ to: email, token, kind: "email_verify" });
   return c.json({ ok: true, user: { id, email }, emailVerification: { required: true, delivery, ...(exposeDevTokens ? { devToken: token } : {}) }, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 201);
 });
