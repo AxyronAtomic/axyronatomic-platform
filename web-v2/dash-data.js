@@ -84,6 +84,10 @@ async function api(key, o = {}) {
       const sub = await firstSubscription();
       if (!sub) throw new ApiError(404, 'No tienes una suscripción activa.', 'subscription_not_found');
       if (method === 'DELETE') return request('/billing/subscriptions/' + encodeURIComponent(sub.id) + '/cancel', { method: 'POST' });
+      if (method === 'PATCH' && o.body?.plan) {
+        const result = await request('/billing/subscriptions/checkout', { method: 'POST', body: { planId: String(o.body.plan) } });
+        return { ...result, url: result.paymentUrl || '' };
+      }
       unsupported('La modificación del plan');
     }
     const s = await firstSubscription();
@@ -94,7 +98,8 @@ async function api(key, o = {}) {
       currency: s.currency || 'USD', period: s.interval || 'mensual', status: s.status,
       start: s.created_at || s.createdAt || null,
       renewal: s.current_period_end || s.currentPeriodEnd || null,
-      credits: Number(s.included_credits ?? s.includedCredits ?? 0), core: 'Según los permisos del plan'
+      credits: Number(s.included_credits ?? s.includedCredits ?? 0), core: 'Según los permisos del plan',
+      autoRenew: false, autoRenewSupported: false, cancelable: ['active', 'past_due'].includes(String(s.status))
     };
   }
   if (key === 'plans') {
@@ -111,6 +116,24 @@ async function api(key, o = {}) {
       id: i.id, date: i.created_at || i.createdAt, amount: Number(i.amount_cents ?? i.amountCents ?? 0) / 100,
       currency: i.currency || 'USD', status: i.status, url: ''
     })), payments: [], methods: [] };
+  }
+  if (key === 'usage') {
+    const r = await request('/inference/jobs');
+    const jobs = r.jobs || [];
+    const days = Math.max(1, Math.min(90, Number(o.query?.days || 30)));
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const points = Array.from({ length: days }, (_, i) => {
+      const d = new Date(today.getTime() - (days - 1 - i) * 86400000);
+      const key = d.toISOString().slice(0, 10);
+      const same = jobs.filter(j => String(j.created_at || j.createdAt || '').slice(0, 10) === key);
+      return { d: key, credits: same.reduce((sum, j) => sum + Number(j.consumed_credits ?? j.consumedCredits ?? 0), 0), inf: same.length };
+    });
+    const groups = new Map();
+    for (const job of jobs) {
+      const name = String(job.provider || 'Proveedor no especificado');
+      groups.set(name, (groups.get(name) || 0) + Number(job.consumed_credits ?? job.consumedCredits ?? 0));
+    }
+    return { points, byModel: [...groups].map(([name, credits]) => ({ name, credits })) };
   }
   if (key === 'activity') {
     const r = await request(CFG.endpoints.activity);
@@ -201,6 +224,12 @@ async function api(key, o = {}) {
     return new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }
   if (key === 'usage' || key === 'ledger' || key === 'packs' || key === 'tickets') unsupported(key === 'usage' ? 'Las estadísticas de uso' : key === 'ledger' ? 'El historial de movimientos de créditos' : key === 'packs' ? 'Los paquetes de créditos' : 'Los tickets de soporte');
-  if (key === 'checkout') unsupported('El portal de pagos y métodos de pago');
+  if (key === 'checkout' && method === 'POST') {
+    if (o.body?.portal) unsupported('El portal de pagos y métodos de pago');
+    const credits = Number(o.body?.credits);
+    if (!Number.isSafeInteger(credits) || credits < 1 || credits > 100000) throw new ApiError(400, 'Indica una cantidad de créditos válida.', 'invalid_input');
+    const r = await request('/billing/credits/purchase-intent', { method: 'POST', body: { credits, description: 'AXYRON ATOMIC - compra de créditos' } });
+    return { ...r, url: r.paymentUrl || '' };
+  }
   unsupported('La función ' + key);
 }
