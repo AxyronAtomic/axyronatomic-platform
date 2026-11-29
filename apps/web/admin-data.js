@@ -294,6 +294,30 @@ async function api(key, o = {}) {
     }));
     return { ...r, workers: rows };
   }
+  if (key === 'gpuBridge' && method === 'POST' && path === '/experiments') {
+    const name = String(o.body?.name || '').trim();
+    const notes = String(o.body?.notes || '').trim();
+    let modelConfig;
+    try { modelConfig = JSON.parse(String(o.body?.modelConfig || '')); }
+    catch { throw new ApiError(400, 'La configuración del modelo debe ser JSON válido.', 'invalid_model_config_json'); }
+    if (!name || name.length > 160 || !modelConfig || Array.isArray(modelConfig) || typeof modelConfig !== 'object' || notes.length > 4000) {
+      throw new ApiError(400, 'Nombre, configuración o notas no válidos.', 'invalid_input');
+    }
+    return request('/admin/gpu-bridge/experiments', { method: 'POST', body: { name, modelConfig, notes } });
+  }
+  if (key === 'gpuBridge' && method === 'POST' && path === '/jobs') {
+    const experimentId = String(o.body?.experimentId || '').trim();
+    if (!experimentId) throw new ApiError(400, 'Selecciona un experimento válido.', 'invalid_experiment');
+    return request('/admin/gpu-bridge/jobs', { method: 'POST', body: { experimentId } });
+  }
+  if (key === 'gpuBridge' && method === 'POST' && /\/jobs\/[^/]+\/authorize$/.test(path)) {
+    const id = path.split('/')[2];
+    const workerSessionId = String(o.body?.workerSessionId || '').trim();
+    if (!workerSessionId) throw new ApiError(400, 'Indica el ID del trabajador registrado.', 'worker_required');
+    const ttlMinutes = Number(o.body?.ttlMinutes || 120);
+    if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 10080) throw new ApiError(400, 'La duración debe estar entre 1 y 10.080 minutos.', 'invalid_ttl');
+    return request('/admin/gpu-bridge/jobs/' + encodeURIComponent(id) + '/authorize', { method: 'POST', body: { workerSessionId, ttlMinutes } });
+  }
   if (key === 'gpuBridge' && method === 'POST' && path === '/workers') {
     const provider = String(o.body?.provider || '').trim();
     const label = String(o.body?.label || '').trim();
