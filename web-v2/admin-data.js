@@ -208,7 +208,7 @@ async function api(key, o = {}) {
       body: { userId: target.id, amount, reason },
       headers: { 'Idempotency-Key': idempotencyKey }
     });
-    summaryCache = null;
+    summaryCache.clear();
     return result;
   }
   if (key === 'payments' && method === 'POST' && /\/reconcile$/.test(path)) {
@@ -275,6 +275,35 @@ async function api(key, o = {}) {
     else if (key === 'inferences') rows = normalizeJobs(s.jobs || [], s.users || []);
     else rows = normalizeAudit(s.audit || []);
     return paginate(rows, o.query || {});
+  }
+  if (key === 'core' && method === 'GET') {
+    const r = await request('/admin/core/plan-entitlements');
+    const rows = (r.entitlements || []).map(x => ({
+      id: x.plan_id || x.planId,
+      plan: x.plan_name || x.planName || x.plan_id || x.planId,
+      enabled: x.enabled === true || x.enabled === 1,
+      maxDevices: Number(x.max_devices ?? x.maxDevices ?? 1),
+      offlineGraceHours: Number(x.offline_grace_hours ?? x.offlineGraceHours ?? 72),
+      updated: dateValue(x.updated_at || x.updatedAt)
+    }));
+    return paginate(rows, o.query || {});
+  }
+  if (key === 'core' && method === 'PUT') {
+    const planId = path.replace(/^\\//, '');
+    if (!planId || planId.length > 128) throw new ApiError(400, 'Plan no válido.', 'invalid_input');
+    const body = o.body || {};
+    const enabled = body.enabled;
+    const maxDevices = Number(body.maxDevices);
+    const offlineGraceHours = Number(body.offlineGraceHours);
+    if (typeof enabled !== 'boolean' || !Number.isInteger(maxDevices) || maxDevices < 1 || maxDevices > 100 ||
+        !Number.isInteger(offlineGraceHours) || offlineGraceHours < 0 || offlineGraceHours > 720) {
+      throw new ApiError(400, 'Configuración de licencia no válida.', 'invalid_input');
+    }
+    const result = await request('/admin/core/plan-entitlements/' + encodeURIComponent(planId), {
+      method: 'PUT', body: { enabled, maxDevices, offlineGraceHours }
+    });
+    summaryCache.clear();
+    return result;
   }
   if (key === 'models') {
     const r = await request('/chat/models');
