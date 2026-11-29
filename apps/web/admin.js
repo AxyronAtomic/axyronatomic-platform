@@ -103,7 +103,7 @@ V.aee = async el => {
     panel('Catálogo de trabajadores', 'catalog', table(['ID', 'Equipo', 'Nombre', 'Especialidad', 'Riesgo'], rows(catalog, ['id','team','name','specialty','risk']))) +
     panel('Contratos de trabajadores', 'contracts', `<p class="muted">Cobertura: ${e(raw('contracts').coverage?.covered ?? '—')} / ${e(raw('contracts').coverage?.total ?? '—')}</p>${table(['ID', 'Equipo', 'Tipo', 'Descripción'], contracts.map(x => [e(x.workerId || x.id || '—'), e(x.team || '—'), e(x.type || '—'), e(x.description || x.purpose || '—')]))}`) +
     panel('Trabajadores de la cola', 'workers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado', 'Acciones'], workers.map(x => { const id=e(x.id); const status=String(x.status||'').toLowerCase(); const actions = status === 'registered' ? '<button class="btn btn-primary sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="registered" data-aee-worker-next="enabled">Habilitar</button>' : status === 'enabled' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_suspend" data-aee-worker-id="' + id + '" data-aee-worker-expected="enabled" data-aee-worker-next="suspended">Suspender</button>' : status === 'suspended' ? '<button class="btn btn-outline sm" data-aee-worker-action="worker_enable" data-aee-worker-id="' + id + '" data-aee-worker-expected="suspended" data-aee-worker-next="enabled">Reanudar</button>' : ''; const retire = status !== 'retired' ? '<button class="btn btn-ghost sm" data-aee-worker-action="worker_retire" data-aee-worker-id="' + id + '" data-aee-worker-expected="' + e(status) + '" data-aee-worker-next="retired">Retirar</button>' : ''; return [id,e(x.team),e(x.name),B(x.status),fd(x.updatedAt),'<div class="row-actions">'+actions+retire+'</div>']; }))) +
-    panel('Encolar tarea AEE', 'tasks', '<p class="muted">Operación sensible: requiere autorización temporal y dos aprobaciones humanas independientes.</p><form class="form" data-aee-worker-task><label>ID de tarea<input name="id" required minlength="8" maxlength="128" placeholder="task-001"></label><label>Tipo<input name="type" required maxlength="120" placeholder="research"></label><label>Capacidades requeridas<input name="requiredCapabilities" required placeholder="aee:read,aee:research"></label><label>Riesgo<select name="risk"><option value="read_only">Solo lectura</option><option value="proposal">Propuesta</option><option value="controlled_write">Escritura controlada</option></select></label><label>Payload JSON<textarea name="payload" rows="4">{}</textarea></label><label>Creada en<input name="createdAt" type="datetime-local" required></label><label>Vence en<input name="deadlineAt" type="datetime-local" required></label><label>Máximo de intentos<input name="maxAttempts" type="number" min="1" max="100" value="3" required></label><button class="btn btn-primary">Solicitar encolado</button></form>') +
+    panel('Completar tarea AEE', 'tasks', '<p class="muted">Operación sensible: requiere autorización temporal y dos aprobaciones humanas independientes.</p><form class="form" data-aee-worker-task-complete><label>ID de tarea<input name="taskId" required minlength="8" maxlength="128" placeholder="task-001"></label><label>ID de trabajador<input name="workerId" required maxlength="128"></label><label>Asignada en<input name="assignedAt" type="datetime-local" required></label><label>Vence el lease<input name="leaseExpiresAt" type="datetime-local" required></label><label>Fencing token<input name="fencingToken" type="number" min="1" required></label><label>ID del evento<input name="eventId" required maxlength="200"></label><label>Equipo<input name="team" required maxlength="120"></label><label>Tópico<input name="topic" required maxlength="200"></label><label>Resultado JSON<textarea name="result" rows="3">{}</textarea></label><label>Payload del evento JSON<textarea name="eventPayload" rows="3">{}</textarea></label><button class="btn btn-primary">Solicitar completado</button></form>') +panel('Encolar tarea AEE', 'tasks', '<p class="muted">Operación sensible: requiere autorización temporal y dos aprobaciones humanas independientes.</p><form class="form" data-aee-worker-task><label>ID de tarea<input name="id" required minlength="8" maxlength="128" placeholder="task-001"></label><label>Tipo<input name="type" required maxlength="120" placeholder="research"></label><label>Capacidades requeridas<input name="requiredCapabilities" required placeholder="aee:read,aee:research"></label><label>Riesgo<select name="risk"><option value="read_only">Solo lectura</option><option value="proposal">Propuesta</option><option value="controlled_write">Escritura controlada</option></select></label><label>Payload JSON<textarea name="payload" rows="4">{}</textarea></label><label>Creada en<input name="createdAt" type="datetime-local" required></label><label>Vence en<input name="deadlineAt" type="datetime-local" required></label><label>Máximo de intentos<input name="maxAttempts" type="number" min="1" max="100" value="3" required></label><button class="btn btn-primary">Solicitar encolado</button></form>') +
     panel('Tareas AEE', 'tasks', table(['ID', 'Tipo', 'Estado', 'Intentos', 'Trabajador', 'Vence'], tasks.map(x => [e(x.id), e(x.type), B(x.status), n(x.attempts) + ' / ' + n(x.maxAttempts), e(x.workerId || '—'), fd(x.deadlineAt)]))) +
     panel('Políticas de gobernanza', 'policies', table(['Motor', 'Acción', 'Permiso', 'Aprobación requerida'], policies.map(x => [e(x.engine || '—'), e(x.action || '—'), e(x.permission || '—'), x.approvalRequired === true ? 'Sí' : x.approvalRequired === false ? 'No' : '—']))) +
     panel('Decisiones y cadena de integridad', 'decisions', `<p>Decisiones consultadas: <b>${n(raw('decisions').decisions?.length || 0)}</b> · Cadena: ${badge(chain.valid === true ? 'Íntegra' : chain.valid === false ? 'No válida' : 'Sin verificación', chain.valid === true ? 'ok' : 'warn')}</p>${table(['ID', 'Actor', 'Motor', 'Acción', 'Resultado', 'Fecha'], decisions.map(x => [e(x.id || x.requestId || '—'), e(x.actorId || '—'), e(x.engine || '—'), e(x.action || '—'), B(x.status || x.decision || '—'), fd(x.createdAt || x.created_at)]))}`) +
@@ -423,6 +423,108 @@ async function recheckAeeCycles(button) {
     report.querySelector('pre').textContent = JSON.stringify(resultAction, null, 2);
     main.prepend(report);
     toast('Ciclos AEE ejecutados por el backend.', 'ok');
+    show();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { button.disabled = false; }
+}
+
+
+async function requestAeeWorkerTaskCompletion(form) {
+  const button = form.querySelector('button[type="submit"],button:not([type])');
+  if (button) button.disabled = true;
+  try {
+    const values = new FormData(form);
+    const taskId = String(values.get('taskId') || '').trim();
+    const workerId = String(values.get('workerId') || '').trim();
+    const assignedAt = new Date(String(values.get('assignedAt') || '')).toISOString();
+    const leaseExpiresAt = new Date(String(values.get('leaseExpiresAt') || '')).toISOString();
+    const fencingToken = Number(values.get('fencingToken'));
+    const eventId = String(values.get('eventId') || '').trim();
+    const team = String(values.get('team') || '').trim();
+    const topic = String(values.get('topic') || '').trim();
+    let result = {}, eventPayload = {};
+    try { result = JSON.parse(String(values.get('result') || '{}')); } catch { throw new Error('El resultado debe ser JSON válido.'); }
+    try { eventPayload = JSON.parse(String(values.get('eventPayload') || '{}')); } catch { throw new Error('El payload del evento debe ser JSON válido.'); }
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(taskId) || !workerId || !eventId || !team || !topic || !Number.isSafeInteger(fencingToken) || fencingToken < 1) {
+      throw new Error('Tarea, trabajador, evento, equipo, tópico y fencing token son obligatorios.');
+    }
+    const assignment = { taskId, workerId, assignedAt, leaseExpiresAt, fencingToken };
+    const event = { id: eventId, team, topic, payload: eventPayload };
+    const payload = { taskId, workerId, fencingToken, leaseExpiresAt, result, event, now: null };
+    const me = await api('me');
+    const resource = { type: 'aee_worker', id: taskId };
+    await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+      actorId: me.id,
+      permission: 'aee:atomic_core:sensitive',
+      resource,
+      maxUses: 1,
+      expiresInMs: 900000,
+      reason: 'Permiso temporal de un solo uso para completar una tarea AEE con autorización humana.',
+      nonce: aeeNonce(),
+      idempotencyKey: aeeNonce()
+    }});
+    const authorizationNonce = aeeNonce();
+    const authorizationIdempotencyKey = aeeNonce();
+    const resultAuth = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core', action: 'worker_task_complete', resource, payload,
+      nonce: authorizationNonce, idempotencyKey: authorizationIdempotencyKey
+    }});
+    const authorization = resultAuth.authorization || {};
+    if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+    const panel = document.createElement('section');
+    panel.className = 'panel';
+    panel.dataset.aeeTaskCompletePanel = '1';
+    panel.innerHTML = '<h3>Autorización para completar tarea AEE</h3><p class="muted"></p><p class="muted"></p><p class="muted">Operación sensible: requiere dos aprobaciones humanas independientes antes de consumir la autorización.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-task-complete-recheck>Comprobar aprobación y completar</button><button type="button" class="btn btn-ghost" data-aee-task-complete-close>Cerrar</button></div>';
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+    panel._aeeTaskComplete = { taskId, assignment, result, event, payload, authorizationNonce, authorizationIdempotencyKey, consumeNonce: aeeNonce() };
+    main.prepend(panel);
+    toast('Solicitud de completado creada. Falta la aprobación independiente.', 'ok');
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
+
+async function recheckAeeWorkerTaskCompletion(button) {
+  const panel = button.closest('[data-aee-task-complete-panel]');
+  const pending = panel?._aeeTaskComplete;
+  if (!pending) return toast('No hay una solicitud de completado válida en esta sesión.', 'err');
+  button.disabled = true;
+  try {
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core', action: 'worker_task_complete',
+      resource: { type: 'aee_worker', id: pending.taskId },
+      payload: pending.payload,
+      nonce: pending.authorizationNonce,
+      idempotencyKey: pending.authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    const lines = panel.querySelectorAll('p');
+    if (authorization.executionPermitted !== true) {
+      if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · Motivo: ' + String(authorization.reason || '—');
+      toast('La autorización todavía no permite completar la tarea.', 'err');
+      return;
+    }
+    const completed = await api('aeeContracts', {
+      method: 'POST',
+      path: '/workers/tasks/' + encodeURIComponent(pending.taskId) + '/complete',
+      body: {
+        assignment: pending.assignment,
+        result: pending.result,
+        event: pending.event,
+        authorizationRequestId: authorization.requestId,
+        authorizationNonce: pending.consumeNonce
+      }
+    });
+    panel.remove();
+    const report = document.createElement('section');
+    report.className = 'panel';
+    report.innerHTML = '<h3>Tarea AEE completada</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(completed, null, 2);
+    main.prepend(report);
+    toast('La tarea fue completada por el backend.', 'ok');
     show();
   } catch (error) {
     toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
@@ -837,6 +939,8 @@ async function run(el, form) {
   if (b) b.disabled = false;
 }
 document.addEventListener('submit', ev => {
+  const taskComplete = ev.target.closest('form[data-aee-worker-task-complete]');
+  if (taskComplete) { ev.preventDefault(); requestAeeWorkerTaskCompletion(taskComplete); return; }
   const task = ev.target.closest('form[data-aee-worker-task]');
   if (task) { ev.preventDefault(); requestAeeWorkerTask(task); return; }
   const cycles = ev.target.closest('form[data-aee-cycles]');
@@ -849,6 +953,8 @@ document.addEventListener('submit', ev => {
 });
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
+  if (t.hasAttribute('data-aee-task-complete-recheck')) { recheckAeeWorkerTaskCompletion(t); return; }
+  if (t.hasAttribute('data-aee-task-complete-close')) { t.closest('[data-aee-task-complete-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-task-recheck')) { recheckAeeWorkerTask(t); return; }
   if (t.hasAttribute('data-aee-task-close')) { t.closest('[data-aee-task-auth-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-recheck')) { recheckAeeObjective(t); return; }
