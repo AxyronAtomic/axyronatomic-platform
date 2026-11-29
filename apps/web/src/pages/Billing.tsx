@@ -19,6 +19,7 @@ export function Billing() {
   const [cryptoIntent, setCryptoIntent] = useState<any>(null);
   const [cryptoTxHash, setCryptoTxHash] = useState("");
   const [cryptoBusy, setCryptoBusy] = useState(false);
+  const [cryptoIntentKey, setCryptoIntentKey] = useState<string | null>(null);
   const [purchaseIntentKey, setPurchaseIntentKey] = useState<string | null>(null);
 
   const amount = useMemo(() => {
@@ -100,8 +101,11 @@ export function Billing() {
     if (cryptoBusy || busy) return;
     setCryptoBusy(true); setMessage(""); setCryptoIntent(null); setCryptoTxHash("");
     try {
+      const key = cryptoIntentKey || newIdempotencyKey("crypto-sub-intent");
+      setCryptoIntentKey(key);
       const result = await api("/api/billing/subscriptions/crypto-intent", {
         method: "POST", auth: true,
+        headers: { "Idempotency-Key": key },
         body: JSON.stringify({ planId, network: cryptoNetwork, asset: cryptoAsset, ...(subscriptionId ? { subscriptionId } : {}) }),
       });
       if (!result?.ok) throw new Error(result?.error || "No se pudo crear la factura cripto.");
