@@ -1,0 +1,148 @@
+import { Hono } from "hono";
+import { z } from "zod/v3";
+import { randomUUID } from "node:crypto";
+import type { Authed } from "../middleware/auth.ts";
+import { requireAdmin, requireAuth, requirePermission } from "../middleware/auth.ts";
+import { auditAdminAccess } from "../middleware/admin-audit.ts";
+import { isPg, pg, tx } from "../lib/db.ts";
+import { state } from "../lib/state.ts";
+import { readJsonBodySafe, jsonErrorResponse } from "../lib/safe-json.ts";
+
+export const support = new Hono<Authed>();
+support.use("*", requireAuth);
+
+export const adminSupport = new Hono<Authed>();
+adminSupport.use("*", requireAuth, requireAdmin, auditAdminAccess);
+
+const ticketStatus = z.enum(["open", "pending", "resolved"]);
+const priority = z.enum(["low", "normal", "high", "urgent"]);
+
+function ticketDto(row: any) {
+  return {
+    id: row.id, userId: row.userId ?? row.user_id, email: row.email ?? null,
+    subject: row.subject, priority: row.priority, status: row.status,
+    createdAt: row.createdAt ?? row.created_at, updatedAt: row.updatedAt ?? row.updated_at,
+  };
+}
+function messageDto(row: any) {
+  return {
+    id: row.id, ticketId: row.ticketId ?? row.ticket_id,
+    userId: row.userId ?? row.user_id, authorEmail: row.authorEmail ?? row.author_email ?? null,
+    body: row.body, createdAt: row.createdAt ?? row.created_at,
+  };
+}
+
+support.post("/tickets", async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    subject: z.string().trim().min(5).max(160),
+    message: z.string().trim().min(10).max(5000),
+    priority: priority.default("normal"),
+  }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const userId = c.get("user").id, now = new Date(), ticketId = randomUUID(), messageId = randomUUID();
+  if (isPg()) {
+    await tx(async (cx) => {
+      await cx.query("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES($1,$2,$3,$4,'open',$5,$5)", [ticketId,userId,parsed.data.subject,parsed.data.priority,now]);
+      await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,ticketId,userId,parsed.data.message,now]);
+    });
+  } else {
+    state.sqlite.transaction(() => {
+      state.sqlite.prepare("INSERT INTO support_tickets(id,user_id,subject,priority,status,created_at,updated_at) VALUES(?,?,?,?, 'open',?,?)").run(ticketId,userId,parsed.data.subject,parsed.data.priority,now.getTime(),now.getTime());
+      state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,ticketId,userId,parsed.data.message,now.getTime());
+    }).immediate();
+  }
+  return c.json({ ok: true, ticket: { id: ticketId, subject: parsed.data.subject, priority: parsed.data.priority, status: "open", createdAt: now } }, 201);
+});
+
+support.get("/tickets", async (c) => {
+  const userId = c.get("user").id;
+  const rows = isPg()
+    ? (await pg().query("SELECT id,user_id AS \"userId\",subject,priority,status,created_at AS \"createdAt\",updated_at AS \"updatedAt\" FROM support_tickets WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 100", [userId])).rows
+    : state.sqlite.prepare("SELECT id,user_id AS userId,subject,priority,status,created_at AS createdAt,updated_at AS updatedAt FROM support_tickets WHERE user_id=? ORDER BY updated_at DESC LIMIT 100").all(userId);
+  return c.json({ ok: true, tickets: rows.map(ticketDto) });
+});
+
+support.get("/tickets/:id", async (c) => {
+  const userId = c.get("user").id, id = c.req.param("id");
+  const ticket = isPg()
+    ? (await pg().query("SELECT id,user_id AS \"userId\",subject,priority,status,created_at AS \"createdAt\",updated_at AS \"updatedAt\" FROM support_tickets WHERE id=$1 AND user_id=$2 LIMIT 1", [id,userId])).rows[0]
+    : state.sqlite.prepare("SELECT id,user_id AS userId,subject,priority,status,created_at AS createdAt,updated_at AS updatedAt FROM support_tickets WHERE id=? AND user_id=? LIMIT 1").get(id,userId);
+  if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  const messages = isPg()
+    ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 AND m.is_internal=FALSE ORDER BY m.created_at ASC", [id])).rows
+    : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? AND m.is_internal=0 ORDER BY m.created_at ASC").all(id);
+  return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
+});
+
+adminSupport.get("/tickets", requirePermission("admin:read"), async (c) => {
+  const rawLimit = Number(c.req.query("limit") || 100);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  const rows = isPg()
+    ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",u.email,t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\" FROM support_tickets t JOIN users u ON u.id=t.user_id ORDER BY t.updated_at DESC LIMIT $1", [rawLimit])).rows
+    : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt FROM support_tickets t JOIN users u ON u.id=t.user_id ORDER BY t.updated_at DESC LIMIT ?").all(rawLimit);
+  return c.json({ ok: true, tickets: rows.map(ticketDto) });
+});
+
+adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
+  const id = c.req.param("id");
+  const ticket = isPg()
+    ? (await pg().query("SELECT t.id,t.user_id AS \"userId\",u.email,t.subject,t.priority,t.status,t.created_at AS \"createdAt\",t.updated_at AS \"updatedAt\" FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.id=$1 LIMIT 1", [id])).rows[0]
+    : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.id=? LIMIT 1").get(id);
+  if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  const messages = isPg()
+    ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.created_at ASC", [id])).rows
+    : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? ORDER BY m.created_at ASC").all(id);
+  return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
+});
+
+adminSupport.post("/tickets/:id/replies", requirePermission("admin:write"), async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ message: z.string().trim().min(2).max(5000) }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const id = c.req.param("id"), actor = c.get("user").id, now = new Date(), messageId = randomUUID();
+  try {
+    if (isPg()) await tx(async (cx) => {
+      const found = (await cx.query("SELECT id FROM support_tickets WHERE id=$1 FOR UPDATE", [id])).rows[0];
+      if (!found) throw new Error("ticket_not_found");
+      await cx.query("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES($1,$2,$3,$4,FALSE,$5)", [messageId,id,actor,parsed.data.message,now]);
+      await cx.query("UPDATE support_tickets SET status='pending',updated_at=$1 WHERE id=$2", [now,id]);
+      await cx.query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_replied','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify({messageId}),now]);
+    });
+    else state.sqlite.transaction(() => {
+      const found = state.sqlite.prepare("SELECT id FROM support_tickets WHERE id=?").get(id);
+      if (!found) throw new Error("ticket_not_found");
+      state.sqlite.prepare("INSERT INTO support_messages(id,ticket_id,user_id,body,is_internal,created_at) VALUES(?,?,?,?,0,?)").run(messageId,id,actor,parsed.data.message,now.getTime());
+      state.sqlite.prepare("UPDATE support_tickets SET status='pending',updated_at=? WHERE id=?").run(now.getTime(),id);
+      state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_replied','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify({messageId}),now.getTime());
+    }).immediate();
+  } catch (error) {
+    if (String((error as Error)?.message) === "ticket_not_found") return c.json({ ok: false, error: "ticket_not_found" }, 404);
+    throw error;
+  }
+  return c.json({ ok: true, messageId });
+});
+
+adminSupport.patch("/tickets/:id", requirePermission("admin:write"), async (c) => {
+  const bodyRes = await readJsonBodySafe(c);
+  if (!bodyRes.ok) return bodyRes.error === "payload_too_large" ? jsonErrorResponse(c, bodyRes.error) : c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({ status: ticketStatus }).safeParse(bodyRes.data);
+  if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const id = c.req.param("id"), actor = c.get("user").id, now = new Date();
+  let changed = false;
+  if (isPg()) {
+    const result = await pg().query("UPDATE support_tickets SET status=$1,updated_at=$2 WHERE id=$3 RETURNING id", [parsed.data.status,now,id]);
+    changed = result.rowCount === 1;
+    if (changed) await pg().query("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES($1,$2,'support.ticket_status_changed','support_ticket',$3,$4::jsonb,$5)", [randomUUID(),actor,id,JSON.stringify(parsed.data),now]);
+  } else {
+    state.sqlite.transaction(() => {
+      const result = state.sqlite.prepare("UPDATE support_tickets SET status=?,updated_at=? WHERE id=?").run(parsed.data.status,now.getTime(),id);
+      changed = Number(result.changes) === 1;
+      if (changed) state.sqlite.prepare("INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,'support.ticket_status_changed','support_ticket',?,?,?)").run(randomUUID(),actor,id,JSON.stringify(parsed.data),now.getTime());
+    }).immediate();
+  }
+  if (!changed) return c.json({ ok: false, error: "ticket_not_found" }, 404);
+  return c.json({ ok: true });
+});
