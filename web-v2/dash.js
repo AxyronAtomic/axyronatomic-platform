@@ -104,7 +104,7 @@ V.inferencia = async el => {
     $('#why').textContent = why; $('#send').disabled = !pr.value.trim() || !!why || m.status !== 'ok';
   };
   ms2.oninput = fill; mod.onchange = upd; pr.oninput = upd;
-  $('[data-hist]').forEach(btn => btn.onclick = async () => {
+  $$('[data-hist]').forEach(btn => btn.onclick = async () => {
     const h = S.hist[Number(btn.dataset.hist)];
     if (!h?.id) return;
     const r = $('#resp');
@@ -166,12 +166,12 @@ V.trabajos = async el => {
       `<div class="row-actions">${['reserved','queued','submitted','running'].includes(j.status) ? `<button class="btn btn-outline" data-job-sync="${e(j.id)}">Sincronizar</button><button class="btn btn-ghost danger" data-job-cancel="${e(j.id)}">Cancelar</button>` : ''}</div>`
     ]))}</section><p class="note">La reserva no se presenta como consumo final hasta que el servidor confirme el resultado.</p>`;
   $('[data-jobs-refresh]')?.addEventListener('click', show);
-  $('[data-job-sync]').forEach(b => b.onclick = async () => {
+  $$('[data-job-sync]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await api('job', { method: 'POST', path: '/' + b.dataset.jobSync, body: { action: 'sync' } }); toast('Estado del trabajo actualizado'); show(); }
     catch (x) { toast(errOf(x)[0] + ': ' + (x.message || ''), 'err'); b.disabled = false; }
   });
-  $('[data-job-cancel]').forEach(b => b.onclick = async () => {
+  $$('[data-job-cancel]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Cancelar este trabajo de inferencia?')) return;
     b.disabled = true;
     try { await api('job', { method: 'POST', path: '/' + b.dataset.jobCancel, body: { action: 'cancel' } }); toast('Solicitud de cancelación enviada'); show(); }
@@ -268,7 +268,7 @@ V.actividad = async el => {
   const T = { '': 'Todos', login: 'Inicios de sesión', inference: 'Inferencias', purchase: 'Compras', payment: 'Pagos', plan: 'Cambios de plan', core: 'Core', device: 'Dispositivos', security: 'Seguridad' };
   el.innerHTML = head('Actividad', 'Registro cronológico de tu cuenta.') + `<div class="toolbar"><select id="at">${Object.entries(T).map(([k, v]) => `<option value="${k}" ${k === S.type ? 'selected' : ''}>${v}</option>`).join('')}</select></div><section class="panel"><ul class="acts">${d.items.length ? d.items.map(act).join('') : empty()}</ul><div class="pager"><button class="btn btn-outline" data-pg="-1" ${S.page <= 1 ? 'disabled' : ''}>Anterior</button><span>Página ${S.page} de ${pages}</span><button class="btn btn-outline" data-pg="1" ${S.page >= pages ? 'disabled' : ''}>Siguiente</button></div></section>`;
   $('#at').onchange = ev => { S.type = ev.target.value; S.page = 1; show(); };
-  $$('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; show(); });
+  $$$('[data-pg]').forEach(b => b.onclick = () => { S.page += +b.dataset.pg; show(); });
 };
 V.seguridad = async el => {
   const ss = await api('sessions');
@@ -290,7 +290,7 @@ const cur = () => (location.hash.replace('#/', '') || 'inicio');
 let ver = 0;
 async function show() {
   const id = V[cur()] ? cur() : 'inicio', my = ++ver;
-  $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
+  $$$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === id));
   document.title = ({ inicio: 'Inicio' }[id] || NAV.flatMap(g => g[1]).find(i => i[0] === id)[1]) + ' · AXYRON ATOMIC';
   const el = document.createElement('main'); el.id = 'view'; el.tabIndex = -1; el.innerHTML = '<div class="skel"><i></i><i></i><i></i></div>'; main.replaceWith(el); main = el;
   try { await V[id](el); } catch (x) { if (my === ver) el.innerHTML = stateBox(x); }
