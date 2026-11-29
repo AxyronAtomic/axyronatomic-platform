@@ -193,7 +193,7 @@ export function ChatPage() {
             <div className="chat-model-field"><label htmlFor="inference-model">MODELO DE INFERENCIA</label>
               <select id="inference-model" className="chat-model-select" value={modelId} onChange={event => setModelId(event.target.value)} disabled={modelsLoading || busy || models.length === 0}>
                 {modelsLoading && <option value="auto-model">Cargando catálogo…</option>}
-                {!modelsLoading && models.map(model => <option value={model.id} key={model.id}>{model.name}{model.automatic ? ""}</option>)}
+                {!modelsLoading && models.map(model => <option value={model.id} key={model.id}>{model.name}{model.automatic ? " (Automático)" : ""}</option>)}
               </select>
               <div className="chat-model-help">{modelsLoading ? "Consultando catálogo actualizado…" : selectedModel?.automatic ? "El sistema seleccionará automáticamente el modelo." : selectedModel ? `ID: ${selectedModel.id}${selectedModel.contextLength ? ` · Contexto: ${selectedModel.contextLength.toLocaleString()} tokens` : ""}` : "No hay modelos disponibles."}</div>
             </div>
