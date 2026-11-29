@@ -134,7 +134,7 @@ async function api(key, o = {}) {
     };
   }
   if (key === 'conversation') {
-    const id = String(o.path || '').replace(/^\\//, '');
+    const id = String(o.path || '').replace(/^\//, '');
     if (!id) unsupported('La consulta de la conversación');
     const r = await request('/chat/conversations/' + encodeURIComponent(id) + '/messages');
     return {
