@@ -16,6 +16,7 @@ export default defineConfig({
         login: resolve(root, "login.html"),
         register: resolve(root, "registro.html"),
         dashboard: resolve(root, "dashboard.html"),
+        admin: resolve(root, "admin.html"),
         oauthCallback: resolve(root, "oauth/callback/index.html")
       }
     }
