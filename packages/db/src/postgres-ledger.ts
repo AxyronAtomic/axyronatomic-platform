@@ -19,9 +19,9 @@ const CREDIT_TYPES = new Set<PgLedgerType>([
   "grant_subscription", "grant_purchase", "release", "refund", "adjust_admin",
 ]);
 
-function assertAmount(amount: number, allowZero = true) {
-  if (!Number.isSafeInteger(amount) || amount < (allowZero ? 0 : 1)) {
-    throw new Error("amount_must_be_non_negative_safe_integer");
+function assertAmount(amount: number, allowZero = true, allowNegative = false) {
+  if (!Number.isSafeInteger(amount) || (allowNegative ? amount === 0 : amount < (allowZero ? 0 : 1))) {
+    throw new Error("invalid_ledger_amount");
   }
 }
 
@@ -62,7 +62,7 @@ async function readBalance(client: PoolClient, userId: string): Promise<number> 
 }
 
 async function addLedgerLocked(client: PoolClient, input: PgLedgerInput): Promise<PgLedgerResult> {
-  assertAmount(input.amount);
+  assertAmount(input.amount, true, input.type === "adjust_admin");
   if (input.idempotencyKey) {
     const existing = await client.query<{ id: string; user_id: string; type: PgLedgerType; source: PgLedgerSource; amount: number; ref_type: string | null; ref_id: string | null }>(
       "SELECT id, user_id, type, source, amount, ref_type, ref_id FROM credit_ledger WHERE idempotency_key = $1",
