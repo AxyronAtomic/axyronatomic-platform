@@ -243,9 +243,6 @@ async function api(key, o = {}) {
     clearAuth();
     return result;
   }
-  if (method !== 'GET') {
-    throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
-  }
   if (key === 'overview') {
     const [s, h, inf] = await Promise.all([
       summary(Number(o.query?.days) || 30),
@@ -331,6 +328,9 @@ async function api(key, o = {}) {
     });
     summaryCache.clear();
     return result;
+  }
+  if (method !== 'GET') {
+    throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
   }
   if (key === 'models') {
     const r = await request('/chat/models');
