@@ -6,6 +6,23 @@ function envBool(v: string | undefined, d = false) { if (v == null) return d; re
 function envInt(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.trunc(n) : d; }
 function envFloat(v: string | undefined, d: number) { if (v == null || v.trim() === "") return d; const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d; }
 
+class NanoGptRequestError extends Error {
+  readonly requestId?: string;
+  readonly providerJobId?: string;
+  readonly costUsd?: number;
+  readonly usage?: unknown;
+  readonly code: string;
+  constructor(code: string, details: { requestId?: string; providerJobId?: string; costUsd?: number; usage?: unknown } = {}) {
+    super(code);
+    this.name = "NanoGptRequestError";
+    this.code = code;
+    this.requestId = details.requestId;
+    this.providerJobId = details.providerJobId;
+    this.costUsd = details.costUsd;
+    this.usage = details.usage;
+  }
+}
+
 function creditsForUsd(usd: number) {
   const centsPerCredit = envFloat(process.env.CREDITS_PRICE_CENTS_PER_CREDIT, 0);
   if (!Number.isFinite(usd) || usd < 0 || centsPerCredit <= 0) throw new Error("credit_conversion_not_configured");
@@ -78,14 +95,22 @@ class NanoGptAdapter implements ProviderAdapter {
       signal: AbortSignal.timeout(envInt(process.env.NANOGPT_TIMEOUT_SECONDS, 90) * 1000),
     });
     const body = await response.json().catch(() => ({}));
+    const requestId = response.headers.get("x-request-id") || body?.x_nanogpt_pricing?.requestId || undefined;
+    const providerJobId = typeof body?.id === "string" && body.id.trim() ? body.id : undefined;
+    const usage = body?.usage;
     if (!response.ok) {
-      const detail = typeof body?.error === "string" ? body.error : body?.error?.message;
-      throw new Error(`nanogpt_http_${response.status}:${detail || "request_failed"}`);
+      throw new NanoGptRequestError(`nanogpt_http_${response.status}`, {
+        requestId, providerJobId, usage,
+      });
     }
     const text = body?.choices?.[0]?.message?.content;
-    if (typeof text !== "string" || !text.trim()) throw new Error("nanogpt_empty_result");
+    if (typeof text !== "string" || !text.trim()) {
+      throw new NanoGptRequestError("nanogpt_empty_result", { requestId, providerJobId, usage });
+    }
     const costUsd = extractNanoGptCost(response.headers, body);
-    if (costUsd == null) throw new Error("nanogpt_cost_receipt_missing");
+    if (costUsd == null) {
+      throw new NanoGptRequestError("nanogpt_cost_receipt_missing", { requestId, providerJobId, usage });
+    }
     return {
       providerJobId: String(body?.id || `nanogpt-${Date.now()}`),
       endpoint: new URL(`${base}/chat/completions`).toString(),
@@ -97,7 +122,7 @@ class NanoGptAdapter implements ProviderAdapter {
         model: body?.model || model,
         usage: body?.usage,
         costUsd,
-        requestId: response.headers.get("x-request-id") || body?.x_nanogpt_pricing?.requestId || undefined,
+        requestId,
       },
       consumedCredits: creditsForUsd(costUsd),
     };
