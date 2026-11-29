@@ -401,6 +401,20 @@ async function api(key, o = {}) {
     result.available = Object.fromEntries(entries.map(([key, value]) => [key, !!value && value.httpStatus < 400 && value.ok !== false]));
     return result;
   }
+  if (key === 'aeeObjective' && method === 'GET') {
+    const id = String(path).replace(/^\\//, '');
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(id)) throw new ApiError(400, 'Identificador de objetivo no válido.', 'invalid_input');
+    const encodedId = encodeURIComponent(id);
+    const [detail, messages] = await Promise.all([
+      request('/aee/orchestration/objectives/' + encodedId, { allowErrorResponse: true }),
+      request('/aee/orchestration/objectives/' + encodedId + '/messages?limit=200', { allowErrorResponse: true })
+    ]);
+    return {
+      detail,
+      messages,
+      available: { detail: detail.httpStatus < 400 && detail.ok !== false, messages: messages.httpStatus < 400 && messages.ok !== false }
+    };
+  }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
     const result = await request(CFG.endpoints.logout, { method: 'POST' });
     clearAuth();
