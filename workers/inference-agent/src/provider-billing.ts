@@ -37,7 +37,7 @@ export function normalizeGpuAiBilling(value: unknown): GpuAiProviderBilling {
     measured,
     generationCostUsd,
     warmupCostUsd,
-    totalCostUsd: measured ? generationCostUsd + warmupCostUsd : null,
+    totalCostUsd: measured ? Number((generationCostUsd + warmupCostUsd).toFixed(8)) : null,
     runId: runId(item.run_id),
     warmupRunId: runId(item.warmup_run_id),
     instanceId: runId(item.instance_id),
