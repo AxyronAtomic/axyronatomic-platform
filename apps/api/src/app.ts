@@ -70,8 +70,8 @@ app.use("/api/*", bodyLimit(Number(process.env.API_MAX_BODY_BYTES || 1_000_000),
 app.use("/api/*", rateLimit({ bucket: "api", limit: process.env.APP_ENV === "test" ? 10000 : 300, windowMs: 60_000 }));
 app.use("/api/auth/login", rateLimit({ bucket: "auth-login", limit: process.env.APP_ENV === "test" ? 1000 : 10, windowMs: 15 * 60_000 }));
 app.use("/api/auth/register", rateLimit({ bucket: "auth-register", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
-app.use("/api/auth/email-verification/request", rateLimit({ bucket: "auth-email-verification-request", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
-app.use("/api/auth/password-reset/*", rateLimit({ bucket: "auth-password-reset", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
+app.use("/api/auth/email-verification/request", rateLimit({ bucket: "email-verification-request", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
+app.use("/api/auth/password-reset/*", rateLimit({ bucket: "password-reset", limit: process.env.APP_ENV === "test" ? 1000 : 5, windowMs: 60 * 60_000 }));
 app.use("/api/webhooks/*", rateLimit({ bucket: "webhooks", limit: process.env.APP_ENV === "test" ? 10000 : 60, windowMs: 60_000 }));
 app.use("/api/gpu-bridge/worker/*", rateLimit({ bucket: "gpu-worker", limit: 120, windowMs: 60_000 }));
 app.get("/api/health", (c) => c.json({ ok: true, service: APP_NAME, status: process.env.APP_ENV || process.env.NODE_ENV || "unknown" }));
