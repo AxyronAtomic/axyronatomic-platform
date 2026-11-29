@@ -111,7 +111,7 @@ V.aee = async el => {
     panel('Trabajadores de orquestación', 'orchestrationWorkers', table(['ID', 'Equipo', 'Nombre', 'Estado', 'Actualizado'], orchestrationWorkers.map(x => [e(x.id), e(x.team), e(x.name || '—'), B(x.status), fd(x.updatedAt)]))) +
     panel('Aprobar solicitud de otro administrador', 'decisions', '<p class="muted">La API rechaza la autoaprobación. Usa esta sección desde una cuenta administradora distinta de quien solicitó la autorización.</p><form class="form" data-aee-approve><label>ID de solicitud<input name="requestId" required maxlength="200" placeholder="Identificador de autorización"></label><label>Decisión<select name="decision"><option value="approve">Aprobar</option><option value="reject">Rechazar</option></select></label><label>Comentario (opcional)<input name="comment" maxlength="500"></label><button class="btn btn-primary">Registrar decisión</button></form>') +
     panel('Crear objetivo AEE', 'objectives', '<p class="muted">La creación requiere una autorización gobernada, un permiso temporal limitado y la aprobación de otro administrador. No ejecuta ciclos automáticamente.</p><form class="form" data-aee-create><label>Título<input name="title" required minlength="3" maxlength="200" placeholder="Ej. Revisar consistencia del catálogo"></label><label>Descripción<textarea name="description" required minlength="3" maxlength="8000" rows="4"></textarea></label><label>Tipo<input name="kind" maxlength="80" value="generic"></label><label>Prioridad (0–100)<input name="priority" type="number" min="0" max="100" step="1" value="50" required></label><label>Ciclos máximos<input name="maxCycles" type="number" min="1" max="1000" step="1" value="8" required></label><button class="btn btn-primary">Solicitar creación gobernada</button></form>') +
-    panel('Objetivos', 'objectives', table(['ID', 'Título', 'Estado', 'Prioridad', 'Actualizado', 'Detalle'], objectives.map(x => [e(x.id), e(x.title || x.name || '—'), B(x.status), e(x.priority || '—'), fd(x.updatedAt), '<button class="btn btn-ghost sm" data-aee-objective="' + e(x.id) + '">Ver detalle</button>'])));
+    panel('Objetivos', 'objectives', table(['ID', 'Título', 'Estado', 'Prioridad', 'Actualizado', 'Acciones'], objectives.map(x => { const id = e(x.id); const status = String(x.status || '').toLowerCase(); const terminal = ['completed','failed','canceled','cancelled'].includes(status); const running = ['running','active'].includes(status); const paused = status === 'paused'; return [id, e(x.title || x.name || '—'), B(x.status), e(x.priority ?? '—'), fd(x.updatedAt), '<div class="row-actions"><button class="btn btn-ghost sm" data-aee-objective="' + id + '">Detalle</button>' + (!terminal && !running ? '<button class="btn btn-primary sm" data-aee-action="run" data-aee-id="' + id + '">Ejecutar</button>' : '') + (running ? '<button class="btn btn-outline sm" data-aee-action="pause" data-aee-id="' + id + '">Pausar</button>' : '') + (paused ? '<button class="btn btn-outline sm" data-aee-action="resume" data-aee-id="' + id + '">Reanudar</button>' : '') + (!terminal ? '<button class="btn btn-ghost sm" data-aee-action="cancel" data-aee-id="' + id + '">Cancelar</button>' : '') + '</div>']; })));
 };
 V.usuarios = LV('Usuarios', 'Cuentas registradas, estado y acciones.', 'users', ['Usuario', 'Plan', 'Estado', 'Créditos', 'Alta', 'Último acceso', 'Acciones'], u => [`<b>${e(u.name)}</b><br><small>${e(u.email)}</small>`, e(u.plan), B(u.status), n(u.credits), fd(u.joined), fd(u.last),
   (u.status === 'Activo' ? btn('Suspender', `users|PATCH|/${e(u.id)}`, { body: { status: 'Suspendido' }, reason: 1, danger: 1, confirm: '¿Suspender a este usuario?', ok: 'Usuario suspendido' }) : btn('Reactivar', `users|PATCH|/${e(u.id)}`, { body: { status: 'Activo' }, reason: 1, ok: 'Usuario reactivado' }))]);
@@ -241,6 +241,103 @@ $('#ubtn').onclick = ev => { ev.stopPropagation(); const p = $('#umenu'); p.hidd
 document.addEventListener('click', ev => { if (!ev.target.closest('.pop,#bell,#ubtn')) $$('.pop').forEach(p => p.hidden = true); });
 $('#gs').addEventListener('keydown', ev => { if (ev.key === 'Enter') { S.q2.users = ev.target.value; S.pg.users = 1; if (cur() === 'usuarios') show(); else location.hash = '#/usuarios'; } });
 
+/* Operaciones de objetivos AEE: todas pasan por autorización, aprobación y consumo backend. */
+let aeePendingAction = null;
+async function beginAeeObjectiveAction(action, objectiveId) {
+  if (!/^[A-Za-z0-9._:-]{8,128}$/.test(objectiveId)) return toast('Identificador de objetivo no válido.', 'err');
+  let payload;
+  if (action === 'run') {
+    const raw = prompt('Máximo de ciclos (1–1000):', '8');
+    if (raw === null) return;
+    const maxCycles = Number(raw);
+    if (!Number.isInteger(maxCycles) || maxCycles < 1 || maxCycles > 1000) return toast('El máximo de ciclos debe estar entre 1 y 1000.', 'err');
+    payload = { objectiveId, maxCycles };
+  } else {
+    const reason = prompt('Motivo obligatorio (mínimo 3 caracteres):');
+    if (reason === null) return;
+    if (reason.trim().length < 3 || reason.trim().length > 500) return toast('El motivo debe tener entre 3 y 500 caracteres.', 'err');
+    payload = { objectiveId, reason: reason.trim() };
+  }
+  const button = document.querySelector('[data-aee-action="' + action + '"][data-aee-id="' + CSS.escape(objectiveId) + '"]');
+  if (button) button.disabled = true;
+  try {
+    const me = await api('me');
+    const resource = { type: 'aee_objective', id: objectiveId };
+    await api('aeeGovernance', { method: 'POST', path: '/grants', body: {
+      actorId: me.id,
+      permission: 'aee:atomic_core:local_write',
+      resource,
+      maxUses: 1,
+      expiresInMs: 900000,
+      reason: 'Permiso temporal de un solo uso para ' + action + ' el objetivo ' + objectiveId,
+      nonce: aeeNonce(),
+      idempotencyKey: aeeNonce()
+    }});
+    const authorizationNonce = aeeNonce();
+    const authorizationIdempotencyKey = aeeNonce();
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action: 'objective_' + action,
+      resource,
+      payload,
+      nonce: authorizationNonce,
+      idempotencyKey: authorizationIdempotencyKey
+    }});
+    const authorization = result.authorization || {};
+    if (!authorization.requestId) throw new Error('La API no devolvió el identificador de autorización.');
+    aeePendingAction = { action, objectiveId, payload, authorizationNonce: aeeNonce(), authorizationRequestId: authorization.requestId, authorization, actorId: me.id };
+    const panel = document.createElement('section');
+    panel.className = 'panel';
+    panel.dataset.aeeActionPanel = '1';
+    panel.innerHTML = '<h3>Autorización para ' + e(action) + '</h3><p class="muted"></p><p class="muted"></p><p class="muted">Requiere aprobación independiente. No se realizará la operación hasta que la API confirme el permiso.</p><div class="row-actions"><button type="button" class="btn btn-primary" data-aee-action-recheck>Comprobar aprobación y continuar</button><button type="button" class="btn btn-ghost" data-aee-action-close>Cerrar</button></div>';
+    panel.querySelectorAll('p')[0].textContent = 'Solicitud: ' + authorization.requestId + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+    panel.querySelectorAll('p')[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+    main.prepend(panel);
+    toast('Solicitud enviada a gobernanza. Falta la aprobación independiente.', 'ok');
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { if (button) button.disabled = false; }
+}
+async function recheckAeeObjectiveAction(button) {
+  const pending = aeePendingAction;
+  if (!pending) return toast('No hay una operación pendiente en esta sesión.', 'err');
+  button.disabled = true;
+  try {
+    const result = await api('aeeGovernance', { method: 'POST', path: '/authorize', body: {
+      engine: 'atomic_core',
+      action: 'objective_' + pending.action,
+      resource: { type: 'aee_objective', id: pending.objectiveId },
+      payload: pending.payload,
+      nonce: pending.authorizationNonce,
+      idempotencyKey: pending.authorization.idempotencyKey || pending.authorization.requestId
+    }});
+    const authorization = result.authorization || {};
+    pending.authorization = authorization;
+    if (authorization.executionPermitted !== true) {
+      const panel = button.closest('[data-aee-action-panel]');
+      const lines = panel ? panel.querySelectorAll('p') : [];
+      if (lines[0]) lines[0].textContent = 'Solicitud: ' + (authorization.requestId || '—') + ' · Estado: ' + String(authorization.status || authorization.decision || 'pendiente');
+      if (lines[1]) lines[1].textContent = 'Aprobaciones: ' + Number(authorization.approvalsReceived || 0) + ' / ' + Number(authorization.approvalsRequired || 0) + ' · ' + String(authorization.reason || '');
+      toast('La autorización todavía no permite ejecutar la operación.', 'err');
+      return;
+    }
+    const path = '/objectives/' + encodeURIComponent(pending.objectiveId) + '/' + pending.action;
+    const body = pending.action === 'run'
+      ? { maxCycles: pending.payload.maxCycles, authorizationRequestId: authorization.requestId, authorizationNonce: pending.authorizationNonce }
+      : { reason: pending.payload.reason, authorizationRequestId: authorization.requestId, authorizationNonce: pending.authorizationNonce };
+    const resultAction = await api('aeeOrchestration', { method: 'POST', path, body });
+    aeePendingAction = null;
+    const report = document.createElement('section');
+    report.className = 'panel';
+    report.innerHTML = '<h3>Resultado de la operación AEE</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto"></pre>';
+    report.querySelector('pre').textContent = JSON.stringify(resultAction, null, 2);
+    main.prepend(report);
+    toast('Operación ' + pending.action + ' completada por el backend.', 'ok');
+    show();
+  } catch (error) {
+    toast(errOf(error)[0] + (error.message ? ': ' + error.message : ''), 'err');
+  } finally { button.disabled = false; }
+}
 /* Flujo de autorización AEE: solicitud, aprobación independiente y consumo único. */
 let aeePendingObjective = null;
 const aeeNonce = () => 'aee-' + crypto.randomUUID();
@@ -389,6 +486,9 @@ document.addEventListener('submit', ev => {
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button,a'); if (!t) return;
   if (t.hasAttribute('data-aee-recheck')) { recheckAeeObjective(t); return; }
+  if (t.hasAttribute('data-aee-action')) { beginAeeObjectiveAction(t.dataset.aeeAction, t.dataset.aeeId); return; }
+  if (t.hasAttribute('data-aee-action-recheck')) { recheckAeeObjectiveAction(t); return; }
+  if (t.hasAttribute('data-aee-action-close')) { t.closest('[data-aee-action-panel]')?.remove(); return; }
   if (t.hasAttribute('data-aee-auth-close')) { t.closest('[data-aee-authorization-panel]')?.remove(); return; }
 
   if (t.hasAttribute('data-aee-objective')) {
