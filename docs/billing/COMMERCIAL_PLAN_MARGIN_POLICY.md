@@ -87,6 +87,14 @@ This is an upper bound before fixed operating costs, refunds, chargebacks, suppo
 
 No credit quantity is approved until C and F are evidenced with real invoices/settlement data. Do not expose a credit allowance for sale until this evidence exists. If internal paid execution is enabled before that point, treat it as an explicitly budgeted operational risk; do not mistake the provider's estimated credits for a measured cost.
 
+## NanoGPT routing and request-cost ceiling
+
+The API currently defaults to the NanoGPT model ID `auto-model`. NanoGPT's official support documentation describes Auto Model as selecting a suitable model within a Basic, Standard or Premium tier; model prices differ by model, token direction, context tier and optional routing/provider-selection choices. Therefore, a generic Auto Model setting is not a defensible fixed per-token cost assumption. Before enabling paid customer inference, explicitly decide the routing tier or pin a model, then calculate a conservative request ceiling from the allowed prompt/output bounds and the provider's current rates. Continue recording the exact USD receipt on every completed request.
+
+NanoGPT's pricing page states that Chat Completions/Responses charges may be estimates or omitted while billing is pending, and that the request-billing lookup is available within 24 hours for the recorded primary charge. Preserve the response `X-Request-ID` and reconcile ambiguous or missing receipts; do not release a reservation merely because a response body or pricing receipt was missing. Current production does not have `NANOGPT_MAX_COST_USD_PER_REQUEST` configured, so the NanoGPT adapter must remain fail-closed.
+
+Official references: https://nano-gpt.com/support (Auto Model tiers); https://nano-gpt.com/pricing (token billing and request billing lookup); https://docs.nano-gpt.com (API reference).
+
 ## GPU.ai cost evidence and current runtime findings
 
 GPU.ai publishes live per-GPU prices and bills GPU instances by the second. Its usage API exposes per-bucket `gpu_seconds` and `cost_cents`; use the actual account usage records and invoice/balance history, not a copied public price snapshot, as the cost source. Join each worker instance/session to the inference jobs it served, include startup/idle/termination time that is actually billed, and reconcile the sum against provider usage before calibrating credits. The GPU.ai serverless model-token catalog is a different billing product and must not be substituted for this native-model GPU-worker path.
