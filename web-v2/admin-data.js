@@ -210,6 +210,11 @@ async function api(key, o = {}) {
     summaryCache = null;
     return result;
   }
+  if (key === 'sessions' && method === 'DELETE' && path === '/current') {
+    const result = await request(CFG.endpoints.logout, { method: 'POST' });
+    clearAuth();
+    return result;
+  }
   if (method !== 'GET') {
     throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
   }
@@ -261,11 +266,6 @@ async function api(key, o = {}) {
       ],
       incidents: []
     };
-  }
-  if (key === 'sessions' && method === 'DELETE' && path === '/current') {
-    const result = await request(CFG.endpoints.logout, { method: 'POST' });
-    clearAuth();
-    return result;
   }
   if (['ledger', 'core', 'tickets', 'security', 'settings', 'roles'].includes(key)) {
     return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
