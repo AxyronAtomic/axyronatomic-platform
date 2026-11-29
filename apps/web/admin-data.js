@@ -315,7 +315,7 @@ async function api(key, o = {}) {
     const workerSessionId = String(o.body?.workerSessionId || '').trim();
     if (!workerSessionId) throw new ApiError(400, 'Indica el ID del trabajador registrado.', 'worker_required');
     const ttlMinutes = Number(o.body?.ttlMinutes || 120);
-    if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 10080) throw new ApiError(400, 'La duración debe estar entre 1 y 10.080 minutos.', 'invalid_ttl');
+    if (!Number.isInteger(ttlMinutes) || ttlMinutes < 1 || ttlMinutes > 1440) throw new ApiError(400, 'La duración debe estar entre 1 y 1.440 minutos.', 'invalid_ttl');
     return request('/admin/gpu-bridge/jobs/' + encodeURIComponent(id) + '/authorize', { method: 'POST', body: { workerSessionId, ttlMinutes } });
   }
   if (key === 'gpuBridge' && method === 'POST' && path === '/workers') {
