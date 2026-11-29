@@ -211,6 +211,13 @@ async function api(key, o = {}) {
     summaryCache = null;
     return result;
   }
+  if (key === 'payments' && method === 'POST' && /\/reconcile$/.test(path)) {
+    const id = path.replace(/^\//, '').replace(/\/reconcile$/, '');
+    if (!id) throw new ApiError(400, 'Factura no válida.', 'invalid_input');
+    const result = await request('/admin/invoices/' + encodeURIComponent(id) + '/reconcile', { method: 'POST' });
+    summaryCache.clear();
+    return result;
+  }
   if (key === 'ledger' && method === 'GET') {
     const r = await request('/admin/credits/ledger?limit=100');
     const rows = (r.entries || []).map(entry => {
