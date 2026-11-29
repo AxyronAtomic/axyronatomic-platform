@@ -211,6 +211,24 @@ async function api(key, o = {}) {
     summaryCache = null;
     return result;
   }
+  if (key === 'ledger' && method === 'GET') {
+    const r = await request('/admin/credits/ledger?limit=100');
+    const rows = (r.entries || []).map(entry => {
+      let meta = {};
+      try { meta = typeof entry.meta_json === 'string' ? JSON.parse(entry.meta_json) : (entry.metaJson || {}); } catch {}
+      const rawAmount = Number(entry.amount || 0);
+      const amount = ['consume', 'reserve'].includes(String(entry.type).toLowerCase()) ? -Math.abs(rawAmount) : rawAmount;
+      return {
+        id: entry.id,
+        date: dateValue(pick(entry, 'created_at', 'createdAt')),
+        user: entry.email || pick(entry, 'user_id', 'userId') || '—',
+        type: entry.type || '—',
+        desc: meta.reason || entry.source || entry.ref_type || entry.refType || 'Movimiento de créditos',
+        amount
+      };
+    });
+    return paginate(rows, o.query || {});
+  }
   if (key === 'sessions' && method === 'DELETE' && path === '/current') {
     const result = await request(CFG.endpoints.logout, { method: 'POST' });
     clearAuth();
