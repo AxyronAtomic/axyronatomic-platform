@@ -351,6 +351,25 @@ async function api(key, o = {}) {
     summaryCache.clear();
     return result;
   }
+  if (key === 'roles' && method === 'GET') {
+    const r = await request('/admin/roles');
+    const rows = (r.administrators || []).map(x => ({
+      id: x.id, email: x.email || '—', role: x.role || 'admin',
+      status: statusLabel(x.status), created: dateValue(x.createdAt || x.created_at)
+    }));
+    return paginate(rows, o.query || {});
+  }
+  if (key === 'security' && method === 'GET') {
+    const [r, h] = await Promise.all([
+      request('/admin/security/login-attempts?limit=100'),
+      api('health')
+    ]);
+    const attempts = (r.attempts || []).map(x => ({
+      id: x.id, email: x.email || '—', ip: x.ip || '—',
+      result: 'Acceso rechazado', date: dateValue(x.createdAt || x.created_at)
+    }));
+    return { ...paginate(attempts, o.query || {}), readiness: h.readiness, system: h.system };
+  }
   if (method !== 'GET') {
     throw new ApiError(501, 'Esta acción todavía no tiene una operación administrativa equivalente en el backend. No se realizó ningún cambio.', 'backend_action_missing');
   }
@@ -382,7 +401,7 @@ async function api(key, o = {}) {
       incidents: []
     };
   }
-  if (['ledger', 'core', 'security', 'settings', 'roles'].includes(key)) {
+  if (['ledger', 'core', 'settings'].includes(key)) {
     return unsupported(({ ledger: 'La consulta global del ledger', core: 'La administración de licencias', tickets: 'La gestión de tickets', security: 'La gestión de seguridad', settings: 'Los ajustes globales', roles: 'La administración de roles' })[key]);
   }
   return unsupported('La operación solicitada (' + key + ')');
