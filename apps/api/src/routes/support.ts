@@ -120,7 +120,7 @@ adminSupport.get("/tickets/:id", requirePermission("admin:read"), async (c) => {
     : state.sqlite.prepare("SELECT t.id,t.user_id AS userId,u.email,t.subject,t.priority,t.status,t.created_at AS createdAt,t.updated_at AS updatedAt FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.id=? LIMIT 1").get(id);
   if (!ticket) return c.json({ ok: false, error: "ticket_not_found" }, 404);
   const messages = isPg()
-    ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.created_at ASC", [id])).rows
+    ? (await pg().query("SELECT m.id,m.ticket_id AS \"ticketId\",m.user_id AS \"userId\",u.email AS \"authorEmail\",m.body,m.is_internal AS \"isInternal\",m.created_at AS \"createdAt\" FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=$1 ORDER BY m.created_at ASC", [id])).rows
     : state.sqlite.prepare("SELECT m.id,m.ticket_id AS ticketId,m.user_id AS userId,u.email AS authorEmail,m.body,m.is_internal AS isInternal,m.created_at AS createdAt FROM support_messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.ticket_id=? ORDER BY m.created_at ASC").all(id);
   return c.json({ ok: true, ticket: ticketDto(ticket), messages: messages.map(messageDto) });
 });
