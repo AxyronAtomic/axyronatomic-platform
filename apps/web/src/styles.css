@@ -4778,3 +4778,24 @@ button:disabled,.button[aria-disabled="true"] {
  html body .public-shell main .ref-home .ref-features{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
  html body .public-shell main .ref-home .ref-faq-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
+
+
+/* Public landing page: live count of active text models, placed immediately before FAQ. */
+.ref-model-count{
+  display:flex;align-items:center;justify-content:space-between;gap:28px;
+  margin:0 clamp(18px,5.4vw,78px);padding:24px 30px;
+  border:1px solid rgba(0,205,255,.22);border-radius:16px;
+  background:radial-gradient(ellipse at 88% 50%,rgba(0,155,255,.13),transparent 42%),linear-gradient(120deg,rgba(8,20,38,.96),rgba(12,13,32,.94));
+}
+.ref-model-count-copy .ref-kicker{margin:0 0 8px}
+.ref-model-count-copy h2{margin:0;font-size:clamp(1.25rem,2.4vw,1.8rem);letter-spacing:-.045em}
+.ref-model-count-copy>p:last-child{margin:8px 0 0;color:#91a4ba;font-size:.75rem;line-height:1.6}
+.ref-model-count-value{min-width:190px;display:grid;justify-items:end;gap:3px}
+.ref-model-count-value strong{color:#8ce8ff;font:700 clamp(2.5rem,5vw,3.6rem)/1 var(--mono);text-shadow:0 0 24px rgba(0,205,255,.28)}
+.ref-model-count-value>span{color:#e7f5ff;font-size:.75rem;font-weight:700}
+.ref-model-count-value small{display:flex;align-items:center;gap:7px;margin-top:5px;color:#718ba3;font: .57rem var(--mono);letter-spacing:.04em}
+.ref-model-count-value small i{width:6px;height:6px;border-radius:50%;background:#42e6a4;box-shadow:0 0 10px rgba(66,230,164,.7)}
+@media(max-width:700px){
+  .ref-model-count{margin:0 14px;padding:19px 17px;align-items:flex-start;flex-direction:column;gap:18px}
+  .ref-model-count-value{min-width:0;justify-items:start}
+}
