@@ -6,7 +6,7 @@ const money = (v, c = 'USD') => v == null || !Number.isFinite(Number(v)) ? '—'
 const fd = d => { if (d == null || d === '') return '—'; const t = new Date(d); return isNaN(t) ? e(d) : t.toLocaleDateString('es', { day: '2-digit', month: 'short', year: 'numeric' }); };
 const IC = { home: 'M3 11 12 3l9 8v10h-6v-6H9v6H3z', spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', cube: 'm12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12 3 7M12 12v10', coin: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v10M9 9.500h4.500a1.700 1.700 0 0 1 0 3.500h-3a1.700 1.700 0 0 0 0 3.500H15', card: 'M3 6h18v12H3zM3 10h18', receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', cpu: 'M6 6h12v12H6zM9 9h6v6H9zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4', device: 'M4 5h16v11H4zM8 20h8M12 16v4', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', shield: 'M12 2 4 5v6c0 5 3.500 9 8 11 4.500-2 8-6 8-11V5z', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 1-1 1.700M12 17h.01', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5', logout: 'M9 4H4v16h5M16 8l5 4-5 4M21 12H9', menu: 'M3 6h18M3 12h18M3 18h18', copy: 'M9 9h11v11H9zM5 15V4h11', send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z', download: 'M12 3v12m0 0-4-4m4 4 4-4M4 21h16' };
 const ic = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
-const NAV = [['GENERAL', [['inicio', 'Inicio', 'home'], ['inferencia', 'Inferencia IA', 'spark'], ['modelos', 'Modelos', 'cube']]], ['FINANZAS', [['creditos', 'Créditos', 'coin'], ['suscripcion', 'Suscripción', 'card'], ['facturacion', 'Facturación', 'receipt']]], ['INFRAESTRUCTURA', [['core', 'AXYRON Core', 'cpu'], ['dispositivos', 'Dispositivos', 'device']]], ['CUENTA', [['cuenta', 'Mi cuenta', 'user'], ['actividad', 'Actividad', 'list'], ['seguridad', 'Seguridad', 'shield'], ['soporte', 'Soporte', 'help']]]];
+const NAV = [['GENERAL', [['inicio', 'Inicio', 'home'], ['inferencia', 'Inferencia IA', 'spark'], ['modelos', 'Modelos', 'cube'], ['trabajos', 'Trabajos', 'list']]], ['FINANZAS', [['creditos', 'Créditos', 'coin'], ['suscripcion', 'Suscripción', 'card'], ['facturacion', 'Facturación', 'receipt']]], ['INFRAESTRUCTURA', [['core', 'AXYRON Core', 'cpu'], ['dispositivos', 'Dispositivos', 'device']]], ['CUENTA', [['cuenta', 'Mi cuenta', 'user'], ['actividad', 'Actividad', 'list'], ['seguridad', 'Seguridad', 'shield'], ['soporte', 'Soporte', 'help']]]];
 const BOTTOM = ['inicio', 'inferencia', 'creditos', 'core', 'cuenta'];
 let main = $('#view'); const S = { days: 30, model: null, q: '', hist: [], page: 1, type: '' };
 const ART = '<svg viewBox="0 0 120 90" class="art" aria-hidden="true"><circle cx="60" cy="45" r="30" fill="none" stroke="url(#gA)" stroke-width="2"/><ellipse cx="60" cy="45" rx="46" ry="14" fill="none" stroke="#a855f7" stroke-width="1.500" transform="rotate(-20 60 45)"/><circle cx="60" cy="45" r="5" fill="#22e0f5"/></svg>';
@@ -75,16 +75,42 @@ V.inferencia = async el => {
   $('#send').onclick = async () => {
     const b = $('#send'), r = $('#resp'); b.disabled = true; r.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
     try {
-      const o = await api('inference', { method: 'POST', body: { model: S.model, prompt: pr.value }, raw: !DEMO });
-      let text = '', c = null;
-      if (DEMO) { text = o.text; c = o.credits; }
-      else if (o.body && /stream|text\/plain/.test(o.headers.get('content-type') || '')) { const rd = o.body.getReader(), dc = new TextDecoder(); r.textContent = ''; for (;;) { const { done, value } = await rd.read(); if (done) break; text += dc.decode(value); r.textContent = text; } c = +o.headers.get('x-credits-used') || null; }
-      else { const d = await o.json(); text = d.text; c = d.credits; }
-      r.innerHTML = `<div class="ans">${e(text).replace(/\n/g, '<br>')}</div><div class="row-actions"><button class="btn btn-outline" data-copy>${ic('copy')} Copiar</button><span class="chip">Consumo: ${c ?? 'consulta el ledger'} créditos</span></div>`; r.dataset.t = text;
+      const o = await api('inference', { method: 'POST', body: { model: S.model, prompt: pr.value } });
+      const text = o.inference === 'not_configured'
+        ? 'La API recibió la solicitud, pero todavía no hay un proveedor GPU compatible/configurado. No se generó una respuesta.'
+        : o.jobId
+          ? 'Solicitud aceptada por AXYRON. El trabajo está en cola o en proceso; consulta su estado en la sección Trabajos.'
+          : 'La API respondió sin crear un trabajo de inferencia. Estado: ' + (o.inference || 'no disponible') + '.';
+      const c = o.consumedCredits ?? null;
+      r.innerHTML = `<div class="ans">${e(text)}</div><div class="row-actions">${o.jobId ? `<span class="chip">Trabajo: ${e(o.jobId)}</span>` : ''}<span class="chip">Reserva: ${o.reservedCredits ?? '—'} créditos</span><a class="btn btn-outline" href="#/trabajos">Ver trabajos</a></div>`;
+      r.dataset.t = text;
       S.hist.unshift({ p: pr.value, m: ms.find(x => x.id === S.model).name, c, t: text });
     } catch (x) { r.innerHTML = `<div class="alert error">${e(errOf(x)[0] + ': ' + (x.message || errOf(x)[1]))}</div>`; }
     upd();
   };
+};
+V.trabajos = async el => {
+  const d = await api('jobs');
+  const labels = { reserved: 'Reservado', queued: 'En cola', submitted: 'Enviado', running: 'En ejecución', succeeded: 'Completado', failed: 'Fallido', canceled: 'Cancelado' };
+  const tone = status => status === 'succeeded' ? 'ok' : ['failed','canceled'].includes(status) ? 'bad' : ['reserved','queued','submitted','running'].includes(status) ? 'warn' : 'info';
+  el.innerHTML = head('Trabajos de inferencia', 'Estado de tus solicitudes procesadas por el backend.') +
+    `<section class="panel"><div class="ph"><h3>Historial de trabajos</h3><button class="btn btn-outline" data-jobs-refresh>Actualizar</button></div>${table(['Trabajo','Proveedor','Estado','Reserva','Consumo','Creado','Acciones'], d.items.map(j => [
+      `<code>${e(j.id.slice(0,8))}</code>`, e(j.provider), badge(labels[j.status] || j.status, tone(j.status)),
+      n(j.reserved), n(j.consumed), fd(j.created),
+      `<div class="row-actions">${['reserved','queued','submitted','running'].includes(j.status) ? `<button class="btn btn-outline" data-job-sync="${e(j.id)}">Sincronizar</button><button class="btn btn-ghost danger" data-job-cancel="${e(j.id)}">Cancelar</button>` : ''}</div>`
+    ]))}</section><p class="note">La reserva no se presenta como consumo final hasta que el servidor confirme el resultado.</p>`;
+  $('[data-jobs-refresh]')?.addEventListener('click', show);
+  $('[data-job-sync]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api('job', { method: 'POST', path: '/' + b.dataset.jobSync, body: { action: 'sync' } }); toast('Estado del trabajo actualizado'); show(); }
+    catch (x) { toast(errOf(x)[0] + ': ' + (x.message || ''), 'err'); b.disabled = false; }
+  });
+  $('[data-job-cancel]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Cancelar este trabajo de inferencia?')) return;
+    b.disabled = true;
+    try { await api('job', { method: 'POST', path: '/' + b.dataset.jobCancel, body: { action: 'cancel' } }); toast('Solicitud de cancelación enviada'); show(); }
+    catch (x) { toast(errOf(x)[0] + ': ' + (x.message || ''), 'err'); b.disabled = false; }
+  });
 };
 V.modelos = async el => {
   const { items } = await api('models');
