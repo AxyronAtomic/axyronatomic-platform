@@ -79,7 +79,7 @@ async function ensureOAuthSchema() {
 }
 function oauthFailure(c: any, provider: OAuthProvider, code: string) {
   c.header("Set-Cookie", clearOAuthCookie(provider));
-  return c.redirect(OAUTH_WEB_URL + "/oauth/callback#error=" + encodeURIComponent(code), 302);
+  return c.redirect(OAUTH_WEB_URL + "/oauth/callback/#error=" + encodeURIComponent(code), 302);
 }
 async function completeOAuthLogin(provider: OAuthProvider, providerUserId: string, email: string, displayName: string | null, mode: "login" | "register") {
   await ensureOAuthSchema();
@@ -199,7 +199,7 @@ auth.get("/oauth/:provider/callback", async (c) => {
     const oauthSession = await completeOAuthLogin(provider, providerUserId, email, displayName, flow.mode);
     await notifySecurityEvent({ id: "security:oauth-login:" + oauthSession.sessionId, userId: oauthSession.userId, kind: "login_success", title: "Nuevo inicio de sesión", message: "Se inició sesión correctamente con " + (provider === "google" ? "Google" : "GitHub") + ". Si no reconoces esta actividad, cambia tu contraseña.", href: "/app/account" });
     c.header("Set-Cookie", clearOAuthCookie(provider));
-    return c.redirect(OAUTH_WEB_URL + "/oauth/callback#token=" + encodeURIComponent(oauthSession.token), 302);
+    return c.redirect(OAUTH_WEB_URL + "/oauth/callback/#token=" + encodeURIComponent(oauthSession.token), 302);
   } catch (error) {
     const code = error instanceof Error && ["oauth_account_not_found", "oauth_account_unavailable", "oauth_identity_conflict"].includes(error.message) ? error.message : "oauth_authentication_failed";
     return oauthFailure(c, provider, code);
