@@ -124,6 +124,17 @@ test("NanoGPT catalog pricing normalization is canonical and fail-closed", async
   assert.equal(normalizeNanoGptPricing({}), null);
 });
 
+test("NanoGPT model catalog exposes customer pricing using the configured gross margin", async () => {
+  process.env.AXYRON_INFERENCE_MARGIN_PERCENT = "30";
+  const { normalizeNanoGptModelCatalog } = await import("./gpu.ts");
+  const models = normalizeNanoGptModelCatalog([
+    { id: "text-a", name: "Text A", available: true, output_modalities: ["text"], pricing: { prompt: 0.7, completion: 1.4 } },
+  ]);
+  assert.equal(models[0].customerPricing?.inputPerMillion, 1);
+  assert.equal(models[0].customerPricing?.outputPerMillion, 2);
+  restore();
+});
+
 test("NanoGPT model catalog normalization keeps all available text models and does not invent pricing", async () => {
   const { normalizeNanoGptModelCatalog } = await import("./gpu.ts");
   const models = normalizeNanoGptModelCatalog([
