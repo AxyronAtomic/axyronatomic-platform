@@ -556,6 +556,19 @@ async function api(key, o = {}) {
           receiptId: item.receiptId || '',
           reconciliationStatus: normalizedStatus,
           issues: Array.isArray(item.issues) ? item.issues : (normalizedStatus === 'attention' ? [rawStatus] : []),
+          recoveryGuidance: rawStatus === 'awaiting_confirmations'
+            ? 'El titular puede volver a verificar únicamente el mismo hash registrado; tras expirar la factura no se aceptan transacciones nuevas.'
+            : (item.issues || []).includes('receipt_confirmed_invoice_unpaid')
+              ? 'Estado anómalo: la liquidación usa una transacción atómica. No ajustar saldo; revisar persistencia y auditoría.'
+              : (item.issues || []).includes('subscription_credit_grant_mismatch')
+                ? 'No otorgar créditos manualmente. Revisar el grant de esta transacción y su clave de idempotencia.'
+                : (item.issues || []).some(x => ['paid_invoice_missing_receipt','paid_invoice_receipt_not_confirmed'].includes(x))
+                  ? 'No reconstruir el pago desde la factura. Exigir evidencia verificable de la transacción en cadena.'
+                  : (item.issues || []).includes('invalid_credit_metadata')
+                    ? 'Metadatos inválidos: corregir solo tras revisar plan, factura y auditoría; no modificar el ledger.'
+                    : (item.issues || []).includes('receipt_rejected')
+                      ? 'Comprobante rechazado. No reutilizarlo ni acreditar fondos; solicitar una transacción válida.'
+                      : 'Sin reparación automática; conservar el estado hasta disponer de evidencia verificable.',
           txHash: item.txHash || '',
           paidAt: dateValue(item.paidAt),
           created: dateValue(item.invoiceCreatedAt)
