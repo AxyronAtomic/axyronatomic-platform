@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod/v3";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
+import { isIP } from "node:net";
 import { auditLog, creditLedger, gpuJobs, invoices, plans, sessions, subscriptions, users, addLedger } from "@axyron/db";
 import { state } from "../lib/state.ts";
 import { requireAdmin, requireAuth, requirePermission, type Authed } from "../middleware/auth.ts";
@@ -1075,6 +1076,89 @@ admin.get("/roles", requirePermission("admin:read"), async (c) => {
 });
 
 // Recent failed sign-in attempts for security review; this endpoint is read-only.
+admin.get("/security/ip-blocks", requirePermission("admin:read"), async (c) => {
+  const rawLimit = Number(c.req.query("limit") || 100);
+  if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
+  const rows = isPg()
+    ? (await pg().query(
+        `SELECT b.id,b.ip,b.reason,b.created_at AS "createdAt",b.created_by AS "createdBy",u.email AS "createdByEmail"
+         FROM admin_ip_blocks b LEFT JOIN users u ON u.id=b.created_by
+         ORDER BY b.created_at DESC,b.id DESC LIMIT $1`,
+        [rawLimit],
+      )).rows
+    : state.sqlite.prepare(
+        `SELECT b.id,b.ip,b.reason,b.created_at AS createdAt,b.created_by AS createdBy,u.email AS createdByEmail
+         FROM admin_ip_blocks b LEFT JOIN users u ON u.id=b.created_by
+         ORDER BY b.created_at DESC,b.id DESC LIMIT ?`,
+      ).all(rawLimit);
+  return c.json({ ok: true, blocks: rows });
+});
+
+admin.post("/security/ip-blocks", requirePermission("admin:write"), async (c) => {
+  const body = await readJsonBodySafe(c);
+  if (!body.ok) return c.json({ ok: false, error: "invalid_input" }, 400);
+  const parsed = z.object({
+    ip: z.string().trim().max(64),
+    reason: z.string().trim().min(3).max(500),
+  }).strict().safeParse(body.data);
+  if (!parsed.success || isIP(parsed.data.ip) === 0) return c.json({ ok: false, error: "invalid_ip" }, 400);
+  const id = randomUUID();
+  const now = new Date();
+  try {
+    if (isPg()) {
+      await pg().query(
+        `INSERT INTO admin_ip_blocks(id,ip,reason,created_by,created_at) VALUES($1,$2,$3,$4,$5)`,
+        [id, parsed.data.ip, parsed.data.reason, c.get("user").id, now],
+      );
+      await pg().query(
+        `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+         VALUES($1,$2,'security.ip_block.created','admin_ip_block',$3,$4::jsonb,$5)`,
+        [randomUUID(),c.get("user").id,id,JSON.stringify({ ip: parsed.data.ip, reason: parsed.data.reason }),now],
+      );
+    } else {
+      state.sqlite.transaction(() => {
+        state.sqlite.prepare(
+          `INSERT INTO admin_ip_blocks(id,ip,reason,created_by,created_at) VALUES(?,?,?,?,?)`,
+        ).run(id, parsed.data.ip, parsed.data.reason, c.get("user").id, now.getTime());
+        state.sqlite.prepare(
+          `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)`,
+        ).run(randomUUID(),c.get("user").id,"security.ip_block.created","admin_ip_block",id,JSON.stringify({ ip: parsed.data.ip, reason: parsed.data.reason }),now.getTime());
+      }).immediate();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/unique|duplicate/i.test(message)) return c.json({ ok: false, error: "ip_already_blocked" }, 409);
+    throw error;
+  }
+  return c.json({ ok: true, block: { id, ip: parsed.data.ip, reason: parsed.data.reason, createdAt: now } }, 201);
+});
+
+admin.delete("/security/ip-blocks/:id", requirePermission("admin:write"), async (c) => {
+  const id = c.req.param("id");
+  if (!id || id.length > 128) return c.json({ ok: false, error: "invalid_id" }, 400);
+  const now = new Date();
+  if (isPg()) {
+    const result = await pg().query("DELETE FROM admin_ip_blocks WHERE id=$1 RETURNING id,ip", [id]);
+    const row = result.rows[0];
+    if (!row) return c.json({ ok: false, error: "ip_block_not_found" }, 404);
+    await pg().query(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at)
+       VALUES($1,$2,'security.ip_block.removed','admin_ip_block',$3,$4::jsonb,$5)`,
+      [randomUUID(),c.get("user").id,id,JSON.stringify({ ip: row.ip }),now],
+    );
+    return c.json({ ok: true, id });
+  }
+  const row = state.sqlite.prepare("SELECT id,ip FROM admin_ip_blocks WHERE id=?").get(id) as any;
+  if (!row) return c.json({ ok: false, error: "ip_block_not_found" }, 404);
+  state.sqlite.transaction(() => {
+    state.sqlite.prepare("DELETE FROM admin_ip_blocks WHERE id=?").run(id);
+    state.sqlite.prepare(
+      `INSERT INTO audit_log(id,actor_user_id,action,target_type,target_id,meta_json,created_at) VALUES(?,?,?,?,?,?,?)`,
+    ).run(randomUUID(),c.get("user").id,"security.ip_block.removed","admin_ip_block",id,JSON.stringify({ ip: row.ip }),now.getTime());
+  }).immediate();
+  return c.json({ ok: true, id });
+});
+
 admin.get("/security/login-attempts", requirePermission("admin:read"), async (c) => {
   const rawLimit = Number(c.req.query("limit") || 100);
   if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 200) return c.json({ ok: false, error: "invalid_limit" }, 400);
