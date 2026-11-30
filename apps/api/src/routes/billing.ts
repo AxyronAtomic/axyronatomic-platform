@@ -850,6 +850,7 @@ billing.post("/subscriptions/checkout", async (c) => {
     if (reason === "active_subscription_exists") {
       return c.json({ ok: false, error: "active_subscription_exists_use_renewal_or_support", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
+    if (reason === "pending_subscription_invoice_exists") return c.json({ ok: false, error: reason }, 409);
     if (reason === "annual_credit_allocation_not_implemented" || reason === "plan_credit_allowance_not_configured") return c.json({ ok: false, error: reason }, 409);
     return c.json({ ok: false, error: "subscription_invoice_creation_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
   }
@@ -881,7 +882,7 @@ billing.post("/subscriptions/:id/renew-intent", async (c) => {
     return c.json({ ok: true, ...invoice, message: "Renewal is manual: the period advances only after verified payment confirmation.", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 202);
   } catch (error) {
     const reason = String((error as Error)?.message ?? "");
-    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "annual_credit_allocation_not_implemented") {
+    if (reason === "subscription_renewal_state_changed" || reason === "plan_credit_allowance_not_configured" || reason === "annual_credit_allocation_not_implemented" || reason === "pending_subscription_invoice_exists") {
       return c.json({ ok: false, error: reason, ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 409);
     }
     return c.json({ ok: false, error: "subscription_renewal_invoice_failed", ...(c.res.headers.get('x-request-id') ? { requestId: c.res.headers.get('x-request-id') } : {}) }, 500);
