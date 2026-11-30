@@ -1,3 +1,9 @@
+### Auditoría de incidentes — 2026-11-30
+
+- La creación y actualización de incidentes administrativos generan ahora entradas en `audit_log` con actor, acción y recurso afectado.
+- Se mantiene separación entre el registro operativo de incidentes y la auditoría inmutable de acciones administrativas.
+- **Pruebas:** no ejecutadas. **CI/Actions:** no utilizados.
+
 ### Registro administrativo de incidentes conectado de extremo a extremo — 2026-11-30
 
 - Creada la migración PostgreSQL `0033_admin_incidents.sql` y la migración SQLite equivalente para persistir incidentes administrativos reales.
