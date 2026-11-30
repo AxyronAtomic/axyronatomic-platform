@@ -6,6 +6,7 @@ import { AuthPage, OAuthCallbackPage, CoreAuthorizePage } from "./pages/AuthPage
 import { AuthActionPage } from "./pages/AuthActionPage";
 import { ChatPage } from "./pages/ChatPage";
 import { Pricing } from "./pages/Pricing";
+import { Docs } from "./pages/Docs";
 import { Account } from "./pages/Account";
 import { Support } from "./pages/Support";
 import { Billing } from "./pages/Billing";
@@ -17,6 +18,7 @@ import { api } from "./lib/api";
 const TITLES: Record<string, string> = {
   "/": "AXYRON ATOMIC — AI Compute Platform",
   "/pricing": "Planes y precios — AXYRON ATOMIC",
+  "/docs": "Documentación — AXYRON ATOMIC",
   "/login": "Acceso — AXYRON ATOMIC",
   "/register": "Crear cuenta — AXYRON ATOMIC",
   "/auth/login": "Acceso seguro — AXYRON ATOMIC",
@@ -36,7 +38,7 @@ const TITLES: Record<string, string> = {
   "/billing": "Facturación — AXYRON ATOMIC",
   "/admin": "Administración — AXYRON ATOMIC",
 };
-const PUBLIC_PATHS = ["/", "/pricing", "/login", "/register", "/oauth/callback"];
+const PUBLIC_PATHS = ["/", "/pricing", "/docs", "/login", "/register", "/oauth/callback"];
 const ADMIN_HOST = "admin.axyronatomic.com";
 
 function PageMeta() {
@@ -386,7 +388,7 @@ export function App() {
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/pricing" element={<Pricing />} />
-                <Route path="/docs" element={<SimplePage title="Documentación" text="Consulta la información disponible para comenzar a utilizar AXYRON ATOMIC. Para asistencia adicional, visita Soporte." />} />
+                <Route path="/docs" element={<Docs />} />
                 <Route path="/login" element={<Navigate to="/auth/login" replace />} />
                 <Route path="/register" element={<Navigate to="/auth/register" replace />} />
                 <Route path="/chat" element={<Navigate to="/app/chat" replace />} />
