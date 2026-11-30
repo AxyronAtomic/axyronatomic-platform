@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod/v3";
-import { AuthorizationError, AuthorizationService, CycleError, CycleService, EvidenceError, EvidenceService } from "@axyron/aee";
+import { AuthorizationError, AuthorizationService, CycleError, CycleService, EvidenceError, EvidenceService, hashCanonical } from "@axyron/aee";
 import { GovernanceStoreError } from "@axyron/db";
 import type { Authed } from "../middleware/auth.ts";
 import { requireAdmin, requireAuth } from "../middleware/auth.ts";
@@ -97,6 +97,27 @@ aeeGovernance.get("/memory/:namespace/:kind/:key", async (c) => {
     return memory
       ? c.json({ ok: true, memory })
       : c.json({ ok: false, error: "memory_not_found" }, 404);
+  } catch (error) {
+    return governanceError(c, error);
+  }
+});
+
+aeeGovernance.get("/memory/:namespace/:kind/:key/versions/:version", async (c) => {
+  try {
+    const namespace = c.req.param("namespace");
+    const kind = c.req.param("kind");
+    const key = c.req.param("key");
+    const version = Number(c.req.param("version"));
+    if (!Number.isSafeInteger(version) || version < 1 || version > 1000000) {
+      return c.json({ ok: false, error: "invalid_request" }, 400);
+    }
+    const factory = getAeeUnitOfWorkFactory();
+    const memory = await factory.withTransaction((uow) => uow.memory.getVersion({
+      namespace, kind, key, version,
+    }));
+    return memory
+      ? c.json({ ok: true, memory })
+      : c.json({ ok: false, error: "memory_version_not_found" }, 404);
   } catch (error) {
     return governanceError(c, error);
   }
